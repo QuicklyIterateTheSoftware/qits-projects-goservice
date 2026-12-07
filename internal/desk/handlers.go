@@ -93,6 +93,12 @@ func (s *Service) handlers() map[string]http.Handler {
 		}
 		return access.RequireDeskProject(caller.From(r.Context()), id)
 	}
+	// bound binds the delivery desk to the project before the project is
+	// read, as AgentContainerController does (a desk naming another
+	// project's unknown id is a 403, not a 404).
+	bound := func(r *http.Request) error {
+		return access.RequireDeskProject(caller.From(r.Context()), r.PathValue("projectId"))
+	}
 	// known reads the project for the relays: an unknown one is a 404
 	// refusal, then the desk is bound to it.
 	known := func(w http.ResponseWriter, r *http.Request) bool {
@@ -128,7 +134,7 @@ func (s *Service) handlers() map[string]http.Handler {
 	base := prefix + "/projects/{projectId}"
 	return map[string]http.Handler{
 		"POST " + base + "/agent-container/ensure": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := desk(r); err != nil {
+			if err := bound(r); err != nil {
 				fail(w, err)
 				return
 			}
@@ -136,7 +142,7 @@ func (s *Service) handlers() map[string]http.Handler {
 			container(w, st, err)
 		}),
 		"POST " + base + "/agent-container/stop": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := desk(r); err != nil {
+			if err := bound(r); err != nil {
 				fail(w, err)
 				return
 			}
@@ -144,14 +150,14 @@ func (s *Service) handlers() map[string]http.Handler {
 			container(w, st, err)
 		}),
 		// Java gap, mirrored: the read binds neither the desk nor an agent
-		// to the project (ProjectAgentContainerController has no
-		// requireDeskProject on GET).
+		// to the project (AgentContainerController.java:143, get, calls no
+		// requireDeskProject).
 		"GET " + base + "/agent-container": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			st, err := s.Get(r.Context(), r.PathValue("projectId"))
 			container(w, st, err)
 		}),
 		"DELETE " + base + "/agent-container": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := desk(r); err != nil {
+			if err := bound(r); err != nil {
 				fail(w, err)
 				return
 			}
@@ -273,7 +279,8 @@ func (s *Service) handlers() map[string]http.Handler {
 			s.relay(r.Context(), id, http.MethodGet, deskLastAnswer, nil, true).write(w)
 		}),
 		// Java gap, mirrored: an agent token reads any project's trigger
-		// messages (ProjectDeskTriggersController binds no project).
+		// messages (ProjectDeskTriggersController.java:235-242, list, binds
+		// no project).
 		"GET " + base + "/desk-triggers": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := 20
 			if raw, set := r.URL.Query()["limit"]; set {

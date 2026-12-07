@@ -203,7 +203,7 @@ func TestDeskTriggerMessages(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Java gap, mirrored: a qits:agent of another project reads the messages
-	// (ProjectDeskTriggersController.list binds no project).
+	// (qits-projects-service api/ProjectDeskTriggersController.java:235-242, list, binds no project).
 	agent := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-agent", "project": "p-beta"}, "qits:agent")
 	f.must(200, "GET", "/projects/p-alpha/desk-triggers", agent, nil)
 }

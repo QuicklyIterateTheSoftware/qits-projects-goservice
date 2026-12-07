@@ -243,15 +243,16 @@ func TestTheDeskIsBoundToItsProject(t *testing.T) {
 		}
 	}
 	f.must(200, "POST", "/projects/p-beta/agent-container/ensure", other, nil)
-	// An unknown project is a 404 before the binding's 403.
-	if code, _ := f.call("POST", "/projects/p-nope/agent-container/ensure", other, nil); code != 404 {
+	// The binding comes before the project is read (AgentContainerController.java:124): another
+	// project's unknown id is a 403.
+	if code, _ := f.call("POST", "/projects/p-nope/agent-container/ensure", other, nil); code != 403 {
 		t.Fatal(code)
 	}
 }
 
-// Java gap, mirrored: the read binds nobody to the project. ProjectAgentContainerController
-// (qits-projects-service api/ProjectAgentContainerController.java, the GET status method) calls
-// no requireDeskProject, so another project's desk, and a qits:agent of another project, read it.
+// Java gap, mirrored: the read binds nobody to the project. qits-projects-service
+// api/AgentContainerController.java:143 (get) calls no requireDeskProject, so another project's
+// desk, and a qits:agent of another project, read it.
 func TestJavaGapTheContainerReadBindsNobody(t *testing.T) {
 	f := setup(t)
 	f.sql("insert into project (id, name, slug) values ('p-beta', 'beta', 'beta')")
