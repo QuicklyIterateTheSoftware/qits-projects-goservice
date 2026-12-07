@@ -207,8 +207,8 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 			return Item{}, err
 		}
 	}
-	if perr == nil {
-		if err := s.refuseAnotherHoldersItem(ctx, c, cur, body); err != nil {
+	if perr == nil && body.Has(wireAssignee) {
+		if err := s.refuseAnotherHoldersItem(ctx, c, &cur.Entity); err != nil {
 			return Item{}, err
 		}
 	}
@@ -277,13 +277,13 @@ func (s Service) projectAgentName(ctx context.Context, c caller.Caller, projectI
 	return strings.TrimPrefix(c.Subject(), prefix)
 }
 
-// refuseAnotherHoldersItem: a project agent's patch that names assignee at
-// all, on an item another name holds, is a 409 (Java
-// WorkEntityDoors.refuseAnotherHoldersItem, WorkEntityDoors.java:434). Java
-// asks it of the patch only (:377); PUT and the transition do not, and
-// neither do they here (see transition.go).
-func (s Service) refuseAnotherHoldersItem(ctx context.Context, c caller.Caller, cur *row, body ojson.Object) error {
-	if !body.Has(wireAssignee) || !c.IsProjectAgent() {
+// refuseAnotherHoldersItem: a project agent's write of the assignee, on an
+// item another name holds, is a 409 (Java
+// WorkEntityDoors.refuseAnotherHoldersItem). A patch writes it when it names
+// assignee at all; PUT and a transition entry when the assignee they state
+// differs from the row's (qits-3422, see transition.go).
+func (s Service) refuseAnotherHoldersItem(ctx context.Context, c caller.Caller, cur *store.Entity) error {
+	if !c.IsProjectAgent() {
 		return nil
 	}
 	holder := deref(cur.Assignee)

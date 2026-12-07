@@ -250,6 +250,9 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	if err := s.requireAgentProjects(ctx, c, stated); err != nil {
 		return nil, err
 	}
+	if err := s.requireCreateAndPatchRules(ctx, c, stated); err != nil {
+		return nil, err
+	}
 	if err := normalise(stated); err != nil {
 		return nil, err
 	}
@@ -320,6 +323,67 @@ func (s Service) requireAgentProjects(ctx context.Context, c caller.Caller, stat
 	return nil
 }
 
+// requireCreateAndPatchRules: PUT and the transition write the assignee and
+// the repository by the rules create and patch apply (qits-3422, Java
+// WorkEntityDoors.requireCreateAndPatchRules), in patch's order: the
+// holder's 409 for every entry, then each repository's 404 or 400. Both doors
+// restate the whole row, so only a value that changes is judged: the held
+// assignee or the bound repository restated passes. A repository is judged
+// only where the stated archetype has one; elsewhere it is the transition's
+// own 400. An absent or blank value
+// clears, and clearing another holder's assignee is taking it too. An id
+// naming no row is left to the transition's own 400.
+func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller, stated []keyed) error {
+	if len(stated) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(stated))
+	for _, k := range stated {
+		ids = append(ids, k.key)
+	}
+	rows, err := s.q().ListEntities(ctx, ids)
+	if err != nil {
+		return err
+	}
+	current := make(map[string]*store.Entity, len(rows))
+	for i := range rows {
+		current[rows[i].ID] = &rows[i]
+	}
+	for _, k := range stated {
+		cur := current[k.key]
+		if cur == nil || k.e == nil || asWritten(k.e.assignee) == asWritten(cur.Assignee) {
+			continue
+		}
+		if err := s.refuseAnotherHoldersItem(ctx, c, cur); err != nil {
+			return err
+		}
+	}
+	for _, k := range stated {
+		cur := current[k.key]
+		if cur == nil || k.e == nil || k.e.archetype == nil || !lifecycle.SpecOf(*k.e.archetype).Permits(lifecycle.PropRepositoryID) {
+			// An archetype with no repository is the transition's own 400.
+			continue
+		}
+		repo := asWritten(k.e.repoID)
+		if repo == "" || repo == deref(cur.RepositoryID) {
+			continue
+		}
+		if err := s.requireRepositoryIn(ctx, &repo, cur.ProjectID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// asWritten is a stated value as the transition writes it: blank is none
+// (""), anything else untouched.
+func asWritten(v *string) string {
+	if v == nil || strings.TrimSpace(*v) == "" {
+		return ""
+	}
+	return *v
+}
+
 // normalise is Java EntityTransitionService.normalise.
 func normalise(stated []keyed) error {
 	if len(stated) == 0 {
@@ -357,11 +421,8 @@ type transitioned struct {
 }
 
 // applyTransition is Java EntityTransitionService.apply, in one
-// transaction. Parity with Java EntityTransitionService: the assignee is claimed (:860) and the
-// repositoryId written (:865) without the checks create and patch make —
-// no requireRepositoryIn (WorkEntityDoors.java:560) and no
-// refuseAnotherHoldersItem (WorkEntityDoors.java:434). That is a gap in
-// Java, mirrored here on purpose until Java and Go change together.
+// transaction. The repository and holder rules of create and patch are
+// asked before it, by requireCreateAndPatchRules (qits-3422).
 func (s Service) applyTransition(ctx context.Context, stated []keyed, by *string) (*transitioned, error) {
 	var out *transitioned
 	err := s.inTx(ctx, func(q *store.Queries) error {

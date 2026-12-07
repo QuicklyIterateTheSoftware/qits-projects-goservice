@@ -5,15 +5,13 @@ import (
 )
 
 // The repository and holder rules, per operation and caller, as Java
-// enforces them. Java checks a task's repository on create and patch only,
-// and a project agent's holder on patch only; PUT and the bulk transition
-// (Java EntityTransitionService) check neither. The Go APIs mirror that,
-// gap included.
+// enforces them. Create and patch check a task's repository and a project
+// agent's holder; PUT and the bulk transition check both too (qits-3422),
+// judging only a value that changes, since both restate the whole row.
 
-// TestRepositoryRuleParity: Java WorkEntityDoors.requireRepositoryIn
-// (WorkEntityDoors.java:560), called from create (:317) and patch (:395);
-// EntityTransitionService.java:865 writes PUT's and the transition's
-// repositoryId unchecked.
+// TestRepositoryRuleParity: Java WorkEntityDoors.requireRepositoryIn,
+// called from create, patch, and PUT and the transition
+// (requireCreateAndPatchRules).
 func TestRepositoryRuleParity(t *testing.T) {
 	f := setup(t)
 	f.epic("alpha", "Epic")                                             // alpha-1
@@ -36,24 +34,27 @@ func TestRepositoryRuleParity(t *testing.T) {
 			// patch (:395): refused.
 			f.refused(400, foreign, "PATCH", "/work/alpha-3", bearer, map[string]any{"repositoryId": f.repoB})
 			f.refused(404, "Repository not found: ghost", "PATCH", "/work/alpha-3", bearer, map[string]any{"repositoryId": "ghost"})
-			// replace (:865, no check in Java): written.
-			if got := f.must(200, "PUT", "/work/alpha-3", bearer, task(f.repoB)); got["repositoryId"] != f.repoB {
+			// replace (qits-3422): refused.
+			f.refused(400, foreign, "PUT", "/work/alpha-3", bearer, task(f.repoB))
+			f.refused(404, "Repository not found: ghost", "PUT", "/work/alpha-3", bearer, task("ghost"))
+			// transition (qits-3422): refused.
+			f.refused(400, foreign, "POST", "/work/transition", bearer, map[string]any{"alpha-3": task(f.repoB)})
+			f.refused(404, "Repository not found: ghost", "POST", "/work/transition", bearer, map[string]any{"alpha-3": task("ghost")})
+			// The repository the task holds, restated, is written through both.
+			if got := f.must(200, "PUT", "/work/alpha-3", bearer, task(f.repoA)); got["repositoryId"] != f.repoA {
 				t.Fatalf("PUT: %v", got)
 			}
-			// transition (:865, no check in Java): written.
-			got := f.must(200, "POST", "/work/transition", bearer, map[string]any{"alpha-3": task("ghost")})
-			if row, _ := got["alpha-3"].(map[string]any); row["repositoryId"] != "ghost" {
+			got := f.must(200, "POST", "/work/transition", bearer, map[string]any{"alpha-3": task(f.repoA)})
+			if row, _ := got["alpha-3"].(map[string]any); row["repositoryId"] != f.repoA {
 				t.Fatalf("transition: %v", got)
 			}
-			f.must(200, "PATCH", "/work/alpha-3", f.admin, map[string]any{"repositoryId": f.repoA})
 		})
 	}
 }
 
-// TestHolderRuleParity: Java WorkEntityDoors.refuseAnotherHoldersItem
-// (WorkEntityDoors.java:434), called from patch only (:377); create has no
-// holder to refuse, and EntityTransitionService.java:860 claims PUT's and
-// the transition's assignee unchecked.
+// TestHolderRuleParity: Java WorkEntityDoors.refuseAnotherHoldersItem,
+// called from patch, and from PUT and the transition when the stated
+// assignee changes (qits-3422); create has no holder to refuse.
 func TestHolderRuleParity(t *testing.T) {
 	f := setup(t)
 	f.ticket("alpha", "Bug") // alpha-1
@@ -84,16 +85,26 @@ func TestHolderRuleParity(t *testing.T) {
 			} else {
 				f.must(200, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": "ada"})
 			}
-			// replace (:860, no check in Java): written.
+			// replace and transition (qits-3422): the patch's answer.
 			hold()
-			if got := f.must(200, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "ada"})); got["assignee"] != "ada" {
-				t.Fatalf("PUT: %v", got)
-			}
-			// transition (:860, no check in Java): written.
-			hold()
-			got := f.must(200, "POST", "/work/transition", c.bearer, map[string]any{"alpha-1": ticketState("REPORTED", map[string]any{"assignee": "ada"})})
-			if row, _ := got["alpha-1"].(map[string]any); row["assignee"] != "ada" {
-				t.Fatalf("transition: %v", got)
+			if c.patch == 409 {
+				f.refused(409, held, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "ada"}))
+				f.refused(409, held, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", nil))
+				f.refused(409, held, "POST", "/work/transition", c.bearer, map[string]any{"alpha-1": ticketState("REPORTED", map[string]any{"assignee": "ada"})})
+				f.refused(409, held, "POST", "/work/transition", c.bearer, map[string]any{"alpha-1": ticketState("REPORTED", nil)})
+				// The holder restated takes nothing: the rest is written.
+				if got := f.must(200, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "someone"})); got["assignee"] != "someone" {
+					t.Fatalf("PUT restating: %v", got)
+				}
+			} else {
+				if got := f.must(200, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "ada"})); got["assignee"] != "ada" {
+					t.Fatalf("PUT: %v", got)
+				}
+				hold()
+				got := f.must(200, "POST", "/work/transition", c.bearer, map[string]any{"alpha-1": ticketState("REPORTED", map[string]any{"assignee": "ada"})})
+				if row, _ := got["alpha-1"].(map[string]any); row["assignee"] != "ada" {
+					t.Fatalf("transition: %v", got)
+				}
 			}
 		})
 	}
