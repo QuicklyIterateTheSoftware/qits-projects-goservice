@@ -94,6 +94,14 @@ func Hash(md string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
+// answer is a guide, its members in the order Java writes them.
+type answer struct {
+	Variant  string `json:"variant"`
+	Detected bool   `json:"detected"`
+	Markdown string `json:"markdown"`
+	Hash     string `json:"hash"`
+}
+
 // Handlers are the guide APIs.
 func Handlers(d *app.Deps) map[string]http.Handler {
 	return map[string]http.Handler{
@@ -114,7 +122,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				return
 			}
 			md := Render(v, d.Config.Domain)
-			app.JSON(w, http.StatusOK, map[string]any{"variant": v.Name, "detected": detected, "markdown": md, "hash": Hash(md)})
+			app.JSON(w, http.StatusOK, answer{Variant: v.Name, Detected: detected, Markdown: md, Hash: Hash(md)})
 		}),
 		"GET /projects/api/guide/variants": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			app.JSON(w, http.StatusOK, map[string]any{"variants": Variants})
