@@ -4,10 +4,11 @@ qits-projects, rewritten in Go (epic qits-3369): the Java service's (`qits-proje
 without release requests and repositories. Release requests move to qits-release (epic qits-3367),
 repositories to the githost (epic qits-3368); this service will call them over their APIs.
 
-**Projects, work, ideas, pitches, dossiers and agent configuration are served (qits-3390,
-qits-3391, qits-3392, qits-3394).** The service starts, migrates its databases and checks every
-caller's roles as the Java service does. The 9 project and guide routes, the 22 work routes, the 22
-routes of ideas, pitches and dossiers and the 15 agent configuration routes answer as Java does (the replay
+**Projects, work, ideas, pitches, dossiers, refinement rooms and agent configuration are served
+(qits-3390, qits-3391, qits-3392, qits-3393, qits-3394).** The service starts, migrates its
+databases and checks every caller's roles as the Java service does. The 9 project and guide routes,
+the 22 work routes, the 22 routes of ideas, pitches and dossiers, the 22 refinement routes and the
+15 agent configuration routes answer as Java does (the replay
 of Java's golden masters checks it, see "Contracts"). Every other route answers 501 until the
 feature that implements it lands.
 
@@ -25,7 +26,7 @@ the feature that implements it.
 | `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
 | `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
-| refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393 |
+| refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394, served |
 | `/projects/{id}/agent-container`, front desk, desk triggers, named agents, `/pins`, the desk daemon's sockets and proxy | 15 | qits-3395 |
 | dispatch, agent waiting | 3 | qits-3396 |
@@ -43,15 +44,41 @@ overlaps `GET /work/archetypes/{archetype}/schemas/{door}`. JAX-RS lets the lite
 ServeMux refuses the pair. So the first is registered with parameters for its later segments and
 checks them itself (`Route.Loose`).
 
-Two seams stand in for features still to come. A pitch's agent is a named agent of the project:
+A seam stands in for a feature still to come. A pitch's agent is a named agent of the project:
 named agents come with qits-3395, and until then `app.Deps.NamedAgents` knows none, so no caller
-creates, changes or archives a pitch as its agent (an admin still reads and archives). An epic's
-dossier inlines figures from its refinement room: rooms come with qits-3393, and until then
-`app.Deps.Figures` answers 404 "No refinement is open for epic …".
+creates, changes or archives a pitch as its agent (an admin still reads and archives).
 
 The repository writes are a third seam, `app.Deps.Repositories`, until qits-3396 calls the githost:
 `internal/repostub` answers the wrapper row and a project's `qits-agent-config` row as created,
 creating neither, and deletes nothing. Each call logs a warning.
+
+## Refinement rooms
+
+`internal/refinement` (Java's `refinementhost` and the refinement controllers). A room belongs to
+one REPORTED epic or ticket, holds its designs, prompt draft and images, and is a session of the
+project's front desk. Java's limits stay: 4 rooms wanted at once per project (409
+`REFINEMENT_SESSIONS_FULL`), 4 hours of idle before a room is no longer wanted, a design of at most
+4 194 304 bytes, an image or a draft of at most 2 097 152. An image must be PNG or JPEG by its
+bytes.
+
+- **The desk is qits-3395's.** Until it lands, a room's `deskStatus` is a stand-in (QUEUED when the
+  project's desk is ALWAYS_ON or a room is wanted, else STOPPED), nothing is pushed to a desk, and
+  `ensure-container` answers a fresh `technicalProcessId` that is stored nowhere.
+- **Each room has its own qits-idp token** (`internal/idptokens`, `app.Deps.Tokens`): kind
+  `refinement`, the room id as context, claims `project` and `entity`, no git refs. It is minted at
+  open and revoked at discard. Without a client secret nothing is minted and each try logs a warning.
+  At start and every hour, the reconcile revokes the refinement tokens no room holds (older than 5
+  minutes) and mints those missing, and the sweep discards rooms whose item is gone. No answer, log
+  or event carries a token value.
+- **The work APIs discard rooms through `app.Deps.Refinements`**: the status move to a resolved
+  status and the delete. The batch transition and PUT do not, as in Java.
+- **An epic's dossier inlines figures** from its room through `app.Deps.Figures`.
+- **Events.** Each debounced room hint (session, chat, draft, images, designs) and each open and
+  discard publish `RefinementRoomChanged`, off the request.
+
+The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps. The import copies
+the rows as they are, then moves the identity sequence of `refinement.id` past the highest id. The
+token columns hold a live credential: copy them, never log them.
 
 ## Agent configuration
 
@@ -118,9 +145,11 @@ reused. Their data is imported once at the cutover (qits-3397).
 Declared in `.config/qits/release.yml` and checked by qits-integrations-golib's `contracts` package
 from `internal/contracts`. Declared so far:
 
-- **This service's own pacts.** Every outbound call is a library's: the idp calls of `auth` and the
-  publish of `eventstream`. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails on a
-  call no pact covers.
+- **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
+  libraries'. The tokens API of qits-idp (`internal/idptokens`) has its own pact, written from
+  qits-idp's Go golden masters. The githost and workspaces reads have no Go golden masters yet, so
+  they stay behind their seams with no pact. `TestOwnPacts` writes `pacts/`;
+  `TestEveryCallHasAPact` fails on a call no pact covers.
 - **The OpenAPI document**, `docs/planned/openapi.yml`: the Java document without the release and
   repository operations. Operations Java leaves unnamed take the name of their Java golden
   masters. Served at `/projects/q/openapi`. `TestOpenAPI` holds it to the routes. It is not
