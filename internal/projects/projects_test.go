@@ -35,6 +35,9 @@ func (f failingRepos) CreateWrapper(context.Context, string, string, string) (ap
 	return app.RepositoryRow{}, f.err
 }
 func (f failingRepos) DeleteProjectRepositories(context.Context, string) error { return f.err }
+func (f failingRepos) EnsureAgentConfig(context.Context, string, string) (app.RepositoryRow, bool, error) {
+	return app.RepositoryRow{}, false, f.err
+}
 
 func body(name, slug string) map[string]any {
 	b := map[string]any{"name": name, "dns": map[string]string{"domain": "example.test.eu", "type": "A", "value": "203.0.113.9"}}
@@ -249,5 +252,47 @@ func TestDeleteKeepsTheRowWhenRepositoriesStay(t *testing.T) {
 	}
 	if _, err := store.New(env.Deps.DB).GetProject(context.Background(), p.ID); err != nil {
 		t.Fatalf("the row went: %v", err)
+	}
+}
+
+type existingRepos struct{ failingRepos }
+
+func (existingRepos) EnsureAgentConfig(_ context.Context, projectID, _ string) (app.RepositoryRow, bool, error) {
+	return app.RepositoryRow{ID: "r1", Name: "qits-agent-config", ProjectID: projectID}, false, nil
+}
+
+func TestEnsureAgentConfigRepository(t *testing.T) {
+	env := testkit.Start(t)
+	p := create(t, env, "Agents", "agents")
+	admin := env.Idp.Person(t, "qits:admin")
+	path := base + "/" + p.ID + "/agent-config-repository"
+	code, raw := env.Call(t, "POST", path, admin, nil)
+	var row app.RepositoryRow
+	if err := json.Unmarshal(raw, &row); err != nil || code != 201 || row.Name != "qits-agent-config" || row.Archetype != "AGENT_CONFIG" ||
+		row.ProjectID != p.ID || row.CloneURL != "https://githost.example.test/git/agents/qits-agent-config" {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if code, _ := env.Call(t, "POST", base+"/nope/agent-config-repository", admin, nil); code != 404 {
+		t.Fatalf("unknown project: %d", code)
+	}
+	// The desk binding (Java ProjectController.java lines 78-83) bites a qits:desk token only; the route
+	// itself admits qits:desk alone nowhere, so the desk arrives holding qits:agent or qits:desk-admin too.
+	elsewhere := env.Idp.MintClaims(t, map[string]any{"project": "other"}, "qits:desk", "qits:agent")
+	if code, _ := env.Call(t, "POST", path, elsewhere, nil); code != 403 {
+		t.Fatalf("desk elsewhere: %d", code)
+	}
+	if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": p.ID}, "qits:desk", "qits:desk-admin"), nil); code != 201 {
+		t.Fatalf("desk at home: %d", code)
+	}
+	if code, _ := env.Call(t, "POST", path, env.Idp.Mint(t, "qits:desk"), nil); code != 403 {
+		t.Fatalf("desk alone: %d", code)
+	}
+	env.Deps.Repositories = existingRepos{}
+	if code, _ := env.Call(t, "POST", path, env.Idp.Mint(t, "qits:agent"), nil); code != 200 {
+		t.Fatalf("existing: %d", code)
+	}
+	env.Deps.Repositories = failingRepos{err: errors.New("githost down")}
+	if code, _ := env.Call(t, "POST", path, admin, nil); code != 500 {
+		t.Fatalf("githost down: %d", code)
 	}
 }

@@ -64,6 +64,23 @@ func Handlers(d *app.Deps, hub *hints.Hub) map[string]http.Handler {
 			}
 			app.JSON(w, http.StatusOK, map[string]any{"project": Wire(p)})
 		},
+		"POST " + prefix + "/projects/{projectId}/agent-config-repository": func(w http.ResponseWriter, r *http.Request) {
+			id := r.PathValue("projectId")
+			if err := s.requireDeskProject(r.Context(), caller.From(r.Context()), id); err != nil {
+				app.WriteError(w, d.Log, err)
+				return
+			}
+			row, created, err := s.EnsureAgentConfig(r.Context(), id)
+			if err != nil {
+				app.WriteError(w, d.Log, err)
+				return
+			}
+			status := http.StatusOK
+			if created {
+				status = http.StatusCreated
+			}
+			app.JSON(w, status, row)
+		},
 		"POST " + prefix + "/projects/{projectId}/reconcile": func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("projectId")
 			if err := s.requireDeskProject(r.Context(), caller.From(r.Context()), id); err != nil {

@@ -63,6 +63,8 @@ var replayed = map[string]bool{
 	"getAgentCapabilities": true, "reportAgentCapabilities": true,
 	// qits-3394: the agent configuration document.
 	"getAgentConfiguration": true,
+	// qits-3394: a project's agent configuration repository, behind the repository stub.
+	"ensureAgentConfigRepository": true,
 }
 
 // goldenOp is one recorded interaction of the index.

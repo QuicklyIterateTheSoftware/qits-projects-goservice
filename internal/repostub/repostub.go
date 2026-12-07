@@ -1,7 +1,9 @@
 // Package repostub stands in for the githost's repository writes until
 // qits-3396 calls them. Creating a project answers the wrapper row the
-// githost would create, without creating it; deleting one removes nothing.
-// Both are logged, so a run that reaches them can be told apart.
+// githost would create, without creating it; ensuring a project's agent
+// configuration repository answers it as created, without creating it;
+// deleting one removes nothing. Each is logged, so a run that reaches them
+// can be told apart.
 package repostub
 
 import (
@@ -33,6 +35,22 @@ func (s Stub) CreateWrapper(_ context.Context, projectID, slug, upstream string)
 	}
 	s.log().Warn("no wrapper repository was created: the githost writes come with qits-3396", "project", projectID, "name", name)
 	return row, nil
+}
+
+// AgentConfigName is the name of a project's agent configuration
+// repository (Java RepositoryService.AGENT_CONFIG_NAME).
+const AgentConfigName = "qits-agent-config"
+
+// EnsureAgentConfig answers the row the githost would create, as created,
+// without creating or seeding it: the stub keeps no rows, so it never
+// finds an existing one.
+func (s Stub) EnsureAgentConfig(_ context.Context, projectID, slug string) (app.RepositoryRow, bool, error) {
+	row := app.RepositoryRow{
+		ID: ids.New().String(), Name: AgentConfigName, MainBranch: "main", Archetype: "AGENT_CONFIG", ProjectID: projectID,
+		CloneURL: s.GithostURL + "/git/" + url.PathEscape(slug) + "/" + AgentConfigName,
+	}
+	s.log().Warn("no agent configuration repository was created: the githost writes come with qits-3396", "project", projectID)
+	return row, true, nil
 }
 
 // DeleteProjectRepositories removes nothing.

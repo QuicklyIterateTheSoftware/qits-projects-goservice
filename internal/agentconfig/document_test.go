@@ -55,3 +55,41 @@ func TestTheDocumentCarriesTheCredentials(t *testing.T) {
 		t.Fatal("a closed database")
 	}
 }
+
+// TestWhoReadsTheSecret pins, per caller kind, whether the document carries
+// a credential's value. Java admits five roles on the whole class
+// (AgentConfigurationController.java line 43; the GET at line 49 adds no
+// rule of its own) and builds one document for all of them
+// (AgentMcpCatalogService.resolve, AgentMcpCatalogService.java lines
+// 109-137: headerValue is the stored value). Every admitted caller reads the
+// value, qits:agent included: a Java gap, mirrored and listed for a ticket.
+func TestWhoReadsTheSecret(t *testing.T) {
+	f := setup(t)
+	const secret = "Bearer per-caller-fake"
+	f.call("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, map[string]any{"value": secret})
+	f.call("PUT", "/agent-mcp-catalog/weather", f.admin, weather())
+	b := work("")
+	b["externalMcpServers"] = []any{"weather"}
+	f.call("PUT", "/agent-surfaces/project.work", f.admin, b)
+	for _, c := range []struct {
+		roles  []string
+		status int
+		secret bool
+	}{
+		{[]string{"qits:admin"}, 200, true},
+		{[]string{"qits:admin-agent"}, 200, true},
+		{[]string{"qits:desk-admin"}, 200, true},
+		{[]string{"qits:system"}, 200, true},
+		{[]string{"qits:agent"}, 200, true},
+		{[]string{"qits:desk"}, 403, false},
+		{nil, 403, false},
+	} {
+		code, raw := f.env.Call(t, "GET", api+"/agent-configuration", f.env.Idp.Mint(t, c.roles...), nil)
+		if code != c.status || strings.Contains(string(raw), secret) != c.secret {
+			t.Errorf("%v: %d, secret present %v", c.roles, code, strings.Contains(string(raw), secret))
+		}
+	}
+	if code, raw := f.env.Call(t, "GET", api+"/agent-configuration", "", nil); code != 401 || strings.Contains(string(raw), secret) {
+		t.Errorf("no token: %d", code)
+	}
+}

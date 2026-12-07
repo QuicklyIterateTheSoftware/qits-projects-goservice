@@ -110,6 +110,17 @@ func (s Service) Resolve(ctx context.Context, idOrSlug string) (store.Project, b
 	return p, err == nil, err
 }
 
+// EnsureAgentConfig makes the project's agent configuration repository, or
+// answers the one it has; created says which. The githost owns the rows,
+// so the seam decides (app.Repositories.EnsureAgentConfig).
+func (s Service) EnsureAgentConfig(ctx context.Context, id string) (app.RepositoryRow, bool, error) {
+	p, err := s.Get(ctx, id)
+	if err != nil {
+		return app.RepositoryRow{}, false, err
+	}
+	return s.D.Repositories.EnsureAgentConfig(ctx, p.ID, p.Slug)
+}
+
 // requireDeskProject: the delivery desk acts only in its own project (Java
 // ProjectController.requireDeskProject). The project is read first, so an
 // unknown id is still a 404.
