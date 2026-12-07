@@ -33,13 +33,14 @@ func TestOpenAPI(t *testing.T) {
 	})
 }
 
-// ownPacts are this service's calls to other services: all of them made by
-// the platform libraries, so all of them are the libraries' kits, built from
-// the providers' golden masters (their modules in go.mod).
+// ownPacts are this service's calls to other services, built from the
+// providers' golden masters (their modules in go.mod): the platform
+// libraries' kits, and the calls to qits-idp's tokens API.
 func ownPacts(t *testing.T) []contracts.ConsumerPact {
 	return []contracts.ConsumerPact{
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{Discover: auth.PactDiscover, JWKS: auth.PactJWKS, Mint: auth.PactMint}),
 		contracts.EventsPact(t, eventsgoldenmasters.FS, contracts.EventsCalls{Publish: eventstream.PactPublish, Body: eventstream.PactEventBody}),
+		idpTokensPact(t),
 	}
 }
 
