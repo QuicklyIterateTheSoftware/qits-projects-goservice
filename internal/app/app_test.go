@@ -85,3 +85,29 @@ func TestDeps(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = ' '
+	}
+	return len(p), nil
+}
+
+func TestReadBodyCap(t *testing.T) {
+	under := httptest.NewRequest("POST", "/", io.LimitReader(zeros{}, app.MaxBody))
+	if raw, err := app.ReadBody(under); err != nil || len(raw) != app.MaxBody {
+		t.Fatalf("at the cap: %d %v", len(raw), err)
+	}
+	over := httptest.NewRequest("POST", "/", io.LimitReader(zeros{}, app.MaxBody+1))
+	var he *app.HTTPError
+	if _, err := app.ReadBody(over); !errors.As(err, &he) || he.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("over the cap: %v", err)
+	}
+	var v struct{}
+	over = httptest.NewRequest("POST", "/", io.LimitReader(zeros{}, app.MaxBody+1))
+	if err := app.ReadJSON(over, &v); !errors.As(err, &he) || he.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("JSON over the cap: %v", err)
+	}
+}

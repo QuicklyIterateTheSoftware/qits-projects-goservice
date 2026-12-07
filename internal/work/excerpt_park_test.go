@@ -10,8 +10,8 @@ func TestExcerptIgnoresPlaceholderShapedInput(t *testing.T) {
 		"out of range 7 and `code`":     "out of range 7 and code",
 		"huge 999999999999999999999999": "huge 999999999999999999999999",
 		"only  and  stray":              "only and stray",
-		"adjacent `a``b` and ``c `d` e``":            "adjacent ab and c `d` e",
-		"two `x` `y` spans":                          "two x y spans",
+		"adjacent `a``b` and ``c `d` e``": "adjacent ab and c `d` e",
+		"two `x` `y` spans":               "two x y spans",
 	} {
 		got := Excerpt(in)
 		if got == nil || *got != want {

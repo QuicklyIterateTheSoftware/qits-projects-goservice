@@ -2,7 +2,6 @@ package work
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 
@@ -19,7 +18,7 @@ const prefix = "/projects/api"
 func Handlers(d *app.Deps) map[string]http.Handler {
 	s := Service{D: d}
 	fail := func(w http.ResponseWriter, err error) { app.WriteError(w, d.Log, err) }
-	body := func(r *http.Request) ([]byte, error) { return io.ReadAll(r.Body) }
+	body := app.ReadBody
 	h := map[string]http.HandlerFunc{
 		"POST " + prefix + "/work": func(w http.ResponseWriter, r *http.Request) {
 			raw, err := body(r)

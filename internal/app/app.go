@@ -196,12 +196,30 @@ func WriteError(w http.ResponseWriter, log *slog.Logger, err error) {
 	Fail(w, http.StatusInternalServerError, "Internal Server Error")
 }
 
+// MaxBody is the largest request body any API reads: the Java service's
+// quarkus.http.limits.max-body-size, 64M.
+const MaxBody = 64 << 20
+
+// ReadBody reads the request body, at most MaxBody bytes: a larger one is a
+// 413, a body that cannot be read a 400. Every API reads its body here.
+func ReadBody(r *http.Request) ([]byte, error) {
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, MaxBody))
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		return nil, Errorf(http.StatusRequestEntityTooLarge, "The request body is larger than %d bytes.", MaxBody)
+	case err != nil:
+		return nil, Errorf(http.StatusBadRequest, "The request body could not be read: %v", err)
+	}
+	return raw, nil
+}
+
 // ReadJSON decodes the request body into v. An empty body leaves v as it is;
 // a body that is not JSON of v's shape is a 400.
 func ReadJSON(r *http.Request, v any) error {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
+	raw, err := ReadBody(r)
 	if err != nil {
-		return Errorf(http.StatusBadRequest, "The request body could not be read: %v", err)
+		return err
 	}
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil
