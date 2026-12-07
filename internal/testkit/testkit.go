@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"strings"
 	"sync"
 	"testing"
@@ -256,6 +257,7 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 		// The fakes of the other services; configure replaces them.
 		Repositories: repostub.Stub{GithostURL: "https://githost.example.test", Log: log},
 		Githost:      &Githost{},
+		Workspaces:   &Workspaces{},
 	}
 	if configure != nil {
 		configure(d)
@@ -339,4 +341,85 @@ func (g *Githost) AddWrapper(projectID, slug, projectYML string) string {
 		g.Files[id+" .config/qits/project.yml"] = projectYML
 	}
 	return id
+}
+
+// Workspaces is a fake qits-workspaces: agents by work item, the work item
+// of each agent, and a record of the turns and signals it was sent.
+type Workspaces struct {
+	mu sync.Mutex
+	// Agents are every agent; AgentsFor answers those of the asked work
+	// items, and a nil WorkID always.
+	Agents []workspaces.Agent
+	// Works maps an agent id to its work item.
+	Works map[string]string
+	// Asked are the work ids of each AgentsFor call.
+	Asked   [][]string
+	turns   []Turn
+	signals []workspaces.Signal
+}
+
+// Turn is one agent turn the fake was handed.
+type Turn struct{ WorkID, Text string }
+
+// AgentsFor answers the agents of workIDs.
+func (w *Workspaces) AgentsFor(_ context.Context, workIDs []string) []workspaces.Agent {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.Asked = append(w.Asked, append([]string{}, workIDs...))
+	var out []workspaces.Agent
+	for _, a := range w.Agents {
+		for _, id := range workIDs {
+			if a.WorkID == nil || *a.WorkID == id {
+				out = append(out, a)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// WorkOf answers the agent's work item from Works.
+func (w *Workspaces) WorkOf(_ context.Context, agentID string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.Works[agentID]
+}
+
+// Deliver records the turn.
+func (w *Workspaces) Deliver(_ context.Context, workID, text string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.turns = append(w.turns, Turn{workID, text})
+}
+
+// EntityChanged records the signal.
+func (w *Workspaces) EntityChanged(_ context.Context, s workspaces.Signal) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.signals = append(w.signals, s)
+}
+
+// Turns are the turns handed so far.
+func (w *Workspaces) Turns() []Turn {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]Turn{}, w.turns...)
+}
+
+// Signals are the signals sent so far.
+func (w *Workspaces) Signals() []workspaces.Signal {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]workspaces.Signal{}, w.signals...)
+}
+
+// WaitTurns waits up to five seconds for n turns (they are handed off the
+// request) and answers those there are.
+func (w *Workspaces) WaitTurns(n int) []Turn {
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if t := w.Turns(); len(t) >= n {
+			return t
+		}
+	}
+	return w.Turns()
 }

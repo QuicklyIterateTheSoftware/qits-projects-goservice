@@ -41,6 +41,10 @@ type Config struct {
 	// GithostURL is the githost's origin (QITS_PROJECTS_GITHOST_URL, else
 	// https://githost.qits.<QITS_DOMAIN>). Without either the start stops.
 	GithostURL string
+	// WorkspacesURL is qits-workspaces' origin (QITS_PROJECTS_WORKSPACES_URL,
+	// else https://workspaces.qits.<QITS_DOMAIN>). Without either the start
+	// stops.
+	WorkspacesURL string
 	// Domain is the platform's domain (QITS_DOMAIN). The guide writes it as
 	// "<domain>"; empty leaves the placeholder.
 	Domain string
@@ -74,6 +78,9 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("QITS_EVENTSTREAM_NAME_PREFIX: %w", err)
 	}
 	if c.GithostURL, err = origin("QITS_PROJECTS_GITHOST_URL", "githost", c.Domain); err != nil {
+		return Config{}, err
+	}
+	if c.WorkspacesURL, err = origin("QITS_PROJECTS_WORKSPACES_URL", "workspaces", c.Domain); err != nil {
 		return Config{}, err
 	}
 	for _, name := range strings.Split(os.Getenv("QITS_PROJECTS_RESERVED_SLUGS"), ",") {

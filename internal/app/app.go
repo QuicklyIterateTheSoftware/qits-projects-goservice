@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // Mux is what the routes register on. *http.ServeMux is one; so is the
@@ -67,6 +68,9 @@ type Deps struct {
 	// nil is NoMoveHooks, which does nothing (qits-3396 and the workspaces
 	// step bring the real ones).
 	Moves MoveHooks
+	// Workspaces asks qits-workspaces about agents and tells them what
+	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
+	Workspaces Workspaces
 
 	once sync.Once
 }
@@ -88,6 +92,43 @@ func (d *Deps) MoveHooks() MoveHooks {
 	}
 	return d.Moves
 }
+
+// Agents are d.Workspaces, NoWorkspaces when unset.
+func (d *Deps) Agents() Workspaces {
+	if d.Workspaces == nil {
+		return NoWorkspaces{}
+	}
+	return d.Workspaces
+}
+
+// Workspaces is what this service asks and tells qits-workspaces.
+// *workspaces.Client is one. No method fails: each logs what goes wrong
+// and answers empty.
+type Workspaces interface {
+	// AgentsFor are the agents of the work items, removed ones too.
+	AgentsFor(ctx context.Context, workIDs []string) []workspaces.Agent
+	// WorkOf is the work item an agent works on; "" when not known.
+	WorkOf(ctx context.Context, agentID string) string
+	// Deliver hands the agent of a work item one turn.
+	Deliver(ctx context.Context, workID, text string)
+	// EntityChanged tells the agent of a work item its new state.
+	EntityChanged(ctx context.Context, s workspaces.Signal)
+}
+
+// NoWorkspaces knows no agent and tells nobody.
+type NoWorkspaces struct{}
+
+// AgentsFor answers none.
+func (NoWorkspaces) AgentsFor(context.Context, []string) []workspaces.Agent { return nil }
+
+// WorkOf answers none.
+func (NoWorkspaces) WorkOf(context.Context, string) string { return "" }
+
+// Deliver does nothing.
+func (NoWorkspaces) Deliver(context.Context, string, string) {}
+
+// EntityChanged does nothing.
+func (NoWorkspaces) EntityChanged(context.Context, workspaces.Signal) {}
 
 // Moved is one status move, as the hooks see it.
 type Moved struct {

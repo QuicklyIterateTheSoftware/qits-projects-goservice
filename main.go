@@ -31,6 +31,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
 )
 
@@ -118,6 +119,7 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 		Repositories: repostub.Stub{GithostURL: cfg.GithostURL, Log: log},
 		Githost:      githost.New(cfg.GithostURL, tokens),
 		Hints:        &hints.Hub{},
+		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 	}
 
 	var probes health.Registry

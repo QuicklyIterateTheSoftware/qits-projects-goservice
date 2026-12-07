@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 func TestWriteError(t *testing.T) {
@@ -109,5 +111,25 @@ func TestReadBodyCap(t *testing.T) {
 	over = httptest.NewRequest("POST", "/", io.LimitReader(zeros{}, app.MaxBody+1))
 	if err := app.ReadJSON(over, &v); !errors.As(err, &he) || he.Status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("JSON over the cap: %v", err)
+	}
+}
+
+// Without the seams set, a move hands nothing on and no agent is known.
+func TestUnsetSeams(t *testing.T) {
+	d := &app.Deps{}
+	ctx := context.Background()
+	h := d.MoveHooks()
+	h.DiscardRefinement(ctx, "e")
+	h.AfterMove(ctx, app.Moved{})
+	h.Transitioned(ctx, nil)
+	w := d.Agents()
+	if len(w.AgentsFor(ctx, []string{"e"})) != 0 || w.WorkOf(ctx, "a") != "" {
+		t.Fatal("an unset workspaces knows agents")
+	}
+	w.Deliver(ctx, "e", "x")
+	w.EntityChanged(ctx, workspaces.Signal{})
+	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Moves: app.NoMoveHooks{}}
+	if set.Agents() != (app.NoWorkspaces{}) || set.MoveHooks() != (app.NoMoveHooks{}) {
+		t.Fatal("a set seam is not used")
 	}
 }

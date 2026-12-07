@@ -1,0 +1,193 @@
+package workspaces_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+type token struct{}
+
+func (token) Token(context.Context) (string, error) { return "t0k", nil }
+
+// fake is a qits-workspaces whose routes answer as given; it records each
+// request's path, query and body.
+type fake struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (f *fake) client(t *testing.T, routes map[string]func(http.ResponseWriter, *http.Request)) *workspaces.Client {
+	t.Helper()
+	mux := http.NewServeMux()
+	for p, h := range routes {
+		mux.HandleFunc(p, func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer t0k" {
+				w.WriteHeader(401)
+				return
+			}
+			raw, _ := io.ReadAll(r.Body)
+			f.mu.Lock()
+			f.seen = append(f.seen, r.URL.RequestURI()+" "+string(raw))
+			f.mu.Unlock()
+			h(w, r)
+		})
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return workspaces.New(srv.URL+"/", token{}, nil)
+}
+
+func answer(status int, body string) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+func TestAgentsFor(t *testing.T) {
+	f := &fake{}
+	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /workspaces/api/agent-dispatches/references": func(w http.ResponseWriter, r *http.Request) {
+			ids := r.URL.Query()["workId"]
+			switch ids[0] {
+			case "bad":
+				answer(500, "no")(w, r)
+				return
+			case "junk":
+				answer(200, "nope")(w, r)
+				return
+			}
+			var entries []map[string]any
+			for _, id := range ids {
+				entries = append(entries, map[string]any{"agent": map[string]any{
+					"agentId": "a-" + id, "repositoryId": "r", "workId": id, "entityId": "x-1",
+					"wrapperBranch": "ticket/x-1", "state": "ACTIVE", "workspaceRowId": 7}})
+			}
+			entries = append(entries,
+				map[string]any{"agent": map[string]any{"agentId": "", "repositoryId": "r"}},
+				map[string]any{"agent": map[string]any{"agentId": "no-repo"}},
+				map[string]any{"other": 1})
+			raw, _ := json.Marshal(map[string]any{"entries": entries})
+			_, _ = w.Write(raw)
+		},
+	})
+	ctx := context.Background()
+	if got := c.AgentsFor(ctx, nil); len(got) != 0 {
+		t.Fatalf("none asked: %v", got)
+	}
+	got := c.AgentsFor(ctx, []string{"w1", "w1", " ", "w2"})
+	if len(got) != 2 || got[0].AgentID != "a-w1" || *got[0].WorkID != "w1" || *got[0].WorkspaceRowID != 7 ||
+		*got[0].State != "ACTIVE" || *got[0].EntityID != "x-1" || *got[0].WrapperBranch != "ticket/x-1" {
+		t.Fatalf("agents: %+v", got)
+	}
+	// 120 ids are three calls of at most 50.
+	f.seen = nil
+	var many []string
+	for i := range 120 {
+		many = append(many, fmt.Sprintf("m%d", i))
+	}
+	if got := c.AgentsFor(ctx, many); len(got) != 120 || len(f.seen) != 3 {
+		t.Fatalf("chunks: %d agents, %d calls", len(got), len(f.seen))
+	}
+	// A chunk that fails adds nothing; the others still count.
+	if got := c.AgentsFor(ctx, []string{"bad"}); len(got) != 0 {
+		t.Fatalf("refused: %v", got)
+	}
+	if got := c.AgentsFor(ctx, []string{"junk"}); len(got) != 0 {
+		t.Fatalf("junk: %v", got)
+	}
+}
+
+func TestWorkOf(t *testing.T) {
+	c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /workspaces/api/agents/a1":   answer(200, `{"agentId":"a1","workId":"w1"}`),
+		"GET /workspaces/api/agents/a2":   answer(200, `{"agentId":"a2"}`),
+		"GET /workspaces/api/agents/a3":   answer(200, `nope`),
+		"GET /workspaces/api/agents/a4":   answer(503, `down`),
+		"GET /workspaces/api/agents/gone": answer(404, ``),
+	})
+	ctx := context.Background()
+	for id, want := range map[string]string{"a1": "w1", "a2": "", "a3": "", "a4": "", "gone": "", "": ""} {
+		if got := c.WorkOf(ctx, id); got != want {
+			t.Fatalf("%s: %q", id, got)
+		}
+	}
+}
+
+func TestDeliver(t *testing.T) {
+	f := &fake{}
+	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"POST /workspaces/api/agent-dispatches/delivery": func(w http.ResponseWriter, r *http.Request) {
+			f.mu.Lock()
+			last := f.seen[len(f.seen)-1]
+			f.mu.Unlock()
+			switch {
+			case strings.Contains(last, `"w-ok"`):
+				answer(200, `{"agentId":"a","delivered":true}`)(w, r)
+			case strings.Contains(last, `"w-none"`):
+				answer(200, `{"detail":"no agent"}`)(w, r)
+			case strings.Contains(last, `"w-idle"`):
+				answer(200, `{"agentId":"a"}`)(w, r)
+			case strings.Contains(last, `"w-junk"`):
+				answer(200, `nope`)(w, r)
+			default:
+				answer(500, `broken`)(w, r)
+			}
+		},
+	})
+	for _, id := range []string{"w-ok", "w-none", "w-idle", "w-junk", "w-err"} {
+		c.Deliver(context.Background(), id, "(dev just commented on x-1)")
+	}
+	if len(f.seen) != 5 || !strings.HasSuffix(f.seen[0], `{"workId":"w-ok","text":"(dev just commented on x-1)","compactFirst":false}`) {
+		t.Fatalf("sent: %v", f.seen)
+	}
+}
+
+func TestEntityChanged(t *testing.T) {
+	f := &fake{}
+	status := 200
+	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"POST /workspaces/api/agent-dispatches/entity": func(w http.ResponseWriter, r *http.Request) { answer(status, `{}`)(w, r) },
+	})
+	explicit, waiting, by := "EXPLICIT", "AGENT_WAITING", "dev"
+	ctx := context.Background()
+	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w", Title: "T", Status: "IMPLEMENTING", Blocked: true, BlockSource: &explicit, BlockedBy: &by})
+	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w", Title: "T", Status: "IMPLEMENTING", Blocked: true, BlockSource: &waiting, BlockedBy: &by})
+	status = 500
+	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w", Title: "T", Status: "IMPLEMENTING"})
+	want := []string{
+		`{"blockSource":"EXPLICIT","blocked":true,"blockedBy":"dev","status":"IMPLEMENTING","title":"T","workId":"w"}`,
+		`{"blockSource":"AGENT_WAITING","blocked":true,"status":"IMPLEMENTING","title":"T","workId":"w"}`,
+		`{"blocked":false,"status":"IMPLEMENTING","title":"T","workId":"w"}`,
+	}
+	for i, w := range want {
+		if !strings.HasSuffix(f.seen[i], w) {
+			t.Fatalf("%d: %s", i, f.seen[i])
+		}
+	}
+}
+
+// A qits-workspaces that is not there costs nothing but log lines.
+func TestUnreachable(t *testing.T) {
+	c := workspaces.New("http://127.0.0.1:1", token{}, slog.New(slog.DiscardHandler))
+	ctx := context.Background()
+	if len(c.AgentsFor(ctx, []string{"w"})) != 0 || c.WorkOf(ctx, "a") != "" {
+		t.Fatal("answered from nowhere")
+	}
+	c.Deliver(ctx, "w", "x")
+	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w"})
+	bad := &workspaces.Client{BaseURL: "http://bad host", HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
+	if bad.WorkOf(ctx, "a") != "" {
+		t.Fatal("a bad address answered")
+	}
+}

@@ -55,5 +55,8 @@ func TestEveryCallHasAPact(t *testing.T) {
 		"internal/githost.Client.do": "the calls to the githost (a repository row, a project's repositories, a file; " +
 			"qits-3390, qits-3391): qits-githost-goservice publishes its golden masters for maven and npm only, so no " +
 			"Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
+		"internal/workspaces.Client.do": "the calls to qits-workspaces (the agents of work items, an agent's work item, " +
+			"an agent turn, a work item's new state; qits-3391): qits-workspaces publishes no golden masters for go, so " +
+			"no Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
 	}})
 }

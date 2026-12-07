@@ -1,0 +1,276 @@
+// Package workspaces is this service's client of qits-workspaces, which runs
+// the agents: which agents stand on a work item, which work item an agent
+// works on, a turn for an agent, and a work item's new state for its agent.
+// Every call carries the service's own bearer. No call ever fails its
+// caller: each failure is one log line and an empty answer, as in the Java
+// service (HttpWorkspaceAgentDispatch, HttpWorkspaceAgentLookup,
+// HttpWorkspaceAgentTurns, HttpWorkspaceAgentEntities).
+package workspaces
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"qits.wohlben.eu/qits-integrations-golib/httpx"
+)
+
+// Agent is one agent qits-workspaces names for a work item.
+type Agent struct {
+	AgentID        string
+	WorkspaceRowID *int64
+	RepositoryID   string
+	WorkID         *string
+	// EntityID is the work item's qualified id as a label; nil for none.
+	EntityID      *string
+	WrapperBranch *string
+	// State is ACTIVE, OBSOLETE or REMOVED: qits-workspaces' word.
+	State *string
+}
+
+// Signal is a work item's new state, for its agent.
+type Signal struct {
+	WorkID, Title, Status string
+	Blocked               bool
+	// BlockSource is EXPLICIT, AGENT_WAITING or BOTH; nil when not blocked.
+	BlockSource *string
+	// BlockedBy is who set the explicit block; sent only with one.
+	BlockedBy *string
+}
+
+// LookupChunk is the most work ids one reference lookup carries.
+const LookupChunk = 50
+
+// The bounds of each call, as Java's.
+const (
+	referencesTimeout = 3 * time.Second
+	agentTimeout      = 5 * time.Second
+	deliveryTimeout   = 30 * time.Second
+	entityTimeout     = 5 * time.Second
+)
+
+// Client calls qits-workspaces.
+type Client struct {
+	// BaseURL is qits-workspaces' origin, e.g. https://workspaces.qits.<domain>.
+	BaseURL string
+	// HTTP makes the calls; it adds the bearer.
+	HTTP *http.Client
+	Log  *slog.Logger
+}
+
+// New returns a client for qits-workspaces at base, sending the bearer of
+// tokens.
+func New(base string, tokens httpx.TokenSource, log *slog.Logger) *Client {
+	base = strings.TrimRight(base, "/")
+	t := &httpx.Transport{Tokens: tokens, AllowedHosts: []string{base}}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Client{BaseURL: base, HTTP: &http.Client{Transport: t, Timeout: time.Minute}, Log: log}
+}
+
+// AgentsFor are the agents of the work items, removed ones too, asked in
+// chunks of LookupChunk one after another. A chunk that fails is logged and
+// adds nothing.
+func (c *Client) AgentsFor(ctx context.Context, workIDs []string) []Agent {
+	var ids []string
+	seen := map[string]bool{}
+	for _, id := range workIDs {
+		if strings.TrimSpace(id) != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	var out []Agent
+	for from := 0; from < len(ids); from += LookupChunk {
+		out = append(out, c.lookup(ctx, ids[from:min(from+LookupChunk, len(ids))])...)
+	}
+	return out
+}
+
+func (c *Client) lookup(ctx context.Context, chunk []string) []Agent {
+	q := make([]string, len(chunk))
+	for i, id := range chunk {
+		q[i] = "workId=" + url.QueryEscape(id)
+	}
+	status, body, err := c.do(ctx, referencesTimeout, http.MethodGet, "/workspaces/api/agent-dispatches/references?"+strings.Join(q, "&"), nil)
+	if err != nil {
+		c.Log.Warn("could not read the agents of work items, so none are reported for them", "count", len(chunk), "error", err)
+		return nil
+	}
+	if status != http.StatusOK {
+		c.Log.Warn("qits-workspaces refused an agent lookup; reporting none", "count", len(chunk), "status", status, "body", clip(body))
+		return nil
+	}
+	var answer struct {
+		Entries []struct {
+			Agent map[string]any `json:"agent"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		c.Log.Warn("qits-workspaces answered an agent lookup that is no JSON; reporting none", "count", len(chunk), "error", err)
+		return nil
+	}
+	var out []Agent
+	for _, e := range answer.Entries {
+		if a, ok := agentOf(e.Agent); ok {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// agentOf reads one agent row; false without an agentId or a repositoryId.
+func agentOf(row map[string]any) (Agent, bool) {
+	id, _ := row["agentId"].(string)
+	repo, isString := row["repositoryId"].(string)
+	if strings.TrimSpace(id) == "" || !isString {
+		return Agent{}, false
+	}
+	a := Agent{AgentID: id, RepositoryID: repo, WorkID: text(row["workId"]), EntityID: text(row["entityId"]),
+		WrapperBranch: text(row["wrapperBranch"]), State: text(row["state"])}
+	if n, ok := row["workspaceRowId"].(float64); ok {
+		v := int64(n)
+		a.WorkspaceRowID = &v
+	}
+	return a, true
+}
+
+func text(v any) *string {
+	if s, ok := v.(string); ok {
+		return &s
+	}
+	return nil
+}
+
+// WorkOf is the work item agentID works on; "" when it is not known.
+func (c *Client) WorkOf(ctx context.Context, agentID string) string {
+	if strings.TrimSpace(agentID) == "" {
+		return ""
+	}
+	couldNot := func(reason string, args ...any) string {
+		c.Log.Warn("could not find the work item of an agent; its comment names none", append([]any{"agent", agentID, "reason", reason}, args...)...)
+		return ""
+	}
+	status, body, err := c.do(ctx, agentTimeout, http.MethodGet, "/workspaces/api/agents/"+url.PathEscape(agentID), nil)
+	switch {
+	case err != nil:
+		return couldNot("the call failed", "error", err)
+	case status == http.StatusNotFound:
+		c.Log.Debug("qits-workspaces knows no such agent", "agent", agentID)
+		return ""
+	case status/100 != 2:
+		return couldNot("refused", "status", status, "body", clip(body))
+	}
+	var answer map[string]any
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return couldNot("an answer that is no JSON", "error", err)
+	}
+	work, _ := answer["workId"].(string)
+	if strings.TrimSpace(work) == "" {
+		return couldNot("no workId", "body", clip(body))
+	}
+	return work
+}
+
+// Deliver hands the agent of workID one turn with text.
+func (c *Client) Deliver(ctx context.Context, workID, text string) {
+	body, _ := json.Marshal(struct {
+		WorkID       string `json:"workId"`
+		Text         string `json:"text"`
+		CompactFirst bool   `json:"compactFirst"`
+	}{workID, text, false})
+	couldNot := func(reason string, args ...any) {
+		c.Log.Warn("could not tell the agent of a work item what happened", append([]any{"work", workID, "reason", reason}, args...)...)
+	}
+	status, raw, err := c.do(ctx, deliveryTimeout, http.MethodPost, "/workspaces/api/agent-dispatches/delivery", body)
+	switch {
+	case err != nil:
+		couldNot("the call failed", "error", err)
+		return
+	case status/100 != 2:
+		couldNot("refused", "status", status, "body", clip(raw))
+		return
+	}
+	var answer map[string]any
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		couldNot("an answer that is no JSON", "error", err)
+		return
+	}
+	if id, _ := answer["agentId"].(string); strings.TrimSpace(id) == "" {
+		c.Log.Debug("the work item has no agent, so the turn was not delivered", "work", workID)
+		return
+	}
+	if answer["launched"] != true && answer["resumed"] != true && answer["delivered"] != true {
+		couldNot("neither delivered, launched nor resumed", "body", clip(raw))
+		return
+	}
+	c.Log.Info("qits-workspaces took the turn", "work", workID, "agent", answer["agentId"])
+}
+
+// EntityChanged tells the agent of s.WorkID the work item's new state.
+func (c *Client) EntityChanged(ctx context.Context, s Signal) {
+	m := map[string]any{"workId": s.WorkID, "title": s.Title, "status": s.Status, "blocked": s.Blocked}
+	if s.BlockSource != nil {
+		m["blockSource"] = *s.BlockSource
+		if s.BlockedBy != nil && (*s.BlockSource == "EXPLICIT" || *s.BlockSource == "BOTH") {
+			m["blockedBy"] = *s.BlockedBy
+		}
+	}
+	body, _ := json.Marshal(m)
+	couldNot := func(reason string, args ...any) {
+		c.Log.Warn("could not tell the agent of a work item its new state; the item stands as written",
+			append([]any{"work", s.WorkID, "reason", reason}, args...)...)
+	}
+	status, raw, err := c.do(ctx, entityTimeout, http.MethodPost, "/workspaces/api/agent-dispatches/entity", body)
+	switch {
+	case err != nil:
+		couldNot("the call failed", "error", err)
+	case status/100 != 2:
+		couldNot("refused", "status", status, "body", clip(raw))
+	default:
+		c.Log.Debug("told the agent of a work item its new state", "work", s.WorkID)
+	}
+}
+
+func (c *Client) do(ctx context.Context, timeout time.Duration, method, path string, body []byte) (int, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, reader)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("qits-workspaces: %s %s: %w", method, path, err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if err != nil {
+		return 0, nil, fmt.Errorf("qits-workspaces: %s %s: %w", method, path, err)
+	}
+	return res.StatusCode, raw, nil
+}
+
+func clip(body []byte) string {
+	s := strings.TrimSpace(string(body))
+	if len(s) > 300 {
+		s = s[:300] + "…"
+	}
+	return s
+}

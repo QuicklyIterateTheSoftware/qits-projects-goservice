@@ -90,6 +90,7 @@ func environment(t *testing.T) (*testkit.Idp, *otlp) {
 		"QITS_HTTP_ADDR":                  "127.0.0.1:0",
 		"QITS_EVENTSTREAM_ENABLED":        "false",
 		"QITS_PROJECTS_GITHOST_URL":       "http://127.0.0.1:1",
+		"QITS_PROJECTS_WORKSPACES_URL":    "http://127.0.0.1:1",
 	} {
 		t.Setenv(k, v)
 	}
@@ -206,6 +207,7 @@ func TestRunRefusesToStart(t *testing.T) {
 			return map[string]string{"QITS_RESOURCE_IDP_URL": "", "QITS_DOMAIN": ""}
 		}, want: auth.ErrNotConfigured.Error()},
 		{name: "no githost address", unset: "QITS_PROJECTS_GITHOST_URL", want: "QITS_PROJECTS_GITHOST_URL"},
+		{name: "no workspaces address", unset: "QITS_PROJECTS_WORKSPACES_URL", want: "QITS_PROJECTS_WORKSPACES_URL"},
 		{name: "a bad event prefix", set: func(*testing.T) map[string]string {
 			return map[string]string{"QITS_EVENTSTREAM_NAME_PREFIX": "9 bad"}
 		}, want: "QITS_EVENTSTREAM_NAME_PREFIX"},
