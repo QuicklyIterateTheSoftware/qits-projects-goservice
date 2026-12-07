@@ -175,6 +175,31 @@ func TestTheFakeWorkspaces(t *testing.T) {
 	if s := ws.Signals(); len(s) != 1 || s[0].Status != "DONE" {
 		t.Fatal(s)
 	}
+	// Dispatch answers Made, "agent-41" when it names none, or fails.
+	if d, err := ws.Dispatch(ctx, "r", "ticket/x-1", workspaces.Subject{WorkID: "w1"}, "go"); err != nil || d.AgentID != "agent-41" ||
+		len(ws.Dispatches) != 1 || ws.Dispatches[0].Branch != "ticket/x-1" || ws.Dispatches[0].Subject.WorkID != "w1" {
+		t.Fatalf("%+v %v", d, err)
+	}
+	ws.Made = workspaces.Dispatched{AgentID: "a9"}
+	if d, _ := ws.Dispatch(ctx, "r", "b", workspaces.Subject{}, "go"); d.AgentID != "a9" {
+		t.Fatal(d)
+	}
+	ws.DispatchErr = errors.New("down")
+	if _, err := ws.Dispatch(ctx, "r", "b", workspaces.Subject{}, "go"); err == nil {
+		t.Fatal("no error")
+	}
+	// Turn answers DELIVERED unless Outcome says otherwise.
+	if got := ws.Turn(ctx, "w1", "t"); got.Outcome != workspaces.Delivered {
+		t.Fatal(got)
+	}
+	ws.Outcome, ws.Detail = workspaces.NoAgent, "none"
+	if got := ws.Turn(ctx, "w1", "t"); got != (workspaces.Turn{Outcome: workspaces.NoAgent, Detail: "none"}) {
+		t.Fatal(got)
+	}
+	// WaitTurns gives up after its deadline with what it has.
+	if got := ws.WaitTurns(99); len(got) != 3 {
+		t.Fatal(len(got))
+	}
 }
 
 // PaddedJSON pads to exactly the size, and leaves an object at or over it.
