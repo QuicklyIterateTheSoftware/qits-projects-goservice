@@ -86,11 +86,35 @@ func socketExpiry(c *auth.Claims) time.Time {
 	return c.ExpiresAt.Time
 }
 
-// ControlSocket serves /projects/daemon/{projectId} (Java AgentControlSocket
-// and AgentControlSocketAccess) behind the route's role check (qits:system,
-// qits:agent). An agent without qits:system opens only the socket of a
-// project its token covers; a platform token's subject must be the one the
-// desk holds. Either refusal is 403 before the upgrade.
+// identity is who opened a control socket.
+type identity struct {
+	subject string
+	// system is a qits:system caller whose subject is no platform token.
+	system bool
+}
+
+// admitted reports whether id may hold the project's control socket: the
+// identity the project's desk holds its token for, or a qits:system caller
+// that is no platform token.
+func (h *Host) admitted(ctx context.Context, projectID string, id identity) bool {
+	if id.system {
+		return true
+	}
+	return id.subject != "" && h.Tunnels.BoundSubject != nil && id.subject == h.Tunnels.BoundSubject(ctx, projectID)
+}
+
+// ControlSocket serves /projects/daemon/{projectId} (Java AgentControlSocket)
+// behind the route's role check (qits:system, qits:agent).
+//
+// Stricter than Java on purpose (AgentControlSocketAccess.java:67-77 admits
+// any qits:system or qits:agent caller that is not a platform token, an
+// agent only within its project claim): the socket receives the desk's
+// prompts and credentials, so only the identity the project's desk holds
+// its token for, or a qits:system caller that is no platform token, may
+// open it. Anyone else is 403 before the upgrade. A socket of another
+// identity does not replace a live one (Java AgentDaemonRegistry.java:262
+// replaces any): that is 409, unless the live identity is no longer
+// admitted.
 func (h *Host) ControlSocket() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		projectID := r.PathValue("projectId")
@@ -99,12 +123,16 @@ func (h *Host) ControlSocket() http.Handler {
 			return
 		}
 		c := caller.From(r.Context())
-		if c.IsBoundAgent(caller.System) && !c.CoversProject(projectID) {
+		id := identity{subject: c.Subject(), system: c.Has(caller.System) && !isTokenSubject(c.Subject())}
+		if !h.admitted(r.Context(), projectID, id) {
+			h.log.Info("refused a desk daemon control socket", "project", projectID, "subject", id.subject)
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		if s := c.Subject(); isTokenSubject(s) && (h.Tunnels.BoundSubject == nil || s != h.Tunnels.BoundSubject(r.Context(), projectID)) {
-			w.WriteHeader(http.StatusForbidden)
+		if !h.replaceable(r.Context(), projectID, id) {
+			h.log.Info("refused a second desk daemon control socket of another identity", "project", projectID,
+				"subject", id.subject)
+			w.WriteHeader(http.StatusConflict)
 			return
 		}
 		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
@@ -113,9 +141,15 @@ func (h *Host) ControlSocket() http.Handler {
 		}
 		ws.SetReadLimit(controlReadLimit)
 		ctx := r.Context()
-		conn := h.Registry.register(projectID, ws)
-		defer h.Registry.unregister(conn)
 		defer ws.CloseNow()
+		conn := h.Registry.register(projectID, ws, id, func(live identity) bool {
+			return live.subject == id.subject || !h.admitted(context.WithoutCancel(ctx), projectID, live)
+		})
+		if conn == nil {
+			_ = ws.Close(websocket.StatusPolicyViolation, "another daemon holds this project's socket")
+			return
+		}
+		defer h.Registry.unregister(conn)
 		if expiry := socketExpiry(auth.ClaimsFrom(ctx)); !expiry.IsZero() {
 			t := time.AfterFunc(time.Until(expiry), func() {
 				_ = ws.Close(websocket.StatusPolicyViolation, "Authentication expired")
@@ -138,6 +172,14 @@ func (h *Host) ControlSocket() http.Handler {
 			h.Registry.onFrame(ctx, conn, f)
 		}
 	})
+}
+
+// replaceable reports whether a socket of id may take the project's place
+// from the live one: there is none, it is the same identity, or the live
+// identity is no longer admitted (a desk whose token was swapped).
+func (h *Host) replaceable(ctx context.Context, projectID string, id identity) bool {
+	live, ok := h.Registry.holder(projectID)
+	return !ok || live.subject == id.subject || !h.admitted(ctx, projectID, live)
 }
 
 // The proxy's answers (Java ContainerProxyRoute).
@@ -185,6 +227,12 @@ func (h *Host) Container() http.Handler {
 				pr.Out.URL.Host = authority
 				pr.Out.Host = authority
 				pr.Out.Header.Set("Authorization", "Bearer "+token)
+			},
+			// Java strips no response header; this proxy drops Set-Cookie, so
+			// a daemon cannot set a cookie on the platform's host.
+			ModifyResponse: func(res *http.Response) error {
+				res.Header.Del("Set-Cookie")
+				return nil
 			},
 			FlushInterval: -1,
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {

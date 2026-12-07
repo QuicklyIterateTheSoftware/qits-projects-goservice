@@ -89,11 +89,30 @@ type conn struct {
 	ws      *websocket.Conn
 	writeMu sync.Mutex
 	info    Info
+	who     identity
 }
 
-func (r *Registry) register(projectID string, ws *websocket.Conn) *conn {
-	c := &conn{ws: ws, info: Info{ProjectID: projectID, ConnectedAt: r.now()}}
+// holder is the identity of the project's live connection.
+func (r *Registry) holder(projectID string) (identity, bool) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := r.conns[projectID]
+	if c == nil {
+		return identity{}, false
+	}
+	return c.who, true
+}
+
+// register makes ws the project's connection. A live connection of another
+// identity is replaced only when replaces says so; else register answers
+// nil.
+func (r *Registry) register(projectID string, ws *websocket.Conn, who identity, replaces func(live identity) bool) *conn {
+	c := &conn{ws: ws, info: Info{ProjectID: projectID, ConnectedAt: r.now()}, who: who}
+	r.mu.Lock()
+	if live := r.conns[projectID]; live != nil && !replaces(live.who) {
+		r.mu.Unlock()
+		return nil
+	}
 	r.conns[projectID] = c
 	delete(r.failures, projectID)
 	r.lastActive[projectID] = c.info.ConnectedAt

@@ -40,6 +40,8 @@ func start(t *testing.T) *env {
 	log := slog.New(slog.NewTextHandler(syncWriter{e}, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	e.host = daemon.New("daemon-token", 13338, func(_ context.Context, id string) string {
 		if id == project {
+			e.mu.Lock()
+			defer e.mu.Unlock()
 			return e.bound
 		}
 		return ""
@@ -215,8 +217,10 @@ func TestTheControlSocketsAccess(t *testing.T) {
 		{"a person", e.idp.Person(t, "qits:admin"), 403},
 		{"an agent of another project", e.idp.MintClaims(t, map[string]any{"project": "p2"}, "qits:agent"), 403},
 		{"an agent without a project", e.idp.Mint(t, "qits:agent"), 403},
-		{"an agent of the project", e.idp.MintClaims(t, map[string]any{"project": project}, "qits:agent"), 101},
-		{"an agent of every project", e.idp.MintClaims(t, map[string]any{"project": "*"}, "qits:agent"), 101},
+		// Stricter than Java (AgentControlSocketAccess.java:67-77 admits these two).
+		{"an agent of the project", e.idp.MintClaims(t, map[string]any{"project": project}, "qits:agent"), 403},
+		{"an agent of every project", e.idp.MintClaims(t, map[string]any{"project": "*"}, "qits:agent"), 403},
+		{"the desk's token as an agent", e.idp.MintClaims(t, map[string]any{"sub": "tok-desk", "project": project}, "qits:agent"), 101},
 		{"a system agent of another project", e.idp.MintClaims(t, map[string]any{"project": "p2"}, "qits:agent", "qits:system"), 101},
 		{"another token subject", e.idp.MintClaims(t, map[string]any{"sub": "tok-other"}, "qits:system"), 403},
 		{"the desk's token", e.idp.MintClaims(t, map[string]any{"sub": "tok-desk"}, "qits:system"), 101},
@@ -226,6 +230,11 @@ func TestTheControlSocketsAccess(t *testing.T) {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 		d.Shutdown()
+	}
+	// The desk token of p1 opens no other project's socket.
+	other := &daemontest.Daemon{Base: e.url, ProjectID: "p2", Bearer: e.idp.MintClaims(t, map[string]any{"sub": "tok-desk"}, "qits:agent")}
+	if got := other.Connect(t); got != 403 {
+		t.Fatal("another project", got)
 	}
 	// The tunnel's prefix without a nonce is no project.
 	d := &daemontest.Daemon{Base: e.url, ProjectID: "stream", Bearer: e.system(t)}
@@ -502,5 +511,75 @@ func TestProtocolHelpers(t *testing.T) {
 		if strings.Contains(s, "secret") || !strings.Contains(s, "tok-1") {
 			t.Fatal(s)
 		}
+	}
+}
+
+func TestAnotherIdentityDoesNotReplaceALiveSocket(t *testing.T) {
+	e := start(t)
+	desk := e.idp.MintClaims(t, map[string]any{"sub": "tok-desk"}, "qits:agent")
+	d := e.daemon(t, desk, 1, nil)
+	d.Connect(t)
+	d.Next(t)
+	if got := e.daemon(t, e.system(t), 1, nil).Connect(t); got != 409 {
+		t.Fatal("a system caller took the desk's socket", got)
+	}
+	// The same identity reconnecting replaces its own socket.
+	again := e.daemon(t, desk, 2, nil)
+	if got := again.Connect(t); got != 101 {
+		t.Fatal(got)
+	}
+	again.Next(t)
+	eventually(t, "replaced", func() bool {
+		info, _ := e.host.Registry.Lookup(project)
+		return info.CapabilityVersion == 2
+	})
+	// Once the desk's token is swapped, the old identity no longer holds the socket.
+	e.mu.Lock()
+	e.bound = "tok-new"
+	e.mu.Unlock()
+	fresh := e.daemon(t, e.idp.MintClaims(t, map[string]any{"sub": "tok-new"}, "qits:agent"), 3, nil)
+	if got := fresh.Connect(t); got != 101 {
+		t.Fatal(got)
+	}
+	fresh.Next(t)
+	eventually(t, "taken over", func() bool { info, _ := e.host.Registry.Lookup(project); return info.CapabilityVersion == 3 })
+}
+
+func TestTheProxySendsItsOwnBearerAndDropsCookies(t *testing.T) {
+	e := start(t)
+	var got http.Header
+	var mu sync.Mutex
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got = r.Header.Clone()
+		mu.Unlock()
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "x"})
+		w.Header().Set("Content-Security-Policy", "default-src 'none'")
+		w.WriteHeader(200)
+	})
+	d := e.daemon(t, e.system(t), 1, api)
+	d.Connect(t)
+	d.Next(t)
+	admin := e.idp.Person(t, "qits:admin")
+	req, _ := http.NewRequest("GET", e.url+"/projects/container/p1/x", nil)
+	req.Header.Set("Authorization", "Bearer "+admin)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	mu.Lock()
+	defer mu.Unlock()
+	if got.Get("Authorization") != "Bearer daemon-token" || len(got.Values("Authorization")) != 1 {
+		t.Fatal("the daemon saw", got.Values("Authorization"))
+	}
+	if res.Header.Get("Set-Cookie") != "" || res.Header.Get("Content-Security-Policy") == "" {
+		t.Fatal(res.Header)
+	}
+	e.mu.Lock()
+	logged := e.logs.String()
+	e.mu.Unlock()
+	if strings.Contains(logged, admin) {
+		t.Fatal("the caller's bearer was logged")
 	}
 }
