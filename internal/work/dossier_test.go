@@ -209,6 +209,23 @@ func TestDossierFigures(t *testing.T) {
 	f.refused(404, "No such figure: sketch-1", "POST", "/work/"+second["qualifiedId"].(string)+"/dossier-assets", f.admin,
 		map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"})
 
+	// A page of the second epic names the first epic's figure under its own epic's URL, and an
+	// unknown id. Parity with Java DossierAssetService.java:142: the existing figure is linked
+	// although it is another epic's (a Java gap, mirrored); the unknown id is not. Serving it
+	// through the second epic stays a 404 (DossierAssetService.java:105).
+	d2 := "/work/" + second["qualifiedId"].(string) + "/dossier"
+	foreign := f.must(201, "POST", d2, f.admin, map[string]any{"title": "Borrowed",
+		"body": "![x](/epics/" + second["id"].(string) + "/dossier-assets/sketch-1/content) ![y](/epics/" + second["id"].(string) + "/dossier-assets/unknown/content)"})
+	list = f.must(200, "GET", a, f.admin, nil)["assets"].([]any)
+	if got := fmt.Sprint(list[0].(map[string]any)["pageIds"]); !strings.Contains(got, foreign["id"].(string)) || !strings.Contains(got, page["id"].(string)) {
+		t.Fatalf("the Java gap is not mirrored: %v", got)
+	}
+	if l := f.must(200, "GET", "/work/"+second["qualifiedId"].(string)+"/dossier-assets", f.admin, nil)["assets"].([]any); len(l) != 0 {
+		t.Fatalf("%v", l)
+	}
+	f.refused(404, "No such figure: sketch-1", "GET", "/work/"+second["qualifiedId"].(string)+"/dossier-assets/sketch-1/content", f.admin, nil)
+	f.must(200, "DELETE", d2+"/borrowed", f.admin, nil)
+
 	// Rewriting the body without the reference deletes the figure.
 	f.must(200, "PUT", d+"/flow", f.admin, map[string]any{"body": "gone", "version": 0})
 	if list := f.must(200, "GET", a, f.admin, nil)["assets"].([]any); len(list) != 0 {

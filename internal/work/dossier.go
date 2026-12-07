@@ -345,6 +345,10 @@ func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageI
 		if slices.Contains(before, id) {
 			continue
 		}
+		// Parity with Java DossierAssetService.syncReferences (DossierAssetService.java:142): any
+		// existing figure is linked, also another epic's when the URL names this epic with that
+		// figure's id. That is a gap in Java, mirrored here on purpose until Java and Go change
+		// together. Serving stays safe: asset checks the owner (DossierAssetService.java:105).
 		_, err := q.GetDossierAsset(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
