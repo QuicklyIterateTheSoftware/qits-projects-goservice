@@ -127,6 +127,9 @@ func TestExternalAttachments(t *testing.T) {
 
 func TestSurfaceRevisions(t *testing.T) {
 	q := store.New(testkit.Database(t))
+	if _, err := q.LatestSurfaceChange(bg); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("no revision, no change", err)
+	}
 	// No foreign key: a surface without a row keeps its trail.
 	for _, p := range []store.InsertSurfaceRevisionParams{
 		{ID: "r1", SurfaceKey: "project.work", ChangedAt: at(1), Snapshot: "{}"},
@@ -137,6 +140,14 @@ func TestSurfaceRevisions(t *testing.T) {
 		if err := q.InsertSurfaceRevision(bg, p); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The guide's own keys do not count.
+	if err := q.InsertSurfaceRevision(bg, store.InsertSurfaceRevisionParams{ID: "r5", SurfaceKey: "guide.desk", ChangedAt: at(20),
+		Snapshot: "{}"}); err != nil {
+		t.Fatal(err)
+	}
+	if latest, err := q.LatestSurfaceChange(bg); err != nil || !latest.Equal(at(9)) {
+		t.Fatal(latest, err)
 	}
 	l, err := q.ListSurfaceRevisions(bg, "project.work")
 	if err != nil || len(l) != 3 || l[0].ID != "r3" || l[1].ID != "r2" || *l[1].ChangedBy != "dev" || l[2].ChangedBy != nil {

@@ -19,6 +19,7 @@ type Leases struct {
 	State   string
 	Detail  string
 	Err     error
+	Linger  bool // End leaves a lease ENDING
 	Leases  map[string]*systemleases.Lease
 	Specs   map[string]systemleases.Spec
 	Ended   []string
@@ -117,6 +118,9 @@ func (l *Leases) End(_ context.Context, id string) (*systemleases.Lease, error) 
 		return nil, nil
 	}
 	lease.State = systemleases.Ended
+	if l.Linger {
+		lease.State = systemleases.Ending
+	}
 	c := *lease
 	return &c, nil
 }
@@ -157,6 +161,7 @@ type Tokens struct {
 	mu      sync.Mutex
 	n       int
 	Fail    bool
+	Keep    bool     // Delete answers false
 	Minted  []string // kind of each commission
 	Deleted []string
 }
@@ -179,7 +184,7 @@ func (k *Tokens) Delete(_ context.Context, id string) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.Deleted = append(k.Deleted, id)
-	return true
+	return !k.Keep
 }
 
 // List is none.

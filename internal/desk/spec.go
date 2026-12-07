@@ -115,10 +115,6 @@ func compose(cfg config.Desk, domain string, p store.Project, row store.FrontDes
 	if err != nil {
 		return composed{}, err
 	}
-	lifecycle := p.FrontDeskLifecycle
-	if lifecycle == "" {
-		lifecycle = "ON_DEMAND"
-	}
 	delivery := "off"
 	if p.DeliveryEnabled {
 		delivery = "on"
@@ -133,7 +129,7 @@ func compose(cfg config.Desk, domain string, p store.Project, row store.FrontDes
 		"QITS_PROJECTS_DAEMON_API_PORT":      strconv.Itoa(cfg.DaemonAPIPort),
 		"QITS_PROJECTS_DAEMON_HOOKS_PORT":    strconv.Itoa(cfg.HooksPort),
 		"QITS_PROJECTS_DAEMON_CLAUDE_MOUNT":  claudeMount,
-		"QITS_PROJECTS_DAEMON_LIFECYCLE":     lifecycle,
+		"QITS_PROJECTS_DAEMON_LIFECYCLE":     p.FrontDeskLifecycle,
 		"QITS_PROJECTS_DAEMON_DELIVERY":      delivery,
 		"QITS_TOKEN":                         text(row.TokenValue),
 		"QITS_TOKEN_SUBJECT":                 text(row.TokenSubject),

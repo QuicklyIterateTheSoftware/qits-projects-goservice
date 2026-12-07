@@ -38,6 +38,18 @@ func TestRefinementRooms(t *testing.T) {
 	if l, _ := q.ListProjectRefinements(bg, "p"); len(l) != 2 || l[0].ID != b.ID || l[1].ID != a.ID {
 		t.Fatal("a project's rooms, oldest first", l)
 	}
+	// The desk daemon's report of a room's session.
+	if err := q.SetRefinementSession(bg, store.SetRefinementSessionParams{ID: a.ID, SessionState: ptr("FAILED"),
+		SessionDetail: ptr("no clone"), SessionCommandID: ptr("c"), SessionID: ptr("s")}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.GetRefinement(bg, a.ID); *got.SessionState != "FAILED" || *got.SessionDetail != "no clone" ||
+		*got.SessionCommandID != "c" || *got.SessionID != "s" {
+		t.Fatal(got)
+	}
+	if got, _ := q.GetRefinement(bg, b.ID); got.SessionState != nil {
+		t.Fatal("only the room named", got.SessionState)
+	}
 	if l, _ := q.ListRefinements(bg); len(l) != 3 || l[0].ID != a.ID || l[2].ID != other.ID {
 		t.Fatal("every room, by id", l)
 	}

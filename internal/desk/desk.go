@@ -50,7 +50,7 @@ const evidenceInterval = 60 * time.Second
 
 // endingDeadline is how long a removed desk's lease is waited on before its
 // work volume is purged (Java target-leases.ending-deadline).
-const endingDeadline = 60 * time.Second
+var endingDeadline = 60 * time.Second
 
 // noSystem is the wait of a desk this service asks no lease for.
 const noSystem = "no qits-system is configured to grant a desk slot"
@@ -354,14 +354,9 @@ type State struct {
 	QueuedAt            *string `json:"queuedAt"`
 }
 
-func lifecycleOf(p store.Project) string {
-	if p.FrontDeskLifecycle == "" {
-		return "ON_DEMAND"
-	}
-	return p.FrontDeskLifecycle
+func absent(p store.Project) State {
+	return State{RuntimeStatus: "ABSENT", Lifecycle: p.FrontDeskLifecycle}
 }
-
-func absent(p store.Project) State { return State{RuntimeStatus: "ABSENT", Lifecycle: lifecycleOf(p)} }
 
 // state is the desk's state (Java FrontDesks.state).
 func (s *Service) state(p store.Project, row *store.FrontDesk) State {
@@ -369,7 +364,7 @@ func (s *Service) state(p store.Project, row *store.FrontDesk) State {
 		return absent(p)
 	}
 	info, connected := s.Host.Registry.Lookup(p.ID)
-	out := State{DaemonConnected: connected, Lifecycle: lifecycleOf(p), TargetID: row.TargetID}
+	out := State{DaemonConnected: connected, Lifecycle: p.FrontDeskLifecycle, TargetID: row.TargetID}
 	if connected {
 		out.DaemonVersion = &info.DaemonVersion
 	}

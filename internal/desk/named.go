@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -229,9 +228,6 @@ func (s *Service) PromptAgent(ctx context.Context, projectID string, a Agent, te
 	}
 	q := s.q()
 	row, err := q.GetNamedAgent(ctx, store.GetNamedAgentParams{ProjectID: projectID, Name: a.Name})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Reply{Status: http.StatusServiceUnavailable, Message: "The named agent " + a.Name + " could not be created; try again."}, nil
-	}
 	if err != nil {
 		return Reply{}, err
 	}
