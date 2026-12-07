@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/pitches"
@@ -55,6 +56,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		work.DossierHandlers(d),
 		agentconfig.Handlers(d),
 		refinement.Handlers(d),
+		desk.Handlers(d),
 	} {
 		for k, h := range part {
 			out[k] = h

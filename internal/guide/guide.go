@@ -108,6 +108,20 @@ func Hash(md string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
+// RenderHash is the hash of variant's guide as it renders now (Java
+// DevelopmentGuideService.renderHash); "" when it cannot be rendered.
+func RenderHash(ctx context.Context, d *app.Deps, variant string) string {
+	v, ok := find(variant)
+	if !ok {
+		return ""
+	}
+	md, err := Render(ctx, agentconfig.Service{D: d}, v, d.Config.Domain)
+	if err != nil {
+		return ""
+	}
+	return Hash(md)
+}
+
 // answer is a guide, its members in the order Java writes them.
 type answer struct {
 	Variant  string `json:"variant"`

@@ -153,3 +153,72 @@ func TestLoadWorkspaces(t *testing.T) {
 		t.Fatalf("no workspaces: %v", err)
 	}
 }
+
+// deskNames are every desk setting, unset by deskEnv.
+var deskNames = []string{"QITS_PROJECTS_DESKS_OWNED", "QITS_PROJECTS_SYSTEM_URL", "QITS_PROJECTS_AGENT_IMAGE_REPO",
+	"QITS_PROJECTS_AGENT_IMAGE_VERSION", "QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "QITS_PROJECTS_REFINEMENT_IMAGE_VERSION",
+	"QITS_PROJECTS_DAEMON_API_TOKEN", "QITS_PROJECTS_DAEMON_API_PORT", "QITS_PROJECTS_DAEMON_HOOKS_PORT",
+	"QITS_PROJECTS_AGENT_CONFIGURATION_PATH", "QITS_PROJECTS_AGENT_TIMEZONE", "QITS_PROJECTS_AGENT_USER",
+	"QITS_PROJECTS_AGENT_MEMORY_LIMIT", "QITS_PROJECTS_AGENT_CPUS", "QITS_PROJECTS_AGENT_PIDS_LIMIT",
+	"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ", "QITS_PROJECTS_GIT_NAME", "QITS_PROJECTS_GIT_EMAIL", "QITS_TRUST_ANCHORS",
+	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL"}
+
+func deskEnv(t *testing.T) {
+	t.Helper()
+	set(t)
+	for _, n := range deskNames {
+		t.Setenv(n, "")
+		os.Unsetenv(n)
+	}
+}
+
+func TestTheDeskDefaults(t *testing.T) {
+	deskEnv(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := c.Desk
+	if d.Owned || d.SystemURL != "" || d.AgentImageRepo != "registry.qits.example.test/qits/project-agent" ||
+		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != "" ||
+		d.DaemonAPIToken != "qits-projects-daemon" || d.DaemonAPIPort != 13338 || d.HooksPort != 13337 ||
+		d.ConfigurationPath != "/tmp/qits/agent-configuration.json" || d.User != "1000" || d.Memory != "2g" ||
+		d.PidsLimit != nil || d.OomScoreAdj != 800 || d.GitName != "qits" || d.GitEmail != "qits@local" ||
+		d.IdleTimeout != 4*time.Hour || d.SweepInterval != time.Minute {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func TestTheDeskSettings(t *testing.T) {
+	deskEnv(t)
+	t.Setenv("QITS_PROJECTS_DESKS_OWNED", "TRUE")
+	t.Setenv("QITS_PROJECTS_AGENT_PIDS_LIMIT", "64")
+	t.Setenv("QITS_PROJECTS_AGENT_CONFIGURATION_PATH", "")
+	t.Setenv("QITS_PROJECTS_DAEMON_API_PORT", "9000")
+	t.Setenv("QITS_TRUST_ANCHORS", " pem ")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := c.Desk
+	if !d.Owned || d.SystemURL != "https://system.qits.example.test" || *d.PidsLimit != 64 || d.ConfigurationPath != "" ||
+		d.DaemonAPIPort != 9000 || d.TrustAnchors != "pem" {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func TestBadDeskSettings(t *testing.T) {
+	for name, value := range map[string]string{"QITS_PROJECTS_DESKS_OWNED": "yes", "QITS_PROJECTS_AGENT_PIDS_LIMIT": "0",
+		"QITS_PROJECTS_DAEMON_API_PORT": "x", "QITS_PROJECTS_DAEMON_HOOKS_PORT": "70000",
+		"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ": "high", "QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
+		"QITS_PROJECTS_DESK_SWEEP_INTERVAL": "-1s", "QITS_PROJECTS_SYSTEM_URL": "ftp://x"} {
+		deskEnv(t)
+		t.Setenv(name, value)
+		if name == "QITS_PROJECTS_SYSTEM_URL" {
+			t.Setenv("QITS_PROJECTS_DESKS_OWNED", "true")
+		}
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%s: %v", name, value, err)
+		}
+	}
+}

@@ -93,3 +93,25 @@ func TestWhoReadsTheSecret(t *testing.T) {
 		t.Errorf("no token: %d", code)
 	}
 }
+
+// TestTheSpecsDocumentIsStable: the document a desk's spec carries is dated
+// by the newest surface revision outside the guide, so it moves only when a
+// surface does.
+func TestTheSpecsDocumentIsStable(t *testing.T) {
+	f := setup(t)
+	doc, err := f.s.DocumentForSpec(bg)
+	if err != nil || doc.GeneratedAt != "" {
+		t.Fatal(doc.GeneratedAt, err)
+	}
+	f.sql("insert into agent_surface_configuration_revision (id, surface_key, changed_by, changed_at, snapshot) values" +
+		" ('00000000-0000-4000-8000-000000000001', 'epic.chat', 'x', '2026-01-02T00:00:00Z', '{}')," +
+		" ('00000000-0000-4000-8000-000000000002', 'guide.flow', 'x', '2026-02-02T00:00:00Z', '{}')")
+	doc, err = f.s.DocumentForSpec(bg)
+	if err != nil || doc.GeneratedAt != "2026-01-02T00:00:00Z" {
+		t.Fatal(doc.GeneratedAt, err)
+	}
+	f.env.Deps.DB.Close()
+	if _, err := f.s.DocumentForSpec(bg); err == nil {
+		t.Fatal("a closed database")
+	}
+}

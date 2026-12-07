@@ -119,3 +119,23 @@ func TestRequireEntity(t *testing.T) {
 		}
 	}
 }
+
+func TestRequireDeskProject(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		c      caller.Caller
+		status int
+	}{
+		{"the desk at home", with(t, "p", caller.Desk, caller.DeskAdmin), 0},
+		{"the desk elsewhere", with(t, "q", caller.Desk, caller.DeskAdmin), http.StatusForbidden},
+		// Java gap (AgentAccess.isDesk): a desk-admin token without qits:desk is
+		// not judged as the desk, so it reaches every project.
+		{"a desk admin without the desk role elsewhere", with(t, "q", caller.DeskAdmin), 0},
+		{"an admin", with(t, "", caller.Admin), 0},
+	} {
+		status, msg := refusal(access.RequireDeskProject(c.c, "p"))
+		if status != c.status || (status != 0 && msg != "The delivery desk may act only in its own project, and this belongs to another.") {
+			t.Errorf("%s: %d %q", c.name, status, msg)
+		}
+	}
+}

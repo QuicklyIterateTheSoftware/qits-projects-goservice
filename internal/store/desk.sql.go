@@ -959,6 +959,31 @@ func (q *Queries) SetNamedAgentSessionID(ctx context.Context, arg SetNamedAgentS
 	return err
 }
 
+const setRefinementSession = `-- name: SetRefinementSession :exec
+update refinement set session_state = $2, session_detail = $3, session_command_id = $4, session_id = $5
+where id = $1
+`
+
+type SetRefinementSessionParams struct {
+	ID               int64
+	SessionState     *string
+	SessionDetail    *string
+	SessionCommandID *string
+	SessionID        *string
+}
+
+// A room's session as the desk daemon last reported it.
+func (q *Queries) SetRefinementSession(ctx context.Context, arg SetRefinementSessionParams) error {
+	_, err := q.db.Exec(ctx, setRefinementSession,
+		arg.ID,
+		arg.SessionState,
+		arg.SessionDetail,
+		arg.SessionCommandID,
+		arg.SessionID,
+	)
+	return err
+}
+
 const stampFrontDeskEvidence = `-- name: StampFrontDeskEvidence :exec
 update front_desk set last_demand_at = $2 where project_id = $1 and desired = 'RUNNING'
 `

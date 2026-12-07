@@ -198,8 +198,10 @@ func TestOpenShowAndList(t *testing.T) {
 	room := f.open(qid)
 	want := map[string]any{"id": 1.0, "entityId": "export-invoices", "epicId": "export-invoices", "projectId": "p-alpha",
 		"repositoryId": "r-wrap", "label": "refining-export-invoices", "runtimeStatus": "STARTING", "runtimeError": nil,
-		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED", "deskDetail": nil,
-		"deskBase": "/projects/container/p-alpha/"}
+		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED",
+		// This service owns no desk here: no lease client is wired (QITS_PROJECTS_DESKS_OWNED off).
+		"deskDetail": "no qits-system is configured to grant a desk slot",
+		"deskBase":   "/projects/container/p-alpha/"}
 	for k, v := range want {
 		if room[k] != v {
 			t.Errorf("%s: %v, want %v", k, room[k], v)
@@ -353,6 +355,7 @@ func TestSessionAndDiscard(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(bg, "update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-alpha'"); err != nil {
 		t.Fatal(err)
 	}
+	f.env.Deps.Desks().ProjectChanged(bg, "p-alpha") // as the project reconcile tells it
 	if got := f.must(200, "GET", "/refinements/1", f.admin, nil)["refinement"].(map[string]any); got["deskStatus"] != "QUEUED" {
 		t.Fatal("an always-on desk is wanted", got)
 	}

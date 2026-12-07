@@ -187,6 +187,21 @@ func (q *Queries) InsertSurfaceRevision(ctx context.Context, arg InsertSurfaceRe
 	return err
 }
 
+const latestSurfaceChange = `-- name: LatestSurfaceChange :one
+select changed_at from agent_surface_configuration_revision where surface_key not like 'guide.%'
+order by changed_at desc limit 1
+`
+
+// The newest surface revision outside the guide's own keys: the agent
+// configuration document a desk is created with carries it, so the desk's
+// spec moves only when a surface does (Java latestChangeAt).
+func (q *Queries) LatestSurfaceChange(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, latestSurfaceChange)
+	var changed_at time.Time
+	err := row.Scan(&changed_at)
+	return changed_at, err
+}
+
 const listCapabilitiesNewestFirst = `-- name: ListCapabilitiesNewestFirst :many
 select id, harness, image_version, harness_version, models, effort_levels, models_enumerated, effort_supported, authenticated, auth_detail, probe_failed, probe_detail, reported_by, reported_at, causation_id from agent_harness_capability order by reported_at desc, image_version desc
 `

@@ -28,12 +28,14 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
 )
@@ -127,6 +129,15 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
 	}
 	refinement.Attach(d)
+	// The desks. Only when this service owns them (QITS_PROJECTS_DESKS_OWNED)
+	// does it ask qits-system for leases and run the keeper; otherwise the
+	// Java service runs them and this one only serves the daemon's wire.
+	var leases systemleases.Leases
+	if cfg.Desk.Owned {
+		leases = systemleases.New(cfg.Desk.SystemURL, tokens)
+	}
+	desks := desk.Attach(d, leases)
+	go desks.Keep(ctx, cfg.Desk.SweepInterval)
 	// The rooms' tokens and orphans, at boot and every hour.
 	go refinement.Rooms{D: d}.Upkeep(ctx)
 

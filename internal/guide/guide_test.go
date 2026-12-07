@@ -88,6 +88,9 @@ func TestADatabaseThatFailsIsAnError(t *testing.T) {
 			t.Fatal(v.Name)
 		}
 	}
+	if guide.RenderHash(bg, env.Deps, "desk") != "" {
+		t.Fatal("a guide that cannot be rendered has a hash")
+	}
 	if code, _ := env.Call(t, "GET", "/projects/api/guide", env.Idp.Mint(t, "qits:admin"), nil); code != 500 {
 		t.Fatal(code)
 	}
@@ -129,5 +132,19 @@ func TestHandlers(t *testing.T) {
 	code, out = get("/projects/api/guide/variants", idp.Mint(t, "qits:agent"))
 	if vs, _ := out["variants"].([]any); code != 200 || len(vs) != 5 {
 		t.Fatalf("variants: %d %v", code, out)
+	}
+}
+
+func TestRenderHash(t *testing.T) {
+	env := testkit.Start(t)
+	md, err := guide.Render(bg, agentconfig.Service{D: env.Deps}, guide.Variants[2], "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := guide.RenderHash(bg, env.Deps, "desk"); got != guide.Hash(md) || got == "" {
+		t.Fatal(got)
+	}
+	if guide.RenderHash(bg, env.Deps, "none") != "" {
+		t.Fatal("an unknown variant has a hash")
 	}
 }

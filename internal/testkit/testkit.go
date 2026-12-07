@@ -37,6 +37,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
 )
@@ -278,6 +279,7 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 		RoomHints:    &hints.Hub{Debounce: 10 * time.Millisecond},
 	}
 	refinement.Attach(d)
+	desk.Attach(d, nil)
 	if configure != nil {
 		configure(d)
 	}

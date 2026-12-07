@@ -294,6 +294,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 		"entity", e.ID, "project", p.ID)
 	room = r.mint(ctx, room)
 	r.announce(ctx, room, "ROOM")
+	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
 	return room, nil
 }
 
@@ -344,6 +345,7 @@ func (r Rooms) stamp(ctx context.Context, room store.Refinement, now time.Time) 
 		return store.Refinement{}, err
 	}
 	r.D.RoomHints.Hint(strconv.FormatInt(room.ID, 10), TopicProcess)
+	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
 	return r.get(ctx, room.ID)
 }
 
@@ -353,6 +355,7 @@ func (r Rooms) stop(ctx context.Context, room store.Refinement) (store.Refinemen
 		return store.Refinement{}, err
 	}
 	r.D.RoomHints.Hint(strconv.FormatInt(room.ID, 10), TopicProcess)
+	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
 	return r.get(ctx, room.ID)
 }
 
@@ -366,6 +369,7 @@ func (r Rooms) discard(ctx context.Context, room store.Refinement) error {
 		r.D.Log.Warn("could not revoke a refinement room's token; the token reconcile reaps it", "refinement", room.ID)
 	}
 	r.announce(ctx, room, "ROOM")
+	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
 	r.D.Log.Info("discarded a refinement room", "refinement", room.ID, "entity", room.EntityID)
 	return nil
 }
@@ -446,28 +450,11 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	case wanted(room, now):
 		status = "STARTING"
 	}
+	desk, detail, _ := r.D.Desks().Status(ctx, room.ProjectID)
 	return Dto{ID: room.ID, EntityID: room.EntityID, EpicID: room.EntityID, ProjectID: room.ProjectID,
 		RepositoryID: room.RepositoryID, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Instant(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
-		DeskStatus: r.deskStatus(ctx, room.ProjectID, now), DeskBase: "/projects/container/" + room.ProjectID + "/"}
-}
-
-// deskStatus stands in for the front desk until qits-3395 brings it: Java
-// FrontDesks.state of a desk without a lease, QUEUED while the desk is
-// wanted (an ALWAYS_ON project, or a room that wants its session), else
-// STOPPED. nil when the project cannot be read.
-func (r Rooms) deskStatus(ctx context.Context, projectID string, now time.Time) *string {
-	p, err := r.q().GetProject(ctx, projectID)
-	if err != nil {
-		return nil
-	}
-	status := "STOPPED"
-	if p.FrontDeskLifecycle == "ALWAYS_ON" {
-		status = "QUEUED"
-	} else if running, err := r.running(ctx, projectID, now); err == nil && len(running) > 0 {
-		status = "QUEUED"
-	}
-	return &status
+		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/"}
 }
 
 // list is the project's rooms the caller sees, oldest first (Java

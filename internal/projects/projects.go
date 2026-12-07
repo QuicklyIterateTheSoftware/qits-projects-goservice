@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -131,10 +132,7 @@ func (s Service) requireDeskProject(ctx context.Context, c deskCaller, id string
 	if _, err := s.Get(ctx, id); err != nil {
 		return err
 	}
-	if !c.CoversProject(id) {
-		return app.Errorf(http.StatusForbidden, "The delivery desk may act only in its own project, and this belongs to another.")
-	}
-	return nil
+	return access.RequireDeskProject(c, id)
 }
 
 type deskCaller interface {
@@ -388,6 +386,8 @@ func (s Service) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	// The named agents and the desk go first (Java FrontDeskHooks.projectDeleting).
+	s.D.Desks().ProjectDeleting(ctx, id)
 	if err := s.D.Repositories.DeleteProjectRepositories(ctx, id); err != nil {
 		return err
 	}

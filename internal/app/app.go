@@ -73,8 +73,11 @@ type Deps struct {
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
 	// NamedAgents tells which named agent a token subject is; nil is
-	// NoNamedAgents, which knows none (qits-3395 brings the named agents).
+	// NoNamedAgents, which knows none. desk.Attach sets it.
 	NamedAgents NamedAgents
+	// Desk is the projects' front desks, as other parts of the service
+	// tell and ask them; nil is NoDesk. desk.Attach sets it.
+	Desk Desk
 	// Figures reads the sketches and designs of a refinement room, for an
 	// epic's dossier to inline; nil is NoFigures, which knows no room.
 	// refinement.Attach sets it.
@@ -239,6 +242,43 @@ func (d *Deps) Named() NamedAgents {
 		return NoNamedAgents{}
 	}
 	return d.NamedAgents
+}
+
+// Desk is what the rest of the service tells and asks the front desks.
+type Desk interface {
+	// Status is the project's desk state and its detail, as a refinement
+	// room shows them; ok is false when it cannot be read.
+	Status(ctx context.Context, projectID string) (status, detail *string, ok bool)
+	// RoomsChanged: a refinement room of the project opened, went, or its
+	// session became wanted or not, or its token moved.
+	RoomsChanged(ctx context.Context, projectID string)
+	// ProjectChanged: the project's desk lifecycle or delivery moved.
+	ProjectChanged(ctx context.Context, projectID string)
+	// ProjectDeleting: the project is about to go.
+	ProjectDeleting(ctx context.Context, projectID string)
+}
+
+// NoDesk has no desk and does nothing.
+type NoDesk struct{}
+
+// Status reads nothing.
+func (NoDesk) Status(context.Context, string) (*string, *string, bool) { return nil, nil, false }
+
+// RoomsChanged does nothing.
+func (NoDesk) RoomsChanged(context.Context, string) {}
+
+// ProjectChanged does nothing.
+func (NoDesk) ProjectChanged(context.Context, string) {}
+
+// ProjectDeleting does nothing.
+func (NoDesk) ProjectDeleting(context.Context, string) {}
+
+// Desks is d.Desk, NoDesk when unset.
+func (d *Deps) Desks() Desk {
+	if d.Desk == nil {
+		return NoDesk{}
+	}
+	return d.Desk
 }
 
 // NoWorkspaces knows no agent and tells nobody.

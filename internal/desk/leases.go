@@ -1,0 +1,323 @@
+package desk
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
+)
+
+// blocks: a failure that keeps the desk from being leased again until it is
+// cleared; a token that could not be minted is retried (Java
+// DeskLeases.blocks).
+func blocks(failure *string) bool {
+	return failure != nil && !strings.HasPrefix(*failure, TokenUnavailable)
+}
+
+// apply starts a wanted desk without a lease, and ends the lease of a desk
+// no longer wanted (Java DeskLeases.apply).
+func (s *Service) apply(ctx context.Context, projectID string) {
+	row, ok, err := s.deskOf(ctx, projectID)
+	if err != nil || !ok {
+		return
+	}
+	wanted := row.Desired == Running
+	switch {
+	case wanted && row.LeaseID == nil:
+		s.start(ctx, projectID)
+	case !wanted && row.LeaseID != nil:
+		s.endLease(ctx, projectID)
+	}
+}
+
+// waitWith records why a desk without a lease waits (Java
+// DeskLeases.waitWith).
+func (s *Service) waitWith(ctx context.Context, projectID, detail string) {
+	now := s.D.Clock()
+	_, _, _ = s.mutate(ctx, projectID, func(row *store.FrontDesk) bool {
+		if row.LeaseID != nil {
+			return false
+		}
+		row.LeaseDetail = &detail
+		if row.Desired == Running && row.QueuedAt == nil {
+			row.QueuedAt = &now
+		}
+		return true
+	})
+}
+
+func (s *Service) recordFailure(ctx context.Context, projectID, detail string) {
+	_ = s.q().SetFrontDeskFailure(ctx, store.SetFrontDeskFailureParams{ProjectID: projectID, FailureDetail: &detail})
+}
+
+// giveBackToken clears and revokes a desk token a start could not use.
+func (s *Service) giveBackToken(ctx context.Context, projectID, tokenID string) {
+	_, _, _ = s.mutate(ctx, projectID, func(row *store.FrontDesk) bool {
+		if text(row.TokenID) != tokenID {
+			return false
+		}
+		row.TokenID, row.TokenValue, row.TokenSubject = nil, nil, nil
+		return true
+	})
+	s.revoke(ctx, KindDesk, projectID, tokenID)
+}
+
+// start asks qits-system for the desk's lease (Java DeskLeases.start): a
+// fresh desk token, the spec composed around it, the lease recorded on
+// the row. A refusal, a wait or a failure is written to the row; nothing
+// of the spec is.
+func (s *Service) start(ctx context.Context, projectID string) {
+	if s.Leases == nil {
+		s.waitWith(ctx, projectID, noSystem)
+		return
+	}
+	row, ok, err := s.deskOf(ctx, projectID)
+	if err != nil || !ok || row.Desired != Running || row.LeaseID != nil || blocks(row.FailureDetail) {
+		return
+	}
+	p, err := s.q().GetProject(ctx, projectID)
+	if err != nil {
+		return
+	}
+	cfg := s.D.Config.Desk
+	if _, err := image(cfg, s.D.Config.Domain); err != nil || cfg.AgentImageVersion == "" {
+		return
+	}
+	id, tok, sub, err := s.commission(ctx, KindDesk, projectID)
+	if err != nil {
+		s.D.Log.Warn("could not mint the desk token", "project", projectID, "error", err)
+		s.recordFailure(ctx, projectID, TokenUnavailable+": "+err.Error())
+		return
+	}
+	var previous *string
+	current, swapped, err := s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
+		if r.LeaseID != nil {
+			return false
+		}
+		previous = r.TokenID
+		r.TokenID, r.TokenValue, r.TokenSubject = &id, &tok, &sub
+		if r.FailureDetail != nil && strings.HasPrefix(*r.FailureDetail, TokenUnavailable) {
+			r.FailureDetail = nil
+		}
+		return true
+	})
+	if err != nil || !swapped || text(current.TokenID) != id {
+		s.revoke(ctx, KindDesk, projectID, id)
+		return
+	}
+	s.revoke(ctx, KindDesk, projectID, text(previous))
+	document, err := s.documentJSON(ctx)
+	if err != nil {
+		s.giveBackToken(ctx, projectID, id)
+		s.recordFailure(ctx, projectID, "Could not compose the desk: "+err.Error())
+		return
+	}
+	spec, err := compose(cfg, s.D.Config.Domain, p, current, document)
+	if err != nil {
+		s.giveBackToken(ctx, projectID, id)
+		s.recordFailure(ctx, projectID, EdgePlaneUnconfigured)
+		return
+	}
+	req := systemleases.Request{ProjectID: projectID, Spec: spec.spec}
+	if current.AdoptedVolume != nil && *current.AdoptedVolume != "" {
+		req.Adopt = &systemleases.Adopt{Container: *current.AdoptedVolume, Volume: *current.AdoptedVolume}
+	}
+	lease, err := s.Leases.Create(ctx, req)
+	if err != nil {
+		s.giveBackToken(ctx, projectID, id)
+		var refused *systemleases.Refused
+		if errors.As(err, &refused) && refused.Permanent() {
+			s.recordFailure(ctx, projectID, TargetRefused+": "+err.Error())
+		} else {
+			s.waitWith(ctx, projectID, "qits-system has not granted a desk slot yet: "+err.Error())
+		}
+		return
+	}
+	if lease == nil || lease.ID == "" {
+		s.giveBackToken(ctx, projectID, id)
+		s.waitWith(ctx, projectID, "qits-system answered a lease request with no lease")
+		return
+	}
+	now := s.D.Clock()
+	_, recorded, err := s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
+		if r.LeaseID != nil || text(r.TokenID) != id {
+			return false
+		}
+		state := lease.State
+		if state == "" || state == systemleases.Unknown {
+			state = systemleases.Queued
+		}
+		r.LeaseID, r.TargetID = &lease.ID, optional(lease.TargetID)
+		r.ReportedState, r.ReportedSpecHash, r.ReportedAt = &state, optional(lease.SpecHash), &now
+		r.LeaseDetail = optional(lease.Detail)
+		r.SpecJson, r.SpecHash, r.PlacedAt = spec.json, &spec.hash, &now
+		r.FailureDetail, r.RollRequestedAt = nil, nil
+		if r.QueuedAt == nil {
+			r.QueuedAt = &now
+		}
+		return true
+	})
+	if err != nil || !recorded {
+		s.D.Log.Info("the desk changed while its lease was asked for; ending it", "project", projectID, "lease", lease.ID)
+		_, _ = s.Leases.End(ctx, lease.ID)
+		s.giveBackToken(ctx, projectID, id)
+		return
+	}
+	s.D.Log.Info("asked qits-system for the desk's lease", "project", projectID, "lease", lease.ID, "state", lease.State)
+	if lease.State != systemleases.Queued {
+		s.observe(ctx, *lease)
+	}
+}
+
+// endLease ends the desk's lease (Java DeskLeases.endLease).
+func (s *Service) endLease(ctx context.Context, projectID string) {
+	row, ok, err := s.deskOf(ctx, projectID)
+	if err != nil || !ok || row.LeaseID == nil || text(row.ReportedState) == systemleases.Ending || s.Leases == nil {
+		return
+	}
+	answer, err := s.Leases.End(ctx, *row.LeaseID)
+	if err != nil {
+		s.D.Log.Warn("could not end the desk's lease; the reconcile asks again", "project", projectID, "error", err)
+		return
+	}
+	if answer == nil {
+		answer = &systemleases.Lease{ID: *row.LeaseID, State: systemleases.Ended}
+	}
+	s.observe(ctx, *answer)
+}
+
+// observe applies a lease's state to the desk that holds it (Java
+// DeskLeases.observe). It answers whether anything changed.
+func (s *Service) observe(ctx context.Context, lease systemleases.Lease) bool {
+	if lease.ID == "" || lease.State == "" {
+		return false
+	}
+	now := s.D.Clock()
+	var token string
+	var end, ended, changed bool
+	row, ok, err := s.mutateBy(ctx, func(q *store.Queries) (store.FrontDesk, error) {
+		return q.LockFrontDeskByLease(ctx, &lease.ID)
+	}, func(r *store.FrontDesk) bool {
+		was := [4]string{text(r.ReportedState), text(r.LeaseDetail), text(r.FailureDetail), text(r.TargetID)}
+		clearToken := func() {
+			token = text(r.TokenID)
+			r.TokenID, r.TokenValue, r.TokenSubject = nil, nil, nil
+		}
+		state := lease.State
+		switch state {
+		case systemleases.Queued:
+			r.ReportedState, r.LeaseDetail = &state, optional(lease.Detail)
+		case systemleases.Granted, systemleases.Running:
+			r.ReportedState, r.LeaseDetail, r.QueuedAt = &state, nil, nil
+			if lease.TargetID != "" {
+				r.TargetID = &lease.TargetID
+			}
+		case systemleases.Ending:
+			r.ReportedState = &state
+		case systemleases.Exited:
+			r.ReportedState = &state
+			clearToken()
+			end = true
+		case systemleases.Failed:
+			r.ReportedState = &state
+			detail := lease.Detail
+			if strings.TrimSpace(detail) == "" {
+				detail = "The target could not start the desk."
+			}
+			r.FailureDetail = &detail
+			clearToken()
+			end = true
+		case systemleases.Ended:
+			clearToken()
+			r.LeaseID, r.TargetID, r.ReportedState, r.ReportedSpecHash, r.LeaseDetail = nil, nil, nil, nil, nil
+			ended = true
+		}
+		if state != systemleases.Ended && lease.SpecHash != "" {
+			r.ReportedSpecHash = &lease.SpecHash
+		}
+		r.ReportedAt = &now
+		changed = ended || token != "" ||
+			was != [4]string{text(r.ReportedState), text(r.LeaseDetail), text(r.FailureDetail), text(r.TargetID)}
+		return true
+	})
+	if err != nil || !ok {
+		return false
+	}
+	if token != "" {
+		s.revoke(ctx, KindDesk, row.ProjectID, token)
+	}
+	if end && s.Leases != nil {
+		if _, err := s.Leases.End(ctx, lease.ID); err != nil {
+			s.D.Log.Warn("could not end a finished desk lease", "project", row.ProjectID, "error", err)
+		}
+	}
+	if ended {
+		s.apply(ctx, row.ProjectID)
+	}
+	return changed
+}
+
+// retire ends a removed desk's lease and purges its work volume once the
+// lease is gone (Java DeskLeases.retire).
+func (s *Service) retire(ctx context.Context, gone store.FrontDesk) {
+	if s.Leases == nil || gone.LeaseID == nil {
+		return
+	}
+	lease, err := s.Leases.End(ctx, *gone.LeaseID)
+	poll := s.poll
+	if poll <= 0 {
+		poll = time.Second
+	}
+	deadline := time.Now().Add(endingDeadline)
+	for err == nil && lease != nil && lease.State != systemleases.Ended && time.Now().Before(deadline) {
+		time.Sleep(poll)
+		lease, err = s.Leases.Get(ctx, *gone.LeaseID)
+	}
+	if err != nil || (lease != nil && lease.State != systemleases.Ended) {
+		s.D.Log.Warn("the removed desk's lease did not end in time; its work volume stays", "project", gone.ProjectID)
+		return
+	}
+	if _, err := s.Leases.PurgeWorkVolume(ctx, systemleases.WorkKey(gone.ProjectID)); err != nil {
+		s.D.Log.Warn("could not purge the removed desk's work volume", "project", gone.ProjectID, "error", err)
+	}
+}
+
+// roll replaces a leased desk's spec with the one its settings compose now,
+// when that differs (Java FrontDeskSpecRoll, simplified: it rolls at once
+// rather than between turns).
+func (s *Service) roll(ctx context.Context, projectID string) {
+	row, ok, err := s.deskOf(ctx, projectID)
+	if err != nil || !ok || row.LeaseID == nil || s.Leases == nil {
+		return
+	}
+	p, err := s.q().GetProject(ctx, projectID)
+	if err != nil {
+		return
+	}
+	document, err := s.documentJSON(ctx)
+	if err != nil {
+		return
+	}
+	spec, err := compose(s.D.Config.Desk, s.D.Config.Domain, p, row, document)
+	if err != nil || spec.hash == text(row.SpecHash) {
+		return
+	}
+	rolled, err := s.Leases.ReplaceSpec(ctx, *row.LeaseID, spec.spec)
+	if err != nil {
+		s.D.Log.Warn("could not roll the desk onto its new spec; the keeper asks again", "project", projectID, "error", err)
+		return
+	}
+	_, _, _ = s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
+		if text(r.LeaseID) != *row.LeaseID {
+			return false
+		}
+		r.SpecJson, r.SpecHash, r.RollRequestedAt = spec.json, &spec.hash, nil
+		if rolled != nil && rolled.SpecHash != "" {
+			r.ReportedSpecHash = &rolled.SpecHash
+		}
+		return true
+	})
+}

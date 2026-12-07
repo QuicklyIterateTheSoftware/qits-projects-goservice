@@ -242,7 +242,12 @@ func (s Service) reassertConfig(ctx context.Context, p store.Project) error {
 		}); err != nil {
 			return err
 		}
+		deskMoved := p.FrontDeskLifecycle != cfg.FrontDeskLifecycle || p.DeliveryEnabled != cfg.DeliveryEnabled
 		p.SupportsEnvironments, p.FrontDeskLifecycle = cfg.SupportsEnvironments, cfg.FrontDeskLifecycle
+		if deskMoved {
+			// The desk follows its lifecycle and delivery (Java FrontDeskHooks).
+			s.D.Desks().ProjectChanged(ctx, p.ID)
+		}
 	}
 	now := s.D.Clock()
 	s.D.Publisher().Publish(ctx, events.NameProjectChanged, now, events.ProjectChanged{

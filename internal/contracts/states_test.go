@@ -9,13 +9,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -51,26 +51,6 @@ func (registered) RegisterNow(context.Context, string, string, string, string, s
 	return "REGISTERED", "", nil
 }
 
-// namedAgents are the named agents a state writes: subject to project and name.
-type namedAgents struct {
-	mu        sync.Mutex
-	bySubject map[string][2]string
-}
-
-func (n *namedAgents) add(subject, project, name string) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.bySubject[subject] = [2]string{project, name}
-}
-
-// Resolve is the name of the subject in project (Java NamedAgentCaller).
-func (n *namedAgents) Resolve(_ context.Context, project, subject string) (string, bool) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	v, ok := n.bySubject[subject]
-	return v[1], ok && v[0] == project
-}
-
 // figurePNG is Java's FIGURE_PNG: a 1x1 PNG.
 var figurePNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
@@ -80,7 +60,7 @@ type backend struct {
 	env      *testkit.Env
 	githost  *testkit.Githost
 	agents   *testkit.Workspaces
-	named    *namedAgents
+	leases   *testkit.Leases
 	consumer string // the recorded caller: the person dev with qits:admin and qits:system
 	bearers  map[string]string
 }
@@ -88,12 +68,14 @@ type backend struct {
 func newBackend(t *testing.T) *backend {
 	t.Helper()
 	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{},
-		named: &namedAgents{bySubject: map[string][2]string{}}}
+		leases: &testkit.Leases{}}
 	b.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = b.githost
 		d.Workspaces = b.agents
-		d.NamedAgents = b.named
 		d.Registrar = registered{}
+		// qits-system's leases, faked as Java's recorder fakes them. With no domain configured a
+		// desk that is wanted stays QUEUED with no detail, as Java's recording shows it.
+		d.Desk.(*desk.Service).Leases = b.leases
 	})
 	b.consumer = b.env.Idp.Person(t, "qits:admin", "qits:system")
 	return b
@@ -577,13 +559,15 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params: params("refinementId", "987654321")}
 	},
 	"a-project-with-a-pitch": func(t *testing.T, b *backend, state string) seeded {
-		// The named agent is written to the fake resolver with a subject of its own; its bearer is a
-		// qits:agent token with the project's claim, which is all a named agent's token is.
+		// The named agent's row is written straight to the table with a subject of its own, as Java
+		// writes it; its bearer is a qits:agent token with the project's claim, which is all a named
+		// agent's token is.
 		tok := token()
 		p := b.contract(tok, state)
 		repo := b.repo(p, "contract-app", "FRONTEND")
 		subject := "tok-ui-builder-" + tok
-		b.named.add(subject, p.id, "ui-builder")
+		b.sql(`insert into named_agent (project_id, name, surface, token_subject) values ($1, 'ui-builder', 'project.ui-builder', $2)`,
+			p.id, subject)
 		bearer := b.env.Idp.MintClaims(t, map[string]any{"sub": subject, "project": p.id}, "qits:agent")
 		b.bearers["ui-builder"] = bearer
 		live := b.call("ui-builder", "POST", "/pitches", map[string]any{"project": p.id, "repository": repo, "route": "/work",

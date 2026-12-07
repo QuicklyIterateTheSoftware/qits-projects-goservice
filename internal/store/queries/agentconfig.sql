@@ -114,3 +114,10 @@ on conflict (harness, image_version) do update
         auth_detail = excluded.auth_detail, probe_failed = excluded.probe_failed,
         probe_detail = excluded.probe_detail, reported_by = excluded.reported_by,
         reported_at = excluded.reported_at;
+
+-- name: LatestSurfaceChange :one
+-- The newest surface revision outside the guide's own keys: the agent
+-- configuration document a desk is created with carries it, so the desk's
+-- spec moves only when a surface does (Java latestChangeAt).
+select changed_at from agent_surface_configuration_revision where surface_key not like 'guide.%'
+order by changed_at desc limit 1;

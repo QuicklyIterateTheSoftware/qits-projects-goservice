@@ -2,7 +2,10 @@ package agentconfig
 
 import (
 	"context"
+	"errors"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -56,6 +59,26 @@ func (s Service) Document(ctx context.Context) (Document, error) {
 		out.Surfaces = append(out.Surfaces, DocumentSurface{Configuration: c, ExternalMcpServers: servers})
 	}
 	return out, nil
+}
+
+// DocumentForSpec is Document as a desk's container spec carries it (Java
+// documentForContainerSpec): generatedAt is the newest surface revision
+// outside the guide's keys, "" with none, so the spec's hash moves only
+// when a surface does.
+func (s Service) DocumentForSpec(ctx context.Context) (Document, error) {
+	doc, err := s.Document(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	doc.GeneratedAt = ""
+	at, err := s.q().LatestSurfaceChange(ctx)
+	switch {
+	case err == nil:
+		doc.GeneratedAt = events.Instant(at)
+	case !errors.Is(err, pgx.ErrNoRows):
+		return Document{}, err
+	}
+	return doc, nil
 }
 
 // resolve is a surface's attached entries with their credentials read.

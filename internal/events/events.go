@@ -296,3 +296,19 @@ type RefinementRoomChanged struct {
 	Kind         string  `json:"kind"`
 	ChangedAt    string  `json:"changedAt"`
 }
+
+// NameNamedAgentStateChanged: a named agent's state moved (Java
+// bus/NamedAgentStateChanged).
+const NameNamedAgentStateChanged = "NamedAgentStateChanged"
+
+// NamedAgentStateChanged is a named agent's new state. projectId is the
+// project's slug, or its id when the slug cannot be read.
+type NamedAgentStateChanged struct {
+	EventID   string  `json:"eventId"`
+	ProjectID string  `json:"projectId"`
+	AgentName string  `json:"agentName"`
+	State     string  `json:"state"`
+	CommandID *string `json:"commandId"`
+	SessionID *string `json:"sessionId"`
+	ChangedAt string  `json:"changedAt"`
+}

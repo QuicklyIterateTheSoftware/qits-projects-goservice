@@ -60,5 +60,9 @@ func TestEveryCallHasAPact(t *testing.T) {
 		"internal/workspaces.Client.do": "the calls to qits-workspaces (the agents of work items, an agent's work item, " +
 			"an agent turn, a work item's new state; qits-3391): qits-workspaces publishes no golden masters for go, so " +
 			"no Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
+		"internal/daemon.Host.call": "the calls to a desk's daemon through its tunnel (front-desk/prompt, " +
+			"front-desk/last-answer, named-agents and an agent's prompt and last answer; qits-3395): " +
+			"qits-projects-daemon publishes its golden masters for maven and npm only, so no Go pact can be built " +
+			"from them; adding go to its golden-masters.packages lets a pact replace this",
 	}})
 }

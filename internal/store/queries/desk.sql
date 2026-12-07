@@ -157,3 +157,8 @@ values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at,
     admitted_at, comment_id)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+
+-- name: SetRefinementSession :exec
+-- A room's session as the desk daemon last reported it.
+update refinement set session_state = $2, session_detail = $3, session_command_id = $4, session_id = $5
+where id = $1;

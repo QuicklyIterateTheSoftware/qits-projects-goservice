@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -51,6 +52,73 @@ type Config struct {
 	// ReservedEnvironments are the platform's environment names, which no
 	// project slug may take (QITS_PROJECTS_RESERVED_SLUGS, comma-separated).
 	ReservedEnvironments []string
+	// Desk is how this service runs the projects' front desks.
+	Desk Desk
+}
+
+// Desk is the front desks' settings (Java qits.projects.agent-* and
+// front-desk.*).
+type Desk struct {
+	// Owned turns on everything that acts on desk containers by itself: the
+	// lease client of qits-system and the keeper that sweeps, reconciles
+	// and rolls desks (QITS_PROJECTS_DESKS_OWNED, default false). Off, a
+	// wanted desk waits QUEUED and no lease is asked for, ended or read:
+	// the Java service owns the desks until the cutover (qits-3397). The
+	// daemon's sockets and proxy are served either way.
+	Owned bool
+	// SystemURL is qits-system's origin (QITS_PROJECTS_SYSTEM_URL, else
+	// https://system.qits.<QITS_DOMAIN>); read only when Owned.
+	SystemURL string
+	// AgentImageRepo is the desk image's repository
+	// (QITS_PROJECTS_AGENT_IMAGE_REPO, default
+	// registry.qits.<QITS_DOMAIN>/qits/project-agent).
+	AgentImageRepo string
+	// AgentImageVersion is the desk image's pinned version
+	// (QITS_PROJECTS_AGENT_IMAGE_VERSION). Empty, no desk is leased.
+	AgentImageVersion string
+	// RefinementImageRepo and RefinementImageVersion are the refinement
+	// image's pin, which /pins lists (QITS_PROJECTS_REFINEMENT_IMAGE_REPO,
+	// default registry.qits.<QITS_DOMAIN>/qits/workspace, and
+	// QITS_PROJECTS_REFINEMENT_IMAGE_VERSION).
+	RefinementImageRepo    string
+	RefinementImageVersion string
+	// DaemonAPIToken is the bearer this service presents to a desk daemon
+	// (QITS_PROJECTS_DAEMON_API_TOKEN, default qits-projects-daemon).
+	DaemonAPIToken string
+	// DaemonAPIPort and HooksPort are the daemon's ports
+	// (QITS_PROJECTS_DAEMON_API_PORT 13338, QITS_PROJECTS_DAEMON_HOOKS_PORT
+	// 13337).
+	DaemonAPIPort int
+	HooksPort     int
+	// ConfigurationPath is where the daemon writes the agent configuration
+	// document (QITS_PROJECTS_AGENT_CONFIGURATION_PATH, default
+	// /tmp/qits/agent-configuration.json; empty sends no document).
+	ConfigurationPath string
+	// Timezone, User, Memory, Cpus and PidsLimit shape the container
+	// (QITS_PROJECTS_AGENT_TIMEZONE, _USER (default 1000), _MEMORY_LIMIT
+	// (2g), _CPUS, _PIDS_LIMIT). OomScoreAdj is 800
+	// (QITS_PROJECTS_AGENT_OOM_SCORE_ADJ).
+	Timezone    string
+	User        string
+	Memory      string
+	Cpus        string
+	PidsLimit   *int64
+	OomScoreAdj int
+	// GitName and GitEmail are the desk's git identity
+	// (QITS_PROJECTS_GIT_NAME, default qits; QITS_PROJECTS_GIT_EMAIL,
+	// default qits@local).
+	GitName  string
+	GitEmail string
+	// TrustAnchors is the PEM the desk trusts beyond the system roots
+	// (QITS_TRUST_ANCHORS); it never enters the spec's hash.
+	TrustAnchors string
+	// IdleTimeout is how long a desk or named agent stays wanted after its
+	// last use (QITS_PROJECTS_AGENT_IDLE_TIMEOUT, default 4h; zero or
+	// QITS_PROJECTS_AGENT_IDLE_TIMEOUT must be positive here).
+	IdleTimeout time.Duration
+	// SweepInterval is how often the keeper runs, when Owned
+	// (QITS_PROJECTS_DESK_SWEEP_INTERVAL, default 1m).
+	SweepInterval time.Duration
 }
 
 // Load reads the configuration from the environment. It refuses when a
@@ -88,7 +156,92 @@ func Load() (Config, error) {
 			c.ReservedEnvironments = append(c.ReservedEnvironments, name)
 		}
 	}
+	if c.Desk, err = loadDesk(c.Domain); err != nil {
+		return Config{}, err
+	}
 	return c, nil
+}
+
+// loadDesk reads the desk's settings.
+func loadDesk(domain string) (Desk, error) {
+	d := Desk{
+		AgentImageRepo:         get("QITS_PROJECTS_AGENT_IMAGE_REPO", "registry.qits."+domain+"/qits/project-agent"),
+		AgentImageVersion:      get("QITS_PROJECTS_AGENT_IMAGE_VERSION", ""),
+		RefinementImageRepo:    get("QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "registry.qits."+domain+"/qits/workspace"),
+		RefinementImageVersion: get("QITS_PROJECTS_REFINEMENT_IMAGE_VERSION", ""),
+		DaemonAPIToken:         get("QITS_PROJECTS_DAEMON_API_TOKEN", "qits-projects-daemon"),
+		Timezone:               get("QITS_PROJECTS_AGENT_TIMEZONE", ""),
+		User:                   get("QITS_PROJECTS_AGENT_USER", "1000"),
+		Memory:                 get("QITS_PROJECTS_AGENT_MEMORY_LIMIT", "2g"),
+		Cpus:                   get("QITS_PROJECTS_AGENT_CPUS", ""),
+		GitName:                get("QITS_PROJECTS_GIT_NAME", "qits"),
+		GitEmail:               get("QITS_PROJECTS_GIT_EMAIL", "qits@local"),
+		TrustAnchors:           strings.TrimSpace(os.Getenv("QITS_TRUST_ANCHORS")),
+		ConfigurationPath:      "/tmp/qits/agent-configuration.json",
+	}
+	if v, set := os.LookupEnv("QITS_PROJECTS_AGENT_CONFIGURATION_PATH"); set {
+		d.ConfigurationPath = strings.TrimSpace(v)
+	}
+	var err error
+	if d.Owned, err = flag("QITS_PROJECTS_DESKS_OWNED"); err != nil {
+		return Desk{}, err
+	}
+	for _, n := range []struct {
+		name string
+		into *int
+		def  int
+	}{{"QITS_PROJECTS_DAEMON_API_PORT", &d.DaemonAPIPort, 13338}, {"QITS_PROJECTS_DAEMON_HOOKS_PORT", &d.HooksPort, 13337},
+		{"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ", &d.OomScoreAdj, 800}} {
+		if *n.into, err = number(n.name, n.def); err != nil {
+			return Desk{}, err
+		}
+	}
+	if d.DaemonAPIPort < 1 || d.DaemonAPIPort > 65535 || d.HooksPort < 1 || d.HooksPort > 65535 {
+		return Desk{}, fmt.Errorf("QITS_PROJECTS_DAEMON_API_PORT and QITS_PROJECTS_DAEMON_HOOKS_PORT are ports: 1 to 65535")
+	}
+	if v := get("QITS_PROJECTS_AGENT_PIDS_LIMIT", ""); v != "" {
+		pids, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || pids < 1 {
+			return Desk{}, fmt.Errorf("QITS_PROJECTS_AGENT_PIDS_LIMIT: %q is not a positive number", v)
+		}
+		d.PidsLimit = &pids
+	}
+	if d.IdleTimeout, err = duration("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", 4*time.Hour); err != nil {
+		return Desk{}, err
+	}
+	if d.SweepInterval, err = duration("QITS_PROJECTS_DESK_SWEEP_INTERVAL", time.Minute); err != nil {
+		return Desk{}, err
+	}
+	if d.Owned {
+		if d.SystemURL, err = origin("QITS_PROJECTS_SYSTEM_URL", "system", domain); err != nil {
+			return Desk{}, err
+		}
+	}
+	return d, nil
+}
+
+// flag is a boolean setting: true or false, default false.
+func flag(name string) (bool, error) {
+	switch strings.ToLower(get(name, "false")) {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("%s: %q is neither true nor false", name, os.Getenv(name))
+}
+
+// number is an integer setting.
+func number(name string, def int) (int, error) {
+	v := get(name, "")
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %q is not a number", name, v)
+	}
+	return n, nil
 }
 
 // prefixRule is the event-name rule of the Java event selections.

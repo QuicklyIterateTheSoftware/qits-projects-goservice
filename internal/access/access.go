@@ -28,6 +28,19 @@ func RequireProject(c caller.Caller, projectID string) error {
 	return nil
 }
 
+// RequireDeskProject: the delivery desk acts only in its own project (Java
+// ProjectController.requireDeskProject). Read the project first, so an
+// unknown id is a 404 before this 403.
+func RequireDeskProject(c interface {
+	IsDesk() bool
+	CoversProject(string) bool
+}, projectID string) error {
+	if c.IsDesk() && !c.CoversProject(projectID) {
+		return app.Errorf(http.StatusForbidden, "The delivery desk may act only in its own project, and this belongs to another.")
+	}
+	return nil
+}
+
 // RequireIdeaWriter: a plain agent may not link work to an idea (Java
 // EntitiesAgentAccess.requireIdeaWriter).
 func RequireIdeaWriter(c caller.Caller) error {

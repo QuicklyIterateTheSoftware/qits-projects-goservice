@@ -249,6 +249,13 @@ func blockOf(e store.Entity, now time.Time) blockState {
 	return blockState{waitingOn: e.AgentWaitingOn}
 }
 
+// BlockSource is whether e is blocked at now and by what: EXPLICIT,
+// AGENT_WAITING or BOTH (Java EntityBlockState.of).
+func BlockSource(e store.Entity, now time.Time) (bool, *string) {
+	b := blockOf(e, now)
+	return b.blocked, b.source
+}
+
 // wire is r on the wire; slug renders the qualified ids ("" leaves them
 // null).
 func (r *row) wire(slug string, now time.Time) Item {

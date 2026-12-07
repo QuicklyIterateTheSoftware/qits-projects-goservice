@@ -32,6 +32,10 @@ import (
 // purpose, when it is served; every other operation's interactions are skipped by design and
 // counted.
 var replayed = map[string]bool{
+	// qits-3395: the desk, its triggers and the named agents.
+	"getFrontDesk": true, "stopFrontDesk": true, "deleteFrontDesk": true, "ensureFrontDesk": true,
+	"promptFrontDesk": true, "getFrontDeskLastAnswer": true, "listAgents": true, "promptAgent": true,
+	"startAgent": true, "getAgentLastAnswer": true, "listLaunchPins": true, "listDeskTriggerMessages": true,
 	// qits-3390: projects, the reconcile, the guide.
 	"createProject": true, "getProject": true, "listProjects": true, "updateProject": true,
 	"reconcileProject": true, "deleteProject": true, "streamProjectEvents": true,
@@ -79,7 +83,7 @@ var replayed = map[string]bool{
 
 // offThread are the events Java publishes off the request's thread, so its recorder never saw
 // them: this service publishes them off the request too, and the replay leaves them out.
-var offThread = map[string]bool{"RefinementRoomChanged": true}
+var offThread = map[string]bool{"RefinementRoomChanged": true, "NamedAgentStateChanged": true}
 
 // goldenOp is one recorded interaction of the index.
 type goldenOp struct {
