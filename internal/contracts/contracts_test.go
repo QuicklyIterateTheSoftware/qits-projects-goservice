@@ -3,10 +3,10 @@
 // service's own consumer pacts and the call guard. The service declares;
 // the library does the work.
 //
-// Not here yet, because every route answers 501: the verification of the
-// consumers' pacts (provider qits-projects-service) and the replay of the
-// Java service's golden masters. Each feature of epic qits-3369 adds them for
-// its routes.
+// golden_test.go replays the Java service's golden masters of the served
+// operations. Not here yet: the verification of the consumers' pacts
+// (provider qits-projects-service), which needs the library to verify only
+// the interactions of served operations.
 package contracts_test
 
 import (
