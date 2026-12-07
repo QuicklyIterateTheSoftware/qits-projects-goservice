@@ -54,8 +54,11 @@ func (s Service) authorWork(ctx context.Context, c caller.Caller) *string {
 	return nil
 }
 
-// isAuthor: the caller wrote cm, as its agent or as its principal. A
-// comment with no author is nobody's.
+// isAuthor: the caller wrote cm, as its agent or as its principal (Java
+// WorkEntityDoors.isAuthor, WorkEntityDoors.java:1025-1028). A comment with
+// no author is nobody's. The principal arm is Java's: every caller of one
+// principal, agent tokens included, edits what that principal wrote without
+// an agent claim. A gap in Java, mirrored until both change together.
 func isAuthor(c caller.Caller, cm store.EntityComment) bool {
 	if cm.Author == nil {
 		return false
@@ -356,6 +359,8 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 			return Block{}, err
 		}
 	}
+	// The remark is by the principal, never the agent claim (Java
+	// EntityBlocks.java:175).
 	by := changedBy(c)
 	now := s.D.Clock()
 	was := blockOf(e, now).blocked
