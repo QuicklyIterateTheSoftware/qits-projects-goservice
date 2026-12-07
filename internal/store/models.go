@@ -8,6 +8,91 @@ import (
 	"time"
 )
 
+type AgentHarnessCapability struct {
+	ID               string
+	Harness          string
+	ImageVersion     string
+	HarnessVersion   string
+	Models           string
+	EffortLevels     string
+	ModelsEnumerated bool
+	EffortSupported  bool
+	Authenticated    bool
+	AuthDetail       string
+	ProbeFailed      bool
+	ProbeDetail      string
+	ReportedBy       string
+	ReportedAt       time.Time
+	CausationID      *string
+}
+
+type AgentMcpCatalogEntry struct {
+	CatalogKey    string
+	DisplayName   string
+	Url           string
+	HeaderName    string
+	CredentialKey string
+	AllowedTools  string
+	UpdatedBy     *string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	CausationID   *string
+}
+
+type AgentMcpCredential struct {
+	CredentialKey string
+	Value         string
+	UpdatedAt     time.Time
+	UpdatedBy     *string
+	CausationID   *string
+}
+
+type AgentSurfaceConfiguration struct {
+	SurfaceKey       string
+	Harness          string
+	Model            string
+	Effort           string
+	RemoteControl    bool
+	PermissionMode   string
+	ActivityTracking bool
+	SystemPrompt     string
+	InitialPrompt    string
+	UpdatedBy        *string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	CausationID      *string
+}
+
+type AgentSurfaceConfigurationRevision struct {
+	ID          string
+	SurfaceKey  string
+	ChangedBy   *string
+	ChangedAt   time.Time
+	Snapshot    string
+	CausationID *string
+}
+
+type AgentSurfaceExternalMcpAttachment struct {
+	ID          string
+	SurfaceKey  string
+	CatalogKey  string
+	Position    int32
+	CausationID *string
+}
+
+type AgentSurfaceMcpAttachment struct {
+	ID               string
+	SurfaceKey       string
+	ServerKey        string
+	Position         int32
+	NarrowProject    bool
+	NarrowRepository bool
+	NarrowWorkspace  bool
+	ReadOnly         bool
+	AllowedTools     string
+	CausationID      *string
+}
+
 type AuditEntry struct {
 	ID          string
 	CausationID *string
