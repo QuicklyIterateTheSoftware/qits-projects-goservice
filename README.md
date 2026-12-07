@@ -4,9 +4,10 @@ qits-projects, rewritten in Go (epic qits-3369): the Java service's (`qits-proje
 without release requests and repositories. Release requests move to qits-release (epic qits-3367),
 repositories to the githost (epic qits-3368); this service will call them over their APIs.
 
-**This is the skeleton (qits-3389).** The service starts, migrates its databases, checks every
-caller's roles as the Java service does, and answers each route with 501 until the feature that
-implements the route lands. Its database is still empty.
+**Projects and work are served (qits-3390, qits-3391).** The service starts, migrates its
+databases and checks every caller's roles as the Java service does. The 9 project and guide routes
+and the 22 work routes answer as Java does (the replay of Java's golden masters checks it, see
+"Contracts"). Every other route answers 501 until the feature that implements it lands.
 
 It serves `projects-go.qits.<domain>` while the Java service keeps `projects.qits.<domain>`
 (qits-3397 moves the name at the cutover).
@@ -19,8 +20,8 @@ the feature that implements it.
 
 | Routes | Count | Feature |
 |---|---|---|
-| `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390 |
-| `/work…`, `/projects/{project}/work…` | 22 | qits-3391 |
+| `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
+| `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
 | ideas, pitches, dossier pages and assets | 22 | qits-3392 |
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393 |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394 |
@@ -29,7 +30,7 @@ the feature that implements it.
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
 
 A route checks the caller first: no or an invalid bearer is 401, a token without one of the route's
-roles 403, and the idp out of reach 503. Then it answers 501,
+roles 403, and the idp out of reach 503. Then a served route answers; any other answers 501,
 `{"message": "Not implemented yet: qits-3391 brings this route.", "code": "NOT_IMPLEMENTED"}`.
 
 Three routes also create or remove repositories: `createProject`, `deleteProject` and
@@ -80,8 +81,8 @@ reused. Their data is imported once at the cutover (qits-3397).
   embedded one per package with qits-integrations-golib's `pgtest`. They need `QITS_DOMAIN` and
   go's credential for qits-mirror (`GOAUTH`, unset means netrc); see `pgtest` in
   qits-integrations-golib's README.
-- `internal/api` tests every route: no bearer 401, a wrong role 403, each named role and
-  `qits:system` 501. It also checks that no release-request or repository route is here.
+- `internal/api` tests every route of the table alone: no bearer 401, a wrong role 403, each named
+  role and `qits:system` 501. It also checks that no release-request or repository route is here.
 - `run_test.go` tests the start: it refuses without each required setting, and serves and stops.
 - The schema is `migrations/V<NNNN>__<name>.sql`, applied at start. Never edit an applied
   migration.
@@ -90,7 +91,7 @@ reused. Their data is imported once at the cutover (qits-3397).
 ## Contracts
 
 Declared in `.config/qits/release.yml` and checked by qits-integrations-golib's `contracts` package
-from `internal/contracts`. While every route answers 501 only this is declared:
+from `internal/contracts`. Declared so far:
 
 - **This service's own pacts.** Every outbound call is a library's: the idp calls of `auth` and the
   publish of `eventstream`. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails on a
@@ -101,9 +102,21 @@ from `internal/contracts`. While every route answers 501 only this is declared:
   `docs/openapi.yml` yet, because qits-ci's golden-master coverage gate (qits-1940) refuses a
   release whose `docs/openapi.yml` has an operation with no golden master.
 
+Checked, not declared yet:
+
+- **The Java golden masters** of the served operations. `TestGoldenMasters` (`golden_test.go`)
+  replays each recorded interaction of an operation in its list `replayed`: the request, as the
+  recorded caller (the person `dev` with `qits:admin` and `qits:system`), in its provider state
+  (`states_test.go`, seeded through this service's APIs as the Java state seeds it). It freezes the
+  answer as the Java recorder's Freezer does, compares it exactly, key order included, and
+  compares the published event names. The golden masters come from the Go module
+  `qits-projects-golden-masters`. Interactions of other operations are skipped by design and
+  counted in the log. Add an operation to `replayed` when its route is served.
+
 The features of epic qits-3369 add the rest as their routes answer: the consumers' pacts
-(`provider: qits-projects-service`), the Java golden masters, `docs/openapi.yml` and its
-`@apidocs` artifact.
+(`provider: qits-projects-service`), the golden masters in `.config/qits/release.yml`,
+`docs/openapi.yml` and its `@apidocs` artifact. The consumers' pacts need qits-integrations-golib
+to verify only the interactions of served operations (`contracts.Verify` has no such filter yet).
 
 Rewrite the pacts with `QITS_GOLDEN_UPDATE=true go test ./internal/contracts/`, and review the diff.
 
