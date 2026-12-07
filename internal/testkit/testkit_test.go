@@ -1,0 +1,188 @@
+package testkit_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"testing"
+
+	"qits.wohlben.eu/qits-eventstream-golib"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+var ctx = context.Background()
+
+func TestMain(m *testing.M) { testkit.Main(m) }
+
+// The fake idp's bearers pass the real validator, with their roles and
+// claims; another idp's do not.
+func TestTheFakeIdpSignsRealBearers(t *testing.T) {
+	idp := testkit.NewIdp(t)
+	v := idp.Validator()
+	c, err := v.Validate(ctx, idp.Mint(t, "qits:admin", "qits:agent"))
+	if err != nil || !c.HasRole("qits:admin") || !c.HasRole("qits:agent") || c.Subject != "test-subject" {
+		t.Fatal(c, err)
+	}
+	c, err = v.Validate(ctx, idp.Person(t, "qits:desk"))
+	if err != nil || c.CredentialType != "cli" || !c.HasRole("qits:desk") {
+		t.Fatal(c, err)
+	}
+	c, err = v.Validate(ctx, idp.MintClaims(t, map[string]any{"sub": "agent-7"}))
+	if err != nil || c.Subject != "agent-7" || len(c.Groups) != 0 {
+		t.Fatal(c, err)
+	}
+	if _, err := v.Validate(ctx, testkit.NewIdp(t).Mint(t, "qits:admin")); err == nil {
+		t.Fatal("another idp's bearer passed")
+	}
+}
+
+// Each Database is a schema of its own with the migrations applied.
+func TestDatabasesAreApart(t *testing.T) {
+	a, b := testkit.Database(t), testkit.Database(t)
+	if _, err := a.Exec(ctx, "insert into project (id, name, slug) values ('p', 'P', 'p')"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := b.QueryRow(ctx, "select count(*) from project").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the other schema sees %d rows: %v", n, err)
+	}
+}
+
+// The bus records events in order and forgets them on Reset.
+func TestTheBusRecords(t *testing.T) {
+	bus := &testkit.Bus{}
+	for _, name := range []string{"A", "B"} {
+		if id, err := bus.Publish(ctx, eventstream.Event{ID: name + "-id", Name: name}); err != nil || id != name+"-id" {
+			t.Fatal(id, err)
+		}
+	}
+	if !slices.Equal(bus.Names(), []string{"A", "B"}) {
+		t.Fatal(bus.Names())
+	}
+	bus.Reset()
+	if len(bus.Names()) != 0 {
+		t.Fatal(bus.Names())
+	}
+}
+
+// Call sends no body, a raw string or JSON, with the bearer when given;
+// StartWith lets a test replace the fakes.
+func TestCallAndStartWith(t *testing.T) {
+	gh := &testkit.Githost{}
+	env := testkit.StartWith(t, func(d *app.Deps) { d.Githost = gh })
+	if env.Deps.Githost != gh {
+		t.Fatal("configure was not applied")
+	}
+	if code, _ := env.Call(t, "GET", "/projects/api/projects", "", nil); code != http.StatusUnauthorized {
+		t.Fatalf("no bearer: %d", code)
+	}
+	admin := env.Idp.Person(t, "qits:admin")
+	if code, raw := env.Call(t, "POST", "/projects/api/projects", admin, "{not json"); code != http.StatusBadRequest {
+		t.Fatalf("a raw body: %d %s", code, raw)
+	}
+	code, raw := env.Call(t, "POST", "/projects/api/projects", admin, map[string]any{
+		"name": "Kit", "dns": map[string]string{"domain": "example.test.eu", "type": "A", "value": "203.0.113.9"},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("a JSON body: %d %s", code, raw)
+	}
+	var out struct{ Project struct{ Slug string } }
+	if err := json.Unmarshal(raw, &out); err != nil || out.Project.Slug != "kit" {
+		t.Fatal(string(raw), err)
+	}
+	if len(env.Bus.Names()) == 0 {
+		t.Fatal("the create published nothing")
+	}
+}
+
+// Start runs the service with the default fakes and the Java event names.
+func TestStart(t *testing.T) {
+	env := testkit.Start(t)
+	if code, _ := env.Call(t, "GET", "/projects/q/health/ready", "", nil); code != http.StatusOK {
+		t.Fatalf("ready: %d", code)
+	}
+	if _, ok := env.Deps.Githost.(*testkit.Githost); !ok {
+		t.Fatalf("the githost is %T", env.Deps.Githost)
+	}
+}
+
+// The fake githost answers by id, by project and by path, and Err
+// replaces every answer.
+func TestTheFakeGithost(t *testing.T) {
+	g := &testkit.Githost{}
+	wrapper := g.AddWrapper("p1", "qits", "delivery: {}\n")
+	bare := g.AddWrapper("p2", "other", "")
+	r, err := g.Repository(ctx, wrapper)
+	if err != nil || r.ProjectID != "p1" || *r.Name != "qits-qits" {
+		t.Fatal(r, err)
+	}
+	if _, err := g.Repository(ctx, "nope"); !errors.Is(err, githost.ErrNotFound) {
+		t.Fatal(err)
+	}
+	if rows, err := g.ProjectRepositories(ctx, "p2"); err != nil || len(rows) != 1 || rows[0].ID != bare {
+		t.Fatal(rows, err)
+	}
+	if got, err := g.File(ctx, wrapper, "main", ".config/qits/project.yml"); err != nil || got != "delivery: {}\n" {
+		t.Fatal(got, err)
+	}
+	if _, err := g.File(ctx, bare, "main", ".config/qits/project.yml"); !errors.Is(err, githost.ErrNotFound) {
+		t.Fatalf("a wrapper without project.yml: %v", err)
+	}
+	g.Err = errors.New("down")
+	if _, err := g.Repository(ctx, wrapper); err != g.Err {
+		t.Fatal(err)
+	}
+	if _, err := g.ProjectRepositories(ctx, "p1"); err != g.Err {
+		t.Fatal(err)
+	}
+	if _, err := g.File(ctx, wrapper, "main", ".config/qits/project.yml"); err != g.Err {
+		t.Fatal(err)
+	}
+}
+
+// The fake qits-workspaces answers the agents of the asked items (an agent
+// without an item always), records what it is asked and sent, and waits
+// for turns handed off the request.
+func TestTheFakeWorkspaces(t *testing.T) {
+	w1, w2 := "w1", "w2"
+	ws := &testkit.Workspaces{
+		Agents: []workspaces.Agent{{AgentID: "a1", WorkID: &w1}, {AgentID: "a2", WorkID: &w2}, {AgentID: "free"}},
+		Works:  map[string]string{"a1": "w1"},
+	}
+	var ids []string
+	for _, a := range ws.AgentsFor(ctx, []string{"w1", "w3"}) {
+		ids = append(ids, a.AgentID)
+	}
+	if !slices.Equal(ids, []string{"a1", "free"}) {
+		t.Fatal(ids)
+	}
+	if len(ws.Asked) != 1 || !slices.Equal(ws.Asked[0], []string{"w1", "w3"}) {
+		t.Fatal(ws.Asked)
+	}
+	if ws.WorkOf(ctx, "a1") != "w1" || ws.WorkOf(ctx, "free") != "" {
+		t.Fatal("WorkOf")
+	}
+	go ws.Deliver(ctx, "w1", "hello")
+	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0] != (testkit.Turn{WorkID: "w1", Text: "hello"}) {
+		t.Fatal(turns)
+	}
+	ws.EntityChanged(ctx, workspaces.Signal{WorkID: "w1", Status: "DONE"})
+	if s := ws.Signals(); len(s) != 1 || s[0].Status != "DONE" {
+		t.Fatal(s)
+	}
+}
+
+// PaddedJSON pads to exactly the size, and leaves an object at or over it.
+func TestPaddedJSON(t *testing.T) {
+	if got := testkit.PaddedJSON(`{"a":1}`, 20); len(got) != 20 || !json.Valid([]byte(got)) {
+		t.Fatalf("%q", got)
+	}
+	if got := testkit.PaddedJSON(`{"a":1}`, 3); got != `{"a":1}` {
+		t.Fatalf("%q", got)
+	}
+}
