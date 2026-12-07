@@ -28,6 +28,16 @@ func TestStripAndBlank(t *testing.T) {
 	}
 }
 
+func TestTrim(t *testing.T) {
+	// Java's trim drops control characters and spaces, not other whitespace.
+	if got := Trim("\x00\t a b \x1f\r\n"); got != "a b" {
+		t.Fatalf("%q", got)
+	}
+	if got := Trim("\u00a0a\u2003"); got != "\u00a0a\u2003" {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestLineRefusal(t *testing.T) {
 	cases := map[string]string{
 		"One line.":                       "",

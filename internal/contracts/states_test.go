@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -147,6 +148,13 @@ func (b *backend) sql(query string, args ...any) {
 	b.t.Helper()
 	if _, err := b.env.Deps.DB.Exec(context.Background(), query, args...); err != nil {
 		b.t.Fatalf("seeding: %s: %v", query, err)
+	}
+}
+
+// bootSurfaces seeds every shipped surface, as the Java boot does.
+func (b *backend) bootSurfaces() {
+	if n := (agentconfig.Service{D: b.env.Deps}).SeedSurfaces(context.Background()); n != 9 {
+		b.t.Fatalf("seeding: %d surfaces seeded, not 9", n)
 	}
 }
 
@@ -340,6 +348,21 @@ var stateSetups = map[string]stateSetup{
 	"a-project-slug-that-names-no-project": func(*testing.T, *backend, string) seeded {
 		tok := token()
 		return seeded{params: params("slug", "contract-"+tok), tokens: []string{tok}}
+	},
+	"every-agent-surface-at-its-shipped-default": func(t *testing.T, b *backend, state string) seeded {
+		b.bootSurfaces()
+		return seeded{params: params("surface", "project.work")}
+	},
+	"an-agent-surface-with-a-saved-revision": func(t *testing.T, b *backend, state string) seeded {
+		b.bootSurfaces()
+		// The boot's revision goes, so the trail is the one save.
+		b.sql("delete from agent_surface_configuration_revision where surface_key = 'project.work'")
+		b.call(seederName, "PUT", "/agent-surfaces/project.work", map[string]any{
+			"harness": "CLAUDE", "model": "", "effort": "", "remoteControl": true, "permissionMode": "SKIP_PERMISSIONS",
+			"activityTracking": true, "systemPrompt": "", "initialPrompt": "",
+			"mcpServers": []any{map[string]any{"server": "qits"}}, "externalMcpServers": []any{},
+		})
+		return seeded{params: params("surface", "project.work")}
 	},
 	"a-project-exists":       projectOnly,
 	"a-project-with-no-work": projectOnly,

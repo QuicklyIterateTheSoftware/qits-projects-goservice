@@ -1,0 +1,353 @@
+package agentconfig_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+)
+
+func TestMain(m *testing.M) { testkit.Main(m) }
+
+const api = "/projects/api"
+
+var bg = context.Background()
+
+type fixture struct {
+	t     *testing.T
+	env   *testkit.Env
+	s     agentconfig.Service
+	admin string
+	logs  *bytes.Buffer
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	logs := &bytes.Buffer{}
+	env := testkit.StartWith(t, func(d *app.Deps) { d.Log = slog.New(slog.NewTextHandler(logs, nil)) })
+	return &fixture{t: t, env: env, s: agentconfig.Service{D: env.Deps}, admin: env.Idp.Person(t, "qits:admin"), logs: logs}
+}
+
+// call sends a request and decodes the answer into a map (nil for none).
+func (f *fixture) call(method, path, bearer string, body any) (int, map[string]any) {
+	f.t.Helper()
+	code, raw := f.env.Call(f.t, method, api+path, bearer, body)
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return code, nil
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		f.t.Fatalf("%s %s: no JSON object: %s", method, path, raw)
+	}
+	return code, out
+}
+
+func (f *fixture) sql(query string, args ...any) {
+	f.t.Helper()
+	if _, err := f.env.Deps.DB.Exec(bg, query, args...); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// work is a valid write of a surface.
+func work(prompt string) map[string]any {
+	return map[string]any{"harness": "CLAUDE", "model": "opus", "effort": "high", "remoteControl": true,
+		"permissionMode": "PROMPT", "activityTracking": false, "systemPrompt": prompt, "initialPrompt": "Go.",
+		"mcpServers": []any{map[string]any{"server": "qits", "narrowProject": true, "readOnly": true}}}
+}
+
+func surfaces(t *testing.T, out map[string]any) []map[string]any {
+	t.Helper()
+	var list []map[string]any
+	for _, s := range out["surfaces"].([]any) {
+		list = append(list, s.(map[string]any))
+	}
+	return list
+}
+
+func TestTheListLeadsWithTheShippedSurfaces(t *testing.T) {
+	f := setup(t)
+	code, out := f.call("GET", "/agent-surfaces", f.admin, nil)
+	list := surfaces(t, out)
+	if code != 200 || len(list) != 9 || list[0]["surface"] != "project.work" || list[0]["shipped"] != true ||
+		out["builtInServers"].([]any)[0] != "qits" {
+		t.Fatal(code, out)
+	}
+	// A stored surface beyond the shipped ones follows them; guide parts are no surfaces.
+	if code, _ := f.call("PUT", "/agent-surfaces/zz.new", f.admin, work("z")); code != 200 {
+		t.Fatal(code)
+	}
+	if code, _ := f.call("PUT", "/agent-surfaces/guide.flow", f.admin, work("flow")); code != 200 {
+		t.Fatal(code)
+	}
+	if code, _ := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, work("chat")); code != 200 {
+		t.Fatal(code)
+	}
+	_, out = f.call("GET", "/agent-surfaces", f.env.Idp.Mint(t, "qits:agent"), nil)
+	list = surfaces(t, out)
+	if len(list) != 10 || list[9]["surface"] != "zz.new" || list[9]["shipped"] != false || list[1]["systemPrompt"] != "chat" ||
+		list[1]["shipped"] != false || list[0]["shipped"] != true {
+		t.Fatal(list)
+	}
+}
+
+func TestAReadNever404s(t *testing.T) {
+	f := setup(t)
+	_, out := f.call("GET", "/agent-surfaces/nobody.knows", f.admin, nil)
+	if out["surface"] != "nobody.knows" || out["shipped"] != true || len(out["mcpServers"].([]any)) != 0 {
+		t.Fatal(out)
+	}
+	_, out = f.call("GET", "/agent-surfaces/%20project.delivery%20", f.admin, nil)
+	if out["surface"] != "project.delivery" || out["initialPrompt"] != "Run one pass of the delivery loop." {
+		t.Fatal(out)
+	}
+	_, out = f.call("GET", "/agent-surfaces/guide.flow", f.admin, nil)
+	if !strings.HasPrefix(out["systemPrompt"].(string), "# Development flow") || out["activityTracking"] != false {
+		t.Fatal(out)
+	}
+	if code, out := f.call("GET", "/agent-surfaces/%20", f.admin, nil); code != 400 || out["message"] != "surface is required" {
+		t.Fatal(code, out)
+	}
+	if code, out := f.call("GET", "/agent-surfaces/%20/revisions", f.admin, nil); code != 400 || out["message"] != "surface is required" {
+		t.Fatal(code, out)
+	}
+}
+
+func TestAWriteReplacesTheSurfaceAndLeavesARevision(t *testing.T) {
+	f := setup(t)
+	code, out := f.call("PUT", "/agent-surfaces/%20epic.chat%20", f.admin, work("first"))
+	if code != 200 || out["surface"] != "epic.chat" || out["shipped"] != false || out["permissionMode"] != "PROMPT" ||
+		out["model"] != "opus" || out["activityTracking"] != false {
+		t.Fatal(code, out)
+	}
+	servers := out["mcpServers"].([]any)
+	if len(servers) != 1 || servers[0].(map[string]any)["narrowProject"] != true || servers[0].(map[string]any)["readOnly"] != true {
+		t.Fatal(servers)
+	}
+	// Absent members are empty, never null.
+	code, out = f.call("PUT", "/agent-surfaces/epic.chat", f.admin, map[string]any{"harness": " KIMI ", "permissionMode": "SKIP_PERMISSIONS"})
+	if code != 200 || out["harness"] != "KIMI" || out["model"] != "" || out["systemPrompt"] != "" || len(out["mcpServers"].([]any)) != 0 {
+		t.Fatal(code, out)
+	}
+	code, out = f.call("GET", "/agent-surfaces/epic.chat/revisions", f.admin, nil)
+	revs := out["revisions"].([]any)
+	if code != 200 || len(revs) != 2 {
+		t.Fatal(code, out)
+	}
+	newest := revs[0].(map[string]any)
+	if newest["changedBy"] != "dev" || newest["surface"] != "epic.chat" || !strings.Contains(newest["snapshot"].(string), `"harness":"KIMI"`) ||
+		!strings.Contains(revs[1].(map[string]any)["snapshot"].(string), `"systemPrompt":"first"`) {
+		t.Fatal(revs)
+	}
+	if _, out := f.call("GET", "/agent-surfaces/nobody/revisions", f.admin, nil); len(out["revisions"].([]any)) != 0 {
+		t.Fatal(out)
+	}
+}
+
+func TestAWriteKeepsTheToolsTheRowHeld(t *testing.T) {
+	f := setup(t)
+	if code, _ := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, work("")); code != 200 {
+		t.Fatal(code)
+	}
+	f.sql("update agent_surface_mcp_attachment set allowed_tools = $1 where surface_key = 'epic.chat'", "a\nb\n\n")
+	_, out := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, work("again"))
+	tools := out["mcpServers"].([]any)[0].(map[string]any)["allowedTools"].([]any)
+	if len(tools) != 2 || tools[0] != "a" || tools[1] != "b" {
+		t.Fatal(tools)
+	}
+}
+
+func TestAWriteRefusesWhatNoLaunchCarries(t *testing.T) {
+	f := setup(t)
+	with := func(k string, v any) map[string]any {
+		b := work("")
+		b[k] = v
+		return b
+	}
+	for _, c := range []struct {
+		body any
+		want string
+	}{
+		{nil, "Unknown harness: null (known: CLAUDE, KIMI)"},
+		{"null", "Unknown harness: null (known: CLAUDE, KIMI)"},
+		{with("harness", "claude"), "Unknown harness: claude (known: CLAUDE, KIMI)"},
+		{with("harness", " "), "Unknown harness:   (known: CLAUDE, KIMI)"},
+		{with("permissionMode", nil), "Unknown permission mode: null (known: SKIP_PERMISSIONS, PROMPT)"},
+		{with("mcpServers", []any{map[string]any{"server": "repository"}}), "Unknown MCP server: repository (known: qits)"},
+		{with("mcpServers", []any{map[string]any{}}), "Unknown MCP server: null (known: qits)"},
+		{with("mcpServers", []any{map[string]any{"server": "qits"}, map[string]any{"server": "qits"}}), "MCP server attached twice: qits"},
+		{with("externalMcpServers", []any{"weather"}), "No MCP catalog entry `weather`. The catalog is empty — define the server first."},
+		{with("externalMcpServers", []any{nil}), "No MCP catalog entry ``. The catalog is empty — define the server first."},
+		{`{"harness": 5}`, ""},
+		{`{`, ""},
+	} {
+		code, out := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, c.body)
+		if code != 400 || (c.want != "" && out["message"] != c.want) {
+			t.Errorf("%v: %d %v", c.body, code, out)
+		}
+	}
+	f.sql("insert into agent_mcp_catalog_entry (catalog_key, display_name, url, header_name, credential_key, allowed_tools, created_at, updated_at) " +
+		"values ('maps', 'Maps', 'https://m', '', '', '', now(), now()), ('weather', 'Weather', 'https://w', '', '', 'f', now(), now())")
+	for _, c := range []struct {
+		body any
+		want string
+	}{
+		{with("externalMcpServers", []any{"rain"}), "No MCP catalog entry `rain` (defined: maps, weather)"},
+		{with("externalMcpServers", []any{"maps", " maps "}), "MCP server attached twice: maps"},
+	} {
+		if code, out := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, c.body); code != 400 || out["message"] != c.want {
+			t.Errorf("%v: %d %v", c.body, code, out)
+		}
+	}
+	if code, out := f.call("PUT", "/agent-surfaces/%20", f.admin, work("")); code != 400 || out["message"] != "surface is required" {
+		t.Fatal(code, out)
+	}
+	if code, _ := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, testkit.PaddedJSON("{}", app.MaxBody+1)); code != 413 {
+		t.Fatal(code)
+	}
+	// An attached entry comes back whole, after the built-in ones, without its attachedBy.
+	code, out := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, with("externalMcpServers", []any{"weather", "maps"}))
+	ext := out["externalMcpServers"].([]any)
+	if code != 200 || len(ext) != 2 || ext[0].(map[string]any)["key"] != "weather" || ext[0].(map[string]any)["allowedTools"].([]any)[0] != "f" ||
+		len(ext[0].(map[string]any)["attachedBy"].([]any)) != 0 {
+		t.Fatal(code, out)
+	}
+}
+
+func TestTheDeskNeverEditsItsOwnBriefOrTheGuide(t *testing.T) {
+	f := setup(t)
+	desk := f.env.Idp.Mint(t, "qits:desk-admin")
+	// The Java check looks at the role alone: an admin's token holding qits:desk-admin too is refused as well.
+	wide := f.env.Idp.Mint(t, "qits:desk-admin", "qits:admin")
+	for _, path := range []string{"project.delivery", "%20PROJECT.Delivery%20"} {
+		for _, tok := range []string{desk, wide} {
+			if code, out := f.call("PUT", "/agent-surfaces/"+path, tok, work("")); code != 403 ||
+				out["message"] != "The delivery desk never edits its own brief: project.delivery is a person's." {
+				t.Fatal(path, code, out)
+			}
+		}
+	}
+	if code, out := f.call("PUT", "/agent-surfaces/GUIDE.flow", desk, work("")); code != 403 ||
+		out["message"] != "The delivery desk never edits the development guide: it is part of its brief." {
+		t.Fatal(code, out)
+	}
+	if code, _ := f.call("PUT", "/agent-surfaces/epic.chat", desk, work("")); code != 200 {
+		t.Fatal("the desk edits the other surfaces", code)
+	}
+	if code, _ := f.call("PUT", "/agent-surfaces/project.delivery", f.admin, work("")); code != 200 {
+		t.Fatal("an admin edits the desk's brief", code)
+	}
+}
+
+func TestAnEntryThatIsGoneIsSkipped(t *testing.T) {
+	f := setup(t)
+	f.sql("insert into agent_mcp_catalog_entry (catalog_key, display_name, url, header_name, credential_key, allowed_tools, created_at, updated_at) " +
+		"values ('maps', 'Maps', 'https://m', '', '', '', now(), now())")
+	b := work("")
+	b["externalMcpServers"] = []any{"maps"}
+	if code, _ := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, b); code != 200 {
+		t.Fatal(code)
+	}
+	f.sql("delete from agent_mcp_catalog_entry")
+	_, out := f.call("GET", "/agent-surfaces/epic.chat", f.admin, nil)
+	if len(out["externalMcpServers"].([]any)) != 0 || !strings.Contains(f.logs.String(), "no longer exists") {
+		t.Fatal(out, f.logs.String())
+	}
+}
+
+func TestBoot(t *testing.T) {
+	f := setup(t)
+	f.s.Boot(bg)
+	_, out := f.call("GET", "/agent-surfaces", f.admin, nil)
+	for _, s := range surfaces(t, out) {
+		if s["shipped"] != false {
+			t.Fatal(s["surface"], "not seeded")
+		}
+	}
+	var n int
+	if err := f.env.Deps.DB.QueryRow(bg, "select count(*) from agent_surface_configuration where surface_key like 'guide.%'").Scan(&n); err != nil || n != 6 {
+		t.Fatal(n, err)
+	}
+	// Unedited prompts roll forward, edited ones stay, and a second boot writes nothing.
+	desk := agentdefaults.DeliveryDeskRollout()
+	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'project.delivery'", desk.Previous[3])
+	f.sql("update agent_surface_configuration set system_prompt = '' where surface_key = 'epic.chat'")
+	f.sql("update agent_surface_configuration set system_prompt = 'mine' where surface_key = 'epic.agent'")
+	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'guide.flow'", agentdefaults.GuideRollouts()[3].Previous[0])
+	f.s.Boot(bg)
+	for key, want := range map[string]string{
+		"project.delivery": desk.Current, "epic.chat": agentdefaults.Shipped("epic.chat").SystemPrompt, "epic.agent": "mine",
+		"guide.flow": agentdefaults.Shipped("guide.flow").SystemPrompt,
+	} {
+		if c, err := f.s.Surface(bg, key); err != nil || c.SystemPrompt != want {
+			t.Errorf("%s: %q", key, c.SystemPrompt)
+		}
+	}
+	revs, _ := f.s.History(bg, "project.delivery")
+	if len(revs) != 2 || revs[0].ChangedBy != nil {
+		t.Fatal(revs)
+	}
+	if n := f.s.SeedSurfaces(bg); n != 0 {
+		t.Fatal(n)
+	}
+	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "absent.surface", "", "x"); wrote || err != nil {
+		t.Fatal(wrote, err)
+	}
+	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=3") {
+		t.Fatal(f.logs.String())
+	}
+}
+
+func TestADatabaseThatFailsIsAnError(t *testing.T) {
+	f := setup(t)
+	f.env.Deps.DB.Close()
+	s := f.s
+	if _, err := s.Surfaces(bg); err == nil {
+		t.Fatal("list")
+	}
+	if _, err := s.Surface(bg, "x"); err == nil {
+		t.Fatal("get")
+	}
+	if _, err := s.History(bg, "x"); err == nil {
+		t.Fatal("history")
+	}
+	if _, err := s.Save(bg, "x", agentdefaults.Shipped("x"), nil); err == nil {
+		t.Fatal("save")
+	}
+	if _, err := s.SeedIfAbsent(bg, "x"); err == nil {
+		t.Fatal("seed")
+	}
+	if _, err := s.ReplaceSystemPromptIfUnedited(bg, "x", "", ""); err == nil {
+		t.Fatal("replace")
+	}
+	if _, err := s.Validated(bg, "x", agentconfig.SurfaceRequest{Harness: ptr("CLAUDE"), PermissionMode: ptr("PROMPT")}); err == nil {
+		t.Fatal("validate")
+	}
+	s.Boot(bg)
+	if !strings.Contains(f.logs.String(), "could not seed") || !strings.Contains(f.logs.String(), "could not roll") {
+		t.Fatal(f.logs.String())
+	}
+	if code, _ := f.call("GET", "/agent-surfaces", f.admin, nil); code != 500 {
+		t.Fatal(code)
+	}
+	for _, key := range []string{" ", ""} {
+		if _, err := s.Save(bg, key, agentconfig.Configuration{}, nil); err == nil {
+			t.Fatal("a blank key")
+		}
+		if _, err := s.SeedIfAbsent(bg, key); err == nil {
+			t.Fatal("a blank key")
+		}
+		if _, err := s.ReplaceSystemPromptIfUnedited(bg, key, "", ""); err == nil {
+			t.Fatal("a blank key")
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

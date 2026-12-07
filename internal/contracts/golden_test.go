@@ -53,6 +53,8 @@ var replayed = map[string]bool{
 	"listWorkDossier": true, "createWorkDossierPage": true, "getWorkDossierPage": true, "putWorkDossierPage": true,
 	"moveWorkDossierPage": true, "deleteWorkDossierPage": true, "listWorkDossierAssets": true,
 	"getWorkDossierAssetContent": true, "inlineWorkDossierAsset": true,
+	// qits-3394: agent surfaces.
+	"listAgentSurfaces": true, "getAgentSurface": true, "updateAgentSurface": true, "listAgentSurfaceRevisions": true,
 }
 
 // goldenOp is one recorded interaction of the index.

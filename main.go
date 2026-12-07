@@ -24,6 +24,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
@@ -121,6 +122,10 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 	}
+
+	// Seed and roll forward the shipped agent configuration, beside serving:
+	// a surface without its row reads as its shipped default meanwhile.
+	go agentconfig.Service{D: d}.Boot(ctx)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)

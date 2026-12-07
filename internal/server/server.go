@@ -10,6 +10,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-projects-goservice/docs"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
@@ -51,6 +52,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		ideas.Handlers(d),
 		pitches.Handlers(d),
 		work.DossierHandlers(d),
+		agentconfig.Handlers(d),
 	} {
 		for k, h := range part {
 			out[k] = h

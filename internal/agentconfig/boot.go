@@ -1,0 +1,68 @@
+package agentconfig
+
+import (
+	"context"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+)
+
+// Boot brings the store up to what ships, as Java does at every start
+// (AgentSurfaceSeed, AgentBriefRollout, DeliveryDeskBriefRollout,
+// DevelopmentGuideSeed): it writes each shipped surface and guide part the
+// store lacks, then rewrites each stored prompt that still holds an earlier
+// shipped text to the current one. An edited prompt stays. Boot never
+// fails: what it cannot write still reads as its shipped default, and the
+// next start tries again.
+func (s Service) Boot(ctx context.Context) {
+	seeded := s.SeedSurfaces(ctx)
+	rolled := s.roll(ctx, append(agentdefaults.BriefRollouts(), agentdefaults.DeliveryDeskRollout()))
+	guide := 0
+	for _, k := range agentdefaults.GuideKeys() {
+		guide += s.seed(ctx, k)
+	}
+	rolled += s.roll(ctx, agentdefaults.GuideRollouts())
+	s.log().Info("agent configuration is up to date with what ships", "surfaces_seeded", seeded, "guide_parts_seeded", guide,
+		"prompts_rolled_forward", rolled)
+}
+
+// SeedSurfaces writes each shipped surface the store holds no row for;
+// the number written.
+func (s Service) SeedSurfaces(ctx context.Context) int {
+	n := 0
+	for _, k := range agentdefaults.Surfaces() {
+		n += s.seed(ctx, k)
+	}
+	return n
+}
+
+func (s Service) seed(ctx context.Context, key string) int {
+	wrote, err := s.SeedIfAbsent(ctx, key)
+	if err != nil {
+		s.log().Warn("could not seed an agent surface; it reads as its shipped default and the next start tries again",
+			"surface", key, "error", err)
+	}
+	if wrote {
+		return 1
+	}
+	return 0
+}
+
+// roll rewrites each surface still holding one of its previous texts; the
+// number rewritten.
+func (s Service) roll(ctx context.Context, rollouts []agentdefaults.Rollout) int {
+	n := 0
+	for _, r := range rollouts {
+		for _, previous := range r.Previous {
+			wrote, err := s.ReplaceSystemPromptIfUnedited(ctx, r.Surface, previous, r.Current)
+			if err != nil {
+				s.log().Warn("could not roll a shipped prompt forward; the next start tries again", "surface", r.Surface, "error", err)
+				break
+			}
+			if wrote {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}

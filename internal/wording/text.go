@@ -26,6 +26,10 @@ func IsJavaSpace(r rune) bool {
 // Strip is Java String.strip: s without leading and trailing whitespace.
 func Strip(s string) string { return strings.TrimFunc(s, IsJavaSpace) }
 
+// Trim is Java String.trim: s without leading and trailing characters up to
+// U+0020, control characters included.
+func Trim(s string) string { return strings.TrimFunc(s, func(r rune) bool { return r <= ' ' }) }
+
 // Blank is Java String.isBlank; nil is blank too.
 func Blank(s *string) bool { return s == nil || Strip(*s) == "" }
 
