@@ -1,7 +1,9 @@
 package work
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -216,6 +218,149 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}
 			app.JSON(w, http.StatusOK, out)
 		},
+		"GET " + prefix + "/work/{qualifiedId}/comments": func(w http.ResponseWriter, r *http.Request) {
+			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			thread, err := s.comments(r.Context(), caller.From(r.Context()), e)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			entries := make([]map[string]Comment, len(thread))
+			for i, c := range thread {
+				entries[i] = map[string]Comment{"comment": c}
+			}
+			app.JSON(w, http.StatusOK, map[string]any{"entries": entries})
+		},
+		"POST " + prefix + "/work/{qualifiedId}/comments": func(w http.ResponseWriter, r *http.Request) {
+			raw, err := body(r)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			text, err := readCommentCreate(raw)
+			if err != nil {
+				var v violation
+				if errors.As(err, &v) {
+					app.JSON(w, http.StatusBadRequest, v.report())
+					return
+				}
+				fail(w, err)
+				return
+			}
+			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			c := caller.From(r.Context())
+			if err := requireProject(c, e.ProjectID); err != nil {
+				fail(w, err)
+				return
+			}
+			if text == nil {
+				fail(w, badRequest("body is required"))
+				return
+			}
+			written, err := s.addComment(r.Context(), c, e, *text)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]Comment{"comment": written})
+		},
+		"PATCH " + prefix + "/work/{qualifiedId}/comments/{commentId}": func(w http.ResponseWriter, r *http.Request) {
+			raw, err := body(r)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			if len(bytes.TrimSpace(raw)) > 0 && !json.Valid(raw) {
+				fail(w, badRequest("The request body is not valid JSON."))
+				return
+			}
+			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			cm, err := s.threadComment(r.Context(), e, r.PathValue("commentId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			edited, err := s.editComment(r.Context(), caller.From(r.Context()), e, cm, raw)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]Comment{"comment": edited})
+		},
+		"DELETE " + prefix + "/work/{qualifiedId}/comments/{commentId}": func(w http.ResponseWriter, r *http.Request) {
+			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			cm, err := s.threadComment(r.Context(), e, r.PathValue("commentId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			if err := s.deleteComment(r.Context(), caller.From(r.Context()), e, cm); err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]bool{"success": true})
+		},
+		"POST " + prefix + "/work/{qualifiedId}/blocked": func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				Blocked *bool   `json:"blocked"`
+				Reason  *string `json:"reason"`
+			}
+			if err := app.ReadJSON(r, &req); err != nil {
+				fail(w, err)
+				return
+			}
+			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			b, err := s.setBlocked(r.Context(), caller.From(r.Context()), e, req.Blocked != nil && *req.Blocked, req.Reason)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]Block{"block": b})
+		},
+		"GET " + prefix + "/work/{qualifiedId}/audit": func(w http.ResponseWriter, r *http.Request) {
+			entries, err := s.auditOf(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]any{"entries": entries})
+		},
+		"GET " + prefix + "/work/{qualifiedId}/workspaces": func(w http.ResponseWriter, r *http.Request) {
+			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]any{"workspaces": s.workspacesOf(r.Context(), e)})
+		},
+		"GET " + prefix + "/projects/{project}/work/workspaces": func(w http.ResponseWriter, r *http.Request) {
+			out, err := s.projectWorkspaces(r.Context(), r.PathValue("project"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]any{"workspaces": out})
+		},
 		"GET " + prefix + "/work/archetypes": func(w http.ResponseWriter, _ *http.Request) {
 			app.JSON(w, http.StatusOK, lifecycle.Describe())
 		},
@@ -240,4 +385,44 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		out[k] = f
 	}
 	return out
+}
+
+// violation is a bean-validation refusal, answered as Quarkus' report.
+type violation struct{ field, message string }
+
+func (v violation) Error() string { return v.message }
+
+func (v violation) report() map[string]any {
+	return map[string]any{"title": "Constraint Violation", "status": http.StatusBadRequest,
+		"violations": []map[string]string{{"field": v.field, "message": v.message}}}
+}
+
+// readCommentCreate reads {"body": "..."}: nil text for no request at all
+// (the API's "body is required"), a violation for a null or blank body
+// (Java @NotBlank), a 400 for anything that is not such an object. Other
+// members are ignored, as Jackson does.
+func readCommentCreate(raw []byte) (*string, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil, nil
+	}
+	obj, err := ojson.Members(trimmed)
+	if err != nil {
+		return nil, badRequest("The request body is not a JSON object.")
+	}
+	v, _ := obj.Get("body")
+	var text string
+	switch ojson.Kind(v) {
+	case "", "null":
+	case "string":
+		text, _ = ojson.Text(v)
+	case "number", "bool":
+		text = string(bytes.TrimSpace(v))
+	default:
+		return nil, badRequest("body must be a string")
+	}
+	if strings.TrimSpace(text) == "" {
+		return nil, violation{field: "add.request.body", message: "must not be blank"}
+	}
+	return &text, nil
 }

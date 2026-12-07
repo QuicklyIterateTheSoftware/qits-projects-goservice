@@ -924,7 +924,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	s.afterMove(ctx, res, m.name)
 	s.hint(e.ProjectID, hints.TopicOf(archetype))
 	if req.reason != nil && strings.TrimSpace(*req.reason) != "" {
-		if err := s.addComment(ctx, c, res.r, *req.reason); err != nil {
+		if _, err := s.addComment(ctx, c, res.r.Entity, *req.reason); err != nil {
 			s.D.Log.Warn("could not write the reason on an issue", "issue", e.ID, "error", err)
 		}
 	}
@@ -952,19 +952,20 @@ func (s Service) afterMove(ctx context.Context, res *moveResult, by *string) {
 		return
 	}
 	if res.cleared {
-		s.publishBlockChanged(ctx, res.r, "cleared by transition to "+res.r.Status, by)
+		reason := "cleared by transition to " + res.r.Status
+		s.publishBlockChanged(ctx, res.r, &reason, by)
 	}
 	s.announceMoves(ctx, res.batch, by)
 }
 
 // publishBlockChanged announces an explicit block set or cleared (Java
 // EntityBlockChanged).
-func (s Service) publishBlockChanged(ctx context.Context, r *row, reason string, by *string) {
+func (s Service) publishBlockChanged(ctx context.Context, r *row, reason *string, by *string) {
 	now := s.D.Clock()
 	slug := s.slugOf(ctx, r.ProjectID)
 	s.D.Publisher().Publish(ctx, events.NameEntityBlockChanged, now, events.EntityBlockChanged{
 		EntityID: r.ID, ProjectID: s.slugOrID(ctx, r.ProjectID), Archetype: r.Archetype, Number: r.Number,
-		QualifiedID: qualify(slug, r.Number), Status: r.Status, Blocked: r.Blocked, Reason: &reason,
+		QualifiedID: qualify(slug, r.Number), Status: r.Status, Blocked: r.Blocked, Reason: reason,
 		ChangedBy: by, ChangedByName: s.userName(ctx, by), ChangedAt: events.Instant(now), CreatedBy: r.CreatedBy,
 		NeededBy: neededBy(ctx, s.q(), r.ID),
 	})
@@ -1002,42 +1003,3 @@ func commentAuthor(c caller.Caller) *string {
 }
 
 var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-// addComment writes body on r's thread, audited, and announces it (Java
-// WorkEntityDoors.addComment). The author's work item and the agent's turn
-// need the workspaces service and come with its step.
-func (s Service) addComment(ctx context.Context, c caller.Caller, r *row, body string) error {
-	now := s.D.Clock()
-	by := changedBy(c)
-	author := commentAuthor(c)
-	id := newID()
-	var root string
-	err := s.inTx(ctx, func(q *store.Queries) error {
-		if err := q.InsertComment(ctx, store.InsertCommentParams{
-			ID: id, EntityID: r.ID, Author: author, Body: body, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			return err
-		}
-		var err error
-		if root, err = auditRoot(ctx, q, r.ID); err != nil {
-			return err
-		}
-		snap := ojson.New().Set("id", id).Set("causationId", nil).Set("entityId", r.ID).Set("author", author).
-			Set("authorWorkId", nil).Set("body", body).Set("createdAt", events.Instant(now)).Set("updatedAt", events.Instant(now))
-		raw, _ := ojson.Marshal(snap)
-		return audit(ctx, q, now, "COMMENT", id, root, "CREATE", by, string(raw))
-	})
-	if err != nil {
-		return err
-	}
-	slug := s.slugOf(ctx, r.ProjectID)
-	s.D.Publisher().Publish(ctx, events.NameEntityCommented, now, events.EntityCommented{
-		CommentID: id, EntityID: r.ID, RootEntityID: &root, ProjectID: s.slugOrID(ctx, r.ProjectID),
-		Archetype: r.Archetype, Number: r.Number, Title: r.Title, Author: author,
-		AuthorName: s.assignerName(ctx, c, by), ChangedBy: by, QualifiedID: qualify(slug, r.Number),
-		ChangedByName: s.userName(ctx, by), Mentions: mentions(body), CommentedAt: events.Instant(now),
-		NeededBy: neededBy(ctx, s.q(), r.ID),
-	})
-	s.hint(r.ProjectID, hints.TopicOf(r.Archetype))
-	return nil
-}

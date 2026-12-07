@@ -261,7 +261,8 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	}
 	for _, w := range done.written {
 		if w.cleared {
-			s.publishBlockChanged(ctx, w.r, "cleared by transition to "+w.r.Status, by)
+			reason := "cleared by transition to " + w.r.Status
+			s.publishBlockChanged(ctx, w.r, &reason, by)
 		}
 	}
 	var batch []moved

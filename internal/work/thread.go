@@ -1,0 +1,418 @@
+package work
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// The thread (Java WorkCommentController over WorkEntityDoors) and the
+// block (Java EntityBlocks).
+
+// Comment is one comment on the wire (Java CommentDto).
+type Comment struct {
+	ID            string  `json:"id"`
+	EntityID      string  `json:"entityId"`
+	Author        *string `json:"author"`
+	AuthorAgentOf *string `json:"authorAgentOf"`
+	Body          string  `json:"body"`
+	CreatedAt     string  `json:"createdAt"`
+	UpdatedAt     string  `json:"updatedAt"`
+	Editable      bool    `json:"editable"`
+}
+
+// agentOf is the bearer's agent claim when it is a UUID; "" otherwise (Java
+// EntitiesPrincipal.agentOf).
+func agentOf(c caller.Caller) string {
+	if a := c.Claim("agent"); uuidShape.MatchString(a) {
+		return a
+	}
+	return ""
+}
+
+// authorWork is the work item the caller's agent works on, asked of
+// qits-workspaces; nil for none (Java CallerAgents.workOf).
+func (s Service) authorWork(ctx context.Context, c caller.Caller) *string {
+	a := agentOf(c)
+	if a == "" {
+		return nil
+	}
+	if w := s.D.Agents().WorkOf(ctx, a); w != "" {
+		return &w
+	}
+	return nil
+}
+
+// isAuthor: the caller wrote cm, as its agent or as its principal. A
+// comment with no author is nobody's.
+func isAuthor(c caller.Caller, cm store.EntityComment) bool {
+	if cm.Author == nil {
+		return false
+	}
+	return *cm.Author == deref(commentAuthor(c)) || *cm.Author == deref(changedBy(c))
+}
+
+// qualifiedWorks are the qualified ids of the work items ids name; a work
+// item that is gone, or whose project is, is left out.
+func (s Service) qualifiedWorks(ctx context.Context, ids []string) map[string]string {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out
+	}
+	es, err := s.q().ListEntities(ctx, ids)
+	if err != nil {
+		s.D.Log.Warn("could not read the work items of comment authors", "error", err)
+		return out
+	}
+	slugs := map[string]string{}
+	for _, e := range es {
+		slug, ok := slugs[e.ProjectID]
+		if !ok {
+			slug = s.slugOf(ctx, e.ProjectID)
+			slugs[e.ProjectID] = slug
+		}
+		if slug != "" {
+			out[e.ID] = renderQualified(slug, e.Number)
+		}
+	}
+	return out
+}
+
+// commentsWire are the thread as c reads it, each author's work item
+// qualified in one pass.
+func (s Service) commentsWire(ctx context.Context, c caller.Caller, thread []store.EntityComment) []Comment {
+	var works []string
+	for _, cm := range thread {
+		if cm.AuthorWorkID != nil && !slices.Contains(works, *cm.AuthorWorkID) {
+			works = append(works, *cm.AuthorWorkID)
+		}
+	}
+	agents := s.qualifiedWorks(ctx, works)
+	out := make([]Comment, len(thread))
+	for i, cm := range thread {
+		out[i] = Comment{ID: cm.ID, EntityID: cm.EntityID, Author: cm.Author, Body: cm.Body,
+			CreatedAt: events.Instant(cm.CreatedAt), UpdatedAt: events.Instant(cm.UpdatedAt), Editable: isAuthor(c, cm)}
+		if cm.AuthorWorkID != nil {
+			if q, ok := agents[*cm.AuthorWorkID]; ok {
+				out[i].AuthorAgentOf = &q
+			}
+		}
+	}
+	return out
+}
+
+// comments is GET /work/{qualifiedId}/comments: the thread, oldest first.
+func (s Service) comments(ctx context.Context, c caller.Caller, e store.Entity) ([]Comment, error) {
+	thread, err := s.q().ListCommentsOf(ctx, []string{e.ID})
+	if err != nil {
+		return nil, err
+	}
+	return s.commentsWire(ctx, c, thread), nil
+}
+
+// addComment writes body on e's thread, audited, tells the agent of e's
+// root and announces it (Java WorkEntityDoors.addComment). The author is
+// the caller's agent, else its principal; the agent's work item is asked
+// of qits-workspaces before the write. The caller's project binding is
+// checked before.
+func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity, body string) (Comment, error) {
+	by := changedBy(c)
+	author := commentAuthor(c)
+	authorWork := s.authorWork(ctx, c)
+	cm, root, err := s.writeComment(ctx, e, author, authorWork, body, by)
+	if err != nil {
+		return Comment{}, err
+	}
+	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+	written := s.commentsWire(ctx, c, []store.EntityComment{cm})[0]
+	slug := s.slugOf(ctx, e.ProjectID)
+	s.tellTheAgent(ctx, c, e, slug, root, written, authorWork)
+	s.D.Publisher().Publish(ctx, events.NameEntityCommented, cm.CreatedAt, events.EntityCommented{
+		CommentID: cm.ID, EntityID: e.ID, RootEntityID: &root, ProjectID: s.slugOrID(ctx, e.ProjectID),
+		Archetype: e.Archetype, Number: e.Number, Title: e.Title, Author: author,
+		AuthorName: s.assignerName(ctx, c, by), AuthorAgentOf: written.AuthorAgentOf, ChangedBy: by,
+		QualifiedID: qualify(slug, e.Number), ChangedByName: s.userName(ctx, by), Mentions: mentions(body),
+		CommentedAt: events.Instant(cm.CreatedAt), NeededBy: neededBy(ctx, s.q(), e.ID),
+	})
+	return written, nil
+}
+
+// writeComment inserts a comment and its audit entry in one transaction;
+// it answers the comment and the audit root.
+func (s Service) writeComment(ctx context.Context, e store.Entity, author, authorWork *string, body string, by *string) (store.EntityComment, string, error) {
+	now := s.D.Clock()
+	cm := store.EntityComment{ID: newID(), EntityID: e.ID, Author: author, AuthorWorkID: authorWork, Body: body, CreatedAt: now, UpdatedAt: now}
+	var root string
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		return s.insertComment(ctx, q, cm, by, &root)
+	})
+	return cm, root, err
+}
+
+func (s Service) insertComment(ctx context.Context, q *store.Queries, cm store.EntityComment, by *string, root *string) error {
+	if err := q.InsertComment(ctx, store.InsertCommentParams{
+		ID: cm.ID, EntityID: cm.EntityID, Author: cm.Author, AuthorWorkID: cm.AuthorWorkID, Body: cm.Body,
+		CreatedAt: cm.CreatedAt, UpdatedAt: cm.UpdatedAt,
+	}); err != nil {
+		return err
+	}
+	var err error
+	if *root, err = auditRoot(ctx, q, cm.EntityID); err != nil {
+		return err
+	}
+	return audit(ctx, q, cm.CreatedAt, "COMMENT", cm.ID, *root, "CREATE", by, commentSnapshot(cm))
+}
+
+// tellTheAgent hands the agent of the comment's root one turn naming who
+// commented on what, off the request. An agent's comment on its own root
+// item, or one whose work item is not known, tells nobody: a turn to
+// oneself would make the agent comment again.
+func (s Service) tellTheAgent(ctx context.Context, c caller.Caller, e store.Entity, slug, root string, written Comment, authorWork *string) {
+	if root == "" {
+		return
+	}
+	if agentOf(c) != "" && (authorWork == nil || *authorWork == root) {
+		return
+	}
+	who := displayName(c)
+	if written.AuthorAgentOf != nil {
+		who = *written.AuthorAgentOf + "'s agent"
+	}
+	on := e.ID
+	if q := qualify(slug, e.Number); q != nil {
+		on = *q
+	}
+	text := "(" + who + " just commented on " + on + ")"
+	agents, detached := s.D.Agents(), context.WithoutCancel(ctx)
+	go agents.Deliver(detached, root, text)
+}
+
+// threadComment is the comment of commentID on e's thread: a comment of
+// another thread is a 404, as one that is not there.
+func (s Service) threadComment(ctx context.Context, e store.Entity, commentID string) (store.EntityComment, error) {
+	cm, err := s.q().GetComment(ctx, commentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return cm, app.Errorf(http.StatusNotFound, "Comment not found: %s", commentID)
+	}
+	if err != nil {
+		return cm, err
+	}
+	if cm.EntityID != e.ID {
+		return cm, app.Errorf(http.StatusNotFound, "Comment not found on this entity: %s", commentID)
+	}
+	return cm, nil
+}
+
+// commentServerOwned are the comment's properties a patch never writes.
+var commentServerOwned = []string{"id", "entityId", "author", "authorAgentOf", "createdAt", "updatedAt", "editable"}
+
+// commentBodyOf is the patched text, or one 400 with every complaint.
+func commentBodyOf(raw []byte) (string, error) {
+	obj, err := ojson.Members(raw)
+	if err != nil {
+		return "", badRequest("a merge patch must be a JSON object")
+	}
+	if len(obj) == 0 {
+		return "", badRequest("a merge patch must name at least one property")
+	}
+	var refused []string
+	for _, m := range obj {
+		switch {
+		case m.Name == "body":
+			text, isText := ojson.Text(m.Value)
+			switch {
+			case ojson.Kind(m.Value) == "null":
+				refused = append(refused, "body cannot be cleared — delete the comment instead")
+			case !isText:
+				refused = append(refused, "body must be a string")
+			case strings.TrimSpace(text) == "":
+				refused = append(refused, "body must not be blank")
+			}
+		case slices.Contains(commentServerOwned, m.Name):
+			refused = append(refused, m.Name+" is server-owned and never written")
+		default:
+			refused = append(refused, "unknown property: "+m.Name)
+		}
+	}
+	if len(refused) > 0 {
+		return "", badRequest(strings.Join(refused, "; "))
+	}
+	v, _ := obj.Get("body")
+	text, _ := ojson.Text(v)
+	return text, nil
+}
+
+// editComment is PATCH /work/{qualifiedId}/comments/{commentId}: the
+// binding, the authorship (admins too), the patch, the write. No event.
+func (s Service) editComment(ctx context.Context, c caller.Caller, e store.Entity, cm store.EntityComment, raw []byte) (Comment, error) {
+	if err := requireProject(c, e.ProjectID); err != nil {
+		return Comment{}, err
+	}
+	if !isAuthor(c, cm) {
+		return Comment{}, forbidden("Only the comment's author may edit it.")
+	}
+	body, err := commentBodyOf(raw)
+	if err != nil {
+		return Comment{}, err
+	}
+	now := s.D.Clock()
+	cm.Body, cm.UpdatedAt = body, now
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		if err := q.UpdateCommentBody(ctx, store.UpdateCommentBodyParams{ID: cm.ID, Body: body, UpdatedAt: now}); err != nil {
+			return err
+		}
+		root, err := auditRoot(ctx, q, e.ID)
+		if err != nil {
+			return err
+		}
+		return audit(ctx, q, now, "COMMENT", cm.ID, root, "UPDATE", changedBy(c), commentSnapshot(cm))
+	})
+	if err != nil {
+		return Comment{}, err
+	}
+	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+	return s.commentsWire(ctx, c, []store.EntityComment{cm})[0], nil
+}
+
+// deleteComment is DELETE /work/{qualifiedId}/comments/{commentId}: the
+// binding, then the delete, audited. No event.
+func (s Service) deleteComment(ctx context.Context, c caller.Caller, e store.Entity, cm store.EntityComment) error {
+	if err := requireProject(c, e.ProjectID); err != nil {
+		return err
+	}
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		root, err := auditRoot(ctx, q, e.ID)
+		if err != nil {
+			return err
+		}
+		if err := q.DeleteComment(ctx, cm.ID); err != nil {
+			return err
+		}
+		return audit(ctx, q, s.D.Clock(), "COMMENT", cm.ID, root, "DELETE", changedBy(c), commentSnapshot(cm))
+	})
+	if err != nil {
+		return err
+	}
+	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+	return nil
+}
+
+// Block is POST /work/{qualifiedId}/blocked's answer (Java EntityBlocks.Blocked).
+type Block struct {
+	EntityID    string  `json:"entityId"`
+	Archetype   string  `json:"archetype"`
+	Status      string  `json:"status"`
+	Blocked     bool    `json:"blocked"`
+	BlockSource *string `json:"blockSource,omitempty"`
+	BlockReason *string `json:"blockReason,omitempty"`
+	BlockedBy   *string `json:"blockedBy,omitempty"`
+}
+
+// phaseStatuses are the statuses that run a phase: only these take a block.
+var phaseStatuses = []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
+
+// requireBlockable: only an epic or a ticket with a running phase is blocked.
+func requireBlockable(e store.Entity) error {
+	noun := lifecycle.Noun(e.Archetype)
+	switch {
+	case e.Archetype == lifecycle.Issue:
+		return conflict(noun + " " + e.ID + " runs no phase, so there is nothing to block.")
+	case lifecycle.IsPlanPiece(e.Archetype):
+		return conflict(noun + " " + e.ID + " runs no phase of its own, so there is nothing to block — its phase is its" +
+			" epic's; block the epic instead.")
+	case !slices.Contains(phaseStatuses, e.Status):
+		return conflict(noun + " " + e.ID + " is " + e.Status + ", so no phase is running and there is nothing to block —" +
+			" a block says the work that runs now cannot finish, and no work runs while this status holds.")
+	}
+	return nil
+}
+
+// setBlocked is POST /work/{qualifiedId}/blocked (Java WorkEntityDoors.block
+// and EntityBlocks.apply): the binding, the reason, the phase; then the
+// thread's remark and the row, the event when the explicit flag moved,
+// and the agent's signal when the effective flag did.
+func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity, blocked bool, reason *string) (Block, error) {
+	if err := requireProject(c, e.ProjectID); err != nil {
+		return Block{}, err
+	}
+	stated := strings.TrimSpace(deref(reason))
+	if blocked && stated == "" {
+		return Block{}, badRequest("A blocked " + strings.ToLower(lifecycle.Noun(e.Archetype)) +
+			" needs a stated blocker: say what is in the way, so somebody can clear it.")
+	}
+	if blocked {
+		if err := requireBlockable(e); err != nil {
+			return Block{}, err
+		}
+	}
+	by := changedBy(c)
+	now := s.D.Clock()
+	was := blockOf(e, now).blocked
+	remark := "Blocked: " + stated
+	if !blocked {
+		remark = "Unblocked."
+		if stated != "" {
+			remark = "Unblocked: " + stated
+		}
+	}
+	var statedReason *string
+	if stated != "" {
+		statedReason = &stated
+	}
+	var written *row
+	var explicitBefore bool
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		var root string
+		cm := store.EntityComment{ID: newID(), EntityID: e.ID, Author: by, Body: remark, CreatedAt: now, UpdatedAt: now}
+		if err := s.insertComment(ctx, q, cm, by, &root); err != nil {
+			return err
+		}
+		cur, err := q.GetEntityForUpdate(ctx, e.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return notFound(e.ID)
+		}
+		if err != nil {
+			return err
+		}
+		explicitBefore = cur.Blocked
+		cur.Blocked = blocked
+		if blocked {
+			cur.BlockedBy, cur.BlockedReason = by, statedReason
+		} else {
+			cur.BlockedBy, cur.BlockedReason = nil, nil
+			cur.AgentWaitingSince, cur.AgentWaitingCause, cur.AgentWaitingOn = nil, nil, nil
+		}
+		cur.UpdatedAt = now
+		if err := save(ctx, q, cur); err != nil {
+			return err
+		}
+		if written, err = loadOne(ctx, q, e.ID); err != nil {
+			return err
+		}
+		return auditRow(ctx, q, now, written, root, "UPDATE", by)
+	})
+	if err != nil {
+		return Block{}, err
+	}
+	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+	if explicitBefore != written.Blocked {
+		s.publishBlockChanged(ctx, written, statedReason, by)
+	}
+	b := blockOf(written.Entity, s.D.Clock())
+	if was != b.blocked && (written.Archetype == lifecycle.Ticket || written.Archetype == lifecycle.Epic) {
+		s.D.Agents().EntityChanged(ctx, signalOf(written.Entity, b))
+	}
+	return Block{EntityID: written.ID, Archetype: written.Archetype, Status: written.Status, Blocked: b.blocked,
+		BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy}, nil
+}
