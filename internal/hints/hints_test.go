@@ -108,3 +108,40 @@ func TestStreamStopsOnAFailedWrite(t *testing.T) {
 		t.Fatal("the stream did not stop on a hint")
 	}
 }
+
+// slowFlush flushes at once and then holds the handler: the browser sees
+// the stream open while the handler has not gone on yet.
+type slowFlush struct{ http.ResponseWriter }
+
+func (s slowFlush) Flush() {
+	s.ResponseWriter.(http.Flusher).Flush()
+	time.Sleep(200 * time.Millisecond)
+}
+
+// A hint sent as soon as the stream is open reaches it.
+func TestAHintRightAfterTheOpenArrives(t *testing.T) {
+	hub := &hints.Hub{Debounce: time.Millisecond, Heartbeat: time.Hour}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hub.Stream(slowFlush{w}, r, "p")
+	}))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL, nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	hub.Hint("p", hints.Epics)
+	rd := bufio.NewReader(res.Body)
+	for {
+		line, err := rd.ReadString('\n')
+		if err != nil {
+			t.Fatalf("the hint was lost: %v", err)
+		}
+		if line == "data:epics\n" {
+			return
+		}
+	}
+}

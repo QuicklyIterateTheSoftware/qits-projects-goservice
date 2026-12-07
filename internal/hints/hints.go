@@ -132,12 +132,14 @@ func (h *Hub) Stream(w http.ResponseWriter, r *http.Request, projectID string) {
 	// wrappers; a writer that cannot flush still gets every event.
 	rc := http.NewResponseController(w)
 	flush := func() { _ = rc.Flush() }
+	// Subscribe before the 200 goes out: a hint sent once the browser sees
+	// the stream open must reach it.
+	ch := h.subscribe(projectID)
+	defer h.unsubscribe(projectID, ch)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	flush()
-	ch := h.subscribe(projectID)
-	defer h.unsubscribe(projectID, ch)
 	tick := time.NewTicker(h.heartbeat())
 	defer tick.Stop()
 	send := func(data string) bool {
