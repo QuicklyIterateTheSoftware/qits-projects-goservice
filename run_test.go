@@ -89,6 +89,7 @@ func environment(t *testing.T) (*testkit.Idp, *otlp) {
 		"QITS_RESOURCE_EVENTSTREAM_URL":   esDB,
 		"QITS_HTTP_ADDR":                  "127.0.0.1:0",
 		"QITS_EVENTSTREAM_ENABLED":        "false",
+		"QITS_PROJECTS_GITHOST_URL":       "http://127.0.0.1:1",
 	} {
 		t.Setenv(k, v)
 	}
@@ -161,7 +162,7 @@ func TestRunServesAndStops(t *testing.T) {
 		t.Fatalf("a list with the wrong role: %d", code)
 	}
 	code, body := call(t, "GET", url+"/projects/api/projects", idp.Mint(t, auth.RoleSystem))
-	if code != http.StatusNotImplemented || !strings.Contains(body, "qits-3390") {
+	if code != http.StatusOK || strings.TrimSpace(body) != `{"entries":[]}` {
 		t.Fatalf("a list: %d %s", code, body)
 	}
 	if err := stop(); err != nil {
@@ -204,6 +205,10 @@ func TestRunRefusesToStart(t *testing.T) {
 		{name: "no idp address", set: func(*testing.T) map[string]string {
 			return map[string]string{"QITS_RESOURCE_IDP_URL": "", "QITS_DOMAIN": ""}
 		}, want: auth.ErrNotConfigured.Error()},
+		{name: "no githost address", unset: "QITS_PROJECTS_GITHOST_URL", want: "QITS_PROJECTS_GITHOST_URL"},
+		{name: "a bad event prefix", set: func(*testing.T) map[string]string {
+			return map[string]string{"QITS_EVENTSTREAM_NAME_PREFIX": "9 bad"}
+		}, want: "QITS_EVENTSTREAM_NAME_PREFIX"},
 		{name: "a bad retry deadline", set: func(*testing.T) map[string]string {
 			return map[string]string{"QITS_PROJECTS_DB_RETRY_DEADLINE": "soon"}
 		}, want: "QITS_PROJECTS_DB_RETRY_DEADLINE"},

@@ -4,6 +4,7 @@
 package testkit
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -16,6 +17,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -75,11 +80,29 @@ func (i *Idp) Validator() *auth.Validator { return &auth.Validator{IdpURL: i.URL
 // Mint returns a bearer with roles.
 func (i *Idp) Mint(t testing.TB, roles ...string) string {
 	t.Helper()
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+	return i.MintClaims(t, nil, roles...)
+}
+
+// Person returns a person's CLI bearer: credential_type cli, named "dev",
+// with roles.
+func (i *Idp) Person(t testing.TB, roles ...string) string {
+	t.Helper()
+	return i.MintClaims(t, map[string]any{"credential_type": "cli", "preferred_username": "dev"}, roles...)
+}
+
+// MintClaims returns a bearer with roles and extra claims; an extra claim
+// may replace sub.
+func (i *Idp) MintClaims(t testing.TB, extra map[string]any, roles ...string) string {
+	t.Helper()
+	claims := jwt.MapClaims{
 		"iss": i.URL, "aud": auth.Audience, "sub": "test-subject",
 		"exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix(),
 		"groups": roles,
-	})
+	}
+	for k, v := range extra {
+		claims[k] = v
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	tok.Header["kid"] = "k1"
 	s, err := tok.SignedString(i.key)
 	if err != nil {
@@ -153,6 +176,70 @@ type Env struct {
 // Start runs the whole service for the test.
 func Start(t testing.TB) *Env {
 	t.Helper()
+	return StartWith(t, nil)
+}
+
+// Call sends a request with bearer (none when empty) and a JSON body (none
+// when nil, raw when a string); it answers the status and the body.
+func (e *Env) Call(t testing.TB, method, path, bearer string, body any) (int, []byte) {
+	t.Helper()
+	var rd io.Reader
+	switch b := body.(type) {
+	case nil:
+	case string:
+		rd = strings.NewReader(b)
+	default:
+		raw, err := json.Marshal(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rd = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, e.URL+path, rd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rd != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, out
+}
+
+// Names are the names of the recorded events, in order.
+func (b *Bus) Names() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]string, len(b.Events))
+	for i, e := range b.Events {
+		out[i] = e.Name
+	}
+	return out
+}
+
+// Reset forgets the recorded events.
+func (b *Bus) Reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.Events = nil
+}
+
+// StartWith runs the whole service for the test; configure, when set,
+// changes the dependencies first (fakes of the other services). The event
+// prefix is empty, so tests see the Java names.
+func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
+	t.Helper()
 	idp := NewIdp(t)
 	bus := &Bus{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -165,6 +252,13 @@ func Start(t testing.TB) *Env {
 		Auth:   idp.Validator(),
 		Bus:    bus,
 		Log:    log,
+		Hints:  &hints.Hub{Debounce: 10 * time.Millisecond},
+		// The fakes of the other services; configure replaces them.
+		Repositories: repostub.Stub{GithostURL: "https://githost.example.test", Log: log},
+		Githost:      &Githost{},
+	}
+	if configure != nil {
+		configure(d)
 	}
 	var probes health.Registry
 	probes.AddReadiness("database", d.DB.Ping)
@@ -174,4 +268,75 @@ func Start(t testing.TB) *Env {
 		URL: srv.URL, Deps: d, Idp: idp, Bus: bus,
 		Register: func(mux app.Mux) { server.Register(mux, d, &probes, api.Tables...) },
 	}
+}
+
+// Githost is a fake githost: repositories by id, per project, and files by
+// repository and path. Err, when set, is every call's answer.
+type Githost struct {
+	mu    sync.Mutex
+	Repos []githost.Repository
+	Files map[string]string // "<repoID> <path>"
+	Err   error
+}
+
+// Repository answers the repository with id, or githost.ErrNotFound.
+func (g *Githost) Repository(_ context.Context, id string) (githost.Repository, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Err != nil {
+		return githost.Repository{}, g.Err
+	}
+	for _, r := range g.Repos {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return githost.Repository{}, githost.ErrNotFound
+}
+
+// ProjectRepositories answers the project's repositories.
+func (g *Githost) ProjectRepositories(_ context.Context, project string) ([]githost.Repository, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Err != nil {
+		return nil, g.Err
+	}
+	var out []githost.Repository
+	for _, r := range g.Repos {
+		if r.ProjectID == project {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// File answers a file's content, or githost.ErrNotFound.
+func (g *Githost) File(_ context.Context, repoID, _, path string) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Err != nil {
+		return "", g.Err
+	}
+	c, ok := g.Files[repoID+" "+path]
+	if !ok {
+		return "", githost.ErrNotFound
+	}
+	return c, nil
+}
+
+// AddWrapper makes the githost know project's wrapper, <slug>-<slug>,
+// with project.yml content (none when empty).
+func (g *Githost) AddWrapper(projectID, slug, projectYML string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id := "wrapper-" + projectID
+	name := slug + "-" + slug
+	g.Repos = append(g.Repos, githost.Repository{ID: id, ProjectID: projectID, Name: &name})
+	if projectYML != "" {
+		if g.Files == nil {
+			g.Files = map[string]string{}
+		}
+		g.Files[id+" .config/qits/project.yml"] = projectYML
+	}
+	return id
 }

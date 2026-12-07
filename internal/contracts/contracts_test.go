@@ -51,5 +51,9 @@ func TestOwnPacts(t *testing.T) {
 
 // TestEveryCallHasAPact fails when the code makes a call no pact covers.
 func TestEveryCallHasAPact(t *testing.T) {
-	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t)})
+	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t), Excluded: map[string]string{
+		"internal/githost.Client.do": "the calls to the githost (a repository row, a project's repositories, a file; " +
+			"qits-3390, qits-3391): qits-githost-goservice publishes its golden masters for maven and npm only, so no " +
+			"Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
+	}})
 }

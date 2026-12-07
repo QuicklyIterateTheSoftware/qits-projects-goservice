@@ -1,0 +1,148 @@
+// Package caller reads who is calling from the checked bearer: the roles,
+// the name and the claims the Java service reads (Java AgentAccess,
+// EntitiesPrincipal).
+package caller
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+	"qits.wohlben.eu/qits-integrations-golib/auth"
+)
+
+// The roles the Java service names.
+const (
+	Admin      = "qits:admin"
+	AdminAgent = "qits:admin-agent"
+	DeskAdmin  = "qits:desk-admin"
+	Desk       = "qits:desk"
+	Agent      = "qits:agent"
+	System     = "qits:system"
+	CIRun      = "qits:ci-run"
+)
+
+// The claims the Java service reads beside the roles.
+const (
+	ClaimProject     = "project"
+	ClaimContextKind = "context_kind"
+	ClaimEntity      = "entity"
+	// ProjectAgentContextKind is a long-running project agent's context_kind.
+	ProjectAgentContextKind = "project-agent"
+)
+
+// Caller is the checked caller of one request.
+type Caller struct {
+	claims *auth.Claims
+	raw    jwt.MapClaims
+}
+
+// From is the caller of ctx; a zero Caller (no roles, no name) when the
+// request carried no checked bearer.
+func From(ctx context.Context) Caller {
+	c := auth.ClaimsFrom(ctx)
+	if c == nil {
+		return Caller{}
+	}
+	raw := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(c.Raw, raw); err != nil {
+		raw = jwt.MapClaims{}
+	}
+	return Caller{claims: c, raw: raw}
+}
+
+// Anonymous is true without a checked bearer.
+func (c Caller) Anonymous() bool { return c.claims == nil }
+
+// Has is true when the caller holds role.
+func (c Caller) Has(role string) bool {
+	return c.claims != nil && slices.Contains(c.claims.Groups, role)
+}
+
+// HasAny is true when the caller holds one of roles.
+func (c Caller) HasAny(roles ...string) bool {
+	for _, r := range roles {
+		if c.Has(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// Claim is a string claim, "" when absent or blank.
+func (c Caller) Claim(name string) string {
+	if v, ok := c.raw[name].(string); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
+// Subject is the token's subject.
+func (c Caller) Subject() string {
+	if c.claims == nil {
+		return ""
+	}
+	return c.claims.Subject
+}
+
+// Name is the caller's name as Quarkus gives it: upn, then
+// preferred_username, then sub.
+func (c Caller) Name() string {
+	if c.claims == nil {
+		return ""
+	}
+	if v := c.Claim("upn"); v != "" {
+		return v
+	}
+	if v := c.Claim("preferred_username"); v != "" {
+		return v
+	}
+	return c.claims.Subject
+}
+
+// IsDesk is true for the delivery desk's token: qits:desk without a wider
+// role (Java AgentAccess.isDesk).
+func (c Caller) IsDesk() bool {
+	return c.Has(Desk) && !c.HasAny(Admin, AdminAgent, System)
+}
+
+// IsBoundAgent is true for an agent's token without any of wider (Java
+// AgentAccess.isBoundAgent).
+func (c Caller) IsBoundAgent(wider ...string) bool {
+	return c.Has(Agent) && !c.HasAny(wider...)
+}
+
+// CoversProject is true when the token's project claim names projectID, or
+// is "*" (Java MachineIdentity.claimMatches).
+func (c Caller) CoversProject(projectID string) bool {
+	p := c.Claim(ClaimProject)
+	return p != "" && (p == projectID || p == "*")
+}
+
+// IsPerson is true for a person's own CLI token (Java PersonCheck): the
+// credential type "cli", no context kind, no client group, and qits:admin or
+// qits:admin-agent. A browser session reaches this service the same way: the
+// SPA's calls carry the person's bearer.
+func (c Caller) IsPerson() bool {
+	if c.claims == nil || c.claims.CredentialType != "cli" || c.Claim(ClaimContextKind) != "" {
+		return false
+	}
+	for _, g := range c.claims.Groups {
+		if strings.HasPrefix(g, "clients/") {
+			return false
+		}
+	}
+	return c.HasAny(Admin, AdminAgent)
+}
+
+// IsDeskMover is a desk moving work: qits:desk without qits:admin or
+// qits:admin-agent (Java EntityMovers).
+func (c Caller) IsDeskMover() bool {
+	return c.Has(Desk) && !c.HasAny(Admin, AdminAgent)
+}
+
+// IsProjectAgent is a long-running project agent's token.
+func (c Caller) IsProjectAgent() bool {
+	return c.Claim(ClaimContextKind) == ProjectAgentContextKind
+}

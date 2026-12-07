@@ -27,6 +27,9 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
 )
@@ -111,6 +114,10 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 		Auth:   auth.NewValidator(),
 		Bus:    bus,
 		Log:    log,
+		// Repositories move to the githost (qits-3396 wires the real client).
+		Repositories: repostub.Stub{GithostURL: cfg.GithostURL, Log: log},
+		Githost:      githost.New(cfg.GithostURL, tokens),
+		Hints:        &hints.Hub{},
 	}
 
 	var probes health.Registry

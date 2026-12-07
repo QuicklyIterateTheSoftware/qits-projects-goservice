@@ -12,6 +12,8 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/docs"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
+	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 )
 
 // New builds the whole handler.
@@ -33,5 +35,19 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry, tables ...api.T
 		app.JSON(w, http.StatusOK, health.Response{Status: health.Up, Checks: []health.CheckResult{}})
 	})
 	mux.Handle("/projects/q/", http.StripPrefix("/projects", q))
-	api.Register(mux, d.Auth, tables...)
+	api.Register(mux, d.Auth, Handlers(d), tables...)
+}
+
+// Handlers are the implemented routes, keyed "METHOD path".
+func Handlers(d *app.Deps) map[string]http.Handler {
+	out := map[string]http.Handler{}
+	for _, part := range []map[string]http.Handler{
+		guide.Handlers(d),
+		projects.Handlers(d, d.Hints),
+	} {
+		for k, h := range part {
+			out[k] = h
+		}
+	}
+	return out
 }

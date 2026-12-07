@@ -1,0 +1,87 @@
+package app_test
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+)
+
+func TestWriteError(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code int
+		body string
+	}{
+		{app.Errorf(400, "bad %s", "x"), 400, `{"message":"bad x"}`},
+		{&app.HTTPError{Status: 409, Message: "no", Code: "NO"}, 409, `{"message":"no","error":"NO"}`},
+		{errors.New("secret detail"), 500, `{"message":"Internal Server Error"}`},
+	} {
+		w := httptest.NewRecorder()
+		var log bytes.Buffer
+		app.WriteError(w, slog.New(slog.NewTextHandler(&log, nil)), c.err)
+		if w.Code != c.code || strings.TrimSpace(w.Body.String()) != c.body {
+			t.Errorf("%v: %d %s", c.err, w.Code, w.Body)
+		}
+	}
+	w := httptest.NewRecorder()
+	app.WriteError(w, nil, errors.New("x"))
+	if w.Code != 500 {
+		t.Fatal(w.Code)
+	}
+	if (&app.HTTPError{Message: "m"}).Error() != "m" {
+		t.Fatal("Error")
+	}
+}
+
+type failing struct{}
+
+func (failing) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestReadJSON(t *testing.T) {
+	var v struct{ A int }
+	read := func(body io.Reader) error {
+		return app.ReadJSON(httptest.NewRequest("POST", "/", body), &v)
+	}
+	if err := read(strings.NewReader(`{"A":2}`)); err != nil || v.A != 2 {
+		t.Fatal(err)
+	}
+	if err := read(strings.NewReader("  ")); err != nil {
+		t.Fatal(err)
+	}
+	var he *app.HTTPError
+	if err := read(strings.NewReader("{")); !errors.As(err, &he) || he.Status != 400 {
+		t.Fatal(err)
+	}
+	if err := read(failing{}); !errors.As(err, &he) || he.Status != 400 {
+		t.Fatal(err)
+	}
+}
+
+func TestDeps(t *testing.T) {
+	d := &app.Deps{Config: config.Config{EventPrefix: "shadow."}}
+	if p := d.Publisher(); p == nil || p.Prefix != "shadow." || d.Publisher() != p {
+		t.Fatal("publisher")
+	}
+	at := time.Date(2026, 1, 1, 1, 0, 0, 123456789, time.FixedZone("x", 3600))
+	d.Now = func() time.Time { return at }
+	if got := d.Clock(); got.Location() != time.UTC || got.Nanosecond() != 123456000 {
+		t.Fatal(got)
+	}
+	if (&app.Deps{}).Clock().IsZero() {
+		t.Fatal("clock")
+	}
+	w := httptest.NewRecorder()
+	app.Fail(w, http.StatusTeapot, "<b>")
+	if strings.TrimSpace(w.Body.String()) != `{"message":"<b>"}` {
+		t.Fatal(w.Body.String())
+	}
+}

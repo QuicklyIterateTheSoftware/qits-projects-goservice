@@ -3,14 +3,23 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"sync"
+	"time"
 
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 )
 
 // Mux is what the routes register on. *http.ServeMux is one; so is the
@@ -40,6 +49,85 @@ type Deps struct {
 	Auth   Guard
 	Bus    Bus
 	Log    *slog.Logger
+	// Events publishes this service's events, each name with the configured
+	// prefix. Built from Bus and Config.EventPrefix when nil.
+	Events *events.Publisher
+	// Githost reads repository rows and files from the githost.
+	Githost Githost
+	// Repositories creates and removes repositories. The githost does that
+	// part since epic qits-3368; until qits-3396 calls it, a stub stands in.
+	Repositories Repositories
+	// Registrar re-asserts a project's dns record; nil when none is wired.
+	Registrar DomainRegistrar
+	// Now is the clock; time.Now when nil.
+	Now func() time.Time
+	// Hints tells browsers watching a project what to read again.
+	Hints *hints.Hub
+
+	once sync.Once
+}
+
+// Publisher is d.Events, built on first use when not set.
+func (d *Deps) Publisher() *events.Publisher {
+	d.once.Do(func() {
+		if d.Events == nil {
+			d.Events = &events.Publisher{Bus: d.Bus, Prefix: d.Config.EventPrefix, Log: d.Log}
+		}
+	})
+	return d.Events
+}
+
+// Clock is the current time, microsecond precise as Postgres keeps it.
+func (d *Deps) Clock() time.Time {
+	now := time.Now
+	if d.Now != nil {
+		now = d.Now
+	}
+	return now().UTC().Truncate(time.Microsecond)
+}
+
+// Githost reads what this service needs of the githost. *githost.Client is
+// one.
+type Githost interface {
+	// Repository is a repository row; githost.ErrNotFound when there is none.
+	Repository(ctx context.Context, repoID string) (githost.Repository, error)
+	// ProjectRepositories are a project's rows; project is its id or slug.
+	ProjectRepositories(ctx context.Context, project string) ([]githost.Repository, error)
+	// File is one text file at rev; githost.ErrNotFound when it is not there.
+	File(ctx context.Context, repoID, rev, path string) (string, error)
+}
+
+// RepositoryRow is a repository as the Java service answers it (Java
+// RepositoryDto).
+type RepositoryRow struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	BackupURL  *string `json:"backupUrl"`
+	MainBranch string  `json:"mainBranch"`
+	Archetype  string  `json:"archetype"`
+	Component  *string `json:"component"`
+	ProjectID  string  `json:"projectId"`
+	LastBackup *string `json:"lastBackup"`
+	CloneURL   string  `json:"cloneUrl"`
+}
+
+// Repositories creates and removes a project's repositories: the writes the
+// githost owns since epic qits-3368. qits-3396 implements it against the
+// githost's APIs.
+type Repositories interface {
+	// CreateWrapper makes the project's wrapper repository, named
+	// <slug>-<slug>, from upstream when it is not empty.
+	CreateWrapper(ctx context.Context, projectID, slug, upstream string) (RepositoryRow, error)
+	// DeleteProjectRepositories removes every repository of the project,
+	// the wrapper included.
+	DeleteProjectRepositories(ctx context.Context, projectID string) error
+}
+
+// DomainRegistrar re-asserts a project's dns record (Java
+// ProjectDomainRegistrar). outcome is REGISTERED, NO_MATCHING_ZONE,
+// NOT_CONFIGURED or FAILED.
+type DomainRegistrar interface {
+	RegisterNow(ctx context.Context, projectID, slug, domain, recordType, value string) (outcome, detail string, err error)
 }
 
 // Problem is the error body: a message, as the Java service answers, and a
@@ -53,5 +141,73 @@ type Problem struct {
 func JSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+// Message is the Java service's error body: {"message": "..."}.
+type Message struct {
+	Message string `json:"message"`
+}
+
+// CodedMessage is the Java service's error body of a named refusal:
+// {"message": "...", "error": "<CODE>"}.
+type CodedMessage struct {
+	Message string `json:"message"`
+	Error   string `json:"error"`
+}
+
+// Fail writes the Java error body with status.
+func Fail(w http.ResponseWriter, status int, message string) {
+	JSON(w, status, Message{Message: message})
+}
+
+// HTTPError is an error with the status and body a route answers it with.
+type HTTPError struct {
+	Status  int
+	Message string
+	// Code, when set, is the refusal's name ({"error": Code}).
+	Code string
+}
+
+func (e *HTTPError) Error() string { return e.Message }
+
+// Errorf is an HTTPError with a formatted message.
+func Errorf(status int, format string, args ...any) *HTTPError {
+	return &HTTPError{Status: status, Message: fmt.Sprintf(format, args...)}
+}
+
+// WriteError answers err: an *HTTPError with its status and body, anything
+// else as a 500 that names no detail (the detail goes to the log).
+func WriteError(w http.ResponseWriter, log *slog.Logger, err error) {
+	var he *HTTPError
+	if errors.As(err, &he) {
+		if he.Code != "" {
+			JSON(w, he.Status, CodedMessage{Message: he.Message, Error: he.Code})
+			return
+		}
+		Fail(w, he.Status, he.Message)
+		return
+	}
+	if log != nil {
+		log.Error("a request failed", "error", err)
+	}
+	Fail(w, http.StatusInternalServerError, "Internal Server Error")
+}
+
+// ReadJSON decodes the request body into v. An empty body leaves v as it is;
+// a body that is not JSON of v's shape is a 400.
+func ReadJSON(r *http.Request, v any) error {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
+	if err != nil {
+		return Errorf(http.StatusBadRequest, "The request body could not be read: %v", err)
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return Errorf(http.StatusBadRequest, "The request body is not valid JSON: %v", err)
+	}
+	return nil
 }

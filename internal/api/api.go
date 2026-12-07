@@ -67,6 +67,9 @@ func (r Route) Pattern() string {
 	return r.Method + " " + r.Path
 }
 
+// Key is the route's key in the map of implemented routes: "METHOD path".
+func (r Route) Key() string { return r.Method + " " + r.Path }
+
 // loosePath is path with every literal segment after the first parameter
 // made a parameter, named by its position.
 func loosePath(path string) string {
@@ -111,11 +114,16 @@ type Table struct {
 }
 
 // Register registers every route of tables on mux, each behind its role
-// check.
-func Register(mux app.Mux, guard app.Guard, tables ...Table) {
+// check. impl holds the routes implemented so far, keyed "METHOD path" as
+// the table names them; any other route answers 501.
+func Register(mux app.Mux, guard app.Guard, impl map[string]http.Handler, tables ...Table) {
 	for _, t := range tables {
 		for _, r := range t.Routes {
-			h := guard.Middleware(r.Roles...)(notImplemented(r.Task))
+			inner := impl[r.Key()]
+			if inner == nil {
+				inner = notImplemented(r.Task)
+			}
+			h := guard.Middleware(r.Roles...)(inner)
 			if r.Loose {
 				h = strict(r, h)
 			}

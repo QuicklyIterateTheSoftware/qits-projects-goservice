@@ -1,0 +1,195 @@
+package projects_test
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+)
+
+func TestParseConfig(t *testing.T) {
+	ok := []struct {
+		name, in string
+		check    func(projects.Config) bool
+	}{
+		{"empty", "", func(c projects.Config) bool { return c.SupportsEnvironments && c.FrontDeskLifecycle == "ON_DEMAND" }},
+		{"null", "~", func(c projects.Config) bool { return c.SupportsEnvironments }},
+		{"all", `
+supports_environments: false
+unknown: 1
+front_desk:
+  lifecycle: ALWAYS_ON
+  delivery:
+    enabled: true
+    start_refined: true
+    approves: [manual-review, automation, manual-review]
+release_requests:
+  feature_freeze: 3
+`, func(c projects.Config) bool {
+			return !c.SupportsEnvironments && c.FrontDeskLifecycle == "ALWAYS_ON" && c.DeliveryEnabled && c.DeliveryStartRefined &&
+				strings.Join(c.DeliveryApproves, ",") == "automation,manual-review" && c.FeatureFreeze != nil && *c.FeatureFreeze == 3
+		}},
+		{"nulls", "supports_environments: ~\nfront_desk:\n  lifecycle: ~\n  delivery: ~\nrelease_requests:\n  feature_freeze: ~\n",
+			func(c projects.Config) bool { return c.SupportsEnvironments && c.FeatureFreeze == nil }},
+		{"empty delivery", "front_desk:\n  delivery:\n    approves: ~\n", func(c projects.Config) bool { return !c.DeliveryEnabled }},
+	}
+	for _, c := range ok {
+		got, err := projects.ParseConfig(c.in)
+		if err != nil || !c.check(got) {
+			t.Errorf("%s: %+v %v", c.name, got, err)
+		}
+	}
+	for _, c := range []struct{ in, want string }{
+		{"a: [", "Invalid YAML"},
+		{"- a", "Expected a mapping at the root"},
+		{"supports_environments: yes please", "Expected a boolean at 'supports_environments'"},
+		{"front_desk: 1", "Expected a mapping at 'front_desk'"},
+		{"front_desk:\n  lifecycle: SOMETIMES", "Expected ALWAYS_ON or ON_DEMAND"},
+		{"front_desk:\n  delivery: 1", "Expected a mapping at 'front_desk.delivery'"},
+		{"front_desk:\n  delivery:\n    enabled: 1", "'front_desk.delivery.enabled'"},
+		{"front_desk:\n  delivery:\n    start_refined: x", "'front_desk.delivery.start_refined'"},
+		{"front_desk:\n  delivery:\n    approves: x", "'front_desk.delivery.approves'"},
+		{"front_desk:\n  delivery:\n    approves: [nothing]", "'front_desk.delivery.approves'"},
+		{"release_requests: 1", "Expected a mapping at 'release_requests'"},
+		{"release_requests:\n  feature_freeze: 21", "Expected an integer from 0 to 20"},
+		{"release_requests:\n  feature_freeze: x", "Expected an integer from 0 to 20"},
+	} {
+		if _, err := projects.ParseConfig(c.in); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: %v", c.in, err)
+		}
+	}
+}
+
+func reconcile(t *testing.T, env *testkit.Env, id string) (int, projects.Reconciliation) {
+	t.Helper()
+	code, raw := env.Call(t, "POST", base+"/"+id+"/reconcile", env.Idp.Person(t, "qits:admin"), nil)
+	var out projects.Reconciliation
+	_ = json.Unmarshal(raw, &out)
+	return code, out
+}
+
+func TestReconcileDomain(t *testing.T) {
+	env := testkit.Start(t)
+	p := create(t, env, "Dns", "dns")
+	if code, out := reconcile(t, env, p.ID); code != 200 || out.Domain != "FAILED" || !strings.Contains(*out.DomainDetail, "No ProjectDomainRegistrar") {
+		t.Fatalf("no registrar: %d %+v", code, out)
+	}
+	reg := &registrar{outcome: "REGISTERED", detail: " " + strings.Repeat("x", 250)}
+	env.Deps.Registrar = reg
+	if _, out := reconcile(t, env, p.ID); out.Domain != "REGISTERED" || len([]rune(*out.DomainDetail)) != 201 {
+		t.Fatalf("registered: %+v", out)
+	}
+	reg.detail = ""
+	if _, out := reconcile(t, env, p.ID); out.DomainDetail != nil {
+		t.Fatalf("no detail: %+v", out)
+	}
+	reg.outcome = ""
+	if _, out := reconcile(t, env, p.ID); out.Domain != "FAILED" {
+		t.Fatalf("no outcome: %+v", out)
+	}
+	reg.err = errors.New("dns refused")
+	if _, out := reconcile(t, env, p.ID); out.Domain != "FAILED" || *out.DomainDetail != "dns refused" {
+		t.Fatalf("error: %+v", out)
+	}
+	// A row with no record (an imported one).
+	if err := store.New(env.Deps.DB).InsertProject(context.Background(), store.InsertProjectParams{ID: "bare", Name: "Bare", Slug: "bare"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, out := reconcile(t, env, "bare"); out.Domain != "NOT_CONFIGURED" {
+		t.Fatalf("no record: %+v", out)
+	}
+	if code, _ := reconcile(t, env, "nope"); code != 404 {
+		t.Fatalf("unknown: %d", code)
+	}
+	desk := env.Idp.MintClaims(t, map[string]any{"project": "other"}, "qits:desk")
+	if code, _ := env.Call(t, "POST", base+"/"+p.ID+"/reconcile", desk, nil); code != 403 {
+		t.Fatalf("desk elsewhere: %d", code)
+	}
+	// No wrapper on the githost: nothing announced.
+	if len(env.Bus.Events) != 1 {
+		t.Fatalf("events: %v", env.Bus.Names())
+	}
+}
+
+func TestReconcileConfig(t *testing.T) {
+	gh := &testkit.Githost{}
+	env := testkit.StartWith(t, func(d *app.Deps) { d.Githost = gh })
+	p := create(t, env, "Cfg", "cfg")
+	gh.AddWrapper(p.ID, "cfg", "supports_environments: false\nfront_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\n")
+	env.Bus.Reset()
+	reconcile(t, env, p.ID)
+	row, _ := store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
+	if row.SupportsEnvironments || row.FrontDeskLifecycle != "ALWAYS_ON" || !row.DeliveryEnabled || row.DeliveryEnabledAt == nil ||
+		strings.Join(row.DeliveryApproves, ",") != "contract" {
+		t.Fatalf("stored: %+v", row)
+	}
+	if got := env.Bus.Names(); len(got) != 1 || got[0] != "ProjectChanged" {
+		t.Fatalf("events: %v", got)
+	}
+	raw, _ := json.Marshal(env.Bus.Events[0].Payload)
+	if !strings.Contains(string(raw), `"frontDeskLifecycle":"ALWAYS_ON"`) || !strings.Contains(string(raw), `"supportsEnvironments":false`) {
+		t.Fatalf("payload: %s", raw)
+	}
+	// Unchanged: restated, the enabled time kept.
+	enabledAt := row.DeliveryEnabledAt
+	reconcile(t, env, p.ID)
+	row, _ = store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
+	if !row.DeliveryEnabledAt.Equal(*enabledAt) || len(env.Bus.Events) != 2 {
+		t.Fatalf("restated: %+v %v", row, env.Bus.Names())
+	}
+	// A file that does not parse keeps the stored values and restates them.
+	gh.Files["wrapper-"+p.ID+" .config/qits/project.yml"] = "- nope"
+	reconcile(t, env, p.ID)
+	row, _ = store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
+	if row.FrontDeskLifecycle != "ALWAYS_ON" || len(env.Bus.Events) != 3 {
+		t.Fatalf("bad file: %+v %v", row, env.Bus.Names())
+	}
+	// No file: the defaults.
+	delete(gh.Files, "wrapper-"+p.ID+" .config/qits/project.yml")
+	reconcile(t, env, p.ID)
+	row, _ = store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
+	if !row.SupportsEnvironments || row.DeliveryEnabled || len(row.DeliveryApproves) != 0 {
+		t.Fatalf("defaults: %+v", row)
+	}
+	// The githost failing: the answer stands, nothing announced.
+	gh.Err = errors.New("githost down")
+	env.Bus.Reset()
+	if code, _ := reconcile(t, env, p.ID); code != 200 || len(env.Bus.Events) != 0 {
+		t.Fatalf("githost down: %d %v", code, env.Bus.Names())
+	}
+}
+
+func TestProjectEvents(t *testing.T) {
+	env := testkit.Start(t)
+	p := create(t, env, "Ev", "ev")
+	tok := env.Idp.Mint(t, "qits:agent")
+	if code, raw := env.Call(t, "GET", base+"/nope/events", tok, nil); code != 404 || message(t, raw) != "Project not found: nope" {
+		t.Fatalf("unknown: %d %s", code, raw)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", env.URL+base+"/"+p.ID+"/events", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("type: %s", res.Header.Get("Content-Type"))
+	}
+	env.Deps.Hints.Hint(p.ID, "tickets")
+	line, err := bufio.NewReader(res.Body).ReadString('\n')
+	if err != nil || line != "data:tickets\n" {
+		t.Fatalf("hint: %q %v", line, err)
+	}
+}

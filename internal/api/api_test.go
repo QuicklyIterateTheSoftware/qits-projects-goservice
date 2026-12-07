@@ -143,7 +143,7 @@ func method(r api.Route) string {
 func TestEveryRouteChecksItsRoles(t *testing.T) {
 	idp := testkit.NewIdp(t)
 	mux := http.NewServeMux()
-	api.Register(mux, idp.Validator(), api.Tables...)
+	api.Register(mux, idp.Validator(), nil, api.Tables...)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
@@ -201,7 +201,7 @@ func TestEveryRouteChecksItsRoles(t *testing.T) {
 func TestOtherMethodsAreRefused(t *testing.T) {
 	idp := testkit.NewIdp(t)
 	mux := http.NewServeMux()
-	api.Register(mux, idp.Validator(), api.Tables...)
+	api.Register(mux, idp.Validator(), nil, api.Tables...)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/projects/api/pins", nil)
@@ -219,7 +219,7 @@ func TestOtherMethodsAreRefused(t *testing.T) {
 func TestMovedRoutesAreNotServed(t *testing.T) {
 	idp := testkit.NewIdp(t)
 	mux := http.NewServeMux()
-	api.Register(mux, idp.Validator(), api.Tables...)
+	api.Register(mux, idp.Validator(), nil, api.Tables...)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	for _, p := range []string{
@@ -246,7 +246,7 @@ func TestMovedRoutesAreNotServed(t *testing.T) {
 func TestLooseRouteIsStrict(t *testing.T) {
 	idp := testkit.NewIdp(t)
 	mux := http.NewServeMux()
-	api.Register(mux, idp.Validator(), api.Tables...)
+	api.Register(mux, idp.Validator(), nil, api.Tables...)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	bearer := idp.Mint(t, api.Admin)
