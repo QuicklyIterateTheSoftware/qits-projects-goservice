@@ -85,7 +85,10 @@ func (broken) Write([]byte) (int, error) { return 0, http.ErrHandlerTimeout }
 func TestStreamStopsOnAFailedWrite(t *testing.T) {
 	hub := &hints.Hub{Heartbeat: 10 * time.Millisecond}
 	done := make(chan struct{})
-	go func() { hub.Stream(broken{httptest.NewRecorder()}, httptest.NewRequest("GET", "/", nil), "p"); close(done) }()
+	go func() {
+		hub.Stream(broken{httptest.NewRecorder()}, httptest.NewRequest("GET", "/", nil), "p")
+		close(done)
+	}()
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
@@ -93,7 +96,10 @@ func TestStreamStopsOnAFailedWrite(t *testing.T) {
 	}
 	hub2 := &hints.Hub{}
 	done = make(chan struct{})
-	go func() { hub2.Stream(broken{httptest.NewRecorder()}, httptest.NewRequest("GET", "/", nil), "p"); close(done) }()
+	go func() {
+		hub2.Stream(broken{httptest.NewRecorder()}, httptest.NewRequest("GET", "/", nil), "p")
+		close(done)
+	}()
 	time.Sleep(20 * time.Millisecond)
 	hub2.Hint("p", "epics")
 	select {

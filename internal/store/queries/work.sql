@@ -1,0 +1,165 @@
+-- Work items (qits-3391).
+
+-- name: NextEntityNumber :one
+-- Takes the project's next number. Run it in a transaction of its own, so
+-- a create that rolls back leaves a gap.
+insert into entity_number_sequence (project_id, next_number) values ($1, 2)
+on conflict (project_id) do update set next_number = entity_number_sequence.next_number + 1
+returning (next_number - 1)::bigint as number;
+
+-- name: InsertEntity :exec
+insert into entity (
+    id, project_id, archetype, number, title, slug, slug_scope, description, status,
+    ticket_type, impetus, assignee, assignee_claimed, created_by, repository_id, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21);
+
+-- name: GetEntity :one
+select * from entity where id = $1;
+
+-- name: GetEntityForUpdate :one
+select * from entity where id = $1 for update;
+
+-- name: GetEntityByNumber :one
+select * from entity where project_id = $1 and number = $2;
+
+-- name: ListEntities :many
+select * from entity where id = any(@ids::text[]) order by created_at, id;
+
+-- name: ListProjectEntities :many
+select * from entity where project_id = $1 order by created_at, id;
+
+-- name: ListProjectRoots :many
+-- A project's roots but its issues: the siblings a root's priority ranks among.
+select e.* from entity e
+where e.project_id = $1 and e.archetype <> 'ISSUE'
+  and not exists (select 1 from entity_membership m where m.child_id = e.id)
+order by e.created_at, e.id;
+
+-- name: SaveEntity :exec
+-- Writes every column a write may change.
+update entity set
+    archetype = $2, title = $3, slug_scope = $4, description = $5, status = $6, blocked = $7,
+    dispatch_continues = $8, pre_approved_by = $9, blocked_by = $10, blocked_reason = $11,
+    agent_waiting_since = $12, agent_waiting_cause = $13, agent_waiting_on = $14,
+    agent_activity_at = $15, ticket_type = $16, impetus = $17, assignee = $18,
+    assignee_claimed = $19, created_by = $20, superseded_by_entity_id = $21, outcome = $22,
+    repository_id = $23, implemented_at = $24, implementing_at = $25, inspired_by = $26,
+    related_to = $27, error_issue = $28, priority = $29, updated_at = $30
+where id = $1;
+
+-- name: SetEntityPriority :exec
+update entity set priority = $2, updated_at = $3 where id = $1;
+
+-- name: DeleteEntity :exec
+delete from entity where id = $1;
+
+-- name: SlugsInScope :many
+select slug from entity where slug_scope = $1;
+
+-- name: EntityBriefs :many
+select id, number, archetype, status, title, updated_at from entity
+where project_id = $1 and number = any(@numbers::bigint[]);
+
+-- name: ListCriteria :many
+select * from entity_acceptance_criterion where entity_id = any(@ids::text[])
+order by entity_id, position;
+
+-- name: DeleteCriteria :exec
+delete from entity_acceptance_criterion where entity_id = $1;
+
+-- name: InsertCriterion :exec
+insert into entity_acceptance_criterion (entity_id, position, text) values ($1, $2, $3);
+
+-- name: ListTags :many
+select * from entity_tag where entity_id = any(@ids::text[]);
+
+-- name: DeleteTags :exec
+delete from entity_tag where entity_id = $1;
+
+-- name: InsertTag :exec
+insert into entity_tag (entity_id, tag) values ($1, $2);
+
+-- name: ListNeedsOf :many
+-- The needs of the waiting items, with the needed items' rows beside them.
+select n.entity_id, n.needed_entity_id, n.status, n.created_at,
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+from work_need n join entity e on e.id = n.needed_entity_id
+where n.entity_id = any(@ids::text[])
+order by n.created_at, n.needed_entity_id;
+
+-- name: ListProjectNeeds :many
+select n.entity_id, n.needed_entity_id, n.status, n.created_at,
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+from work_need n
+join entity w on w.id = n.entity_id
+join entity e on e.id = n.needed_entity_id
+where w.project_id = $1
+order by n.created_at, n.needed_entity_id;
+
+-- name: NeedersOf :many
+-- Who waits on the needed items, and for which status.
+select entity_id, needed_entity_id, status from work_need
+where needed_entity_id = any(@ids::text[])
+order by created_at, entity_id;
+
+-- name: DeleteNeeds :exec
+delete from work_need where entity_id = $1;
+
+-- name: InsertNeed :exec
+insert into work_need (entity_id, needed_entity_id, status, created_at) values ($1, $2, $3, $4);
+
+-- name: GetMembership :one
+select * from entity_membership where child_id = $1;
+
+-- name: ListChildren :many
+select * from entity_membership where parent_id = $1 order by position, id;
+
+-- name: ListChildrenOfAll :many
+select * from entity_membership where parent_id = any(@ids::text[]) order by position, id;
+
+-- name: ListProjectMemberships :many
+select m.* from entity_membership m join entity e on e.id = m.child_id where e.project_id = $1;
+
+-- name: MaxPosition :one
+select coalesce(max(position), -1)::integer as position from entity_membership where parent_id = $1;
+
+-- name: InsertMembership :exec
+insert into entity_membership (id, parent_id, child_id, position, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6);
+
+-- name: SetMembership :exec
+update entity_membership set parent_id = $2, position = $3, updated_at = $4 where child_id = $1;
+
+-- name: DeleteMembership :exec
+delete from entity_membership where child_id = $1;
+
+-- name: CloseGapAfter :exec
+update entity_membership set position = position - 1, updated_at = $3
+where parent_id = $1 and position > $2;
+
+-- name: InsertComment :exec
+insert into entity_comment (id, entity_id, author, author_work_id, body, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: GetComment :one
+select * from entity_comment where id = $1;
+
+-- name: ListCommentsOf :many
+select * from entity_comment where entity_id = any(@ids::text[]) order by created_at, id;
+
+-- name: UpdateCommentBody :exec
+update entity_comment set body = $2, updated_at = $3 where id = $1;
+
+-- name: DeleteComment :exec
+delete from entity_comment where id = $1;
+
+-- name: InsertAudit :exec
+insert into audit_entry (id, entity_type, entity_id, epic_id, operation, changed_by, changed_at, snapshot)
+values ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: ListAuditOfRoot :many
+select * from audit_entry where epic_id = $1 order by changed_at desc, id desc;
+
+-- name: ListAuditOfEntity :many
+select * from audit_entry where entity_type = $1 and entity_id = $2 order by changed_at desc, id desc;

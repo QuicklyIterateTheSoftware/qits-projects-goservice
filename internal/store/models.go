@@ -8,6 +8,94 @@ import (
 	"time"
 )
 
+type AuditEntry struct {
+	ID          string
+	CausationID *string
+	EntityType  string
+	EntityID    string
+	EpicID      string
+	Operation   string
+	ChangedBy   *string
+	ChangedAt   time.Time
+	Snapshot    *string
+}
+
+type Entity struct {
+	ID                   string
+	CausationID          *string
+	ProjectID            string
+	Archetype            string
+	Number               int64
+	Title                string
+	Slug                 string
+	SlugScope            string
+	Description          *string
+	Status               string
+	Blocked              bool
+	DispatchContinues    bool
+	PreApprovedBy        *string
+	BlockedBy            *string
+	BlockedReason        *string
+	AgentWaitingSince    *time.Time
+	AgentWaitingCause    *string
+	AgentWaitingOn       *string
+	AgentActivityAt      *time.Time
+	TicketType           *string
+	Impetus              *string
+	Assignee             *string
+	AssigneeClaimed      bool
+	CreatedBy            *string
+	SupersededByEntityID *string
+	Outcome              *string
+	RepositoryID         *string
+	ImplementedAt        *time.Time
+	ImplementingAt       *time.Time
+	InspiredBy           *string
+	RelatedTo            *string
+	ErrorIssue           *string
+	Priority             int32
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type EntityAcceptanceCriterion struct {
+	EntityID string
+	Position int32
+	Text     string
+}
+
+type EntityComment struct {
+	ID           string
+	CausationID  *string
+	EntityID     string
+	Author       *string
+	AuthorWorkID *string
+	Body         string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type EntityMembership struct {
+	ID          string
+	CausationID *string
+	Kind        string
+	ParentID    string
+	ChildID     string
+	Position    int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type EntityNumberSequence struct {
+	ProjectID  string
+	NextNumber int64
+}
+
+type EntityTag struct {
+	EntityID string
+	Tag      string
+}
+
 type Project struct {
 	ID                   string
 	Name                 string
@@ -25,4 +113,12 @@ type Project struct {
 	DeliveryApproves     []string
 	ReleaseFeatureFreeze *int32
 	CausationID          *string
+}
+
+type WorkNeed struct {
+	EntityID       string
+	NeededEntityID string
+	Status         string
+	CausationID    *string
+	CreatedAt      time.Time
 }
