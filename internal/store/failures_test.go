@@ -1,0 +1,149 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+)
+
+// A database that does not answer is an error for every query, never an
+// empty answer.
+func TestADatabaseThatDoesNotAnswer(t *testing.T) {
+	q := store.New(testkit.Database(t))
+	gone, cancel := context.WithCancel(bg)
+	cancel()
+	one := func(_ any, err error) error { return err }
+	calls := map[string]func() error{
+		"InsertProject":    func() error { return q.InsertProject(gone, project("p", "p")) },
+		"GetProject":       func() error { return one(q.GetProject(gone, "p")) },
+		"GetProjectBySlug": func() error { return one(q.GetProjectBySlug(gone, "p")) },
+		"ListProjects":     func() error { return one(q.ListProjects(gone)) },
+		"ProjectSlugTaken": func() error { return one(q.ProjectSlugTaken(gone, "p")) },
+		"UpdateProject":    func() error { return one(q.UpdateProject(gone, store.UpdateProjectParams{})) },
+		"DeleteProject":    func() error { return one(q.DeleteProject(gone, "p")) },
+		"SetProjectConfig": func() error { return q.SetProjectConfig(gone, store.SetProjectConfigParams{}) },
+		"ProjectSlugs":     func() error { return one(q.ProjectSlugs(gone, nil)) },
+
+		"NextEntityNumber": func() error { return one(q.NextEntityNumber(gone, "p")) },
+		"AllocateEntityNumbers": func() error {
+			return one(q.AllocateEntityNumbers(gone, store.AllocateEntityNumbersParams{ProjectID: "p", Column2: 2}))
+		},
+		"InsertEntity":       func() error { return q.InsertEntity(gone, item("a", 1, 0)) },
+		"GetEntity":          func() error { return one(q.GetEntity(gone, "a")) },
+		"GetEntityForUpdate": func() error { return one(q.GetEntityForUpdate(gone, "a")) },
+		"GetEntityByNumber":  func() error { return one(q.GetEntityByNumber(gone, store.GetEntityByNumberParams{})) },
+		"ListEntities":       func() error { return one(q.ListEntities(gone, nil)) },
+		"ListProjectEntities": func() error {
+			return one(q.ListProjectEntities(gone, "p"))
+		},
+		"ListProjectRoots":  func() error { return one(q.ListProjectRoots(gone, "p")) },
+		"SaveEntity":        func() error { return q.SaveEntity(gone, store.SaveEntityParams{}) },
+		"SetEntityPriority": func() error { return q.SetEntityPriority(gone, store.SetEntityPriorityParams{}) },
+		"DeleteEntity":      func() error { return q.DeleteEntity(gone, "a") },
+		"SlugsInScope":      func() error { return one(q.SlugsInScope(gone, "p")) },
+		"EntityBriefs":      func() error { return one(q.EntityBriefs(gone, store.EntityBriefsParams{})) },
+		"ListCriteria":      func() error { return one(q.ListCriteria(gone, nil)) },
+		"DeleteCriteria":    func() error { return q.DeleteCriteria(gone, "a") },
+		"InsertCriterion":   func() error { return q.InsertCriterion(gone, store.InsertCriterionParams{}) },
+		"ListTags":          func() error { return one(q.ListTags(gone, nil)) },
+		"DeleteTags":        func() error { return q.DeleteTags(gone, "a") },
+		"InsertTag":         func() error { return q.InsertTag(gone, store.InsertTagParams{}) },
+		"ListNeedsOf":       func() error { return one(q.ListNeedsOf(gone, nil)) },
+		"ListProjectNeeds":  func() error { return one(q.ListProjectNeeds(gone, "p")) },
+		"NeedersOf":         func() error { return one(q.NeedersOf(gone, nil)) },
+		"DeleteNeeds":       func() error { return q.DeleteNeeds(gone, "a") },
+		"InsertNeed":        func() error { return q.InsertNeed(gone, store.InsertNeedParams{}) },
+		"GetMembership":     func() error { return one(q.GetMembership(gone, "a")) },
+		"ListChildren":      func() error { return one(q.ListChildren(gone, "a")) },
+		"ListChildrenOfAll": func() error { return one(q.ListChildrenOfAll(gone, nil)) },
+		"MaxPosition":       func() error { return one(q.MaxPosition(gone, "a")) },
+		"InsertMembership":  func() error { return q.InsertMembership(gone, store.InsertMembershipParams{}) },
+		"SetMembership":     func() error { return q.SetMembership(gone, store.SetMembershipParams{}) },
+		"DeleteMembership":  func() error { return q.DeleteMembership(gone, "a") },
+		"CloseGapAfter":     func() error { return q.CloseGapAfter(gone, store.CloseGapAfterParams{}) },
+		"InsertComment":     func() error { return q.InsertComment(gone, store.InsertCommentParams{}) },
+		"GetComment":        func() error { return one(q.GetComment(gone, "c")) },
+		"ListCommentsOf":    func() error { return one(q.ListCommentsOf(gone, nil)) },
+		"UpdateCommentBody": func() error { return q.UpdateCommentBody(gone, store.UpdateCommentBodyParams{}) },
+		"DeleteComment":     func() error { return q.DeleteComment(gone, "c") },
+		"InsertAudit":       func() error { return q.InsertAudit(gone, store.InsertAuditParams{}) },
+		"ListAuditOfRoot":   func() error { return one(q.ListAuditOfRoot(gone, "e")) },
+		"ListAuditOfEntity": func() error {
+			return one(q.ListAuditOfEntity(gone, store.ListAuditOfEntityParams{}))
+		},
+		"ListMembershipsOf": func() error { return one(q.ListMembershipsOf(gone, nil)) },
+		"ListBySlugScopes":  func() error { return one(q.ListBySlugScopes(gone, nil)) },
+	}
+	for name, call := range calls {
+		if err := call(); err == nil || errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A list the database stops while it runs (here: a lock wait that times
+// out) is an error, never a short answer.
+func TestAListTheDatabaseStopsIsAnError(t *testing.T) {
+	pool := testkit.Database(t)
+	conn, err := pool.Acquire(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	q := store.New(conn)
+	one := func(_ any, err error) error { return err }
+	ids := []string{"a"}
+	lists := map[string]func() error{
+		"ListProjects":        func() error { return one(q.ListProjects(bg)) },
+		"ProjectSlugs":        func() error { return one(q.ProjectSlugs(bg, ids)) },
+		"ListEntities":        func() error { return one(q.ListEntities(bg, ids)) },
+		"ListProjectEntities": func() error { return one(q.ListProjectEntities(bg, "p")) },
+		"ListProjectRoots":    func() error { return one(q.ListProjectRoots(bg, "p")) },
+		"SlugsInScope":        func() error { return one(q.SlugsInScope(bg, "p")) },
+		"EntityBriefs": func() error {
+			return one(q.EntityBriefs(bg, store.EntityBriefsParams{ProjectID: "p", Numbers: []int64{1}}))
+		},
+		"ListCriteria":      func() error { return one(q.ListCriteria(bg, ids)) },
+		"ListTags":          func() error { return one(q.ListTags(bg, ids)) },
+		"ListNeedsOf":       func() error { return one(q.ListNeedsOf(bg, ids)) },
+		"ListProjectNeeds":  func() error { return one(q.ListProjectNeeds(bg, "p")) },
+		"NeedersOf":         func() error { return one(q.NeedersOf(bg, ids)) },
+		"ListChildren":      func() error { return one(q.ListChildren(bg, "a")) },
+		"ListChildrenOfAll": func() error { return one(q.ListChildrenOfAll(bg, ids)) },
+		"ListCommentsOf":    func() error { return one(q.ListCommentsOf(bg, ids)) },
+		"ListAuditOfRoot":   func() error { return one(q.ListAuditOfRoot(bg, "e")) },
+		"ListAuditOfEntity": func() error {
+			return one(q.ListAuditOfEntity(bg, store.ListAuditOfEntityParams{EntityType: "EPIC", EntityID: "e"}))
+		},
+		"ListMembershipsOf": func() error { return one(q.ListMembershipsOf(bg, ids)) },
+		"ListBySlugScopes":  func() error { return one(q.ListBySlugScopes(bg, ids)) },
+	}
+	// Each list runs once first, so its statement is prepared and the
+	// lock stops it while it runs, not while it is prepared.
+	for name, list := range lists {
+		if err := list(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if _, err := conn.Exec(bg, "set lock_timeout = '100ms'"); err != nil {
+		t.Fatal(err)
+	}
+	locker, err := pool.Begin(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = locker.Rollback(bg) }()
+	if _, err := locker.Exec(bg, "lock table project, entity, entity_acceptance_criterion, entity_tag, work_need, "+
+		"entity_membership, entity_comment, audit_entry in access exclusive mode"); err != nil {
+		t.Fatal(err)
+	}
+	for name, list := range lists {
+		if err := list(); code(err) != "55P03" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
