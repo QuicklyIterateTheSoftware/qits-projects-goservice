@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -108,7 +109,7 @@ func (s Service) needRefusals(ctx context.Context, projectID, selfID string, nee
 	seen := map[string]bool{}
 	var twice []string
 	for i, n := range needs {
-		where := "needs[" + itoaInt(i) + "]"
+		where := "needs[" + strconv.Itoa(i) + "]"
 		named := "null"
 		if n.named != nil {
 			named = *n.named
@@ -214,7 +215,7 @@ func (s Service) cycle(ctx context.Context, projectID, selfID string, stated []s
 				case !ok:
 					words[i] = id
 				case slug == "":
-					words[i] = itoaInt(int(n))
+					words[i] = strconv.Itoa(int(n))
 				default:
 					words[i] = renderQualified(slug, n)
 				}

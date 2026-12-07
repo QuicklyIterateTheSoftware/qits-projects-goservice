@@ -2,6 +2,7 @@ package work
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -90,8 +91,17 @@ func isRule(line string) bool {
 }
 
 // inline strips the inline Markdown, keeping code spans' text untouched.
+// Code spans are parked behind U+E000<n>U+E001 while the prose rules run, as
+// in Java. Java trusts that no body holds those private-use characters; a
+// body that does would make Java fail on a span that does not exist. Here
+// they are removed from the input first, so every placeholder is our own.
 func inline(text string) string {
-	rs := []rune(text)
+	rs := []rune(strings.Map(func(r rune) rune {
+		if r == parkOpen || r == parkClose {
+			return -1
+		}
+		return r
+	}, text))
 	var spans []string
 	var parked strings.Builder
 	at := 0
@@ -102,35 +112,30 @@ func inline(text string) string {
 			continue
 		}
 		parked.WriteString(string(rs[at:start]))
-		parked.WriteRune('')
-		parked.WriteString(itoaInt(len(spans)))
-		parked.WriteRune('')
+		parked.WriteRune(parkOpen)
+		parked.WriteString(strconv.Itoa(len(spans)))
+		parked.WriteRune(parkClose)
 		spans = append(spans, content)
 		at, i = end, end
 	}
 	parked.WriteString(string(rs[at:]))
 	p := prose(parked.String())
 	return parkedSpan.ReplaceAllStringFunc(p, func(m string) string {
-		idx := 0
-		for _, r := range m[3 : len(m)-3] {
-			idx = idx*10 + int(r-'0')
+		idx, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(m, string(parkOpen)), string(parkClose)))
+		if err != nil || idx < 0 || idx >= len(spans) {
+			return m // not one of ours: left as it is
 		}
 		return spans[idx]
 	})
 }
 
-var parkedSpan = regexp.MustCompile("([0-9]+)")
+// The placeholder's bounds (Java PARK_OPEN, PARK_CLOSE).
+const (
+	parkOpen  = ''
+	parkClose = ''
+)
 
-func itoaInt(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for ; n > 0; n /= 10 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-	}
-	return string(b)
-}
+var parkedSpan = regexp.MustCompile(string(parkOpen) + "([0-9]+)" + string(parkClose))
 
 // codeSpanAt is Java's (`+)(.+?)\1 tried at i: the span's bounds and text.
 func codeSpanAt(rs []rune, i int) (start, end int, content string, ok bool) {
