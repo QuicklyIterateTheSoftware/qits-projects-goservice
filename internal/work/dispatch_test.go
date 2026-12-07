@@ -424,3 +424,30 @@ func TestDispatchState(t *testing.T) {
 	}
 }
 func text(s string) *string { return &s }
+
+// Java's gaps, kept on purpose (each listed for a ticket):
+// WorkDispatchController.java line 116 admits any qits:agent to read the
+// dispatch state of any project's item, and line 79 admits a
+// qits:desk-admin token without qits:desk to press an item of any
+// project (EntityDispatch.deskChecked binds only the desk).
+func TestTheDispatchAuthorizationGaps(t *testing.T) {
+	f, _, _ := dispatching(t)
+	tk := f.ticket("alpha", "Fix it")
+	q := str(tk, "qualifiedId")
+	other := f.env.Idp.MintClaims(t, map[string]any{"project": f.beta, "agent": "a-9"}, "qits:agent")
+	if code, _ := f.call("GET", "/work/"+q+"/dispatch", other, nil); code != 200 {
+		t.Fatalf("another project's agent reads: %d", code)
+	}
+	deskAdmin := f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:desk-admin")
+	if got := f.press(200, q, "PHASE", deskAdmin); got["phase"] != "refine" {
+		t.Fatalf("another project's desk-admin presses: %v", got)
+	}
+	// What Java enforces: a plain agent may not press, the desk only in
+	// its own project (above), agent-waiting is qits:system's alone.
+	if code, _ := f.call("POST", "/work/"+q+"/dispatch", other, map[string]any{"mode": "PHASE"}); code != 403 {
+		t.Fatalf("an agent pressed: %d", code)
+	}
+	if code, _ := f.call("POST", "/work/"+q+"/agent-waiting", f.admin, map[string]any{"waiting": true}); code != 403 {
+		t.Fatalf("an admin reported a wait: %d", code)
+	}
+}

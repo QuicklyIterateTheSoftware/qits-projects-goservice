@@ -4,13 +4,9 @@ qits-projects, rewritten in Go (epic qits-3369): the Java service's (`qits-proje
 without release requests and repositories. Release requests move to qits-release (epic qits-3367),
 repositories to the githost (epic qits-3368); this service will call them over their APIs.
 
-**Projects, work, ideas, pitches, dossiers, refinement rooms and agent configuration are served
-(qits-3390, qits-3391, qits-3392, qits-3393, qits-3394).** The service starts, migrates its
-databases and checks every caller's roles as the Java service does. The 9 project and guide routes,
-the 22 work routes, the 22 routes of ideas, pitches and dossiers, the 22 refinement routes and the
-15 agent configuration routes answer as Java does (the replay
-of Java's golden masters checks it, see "Contracts"). Every other route answers 501 until the
-feature that implements it lands.
+**Every route of the Java service that stays in qits-projects is served (qits-3390 to qits-3396).**
+The service starts, migrates its databases and checks every caller's roles as the Java service does.
+The routes answer as Java does; the replay of Java's golden masters checks it (see "Contracts").
 
 It serves `projects-go.qits.<domain>` while the Java service keeps `projects.qits.<domain>`
 (qits-3397 moves the name at the cutover).
@@ -29,12 +25,13 @@ the feature that implements it.
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394, served |
 | `/projects/{id}/agent-container`, front desk, desk triggers, named agents, `/pins`, the desk daemon's sockets and proxy | 15 | qits-3395, served |
-| dispatch, agent waiting | 3 | qits-3396 |
+| dispatch, agent waiting | 3 | qits-3396, served |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
 
 A route checks the caller first: no or an invalid bearer is 401, a token without one of the route's
-roles 403, and the idp out of reach 503. Then a served route answers; any other answers 501,
-`{"message": "Not implemented yet: qits-3391 brings this route.", "code": "NOT_IMPLEMENTED"}`.
+roles 403, and the idp out of reach 503. Then the route answers. A route of the table with no
+handler would answer 501, `{"message": "Not implemented yet: qits-3391 brings this route.", "code":
+"NOT_IMPLEMENTED"}`; since qits-3396 none does (`TestEveryRouteIsServed`).
 
 Three routes also create or remove repositories: `createProject`, `deleteProject` and
 `ensureAgentConfigRepository`. They stay here; the githost will do the repository part.
@@ -48,9 +45,10 @@ A pitch's agent is a named agent of the project: `app.Deps.NamedAgents` (the des
 names the agent a token subject belongs to, from the agent's own row or the desk's session and
 delivery tokens.
 
-The repository writes are a third seam, `app.Deps.Repositories`, until qits-3396 calls the githost:
-`internal/repostub` answers the wrapper row and a project's `qits-agent-config` row as created,
-creating neither, and deletes nothing. Each call logs a warning.
+The repository writes are a third seam, `app.Deps.Repositories`: `internal/repostub` answers the
+wrapper row and a project's `qits-agent-config` row as created, creating neither, and deletes
+nothing. Each call logs a warning. The githost has no write API for them yet (epic qits-3368); the
+cutover must connect them.
 
 ## Refinement rooms
 
@@ -162,6 +160,83 @@ whose lease Java holds keeps its `lease_id`. qits-system scopes a lease to the a
 asked for it, so the keeper reads Java's leases as its own only if both services run as the same
 idp client; the cutover must check that before it turns the switch on.
 
+## Dispatch and phase advance
+
+`internal/work` (Java `EntityDispatch`, `PhaseAdvance`, `PhasePrompts`, `AgentWaiting`,
+`TicketWrapperDone` and `HeldPreApprovalSweep`).
+
+- **The press** (`POST /work/{qualifiedId}/dispatch`, `{"mode": "FLOW"|"PHASE", "rule": …}`). The
+  mode is read first (400), then the item (404). Then Java's refusals in Java's order: the desk's
+  own (other project 403, no rule 400, loop off 409, an item of the project waiting for a workspace
+  409, REFINED with `start_refined` off 409), an issue, a feature or task, REFINED, a block, the
+  `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
+  press of a person (or of the desk under `start_refined`) at REFINED schedules the item first. The
+  press records FLOW or PHASE and the pre-approval, moves the item into the status its phase runs
+  in, asks qits-workspaces for the agent, assigns the item to it and says so on the thread.
+- **The state** (`GET …/dispatch`): the phase a press would start, whether it may, and the block.
+- **The agent's waits** (`POST …/agent-waiting`, `qits:system`): a wait longer than 60 s reads as a
+  block (`AGENT_WAITING`); a named one as `waitingOn`. A sweep every 10 s tells the agent and the
+  board of each wait that crossed the 60 s.
+- **The phase advance** runs after every status move through this service: a FLOW run's agent is
+  handed its next phase, and the item moves on once it was told; a dropped item's agent is told to
+  stop; a FLOW run that has just refined is scheduled on its pre-approval; a run its needs held at
+  REFINED resumes when they are met (on the needs write, the met need's move, and once at start);
+  a VERIFIED item asks for its release, and a VERIFIED ticket whose wrapper release ended moves to
+  DONE. A move back to IMPLEMENTED or VERIFYING names the release request still open.
+
+**The switch: `QITS_PROJECTS_DISPATCH_OWNED`, default `false`.** The Java service owns the agents,
+the platform's real events and the work items until the cutover (qits-3397). Off, nothing of this
+leaves the service: `app.Deps.Dispatch` is nil, so a press answers 503 ("No workspaces context is
+configured…"), a move hands no agent a turn and sends no agent signal, and no listener and no
+reconcile runs. On, `Dispatch` is the qits-workspaces client, the listener below is registered and
+the wrapper-done reconcile runs every 10 minutes. The phase advance moves only this service's own
+rows either way.
+
+**The listener (on only).** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
+(qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
+project's wrapper repository (`<slug>-<slug>`) moves that VERIFIED ticket to DONE. It starts at
+the head of the log; the reconcile is the floor under it.
+
+**Seams.**
+
+- `app.Dispatcher` (`Dispatch`, `Turn`): qits-workspaces' `POST /workspaces/api/agent-dispatches`
+  and `…/delivery`. No pact: qits-workspaces publishes no Go golden masters.
+- `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
+  nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
+  nothing either. To connect qits-release, it must answer three calls:
+  - `ReleaseVerified(item)`: ask for the release of a VERIFIED item's branches (Java
+    `PhaseAdvance.releaseAgentBranches` from the scope on). The item carries its id, qualified id,
+    archetype, project, wrapper repository and branch, the in-scope branches its agents pushed, the
+    out-of-scope ones, and the requester (the mover, else `ticket-lifecycle`). qits-release adds the
+    in-scope branches the githost lists, skips those already released or gone, asks for each
+    repository's request and the wrapper's last, hands the workspace to cleanup when nothing is
+    left, and answers the sentence for the thread and whether nothing is left to release.
+  - `OpenCarrying(repository, branch)`: the qualified id of the open (not FINALIZED) request of the
+    repository naming the branch as a source; "" for none.
+  - `WrapperEnded(project, wrapper repository, branch)`: how the wrapper request carrying the
+    ticket's branch ended: `FINALIZED`, `EMPTY`, `DELETED_MERGED`, `NO_BRANCH` (after Java's 15
+    minutes of grace) or "", with the request's qualified id, the version and the deleted head.
+  qits-release reads work-item status through `GET /work/{qualifiedId}` (admits `qits:system`), and
+  writes comments, tickets and status moves through the work APIs.
+- The githost reads (the wrapper's id, a branch's repository) through `app.Deps.Githost`.
+
+**Not ported, by choice:**
+
+- The desk's check against the targets' workspace capacity (qits-system's capacity read): it is
+  logged as unknown and passes, as Java does when the read fails.
+- Everything release-side Java did in this service: the approval and withdrawal comments, the
+  unattended-gate tickets, the branch listing on the githost, the released-branch workspace
+  cleanup. qits-release does them through the work APIs.
+- The refinement room's own "entity changed" note.
+
+**Java's gaps, kept on purpose and pinned by tests** (each listed for a ticket): a press does not
+ask whether the item has an open refinement room (`EntityDispatch.java`, `dispatch` lines 345 to
+412 and `located` line 603); any `qits:agent` reads any project's dispatch state
+(`WorkDispatchController.java` line 116); a `qits:desk-admin` without `qits:desk` presses any
+project's item (line 79).
+
+No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy as they are.
+
 ## Who may do what
 
 - **A caller proves itself with an idp bearer** (`Authorization: Bearer`), checked by
@@ -196,6 +271,7 @@ idp client; the cutover must check that before it turns the switch on.
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_DESKS_OWNED` | `true` makes this service own the desks: it leases them and runs the keeper. Default `false` (the Java service owns them). |
+| `QITS_PROJECTS_DISPATCH_OWNED` | `true` makes this service own the dispatch: a press reaches qits-workspaces, a move hands agents their turns and signals, the wrapper-endings listener and the wrapper-done reconcile run. Default `false` (the Java service owns them). |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Read only when owned. Default `https://system.qits.<QITS_DOMAIN>`. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |

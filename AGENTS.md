@@ -38,6 +38,12 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
   daemon session unless `QITS_PROJECTS_DESKS_OWNED` is true: a call to qits-system goes through
   `systemleases.Leases`, which is nil while off, and background work that acts on desks runs only
   with it. Never add a timer that prompts a desk (owner ruling).
+- **The dispatch is Java's until the cutover.** No agent is dispatched or handed a turn or a
+  signal, and no listener or reconcile acts on the platform's events, unless
+  `QITS_PROJECTS_DISPATCH_OWNED` is true: the calls go through `app.Deps.Dispatch`, which is nil
+  while off, and a new acting listener goes in `work.Listeners`, which only `work.Own` registers.
+- **Release requests are read through `app.ReleaseRequests`.** Never add release tables; a new
+  release read is a method there, answered by qits-release.
 - **A desk spec holds credentials.** Never log it, publish it or put it in an error or answer;
   `TestTheSpecNeverLeaks` checks it.
 - A Postgres query is SQL compiled by sqlc on pgx (the first feature with tables adds `sqlc.yaml`);
