@@ -373,6 +373,14 @@ var stateSetups = map[string]stateSetup{
 		})
 		return seeded{params: params("catalogKey", "weather", "credentialKey", "env.WEATHER_TOKEN")}
 	},
+	"a-container-reported-its-harness-capabilities": func(t *testing.T, b *backend, state string) seeded {
+		b.bootSurfaces()
+		b.call(seederName, "PUT", "/agent-capabilities", json.RawMessage(`{"reportedBy":"contract-daemon","imageVersion":"2026.101.0",`+
+			`"capabilities":[{"harness":"CLAUDE","harnessVersion":"2.1.0 (Claude Code)","models":["opus","sonnet","haiku"],`+
+			`"modelsEnumerated":false,"effortSupported":true,"effortLevels":["low","medium","high"],"authenticated":true,`+
+			`"authDetail":"Signed in.","probeFailed":false,"probeDetail":""}]}`))
+		return seeded{params: params()}
+	},
 	"a-project-exists":       projectOnly,
 	"a-project-with-no-work": projectOnly,
 	"two-projects-exist":     twoProjectsExist,

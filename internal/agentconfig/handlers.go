@@ -102,6 +102,20 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"DELETE " + prefix + "/agent-mcp-catalog/credentials/{key}": func(w http.ResponseWriter, r *http.Request) {
 			noContent(w, d, s.DeleteCredential(r.Context(), r.PathValue("key")))
 		},
+		// AgentCapabilityController.
+		"GET " + prefix + "/agent-capabilities": func(w http.ResponseWriter, r *http.Request) {
+			list, err := s.Capabilities(r.Context())
+			answer(w, http.StatusOK, map[string]any{"harnesses": list}, err)
+		},
+		"PUT " + prefix + "/agent-capabilities": func(w http.ResponseWriter, r *http.Request) {
+			var req CapabilityReport
+			if err := app.ReadJSON(r, &req); err != nil {
+				answer(w, 0, nil, err)
+				return
+			}
+			n, err := s.Record(r.Context(), req)
+			answer(w, http.StatusOK, map[string]any{"recorded": n}, err)
+		},
 	}
 	out := make(map[string]http.Handler, len(h))
 	for k, f := range h {

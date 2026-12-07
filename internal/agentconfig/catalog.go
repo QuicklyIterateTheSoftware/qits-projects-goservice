@@ -290,10 +290,7 @@ func (s Service) SaveEntry(ctx context.Context, key string, r EntryRequest, by *
 	if err != nil {
 		return CatalogEntry{}, err
 	}
-	tools := make([]string, len(r.AllowedTools))
-	for i, t := range r.AllowedTools {
-		tools[i] = orNull(t)
-	}
+	tools := nullsSpelled(r.AllowedTools)
 	var out CatalogEntry
 	err = s.inTx(ctx, func(q *store.Queries) error {
 		if wording.Strip(reference) != "" {

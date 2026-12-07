@@ -59,6 +59,8 @@ var replayed = map[string]bool{
 	"listAgentMcpCatalog": true, "getAgentMcpCatalogEntry": true, "saveAgentMcpCatalogEntry": true,
 	"deleteAgentMcpCatalogEntry": true, "listAgentMcpCredentials": true, "setAgentMcpCredential": true,
 	"deleteAgentMcpCredential": true,
+	// qits-3394: the harness capabilities.
+	"getAgentCapabilities": true, "reportAgentCapabilities": true,
 }
 
 // goldenOp is one recorded interaction of the index.
