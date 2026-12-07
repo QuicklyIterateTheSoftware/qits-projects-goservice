@@ -20,6 +20,36 @@ type AuditEntry struct {
 	Snapshot    *string
 }
 
+type DossierAsset struct {
+	ID          string
+	EpicID      string
+	Kind        string
+	MimeType    string
+	Label       string
+	Bytes       []byte
+	CreatedAt   time.Time
+	CausationID *string
+}
+
+type DossierPage struct {
+	ID          string
+	EpicID      *string
+	TicketID    *string
+	Slug        string
+	Title       string
+	Position    int32
+	Body        string
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	CausationID *string
+}
+
+type DossierPageAsset struct {
+	PageID  string
+	AssetID string
+}
+
 type Entity struct {
 	ID                   string
 	CausationID          *string

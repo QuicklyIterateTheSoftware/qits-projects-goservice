@@ -49,6 +49,10 @@ var replayed = map[string]bool{
 	// qits-3392: pitches.
 	"listPitches": true, "getPitch": true, "getPitchVersion": true, "createPitch": true, "addPitchVersion": true,
 	"archivePitch": true,
+	// qits-3392: dossiers.
+	"listWorkDossier": true, "createWorkDossierPage": true, "getWorkDossierPage": true, "putWorkDossierPage": true,
+	"moveWorkDossierPage": true, "deleteWorkDossierPage": true, "listWorkDossierAssets": true,
+	"getWorkDossierAssetContent": true, "inlineWorkDossierAsset": true,
 }
 
 // goldenOp is one recorded interaction of the index.
@@ -61,8 +65,10 @@ type goldenOp struct {
 	Body        json.RawMessage   `json:"body"`
 	Status      int               `json:"status"`
 	File        *string           `json:"file"`
-	Publishes   []string          `json:"publishes"`
-	Frozen      struct {
+	// ResponseHeaders are recorded for an answer that is no JSON, in place of a file.
+	ResponseHeaders map[string]string `json:"responseHeaders"`
+	Publishes       []string          `json:"publishes"`
+	Frozen          struct {
 		ListFilteredTo *string `json:"listFilteredTo"`
 	} `json:"frozen"`
 }
@@ -191,6 +197,14 @@ func replay(t *testing.T, b *backend, state goldenState, seeded seeded, op golde
 	}
 	if got, want := eventNames(published), eventNames(op.Publishes); !slices.Equal(got, want) {
 		t.Errorf("%s published %v, the golden master records %v", op.OperationID, got, want)
+	}
+	if op.File == nil && len(op.ResponseHeaders) > 0 {
+		for name, want := range op.ResponseHeaders {
+			if got := res.Header.Get(name); got != want {
+				t.Errorf("%s answers %s %q, the golden master records %q", op.OperationID, name, got, want)
+			}
+		}
+		return
 	}
 	if op.File == nil {
 		t.Fatalf("%s records no file", op.OperationID)

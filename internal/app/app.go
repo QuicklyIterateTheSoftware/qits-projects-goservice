@@ -74,6 +74,10 @@ type Deps struct {
 	// NamedAgents tells which named agent a token subject is; nil is
 	// NoNamedAgents, which knows none (qits-3395 brings the named agents).
 	NamedAgents NamedAgents
+	// Figures reads the sketches and designs of a refinement room, for an
+	// epic's dossier to inline; nil is NoFigures, which knows no room
+	// (qits-3393 brings the rooms).
+	Figures Figures
 
 	once sync.Once
 }
@@ -124,6 +128,38 @@ type NamedAgents interface {
 	// Resolve is the name the subject goes by in the project; ok is false
 	// when it is none of the project's agents.
 	Resolve(ctx context.Context, projectID, subject string) (name string, ok bool)
+}
+
+// Figure is a refinement room's sketch or design, as an epic's dossier
+// copies it.
+type Figure struct {
+	ID       string
+	MimeType string
+	Label    string
+	Bytes    []byte
+}
+
+// Figures reads the figure sourceID of the epic's refinement room: kind is
+// IMAGE (a sketch) or DESIGN (Java DossierFigures). An epic without a room,
+// or a room without the figure, is a 404 HTTPError.
+type Figures interface {
+	Figure(ctx context.Context, epicID, sourceID, kind string) (Figure, error)
+}
+
+// NoFigures knows no refinement room.
+type NoFigures struct{}
+
+// Figure answers the Java 404 for an epic without a room.
+func (NoFigures) Figure(_ context.Context, epicID, _, _ string) (Figure, error) {
+	return Figure{}, Errorf(http.StatusNotFound, "No refinement is open for epic %s", epicID)
+}
+
+// Sources are d.Figures, NoFigures when unset.
+func (d *Deps) Sources() Figures {
+	if d.Figures == nil {
+		return NoFigures{}
+	}
+	return d.Figures
 }
 
 // NoNamedAgents knows no named agent.

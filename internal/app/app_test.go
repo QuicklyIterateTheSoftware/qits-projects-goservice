@@ -131,7 +131,13 @@ func TestUnsetSeams(t *testing.T) {
 	if _, ok := (&app.Deps{}).Named().Resolve(ctx, "p", "s"); ok {
 		t.Fatal("no named agent is known")
 	}
-	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Moves: app.NoMoveHooks{}, NamedAgents: app.NoNamedAgents{}}
+	if _, err := (&app.Deps{}).Sources().Figure(ctx, "e", "s", "IMAGE"); err == nil || err.Error() != "No refinement is open for epic e" {
+		t.Fatal(err)
+	}
+	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Moves: app.NoMoveHooks{}, NamedAgents: app.NoNamedAgents{}, Figures: app.NoFigures{}}
+	if set.Sources() != (app.NoFigures{}) {
+		t.Fatal("a set seam is not used")
+	}
 	if set.Named() != (app.NoNamedAgents{}) {
 		t.Fatal("a set seam is not used")
 	}

@@ -50,6 +50,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		work.Handlers(d),
 		ideas.Handlers(d),
 		pitches.Handlers(d),
+		work.DossierHandlers(d),
 	} {
 		for k, h := range part {
 			out[k] = h

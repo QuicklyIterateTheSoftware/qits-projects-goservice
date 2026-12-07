@@ -4,10 +4,10 @@ qits-projects, rewritten in Go (epic qits-3369): the Java service's (`qits-proje
 without release requests and repositories. Release requests move to qits-release (epic qits-3367),
 repositories to the githost (epic qits-3368); this service will call them over their APIs.
 
-**Projects, work, ideas and pitches are served (qits-3390, qits-3391, part of qits-3392).** The
+**Projects, work, ideas, pitches and dossiers are served (qits-3390, qits-3391, qits-3392).** The
 service starts, migrates its databases and checks every caller's roles as the Java service does. The
-9 project and guide routes, the 22 work routes, the 7 idea routes and the 6 pitch routes answer as
-Java does (the replay
+9 project and guide routes, the 22 work routes and the 22 routes of ideas, pitches and dossiers
+answer as Java does (the replay
 of Java's golden masters checks it, see "Contracts"). Every other route answers 501 until the
 feature that implements it lands.
 
@@ -24,8 +24,7 @@ the feature that implements it.
 |---|---|---|
 | `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
 | `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
-| `/ideas…`, `/pitches…` | 13 | qits-3392, served |
-| dossier pages and assets | 9 | qits-3392 |
+| `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393 |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394 |
 | `/projects/{id}/agent-container`, front desk, desk triggers, named agents, `/pins`, the desk daemon's sockets and proxy | 15 | qits-3395 |
@@ -44,9 +43,11 @@ overlaps `GET /work/archetypes/{archetype}/schemas/{door}`. JAX-RS lets the lite
 ServeMux refuses the pair. So the first is registered with parameters for its later segments and
 checks them itself (`Route.Loose`).
 
-A pitch's agent is a named agent of the project. Named agents come with qits-3395; until then the
-`NamedAgents` seam (`app.Deps.NamedAgents`) knows none, so only an admin reads and archives pitches
-and no caller creates one.
+Two seams stand in for features still to come. A pitch's agent is a named agent of the project:
+named agents come with qits-3395, and until then `app.Deps.NamedAgents` knows none, so no caller
+creates, changes or archives a pitch as its agent (an admin still reads and archives). An epic's
+dossier inlines figures from its refinement room: rooms come with qits-3393, and until then
+`app.Deps.Figures` answers 404 "No refinement is open for epic …".
 
 ## Who may do what
 

@@ -3,6 +3,7 @@ package contracts_test
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"slices"
@@ -68,6 +69,25 @@ func (n *namedAgents) Resolve(_ context.Context, project, subject string) (strin
 	return v[1], ok && v[0] == project
 }
 
+// figures are the refinement rooms' figures a state writes, by epic and source id.
+type figures struct {
+	mu    sync.Mutex
+	byKey map[[2]string]app.Figure
+}
+
+// Figure is the room's figure (Java DossierFigures); an epic without one has no room.
+func (f *figures) Figure(_ context.Context, epicID, sourceID, _ string) (app.Figure, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if fig, ok := f.byKey[[2]string{epicID, sourceID}]; ok {
+		return fig, nil
+	}
+	return app.NoFigures{}.Figure(context.Background(), epicID, sourceID, "")
+}
+
+// figurePNG is Java's FIGURE_PNG: a 1x1 PNG.
+var figurePNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
 // backend is the service in one state, with its fakes and the callers that seed it.
 type backend struct {
 	t        *testing.T
@@ -75,6 +95,7 @@ type backend struct {
 	githost  *testkit.Githost
 	agents   *testkit.Workspaces
 	named    *namedAgents
+	figures  *figures
 	consumer string // the recorded caller: the person dev with qits:admin and qits:system
 	bearers  map[string]string
 }
@@ -82,11 +103,12 @@ type backend struct {
 func newBackend(t *testing.T) *backend {
 	t.Helper()
 	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{},
-		named: &namedAgents{bySubject: map[string][2]string{}}}
+		named: &namedAgents{bySubject: map[string][2]string{}}, figures: &figures{byKey: map[[2]string]app.Figure{}}}
 	b.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = b.githost
 		d.Workspaces = b.agents
 		d.NamedAgents = b.named
+		d.Figures = b.figures
 		d.Registrar = registered{}
 	})
 	b.consumer = b.env.Idp.Person(t, "qits:admin", "qits:system")
@@ -165,6 +187,11 @@ func (b *backend) repo(p project, name, archetype string) string {
 // item is a seeded work item.
 type item struct {
 	id, qid, archetype string
+}
+
+// page is a new dossier page of the epic or ticket; its id.
+func (b *backend) page(owner item, title, body string) string {
+	return b.call(seederName, "POST", "/work/"+owner.qid+"/dossier", map[string]any{"title": title, "body": body})["id"].(string)
 }
 
 // idea is a new idea of p; description and enabledBy are left out when "".
@@ -490,6 +517,18 @@ var stateSetups = map[string]stateSetup{
 			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "inspiredBy": idea})
 		return seeded{params("projectId", p.id, "qualifiedId", epic.qid, "ideaId", idea, "enabledIdeaId", enabled,
 			"archivedIdeaId", archived), []string{tok}}
+	},
+	"an-epic-with-a-sketch-to-inline": func(t *testing.T, b *backend, state string) seeded {
+		// The room and its sketch are qits-3393's; the fake Figures seam holds the sketch.
+		tok := token()
+		p := b.contract(tok, state)
+		epic := b.epic(p, "Export invoices for the accountants", "Seeded.")
+		sketch := ids.New().String()
+		b.figures.mu.Lock()
+		b.figures.byKey[[2]string{epic.id, sketch}] = app.Figure{ID: sketch, MimeType: "image/png", Label: "Export data flow", Bytes: figurePNG}
+		b.figures.mu.Unlock()
+		return seeded{params("projectId", p.id, "epicId", epic.id, "qualifiedId", epic.qid, "refinementId", "1",
+			"sketchId", sketch), []string{tok}}
 	},
 	"a-project-with-a-pitch": func(t *testing.T, b *backend, state string) seeded {
 		// The named agent is written to the fake resolver with a subject of its own; its bearer is a
@@ -847,6 +886,15 @@ func workInDetail(focus string) stateSetup {
 		pdf := b.feature(epic, "PDF export", "Render one invoice as an A4 PDF, in the same layout as the printed one.")
 		render := b.task(pdf, service, "Render one invoice as PDF", "Render server-side; embed the fonts so the archive stays readable.")
 		preview := b.task(pdf, frontend, "Preview the PDF before download", "Show the rendered PDF in a dialog, with a download button.")
+		b.page(epic, "Scope", "## In scope\n- invoices and credit notes\n- one date range per export\n\n"+
+			"## Out of scope\n- exports of payments; the bank statement covers them\n")
+		figure := ids.New().String()
+		b.sql("insert into dossier_asset (id, epic_id, kind, mime_type, label, bytes, created_at) values ($1, $2, 'IMAGE', 'image/png', 'Export data flow', $3, now())",
+			figure, epic.id, figurePNG)
+		flowPage := b.page(epic, "Data flow", "The export reads the invoices once and streams them out:\n\n"+
+			"![Export data flow](/epics/"+epic.id+"/dossier-assets/"+figure+"/content)\n\n"+
+			"1. the list sends its filter\n2. the service streams the rows\n3. the browser saves the file\n")
+		b.page(epic, "Rollout", "Ship the CSV export first. The PDF export follows once the accountants confirm the columns.")
 		taxes := b.epic(p, "Tax rates per country", "Bill each country at its own VAT rate.")
 		bug := b.fullTicket(p, "Invoice totals are off by one cent",
 			"An accountant found three invoices whose total is one cent above the sum of their lines.",
@@ -859,10 +907,16 @@ func workInDetail(focus string) stateSetup {
 				"    .setScale(2, RoundingMode.HALF_UP);\n"+
 				"```\n"),
 			"BUG", str(personName))
+		b.page(bug, "Reproduction", "1. Create an invoice with three lines of 0.335 EUR each.\n"+
+			"2. Read its total: **1.02 EUR**. The lines add up to 1.005, which rounds once to 1.01.\n")
+		b.page(bug, "Affected invoices", "| Invoice | Total | Expected |\n|---|---|---|\n| 2026-0412 | 1.01 | 1.00 |\n"+
+			"| 2026-0418 | 20.04 | 20.03 |\n| 2026-0533 | 7.11 | 7.10 |\n")
 		improvement := b.fullTicket(p, "Remember the last export format", "Accountants pick CSV every time; the list forgets it.",
 			str("Keep the chosen export format per user and preselect it next time."), "IMPROVEMENT", nil)
 		maintenance := b.fullTicket(p, "Release request for billing-service is stuck",
 			"The release request for billing-service has waited on its gates for 6 hours.", nil, "MAINTENANCE", nil)
+		b.page(maintenance, "What the platform saw", "The fold built green, and the deployment never reported the version live.\n\n"+
+			"- requested: `2026.1003.90000`\n- last gate: `deployment`\n")
 		creditNotes := b.fullTicket(p, "Credit notes show the wrong sign", "A credit note of 50 EUR prints as 50 EUR, not -50 EUR.",
 			str("Print credit note amounts negative."), "BUG", nil)
 
@@ -896,7 +950,7 @@ func workInDetail(focus string) stateSetup {
 			"creditNoteTicketId": creditNotes, "csvFeatureId": csv, "csvTaskId": stream, "pdfTaskId": render,
 			"previewTaskId": preview}
 		out := params("projectId", p.id, "serviceRepositoryId", service, "frontendRepositoryId", frontend,
-			"figureAssetId", ids.New().String(), "figurePageId", ids.New().String(), "qualifiedId", byName[focus].qid)
+			"figureAssetId", figure, "figurePageId", flowPage, "qualifiedId", byName[focus].qid)
 		for name, it := range byName {
 			out[name] = it.id
 		}
