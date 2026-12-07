@@ -18,6 +18,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
+	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
@@ -226,6 +228,12 @@ func TestRunRefusesToStart(t *testing.T) {
 		{name: "an eventstream database that will not migrate", set: func(t *testing.T) map[string]string {
 			return map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": schema(t, "create table outbox_event (x int)")}
 		}, want: "outbox_event"},
+		{name: "a database URL that is not postgres", set: func(*testing.T) map[string]string {
+			return map[string]string{"QITS_RESOURCE_DB_URL": "mysql://localhost/qits"}
+		}, want: "jdbc:postgresql://"},
+		{name: "an eventstream database URL that is not postgres", set: func(*testing.T) map[string]string {
+			return map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": "mysql://localhost/events"}
+		}, want: "jdbc:postgresql://"},
 		{name: "an address that cannot be listened on", set: func(*testing.T) map[string]string {
 			return map[string]string{"QITS_HTTP_ADDR": "127.0.0.1:not-a-port"}
 		}, want: "not-a-port"},
@@ -293,6 +301,59 @@ func TestStartExitCodes(t *testing.T) {
 		}
 	case <-time.After(time.Minute):
 		t.Fatal("SIGTERM did not stop it")
+	}
+}
+
+// An event a request causes carries the request's causation id and the
+// subject it acts for, so the chain can be followed across services. Here
+// qits-events cannot be reached (the fake idp gives no service token), so
+// the event waits in the outbox, where its envelope can be read.
+func TestEventsCarryTheCallersCause(t *testing.T) {
+	idp, _ := environment(t)
+	t.Setenv("QITS_EVENTSTREAM_ENABLED", "")
+	t.Setenv("QITS_EVENTS_URL", "http://127.0.0.1:1")
+	url, stop := serve(t)
+	defer func() { _ = stop() }()
+	const cause = "0b6f3c1e-9d1a-4f6e-8a51-2c7d5e9b4a10"
+	body := `{"name":"Traced","dns":{"domain":"example.test.eu","type":"A","value":"203.0.113.9"}}`
+	req, _ := http.NewRequest("POST", url+"/projects/api/projects", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+idp.Person(t, auth.RoleAdmin))
+	req.Header.Set(httpx.HeaderCausation, cause)
+	req.Header.Set(httpx.HeaderOnBehalfOf, "someone")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("create: %d %s", res.StatusCode, raw)
+	}
+
+	cfg, err := db.ConfigFromPrefix("QITS_RESOURCE_EVENTSTREAM")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var parent, onBehalfOf, publisher string
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		err = pool.QueryRow(context.Background(),
+			"select parent_id, on_behalf_of, publisher from outbox_event where name like '%ProjectCreated'").
+			Scan(&parent, &onBehalfOf, &publisher)
+		if err == nil || time.Now().After(deadline) {
+			break
+		}
+	}
+	if err != nil {
+		t.Fatalf("no ProjectCreated in the outbox: %v", err)
+	}
+	if parent != cause || onBehalfOf != "someone" || publisher != Publisher {
+		t.Fatalf("parent %q, on behalf of %q, publisher %q", parent, onBehalfOf, publisher)
 	}
 }
 
