@@ -1,0 +1,426 @@
+package work_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// releases is a fake qits-release: it records what it is asked and
+// answers as set.
+type releases struct {
+	mu       sync.Mutex
+	verified []app.VerifiedItem
+	released app.Released
+	open     string
+	ending   app.WrapperEnding
+	err      error
+	asked    []string
+}
+
+func (r *releases) ReleaseVerified(_ context.Context, item app.VerifiedItem) (app.Released, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.verified = append(r.verified, item)
+	return r.released, r.err
+}
+
+func (r *releases) OpenCarrying(_ context.Context, repositoryID, branch string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, repositoryID+" "+branch)
+	return r.open, r.err
+}
+
+func (r *releases) WrapperEnded(_ context.Context, projectID, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, projectID+" "+wrapperRepositoryID+" "+branch)
+	return r.ending, r.err
+}
+
+// dispatching is the fixture with the dispatch wired: alpha has its wrapper
+// "alpha-alpha", beta none.
+func dispatching(t *testing.T) (*fixture, *testkit.Workspaces, *releases) {
+	t.Helper()
+	f := setup(t)
+	ws := f.workspaces()
+	rel := &releases{}
+	f.env.Deps.Dispatch = ws
+	f.env.Deps.Releases = rel
+	gh := f.env.Deps.Githost.(*testkit.Githost)
+	name := "alpha-alpha"
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "wrap-a", ProjectID: f.alpha, Name: &name})
+	return f, ws, rel
+}
+
+// said are the bodies on id's thread, oldest first.
+func (f *fixture) said(id string) []string {
+	f.t.Helper()
+	var out []string
+	for _, e := range f.must(200, "GET", "/work/"+id+"/comments", f.admin, nil)["entries"].([]any) {
+		out = append(out, str(comment(e.(map[string]any)), "body"))
+	}
+	return out
+}
+
+// ready gives id acceptance criteria, so it may be scheduled.
+func (f *fixture) ready(q string) {
+	f.t.Helper()
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
+}
+
+func (f *fixture) press(want int, id, mode, bearer string) map[string]any {
+	f.t.Helper()
+	got := f.must(want, "POST", "/work/"+id+"/dispatch", bearer, map[string]any{"mode": mode})
+	d, _ := got["dispatch"].(map[string]any)
+	return d
+}
+
+func (f *fixture) state(id string) map[string]any {
+	f.t.Helper()
+	s, _ := f.must(200, "GET", "/work/"+id+"/dispatch", f.admin, nil)["state"].(map[string]any)
+	return s
+}
+
+func (f *fixture) row(id, column string) any {
+	f.t.Helper()
+	var v any
+	if err := f.env.Deps.DB.QueryRow(context.Background(), "select "+column+" from entity where id = $1", id).Scan(&v); err != nil {
+		f.t.Fatal(err)
+	}
+	return v
+}
+
+// The mode is read before the item is looked up (Java
+// WorkDispatchController.dispatch); a body that is not an object is a 400.
+func TestDispatchReadsTheModeFirst(t *testing.T) {
+	f, _, _ := dispatching(t)
+	tk := str(f.ticket("alpha", "Fix it"), "qualifiedId")
+	f.refused(400, "mode is required: FLOW (run the whole flow) or PHASE (run the next phase).", "POST", "/work/nope-9/dispatch", f.admin, nil)
+	f.refused(400, "mode is required: FLOW (run the whole flow) or PHASE (run the next phase).", "POST", "/work/"+tk+"/dispatch", f.admin, map[string]any{"mode": " "})
+	f.refused(400, "Unknown mode walk: FLOW (run the whole flow) or PHASE (run the next phase).", "POST", "/work/nope-9/dispatch", f.admin, map[string]any{"mode": "walk"})
+	f.refused(400, `a dispatch must be a JSON object: {"mode": "FLOW"} or {"mode": "PHASE"}`, "POST", "/work/"+tk+"/dispatch", f.admin, []string{"FLOW"})
+	f.refused(404, "Entity not found: nope-9", "POST", "/work/nope-9/dispatch", f.admin, map[string]any{"mode": "phase"})
+	f.refused(404, "Entity not found: nope-9", "GET", "/work/nope-9/dispatch", f.admin, nil)
+}
+
+// What a press starts nothing on is refused, in Java's order
+// (EntityDispatch.phaseOrRefuse).
+func TestDispatchRefusals(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	ep := f.epic("alpha", "Billing")
+	feat := f.child(str(ep, "qualifiedId"), "Ranges", nil)
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	path := "/work/" + q + "/dispatch"
+	flow := map[string]any{"mode": "FLOW"}
+
+	f.refused(409, "A FEATURE runs no phase of its own, so there is no phase to dispatch an agent onto — dispatch its epic instead.",
+		"POST", "/work/"+str(feat, "qualifiedId")+"/dispatch", f.admin, flow)
+	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "It fails.", "project": "alpha"})
+	f.refused(409, "An issue is never dispatched: "+str(issue, "id"), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", f.admin, flow)
+
+	f.set(id, "status", "REFINED")
+	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
+		"POST", path, f.admin, map[string]any{"mode": "PHASE"})
+	f.set(id, "status", "READY_FOR_DEV")
+	f.set(id, "blocked", true)
+	f.refused(409, "Ticket "+id+" is blocked, so its READY_FOR_DEV phase is not started — something is in the way and the ticket's"+
+		" thread says what. Clear the block once that is resolved, then dispatch.", "POST", path, f.admin, flow)
+	f.set(id, "blocked", false)
+	f.set(id, "status", "REFINED") // a person's FLOW press at REFINED schedules, but a block still refuses
+	f.set(id, "blocked", true)
+	f.refused(409, "Ticket "+id+" is blocked, so its REFINED phase is not started — something is in the way and the ticket's"+
+		" thread says what. Clear the block once that is resolved, then dispatch.", "POST", path, f.admin, flow)
+	f.set(id, "blocked", false)
+	f.set(id, "status", "READY_FOR_DEV")
+
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"RESERVED_FOR_HUMAN"}})
+	f.refused(409, "Ticket "+id+" is tagged reserved for human, so no agent is dispatched onto it — a person does this work and"+
+		" moves its status by hand. Clear the tag if an agent should take it after all, then dispatch.", "POST", path, f.admin, flow)
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"CONDITION"}})
+	f.refused(409, "Ticket "+q+" is tagged condition: other work waits for it, and it is not work of its own. A person or an"+
+		" agent moves its status; no agent is dispatched onto it.", "POST", path, f.admin, flow)
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{}})
+
+	f.set(id, "assignee", "dana")
+	f.set(id, "assignee_claimed", true)
+	f.refused(409, "Ticket "+id+" is assigned to `dana`, so no agent is dispatched onto it. Clear its assignee to hand it to an"+
+		" agent, then dispatch.", "POST", path, f.admin, flow)
+	f.set(id, "assignee_claimed", false)
+
+	other := f.ticket("alpha", "First")
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{{"item": str(other, "qualifiedId"), "status": "DONE"}}})
+	f.refused(409, "Ticket "+q+" needs "+str(other, "qualifiedId")+" at DONE (now REPORTED), so its implementation does not start"+
+		" yet. Dispatch it once those are met, or change its needs.", "POST", path, f.admin, flow)
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{}})
+
+	f.set(id, "status", "DONE")
+	f.refused(409, "Ticket "+id+" is DONE, so there is no phase left to start — what remains is a person's to decide, and an"+
+		" agent is not dispatched onto work that is over or that was decided against.", "POST", path, f.admin, flow)
+	if len(ws.Dispatches) != 0 {
+		t.Fatalf("a refused press dispatched: %v", ws.Dispatches)
+	}
+}
+
+// With no dispatch wired a press is a 503; a project with no wrapper is a
+// 409; the agent side failing is Java's 502, anything else a 500.
+func TestDispatchNeedsItsWiring(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	beta := f.ticket("beta", "Elsewhere")
+	f.refused(409, "Project "+f.beta+" has no wrapper repository (beta-beta), so there is nothing to dispatch an agent onto.",
+		"POST", "/work/"+str(beta, "qualifiedId")+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
+
+	ws.DispatchErr = &workspaces.DispatchError{Message: "Could not dispatch an agent onto ticket/" + q + ": down"}
+	f.refused(502, "Could not dispatch an agent onto ticket/"+q+": down", "POST", "/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
+	ws.DispatchErr = errors.New("boom")
+	if code, _ := f.call("POST", "/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"}); code != 500 {
+		t.Fatalf("an unexpected failure: %d", code)
+	}
+	ws.DispatchErr = nil
+
+	gh := f.env.Deps.Githost.(*testkit.Githost)
+	gh.Err = errors.New("githost down")
+	if code, _ := f.call("POST", "/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"}); code != 500 {
+		t.Fatalf("an unreadable githost: %d", code)
+	}
+	gh.Err = nil
+
+	f.env.Deps.Dispatch = nil
+	f.refused(503, "No workspaces context is configured, so no agent can be dispatched onto ticket "+id+".",
+		"POST", "/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
+}
+
+// A PHASE press at READY_FOR_DEV starts the implement phase: the item
+// moves to IMPLEMENTING, the agent holds it, and the thread says so.
+func TestDispatchStartsThePhase(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	f.set(id, "status", "READY_FOR_DEV")
+	f.set(id, "pre_approved_by", "dana")
+	row := int64(41)
+	ws.Made = workspaces.Dispatched{AgentID: "agent-41", WorkspaceRowID: &row, Fresh: true, AgentLaunch: text("SCHEDULED"),
+		AgentIdentity: text("ws-agent-41")}
+	f.env.Bus.Reset()
+	code, raw := f.env.Call(t, "POST", api+"/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
+	if code != 200 {
+		t.Fatalf("%d %s", code, raw)
+	}
+	want := `{"dispatch":{"entityId":"` + id + `","archetype":"TICKET","phase":"implement","mode":"PHASE","agentId":"agent-41",` +
+		`"workspaceRowId":41,"repositoryId":"wrap-a","branch":"ticket/` + q + `","fresh":true,"agentLaunch":"SCHEDULED",` +
+		`"assignee":"ws-agent-41"}}`
+	if strings.TrimSpace(string(raw)) != want {
+		t.Fatalf("answer\n%s\nwant\n%s", raw, want)
+	}
+	if f.status(q) != "IMPLEMENTING" || f.row(id, "dispatch_continues") != false || f.row(id, "pre_approved_by") != nil ||
+		f.row(id, "assignee") != "ws-agent-41" || f.row(id, "assignee_claimed") != false {
+		t.Fatalf("row: %s %v %v %v", f.status(q), f.row(id, "dispatch_continues"), f.row(id, "pre_approved_by"), f.row(id, "assignee"))
+	}
+	d := ws.Dispatches[0]
+	if d.RepositoryID != "wrap-a" || d.Branch != "ticket/"+q || d.Subject.WorkID != id || d.Subject.QualifiedID != q ||
+		d.Subject.Status != "IMPLEMENTING" || d.Subject.Archetype != "TICKET" ||
+		!strings.Contains(d.Instruction, "Implement ticket") || !strings.Contains(d.Instruction, q) {
+		t.Fatalf("dispatched %+v", d)
+	}
+	said := f.said(q)
+	if said[len(said)-1] != "Dispatched a coding agent onto `ticket/"+q+"` for the implement phase. Assignee: `ws-agent-41`."+
+		" This run stops after that phase: the next one starts when somebody presses again." {
+		t.Fatalf("said %q", said)
+	}
+	if names := strings.Join(f.env.Bus.Names(), ","); !strings.Contains(names, "EntityTransitioned") || !strings.Contains(names, "EntityAssigned") {
+		t.Fatalf("events %s", names)
+	}
+	// The same agent again: no EntityAssigned.
+	f.env.Bus.Reset()
+	f.press(200, q, "FLOW", f.admin)
+	if strings.Contains(strings.Join(f.env.Bus.Names(), ","), "EntityAssigned") || f.row(id, "dispatch_continues") != true {
+		t.Fatalf("again: %v", f.env.Bus.Names())
+	}
+}
+
+// A person's FLOW press at REFINED schedules the item first; at REPORTED it
+// records the person's pre-approval, which a PHASE press clears.
+func TestAPersonsFlowPress(t *testing.T) {
+	f, _, _ := dispatching(t)
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	f.ready(q)
+	f.press(200, q, "FLOW", f.admin)
+	if f.status(q) != "REPORTED" || f.row(id, "pre_approved_by") != "dev" || f.row(id, "dispatch_continues") != true {
+		t.Fatalf("reported: %s %v", f.status(q), f.row(id, "pre_approved_by"))
+	}
+	f.press(200, q, "PHASE", f.admin)
+	if f.row(id, "pre_approved_by") != nil {
+		t.Fatalf("PHASE kept %v", f.row(id, "pre_approved_by"))
+	}
+	f.set(id, "status", "REFINED")
+	f.set(id, "pre_approved_by", "dev")
+	got := f.press(200, q, "FLOW", f.admin)
+	if got["phase"] != "implement" || f.status(q) != "IMPLEMENTING" || f.row(id, "pre_approved_by") != nil {
+		t.Fatalf("scheduled: %v %s %v", got, f.status(q), f.row(id, "pre_approved_by"))
+	}
+	// The refinement room's gap is Java's: a dispatch onto an item with an
+	// open room is not refused (EntityDispatch.java, dispatch at lines 345
+	// to 412 and located at line 603 ask nothing of the room).
+	room := f.ticket("alpha", "Being refined")
+	if _, err := f.env.Deps.DB.Exec(context.Background(), `insert into refinement (entity_id, project_id, repository_id, label, created_at)
+		values ($1, $2, 'wrap-a', 'refining-x', now())`, str(room, "id"), f.alpha); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.press(200, str(room, "qualifiedId"), "PHASE", f.admin); got["phase"] != "refine" {
+		t.Fatalf("room: %v", got)
+	}
+}
+
+// An agent already running is left to carry on, or handed the phase the
+// press started.
+func TestDispatchOntoARunningAgent(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	ws.Made = workspaces.Dispatched{AgentLaunch: text("SKIPPED_RUNNING")}
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	f.set(id, "status", "IMPLEMENTING")
+	f.press(200, q, "PHASE", f.admin)
+	said := f.said(q)
+	if said[len(said)-1] != "An agent is already working on this ticket on `ticket/"+q+"`; left it to carry on. Assignee: `agent agent-41`."+
+		" It stops after its current phase: the next one starts when somebody presses again." || len(ws.Turns()) != 0 {
+		t.Fatalf("left: %q %v", said, ws.Turns())
+	}
+	f.set(id, "status", "READY_FOR_DEV")
+	f.press(200, q, "FLOW", f.admin)
+	if said := f.said(q); said[len(said)-1] != "An agent was already working on this ticket on `ticket/"+q+"`; handed it the implement"+
+		" phase. Assignee: `agent agent-41`." || len(ws.Turns()) != 1 {
+		t.Fatalf("handed: %q", said)
+	}
+	f.set(id, "status", "READY_FOR_DEV")
+	ws.Outcome, ws.Detail = workspaces.CouldNot, "socket closed"
+	f.press(200, q, "FLOW", f.admin)
+	if said := f.said(q); said[len(said)-1] != "Started the implement phase, but its turn could not be handed to the agent already"+
+		" running on `ticket/"+q+"`: socket closed. The status stands; prompt the agent by hand. Assignee: `agent agent-41`." {
+		t.Fatalf("not handed: %q", said)
+	}
+	f.set(id, "status", "READY_FOR_DEV")
+	ws.Detail = ""
+	f.press(200, q, "PHASE", f.admin)
+	if said := f.said(q); said[len(said)-1] != "Started the implement phase, but its turn could not be handed to the agent already"+
+		" running on `ticket/"+q+"`: COULD_NOT. The status stands; prompt the agent by hand. Assignee: `agent agent-41`."+
+		" This run stops after that phase: the next one starts when somebody presses again." {
+		t.Fatalf("no detail: %q", said)
+	}
+}
+
+// The delivery desk's own refusals and its start_refined approval (Java
+// EntityDispatch.deskChecked).
+func TestTheDesksPress(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	desk := func(project string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"project": project}, "qits:desk")
+	}
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	f.ready(q)
+	path := "/work/" + q + "/dispatch"
+	rule := map[string]any{"mode": "FLOW", "rule": "ready-tickets"}
+	f.refused(403, "The delivery desk may dispatch only the items of its own project.", "POST", path, desk(f.beta), rule)
+	f.refused(400, "The delivery desk names the rule it dispatches under.", "POST", path, desk(f.alpha), map[string]any{"mode": "FLOW"})
+	f.refused(409, "The delivery loop is off for this project (front_desk.delivery.enabled in .config/qits/project.yml).", "POST", path, desk(f.alpha), rule)
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_enabled = true where id = $1", f.alpha); err != nil {
+		t.Fatal(err)
+	}
+	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "It fails.", "project": "alpha"})
+	f.refused(409, "An issue is never dispatched: "+str(issue, "id"), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"CONDITION"}})
+	f.refused(409, "Ticket "+q+" is tagged condition: other work waits for it, and it is not work of its own. A person or an"+
+		" agent moves its status; no agent is dispatched onto it.", "POST", path, desk(f.alpha), rule)
+	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{}})
+
+	f.set(id, "status", "REFINED")
+	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be"+
+		" dispatched. start_refined is off.", "POST", path, desk(f.alpha), rule)
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.alpha); err != nil {
+		t.Fatal(err)
+	}
+	// PHASE at REFINED is still refused as REFINED.
+	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
+		"POST", path, desk(f.alpha), map[string]any{"mode": "PHASE", "rule": "r"})
+	got := f.must(200, "POST", path, desk(f.alpha), rule)["dispatch"].(map[string]any)
+	if got["phase"] != "implement" || f.status(q) != "IMPLEMENTING" ||
+		f.row(id, "pre_approved_by") != "delivery desk (start-refined, .config/qits/project.yml)" {
+		t.Fatalf("scheduled: %v %v", got, f.row(id, "pre_approved_by"))
+	}
+	if said := f.said(q); !strings.HasSuffix(said[len(said)-1], " Dispatched by the delivery desk under rule `ready-tickets`.") {
+		t.Fatalf("said %q", said)
+	}
+	// Another item at REPORTED: FLOW records the desk's pre-approval.
+	next := f.ticket("alpha", "Next")
+	nq := str(next, "qualifiedId")
+	f.must(200, "POST", "/work/"+nq+"/dispatch", desk(f.alpha), rule)
+	if f.row(str(next, "id"), "pre_approved_by") != "delivery desk (start-refined, .config/qits/project.yml)" {
+		t.Fatalf("reported: %v", f.row(str(next, "id"), "pre_approved_by"))
+	}
+	// A person's pre-approval is kept by the desk's press; a PHASE press
+	// clears the desk's own.
+	f.set(str(next, "id"), "pre_approved_by", "dana")
+	f.must(200, "POST", "/work/"+nq+"/dispatch", desk(f.alpha), map[string]any{"mode": "PHASE", "rule": "r"})
+	if f.row(str(next, "id"), "pre_approved_by") != "dana" {
+		t.Fatalf("kept: %v", f.row(str(next, "id"), "pre_approved_by"))
+	}
+	f.set(str(next, "id"), "pre_approved_by", "delivery desk (start-refined, .config/qits/project.yml)")
+	f.must(200, "POST", "/work/"+nq+"/dispatch", desk(f.alpha), map[string]any{"mode": "PHASE", "rule": "r"})
+	if f.row(str(next, "id"), "pre_approved_by") != nil {
+		t.Fatalf("cleared: %v", f.row(str(next, "id"), "pre_approved_by"))
+	}
+
+	// An item of the project whose agent waits for a workspace refuses
+	// the next press.
+	queued := "QUEUED"
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, Slot: &queued}}
+	third := f.ticket("alpha", "Third")
+	f.refused(409, "1 of this project's items waits for a workspace: "+q+". Dispatch again once its lease is granted.",
+		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+	nid := str(next, "id")
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-42", RepositoryID: "wrap-a", WorkID: &nid, Slot: &queued})
+	f.refused(409, "2 of this project's items wait for a workspace: "+q+", "+nq+". Dispatch again once their leases are granted.",
+		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+}
+
+// GET .../dispatch says what a press would start (Java
+// EntityDispatch.state), the block's details only when set.
+func TestDispatchState(t *testing.T) {
+	f, _, _ := dispatching(t)
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	code, raw := f.env.Call(t, "GET", api+"/work/"+q+"/dispatch", f.env.Idp.Mint(t, "qits:agent"), nil)
+	want := `{"state":{"entityId":"` + id + `","archetype":"TICKET","status":"REPORTED","nextPhase":"refine","blocked":false,` +
+		`"dispatchable":true,"mode":"FLOW","preApprovedBy":null}}`
+	if code != 200 || strings.TrimSpace(string(raw)) != want {
+		t.Fatalf("%d\n%s\nwant\n%s", code, raw, want)
+	}
+	f.set(id, "status", "REFINED")
+	f.set(id, "dispatch_continues", false)
+	if s := f.state(q); s["nextPhase"] != nil || s["dispatchable"] != true || s["mode"] != "PHASE" {
+		t.Fatalf("refined: %v", s)
+	}
+	f.set(id, "blocked", true)
+	f.set(id, "blocked_reason", "waits on a fix")
+	if s := f.state(q); s["blocked"] != true || s["dispatchable"] != false || s["blockSource"] != "EXPLICIT" || s["blockReason"] != "waits on a fix" {
+		t.Fatalf("blocked: %v", s)
+	}
+	ep := f.epic("alpha", "Billing")
+	feat := f.child(str(ep, "qualifiedId"), "Ranges", nil)
+	if s := f.state(str(feat, "qualifiedId")); s["mode"] != nil || s["dispatchable"] != false || s["nextPhase"] != nil {
+		t.Fatalf("feature: %v", s)
+	}
+}
+func text(s string) *string { return &s }

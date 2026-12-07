@@ -311,7 +311,8 @@ func (s Service) located(ctx context.Context, e store.Entity) (target, error) {
 // was parsed (400) and the item resolved (404) before.
 //
 // Like Java, a press does not ask whether the item has an open refinement
-// room: EntityDispatch.java (dispatch, lines 160 to 250) has no room check,
+// room: EntityDispatch.java (dispatch, lines 345 to 412, and located, line
+// 603) has no room check,
 // so a dispatch onto an item being refined is not refused.
 func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mode string, rule *string) (Dispatch, error) {
 	m := s.moverOf(ctx, c, false)
