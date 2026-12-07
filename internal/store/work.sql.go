@@ -762,6 +762,39 @@ func (q *Queries) ListEntities(ctx context.Context, ids []string) ([]Entity, err
 	return items, nil
 }
 
+const listMembershipsOf = `-- name: ListMembershipsOf :many
+select id, causation_id, kind, parent_id, child_id, position, created_at, updated_at from entity_membership where child_id = any($1::text[])
+`
+
+func (q *Queries) ListMembershipsOf(ctx context.Context, ids []string) ([]EntityMembership, error) {
+	rows, err := q.db.Query(ctx, listMembershipsOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntityMembership
+	for rows.Next() {
+		var i EntityMembership
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.Kind,
+			&i.ParentID,
+			&i.ChildID,
+			&i.Position,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNeedsOf = `-- name: ListNeedsOf :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
        e.title, e.archetype, e.status as current_status, e.number, e.project_id

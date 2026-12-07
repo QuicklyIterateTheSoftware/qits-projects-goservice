@@ -1,0 +1,714 @@
+package work
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+)
+
+// The wire slots of the registry's properties (Java EntityWireProperties).
+
+// slot is one property's wire name, whether a patch may clear it, and its
+// schema.
+type slot struct {
+	prop      string
+	wire      string
+	clearable bool
+	schema    *ojson.Map
+}
+
+// The names a door takes beside the registry's properties.
+const (
+	wireProject    = "project"
+	wireParent     = "parent"
+	wireMembership = "membership"
+	wireInspiredBy = "inspiredBy"
+	wireOutcome    = "outcome"
+	wirePriority   = "priority"
+	wireTags       = "tags"
+	wireNeeds      = "needs"
+	wireDependsOn  = "dependsOn"
+	wireErrorIssue = "errorIssue"
+	wireRelatedTo  = "relatedTo"
+	wireAssignee   = "assignee"
+)
+
+const dependsOnRetired = `dependsOn is retired: name what this waits for in needs, e.g. "needs":[{"item":"qits-12","status":"VERIFIED"}]`
+
+// The acceptance criteria's item rule (Java AcceptanceCriteria).
+const (
+	criteriaPattern = `^(?=.*\S)(?![^.]*\.[^.]*\.)(?!(?:\S*\s){20})[^\n\r]*$`
+	criteriaRules   = "Each item is one line of Markdown: not blank, no line break, at most one '.', and fewer than 20 whitespace characters."
+	whitespaceLimit = 20
+)
+
+const errorIssuePattern = "^[0-9a-f]{32}$"
+
+var errorIssueShape = regexp.MustCompile(errorIssuePattern)
+
+// wireName is a property's camelCase name: TICKET_TYPE is ticketType.
+func wireName(p string) string {
+	words := strings.Split(strings.ToLower(p), "_")
+	for i := 1; i < len(words); i++ {
+		words[i] = strings.ToUpper(words[i][:1]) + words[i][1:]
+	}
+	return strings.Join(words, "")
+}
+
+func textSchema(description string) *ojson.Map {
+	return ojson.New().Set("type", "string").Set("description", description)
+}
+
+func nonBlankSchema(description string) *ojson.Map {
+	return textSchema(description).Set("pattern", `\S`)
+}
+
+func oneOfSchema(description string, words []string) *ojson.Map {
+	return textSchema(description).Set("enum", slices.Clone(words))
+}
+
+func dateTimeSchema(description string) *ojson.Map {
+	return textSchema(description).Set("format", "date-time")
+}
+
+var slots = []slot{
+	{lifecycle.PropTitle, "", false, nonBlankSchema("The label.")},
+	{lifecycle.PropDescription, "", true, textSchema("The long-form Markdown body.")},
+	{lifecycle.PropStatus, "", true, oneOfSchema("The lifecycle status.", lifecycle.Lifecycle)},
+	{lifecycle.PropTicketType, "", false, oneOfSchema("A ticket's kind.", lifecycle.TicketTypes)},
+	{lifecycle.PropImpetus, "", true, nonBlankSchema("Why a ticket came about, in the reporter's words; usually one sentence.")},
+	{lifecycle.PropAssignee, "", true, textSchema("Who is looking at it; free text.")},
+	{lifecycle.PropSupersededBy, "", true, textSchema("The id of the item a DROPPED entity names as what answers for it: the duplicate it" +
+		" repeats, the item whose change resolved it, or the successor that replaced it." +
+		" Required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED, refused with" +
+		" the other three; an item of the same project, never the entity itself.")},
+	{lifecycle.PropRepositoryID, "", false, nonBlankSchema("The id of the one repository a task works in; it must be in the task's project.")},
+	{lifecycle.PropImplementedAt, "", true, dateTimeSchema("The implemented marker, an ISO-8601 instant. Moves only while the owning epic is" +
+		" READY_FOR_DEV or IMPLEMENTING.")},
+	{lifecycle.PropImplementingAt, "", false, dateTimeSchema("The implementing marker, an ISO-8601 instant: when the implementation was started." +
+		" Moves only while the owning epic is READY_FOR_DEV or IMPLEMENTING; history once" +
+		" implementedAt is set, so it is never cleared.")},
+	{lifecycle.PropAcceptanceCriteria, "", true, ojson.New().Set("type", "array").
+		Set("description", "What the work is accepted against, in order: short Markdown statements. The whole list"+
+			" is written at once; an empty list (or null on a patch) clears it. Frozen from"+
+			" READY_FOR_DEV on: restating the same list passes, a changed one is a 409.").
+		Set("items", ojson.New().Set("type", "string").Set("description", criteriaRules).Set("pattern", criteriaPattern))},
+	{lifecycle.PropRelatedTo, "", true, textSchema("The one work item of the same project an issue relates to, by qualified id or id.")},
+}
+
+func init() {
+	for i := range slots {
+		slots[i].wire = wireName(slots[i].prop)
+	}
+}
+
+// slotByWire is the slot named name on the wire.
+func slotByWire(name string) (slot, bool) {
+	for _, s := range slots {
+		if s.wire == name {
+			return s, true
+		}
+	}
+	return slot{}, false
+}
+
+// isMove: the properties a patch never writes (status, supersededBy).
+func isMove(p string) bool { return p == lifecycle.PropStatus || p == lifecycle.PropSupersededBy }
+
+func outcomeSchema() *ojson.Map {
+	return oneOfSchema("Why a DROPPED entity was closed: DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED (naming the"+
+		" item in supersededBy), OBSOLETE, INVALID or WONT_DO (naming none). Stated with"+
+		" status DROPPED alone, which requires one — except on a row already DROPPED with"+
+		" none, from before outcomes were recorded.", lifecycle.Outcomes)
+}
+
+func prioritySchema() *ojson.Map {
+	return ojson.New().Set("type", "integer").Set("description",
+		"The ranking among siblings (a project's roots, issues excluded, or the children of one"+
+			" parent): higher sorts first; 0 by default, so a negative priority sorts below"+
+			" unranked work; then by number. Editable at every status but DONE and DROPPED, which"+
+			" answer 409; null writes 0.")
+}
+
+func tagsSchema() *ojson.Map {
+	return ojson.New().Set("type", "array").
+		Set("items", ojson.New().Set("type", "string").Set("enum", lifecycle.Tags)).
+		Set("description", "The work's tags, the whole set: RESERVED_FOR_HUMAN — the work cannot be completed by an"+
+			" agent and a person has to do it (say why in the description); no agent is"+
+			" dispatched onto it. CONDITION — a condition other work waits for, not work of its"+
+			" own (say what closes it in the description); no agent is dispatched onto it, and a"+
+			" person or an agent moves its status. Editable at every status, outside every scope"+
+			" freeze; an empty array or null clears them.")
+}
+
+func needsSchema() *ojson.Map {
+	item := ojson.New().Set("type", "string").Set("pattern", `\S`).Set("description",
+		"The needed work item of the same project — an epic, a ticket, a feature or a task — by"+
+			" qualified id or UUID; never the item itself.")
+	status := ojson.New().Set("type", "string").Set("enum", lifecycle.Needable).Set("description",
+		"The status the needed item must reach: met once it is at or past it on the walk; a"+
+			" DROPPED need is met by DROPPED alone.")
+	entry := ojson.New().Set("type", "object").
+		Set("properties", ojson.New().Set("item", item).Set("status", status)).
+		Set("required", []string{"item", "status"}).
+		Set("additionalProperties", false)
+	return ojson.New().Set("type", "array").Set("items", entry).Set("description",
+		"What this work waits for, the whole list: each entry names a work item of the same"+
+			" project and the status it must reach. The desk and the dispatch hold the item at"+
+			" REFINED and READY_FOR_DEV while a need is unmet. Editable at every status, outside"+
+			" every scope freeze; an empty array or null clears them. A need may not name the"+
+			" item itself, an issue, an item twice, or close a cycle.")
+}
+
+func errorIssueSchema() *ojson.Map {
+	return ojson.New().Set("type", "string").Set("description",
+		"The qits-observability error issue this ticket was made from: its fingerprint, 32"+
+			" lower-case hex digits. Not checked against qits-observability; one error issue may"+
+			" have any number of tickets. A ticket's alone.").
+		Set("pattern", errorIssuePattern)
+}
+
+func referenceSchema(description string) *ojson.Map {
+	return ojson.New().Set("type", "string").Set("pattern", `\S`).Set("description", description)
+}
+
+func inspiredBySchema() *ojson.Map {
+	return referenceSchema("The idea this work was inspired by: the id of an idea of the same project (GET" +
+		" /projects/api/ideas). An archived idea may be named.")
+}
+
+func nullable(fragment *ojson.Map) *ojson.Map {
+	out := fragment.Clone()
+	t, _ := fragment.Get("type")
+	out.Set("type", []any{t, "null"})
+	if words, ok := fragment.Get("enum"); ok {
+		withNull := []any{}
+		for _, w := range words.([]string) {
+			withNull = append(withNull, w)
+		}
+		out.Set("enum", append(withNull, nil))
+	}
+	return out
+}
+
+func parentDescription(archetype string) string {
+	parent := lifecycle.ParentKind(archetype)
+	named := "its parent"
+	if parent != "" {
+		named = lifecycle.Article(parent) + " " + parent
+	}
+	return "The id of " + named + " — its UUID or its qualified id (<projectSlug>-<n>)."
+}
+
+func writable(spec lifecycle.Spec) []slot {
+	var out []slot
+	for _, s := range slots {
+		if spec.Permits(s.prop) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// The three schemas' doors.
+const (
+	doorCreate     = "create"
+	doorUpdate     = "update"
+	doorTransition = "transition"
+)
+
+func document(archetype, door, description string, properties *ojson.Map, required []string, minProperties int) *ojson.Map {
+	doc := ojson.New().
+		Set("$schema", "https://json-schema.org/draft/2020-12/schema").
+		Set("title", archetype+" "+door).
+		Set("description", description).
+		Set("type", "object").
+		Set("properties", properties).
+		Set("required", append([]string{}, required...))
+	if minProperties > 0 {
+		doc.Set("minProperties", minProperties)
+	}
+	return doc.Set("additionalProperties", false)
+}
+
+// Schema is the JSON schema of one archetype's door (Java EntitySchemas.of).
+func Schema(archetype, door string) *ojson.Map {
+	switch door {
+	case doorUpdate:
+		return updateSchema(archetype)
+	case doorTransition:
+		return transitionSchema(archetype)
+	}
+	return createSchema(archetype)
+}
+
+var notAtCreate = []string{lifecycle.PropStatus, lifecycle.PropSupersededBy, lifecycle.PropImplementedAt, lifecycle.PropImplementingAt}
+
+func createSchema(archetype string) *ojson.Map {
+	spec := lifecycle.SpecOf(archetype)
+	props := ojson.New()
+	var required []string
+	for _, s := range writable(spec) {
+		if slices.Contains(notAtCreate, s.prop) {
+			continue
+		}
+		props.Set(s.wire, s.schema)
+		if slices.Contains(spec.RequiredAtCreate, s.prop) {
+			required = append(required, s.wire)
+		}
+	}
+	if spec.MayBeRoot {
+		props.Set(wireProject, referenceSchema("The project the new "+archetype+" goes in: its id or its slug."))
+		required = append(required, wireProject)
+	}
+	if spec.Depth > 0 {
+		props.Set(wireParent, referenceSchema(parentDescription(archetype)))
+		required = append(required, wireParent)
+	}
+	if archetype != lifecycle.Issue {
+		props.Set(wireInspiredBy, inspiredBySchema())
+	}
+	props.Set(wireTags, tagsSchema())
+	if lifecycle.HasNeeds(archetype) {
+		props.Set(wireNeeds, needsSchema())
+	}
+	if lifecycle.HasErrorIssue(archetype) {
+		props.Set(wireErrorIssue, errorIssueSchema())
+	}
+	return document(archetype, doorCreate,
+		`The body of POST /projects/api/work, less its archetype ("archetype": "`+archetype+
+			`" is added beside these). The status is minted `+lifecycle.Initial(archetype)+" by the writer.",
+		props, required, 0)
+}
+
+func updateSchema(archetype string) *ojson.Map {
+	spec := lifecycle.SpecOf(archetype)
+	props := ojson.New()
+	for _, s := range writable(spec) {
+		if isMove(s.prop) {
+			continue
+		}
+		if s.clearable {
+			props.Set(s.wire, nullable(s.schema))
+		} else {
+			props.Set(s.wire, s.schema)
+		}
+	}
+	if archetype != lifecycle.Issue {
+		props.Set(wireInspiredBy, nullable(inspiredBySchema()))
+		props.Set(wirePriority, nullable(prioritySchema()))
+	}
+	props.Set(wireTags, nullable(tagsSchema()))
+	if lifecycle.HasNeeds(archetype) {
+		props.Set(wireNeeds, nullable(needsSchema()))
+	}
+	if lifecycle.HasErrorIssue(archetype) {
+		props.Set(wireErrorIssue, nullable(errorIssueSchema()))
+	}
+	return document(archetype, doorUpdate,
+		"A JSON merge patch (RFC 7396) of one "+archetype+
+			", sent to PATCH /projects/api/work/{qualifiedId}: an absent property is left"+
+			" unchanged, null clears it. The status is moved through POST"+
+			" /projects/api/work/{qualifiedId}/status.",
+		props, nil, 1)
+}
+
+func transitionSchema(archetype string) *ojson.Map {
+	spec := lifecycle.SpecOf(archetype)
+	onTransition := lifecycle.RequiredOnTransition(archetype)
+	props := ojson.New()
+	var required []string
+	for _, s := range writable(spec) {
+		if s.prop == lifecycle.PropImplementingAt {
+			continue
+		}
+		props.Set(s.wire, s.schema)
+		if slices.Contains(onTransition, s.prop) {
+			required = append(required, s.wire)
+		}
+	}
+	if len(spec.LegalStatuses) > 0 {
+		if !spec.Permits(lifecycle.PropSupersededBy) {
+			s, _ := slotByWire("supersededBy")
+			props.Set(s.wire, s.schema)
+		}
+		props.Set(wireOutcome, outcomeSchema())
+	}
+	props.Set(wireMembership, membershipSchema(archetype))
+	if !spec.MayBeRoot {
+		required = append(required, wireMembership)
+	}
+	return document(archetype, doorTransition,
+		"The full post-state of one row turned into a "+archetype+
+			", one entry of POST /projects/api/work/transition (keyed by the row's id, with"+
+			` "archetype": "`+archetype+`" beside these). An absent property is CLEARED, and an absent membership means a`+
+			" root.",
+		props, required, 0)
+}
+
+func membershipSchema(archetype string) *ojson.Map {
+	spec := lifecycle.SpecOf(archetype)
+	parent := ojson.New()
+	schema := ojson.New().Set("type", "object")
+	if spec.MayBeRoot {
+		parent.Set("type", "null").Set("description", "A "+archetype+" is a root: it has no parent.")
+		schema.Set("description", "Where the row hangs. A "+archetype+" is a root, so this may be left out.")
+	} else {
+		pk := lifecycle.ParentKind(archetype)
+		parent.Set("type", "string").Set("pattern", `\S`).
+			Set("description", "The id of "+lifecycle.Article(pk)+" "+pk+" (its UUID).")
+		schema.Set("description", "Where the row hangs: its parent, and its place among siblings.")
+	}
+	position := ojson.New().Set("type", "integer").Set("minimum", 0).
+		Set("description", "Zero-based place among the parent's children; absent appends it last.")
+	required := []string{}
+	if !spec.MayBeRoot {
+		required = []string{wireParent}
+	}
+	return schema.Set("properties", ojson.New().Set(wireParent, parent).Set("position", position)).
+		Set("required", required).Set("additionalProperties", false)
+}
+
+// createRefusals are Java EntitySchemas.createRefusals: each body member
+// (but archetype) against the create schema, then each required name the
+// body leaves out or null.
+func createRefusals(archetype string, body ojson.Object) []string {
+	schema := createSchema(archetype)
+	pv, _ := schema.Get("properties")
+	props := pv.(*ojson.Map)
+	rv, _ := schema.Get("required")
+	var out []string
+	for _, m := range body {
+		if m.Name == "archetype" {
+			continue
+		}
+		p, ok := props.Get(m.Name)
+		if !ok {
+			out = append(out, whyNotAtCreate(archetype, m.Name))
+			continue
+		}
+		if why := valueRefusal(m.Name, p.(*ojson.Map), m.Value); why != "" {
+			out = append(out, why)
+		}
+	}
+	for _, name := range rv.([]string) {
+		v, ok := body.Get(name)
+		if !ok || ojson.Kind(v) == "null" {
+			out = append(out, name+" is required")
+		}
+	}
+	return out
+}
+
+var nonBlank = regexp.MustCompile(`\S`)
+
+func valueRefusal(name string, property *ojson.Map, v json.RawMessage) string {
+	if ojson.Kind(v) == "null" {
+		return ""
+	}
+	switch name {
+	case wireTags:
+		return tagsRefusal(v)
+	case wireNeeds:
+		return strings.Join(needsShapeRefusals(v), "; ")
+	}
+	if t, _ := property.Get("type"); t == "array" {
+		return listRefusal(name, v)
+	}
+	if name == wireErrorIssue {
+		return errorIssueRefusal(v)
+	}
+	text, ok := ojson.Text(v)
+	if !ok {
+		return name + " must be a string"
+	}
+	if words, ok := property.Get("enum"); ok && !slices.Contains(words.([]string), text) {
+		return name + " must be one of [" + strings.Join(words.([]string), ", ") + "]: " + text
+	}
+	if _, ok := property.Get("pattern"); ok && !nonBlank.MatchString(text) {
+		return name + " must not be blank"
+	}
+	if f, _ := property.Get("format"); f == "date-time" {
+		if _, err := parseInstant(text); err != nil {
+			return name + " must be an ISO-8601 instant: " + text
+		}
+	}
+	return ""
+}
+
+// parseInstant reads an ISO-8601 instant as Java Instant.parse does: UTC
+// with a Z (or an offset).
+func parseInstant(s string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil || !strings.ContainsAny(s[10:], "Zz+-") {
+		return time.Time{}, fmt.Errorf("not an instant: %s", s)
+	}
+	return t.UTC(), nil
+}
+
+// strings reads a JSON array of strings; ok is false for anything else.
+func stringItems(v json.RawMessage) ([]string, bool) {
+	items, ok := ojson.Items(v)
+	if !ok {
+		return nil, false
+	}
+	out := []string{}
+	for _, it := range items {
+		s, ok := ojson.Text(it)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, s)
+	}
+	return out, true
+}
+
+func listRefusal(name string, v json.RawMessage) string {
+	items, ok := stringItems(v)
+	if !ok {
+		return name + " must be an array of strings"
+	}
+	return strings.Join(criteriaRefusals(name, items), "; ")
+}
+
+// criterionRefusal is why one acceptance criterion is refused; "" for none.
+func criterionRefusal(item string) string {
+	if strings.TrimSpace(item) == "" {
+		return "is blank"
+	}
+	if strings.ContainsAny(item, "\n\r") {
+		return "contains a line break; one criterion is one line"
+	}
+	if dots := strings.Count(item, "."); dots > 1 {
+		return fmt.Sprintf("has %d '.' characters; at most one, so one criterion is one sentence", dots)
+	}
+	ws := 0
+	for _, r := range item {
+		if isJavaWhitespace(r) {
+			ws++
+		}
+	}
+	if ws >= whitespaceLimit {
+		return fmt.Sprintf("has %d whitespace characters; fewer than %d keeps it short", ws, whitespaceLimit)
+	}
+	return ""
+}
+
+// isJavaWhitespace is Java Character.isWhitespace.
+func isJavaWhitespace(r rune) bool {
+	switch r {
+	case ' ', ' ', ' ':
+		return false
+	case '\t', '\n', '\u000b', '\f', '\r', '\u001c', '\u001d', '\u001e', '\u001f', ' ', ' ', ' ', ' ', ' ', '　':
+		return true
+	}
+	return r >= ' ' && r <= ' '
+}
+
+func criteriaRefusals(field string, items []string) []string {
+	var out []string
+	for i, it := range items {
+		if why := criterionRefusal(it); why != "" {
+			out = append(out, fmt.Sprintf("%s[%d] %s", field, i, why))
+		}
+	}
+	return out
+}
+
+func whyNotAtCreate(archetype, name string) string {
+	spec := lifecycle.SpecOf(archetype)
+	switch name {
+	case wireProject:
+		return "project is not taken: a " + archetype + " is never a root — name its parent (" + parentDescription(archetype) + ")"
+	case wireParent:
+		return "parent is not taken: a " + archetype + " is a root — name its project"
+	case wireDependsOn:
+		return dependsOnRetired
+	case wireNeeds:
+		return needsNotPermitted(archetype)
+	case wireErrorIssue:
+		return errorIssueNotPermitted(archetype)
+	case "slug", "createdBy":
+		return name + " is server-owned and never written"
+	case wirePriority:
+		return name + " is not written at create: a new item starts at 0; rank it through PATCH" +
+			" /projects/api/work/{qualifiedId} or PUT /projects/api/work/{qualifiedId}/priority"
+	case wireOutcome:
+		return name + " is not written at create: it is stated with a move into DROPPED, through POST" +
+			" /projects/api/work/{qualifiedId}/status"
+	}
+	s, ok := slotByWire(name)
+	if !ok {
+		return "unknown property: " + name
+	}
+	if !spec.Permits(s.prop) {
+		return lifecycle.NotPermitted(archetype, s.prop)
+	}
+	switch s.prop {
+	case lifecycle.PropStatus:
+		return "status is not written at create: a new " + archetype +
+			" is REPORTED, and moves through POST /projects/api/work/{qualifiedId}/status"
+	case lifecycle.PropSupersededBy:
+		return name + " is not written at create: it is stated with a move into DROPPED, through POST" +
+			" /projects/api/work/{qualifiedId}/status"
+	}
+	// IMPLEMENTED_AT and IMPLEMENTING_AT: the rest are in the schema.
+	return name + " is not written at create: the marker moves only while the epic is READY_FOR_DEV" +
+		" or IMPLEMENTING, and a create needs it REPORTED"
+}
+
+func priorityRefusal(v json.RawMessage) string {
+	if ojson.Kind(v) == "null" {
+		return ""
+	}
+	var n json.Number
+	if ojson.Kind(v) == "number" && json.Unmarshal(v, &n) == nil {
+		if i, err := n.Int64(); err == nil && i >= -1<<31 && i < 1<<31 && !strings.ContainsAny(string(n), ".eE") {
+			return ""
+		}
+	}
+	return wirePriority + " must be an integer, or null for 0"
+}
+
+func tagsRefusal(v json.RawMessage) string {
+	if ojson.Kind(v) == "null" {
+		return ""
+	}
+	legal := strings.Join(lifecycle.Tags, ", ")
+	items, ok := ojson.Items(v)
+	if !ok {
+		return wireTags + " must be an array of tags (" + legal + "), or null"
+	}
+	var unknown []string
+	for _, it := range items {
+		s, ok := ojson.Text(it)
+		if !ok {
+			unknown = append(unknown, ojson.Compact(it))
+		} else if !slices.Contains(lifecycle.Tags, s) {
+			unknown = append(unknown, s)
+		}
+	}
+	if len(unknown) == 0 {
+		return ""
+	}
+	plural := "s"
+	if len(unknown) == 1 {
+		plural = ""
+	}
+	return "Unknown tag" + plural + ": " + strings.Join(unknown, ", ") + " — tags must be one of " + legal
+}
+
+func needsNotPermitted(archetype string) string { return "a " + archetype + " has no " + wireNeeds }
+
+func needsShapeRefusals(v json.RawMessage) []string {
+	if ojson.Kind(v) == "null" || ojson.Kind(v) == "" {
+		return nil
+	}
+	items, ok := ojson.Items(v)
+	if !ok {
+		return []string{wireNeeds + " must be an array of {item, status}, or null"}
+	}
+	var out []string
+	for i, it := range items {
+		members, err := ojson.Members(it)
+		if err != nil {
+			out = append(out, fmt.Sprintf("%s[%d] must be an object {item, status}", wireNeeds, i))
+			continue
+		}
+		for _, m := range members {
+			if m.Name != "item" && m.Name != "status" {
+				out = append(out, fmt.Sprintf("%s[%d].%s is not a member of a need: item and status", wireNeeds, i, m.Name))
+			}
+		}
+	}
+	return out
+}
+
+// needEntry is one stated need, as sent.
+type needEntry struct {
+	item, status *string
+}
+
+// needEntries reads a well-shaped needs value; nil for an absent one, empty
+// for null.
+func needEntries(v json.RawMessage, present bool) []needEntry {
+	if !present {
+		return nil
+	}
+	out := []needEntry{}
+	items, _ := ojson.Items(v)
+	for _, it := range items {
+		o, _ := ojson.Members(it)
+		e := needEntry{}
+		if raw, ok := o.Get("item"); ok {
+			e.item = word(raw)
+		}
+		if raw, ok := o.Get("status"); ok {
+			e.status = word(raw)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func word(v json.RawMessage) *string {
+	if k := ojson.Kind(v); k == "null" || k == "" {
+		return nil
+	}
+	if s, ok := ojson.Text(v); ok {
+		return &s
+	}
+	s := ojson.Compact(v)
+	return &s
+}
+
+// tagsOf reads a valid tags value: nil when absent, empty for null.
+func tagsOf(v json.RawMessage, present bool) []string {
+	if !present {
+		return nil
+	}
+	out, _ := stringItems(v)
+	if out == nil {
+		out = []string{}
+	}
+	return lifecycle.OrderTags(out)
+}
+
+func errorIssueRefusal(v json.RawMessage) string {
+	if ojson.Kind(v) == "null" {
+		return ""
+	}
+	s, ok := ojson.Text(v)
+	if !ok {
+		return wireErrorIssue + " must be a string, or null to clear it"
+	}
+	if !errorIssueShape.MatchString(s) {
+		return errorIssueMalformed(s)
+	}
+	return ""
+}
+
+func errorIssueMalformed(s string) string {
+	return wireErrorIssue + " must be an error issue's fingerprint, 32 lower-case hex digits: " + s
+}
+
+func errorIssueNotPermitted(archetype string) string {
+	return wireErrorIssue + " is a ticket's alone: a " + archetype + " is made from no error issue"
+}
+
+func inspiredByRefusal(v json.RawMessage) string {
+	if ojson.Kind(v) == "null" {
+		return ""
+	}
+	s, ok := ojson.Text(v)
+	if !ok || strings.TrimSpace(s) == "" {
+		return wireInspiredBy + " must be an idea id, or null to clear it"
+	}
+	return ""
+}

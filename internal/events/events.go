@@ -111,3 +111,84 @@ type ProjectDeleted struct {
 	Slug      string `json:"slug"`
 	DeletedAt string `json:"deletedAt"`
 }
+
+// The work events (Java bus/EntityCreated, EntityAssigned, EntityTransitioned,
+// WorkNeedMet). projectId is the project's slug, or its id when the slug
+// cannot be read.
+const (
+	NameEntityCreated      = "EntityCreated"
+	NameEntityAssigned     = "EntityAssigned"
+	NameEntityTransitioned = "EntityTransitioned"
+	NameWorkNeedMet        = "WorkNeedMet"
+)
+
+// EntityCreated: a work item exists.
+type EntityCreated struct {
+	EntityID      string  `json:"entityId"`
+	RootEntityID  string  `json:"rootEntityId"`
+	ProjectID     string  `json:"projectId"`
+	Archetype     string  `json:"archetype"`
+	Number        int64   `json:"number"`
+	QualifiedID   *string `json:"qualifiedId"`
+	Title         string  `json:"title"`
+	Status        string  `json:"status"`
+	ChangedBy     *string `json:"changedBy"`
+	ChangedByName *string `json:"changedByName"`
+	CreatedAt     string  `json:"createdAt"`
+}
+
+// EntityAssigned: a work item's assignee changed.
+type EntityAssigned struct {
+	EntityID         string   `json:"entityId"`
+	ProjectID        string   `json:"projectId"`
+	Archetype        string   `json:"archetype"`
+	Number           int64    `json:"number"`
+	QualifiedID      *string  `json:"qualifiedId"`
+	Title            string   `json:"title"`
+	Status           string   `json:"status"`
+	Assignee         *string  `json:"assignee"`
+	PreviousAssignee *string  `json:"previousAssignee"`
+	Claimed          bool     `json:"claimed"`
+	ChangedBy        *string  `json:"changedBy"`
+	ChangedByName    *string  `json:"changedByName"`
+	AssignedAt       string   `json:"assignedAt"`
+	NeededBy         []string `json:"neededBy"`
+}
+
+// EntityTransitioned: work items moved, one entry each.
+type EntityTransitioned struct {
+	Entities       []TransitionedEntity `json:"entities"`
+	TransitionedAt string               `json:"transitionedAt"`
+}
+
+// TransitionedEntity is one entry of EntityTransitioned.
+type TransitionedEntity struct {
+	EntityID          string   `json:"entityId"`
+	ProjectID         string   `json:"projectId"`
+	Archetype         string   `json:"archetype"`
+	ParentID          *string  `json:"parentId"`
+	Position          *int32   `json:"position"`
+	Slug              string   `json:"slug"`
+	Title             string   `json:"title"`
+	Status            string   `json:"status"`
+	StatusBefore      *string  `json:"statusBefore"`
+	ChangedBy         *string  `json:"changedBy"`
+	Number            int64    `json:"number"`
+	QualifiedID       *string  `json:"qualifiedId"`
+	ParentQualifiedID *string  `json:"parentQualifiedId"`
+	ChangedByName     *string  `json:"changedByName"`
+	NeededBy          []string `json:"neededBy"`
+}
+
+// WorkNeedMet: a need flipped to met.
+type WorkNeedMet struct {
+	ProjectID         string  `json:"projectId"`
+	EntityID          string  `json:"entityId"`
+	QualifiedID       *string `json:"qualifiedId"`
+	NeededEntityID    string  `json:"neededEntityId"`
+	NeededQualifiedID *string `json:"neededQualifiedId"`
+	Status            string  `json:"status"`
+	NeededStatus      string  `json:"neededStatus"`
+	AllMet            bool    `json:"allMet"`
+	MetAt             string  `json:"metAt"`
+}

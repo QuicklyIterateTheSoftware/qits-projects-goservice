@@ -163,3 +163,6 @@ select * from audit_entry where epic_id = $1 order by changed_at desc, id desc;
 
 -- name: ListAuditOfEntity :many
 select * from audit_entry where entity_type = $1 and entity_id = $2 order by changed_at desc, id desc;
+
+-- name: ListMembershipsOf :many
+select * from entity_membership where child_id = any(@ids::text[]);
