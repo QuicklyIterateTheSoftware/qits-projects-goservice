@@ -279,3 +279,20 @@ type PitchChanged struct {
 	Version      int32  `json:"version"`
 	ChangedAt    string `json:"changedAt"`
 }
+
+// NameRefinementRoomChanged: something of a refinement room changed (Java
+// bus/RefinementRoomChanged).
+const NameRefinementRoomChanged = "RefinementRoomChanged"
+
+// RefinementRoomChanged: a refinement room opened or went (kind ROOM), or
+// its session, chat, draft, images or designs changed. projectId is the
+// project's slug, or its id when the slug cannot be read.
+type RefinementRoomChanged struct {
+	EventID      string  `json:"eventId"`
+	ProjectID    string  `json:"projectId"`
+	WorkID       string  `json:"workId"`
+	QualifiedID  *string `json:"qualifiedId"`
+	RefinementID int64   `json:"refinementId"`
+	Kind         string  `json:"kind"`
+	ChangedAt    string  `json:"changedAt"`
+}

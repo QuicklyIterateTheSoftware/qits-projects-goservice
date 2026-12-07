@@ -83,3 +83,25 @@ func TestIsPerson(t *testing.T) {
 		}
 	}
 }
+
+func TestBoundEntity(t *testing.T) {
+	cases := []struct {
+		claims jwt.MapClaims
+		want   string
+		bound  bool
+	}{
+		{jwt.MapClaims{}, "", false},
+		{jwt.MapClaims{"entity": nil}, "", false},
+		{jwt.MapClaims{"entity": " e1\t"}, "e1", true},
+		{jwt.MapClaims{"entity": ""}, "", true},
+		{jwt.MapClaims{"entity": 7}, "7", true},
+	}
+	for _, c := range cases {
+		if got, ok := with(t, c.claims, "").BoundEntity(); got != c.want || ok != c.bound {
+			t.Errorf("%v: %q %v", c.claims, got, ok)
+		}
+	}
+	if _, ok := caller.From(context.Background()).BoundEntity(); ok {
+		t.Fatal("anonymous")
+	}
+}

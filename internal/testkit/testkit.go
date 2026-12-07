@@ -19,6 +19,7 @@ import (
 	"os"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"strings"
@@ -258,7 +259,9 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 		Repositories: repostub.Stub{GithostURL: "https://githost.example.test", Log: log},
 		Githost:      &Githost{},
 		Workspaces:   &Workspaces{},
+		RoomHints:    &hints.Hub{Debounce: 10 * time.Millisecond},
 	}
+	refinement.Attach(d)
 	if configure != nil {
 		configure(d)
 	}

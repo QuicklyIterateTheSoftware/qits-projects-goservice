@@ -28,7 +28,9 @@ type Issued struct {
 }
 
 // String leaves the value out, so a log line of an Issued is safe.
-func (i Issued) String() string { return "Issued[tokenId=" + i.TokenID + ", subject=" + i.Subject + "]" }
+func (i Issued) String() string {
+	return "Issued[tokenId=" + i.TokenID + ", subject=" + i.Subject + "]"
+}
 
 // Live is one live token of this service's, as a listing reads it. Never a value.
 type Live struct {

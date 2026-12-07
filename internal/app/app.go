@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -75,9 +76,20 @@ type Deps struct {
 	// NoNamedAgents, which knows none (qits-3395 brings the named agents).
 	NamedAgents NamedAgents
 	// Figures reads the sketches and designs of a refinement room, for an
-	// epic's dossier to inline; nil is NoFigures, which knows no room
-	// (qits-3393 brings the rooms).
+	// epic's dossier to inline; nil is NoFigures, which knows no room.
+	// refinement.Attach sets it.
 	Figures Figures
+	// Refinements discards the refinement room of a work item that resolves
+	// or is deleted; nil is NoRooms, which knows none. refinement.Attach
+	// sets it.
+	Refinements Rooms
+	// RoomHints tells browsers watching a refinement room what to read
+	// again, keyed by the room's id.
+	RoomHints *hints.Hub
+	// Tokens commissions and revokes the refinement rooms' own tokens at
+	// qits-idp; nil is NoTokens, which mints none (Java with no idp client
+	// wired). *idptokens.Client is one.
+	Tokens IdpTokens
 
 	once sync.Once
 }
@@ -162,6 +174,59 @@ func (d *Deps) Sources() Figures {
 	return d.Figures
 }
 
+// Rooms are the refinement rooms as the work APIs need them (Java
+// EntityResolutions): the room of an item that resolves or is deleted goes
+// first. DiscardOf never fails: it logs what goes wrong.
+type Rooms interface {
+	DiscardOf(ctx context.Context, entityID string)
+}
+
+// NoRooms knows no room.
+type NoRooms struct{}
+
+// DiscardOf does nothing.
+func (NoRooms) DiscardOf(context.Context, string) {}
+
+// RoomsOf are d.Refinements, NoRooms when unset.
+func (d *Deps) RoomsOf() Rooms {
+	if d.Refinements == nil {
+		return NoRooms{}
+	}
+	return d.Refinements
+}
+
+// IdpTokens is qits-idp's tokens API (Java IdpTokens): commission a token,
+// delete one (true when it is gone), list this service's (ok false when the
+// listing failed).
+type IdpTokens interface {
+	Commission(ctx context.Context, kind, contextID string, claims map[string]string, gitRefs []string) (idptokens.Issued, error)
+	Delete(ctx context.Context, tokenID string) bool
+	List(ctx context.Context) ([]idptokens.Live, bool)
+}
+
+// NoTokens is an idp client that is not wired: it commissions, deletes and
+// lists nothing.
+type NoTokens struct{}
+
+// Commission refuses.
+func (NoTokens) Commission(context.Context, string, string, map[string]string, []string) (idptokens.Issued, error) {
+	return idptokens.Issued{}, idptokens.ErrNotWired
+}
+
+// Delete deletes nothing.
+func (NoTokens) Delete(context.Context, string) bool { return false }
+
+// List lists nothing.
+func (NoTokens) List(context.Context) ([]idptokens.Live, bool) { return nil, false }
+
+// IdpTokensOf are d.Tokens, NoTokens when unset.
+func (d *Deps) IdpTokensOf() IdpTokens {
+	if d.Tokens == nil {
+		return NoTokens{}
+	}
+	return d.Tokens
+}
+
 // NoNamedAgents knows no named agent.
 type NoNamedAgents struct{}
 
@@ -203,9 +268,6 @@ type Moved struct {
 // EntityResolutions, PhaseAdvance and the agent signals). None may fail a
 // move: they log what goes wrong.
 type MoveHooks interface {
-	// DiscardRefinement tears down the refinement room of a work item a
-	// move resolves (to IMPLEMENTED, VERIFYING, VERIFIED, DONE or DROPPED).
-	DiscardRefinement(ctx context.Context, entityID string)
 	// AfterMove is Java PhaseAdvance.afterTransition: it starts the phase
 	// the new status starts, and on VERIFIED asks the release requests for
 	// the release and closes the item DONE when it is delivered.
@@ -219,9 +281,6 @@ type MoveHooks interface {
 // verdict) and the workspaces step (phases, agents, rooms) bring the real
 // hooks. It does nothing.
 type NoMoveHooks struct{}
-
-// DiscardRefinement does nothing.
-func (NoMoveHooks) DiscardRefinement(context.Context, string) {}
 
 // AfterMove does nothing.
 func (NoMoveHooks) AfterMove(context.Context, Moved) {}

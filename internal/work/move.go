@@ -925,9 +925,8 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	if err != nil {
 		return Item{}, err
 	}
-	hooks := s.D.MoveHooks()
 	if resolves(to) {
-		hooks.DiscardRefinement(ctx, e.ID)
+		s.D.RoomsOf().DiscardOf(ctx, e.ID)
 	}
 	res, err := s.move(ctx, archetype, e.ID, "", target, m, d)
 	if err != nil {
@@ -940,7 +939,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 			s.D.Log.Warn("could not write the reason on an issue", "issue", e.ID, "error", err)
 		}
 	}
-	hooks.AfterMove(ctx, app.Moved{EntityID: res.r.ID, ProjectID: res.r.ProjectID, Archetype: archetype,
+	s.D.MoveHooks().AfterMove(ctx, app.Moved{EntityID: res.r.ID, ProjectID: res.r.ProjectID, Archetype: archetype,
 		Status: res.r.Status, StatusBefore: res.before, ChangedBy: deref(m.name)})
 	res.r.Parent, res.r.Position = before.Parent, before.Position
 	it := res.r.wire(s.slugOf(ctx, res.r.ProjectID), s.D.Clock())

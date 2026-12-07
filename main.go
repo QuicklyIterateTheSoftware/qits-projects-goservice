@@ -30,6 +30,8 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
+	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -121,7 +123,12 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 		Githost:      githost.New(cfg.GithostURL, tokens),
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
+		RoomHints:    &hints.Hub{},
+		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
 	}
+	refinement.Attach(d)
+	// The rooms' tokens and orphans, at boot and every hour.
+	go refinement.Rooms{D: d}.Upkeep(ctx)
 
 	// Seed and roll forward the shipped agent configuration, beside serving:
 	// a surface without its row reads as its shipped default meanwhile.

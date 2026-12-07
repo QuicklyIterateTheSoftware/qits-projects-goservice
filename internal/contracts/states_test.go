@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -70,22 +71,6 @@ func (n *namedAgents) Resolve(_ context.Context, project, subject string) (strin
 	return v[1], ok && v[0] == project
 }
 
-// figures are the refinement rooms' figures a state writes, by epic and source id.
-type figures struct {
-	mu    sync.Mutex
-	byKey map[[2]string]app.Figure
-}
-
-// Figure is the room's figure (Java DossierFigures); an epic without one has no room.
-func (f *figures) Figure(_ context.Context, epicID, sourceID, _ string) (app.Figure, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if fig, ok := f.byKey[[2]string{epicID, sourceID}]; ok {
-		return fig, nil
-	}
-	return app.NoFigures{}.Figure(context.Background(), epicID, sourceID, "")
-}
-
 // figurePNG is Java's FIGURE_PNG: a 1x1 PNG.
 var figurePNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
@@ -96,7 +81,6 @@ type backend struct {
 	githost  *testkit.Githost
 	agents   *testkit.Workspaces
 	named    *namedAgents
-	figures  *figures
 	consumer string // the recorded caller: the person dev with qits:admin and qits:system
 	bearers  map[string]string
 }
@@ -104,12 +88,11 @@ type backend struct {
 func newBackend(t *testing.T) *backend {
 	t.Helper()
 	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{},
-		named: &namedAgents{bySubject: map[string][2]string{}}, figures: &figures{byKey: map[[2]string]app.Figure{}}}
+		named: &namedAgents{bySubject: map[string][2]string{}}}
 	b.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = b.githost
 		d.Workspaces = b.agents
 		d.NamedAgents = b.named
-		d.Figures = b.figures
 		d.Registrar = registered{}
 	})
 	b.consumer = b.env.Idp.Person(t, "qits:admin", "qits:system")
@@ -176,7 +159,9 @@ func (b *backend) project(name, slug, state string) project {
 		"dns": map[string]any{"domain": "example.test.eu", "type": "A", "value": "203.0.113.9"},
 	})
 	id := out["project"].(map[string]any)["id"].(string)
-	b.githost.AddWrapper(id, slug, "")
+	// The wrapper's id is a UUID, as Java's repository rows are: a refinement room answers it.
+	wrapper := slug + "-" + slug
+	b.githost.Repos = append(b.githost.Repos, githost.Repository{ID: ids.New().String(), ProjectID: id, ProjectSlug: slug, Name: &wrapper})
 	return project{id: id, slug: slug}
 }
 
@@ -559,16 +544,37 @@ var stateSetups = map[string]stateSetup{
 			"archivedIdeaId", archived), []string{tok}}
 	},
 	"an-epic-with-a-sketch-to-inline": func(t *testing.T, b *backend, state string) seeded {
-		// The room and its sketch are qits-3393's; the fake Figures seam holds the sketch.
 		tok := token()
 		p := b.contract(tok, state)
 		epic := b.epic(p, "Export invoices for the accountants", "Seeded.")
-		sketch := ids.New().String()
-		b.figures.mu.Lock()
-		b.figures.byKey[[2]string{epic.id, sketch}] = app.Figure{ID: sketch, MimeType: "image/png", Label: "Export data flow", Bytes: figurePNG}
-		b.figures.mu.Unlock()
-		return seeded{params("projectId", p.id, "epicId", epic.id, "qualifiedId", epic.qid, "refinementId", "1",
+		room := b.room(epic)
+		sketch := b.call(seederName, "POST", "/refinements/"+room+"/prompt-attachments", map[string]any{
+			"label": "Export data flow", "source": "SKETCH", "dataBase64": base64.StdEncoding.EncodeToString(figurePNG)})["id"].(string)
+		return seeded{params("projectId", p.id, "epicId", epic.id, "qualifiedId", epic.qid, "refinementId", room,
 			"sketchId", sketch), []string{tok}}
+	},
+	"a-ticket-with-a-design": func(t *testing.T, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		ticket := b.invoiceTicket(p)
+		room := b.room(ticket)
+		design := b.call(seederName, "POST", "/refinements/"+room+"/designs", map[string]any{"title": "Export button",
+			"html": `<!doctype html><html><body><button style="padding:8px">Export CSV</button></body></html>`})["id"].(string)
+		return seeded{params("designId", design, "projectId", p.id, "qualifiedId", ticket.qid, "refinementId", room,
+			"ticketId", ticket.id), []string{tok}}
+	},
+	"a-refinement-room-with-a-prompt-draft": func(t *testing.T, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		ticket := b.invoiceTicket(p)
+		room := b.room(ticket)
+		b.call(seederName, "PUT", "/refinements/"+room+"/prompt-draft", map[string]any{
+			"content": `{"type":"doc","content":[{"type":"paragraph","text":"Add the CSV export."}]}`})
+		return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "refinementId", room, "ticketId", ticket.id),
+			[]string{tok}}
+	},
+	"no-refinement-with-the-given-id": func(*testing.T, *backend, string) seeded {
+		return seeded{params: params("refinementId", "987654321")}
 	},
 	"a-project-with-a-pitch": func(t *testing.T, b *backend, state string) seeded {
 		// The named agent is written to the fake resolver with a subject of its own; its bearer is a
@@ -634,6 +640,18 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "repositoryId", repo, "requestId", ids.New().String(),
 			"requestQualifiedId", "contract-service-rr-1", "qualifiedId", ticket.qid), []string{tok}}
 	},
+}
+
+// room is the item's refinement room, opened as the refine press opens it; its id.
+func (b *backend) room(it item) string {
+	id := b.call(seederName, "POST", "/work/"+it.qid+"/refinement", nil)["refinement"].(map[string]any)["id"].(float64)
+	return strconv.FormatInt(int64(id), 10)
+}
+
+// invoiceTicket is the REPORTED improvement ticket the refinement states refine.
+func (b *backend) invoiceTicket(p project) item {
+	return b.fullTicket(p, "Export invoices as CSV", "The accountants copy every invoice by hand at the quarter's close.",
+		str("Add a CSV export to the invoice list."), "IMPROVEMENT", nil)
 }
 
 func projectOnly(t *testing.T, b *backend, state string) seeded {

@@ -98,3 +98,8 @@ returning *;
 
 -- name: DeleteDesign :execrows
 delete from refinement_design where refinement_id_fk = $1 and id = $2;
+
+-- name: ProjectHasEntities :one
+-- Whether the project holds any work item: the orphan sweep trusts a
+-- missing item only in a project that has some.
+select exists (select 1 from entity where project_id = $1);

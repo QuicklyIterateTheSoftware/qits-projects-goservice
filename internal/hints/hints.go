@@ -34,6 +34,10 @@ type Hub struct {
 	// Debounce is the window (default one second); Heartbeat how often a
 	// "ping" keeps a stream open (default 25 seconds).
 	Debounce, Heartbeat time.Duration
+	// OnEmit, when set, is told of every hint that goes out, debounced as
+	// the browsers get it, whether anybody watches or not. It must not
+	// block: the first hint of a window goes out on the caller's goroutine.
+	OnEmit func(key, topic string)
 
 	mu      sync.Mutex
 	subs    map[string]map[chan string]struct{}
@@ -78,6 +82,9 @@ func (h *Hub) close(key, projectID, topic string) {
 }
 
 func (h *Hub) emit(projectID, topic string) {
+	if h.OnEmit != nil {
+		h.OnEmit(projectID, topic)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for ch := range h.subs[projectID] {

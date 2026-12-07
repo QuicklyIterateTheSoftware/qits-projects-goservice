@@ -412,6 +412,9 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 	if err := access.RequireProject(c, e.ProjectID); err != nil {
 		return err
 	}
+	// After every refusal, before the row goes: a deleted item's room is
+	// unreachable (Java WorkEntityDoors.delete, qits-3219).
+	s.D.RoomsOf().DiscardOf(ctx, e.ID)
 	by := changedBy(c)
 	var ideaChanges []ideas.Change
 	err := s.inTx(ctx, func(q *store.Queries) error {

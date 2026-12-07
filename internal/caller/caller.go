@@ -5,6 +5,7 @@ package caller
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -68,6 +69,21 @@ func (c Caller) HasAny(roles ...string) bool {
 		}
 	}
 	return false
+}
+
+// BoundEntity is the entity claim, trimmed, and whether the token carries
+// one at all: a claim present but blank still binds (Java
+// EntitiesPrincipal.entityOf). A value that is no string is read as its text.
+func (c Caller) BoundEntity() (string, bool) {
+	v, ok := c.raw[ClaimEntity]
+	if !ok || v == nil {
+		return "", false
+	}
+	text, isText := v.(string)
+	if !isText {
+		text = fmt.Sprint(v)
+	}
+	return strings.TrimFunc(text, func(r rune) bool { return r <= ' ' }), true
 }
 
 // Claim is a string claim, "" when absent or blank.

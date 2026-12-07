@@ -17,6 +17,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/pitches"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
+	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
@@ -53,6 +54,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		pitches.Handlers(d),
 		work.DossierHandlers(d),
 		agentconfig.Handlers(d),
+		refinement.Handlers(d),
 	} {
 		for k, h := range part {
 			out[k] = h

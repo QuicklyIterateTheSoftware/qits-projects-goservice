@@ -1,0 +1,521 @@
+// Package refinement is the refinement rooms (Java refinementhost and its
+// APIs): one room per REPORTED epic or ticket, a session of the project's
+// front desk, with its prompt draft, prompt images and HTML designs.
+//
+// A room holds its own token at qits-idp (kind refinement), minted when the
+// room opens and revoked when it goes; the reconcile mints what is missing
+// and revokes what no room claims. The desk that runs the room's session is
+// qits-3395's: until then a room's desk status is read from its demand, and
+// nothing is pushed to a desk daemon.
+package refinement
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// Java's settings, at their shipped values.
+const (
+	// SessionsMax is how many rooms of a project may want their session at
+	// once (qits.projects.refinement-sessions-max).
+	SessionsMax = 4
+	// IdleTimeout is how long a room is wanted after it was last asked for
+	// (qits.projects.agent-idle-timeout).
+	IdleTimeout = 4 * time.Hour
+	// SessionsFull names the refusal of a room beyond SessionsMax.
+	SessionsFull = "REFINEMENT_SESSIONS_FULL"
+	// TokenKind is the context kind of a room's token at qits-idp.
+	TokenKind = "refinement"
+)
+
+// The topics of a room's hints (Java RefinementChangeHint.Topic, lower case
+// with hyphens).
+const (
+	TopicProcess           = "process"
+	TopicPromptDraft       = "prompt-draft"
+	TopicPromptAttachments = "prompt-attachments"
+	TopicDesigns           = "designs"
+)
+
+// kindOf is the RefinementRoomChanged kind of a topic (Java
+// RefinementRoomEvents.kindOf); git-status and files announce nothing.
+var kindOf = map[string]string{
+	TopicProcess: "SESSION", "agent-activity": "CHAT", "commands": "CHAT",
+	TopicPromptDraft: "DRAFT", TopicPromptAttachments: "IMAGES", TopicDesigns: "DESIGNS",
+}
+
+// Rooms is the refinement rooms' service.
+type Rooms struct{ D *app.Deps }
+
+// Attach wires the rooms into d: the figures an epic's dossier inlines, the
+// discard of a resolved or deleted item's room, and the room events each
+// debounced hint announces. main and the test kit call it before serving.
+func Attach(d *app.Deps) {
+	r := Rooms{D: d}
+	d.Figures = r
+	d.Refinements = r
+	if d.RoomHints == nil {
+		d.RoomHints = &hints.Hub{}
+	}
+	d.RoomHints.OnEmit = r.announceHint
+}
+
+func (r Rooms) q() *store.Queries { return store.New(r.D.DB) }
+
+func (r Rooms) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
+	tx, err := r.D.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := fn(r.q().WithTx(tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func conflict(format string, args ...any) error {
+	return app.Errorf(http.StatusConflict, format, args...)
+}
+
+// noRoom is the 404 of a room id that names none.
+func noRoom(raw string) error { return app.Errorf(http.StatusNotFound, "No refinement %s", raw) }
+
+// get is the room with id (Java RefinementService.get).
+func (r Rooms) get(ctx context.Context, id int64) (store.Refinement, error) {
+	room, err := r.q().GetRefinement(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Refinement{}, noRoom(strconv.FormatInt(id, 10))
+	}
+	return room, err
+}
+
+// reach is the room raw names, the caller bound to its entity (Java
+// RefinementAccess.reach): 404 before 403, so an unknown id answers 404.
+// raw that is no number names no room.
+func (r Rooms) reach(ctx context.Context, c caller.Caller, raw string) (store.Refinement, error) {
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return store.Refinement{}, noRoom(raw)
+	}
+	room, err := r.get(ctx, id)
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	return room, access.RequireEntity(c, room.EntityID)
+}
+
+// reachWrite is reach, the caller also bound to the room's project (Java
+// RefinementAccess.reachWrite).
+func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (store.Refinement, error) {
+	room, err := r.reach(ctx, c, raw)
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	return room, access.RequireProject(c, room.ProjectID)
+}
+
+// wanted: somebody asked for the room's session within the idle window
+// (Java RefinementSessions.wantsRunning).
+func wanted(room store.Refinement, now time.Time) bool {
+	return room.LastDemandAt != nil && now.Sub(*room.LastDemandAt) < IdleTimeout
+}
+
+// running are the project's rooms that want their session.
+func (r Rooms) running(ctx context.Context, projectID string, now time.Time) ([]store.Refinement, error) {
+	rooms, err := r.q().ListProjectRefinements(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Refinement
+	for _, room := range rooms {
+		if wanted(room, now) {
+			out = append(out, room)
+		}
+	}
+	return out, nil
+}
+
+// project is the room's project (Java ProjectService.get).
+func (r Rooms) project(ctx context.Context, id string) (store.Project, error) {
+	p, err := r.q().GetProject(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", id)
+	}
+	return p, err
+}
+
+// refuseBeyondCap refuses a room while SessionsMax others of the project
+// want their session (Java RefinementService.refuseBeyondCap). self, when
+// set, is not counted.
+func (r Rooms) refuseBeyondCap(ctx context.Context, p store.Project, self *int64, now time.Time) error {
+	all, err := r.running(ctx, p.ID, now)
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, room := range all {
+		if self == nil || room.ID != *self {
+			names = append(names, r.qualifiedOrID(ctx, room.EntityID, p))
+		}
+	}
+	if len(names) < SessionsMax {
+		return nil
+	}
+	project := p.ID
+	if p.Slug != "" {
+		project = p.Slug
+	}
+	return &app.HTTPError{Status: http.StatusConflict, Code: SessionsFull, Message: fmt.Sprintf("Project %s already has %d"+
+		" refinement rooms running (%s), the most qits.projects.refinement-sessions-max allows. Stop one of them, then"+
+		" open this one.", project, len(names), strings.Join(names, ", "))}
+}
+
+// qualifiedOrID is the entity's qualified id, or its id when it has none.
+func (r Rooms) qualifiedOrID(ctx context.Context, entityID string, p store.Project) string {
+	if q := r.qualified(ctx, entityID, p.Slug); q != nil {
+		return *q
+	}
+	return entityID
+}
+
+// qualified is the entity's qualified id; nil when the entity cannot be
+// read, has no number or its project no slug (Java
+// RefinementSessions.qualifiedIdOf).
+func (r Rooms) qualified(ctx context.Context, entityID, slug string) *string {
+	e, err := r.q().GetEntity(ctx, entityID)
+	if err != nil || e.Number < 1 || strings.TrimSpace(slug) == "" {
+		return nil
+	}
+	return resolve.Qualified(slug, e.Number)
+}
+
+var unlabelled = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+
+// label is refining-<slug>, anything else a hyphen, at most 64 characters
+// (Java RefinementService.label).
+func label(slug string) string {
+	l := unlabelled.ReplaceAllString("refining-"+slug, "-")
+	if len(l) > 64 {
+		return l[:64]
+	}
+	return l
+}
+
+// open is the item's room, opened when it has none (Java
+// RefinementService.findOrCreate). An open room is asked for again when it
+// is wanted or the cap leaves room for it.
+func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, error) {
+	existing, err := r.q().GetRefinementByEntity(ctx, e.ID)
+	switch {
+	case err == nil:
+		room := r.mint(ctx, existing)
+		now := r.D.Clock()
+		others, err := r.running(ctx, room.ProjectID, now)
+		if err != nil {
+			return store.Refinement{}, err
+		}
+		beside := 0
+		for _, o := range others {
+			if o.ID != room.ID {
+				beside++
+			}
+		}
+		if wanted(room, now) || beside < SessionsMax {
+			return r.stamp(ctx, room, now)
+		}
+		return room, nil
+	case !errors.Is(err, pgx.ErrNoRows):
+		return store.Refinement{}, err
+	}
+	noun := strings.ToLower(e.Archetype)
+	if e.Archetype != lifecycle.Epic && e.Archetype != lifecycle.Ticket {
+		return store.Refinement{}, conflict("A %s runs no phase of its own, so it is not refined on its own — only an epic or a"+
+			" ticket opens a refinement. Refine the epic it belongs to.", noun)
+	}
+	if e.Status != lifecycle.Reported {
+		end := "Move it back to REPORTED to reopen its scope."
+		if lifecycle.IsTerminal(e.Status) {
+			end = lifecycle.Finality(e.Status) + "."
+		}
+		return store.Refinement{}, conflict("%s %s is %s — only a REPORTED %s can be refined. %s", lifecycle.Noun(e.Archetype),
+			e.ID, e.Status, noun, end)
+	}
+	for _, a := range r.D.Agents().AgentsFor(ctx, []string{e.ID}) {
+		if a.State != nil && *a.State == "ACTIVE" && a.WorkID != nil && *a.WorkID == e.ID {
+			return store.Refinement{}, conflict("%s %s has a dispatched agent working it (%s, on %s), so a refinement room will"+
+				" not be opened beside it — two authors on one draft would overwrite each other. Let that run finish, or"+
+				" discard the agent, then refine.", lifecycle.Noun(e.Archetype), e.ID, a.AgentID, text(a.WrapperBranch))
+		}
+	}
+	p, err := r.project(ctx, e.ProjectID)
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	wrapper, err := r.wrapper(ctx, p)
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	now := r.D.Clock()
+	if err := r.refuseBeyondCap(ctx, p, nil, now); err != nil {
+		return store.Refinement{}, err
+	}
+	room, err := r.q().InsertRefinement(ctx, store.InsertRefinementParams{EntityID: e.ID, ProjectID: p.ID,
+		RepositoryID: wrapper, Label: label(e.Slug), CreatedAt: now})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Two opens raced: the unique entity key decided, and this one adopts the winner.
+		won, err := r.q().GetRefinementByEntity(ctx, e.ID)
+		if err != nil {
+			return store.Refinement{}, err
+		}
+		return r.mint(ctx, won), nil
+	}
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	r.D.Log.Info("opened a refinement room as a session of the project's front desk", "refinement", room.ID,
+		"entity", e.ID, "project", p.ID)
+	room = r.mint(ctx, room)
+	r.announce(ctx, room, "ROOM")
+	return room, nil
+}
+
+// text is s, "null" for nil, as Java writes a null into a string.
+func text(s *string) string {
+	if s == nil {
+		return "null"
+	}
+	return *s
+}
+
+// wrapper is the id of the project's wrapper repository, <slug>-<slug>,
+// read from the githost; a project without one is refused.
+func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
+	name := p.Slug + "-" + p.Slug
+	repos, err := r.D.Githost.ProjectRepositories(ctx, p.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, repo := range repos {
+		if repo.Name != nil && *repo.Name == name {
+			return repo.ID, nil
+		}
+	}
+	return "", conflict("Project %s has no wrapper repository (%s), so there is nothing to refine against.", p.ID, name)
+}
+
+// ensure asks for the room's session (Java RefinementService.ensure): a
+// room not wanted yet must fit under the cap.
+func (r Rooms) ensure(ctx context.Context, room store.Refinement) (store.Refinement, error) {
+	room = r.mint(ctx, room)
+	now := r.D.Clock()
+	if !wanted(room, now) {
+		p, err := r.project(ctx, room.ProjectID)
+		if err != nil {
+			return store.Refinement{}, err
+		}
+		if err := r.refuseBeyondCap(ctx, p, &room.ID, now); err != nil {
+			return store.Refinement{}, err
+		}
+	}
+	return r.stamp(ctx, room, now)
+}
+
+// stamp records that the room's session was asked for now.
+func (r Rooms) stamp(ctx context.Context, room store.Refinement, now time.Time) (store.Refinement, error) {
+	if err := r.q().SetRefinementDemand(ctx, store.SetRefinementDemandParams{ID: room.ID, LastDemandAt: &now}); err != nil {
+		return store.Refinement{}, err
+	}
+	r.D.RoomHints.Hint(strconv.FormatInt(room.ID, 10), TopicProcess)
+	return r.get(ctx, room.ID)
+}
+
+// stop lets the room's session go; the room, its draft and its designs stay.
+func (r Rooms) stop(ctx context.Context, room store.Refinement) (store.Refinement, error) {
+	if err := r.q().SetRefinementDemand(ctx, store.SetRefinementDemandParams{ID: room.ID}); err != nil {
+		return store.Refinement{}, err
+	}
+	r.D.RoomHints.Hint(strconv.FormatInt(room.ID, 10), TopicProcess)
+	return r.get(ctx, room.ID)
+}
+
+// discard deletes the room (its draft, images and designs with it) and
+// revokes its token (Java RefinementService.discard).
+func (r Rooms) discard(ctx context.Context, room store.Refinement) error {
+	if _, err := r.q().DeleteRefinement(ctx, room.ID); err != nil {
+		return err
+	}
+	if room.TokenID != nil && !r.D.IdpTokensOf().Delete(ctx, *room.TokenID) {
+		r.D.Log.Warn("could not revoke a refinement room's token; the token reconcile reaps it", "refinement", room.ID)
+	}
+	r.announce(ctx, room, "ROOM")
+	r.D.Log.Info("discarded a refinement room", "refinement", room.ID, "entity", room.EntityID)
+	return nil
+}
+
+// DiscardOf discards the item's room, when it has one (Java
+// EntityResolutions): before a move that resolves the item, and before its
+// delete.
+func (r Rooms) DiscardOf(ctx context.Context, entityID string) {
+	room, err := r.q().GetRefinementByEntity(ctx, entityID)
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			r.D.Log.Warn("could not read the refinement room of a work item", "entity", entityID, "error", err)
+		}
+		return
+	}
+	r.D.Log.Info("discarding the refinement room of a resolved or deleted work item", "entity", entityID, "refinement", room.ID)
+	if err := r.discard(ctx, room); err != nil {
+		r.D.Log.Warn("could not discard a refinement room", "refinement", room.ID, "error", err)
+	}
+}
+
+// mint gives a room without a token its own, and answers the room as it
+// stands (Java RefinementService.mintTokenIfMissing). It never fails: a
+// mint that fails is a warning, and the reconcile mints it later. A token
+// another writer beat this one to is revoked.
+func (r Rooms) mint(ctx context.Context, room store.Refinement) store.Refinement {
+	if room.TokenID != nil {
+		return room
+	}
+	tokens := r.D.IdpTokensOf()
+	issued, err := tokens.Commission(ctx, TokenKind, strconv.FormatInt(room.ID, 10),
+		map[string]string{"project": room.ProjectID, "entity": room.EntityID}, []string{})
+	if err != nil {
+		r.D.Log.Warn("could not mint a refinement room's token; the token reconcile retries it", "refinement", room.ID,
+			"entity", room.EntityID, "error", err)
+		return room
+	}
+	stored, err := r.q().StoreRefinementToken(ctx, store.StoreRefinementTokenParams{ID: room.ID, TokenID: &issued.TokenID,
+		TokenValue: &issued.Token, TokenSubject: &issued.Subject})
+	if err != nil || stored == 0 {
+		tokens.Delete(ctx, issued.TokenID)
+		if current, err := r.q().GetRefinement(ctx, room.ID); err == nil {
+			return current
+		}
+		return room
+	}
+	room.TokenID, room.TokenValue, room.TokenSubject = &issued.TokenID, &issued.Token, &issued.Subject
+	r.D.Log.Info("minted a refinement room's token", "refinement", room.ID, "entity", room.EntityID, "subject", issued.Subject)
+	return room
+}
+
+// Dto is a room as the APIs answer it (Java RefinementDto).
+type Dto struct {
+	ID            int64   `json:"id"`
+	EntityID      string  `json:"entityId"`
+	EpicID        string  `json:"epicId"`
+	ProjectID     string  `json:"projectId"`
+	RepositoryID  string  `json:"repositoryId"`
+	Label         string  `json:"label"`
+	RuntimeStatus string  `json:"runtimeStatus"`
+	RuntimeError  *string `json:"runtimeError"`
+	AgentActivity *string `json:"agentActivity"`
+	CreatedAt     string  `json:"createdAt"`
+	SessionID     *string `json:"sessionId"`
+	CommandID     *string `json:"commandId"`
+	DeskStatus    *string `json:"deskStatus"`
+	DeskDetail    *string `json:"deskDetail"`
+	DeskBase      string  `json:"deskBase"`
+}
+
+// view is the room as the APIs answer it (Java RefinementService.view).
+func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
+	now := r.D.Clock()
+	status := "STOPPED"
+	switch {
+	case room.SessionState != nil:
+		status = *room.SessionState
+	case wanted(room, now):
+		status = "STARTING"
+	}
+	return Dto{ID: room.ID, EntityID: room.EntityID, EpicID: room.EntityID, ProjectID: room.ProjectID,
+		RepositoryID: room.RepositoryID, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
+		CreatedAt: events.Instant(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
+		DeskStatus: r.deskStatus(ctx, room.ProjectID, now), DeskBase: "/projects/container/" + room.ProjectID + "/"}
+}
+
+// deskStatus stands in for the front desk until qits-3395 brings it: Java
+// FrontDesks.state of a desk without a lease, QUEUED while the desk is
+// wanted (an ALWAYS_ON project, or a room that wants its session), else
+// STOPPED. nil when the project cannot be read.
+func (r Rooms) deskStatus(ctx context.Context, projectID string, now time.Time) *string {
+	p, err := r.q().GetProject(ctx, projectID)
+	if err != nil {
+		return nil
+	}
+	status := "STOPPED"
+	if p.FrontDeskLifecycle == "ALWAYS_ON" {
+		status = "QUEUED"
+	} else if running, err := r.running(ctx, projectID, now); err == nil && len(running) > 0 {
+		status = "QUEUED"
+	}
+	return &status
+}
+
+// list is the project's rooms the caller sees, oldest first (Java
+// ProjectRefinementsController). An unknown project has none.
+func (r Rooms) list(ctx context.Context, c caller.Caller, projectID string) ([]Dto, error) {
+	rooms, err := r.q().ListProjectRefinements(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := []Dto{}
+	for _, room := range rooms {
+		if access.SeesEntity(c, room.EntityID) {
+			out = append(out, r.view(ctx, room))
+		}
+	}
+	return out, nil
+}
+
+// announceHint announces the room change a debounced hint stands for.
+func (r Rooms) announceHint(key, topic string) {
+	kind, ok := kindOf[topic]
+	id, err := strconv.ParseInt(key, 10, 64)
+	if !ok || err != nil {
+		return
+	}
+	go func() {
+		ctx := context.Background()
+		if room, err := r.q().GetRefinement(ctx, id); err == nil {
+			r.publish(ctx, room, kind)
+		}
+	}()
+}
+
+// announce publishes RefinementRoomChanged off the request, as Java does.
+func (r Rooms) announce(ctx context.Context, room store.Refinement, kind string) {
+	ctx = context.WithoutCancel(ctx)
+	go r.publish(ctx, room, kind)
+}
+
+func (r Rooms) publish(ctx context.Context, room store.Refinement, kind string) {
+	q := r.q()
+	slug := resolve.SlugOf(ctx, q, room.ProjectID)
+	project := slug
+	if project == "" {
+		project = room.ProjectID
+	}
+	now := r.D.Clock()
+	r.D.Publisher().Publish(ctx, events.NameRefinementRoomChanged, now, events.RefinementRoomChanged{
+		EventID: ids.New().String(), ProjectID: project, WorkID: room.EntityID, QualifiedID: r.qualified(ctx, room.EntityID, slug),
+		RefinementID: room.ID, Kind: kind, ChangedAt: events.Instant(now)})
+}

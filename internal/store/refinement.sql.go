@@ -545,6 +545,19 @@ func (q *Queries) ListRefinementsWithoutToken(ctx context.Context) ([]Refinement
 	return items, nil
 }
 
+const projectHasEntities = `-- name: ProjectHasEntities :one
+select exists (select 1 from entity where project_id = $1)
+`
+
+// Whether the project holds any work item: the orphan sweep trusts a
+// missing item only in a project that has some.
+func (q *Queries) ProjectHasEntities(ctx context.Context, projectID string) (bool, error) {
+	row := q.db.QueryRow(ctx, projectHasEntities, projectID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const replacePromptAttachment = `-- name: ReplacePromptAttachment :one
 update refinement_prompt_attachment set mime_type = $3, label = $4, source = $5, bytes = $6
 where refinement_id_fk = $1 and id = $2

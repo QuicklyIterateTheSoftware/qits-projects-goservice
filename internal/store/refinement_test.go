@@ -73,6 +73,17 @@ func TestRefinementRooms(t *testing.T) {
 		t.Fatal(l)
 	}
 
+	if has, err := q.ProjectHasEntities(bg, "p"); err != nil || has {
+		t.Fatal("a project without work items", has, err)
+	}
+	if err := q.InsertProject(bg, project("p", "p")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, q, item("t1", 1, 0))
+	if has, _ := q.ProjectHasEntities(bg, "p"); !has {
+		t.Fatal("a project with a work item")
+	}
+
 	if n, _ := q.DeleteRefinement(bg, other.ID); n != 1 {
 		t.Fatal(n)
 	}

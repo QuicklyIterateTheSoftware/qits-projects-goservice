@@ -65,7 +65,21 @@ var replayed = map[string]bool{
 	"getAgentConfiguration": true,
 	// qits-3394: a project's agent configuration repository, behind the repository stub.
 	"ensureAgentConfigRepository": true,
+	// qits-3393: refinement rooms.
+	"listProjectRefinements": true, "getRefinement": true, "ensureRefinementSession": true,
+	"stopRefinementSession": true, "ensureRefinementContainer": true, "discardRefinement": true,
+	"streamRefinementEvents": true, "startWorkRefinement": true, "getWorkRefinement": true,
+	"listRefinementDesigns": true, "addRefinementDesign": true, "getRefinementDesign": true,
+	"updateRefinementDesign": true, "deleteRefinementDesign": true,
+	"listRefinementPromptAttachments": true, "addRefinementPromptAttachment": true,
+	"replaceRefinementPromptAttachment": true, "getRefinementPromptAttachmentContent": true,
+	"deleteRefinementPromptAttachment": true,
+	"getRefinementPromptDraft":         true, "saveRefinementPromptDraft": true, "deleteRefinementPromptDraft": true,
 }
+
+// offThread are the events Java publishes off the request's thread, so its recorder never saw
+// them: this service publishes them off the request too, and the replay leaves them out.
+var offThread = map[string]bool{"RefinementRoomChanged": true}
 
 // goldenOp is one recorded interaction of the index.
 type goldenOp struct {
@@ -202,7 +216,12 @@ func replay(t *testing.T, b *backend, state goldenState, seeded seeded, op golde
 	}
 	answer, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	published := b.env.Bus.Names()
+	published := []string{}
+	for _, name := range b.env.Bus.Names() {
+		if !offThread[name] {
+			published = append(published, name)
+		}
+	}
 	if res.StatusCode != op.Status {
 		t.Fatalf("%s %s in the state %q answered %d, the golden master records %d: %s", op.Method, op.Path, state.Name,
 			res.StatusCode, op.Status, answer)

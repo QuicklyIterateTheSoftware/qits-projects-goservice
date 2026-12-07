@@ -117,6 +117,36 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"AssetsHeldByEpic":       func() error { return one(q.AssetsHeldByEpic(gone, store.AssetsHeldByEpicParams{})) },
 		"AssetReferenced":        func() error { return one(q.AssetReferenced(gone, "a")) },
 		"DeleteDossierAsset":     func() error { return q.DeleteDossierAsset(gone, "a") },
+
+		"InsertRefinement":            func() error { return one(q.InsertRefinement(gone, room("e", "p", 0))) },
+		"GetRefinement":               func() error { return one(q.GetRefinement(gone, 1)) },
+		"GetRefinementByEntity":       func() error { return one(q.GetRefinementByEntity(gone, "e")) },
+		"ListProjectRefinements":      func() error { return one(q.ListProjectRefinements(gone, "p")) },
+		"ListRefinements":             func() error { return one(q.ListRefinements(gone)) },
+		"ListRefinementsWithoutToken": func() error { return one(q.ListRefinementsWithoutToken(gone)) },
+		"ListRefinementTokenIDs":      func() error { return one(q.ListRefinementTokenIDs(gone)) },
+		"SetRefinementDemand":         func() error { return q.SetRefinementDemand(gone, store.SetRefinementDemandParams{}) },
+		"StoreRefinementToken":        func() error { return one(q.StoreRefinementToken(gone, store.StoreRefinementTokenParams{})) },
+		"DeleteRefinement":            func() error { return one(q.DeleteRefinement(gone, 1)) },
+		"ProjectHasEntities":          func() error { return one(q.ProjectHasEntities(gone, "p")) },
+		"GetPromptDraft":              func() error { return one(q.GetPromptDraft(gone, 1)) },
+		"UpsertPromptDraft":           func() error { return one(q.UpsertPromptDraft(gone, store.UpsertPromptDraftParams{})) },
+		"DeletePromptDraft":           func() error { return q.DeletePromptDraft(gone, 1) },
+		"ListPromptAttachments":       func() error { return one(q.ListPromptAttachments(gone, 1)) },
+		"GetPromptAttachment":         func() error { return one(q.GetPromptAttachment(gone, store.GetPromptAttachmentParams{})) },
+		"InsertPromptAttachment":      func() error { return q.InsertPromptAttachment(gone, store.InsertPromptAttachmentParams{}) },
+		"ReplacePromptAttachment": func() error {
+			return one(q.ReplacePromptAttachment(gone, store.ReplacePromptAttachmentParams{}))
+		},
+		"DeletePromptAttachment": func() error {
+			return one(q.DeletePromptAttachment(gone, store.DeletePromptAttachmentParams{}))
+		},
+		"ListDesigns":        func() error { return one(q.ListDesigns(gone, 1)) },
+		"GetDesign":          func() error { return one(q.GetDesign(gone, store.GetDesignParams{})) },
+		"GetDesignForUpdate": func() error { return one(q.GetDesignForUpdate(gone, store.GetDesignForUpdateParams{})) },
+		"InsertDesign":       func() error { return q.InsertDesign(gone, store.InsertDesignParams{}) },
+		"SaveDesign":         func() error { return one(q.SaveDesign(gone, store.SaveDesignParams{})) },
+		"DeleteDesign":       func() error { return one(q.DeleteDesign(gone, store.DeleteDesignParams{})) },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil || errors.Is(err, pgx.ErrNoRows) {

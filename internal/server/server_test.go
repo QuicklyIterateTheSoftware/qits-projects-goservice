@@ -64,7 +64,7 @@ func TestReadinessFollowsTheDatabase(t *testing.T) {
 // any other answers 501 naming the feature that brings it.
 func TestRoutes(t *testing.T) {
 	env := testkit.Start(t)
-	idea := "/projects/api/refinements/r-1"
+	idea := "/projects/api/projects/p-1/agent-container"
 	if code, _ := env.Call(t, "GET", idea, "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous: %d", code)
 	}
@@ -72,7 +72,7 @@ func TestRoutes(t *testing.T) {
 		t.Fatalf("a wrong role: %d", code)
 	}
 	code, body := env.Call(t, "GET", idea, env.Idp.Mint(t, api.Admin), nil)
-	if code != http.StatusNotImplemented || !strings.Contains(string(body), "qits-3393") {
+	if code != http.StatusNotImplemented || !strings.Contains(string(body), "qits-3395") {
 		t.Fatalf("not implemented yet: %d %s", code, body)
 	}
 	code, body = env.Call(t, "GET", "/projects/api/projects", env.Idp.Mint(t, api.Admin), nil)

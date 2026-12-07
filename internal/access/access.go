@@ -38,3 +38,19 @@ func RequireIdeaWriter(c caller.Caller) error {
 	}
 	return nil
 }
+
+// RequireEntity: a token bound to one entity (a refinement room's own token
+// carries the entity claim) reaches only that entity's refinement (Java
+// EntitiesAgentAccess.requireEntity). It applies whatever roles the caller
+// holds; a token without the claim passes.
+func RequireEntity(c caller.Caller, entityID string) error {
+	if bound, ok := c.BoundEntity(); ok && bound != entityID {
+		return app.Errorf(http.StatusForbidden, "This credential is bound to entity %s and may not reach the refinement of entity %s.",
+			bound, entityID)
+	}
+	return nil
+}
+
+// SeesEntity is RequireEntity answered rather than refused: the filter of a
+// list of refinements (Java EntitiesAgentAccess.seesEntity).
+func SeesEntity(c caller.Caller, entityID string) bool { return RequireEntity(c, entityID) == nil }

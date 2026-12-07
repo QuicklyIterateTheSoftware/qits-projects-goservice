@@ -3,6 +3,7 @@ package access_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -73,6 +74,48 @@ func TestRequireIdeaWriter(t *testing.T) {
 	} {
 		if err := access.RequireIdeaWriter(c); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// bound is a caller whose token carries the entity claim (any JSON value).
+func bound(t *testing.T, entity any, groups ...string) caller.Caller {
+	t.Helper()
+	raw, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": "s1", "entity": entity}).SignedString([]byte("k"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &auth.Claims{Groups: groups, Raw: raw}
+	return caller.From(auth.WithClaims(context.Background(), c))
+}
+
+func TestRequireEntity(t *testing.T) {
+	refused := "This credential is bound to entity %s and may not reach the refinement of entity e1."
+	cases := []struct {
+		name string
+		c    caller.Caller
+		msg  string
+	}{
+		{"no claim", with(t, "p", caller.Agent), ""},
+		{"its own entity", bound(t, " e1 ", caller.Agent), ""},
+		{"another entity", bound(t, "e2", caller.Agent), "e2"},
+		{"another entity, whatever the roles", bound(t, "e2", caller.Admin, caller.System), "e2"},
+		// Java EntitiesPrincipal.entityOf (qits-projects-service entities/.../EntitiesPrincipal.java:66-74):
+		// a claim present but blank still binds, to the empty entity.
+		{"a blank claim binds", bound(t, "  ", caller.Agent), ""},
+		{"a claim that is no string is read as text", bound(t, 7, caller.Agent), "7"},
+	}
+	for _, c := range cases {
+		status, msg := refusal(access.RequireEntity(c.c, "e1"))
+		want := ""
+		if c.msg != "" || c.name == "a blank claim binds" {
+			want = fmt.Sprintf(refused, c.msg)
+		}
+		if msg != want || (want != "" && status != http.StatusForbidden) {
+			t.Errorf("%s: %d %q, want %q", c.name, status, msg, want)
+		}
+		if access.SeesEntity(c.c, "e1") != (want == "") {
+			t.Errorf("%s: sees %v", c.name, !(want == ""))
 		}
 	}
 }
