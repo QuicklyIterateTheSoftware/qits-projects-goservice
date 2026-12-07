@@ -145,3 +145,27 @@ func TestAHintRightAfterTheOpenArrives(t *testing.T) {
 		}
 	}
 }
+
+// OnEmit hears every hint that goes out, debounced, with nobody watching.
+func TestOnEmitHearsEachDebouncedHint(t *testing.T) {
+	heard := make(chan string, 8)
+	h := &hints.Hub{Debounce: 20 * time.Millisecond, OnEmit: func(key, topic string) { heard <- key + " " + topic }}
+	h.Hint("7", "designs")
+	h.Hint("7", "designs") // within the window: one trailing hint
+	h.Hint("7", "designs")
+	for _, want := range []string{"7 designs", "7 designs"} {
+		select {
+		case got := <-heard:
+			if got != want {
+				t.Fatal(got)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("not heard:", want)
+		}
+	}
+	select {
+	case got := <-heard:
+		t.Fatal("one hint too many:", got)
+	case <-time.After(60 * time.Millisecond):
+	}
+}

@@ -230,6 +230,13 @@ func (b *Bus) Names() []string {
 	return out
 }
 
+// Snapshot are the recorded events so far.
+func (b *Bus) Snapshot() []eventstream.Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]eventstream.Event{}, b.Events...)
+}
+
 // Reset forgets the recorded events.
 func (b *Bus) Reset() {
 	b.mu.Lock()

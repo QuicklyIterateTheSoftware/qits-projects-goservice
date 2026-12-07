@@ -61,7 +61,7 @@ func TestTheBusRecords(t *testing.T) {
 			t.Fatal(id, err)
 		}
 	}
-	if !slices.Equal(bus.Names(), []string{"A", "B"}) {
+	if !slices.Equal(bus.Names(), []string{"A", "B"}) || len(bus.Snapshot()) != 2 {
 		t.Fatal(bus.Names())
 	}
 	bus.Reset()
