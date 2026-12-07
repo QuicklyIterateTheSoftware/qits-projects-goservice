@@ -6,9 +6,9 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	qits.wohlben.eu/qits-events-golden-masters v0.20261205.183202
-	qits.wohlben.eu/qits-eventstream-golib v0.20261207.115706
+	qits.wohlben.eu/qits-eventstream-golib v0.20261207.155929
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261205.183906
-	qits.wohlben.eu/qits-integrations-golib v0.20261207.115625
+	qits.wohlben.eu/qits-integrations-golib v0.20261207.155944
 )
 
 require (
