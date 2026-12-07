@@ -55,16 +55,18 @@ func (s Service) authorWork(ctx context.Context, c caller.Caller) *string {
 	return nil
 }
 
-// isAuthor: the caller wrote cm, as its agent or as its principal (Java
-// WorkEntityDoors.isAuthor, WorkEntityDoors.java:1025-1028). A comment with
-// no author is nobody's. The principal arm is Java's: every caller of one
-// principal, agent tokens included, edits what that principal wrote without
-// an agent claim. A gap in Java, mirrored until both change together.
+// isAuthor: the caller wrote cm. A caller is exactly one comment author: its
+// agent id when its agent claim is a UUID, else its principal name. It owns
+// only the comments whose author is that one name; an agent does not own what
+// its principal wrote, nor the other way round. A comment with no author is
+// nobody's, and a caller with no author name owns nothing. The Java service
+// is changed the same way in qits-3423.
 func isAuthor(c caller.Caller, cm store.EntityComment) bool {
-	if cm.Author == nil {
+	me := commentAuthor(c)
+	if cm.Author == nil || me == nil || *me == "" {
 		return false
 	}
-	return *cm.Author == deref(commentAuthor(c)) || *cm.Author == deref(changedBy(c))
+	return *cm.Author == *me
 }
 
 // qualifiedWorks are the qualified ids of the work items ids name; a work
@@ -360,9 +362,12 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 			return Block{}, err
 		}
 	}
-	// The remark is by the principal, never the agent claim (Java
-	// EntityBlocks.java:175).
+	// The remark is by the caller's comment author (its agent claim, else its
+	// principal) and carries the agent's work item, like any comment; the
+	// audit and BlockedBy stay the principal.
 	by := changedBy(c)
+	author := commentAuthor(c)
+	authorWork := s.authorWork(ctx, c)
 	now := s.D.Clock()
 	was := blockOf(e, now).blocked
 	remark := "Blocked: " + stated
@@ -380,7 +385,7 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	var explicitBefore bool
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		var root string
-		cm := store.EntityComment{ID: newID(), EntityID: e.ID, Author: by, Body: remark, CreatedAt: now, UpdatedAt: now}
+		cm := store.EntityComment{ID: newID(), EntityID: e.ID, Author: author, AuthorWorkID: authorWork, Body: remark, CreatedAt: now, UpdatedAt: now}
 		if err := s.insertComment(ctx, q, cm, by, &root); err != nil {
 			return err
 		}

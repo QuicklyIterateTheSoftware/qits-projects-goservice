@@ -2,14 +2,10 @@ package work_test
 
 import "testing"
 
-// Who may edit a comment, and who a block's remark is by, as Java decides
-// it. Java's isAuthor (WorkEntityDoors.java:1025-1028) matches the
-// comment's author against the caller's comment author (its agent claim
-// when that is a UUID, else its principal; EntitiesPrincipal.java:128) OR
-// against its principal name. The second arm is a Java gap: any caller of
-// a principal edits what that principal wrote without an agent claim, agent
-// tokens included. It is mirrored here.
-func TestCommentAuthorshipParity(t *testing.T) {
+// Who may edit a comment. A caller is exactly one comment author: its agent
+// id when its agent claim is a UUID, else its principal name. It owns only the
+// comments whose author is that name (qits-3423).
+func TestCommentAuthorship(t *testing.T) {
 	f := setup(t)
 	tq := str(f.ticket("alpha", "Broken"), "qualifiedId")
 	post := func(bearer, body string) string {
@@ -38,18 +34,28 @@ func TestCommentAuthorshipParity(t *testing.T) {
 		// The principal without an agent claim does not own the agent's comment.
 		patch(403, botNoAgent, id)
 	})
-	t.Run("a principal's comment is open to its agents (Java gap, :1028)", func(t *testing.T) {
+	t.Run("a principal's comment is closed to its agents", func(t *testing.T) {
 		id := post(botNoAgent, "By bot, no agent claim.")
-		patch(200, a, id)
-		patch(200, b, id)
+		patch(403, a, id)
+		patch(403, b, id)
+		for _, bearer := range []string{a, b} {
+			list := f.must(200, "GET", "/work/"+tq+"/comments", bearer, nil)["entries"].([]any)
+			for _, e := range list {
+				if cm := comment(e.(map[string]any)); str(cm, "id") == id && cm["editable"] != false {
+					t.Fatalf("an agent may edit its principal's comment: %v", cm)
+				}
+			}
+		}
+		patch(200, botNoAgent, id)
 	})
 	t.Run("an agent versus its person", func(t *testing.T) {
 		// The person's comment: author "dev". An agent token of principal
-		// "dev" matches by its principal (:1028).
+		// "dev" is its agent id, not "dev".
 		id := post(person, "By dev.")
-		patch(200, devAgent, id)
+		patch(403, devAgent, id)
+		patch(200, person, id)
 		// The agent's comment: author its agent id; the person has no agent
-		// claim, so its comment author is "dev" (EntitiesPrincipal.java:128).
+		// claim, so its comment author is "dev".
 		id = post(devAgent, "By dev's agent.")
 		patch(403, person, id)
 		patch(200, devAgent, id)
@@ -66,18 +72,27 @@ func TestCommentAuthorshipParity(t *testing.T) {
 	})
 }
 
-// TestBlockRemarkAuthorParity: Java EntityBlocks.java:175 writes the remark
-// with thread.addComment(entity.id, remark, changedBy): the principal, never
-// the agent claim, and no author work item.
-func TestBlockRemarkAuthorParity(t *testing.T) {
+// TestBlockRemarkAuthor: a block's remark is by the caller's comment author,
+// its agent id, with the agent's work item, like any comment. The audit and
+// the entity's blockedBy stay the principal.
+func TestBlockRemarkAuthor(t *testing.T) {
 	f := setup(t)
-	tq := str(f.ticket("alpha", "Broken"), "qualifiedId")
-	f.must(200, "POST", "/work/"+tq+"/blocked", f.agent(f.alpha, agentA), map[string]any{"blocked": true, "reason": "Waiting."})
+	tk := f.ticket("alpha", "Broken")
+	tq := str(tk, "qualifiedId")
+	f.workspaces().Works = map[string]string{agentA: str(tk, "id")}
+	blk := f.must(200, "POST", "/work/"+tq+"/blocked", f.agent(f.alpha, agentA), map[string]any{"blocked": true, "reason": "Waiting."})
+	if b, _ := blk["block"].(map[string]any); b["blockedBy"] != "bot" {
+		t.Fatalf("blockedBy: %v", blk)
+	}
 	list := f.must(200, "GET", "/work/"+tq+"/comments", f.admin, nil)["entries"].([]any)
-	remark := list[len(list)-1].(map[string]any)["comment"].(map[string]any)
-	if remark["body"] != "Blocked: Waiting." || remark["author"] != "bot" || remark["authorAgentOf"] != nil {
+	remark := comment(list[len(list)-1].(map[string]any))
+	if remark["body"] != "Blocked: Waiting." || remark["author"] != agentA || remark["authorAgentOf"] != tq {
 		t.Fatalf("remark: %v", remark)
 	}
-	// So both agents of the principal may edit it, as in Java (:1028).
-	f.must(200, "PATCH", "/work/"+tq+"/comments/"+str(remark, "id"), f.agent(f.alpha, agentB), map[string]any{"body": "Blocked: still."})
+	path := "/work/" + tq + "/comments/" + str(remark, "id")
+	f.refused(403, "Only the comment's author may edit it.", "PATCH", path, f.agent(f.alpha, agentB), map[string]any{"body": "Blocked: still."})
+	f.must(200, "PATCH", path, f.agent(f.alpha, agentA), map[string]any{"body": "Blocked: still."})
+	// The same agent id under another principal name is the same author.
+	bot2 := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": agentA, "preferred_username": "bot2"}, "qits:agent")
+	f.must(200, "PATCH", path, bot2, map[string]any{"body": "Blocked: again."})
 }
