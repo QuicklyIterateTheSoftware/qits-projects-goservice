@@ -162,6 +162,24 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}
 			app.JSON(w, http.StatusOK, map[string]any{"briefs": out})
 		},
+		"POST " + prefix + "/work/{qualifiedId}/status": func(w http.ResponseWriter, r *http.Request) {
+			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			raw, err := body(r)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			it, err := s.setStatus(r.Context(), caller.From(r.Context()), e, raw)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, it)
+		},
 		"GET " + prefix + "/work/archetypes": func(w http.ResponseWriter, _ *http.Request) {
 			app.JSON(w, http.StatusOK, lifecycle.Describe())
 		},

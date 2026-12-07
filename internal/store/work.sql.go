@@ -10,6 +10,26 @@ import (
 	"time"
 )
 
+const allocateEntityNumbers = `-- name: AllocateEntityNumbers :one
+insert into entity_number_sequence (project_id, next_number) values ($1, $2::bigint + 1)
+on conflict (project_id) do update set next_number = entity_number_sequence.next_number + $2::bigint
+returning (next_number - $2::bigint)::bigint as first
+`
+
+type AllocateEntityNumbersParams struct {
+	ProjectID string
+	Column2   int64
+}
+
+// Takes count numbers in one go and answers the first: a supersede's
+// copied tree. Run it in a transaction of its own, as NextEntityNumber.
+func (q *Queries) AllocateEntityNumbers(ctx context.Context, arg AllocateEntityNumbersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, allocateEntityNumbers, arg.ProjectID, arg.Column2)
+	var first int64
+	err := row.Scan(&first)
+	return first, err
+}
+
 const closeGapAfter = `-- name: CloseGapAfter :exec
 update entity_membership set position = position - 1, updated_at = $3
 where parent_id = $1 and position > $2
@@ -568,6 +588,36 @@ func (q *Queries) ListAuditOfRoot(ctx context.Context, epicID string) ([]AuditEn
 			&i.ChangedAt,
 			&i.Snapshot,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBySlugScopes = `-- name: ListBySlugScopes :many
+select id, slug, slug_scope from entity where slug_scope = any($1::text[]) order by created_at, id
+`
+
+type ListBySlugScopesRow struct {
+	ID        string
+	Slug      string
+	SlugScope string
+}
+
+func (q *Queries) ListBySlugScopes(ctx context.Context, scopes []string) ([]ListBySlugScopesRow, error) {
+	rows, err := q.db.Query(ctx, listBySlugScopes, scopes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBySlugScopesRow
+	for rows.Next() {
+		var i ListBySlugScopesRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.SlugScope); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

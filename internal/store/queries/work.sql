@@ -166,3 +166,13 @@ select * from audit_entry where entity_type = $1 and entity_id = $2 order by cha
 
 -- name: ListMembershipsOf :many
 select * from entity_membership where child_id = any(@ids::text[]);
+
+-- name: AllocateEntityNumbers :one
+-- Takes count numbers in one go and answers the first: a supersede's
+-- copied tree. Run it in a transaction of its own, as NextEntityNumber.
+insert into entity_number_sequence (project_id, next_number) values ($1, $2::bigint + 1)
+on conflict (project_id) do update set next_number = entity_number_sequence.next_number + $2::bigint
+returning (next_number - $2::bigint)::bigint as first;
+
+-- name: ListBySlugScopes :many
+select id, slug, slug_scope from entity where slug_scope = any(@scopes::text[]) order by created_at, id;

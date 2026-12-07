@@ -192,3 +192,47 @@ type WorkNeedMet struct {
 	AllMet            bool    `json:"allMet"`
 	MetAt             string  `json:"metAt"`
 }
+
+// The thread and block events (Java bus/EntityBlockChanged, EntityCommented).
+const (
+	NameEntityBlockChanged = "EntityBlockChanged"
+	NameEntityCommented    = "EntityCommented"
+)
+
+// EntityBlockChanged: a work item's explicit block was set or cleared.
+type EntityBlockChanged struct {
+	EntityID      string   `json:"entityId"`
+	ProjectID     string   `json:"projectId"`
+	Archetype     string   `json:"archetype"`
+	Number        int64    `json:"number"`
+	QualifiedID   *string  `json:"qualifiedId"`
+	Status        string   `json:"status"`
+	Blocked       bool     `json:"blocked"`
+	Reason        *string  `json:"reason"`
+	ChangedBy     *string  `json:"changedBy"`
+	ChangedByName *string  `json:"changedByName"`
+	ChangedAt     string   `json:"changedAt"`
+	CreatedBy     *string  `json:"createdBy"`
+	NeededBy      []string `json:"neededBy"`
+}
+
+// EntityCommented: somebody wrote on a work item's thread. The body is not
+// in it; mentions are.
+type EntityCommented struct {
+	CommentID     string   `json:"commentId"`
+	EntityID      string   `json:"entityId"`
+	RootEntityID  *string  `json:"rootEntityId"`
+	ProjectID     string   `json:"projectId"`
+	Archetype     string   `json:"archetype"`
+	Number        int64    `json:"number"`
+	Title         string   `json:"title"`
+	Author        *string  `json:"author"`
+	AuthorName    *string  `json:"authorName"`
+	AuthorAgentOf *string  `json:"authorAgentOf"`
+	ChangedBy     *string  `json:"changedBy"`
+	QualifiedID   *string  `json:"qualifiedId"`
+	ChangedByName *string  `json:"changedByName"`
+	Mentions      []string `json:"mentions"`
+	CommentedAt   string   `json:"commentedAt"`
+	NeededBy      []string `json:"neededBy"`
+}

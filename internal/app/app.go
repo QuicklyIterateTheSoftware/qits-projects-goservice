@@ -63,6 +63,10 @@ type Deps struct {
 	Now func() time.Time
 	// Hints tells browsers watching a project what to read again.
 	Hints *hints.Hub
+	// Moves is what a status move hands on beyond this service's tables;
+	// nil is NoMoveHooks, which does nothing (qits-3396 and the workspaces
+	// step bring the real ones).
+	Moves MoveHooks
 
 	once sync.Once
 }
@@ -76,6 +80,52 @@ func (d *Deps) Publisher() *events.Publisher {
 	})
 	return d.Events
 }
+
+// MoveHooks are d.Moves, NoMoveHooks when unset.
+func (d *Deps) MoveHooks() MoveHooks {
+	if d.Moves == nil {
+		return NoMoveHooks{}
+	}
+	return d.Moves
+}
+
+// Moved is one status move, as the hooks see it.
+type Moved struct {
+	EntityID, ProjectID, Archetype string
+	Status, StatusBefore           string
+	// ChangedBy is the mover's name; "" for none.
+	ChangedBy string
+}
+
+// MoveHooks are the parts of a status move that need other services (Java
+// EntityResolutions, PhaseAdvance and the agent signals). None may fail a
+// move: they log what goes wrong.
+type MoveHooks interface {
+	// DiscardRefinement tears down the refinement room of a work item a
+	// move resolves (to IMPLEMENTED, VERIFYING, VERIFIED, DONE or DROPPED).
+	DiscardRefinement(ctx context.Context, entityID string)
+	// AfterMove is Java PhaseAdvance.afterTransition: it starts the phase
+	// the new status starts, and on VERIFIED asks the release requests for
+	// the release and closes the item DONE when it is delivered.
+	AfterMove(ctx context.Context, m Moved)
+	// Transitioned tells the agents and rooms of the epics and tickets of
+	// one announced batch.
+	Transitioned(ctx context.Context, batch []Moved)
+}
+
+// NoMoveHooks stands in until qits-3396 (release requests, the wrapper
+// verdict) and the workspaces step (phases, agents, rooms) bring the real
+// hooks. It does nothing.
+type NoMoveHooks struct{}
+
+// DiscardRefinement does nothing.
+func (NoMoveHooks) DiscardRefinement(context.Context, string) {}
+
+// AfterMove does nothing.
+func (NoMoveHooks) AfterMove(context.Context, Moved) {}
+
+// Transitioned does nothing.
+func (NoMoveHooks) Transitioned(context.Context, []Moved) {}
 
 // Clock is the current time, microsecond precise as Postgres keeps it.
 func (d *Deps) Clock() time.Time {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
@@ -497,7 +498,10 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		}
 		movedRows = append(movedRows, more...)
 	}
-	s.announceMoves(ctx, c, movedRows, by)
+	s.announceMoves(ctx, movedRows, by)
+	if r.Archetype == lifecycle.Task && w.implementingAt != nil {
+		s.startEpic(ctx, owner, by)
+	}
 	s.publishAssigned(ctx, c, r.Entity, assigneeBefore)
 	return r, nil
 }
@@ -505,7 +509,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 // sameRow: the write changed nothing.
 func sameRow(a, b *row) bool {
 	x, y := a.Entity, b.Entity
-	return x == y || (equalEntity(x, y) && slices.Equal(a.Criteria, b.Criteria) && slices.Equal(a.Tags, b.Tags))
+	return (x == y || equalEntity(x, y)) && slices.Equal(a.Criteria, b.Criteria) && slices.Equal(a.Tags, b.Tags)
 }
 
 func equalEntity(x, y store.Entity) bool {
@@ -535,7 +539,6 @@ func (s Service) markImplementing(ctx context.Context, task *row, epic *store.En
 	if task.Parent == nil || epic == nil {
 		return nil, nil
 	}
-	q := s.q()
 	var out []moved
 	now := s.D.Clock()
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -560,26 +563,22 @@ func (s Service) markImplementing(ctx context.Context, task *row, epic *store.En
 	if err != nil {
 		return nil, err
 	}
-	if PhaseImplementStarts(epic.Status) {
-		e, err := loadOne(ctx, q, epic.ID)
-		if err != nil || e == nil {
-			return out, err
-		}
-		before := e.Status
-		e.Status = lifecycle.StartedStatusOf(before)
-		e.UpdatedAt = now
-		err = s.inTx(ctx, func(q *store.Queries) error {
-			if err := save(ctx, q, e.Entity); err != nil {
-				return err
-			}
-			return auditRow(ctx, q, now, e, e.ID, "UPDATE", by)
-		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, moved{e, before})
-	}
 	return out, nil
+}
+
+// startEpic is the epic's "implementation started" move a task's start
+// makes (READY_FOR_DEV → IMPLEMENTING), through the status move as a
+// machine, and only while the epic still stands where it was read.
+func (s Service) startEpic(ctx context.Context, epic *store.Entity, by *string) {
+	if epic == nil || !PhaseImplementStarts(epic.Status) {
+		return
+	}
+	res, err := s.move(ctx, lifecycle.Epic, epic.ID, epic.Status, lifecycle.StartedStatusOf(epic.Status), mover{name: by}, dropOutcome{})
+	if err != nil {
+		s.D.Log.Warn("could not start the epic's implementation", "epic", epic.ID, "error", err)
+		return
+	}
+	s.afterMove(ctx, res, by)
 }
 
 // PhaseImplementStarts: a task's start moves the epic on from this status.
@@ -587,23 +586,32 @@ func PhaseImplementStarts(status string) bool {
 	return lifecycle.PhaseStartedBy(status) == lifecycle.PhaseImplement && lifecycle.StartedStatusOf(status) != ""
 }
 
-// announceMoves publishes EntityTransitioned for moved rows and WorkNeedMet
-// for the needs their moves met.
-func (s Service) announceMoves(ctx context.Context, c caller.Caller, rows []moved, by *string) {
+// announceMoves publishes EntityTransitioned for one batch of moved rows
+// and WorkNeedMet for the needs their moves met, then tells the hooks. A
+// before of "" is a row the batch created (a supersede's successor).
+func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 	if len(rows) == 0 {
 		return
 	}
 	q := s.q()
 	now := s.D.Clock()
-	name := s.assignerName(ctx, c, by)
+	name := s.userName(ctx, by)
 	var entries []events.TransitionedEntity
+	var told []app.Moved
 	for _, m := range rows {
 		r := m.r
 		slug := s.slugOf(ctx, r.ProjectID)
 		e := events.TransitionedEntity{
 			EntityID: r.ID, ProjectID: s.slugOrID(ctx, r.ProjectID), Archetype: r.Archetype, Slug: r.Slug,
-			Title: r.Title, Status: r.Status, StatusBefore: &m.before, ChangedBy: by, Number: r.Number,
-			QualifiedID: qualify(slug, r.Number), ChangedByName: name, NeededBy: neededBy(ctx, q, r.ID),
+			Title: r.Title, Status: r.Status, ChangedBy: by, Number: r.Number,
+			QualifiedID: qualify(slug, r.Number), ChangedByName: name, NeededBy: []string{},
+		}
+		if m.before != "" {
+			b := m.before
+			e.StatusBefore = &b
+		}
+		if m.before != r.Status {
+			e.NeededBy = neededBy(ctx, q, r.ID)
 		}
 		if edge, err := q.GetMembership(ctx, r.ID); err == nil {
 			e.ParentID, e.Position = &edge.ParentID, &edge.Position
@@ -612,10 +620,13 @@ func (s Service) announceMoves(ctx context.Context, c caller.Caller, rows []move
 			}
 		}
 		entries = append(entries, e)
+		told = append(told, app.Moved{EntityID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype,
+			Status: r.Status, StatusBefore: m.before, ChangedBy: deref(by)})
 	}
 	s.D.Publisher().Publish(ctx, events.NameEntityTransitioned, now, events.EntityTransitioned{
 		Entities: entries, TransitionedAt: events.Instant(now),
 	})
+	s.D.MoveHooks().Transitioned(ctx, told)
 	s.announceMet(ctx, rows)
 }
 
@@ -625,8 +636,14 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 	byID := map[string]moved{}
 	var idsMoved []string
 	for _, m := range rows {
+		if m.before == "" || m.before == m.r.Status {
+			continue
+		}
 		byID[m.r.ID] = m
 		idsMoved = append(idsMoved, m.r.ID)
+	}
+	if len(idsMoved) == 0 {
+		return
 	}
 	waiting, err := q.NeedersOf(ctx, idsMoved)
 	if err != nil {

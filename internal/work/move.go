@@ -1,0 +1,1043 @@
+package work
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// supersede is the epic's target word that drops it in favour of a fresh
+// draft of itself (Java WorkEntityService.SUPERSEDE).
+const supersede = "SUPERSEDED"
+
+// startRefined is the declared approval a project agent carries when its
+// project sets front_desk.delivery.start_refined.
+const startRefined = "start-refined"
+
+// mover is who moves a work item (Java Mover): a person, the delivery
+// desk, a project agent or another machine.
+type mover struct {
+	name         *string
+	person       bool
+	desk         bool
+	projectAgent bool
+	// project is the desk's or the project agent's project claim.
+	project   string
+	declared  string
+	agentName string
+}
+
+// described is the mover as a refusal names it.
+func (m mover) described() string {
+	if m.name == nil || strings.TrimSpace(*m.name) == "" {
+		return "an anonymous caller"
+	}
+	return *m.name
+}
+
+// moverOf is Java EntityMovers.of; forMove stamps a project agent with its
+// project's start_refined (EntityMovers.ofMove).
+func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mover {
+	m := mover{name: changedBy(c)}
+	switch {
+	case c.IsPerson():
+		m.person = true
+	case c.IsDeskMover():
+		m.desk, m.project = true, c.Claim(caller.ClaimProject)
+	case c.IsProjectAgent():
+		m.projectAgent, m.project = true, c.Claim(caller.ClaimProject)
+		m.agentName = s.projectAgentName(ctx, c, m.project)
+		if forMove && m.project != "" {
+			if p, err := s.q().GetProject(ctx, m.project); err == nil && p.DeliveryStartRefined {
+				m.declared = startRefined
+			}
+		}
+	}
+	return m
+}
+
+// mayClose: a person, or the desk of the row's project.
+func (m mover) mayClose(projectID string) bool {
+	return m.person || (m.desk && m.project != "" && m.project == projectID)
+}
+
+// dropOutcome is why a drop closes the work (Java DropOutcome).
+type dropOutcome struct {
+	outcome      *string
+	supersededBy *string
+}
+
+func newDrop(outcome, supersededBy *string) dropOutcome {
+	d := dropOutcome{outcome: outcome}
+	if supersededBy != nil && strings.TrimSpace(*supersededBy) != "" {
+		t := strings.TrimSpace(*supersededBy)
+		d.supersededBy = &t
+	}
+	return d
+}
+
+var outcomeWhat = map[string]string{
+	"DUPLICATE": "that asks for the same thing", "RESOLVED_ELSEWHERE": "whose change resolved it",
+	"SUPERSEDED": "that replaced it",
+}
+
+// dropNeedsOutcome is the refusal of a move into DROPPED without an outcome.
+var dropNeedsOutcome = "a move into DROPPED requires an outcome: one of " + strings.Join(lifecycle.Outcomes, ", ") +
+	" — DUPLICATE, RESOLVED_ELSEWHERE and SUPERSEDED with the supersededBy item that answers for it"
+
+// refusals are the drop's own rules against target.
+func (d dropOutcome) refusals(target string) []string {
+	var out []string
+	if target != lifecycle.Dropped {
+		if d.outcome != nil {
+			out = append(out, "an outcome is recorded only with a move into DROPPED, and this move is to "+target+": leave outcome out")
+		}
+		if d.supersededBy != nil {
+			out = append(out, "supersededBy is recorded only with a move into DROPPED, and this move is to "+target+": leave supersededBy out")
+		}
+		return out
+	}
+	if d.outcome == nil {
+		return []string{dropNeedsOutcome}
+	}
+	o := *d.outcome
+	names := lifecycle.OutcomeNamesSuccessor(o)
+	switch {
+	case names && d.supersededBy == nil:
+		out = append(out, "outcome "+o+" requires supersededBy: the item (qualified id or UUID) "+outcomeWhat[o])
+	case !names && d.supersededBy != nil:
+		out = append(out, "outcome "+o+" refuses supersededBy: it names no other item — use DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED to name one")
+	}
+	return out
+}
+
+// referenceRefusal: supersededBy names another item of the row's project.
+func referenceRefusal(r store.Entity, named string, found *store.Entity) string {
+	switch {
+	case found == nil:
+		return "supersededBy names no work item: " + named
+	case found.ID == r.ID:
+		return "supersededBy names the item itself: an item cannot be closed in favour of itself"
+	case found.ProjectID != r.ProjectID:
+		return "supersededBy names " + named + ", which is in another project: an item is closed in favour of one of its own project"
+	}
+	return ""
+}
+
+// moveSubject is how an illegal move names the row: "An epic", "A ticket",
+// and Java's "A issue".
+func moveSubject(archetype string) string {
+	if archetype == lifecycle.Epic {
+		return "An epic"
+	}
+	return "A " + strings.ToLower(archetype)
+}
+
+// lookup is the row of archetype id names; 404 "<Noun> not found".
+func lookup(ctx context.Context, q *store.Queries, archetype, id string) (*row, error) {
+	r, err := loadOne(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil || r.Archetype != archetype {
+		return nil, app.Errorf(http.StatusNotFound, "%s not found: %s", lifecycle.Noun(archetype), id)
+	}
+	return r, nil
+}
+
+// targetStatus is the status target lands on: the word, or DROPPED for an
+// epic's supersede; a 409 for a word or a move the lifecycle lacks.
+func targetStatus(r *row, target string) (string, error) {
+	to := target
+	if r.Archetype == lifecycle.Epic && target == supersede {
+		to = lifecycle.Dropped
+	} else if !lifecycle.IsStatus(target) {
+		return "", conflict("Unknown " + strings.ToLower(r.Archetype) + " status: " + target)
+	}
+	if _, ok := lifecycle.MoveOf(r.Archetype, r.Status, to); !ok {
+		msg := moveSubject(r.Archetype) + " cannot move from " + r.Status + " to " + to
+		if lifecycle.IsTerminal(r.Status) {
+			msg += ": " + lifecycle.Finality(r.Status)
+		}
+		return "", conflict(msg)
+	}
+	return to, nil
+}
+
+func requireSupersedable(r *row, target string) error {
+	if r.Archetype == lifecycle.Epic && target == supersede && r.Status == lifecycle.Reported {
+		return conflict("Epic " + r.ID + " is REPORTED, a draft with no frozen scope to supersede — edit it, or drop it.")
+	}
+	return nil
+}
+
+func requireDropShape(archetype, target string, d dropOutcome) error {
+	if archetype == lifecycle.Epic && target == supersede {
+		if (d.outcome != nil && *d.outcome != "SUPERSEDED") || d.supersededBy != nil {
+			return badRequest("the supersede records outcome SUPERSEDED and the successor draft it spawns itself:" +
+				" state neither another outcome nor supersededBy")
+		}
+		return nil
+	}
+	if !lifecycle.IsStatus(target) {
+		return nil
+	}
+	if why := d.refusals(target); len(why) > 0 {
+		return badRequest(strings.Join(why, "; "))
+	}
+	return nil
+}
+
+func requireReference(ctx context.Context, q *store.Queries, r *row, d dropOutcome) error {
+	if d.supersededBy == nil {
+		return nil
+	}
+	var found *store.Entity
+	e, err := q.GetEntity(ctx, *d.supersededBy)
+	switch {
+	case err == nil:
+		found = &e
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
+	if why := referenceRefusal(r.Entity, *d.supersededBy, found); why != "" {
+		return badRequest(why)
+	}
+	return nil
+}
+
+// render is a row as the gates name it: <slug>-<n>, or #<n>.
+func (s Service) render(ctx context.Context, e store.Entity) string {
+	if slug := s.slugOf(ctx, e.ProjectID); slug != "" {
+		return renderQualified(slug, e.Number)
+	}
+	return "#" + strconv.FormatInt(e.Number, 10)
+}
+
+func isClosed(status string) bool { return status == lifecycle.Done || status == lifecycle.Dropped }
+
+// requireGates judges every gate of a FORWARD, SKIP or CLOSE move on the
+// row as it stands, all refusals in one 409 (Java TransitionGates.require).
+func (s Service) requireGates(ctx context.Context, q *store.Queries, r *row, from, to string, m mover) error {
+	mv, ok := lifecycle.MoveOf(r.Archetype, from, to)
+	if !ok || !lifecycle.Gated(mv.Kind) {
+		return nil
+	}
+	var refused []string
+	for _, gate := range lifecycle.GatesOn(r.Archetype, from, to) {
+		why, err := s.gateRefusal(ctx, q, gate, r, m)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			refused = append(refused, gate+": "+why)
+		}
+	}
+	if len(refused) > 0 {
+		return conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " cannot move to " + to + ": " + strings.Join(refused, "; "))
+	}
+	return nil
+}
+
+func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string, r *row, m mover) (string, error) {
+	switch gate {
+	case lifecycle.GateAcceptanceCriteria:
+		if len(r.Criteria) == 0 {
+			return "it has no acceptance criteria — write them first (acceptanceCriteria: the qits MCP server's" +
+				" work_update, qits work update or PATCH /work/{qualifiedId})", nil
+		}
+	case lifecycle.GateChildrenClosed:
+		return s.childrenClosed(ctx, q, r, m)
+	case lifecycle.GateChildrenVerified:
+		return s.childrenVerified(ctx, q, r)
+	case lifecycle.GateConditionMet:
+		var refused []string
+		if !hasTag(r.Tags, lifecycle.Condition) {
+			refused = append(refused, "it is not tagged condition — only a ticket tagged condition closes straight to DONE;"+
+				" any other ticket is set DONE by the platform when the wrapper release request"+
+				" carrying its branch is finalized")
+		}
+		if !m.mayClose(r.ProjectID) {
+			refused = append(refused, "closing a condition to DONE needs a person or the delivery desk; "+m.described()+
+				" is neither — ask the desk with an @desk comment")
+		}
+		return strings.Join(refused, "; "), nil
+	case lifecycle.GatePersonApproval:
+		return personApproval(r, m), nil
+	}
+	return "", nil
+}
+
+func personApproval(r *row, m mover) string {
+	ownDesk := m.desk && m.declared != "" && m.project != "" && m.project == r.ProjectID
+	ownAgent := m.projectAgent && m.declared != "" && m.project != "" && m.project == r.ProjectID &&
+		m.agentName != "" && m.agentName == deref(r.Assignee)
+	if m.person || ownDesk || ownAgent {
+		return ""
+	}
+	head := "scheduling (REFINED → READY_FOR_DEV) needs a person; " + m.described() + " is a machine credential — "
+	if m.projectAgent {
+		if m.declared == "" {
+			return head + "a project agent schedules only under front_desk.delivery.start_refined"
+		}
+		return head + "a project agent schedules only its own project's items assigned to it"
+	}
+	return head + "a person schedules it from the board, the Schedule tab or their own qits CLI"
+}
+
+func (s Service) childrenClosed(ctx context.Context, q *store.Queries, r *row, m mover) (string, error) {
+	var refused []string
+	if !m.mayClose(r.ProjectID) {
+		refused = append(refused, "closing to DONE needs a person or the delivery desk; "+m.described()+
+			" is neither — a person closes it from the board or their own qits CLI, or the project's desk does")
+	}
+	edges, err := q.ListChildren(ctx, r.ID)
+	if err != nil {
+		return "", err
+	}
+	if len(edges) == 0 {
+		refused = append(refused, s.render(ctx, r.Entity)+" has no children — closing to DONE needs at least one closed child")
+		return strings.Join(refused, "; "), nil
+	}
+	ids := make([]string, len(edges))
+	for i, e := range edges {
+		ids[i] = e.ChildID
+	}
+	rows, err := load(ctx, q, ids)
+	if err != nil {
+		return "", err
+	}
+	var open []string
+	for _, id := range ids {
+		if c := rows[id]; c != nil && !isClosed(c.Status) {
+			open = append(open, s.render(ctx, c.Entity)+" ("+c.Status+")")
+		}
+	}
+	if len(open) > 0 {
+		refused = append(refused, countWord(len(open), "a child is", "children are")+" not closed yet: "+
+			strings.Join(open, ", ")+" — close or drop "+itThem(len(open))+" first")
+	}
+	return strings.Join(refused, "; "), nil
+}
+
+func countWord(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+func itThem(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
+}
+
+func (s Service) childrenVerified(ctx context.Context, q *store.Queries, r *row) (string, error) {
+	t, err := loadTree(ctx, q, r.ID)
+	if err != nil {
+		return "", err
+	}
+	var open []string
+	var collect func(id string)
+	collect = func(id string) {
+		for _, cid := range t.children[id] {
+			c := t.rows[cid]
+			if !isClosed(c.Status) {
+				collect(cid)
+			}
+			if c.Status != lifecycle.Verified && !isClosed(c.Status) {
+				open = append(open, s.render(ctx, c.Entity)+" ("+c.Status+")")
+			}
+		}
+	}
+	collect(r.ID)
+	if len(open) == 0 {
+		return "", nil
+	}
+	return countWord(len(open), "a piece is", "pieces are") + " not verified yet: " + strings.Join(open, ", ") +
+		" — verify or drop " + itThem(len(open)) + " first, tasks before features", nil
+}
+
+// tree is a row's subtree: its descendants, each parent's children in
+// position order, and each one's depth below the root.
+type tree struct {
+	rows     map[string]*row
+	children map[string][]string
+	level    map[string]int
+}
+
+func loadTree(ctx context.Context, q *store.Queries, rootID string) (*tree, error) {
+	t := &tree{rows: map[string]*row{}, children: map[string][]string{}, level: map[string]int{}}
+	seen := map[string]bool{rootID: true}
+	level := []string{rootID}
+	for depth := 1; len(level) > 0; depth++ {
+		edges, err := q.ListChildrenOfAll(ctx, level)
+		if err != nil {
+			return nil, err
+		}
+		var next []string
+		for _, e := range edges {
+			if seen[e.ChildID] {
+				continue
+			}
+			seen[e.ChildID] = true
+			t.children[e.ParentID] = append(t.children[e.ParentID], e.ChildID)
+			t.level[e.ChildID] = depth
+			next = append(next, e.ChildID)
+		}
+		rows, err := load(ctx, q, next)
+		if err != nil {
+			return nil, err
+		}
+		for id, r := range rows {
+			t.rows[id] = r
+		}
+		level = next
+	}
+	return t, nil
+}
+
+// preOrder are the descendants of id, each before its children.
+func (t *tree) preOrder(id string) []*row {
+	var out []*row
+	for _, c := range t.children[id] {
+		out = append(out, t.rows[c])
+		out = append(out, t.preOrder(c)...)
+	}
+	return out
+}
+
+// postOrder are the descendants of id, each after its children.
+func (t *tree) postOrder(id string) []*row {
+	var out []*row
+	for _, c := range t.children[id] {
+		out = append(out, t.postOrder(c)...)
+		out = append(out, t.rows[c])
+	}
+	return out
+}
+
+// requirePiece: a feature's or a task's own move waits for its epic (Java
+// requireOwnerPastDraft and requirePieceScheduledWithItsEpic).
+func requirePiece(ctx context.Context, q *store.Queries, r *row, to string) error {
+	root, err := auditRoot(ctx, q, r.ID)
+	if err != nil || root == r.ID {
+		return err
+	}
+	epic, err := q.GetEntity(ctx, root)
+	if err != nil {
+		return err
+	}
+	if epic.Archetype != lifecycle.Epic {
+		return nil
+	}
+	noun, word := lifecycle.Noun(r.Archetype), strings.ToLower(r.Archetype)
+	if epic.Status == lifecycle.Reported {
+		return conflict(noun + " " + r.ID + " does not move on its own while its epic " + epic.ID +
+			" is REPORTED: the plan is still a draft — edit the " + word +
+			" or remove it, and its status moves to REFINED with the epic's.")
+	}
+	scheduled := epic.Status != lifecycle.Dropped && lifecycle.WalkIndex(epic.Status) >= 0 &&
+		lifecycle.IsAtOrPast(epic.Status, lifecycle.ReadyForDev)
+	if r.Status == lifecycle.Refined && to == lifecycle.ReadyForDev && !scheduled {
+		return conflict(noun + " " + r.ID + " is not scheduled on its own: its epic " + epic.ID + " is " + epic.Status +
+			" — schedule the epic, and its move to READY_FOR_DEV carries the " + word + " with it.")
+	}
+	if r.Status == lifecycle.ReadyForDev && to == lifecycle.Refined && epic.Status == lifecycle.ReadyForDev {
+		return conflict(noun + " " + r.ID + " is not unscheduled on its own while its epic " + epic.ID +
+			" is READY_FOR_DEV — unschedule the epic, and its move back to REFINED carries the " + word + " with it.")
+	}
+	return nil
+}
+
+// plan is Java planTransition: every refusal of the move but the plan
+// pieces', before anything is written or torn down.
+func (s Service) plan(ctx context.Context, q *store.Queries, archetype, id, target string, m mover, d dropOutcome) (*row, string, error) {
+	if strings.TrimSpace(target) == "" {
+		return nil, "", badRequest("target is required")
+	}
+	r, err := lookup(ctx, q, archetype, id)
+	if err != nil {
+		return nil, "", err
+	}
+	to, err := targetStatus(r, target)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := requireSupersedable(r, target); err != nil {
+		return nil, "", err
+	}
+	if err := requireDropShape(archetype, target, d); err != nil {
+		return nil, "", err
+	}
+	if err := requireReference(ctx, q, r, d); err != nil {
+		return nil, "", err
+	}
+	if err := s.requireGates(ctx, q, r, r.Status, to, m); err != nil {
+		return nil, "", err
+	}
+	return r, to, nil
+}
+
+// moveResult is one status move, written.
+type moveResult struct {
+	r      *row
+	before string
+	batch  []moved
+	// cleared is set when the move cleared an explicit block.
+	cleared bool
+}
+
+// move is Java WorkEntityService.move, in one transaction: the refusals in
+// the order Java runs them, then the write. With expected set, a row at
+// another status is left alone and the result is nil.
+func (s Service) move(ctx context.Context, archetype, id, expected, target string, m mover, d dropOutcome) (*moveResult, error) {
+	var out *moveResult
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		r, err := lookup(ctx, q, archetype, id)
+		if err != nil {
+			return err
+		}
+		if expected != "" && r.Status != expected {
+			return nil
+		}
+		to, err := targetStatus(r, target)
+		if err != nil {
+			return err
+		}
+		if err := requireSupersedable(r, target); err != nil {
+			return err
+		}
+		if lifecycle.IsPlanPiece(archetype) {
+			if err := requirePiece(ctx, q, r, to); err != nil {
+				return err
+			}
+		}
+		if err := requireDropShape(archetype, target, d); err != nil {
+			return err
+		}
+		if err := requireReference(ctx, q, r, d); err != nil {
+			return err
+		}
+		if err := s.requireGates(ctx, q, r, r.Status, to, m); err != nil {
+			return err
+		}
+		out, err = s.write(ctx, q, r, to, target, m.name, d)
+		return err
+	})
+	return out, err
+}
+
+// write lands r on to: the supersede's successor, the cascades, the cleared
+// blocks and the drop's statement, each row audited.
+func (s Service) write(ctx context.Context, q *store.Queries, r *row, to, target string, by *string, d dropOutcome) (*moveResult, error) {
+	now := s.D.Clock()
+	before := r.Status
+	var successor *row
+	if r.Archetype == lifecycle.Epic && target == supersede {
+		var err error
+		if successor, err = s.supersede(ctx, q, r, by, now); err != nil {
+			return nil, err
+		}
+	}
+	carried, err := s.carry(ctx, q, r, before, to, by, now)
+	if err != nil {
+		return nil, err
+	}
+	r.Status = to
+	cleared := r.Blocked
+	clearBlocks(&r.Entity, now)
+	if to == lifecycle.Dropped {
+		r.PreApprovedBy = nil
+		r.Outcome, r.SupersededByEntityID = d.outcome, d.supersededBy
+		if successor != nil {
+			o := "SUPERSEDED"
+			r.Outcome, r.SupersededByEntityID = &o, &successor.ID
+		}
+	} else if before == lifecycle.Dropped {
+		r.Outcome, r.SupersededByEntityID = nil, nil
+	}
+	if v := lifecycle.Validate(r.Archetype, present(r), r.Status, false); len(v) > 0 {
+		return nil, badRequest(strings.Join(v, "; "))
+	}
+	r.UpdatedAt = now
+	if err := save(ctx, q, r.Entity); err != nil {
+		return nil, err
+	}
+	if err := auditRow(ctx, q, now, r, r.ID, "UPDATE", by); err != nil {
+		return nil, err
+	}
+	batch := []moved{{r, before}}
+	if successor != nil {
+		batch = append(batch, moved{successor, ""})
+	}
+	batch = append(batch, carried...)
+	return &moveResult{r: r, before: before, batch: batch, cleared: cleared}, nil
+}
+
+// clearBlocks: every move clears both blocks (Java clearBlocks).
+func clearBlocks(e *store.Entity, now time.Time) {
+	e.Blocked = false
+	e.BlockedBy, e.BlockedReason = nil, nil
+	e.AgentWaitingSince, e.AgentWaitingCause, e.AgentWaitingOn = nil, nil, nil
+	e.AgentActivityAt = &now
+}
+
+// carry is Java carryDescendants: the six moves that carry descendants,
+// with stampImplemented on a move to IMPLEMENTED.
+func (s Service) carry(ctx context.Context, q *store.Queries, r *row, from, to string, by *string, now time.Time) ([]moved, error) {
+	epic := r.Archetype == lifecycle.Epic
+	refining := epic && from == lifecycle.Reported && to == lifecycle.Refined
+	reopening := epic && from == lifecycle.Refined && to == lifecycle.Reported
+	scheduling := epic && from == lifecycle.Refined && to == lifecycle.ReadyForDev
+	unscheduling := epic && from == lifecycle.ReadyForDev && to == lifecycle.Refined
+	implementing := to == lifecycle.Implemented
+	closing := to == lifecycle.Done
+	if !refining && !reopening && !scheduling && !unscheduling && !implementing && !closing {
+		return nil, nil
+	}
+	t, err := loadTree(ctx, q, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	rootID := r.ID
+	if !epic {
+		if rootID, err = auditRoot(ctx, q, r.ID); err != nil {
+			return nil, err
+		}
+	}
+	dirty := map[string]bool{}
+	if implementing {
+		for _, n := range t.postOrder(r.ID) {
+			if n.ImplementedAt == nil && n.Status != lifecycle.Dropped {
+				n.ImplementedAt, n.UpdatedAt = &now, now
+				dirty[n.ID] = true
+				if !beforeImplemented(n.Status) {
+					if err := auditRow(ctx, q, now, n, rootID, "UPDATE", by); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		if lifecycle.IsPlanPiece(r.Archetype) && r.ImplementedAt == nil {
+			r.ImplementedAt = &now
+		}
+	}
+	var out []moved
+	for _, n := range t.preOrder(r.ID) {
+		cur, next := n.Status, ""
+		switch {
+		case refining && cur == lifecycle.Reported:
+			next = lifecycle.Refined
+		case reopening && cur == lifecycle.Refined:
+			next = lifecycle.Reported
+		case scheduling && cur == lifecycle.Refined:
+			next = lifecycle.ReadyForDev
+		case unscheduling && cur == lifecycle.ReadyForDev:
+			next = lifecycle.Refined
+		case implementing && beforeImplemented(cur):
+			next = lifecycle.Implemented
+		case closing && !isClosed(cur):
+			next = lifecycle.Done
+		}
+		if next == "" {
+			continue
+		}
+		n.Status, n.UpdatedAt = next, now
+		dirty[n.ID] = true
+		if err := auditRow(ctx, q, now, n, rootID, "UPDATE", by); err != nil {
+			return nil, err
+		}
+		out = append(out, moved{n, cur})
+	}
+	for id := range dirty {
+		if err := save(ctx, q, t.rows[id].Entity); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// beforeImplemented: on the walk and short of IMPLEMENTED.
+func beforeImplemented(status string) bool {
+	return lifecycle.WalkIndex(status) >= 0 && !lifecycle.IsAtOrPast(status, lifecycle.Implemented)
+}
+
+// supersede is Java WorkEntityService.supersede: a REPORTED successor of
+// the epic with a copy of its whole tree beneath it.
+func (s Service) supersede(ctx context.Context, q *store.Queries, old *row, by *string, now time.Time) (*row, error) {
+	number, err := s.q().NextEntityNumber(ctx, old.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	id := newID()
+	succ := &row{Entity: store.Entity{
+		ID: id, ProjectID: old.ProjectID, Archetype: lifecycle.Epic, Number: number, Title: old.Title,
+		SlugScope: old.ProjectID, Description: old.Description, Status: lifecycle.Reported, DispatchContinues: true,
+		TicketType: old.TicketType, InspiredBy: old.InspiredBy, CreatedAt: now, UpdatedAt: now,
+	}, Criteria: slices.Clone(old.Criteria), Tags: slices.Clone(old.Tags)}
+	if v := lifecycle.Validate(lifecycle.Epic, present(succ), succ.Status, true); len(v) > 0 {
+		return nil, badRequest(strings.Join(v, "; "))
+	}
+	taken, err := q.SlugsInScope(ctx, old.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	succ.Slug = uniqueSlug(slugify(succ.Title, id, lifecycle.Epic), taken)
+	if err := insertRow(ctx, q, succ); err != nil {
+		return nil, err
+	}
+	t, err := loadTree(ctx, q, old.ID)
+	if err != nil {
+		return nil, err
+	}
+	nodes := t.preOrder(old.ID)
+	var next int64
+	if len(nodes) > 0 {
+		if next, err = s.q().AllocateEntityNumbers(ctx, store.AllocateEntityNumbersParams{ProjectID: old.ProjectID, Column2: int64(len(nodes))}); err != nil {
+			return nil, err
+		}
+	}
+	copied := map[string]string{old.ID: id}
+	positions := map[string]int32{}
+	parentOf := map[string]string{}
+	for p, kids := range t.children {
+		for _, k := range kids {
+			parentOf[k] = p
+		}
+	}
+	byLevel := map[int][]*row{}
+	for _, n := range nodes {
+		parent := copied[parentOf[n.ID]]
+		pos := positions[parent]
+		positions[parent]++
+		c := &row{Entity: store.Entity{
+			ID: newID(), ProjectID: n.ProjectID, Archetype: n.Archetype, Number: next, Title: n.Title, Slug: n.Slug,
+			SlugScope: parent, Description: n.Description, RepositoryID: n.RepositoryID, Status: lifecycle.Reported,
+			DispatchContinues: true, CreatedAt: now, UpdatedAt: now,
+		}, Criteria: []string{}, Tags: slices.Clone(n.Tags), Parent: &parent, Position: &pos}
+		next++
+		if err := insertRow(ctx, q, c); err != nil {
+			return nil, err
+		}
+		if err := q.InsertMembership(ctx, store.InsertMembershipParams{
+			ID: c.ID, ParentID: parent, ChildID: c.ID, Position: pos, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			return nil, err
+		}
+		copied[n.ID] = c.ID
+		byLevel[t.level[n.ID]] = append(byLevel[t.level[n.ID]], c)
+	}
+	if err := auditRow(ctx, q, now, succ, id, "CREATE", by); err != nil {
+		return nil, err
+	}
+	for lvl := 1; lvl <= len(byLevel); lvl++ {
+		for _, c := range byLevel[lvl] {
+			if err := auditRow(ctx, q, now, c, id, "CREATE", by); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return succ, nil
+}
+
+// insertRow inserts r with its criteria and tags.
+func insertRow(ctx context.Context, q *store.Queries, r *row) error {
+	if err := q.InsertEntity(ctx, store.InsertEntityParams{
+		ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: r.Slug,
+		SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
+		Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, CreatedBy: r.CreatedBy,
+		RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
+		Priority: r.Priority, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}); err != nil {
+		return err
+	}
+	if err := writeCriteria(ctx, q, r.ID, r.Criteria); err != nil {
+		return err
+	}
+	return writeTags(ctx, q, r.ID, r.Tags)
+}
+
+// statusMove is the body of POST /work/{qualifiedId}/status (Java
+// WorkStatusMove).
+type statusMove struct {
+	target, outcome, supersededBy, reason *string
+}
+
+// readStatusMove reads the body; no body is all null. A malformed body or
+// an outcome Jackson would not read is a 400.
+func readStatusMove(raw []byte) (statusMove, error) {
+	var out statusMove
+	if strings.TrimSpace(string(raw)) == "" {
+		return out, nil
+	}
+	body, err := ojson.Members(raw)
+	if err != nil {
+		if errors.Is(err, ojson.ErrNotObject) && ojson.Kind(raw) == "null" {
+			return out, nil
+		}
+		return out, badRequest("a status move must be a JSON object: {\"target\": <status>}")
+	}
+	for _, f := range []struct {
+		name string
+		to   **string
+	}{{"target", &out.target}, {"outcome", &out.outcome}, {"supersededBy", &out.supersededBy}, {"reason", &out.reason}} {
+		v, ok := body.Get(f.name)
+		if !ok || ojson.Kind(v) == "null" {
+			continue
+		}
+		s, isText := scalarText(v)
+		if !isText {
+			return out, badRequest(f.name + " must be a string")
+		}
+		*f.to = &s
+	}
+	if out.outcome != nil && !slices.Contains(lifecycle.Outcomes, *out.outcome) {
+		return out, badRequest("outcome must be one of " + strings.Join(lifecycle.Outcomes, ", ") + ": " + *out.outcome)
+	}
+	return out, nil
+}
+
+// scalarText is a scalar as Jackson reads it into a string: a string's
+// text, a number's or a boolean's literal.
+func scalarText(v []byte) (string, bool) {
+	switch ojson.Kind(v) {
+	case "string":
+		return ojson.Text(v)
+	case "number", "bool":
+		return strings.TrimSpace(string(v)), true
+	}
+	return "", false
+}
+
+// lineCount is Java String.lines().count().
+func lineCount(s string) int {
+	if s == "" {
+		return 0
+	}
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	return len(strings.Split(strings.TrimSuffix(s, "\n"), "\n"))
+}
+
+func oneLine(reason *string) bool {
+	return reason != nil && strings.TrimSpace(*reason) != "" && lineCount(*reason) <= 1
+}
+
+// requireIssueMove: who resolves an issue or makes it obsolete.
+func requireIssueMove(c caller.Caller, target string, reason *string) error {
+	person := c.IsPerson()
+	switch target {
+	case lifecycle.Resolved:
+		if !person && !isDeskCaller(c) && !c.Has(caller.System) {
+			return forbidden("Only the delivery desk, a platform service or a person resolves an issue.")
+		}
+		if !person && !oneLine(reason) {
+			return badRequest("Moving an issue to RESOLVED needs a one-line reason.")
+		}
+	case lifecycle.Obsolete:
+		if !person && !isDeskCaller(c) {
+			return forbidden("Only the delivery desk or a person makes an issue obsolete.")
+		}
+		if !oneLine(reason) {
+			return badRequest("Moving an issue to OBSOLETE needs a one-line reason.")
+		}
+	}
+	return nil
+}
+
+// ticketDoneIsThePlatforms is why nobody claims a ticket's DONE (qits-150).
+const ticketDoneIsThePlatforms = "DONE is not a status anybody claims for a ticket — the platform sets it when the wrapper" +
+	" release request carrying the ticket's branch is finalized, or about 15 minutes after" +
+	" VERIFIED when no wrapper branch or request exists"
+
+// setStatus is POST /work/{qualifiedId}/status (Java WorkEntityDoors.move).
+func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity, raw []byte) (Item, error) {
+	req, err := readStatusMove(raw)
+	if err != nil {
+		return Item{}, err
+	}
+	archetype := e.Archetype
+	if req.reason != nil && archetype != lifecycle.Issue {
+		return Item{}, badRequest("reason belongs to an issue's move; this is a " + archetype)
+	}
+	target := deref(req.target)
+	epicByAgent := archetype == lifecycle.Epic && !c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) && !c.IsDesk()
+	if epicByAgent && !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
+		return Item{}, forbidden("Moving an epic's status is qits:admin's, or an agent's in its own project.")
+	}
+	if err := requireProject(c, e.ProjectID); err != nil {
+		return Item{}, err
+	}
+	if epicByAgent && target == supersede {
+		return Item{}, conflict("SUPERSEDED is an operation on a plan, not a status an agent claims — a person" +
+			" supersedes an epic from the board.")
+	}
+	if archetype == lifecycle.Issue {
+		if err := requireIssueMove(c, target, req.reason); err != nil {
+			return Item{}, err
+		}
+	}
+	before, err := loadOne(ctx, s.q(), e.ID)
+	if err != nil {
+		return Item{}, err
+	}
+	if before == nil {
+		return Item{}, notFound(e.ID)
+	}
+	if archetype == lifecycle.Ticket && target == lifecycle.Done && e.Status != lifecycle.Done && !hasTag(before.Tags, lifecycle.Condition) {
+		return Item{}, conflict("Ticket " + e.ID + ": " + ticketDoneIsThePlatforms + ".")
+	}
+	m := s.moverOf(ctx, c, true)
+	superseder, err := s.entityID(ctx, blankToNil(req.supersededBy))
+	if err != nil {
+		return Item{}, err
+	}
+	d := newDrop(req.outcome, superseder)
+	_, to, err := s.plan(ctx, s.q(), archetype, e.ID, target, m, d)
+	if err != nil {
+		return Item{}, err
+	}
+	hooks := s.D.MoveHooks()
+	if resolves(to) {
+		hooks.DiscardRefinement(ctx, e.ID)
+	}
+	res, err := s.move(ctx, archetype, e.ID, "", target, m, d)
+	if err != nil {
+		return Item{}, err
+	}
+	s.afterMove(ctx, res, m.name)
+	s.hint(e.ProjectID, hints.TopicOf(archetype))
+	if req.reason != nil && strings.TrimSpace(*req.reason) != "" {
+		if err := s.addComment(ctx, c, res.r, *req.reason); err != nil {
+			s.D.Log.Warn("could not write the reason on an issue", "issue", e.ID, "error", err)
+		}
+	}
+	hooks.AfterMove(ctx, app.Moved{EntityID: res.r.ID, ProjectID: res.r.ProjectID, Archetype: archetype,
+		Status: res.r.Status, StatusBefore: res.before, ChangedBy: deref(m.name)})
+	res.r.Parent, res.r.Position = before.Parent, before.Position
+	it := res.r.wire(s.slugOf(ctx, res.r.ProjectID), s.D.Clock())
+	it.StatusBefore, it.ChangedBy = &res.before, m.name
+	return it, nil
+}
+
+// resolves: the move ends the item's refinement (Java EntityLifecycle.resolves).
+func resolves(to string) bool {
+	switch to {
+	case lifecycle.Implemented, lifecycle.Verifying, lifecycle.Verified, lifecycle.Done, lifecycle.Dropped:
+		return true
+	}
+	return false
+}
+
+// afterMove announces a written move: the cleared block, then the batch
+// and the needs it met.
+func (s Service) afterMove(ctx context.Context, res *moveResult, by *string) {
+	if res == nil {
+		return
+	}
+	if res.cleared {
+		s.publishBlockChanged(ctx, res.r, "cleared by transition to "+res.r.Status, by)
+	}
+	s.announceMoves(ctx, res.batch, by)
+}
+
+// publishBlockChanged announces an explicit block set or cleared (Java
+// EntityBlockChanged).
+func (s Service) publishBlockChanged(ctx context.Context, r *row, reason string, by *string) {
+	now := s.D.Clock()
+	slug := s.slugOf(ctx, r.ProjectID)
+	s.D.Publisher().Publish(ctx, events.NameEntityBlockChanged, now, events.EntityBlockChanged{
+		EntityID: r.ID, ProjectID: s.slugOrID(ctx, r.ProjectID), Archetype: r.Archetype, Number: r.Number,
+		QualifiedID: qualify(slug, r.Number), Status: r.Status, Blocked: r.Blocked, Reason: &reason,
+		ChangedBy: by, ChangedByName: s.userName(ctx, by), ChangedAt: events.Instant(now), CreatedBy: r.CreatedBy,
+		NeededBy: neededBy(ctx, s.q(), r.ID),
+	})
+}
+
+// mentionPattern is Java's @name grammar; the look-behind (no word
+// character, @ or . before the @) is checked by hand.
+var mentionPattern = regexp.MustCompile(`@([A-Za-z0-9_]+(?:[-.][A-Za-z0-9_]+)*)`)
+
+// mentions are the @names of body, lower case, in order, each once.
+func mentions(body string) []string {
+	out := []string{}
+	for _, m := range mentionPattern.FindAllStringSubmatchIndex(body, -1) {
+		if at := m[0]; at > 0 {
+			b := body[at-1]
+			if b == '@' || b == '.' || b == '_' || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z') || ('0' <= b && b <= '9') {
+				continue
+			}
+		}
+		name := strings.ToLower(body[m[2]:m[3]])
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// commentAuthor is the agent claim when it is a UUID, else the principal
+// (Java EntitiesPrincipal.commentAuthor).
+func commentAuthor(c caller.Caller) *string {
+	if a := c.Claim("agent"); uuidShape.MatchString(a) {
+		return &a
+	}
+	return changedBy(c)
+}
+
+var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// addComment writes body on r's thread, audited, and announces it (Java
+// WorkEntityDoors.addComment). The author's work item and the agent's turn
+// need the workspaces service and come with its step.
+func (s Service) addComment(ctx context.Context, c caller.Caller, r *row, body string) error {
+	now := s.D.Clock()
+	by := changedBy(c)
+	author := commentAuthor(c)
+	id := newID()
+	var root string
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := q.InsertComment(ctx, store.InsertCommentParams{
+			ID: id, EntityID: r.ID, Author: author, Body: body, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			return err
+		}
+		var err error
+		if root, err = auditRoot(ctx, q, r.ID); err != nil {
+			return err
+		}
+		snap := ojson.New().Set("id", id).Set("causationId", nil).Set("entityId", r.ID).Set("author", author).
+			Set("authorWorkId", nil).Set("body", body).Set("createdAt", events.Instant(now)).Set("updatedAt", events.Instant(now))
+		raw, _ := ojson.Marshal(snap)
+		return audit(ctx, q, now, "COMMENT", id, root, "CREATE", by, string(raw))
+	})
+	if err != nil {
+		return err
+	}
+	slug := s.slugOf(ctx, r.ProjectID)
+	s.D.Publisher().Publish(ctx, events.NameEntityCommented, now, events.EntityCommented{
+		CommentID: id, EntityID: r.ID, RootEntityID: &root, ProjectID: s.slugOrID(ctx, r.ProjectID),
+		Archetype: r.Archetype, Number: r.Number, Title: r.Title, Author: author,
+		AuthorName: s.assignerName(ctx, c, by), ChangedBy: by, QualifiedID: qualify(slug, r.Number),
+		ChangedByName: s.userName(ctx, by), Mentions: mentions(body), CommentedAt: events.Instant(now),
+		NeededBy: neededBy(ctx, s.q(), r.ID),
+	})
+	s.hint(r.ProjectID, hints.TopicOf(r.Archetype))
+	return nil
+}

@@ -383,14 +383,21 @@ func TestPatch(t *testing.T) {
 	if s := str(f.must(200, "GET", "/work/"+eid, f.admin, nil), "status"); s != "IMPLEMENTING" {
 		t.Fatalf("epic: %s", s)
 	}
-	if names := f.env.Bus.Names(); len(names) != 2 || names[0] != "EntityTransitioned" || names[1] != "WorkNeedMet" {
+	// The task and its feature in one batch; the epic through its own status move.
+	if names := strings.Join(f.env.Bus.Names(), ","); names != "EntityTransitioned,WorkNeedMet,EntityTransitioned" {
 		t.Fatalf("events: %v", names)
 	}
 	var moved struct{ Entities []map[string]any }
 	raw, _ := json.Marshal(f.env.Bus.Events[0].Payload)
 	_ = json.Unmarshal(raw, &moved)
-	if len(moved.Entities) != 3 || moved.Entities[2]["statusBefore"] != "READY_FOR_DEV" || moved.Entities[1]["parentQualifiedId"] != "alpha-1" {
+	if len(moved.Entities) != 2 || moved.Entities[1]["parentQualifiedId"] != "alpha-1" {
 		t.Fatalf("moved: %v", moved.Entities)
+	}
+	raw, _ = json.Marshal(f.env.Bus.Events[2].Payload)
+	moved.Entities = nil
+	_ = json.Unmarshal(raw, &moved)
+	if len(moved.Entities) != 1 || moved.Entities[0]["statusBefore"] != "READY_FOR_DEV" || moved.Entities[0]["status"] != "IMPLEMENTING" {
+		t.Fatalf("epic moved: %v", moved.Entities)
 	}
 	var met map[string]any
 	raw, _ = json.Marshal(f.env.Bus.Events[1].Payload)
