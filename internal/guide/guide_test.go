@@ -1,21 +1,35 @@
 package guide_test
 
 import (
+	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/auth"
-	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
+func TestMain(m *testing.M) { testkit.Main(m) }
+
+var bg = context.Background()
+
 func TestRender(t *testing.T) {
+	env := testkit.Start(t)
+	s := agentconfig.Service{D: env.Deps}
+	render := func(v guide.Variant, domain string) string {
+		t.Helper()
+		md, err := guide.Render(bg, s, v, domain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return md
+	}
 	ws := guide.Variants[0]
-	md := guide.Render(ws, "")
+	md := render(ws, "")
 	// The Java service's answer, as its golden master records it.
 	if h := guide.Hash(md); h != "4923bc3666730cf8" {
 		t.Fatalf("workstation hash: %s", h)
@@ -23,40 +37,70 @@ func TestRender(t *testing.T) {
 	if strings.Contains(md, "# Development flow") {
 		t.Fatal("the workstation guide carries the flow")
 	}
-	if !strings.Contains(guide.Render(ws, " example.test "), "example.test") || strings.Contains(guide.Render(ws, "example.test"), "<domain>") {
+	if !strings.Contains(render(ws, " example.test "), "example.test") || strings.Contains(render(ws, "example.test"), "<domain>") {
 		t.Fatal("the domain is not filled in")
 	}
 	for _, v := range guide.Variants[1:] {
-		md := guide.Render(v, "")
+		md := render(v, "")
 		if !strings.HasSuffix(md, "\n") || !strings.Contains(md, "# Development flow") {
 			t.Errorf("%s: no flow", v.Name)
 		}
+		// The room's holder, project.work, ships both prompts blank, so it carries no brief.
 		if brief := strings.Contains(md, "## Your brief"); brief != (v.Name == "agent" || v.Name == "desk") {
 			t.Errorf("%s: brief %v", v.Name, brief)
 		}
 	}
+	// The brief is the holder's live prompt, the parts are the stored guide rows.
+	desk := agentdefaults.Shipped(agentdefaults.ProjectDelivery)
+	desk.SystemPrompt = "  Deliver.  "
+	if _, err := s.Save(bg, agentdefaults.ProjectDelivery, desk, nil); err != nil {
+		t.Fatal(err)
+	}
+	flow := agentdefaults.Shipped(agentdefaults.FlowKey)
+	flow.SystemPrompt = " "
+	if _, err := s.Save(bg, agentdefaults.FlowKey, flow, nil); err != nil {
+		t.Fatal(err)
+	}
+	part := agentdefaults.Shipped(agentdefaults.GuideKey("desk"))
+	part.SystemPrompt = "# Desk"
+	if _, err := s.Save(bg, agentdefaults.GuideKey("desk"), part, nil); err != nil {
+		t.Fatal(err)
+	}
+	if md := render(guide.Variants[2], ""); md != "# Desk\n\n## Your brief\n\nDeliver.\n" {
+		t.Fatalf("%q", md)
+	}
+	// A blank system prompt falls back to the initial prompt; both blank is no brief.
+	desk.SystemPrompt, desk.InitialPrompt = "", ""
+	if _, err := s.Save(bg, agentdefaults.ProjectDelivery, desk, nil); err != nil {
+		t.Fatal(err)
+	}
+	if md := render(guide.Variants[2], ""); md != "# Desk\n" {
+		t.Fatalf("%q", md)
+	}
+}
+
+func TestADatabaseThatFailsIsAnError(t *testing.T) {
+	env := testkit.Start(t)
+	s := agentconfig.Service{D: env.Deps}
+	env.Deps.DB.Close()
+	for _, v := range guide.Variants {
+		if _, err := guide.Render(bg, s, v, ""); err == nil {
+			t.Fatal(v.Name)
+		}
+	}
+	if code, _ := env.Call(t, "GET", "/projects/api/guide", env.Idp.Mint(t, "qits:admin"), nil); code != 500 {
+		t.Fatal(code)
+	}
 }
 
 func TestHandlers(t *testing.T) {
-	idp := testkit.NewIdp(t)
-	d := &app.Deps{}
-	mux := http.NewServeMux()
-	for k, h := range guide.Handlers(d) {
-		mux.Handle(k, idp.Validator().Middleware()(h))
-	}
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
+	env := testkit.Start(t)
+	idp := env.Idp
 	get := func(path, bearer string) (int, map[string]any) {
-		req, _ := http.NewRequest("GET", srv.URL+path, nil)
-		req.Header.Set("Authorization", "Bearer "+bearer)
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
+		code, raw := env.Call(t, "GET", path, bearer, nil)
 		var out map[string]any
-		_ = json.NewDecoder(res.Body).Decode(&out)
-		return res.StatusCode, out
+		_ = json.Unmarshal(raw, &out)
+		return code, out
 	}
 	for _, c := range []struct {
 		name   string

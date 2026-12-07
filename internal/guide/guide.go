@@ -1,48 +1,40 @@
 // Package guide serves the development guide (Java DevelopmentGuideController):
 // one Markdown text per kind of caller, detected from the bearer or named
-// with ?for=. The texts are the Java service's, copied word for word.
+// with ?for=. Its parts are agent configuration surfaces (guide.<variant>
+// and guide.flow) and each holder's brief is its surface's live prompt, so
+// an edit there shows here (Java DevelopmentGuideService).
 package guide
 
 import (
+	"context"
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"net/http"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
-
-//go:embed texts/*.md
-var texts embed.FS
-
-func text(name string) string {
-	b, err := texts.ReadFile("texts/" + name + ".md")
-	if err != nil {
-		panic(err) // embedded at build time
-	}
-	return string(b)
-}
 
 // Variant is one kind of caller the guide is written for.
 type Variant struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	part        string
-	// brief is the holder's brief shown under "## Your brief": the shipped
-	// default of the agent configuration surface (qits-3394 makes it
-	// editable).
-	brief string
+	// holder is the surface whose prompt is the holder's brief, shown under
+	// "## Your brief" (Java DevelopmentGuideDefaults.HOLDER_SURFACE).
+	holder string
 }
 
 // Variants in the Java order.
 var Variants = []Variant{
-	{Name: "workstation", Description: "A person on a workstation: sign-in, Git, registries, builds and releases.", part: "workstation"},
-	{Name: "agent", Description: "A workspace agent: its brief and the development flow.", part: "agent", brief: "brief-agent"},
-	{Name: "desk", Description: "The delivery desk: its brief and the development flow.", part: "desk", brief: "brief-desk"},
-	{Name: "refinement", Description: "A refinement room: its brief and the development flow.", part: "refinement"},
-	{Name: "project-agent", Description: "A long-running project agent: picking, holding and waiting on work, then the development flow.", part: "project-agent"},
+	{Name: "workstation", Description: "A person on a workstation: sign-in, Git, registries, builds and releases."},
+	{Name: "agent", Description: "A workspace agent: its brief and the development flow.", holder: agentdefaults.TicketDispatch},
+	{Name: "desk", Description: "The delivery desk: its brief and the development flow.", holder: agentdefaults.ProjectDelivery},
+	{Name: "refinement", Description: "A refinement room: its brief and the development flow.", holder: agentdefaults.ProjectWork},
+	{Name: "project-agent", Description: "A long-running project agent: picking, holding and waiting on work, then the development flow."},
 }
 
 func find(name string) (Variant, bool) {
@@ -70,22 +62,44 @@ func Detect(c caller.Caller) string {
 	return "workstation"
 }
 
-// Render is a variant's Markdown; domain replaces "<domain>" when set.
-func Render(v Variant, domain string) string {
-	parts := []string{strings.TrimSpace(text(v.part))}
-	if v.brief != "" {
-		if b := strings.TrimSpace(text(v.brief)); b != "" {
-			parts = append(parts, "## Your brief\n\n"+b)
+// Render is a variant's Markdown: its part, the holder's brief where it has
+// a holder, then the flow for every variant but the workstation, each
+// stripped and left out when blank; domain replaces "<domain>" when set.
+func Render(ctx context.Context, s agentconfig.Service, v Variant, domain string) (string, error) {
+	var parts []string
+	add := func(prefix, text string) {
+		if t := wording.Strip(text); t != "" {
+			parts = append(parts, prefix+t)
 		}
 	}
+	part, err := s.Surface(ctx, agentdefaults.GuideKey(v.Name))
+	if err != nil {
+		return "", err
+	}
+	add("", part.SystemPrompt)
+	if v.holder != "" {
+		holder, err := s.Surface(ctx, v.holder)
+		if err != nil {
+			return "", err
+		}
+		brief := holder.SystemPrompt
+		if wording.Strip(brief) == "" {
+			brief = holder.InitialPrompt
+		}
+		add("## Your brief\n\n", brief)
+	}
 	if v.Name != "workstation" {
-		parts = append(parts, strings.TrimSpace(text("flow")))
+		flow, err := s.Surface(ctx, agentdefaults.FlowKey)
+		if err != nil {
+			return "", err
+		}
+		add("", flow.SystemPrompt)
 	}
 	md := strings.Join(parts, "\n\n") + "\n"
-	if d := strings.TrimSpace(domain); d != "" {
+	if d := wording.Strip(domain); d != "" {
 		md = strings.ReplaceAll(md, "<domain>", d)
 	}
-	return md
+	return md, nil
 }
 
 // Hash is the first 16 hex digits of the Markdown's SHA-256.
@@ -121,7 +135,11 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				app.Fail(w, http.StatusBadRequest, "Unknown guide variant: "+wanted+" (known: "+strings.Join(known, ", ")+")")
 				return
 			}
-			md := Render(v, d.Config.Domain)
+			md, err := Render(r.Context(), agentconfig.Service{D: d}, v, d.Config.Domain)
+			if err != nil {
+				app.WriteError(w, d.Log, err)
+				return
+			}
 			app.JSON(w, http.StatusOK, answer{Variant: v.Name, Detected: detected, Markdown: md, Hash: Hash(md)})
 		}),
 		"GET /projects/api/guide/variants": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

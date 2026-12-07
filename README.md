@@ -4,10 +4,10 @@ qits-projects, rewritten in Go (epic qits-3369): the Java service's (`qits-proje
 without release requests and repositories. Release requests move to qits-release (epic qits-3367),
 repositories to the githost (epic qits-3368); this service will call them over their APIs.
 
-**Projects, work, ideas, pitches and dossiers are served (qits-3390, qits-3391, qits-3392).** The
-service starts, migrates its databases and checks every caller's roles as the Java service does. The
-9 project and guide routes, the 22 work routes and the 22 routes of ideas, pitches and dossiers
-answer as Java does (the replay
+**Projects, work, ideas, pitches, dossiers and agent configuration are served (qits-3390,
+qits-3391, qits-3392, qits-3394).** The service starts, migrates its databases and checks every
+caller's roles as the Java service does. The 9 project and guide routes, the 22 work routes, the 22
+routes of ideas, pitches and dossiers and the 15 agent configuration routes answer as Java does (the replay
 of Java's golden masters checks it, see "Contracts"). Every other route answers 501 until the
 feature that implements it lands.
 
@@ -26,7 +26,7 @@ the feature that implements it.
 | `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393 |
-| `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394 |
+| `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394, served |
 | `/projects/{id}/agent-container`, front desk, desk triggers, named agents, `/pins`, the desk daemon's sockets and proxy | 15 | qits-3395 |
 | dispatch, agent waiting | 3 | qits-3396 |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
@@ -48,6 +48,23 @@ named agents come with qits-3395, and until then `app.Deps.NamedAgents` knows no
 creates, changes or archives a pitch as its agent (an admin still reads and archives). An epic's
 dossier inlines figures from its refinement room: rooms come with qits-3393, and until then
 `app.Deps.Figures` answers 404 "No refinement is open for epic …".
+
+The repository writes are a third seam, `app.Deps.Repositories`, until qits-3396 calls the githost:
+`internal/repostub` answers the wrapper row and a project's `qits-agent-config` row as created,
+creating neither, and deletes nothing. Each call logs a warning.
+
+## Agent configuration
+
+The surfaces, the MCP catalog, its credentials and the harness capabilities live in
+`internal/agentconfig`; the shipped surface and guide texts in `internal/agentdefaults/texts`,
+extracted from the Java classes `AgentSurfaceDefaults` and `DevelopmentGuideDefaults` (a test pins
+each text's checksum and their count). At every start the service writes each shipped surface and
+guide part it lacks and rolls an unedited shipped prompt forward to the current text, as Java does.
+The guide reads its parts and each holder's brief from these surfaces.
+
+A credential's value is read in one place: the agent configuration document
+(`GET /agent-configuration`), which carries it as `headerValue` to every role Java admits there,
+`qits:agent` included. No other answer, log line, revision snapshot, event or error carries it.
 
 ## Who may do what
 
