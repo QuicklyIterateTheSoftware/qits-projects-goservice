@@ -1,20 +1,282 @@
-# This repository
+# qits-projects-goservice
 
-> Replace this file with a description of what this component is and does.
+qits-projects, rewritten in Go (epic qits-3369): the Java service's (`qits-projects-service`) API
+without release requests and repositories. Release requests move to qits-release (epic qits-3367),
+repositories to the githost (epic qits-3368); this service will call them over their APIs.
 
-This is a **component repository** of a qits project. It was created blank and attached to its
-project's wrapper repository as a submodule, at `components/<component>/<repository>` — the
-directory says which component it belongs to, and its name tells a reader the role it plays
-(`-service`, `-daemon`, `-frontend`, `-app`, `-cli`, `-oci`, `-javalib`/`-jslib`). The name decides
-nothing: what kind of component it is is stated in `.config/qits/repository.yml`
-(`repository: { archetype: DAEMON }`) or when it is created.
+**This is the skeleton (qits-3389).** The service starts, migrates its databases, checks every
+caller's roles as the Java service does, and answers each route with 501 until the feature that
+implements the route lands. Its database is still empty.
 
-The wrapper is the project: a repository that is not one of its `.gitmodules` entries is not part of
-the project, and reconciling the wrapper is what puts a stray one back.
+It serves `projects-go.qits.<domain>` while the Java service keeps `projects.qits.<domain>`
+(qits-3397 moves the name at the cutover).
 
-## Files
+## Routes
 
-- `.config/qits/repository.yml` — this repository's qits configuration: its actions and bootstrap
-  chain. It is read in-container per workspace from your branch's checkout, so editing it is an
-  ordinary commit.
-- `.gitignore` — build output and local state, per language. Add yours as the component grows.
+Every route of the Java service that stays in qits-projects, under the same path. `internal/api`
+holds them as one table per Java controller, each route with the roles of its `@RolesAllowed` and
+the feature that implements it.
+
+| Routes | Count | Feature |
+|---|---|---|
+| `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390 |
+| `/work…`, `/projects/{project}/work…` | 22 | qits-3391 |
+| ideas, pitches, dossier pages and assets | 22 | qits-3392 |
+| refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393 |
+| `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394 |
+| `/projects/{id}/agent-container`, front desk, desk triggers, named agents, `/pins`, the desk daemon's sockets and proxy | 15 | qits-3395 |
+| dispatch, agent waiting | 3 | qits-3396 |
+| `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
+
+A route checks the caller first: no or an invalid bearer is 401, a token without one of the route's
+roles 403, and the idp out of reach 503. Then it answers 501,
+`{"message": "Not implemented yet: qits-3391 brings this route.", "code": "NOT_IMPLEMENTED"}`.
+
+Three routes also create or remove repositories: `createProject`, `deleteProject` and
+`ensureAgentConfigRepository`. They stay here; the githost will do the repository part.
+
+One route is registered loosely: `GET /work/{qualifiedId}/dossier-assets/{assetId}/content`
+overlaps `GET /work/archetypes/{archetype}/schemas/{door}`. JAX-RS lets the literal segment win; Go's
+ServeMux refuses the pair. So the first is registered with parameters for its later segments and
+checks them itself (`Route.Loose`).
+
+## Who may do what
+
+- **A caller proves itself with an idp bearer** (`Authorization: Bearer`), checked by
+  qits-integrations-golib `auth`.
+- **Each route admits the roles its Java controller names**: the method's `@RolesAllowed`, else the
+  class's. The raw routes admit what their Java classes check: the control socket `qits:system`
+  and `qits:agent`; the container proxy `qits:admin`, `qits:admin-agent` and `qits:desk-admin`;
+  the dial-back any valid bearer (its nonce and the desk's token subject are checked by the route).
+- **`qits:system` may use every API** (owner ruling, qits-3092).
+- What a role alone cannot say (the desk only its own project, an agent only its own project's
+  socket) comes with each route's feature.
+
+## Configuration
+
+| Variable | Meaning |
+|---|---|
+| `QITS_RESOURCE_DB_*` | Required. The service's own database. |
+| `QITS_RESOURCE_EVENTSTREAM_*` | Required. The eventstream outbox's database. |
+| `QITS_RESOURCE_IDP_URL`, `_CLIENT_ID`, `_CLIENT_SECRET` | Required (the URL, or `QITS_DOMAIN`). The service's idp client; it also gets the service's own token. |
+| `QITS_HTTP_ADDR` | Where it listens. Default `:8080`. |
+| `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
+| `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
+
+A missing required setting stops the start, with an error that names it. There is no flag that
+lets the service start without them.
+
+Events name the publisher `qits-projects-goservice`, fixed, so they can be told from the Java
+service's.
+
+One fresh database. The Java service has two (`qits_projects`, `qits_epics`); nothing of them is
+reused. Their data is imported once at the cutover (qits-3397).
+
+## Building and tests
+
+    go vet ./... && go test ./...
+
+- No test skips (owner ruling): a test runs or fails. The tests that need Postgres start an
+  embedded one per package with qits-integrations-golib's `pgtest`. They need `QITS_DOMAIN` and
+  go's credential for qits-mirror (`GOAUTH`, unset means netrc); see `pgtest` in
+  qits-integrations-golib's README.
+- `internal/api` tests every route: no bearer 401, a wrong role 403, each named role and
+  `qits:system` 501. It also checks that no release-request or repository route is here.
+- `run_test.go` tests the start: it refuses without each required setting, and serves and stops.
+- The schema is `migrations/V<NNNN>__<name>.sql`, applied at start. Never edit an applied
+  migration.
+- The contract tests link libpact_ffi (CGO); see qits-integrations-golib's README.
+
+## Contracts
+
+Declared in `.config/qits/release.yml` and checked by qits-integrations-golib's `contracts` package
+from `internal/contracts`. While every route answers 501 only this is declared:
+
+- **This service's own pacts.** Every outbound call is a library's: the idp calls of `auth` and the
+  publish of `eventstream`. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails on a
+  call no pact covers.
+- **The OpenAPI document**, `docs/planned/openapi.yml`: the Java document without the release and
+  repository operations. Operations Java leaves unnamed take the name of their Java golden
+  masters. Served at `/projects/q/openapi`. `TestOpenAPI` holds it to the routes. It is not
+  `docs/openapi.yml` yet, because qits-ci's golden-master coverage gate (qits-1940) refuses a
+  release whose `docs/openapi.yml` has an operation with no golden master.
+
+The features of epic qits-3369 add the rest as their routes answer: the consumers' pacts
+(`provider: qits-projects-service`), the Java golden masters, `docs/openapi.yml` and its
+`@apidocs` artifact.
+
+Rewrite the pacts with `QITS_GOLDEN_UPDATE=true go test ./internal/contracts/`, and review the diff.
+
+## Every Java route, and where it goes
+
+"here" is this service, with the feature that implements the route. "mixed" routes stay here but
+also touch repositories.
+
+| Java controller | Method | Path | operationId | Roles | Where |
+|---|---|---|---|---|---|
+| AgentCapabilityController | GET | `/projects/api/agent-capabilities` | getAgentCapabilities | admin, admin-agent, desk-admin, system, agent | here, qits-3394 |
+| AgentCapabilityController | PUT | `/projects/api/agent-capabilities` | reportAgentCapabilities | admin, admin-agent, desk-admin, system | here, qits-3394 |
+| AgentConfigurationController | GET | `/projects/api/agent-configuration` | getAgentConfiguration | admin, admin-agent, desk-admin, system, agent | here, qits-3394 |
+| AgentContainerController | POST | `/projects/api/projects/{projectId}/agent-container/ensure` | ensureFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
+| AgentContainerController | POST | `/projects/api/projects/{projectId}/agent-container/stop` | stopFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
+| AgentContainerController | GET | `/projects/api/projects/{projectId}/agent-container` | getFrontDesk | admin, admin-agent, desk-admin, agent | here, qits-3395 |
+| AgentContainerController | DELETE | `/projects/api/projects/{projectId}/agent-container` | deleteFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
+| AgentMcpCatalogController | GET | `/projects/api/agent-mcp-catalog` | listAgentMcpCatalog | admin, admin-agent, desk-admin, agent | here, qits-3394 |
+| AgentMcpCatalogController | GET | `/projects/api/agent-mcp-catalog/credentials` | listAgentMcpCredentials | admin, admin-agent, desk-admin, agent | here, qits-3394 |
+| AgentMcpCatalogController | PUT | `/projects/api/agent-mcp-catalog/credentials/{key}` | setAgentMcpCredential | admin, admin-agent | here, qits-3394 |
+| AgentMcpCatalogController | DELETE | `/projects/api/agent-mcp-catalog/credentials/{key}` | deleteAgentMcpCredential | admin, admin-agent | here, qits-3394 |
+| AgentMcpCatalogController | GET | `/projects/api/agent-mcp-catalog/{key}` | getAgentMcpCatalogEntry | admin, admin-agent, desk-admin, agent | here, qits-3394 |
+| AgentMcpCatalogController | PUT | `/projects/api/agent-mcp-catalog/{key}` | saveAgentMcpCatalogEntry | admin, admin-agent | here, qits-3394 |
+| AgentMcpCatalogController | DELETE | `/projects/api/agent-mcp-catalog/{key}` | deleteAgentMcpCatalogEntry | admin, admin-agent | here, qits-3394 |
+| AgentSurfaceConfigurationController | GET | `/projects/api/agent-surfaces` | listAgentSurfaces | admin, admin-agent, desk-admin, agent | here, qits-3394 |
+| AgentSurfaceConfigurationController | GET | `/projects/api/agent-surfaces/{surface}` | getAgentSurface | admin, admin-agent, desk-admin, agent | here, qits-3394 |
+| AgentSurfaceConfigurationController | PUT | `/projects/api/agent-surfaces/{surface}` | updateAgentSurface | admin, admin-agent, desk-admin | here, qits-3394 |
+| AgentSurfaceConfigurationController | GET | `/projects/api/agent-surfaces/{surface}/revisions` | listAgentSurfaceRevisions | admin, admin-agent, desk-admin, agent | here, qits-3394 |
+| BranchDeliveriesController | GET | `/projects/api/branch-deliveries` | getBranchDeliveries | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| DevelopmentGuideController | GET | `/projects/api/guide` | getDevelopmentGuide | admin, admin-agent, desk-admin, desk, agent | here, qits-3390 |
+| DevelopmentGuideController | GET | `/projects/api/guide/variants` | listDevelopmentGuideVariants | admin, admin-agent, desk-admin, desk, agent | here, qits-3390 |
+| GcController | POST | `/projects/api/gc/tags` | collectTags | admin, admin-agent, system | githost (qits-3368) |
+| PinsController | GET | `/projects/api/pins` | listLaunchPins | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
+| PitchController | GET | `/projects/api/pitches` | listPitches | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
+| PitchController | GET | `/projects/api/pitches/{id}` | getPitch | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
+| PitchController | GET | `/projects/api/pitches/{id}/versions/{number}` | getPitchVersion | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
+| PitchController | POST | `/projects/api/pitches` | createPitch | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
+| PitchController | POST | `/projects/api/pitches/{id}/versions` | addPitchVersion | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
+| PitchController | POST | `/projects/api/pitches/{id}/archive` | archivePitch | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
+| ProjectAgentsController | GET | `/projects/api/projects/{projectId}/agents` | listAgents | admin, admin-agent, desk-admin | here, qits-3395 |
+| ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/prompt` | promptAgent | admin, admin-agent, desk-admin | here, qits-3395 |
+| ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/start` | startAgent | admin, admin-agent, desk-admin | here, qits-3395 |
+| ProjectAgentsController | GET | `/projects/api/projects/{projectId}/agents/{name}/last-answer` | getAgentLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
+| ProjectController | POST | `/projects/api/projects` | createProject | admin, admin-agent | here, qits-3390, mixed |
+| ProjectController | GET | `/projects/api/projects/{id}` | getProject | admin, admin-agent, desk-admin, agent | here, qits-3390 |
+| ProjectController | GET | `/projects/api/projects` | listProjects | admin, admin-agent, desk-admin, system, agent | here, qits-3390 |
+| ProjectController | PUT | `/projects/api/projects/{id}` | updateProject | admin, admin-agent, desk-admin, desk | here, qits-3390 |
+| ProjectController | POST | `/projects/api/projects/{projectId}/reconcile` | reconcileProject | admin, admin-agent, desk-admin, desk | here, qits-3390 |
+| ProjectController | DELETE | `/projects/api/projects/{id}` | deleteProject | admin, admin-agent | here, qits-3390, mixed |
+| ProjectController | GET | `/projects/api/projects/{projectId}/repositories` | listProjectRepositories | admin, admin-agent, desk-admin, system, agent | githost (qits-3368) |
+| ProjectController | GET | `/projects/api/projects/{projectId}/repositories/by-name/{repoName}` | resolveRepositoryName | system, agent | githost (qits-3368) |
+| ProjectController | POST | `/projects/api/projects/{projectId}/repositories` | createProjectRepository | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| ProjectController | POST | `/projects/api/projects/{projectId}/agent-config-repository` | ensureAgentConfigRepository | admin, admin-agent, desk-admin, agent | here, qits-3394, mixed |
+| ProjectController | POST | `/projects/api/projects/{projectId}/repositories/adopt` | adoptRepository | system | githost (qits-3368) |
+| ProjectController | POST | `/projects/api/projects/{projectId}/repositories/backup-sync` | backupSyncProject | admin, admin-agent | githost (qits-3368) |
+| ProjectController | POST | `/projects/api/projects/{projectId}/repositories/reconcile` | reconcileProjectRepositories | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-triggers` | listDeskTriggerMessages | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
+| ProjectEventsController | GET | `/projects/api/projects/{projectId}/events` | streamProjectEvents | admin, admin-agent, desk-admin, agent | here, qits-3390 |
+| ProjectFrontDeskController | POST | `/projects/api/projects/{projectId}/front-desk/prompt` | promptFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
+| ProjectFrontDeskController | GET | `/projects/api/projects/{projectId}/front-desk/last-answer` | getFrontDeskLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
+| ProjectRefinementsController | GET | `/projects/api/projects/{projectId}/refinements` | listProjectRefinements | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| ProjectReleaseRequestsController | GET | `/projects/api/projects/{projectId}/release-requests` | listProjectReleaseRequests | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ProjectReleaseRequestsController | GET | `/projects/api/projects/{projectId}/release-requests/{ref}` | getProjectReleaseRequest | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ProjectWorkWorkspacesController | GET | `/projects/api/projects/{project}/work/workspaces` | listProjectWorkWorkspaces | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| RefinementController | GET | `/projects/api/refinements/{id}` | getRefinement | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementController | POST | `/projects/api/refinements/{id}/ensure` | ensureRefinementSession | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementController | POST | `/projects/api/refinements/{id}/stop` | stopRefinementSession | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementController | POST | `/projects/api/refinements/{id}/ensure-container` | ensureRefinementContainer | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementController | POST | `/projects/api/refinements/{id}/discard` | discardRefinement | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementDesignController | GET | `/projects/api/refinements/{id}/designs` | listRefinementDesigns | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementDesignController | POST | `/projects/api/refinements/{id}/designs` | addRefinementDesign | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementDesignController | GET | `/projects/api/refinements/{id}/designs/{designId}` | getRefinementDesign | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementDesignController | PUT | `/projects/api/refinements/{id}/designs/{designId}` | updateRefinementDesign | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementDesignController | DELETE | `/projects/api/refinements/{id}/designs/{designId}` | deleteRefinementDesign | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementEventsController | GET | `/projects/api/refinements/{id}/events` | streamRefinementEvents | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementPromptAttachmentController | GET | `/projects/api/refinements/{id}/prompt-attachments` | listRefinementPromptAttachments | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementPromptAttachmentController | POST | `/projects/api/refinements/{id}/prompt-attachments` | addRefinementPromptAttachment | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementPromptAttachmentController | PUT | `/projects/api/refinements/{id}/prompt-attachments/{attachmentId}` | replaceRefinementPromptAttachment | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementPromptAttachmentController | GET | `/projects/api/refinements/{id}/prompt-attachments/{attachmentId}/content` | getRefinementPromptAttachmentContent | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementPromptAttachmentController | DELETE | `/projects/api/refinements/{id}/prompt-attachments/{attachmentId}` | deleteRefinementPromptAttachment | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementPromptDraftController | GET | `/projects/api/refinements/{id}/prompt-draft` | getRefinementPromptDraft | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| RefinementPromptDraftController | PUT | `/projects/api/refinements/{id}/prompt-draft` | saveRefinementPromptDraft | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| RefinementPromptDraftController | DELETE | `/projects/api/refinements/{id}/prompt-draft` | deleteRefinementPromptDraft | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests` | createReleaseRequest | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/sources` | addReleaseRequestSource | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/sources/priority` | setReleaseSourcePriority | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/sources/move` | moveReleaseRequestSource | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/withdraw` | withdrawReleaseRequest | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | PUT | `/projects/api/repositories/{repoId}/release-requests/{requestId}/deploy-hold` | setReleaseRequestDeployHold | admin, admin-agent, desk-admin, desk, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/approve` | approveReleaseRequest | admin, admin-agent, desk-admin, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/decline` | declineReleaseRequest | admin, admin-agent, desk-admin, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/approval-eligibility` | getReleaseRequestApprovalEligibility | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/approvals` | listReleaseRequestApprovals | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests` | listRepositoryReleaseRequests | admin, admin-agent, desk-admin, system, agent, ci-run | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}` | getReleaseRequest | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/commits` | listReleaseRequestCommits | admin, admin-agent, desk-admin, system, agent, ci-run | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/changes` | listReleaseRequestChanges | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/dependency-changes` | listReleaseRequestDependencyChanges | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/changes/diff` | getReleaseRequestChangeDiff | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/changes/submodule` | getReleaseRequestSubmoduleChanges | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/changes/submodule/diff` | getReleaseRequestSubmoduleChangeDiff | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | GET | `/projects/api/repositories/{repoId}/release-requests/{requestId}/artifacts` | getReleaseRequestArtifacts | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/pipeline/{phase}/rerun` | rerunReleasePipelinePhase | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/automations/{kind}/runs` | rerunReleaseRequestAutomation | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/automations/waivers` | waiveReleaseRequestAutomations | admin, admin-agent, desk-admin, desk | qits-release (qits-3367) |
+| ReleaseRequestController | POST | `/projects/api/repositories/{repoId}/release-requests/{requestId}/upstream-overrides` | overrideReleaseRequestUpstream | admin, admin-agent, desk-admin, desk | qits-release (qits-3367) |
+| RepositoryController | GET | `/projects/api/repositories` | listRepositories | admin, admin-agent, desk-admin, system, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}` | getRepository | admin, admin-agent, desk-admin, system, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/branches` | listRepositoryBranches | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/commits` | listBranchCommits | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/commits/{commitHash}/changes` | listCommitChanges | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/commits/{commitHash}/diff` | getCommitFileDiff | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/commit-subjects` | measureCommitSubjects | admin, admin-agent, desk-admin, agent, system | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/commits/{commitHash}/builds` | listCommitBuilds | admin, admin-agent, desk-admin, system, agent | githost (qits-3368) |
+| RepositoryController | DELETE | `/projects/api/repositories/{repoId}/branches` | deleteRepositoryBranch | admin, admin-agent | githost (qits-3368) |
+| RepositoryController | DELETE | `/projects/api/repositories/{repoId}` | deleteRepository | admin, admin-agent | githost (qits-3368) |
+| RepositoryController | POST | `/projects/api/repositories/{repoId}/pull` | pullRepository | admin, admin-agent | githost (qits-3368) |
+| RepositoryController | POST | `/projects/api/repositories/{repoId}/push` | pushRepository | admin, admin-agent | githost (qits-3368) |
+| RepositoryController | POST | `/projects/api/repositories/{repoId}/sync` | syncRepository | admin, admin-agent | githost (qits-3368) |
+| RepositoryController | POST | `/projects/api/repositories/{repoId}/backup-sync` | backupSyncRepository | admin, admin-agent | githost (qits-3368) |
+| RepositoryController | POST | `/projects/api/repositories/{repoId}/backup-reset` | backupResetRepository | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/backup-resets` | listRepositoryBackupResets | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/sync-status` | getRepositorySyncStatus | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| RepositoryController | GET | `/projects/api/repositories/{repoId}/active-process` | getRepositoryActiveProcess | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| RepositoryController | PATCH | `/projects/api/repositories/{repoId}` | renameRepository | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| RepositoryController | PUT | `/projects/api/repositories/{repoId}/main-branch` | setRepositoryMainBranch | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| RepositoryController | POST | `/projects/api/repositories/{repoId}/archive` | archiveRepository | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| RepositoryController | POST | `/projects/api/repositories/{repoId}/unarchive` | unarchiveRepository | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| TechnicalProcessEventsController | GET | `/projects/api/technical-processes/{id}/events` | streamTechnicalProcessEvents | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
+| WorkAgentWaitingController | POST | `/projects/api/work/{qualifiedId}/agent-waiting` | reportWorkAgentWaiting | system | here, qits-3396 |
+| WorkDispatchController | POST | `/projects/api/work/{qualifiedId}/dispatch` | dispatchWork | admin, admin-agent, desk-admin, desk | here, qits-3396 |
+| WorkDispatchController | GET | `/projects/api/work/{qualifiedId}/dispatch` | getWorkDispatch | admin, admin-agent, desk-admin, agent | here, qits-3396 |
+| WorkRefinementController | POST | `/projects/api/work/{qualifiedId}/refinement` | startWorkRefinement | admin, admin-agent, desk-admin, desk | here, qits-3393 |
+| WorkRefinementController | GET | `/projects/api/work/{qualifiedId}/refinement` | getWorkRefinement | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| WorkWorkspacesController | GET | `/projects/api/work/{qualifiedId}/workspaces` | listWorkWorkspaces | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WrapperClosingsController | GET | `/projects/api/projects/{project}/wrapper-closings` | listWrapperClosings | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| IdeaController | GET | `/projects/api/ideas` | listIdeas | admin, admin-agent, desk-admin, agent, system | here, qits-3392 |
+| IdeaController | GET | `/projects/api/ideas/{id}` | getIdea | admin, admin-agent, desk-admin, agent, system | here, qits-3392 |
+| IdeaController | POST | `/projects/api/ideas` | createIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |
+| IdeaController | PATCH | `/projects/api/ideas/{id}` | patchIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |
+| IdeaController | PUT | `/projects/api/ideas/{id}/priority` | reprioritizeIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |
+| IdeaController | POST | `/projects/api/ideas/{id}/archive` | archiveIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |
+| IdeaController | POST | `/projects/api/ideas/{id}/unarchive` | unarchiveIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |
+| ProjectWorkController | GET | `/projects/api/projects/{project}/work` | listProjectWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| ProjectWorkController | GET | `/projects/api/projects/{project}/work/briefs` | listProjectWorkBriefs | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkArchetypesController | GET | `/projects/api/work/archetypes` | listWorkArchetypes | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkArchetypesController | GET | `/projects/api/work/archetypes/{archetype}/schemas/{door}` | getWorkArchetypeSchema | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkAuditController | GET | `/projects/api/work/{qualifiedId}/audit` | getWorkAudit | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkChildrenController | GET | `/projects/api/work/{qualifiedId}/children` | listWorkChildren | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkChildrenController | POST | `/projects/api/work/{qualifiedId}/children` | createWorkChild | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkCommentController | GET | `/projects/api/work/{qualifiedId}/comments` | listWorkComments | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
+| WorkCommentController | POST | `/projects/api/work/{qualifiedId}/comments` | addWorkComment | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
+| WorkCommentController | PATCH | `/projects/api/work/{qualifiedId}/comments/{commentId}` | editWorkComment | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkCommentController | DELETE | `/projects/api/work/{qualifiedId}/comments/{commentId}` | deleteWorkComment | admin, admin-agent, desk-admin, desk | here, qits-3391 |
+| WorkController | GET | `/projects/api/work/{qualifiedId}` | getWork | admin, admin-agent, desk-admin, agent, system, ci-run | here, qits-3391 |
+| WorkController | POST | `/projects/api/work` | createWork | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
+| WorkController | PUT | `/projects/api/work/{qualifiedId}` | putWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkController | PATCH | `/projects/api/work/{qualifiedId}` | patchWork | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
+| WorkController | PUT | `/projects/api/work/{qualifiedId}/priority` | reprioritizeWork | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
+| WorkController | POST | `/projects/api/work/transition` | transitionWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| WorkController | POST | `/projects/api/work/{qualifiedId}/status` | setWorkStatus | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
+| WorkController | POST | `/projects/api/work/{qualifiedId}/blocked` | setWorkBlocked | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
+| WorkController | DELETE | `/projects/api/work/{qualifiedId}` | deleteWork | admin, admin-agent, desk-admin, agent, desk | here, qits-3391 |
+| WorkDossierAssetController | POST | `/projects/api/work/{qualifiedId}/dossier-assets` | inlineWorkDossierAsset | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierAssetController | GET | `/projects/api/work/{qualifiedId}/dossier-assets` | listWorkDossierAssets | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierAssetController | GET | `/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content` | getWorkDossierAssetContent | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierController | GET | `/projects/api/work/{qualifiedId}/dossier` | listWorkDossier | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierController | POST | `/projects/api/work/{qualifiedId}/dossier` | createWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierController | GET | `/projects/api/work/{qualifiedId}/dossier/{page}` | getWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierController | PUT | `/projects/api/work/{qualifiedId}/dossier/{page}` | putWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierController | POST | `/projects/api/work/{qualifiedId}/dossier/{page}/move` | moveWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| WorkDossierController | DELETE | `/projects/api/work/{qualifiedId}/dossier/{page}` | deleteWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
+| AgentControlSocket | WS | `/projects/daemon/{projectId}` |  | system, agent | here, qits-3395 |
+| DaemonStreamRoute | any | `/projects/daemon/stream/{nonce}` |  | any valid bearer, nonce | here, qits-3395 |
+| ContainerProxyRoute | any | `/projects/container/{projectId}/…` |  | system, admin, admin-agent, desk-admin | here, qits-3395 |
+| RemoteLoginTerminalSocket | WS | `/projects/api/repositories/{repoId}/remote-login` |  | admin, admin-agent | githost (qits-3368) |

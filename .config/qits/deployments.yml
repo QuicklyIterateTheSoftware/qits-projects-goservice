@@ -1,0 +1,35 @@
+# How qits-deployments deploys this repository. It reads this file from the git host at the built
+# sha, so the answer travels with the commit.
+#
+# The application name is derived from the repository: qits-projects-goservice (image
+# qits/qits-projects-goservice, databases qits_projects_goservice and
+# qits_projects_goservice_eventstream, idp client <env>-qits-projects-goservice). Nothing of the
+# Java service's databases (qits_projects, qits_epics) is reused: their data is imported once at the
+# cutover (qits-3397).
+
+# ITS OWN HOST WHILE BOTH SERVICES RUN (epic qits-3369): projects-go.qits.<domain>. The Java
+# service keeps projects.qits.<domain> until the cutover (qits-3397). The edge picks the
+# application by host name alone, so the same route prefix as the Java service never reaches this
+# service on the Java service's name.
+host: projects-go
+
+# The Java service's prefix: /projects/api (REST), /projects/q (health, OpenAPI), and the desk
+# daemon's sockets and proxy under /projects/daemon and /projects/container.
+routes: /projects
+
+# PRIVATE, as the Java service: served by the private edges only.
+exposure: private
+
+health_path: /projects/q/health/ready
+
+# START-FIRST: the service keeps nothing on disk, and the migrations take a postgres advisory lock,
+# so two processes during a deploy are safe.
+update_order: start-first
+
+# THE MEMORY CEILING. One Go process that serves 501s, as the Go workspaces service's first cap.
+# Raise it as the features of epic qits-3369 add work, from measured use (container.memory.anon).
+memory: 256m
+
+# The service's own database (empty until the features add tables), the eventstream outbox's
+# database, and its own idp service client.
+resources: postgresql:db, postgresql:eventstream:qits_projects_goservice_eventstream, idp:client
