@@ -33,6 +33,39 @@ type Agent struct {
 	WrapperBranch *string
 	// State is ACTIVE, OBSOLETE or REMOVED: qits-workspaces' word.
 	State *string
+	// RunState is the far side's run state; Slot whether its workspace
+	// holds its lease: HELD, QUEUED or NONE. Each nil when not sent.
+	RunState, Slot *string
+	// Branches are the branches the agent pushed.
+	Branches []Branch
+}
+
+// Branch is one branch an agent pushed, in a repository.
+type Branch struct {
+	RepositoryID, Branch string
+}
+
+// The agent slots (Java WorkspaceAgentDispatch.Agent).
+const (
+	SlotHeld   = "HELD"
+	SlotQueued = "QUEUED"
+)
+
+// Active: the agent works on its item (Java Agent.active): its state is
+// ACTIVE, or not sent.
+func (a Agent) Active() bool { return a.State == nil || *a.State == "" || *a.State == "ACTIVE" }
+
+// SlotOrFallback is Slot, or for a far side that does not send it QUEUED
+// while the run state is QUEUED or no workspace is named, else HELD (Java
+// Agent.slotOrFallback).
+func (a Agent) SlotOrFallback() string {
+	if a.Slot != nil && strings.TrimSpace(*a.Slot) != "" {
+		return *a.Slot
+	}
+	if (a.RunState != nil && *a.RunState == SlotQueued) || a.WorkspaceRowID == nil {
+		return SlotQueued
+	}
+	return SlotHeld
 }
 
 // Signal is a work item's new state, for its agent.
@@ -135,7 +168,17 @@ func agentOf(row map[string]any) (Agent, bool) {
 		return Agent{}, false
 	}
 	a := Agent{AgentID: id, RepositoryID: repo, WorkID: text(row["workId"]), EntityID: text(row["entityId"]),
-		WrapperBranch: text(row["wrapperBranch"]), State: text(row["state"])}
+		WrapperBranch: text(row["wrapperBranch"]), State: text(row["state"]), RunState: text(row["runState"]),
+		Slot: text(row["slot"])}
+	pushed, _ := row["branches"].([]any)
+	for _, item := range pushed {
+		b, _ := item.(map[string]any)
+		repo, okRepo := b["repositoryId"].(string)
+		name, _ := b["branch"].(string)
+		if okRepo && strings.TrimSpace(name) != "" {
+			a.Branches = append(a.Branches, Branch{RepositoryID: repo, Branch: name})
+		}
+	}
 	if n, ok := row["workspaceRowId"].(float64); ok {
 		v := int64(n)
 		a.WorkspaceRowID = &v
@@ -180,39 +223,185 @@ func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	return work
 }
 
-// Deliver hands the agent of workID one turn with text.
-func (c *Client) Deliver(ctx context.Context, workID, text string) {
+// The outcomes of a turn (Java WorkspaceAgentTurns.Outcome).
+const (
+	Delivered = "DELIVERED"
+	Launched  = "LAUNCHED"
+	Resumed   = "RESUMED"
+	NoAgent   = "NO_AGENT"
+	CouldNot  = "COULD_NOT"
+)
+
+// Turn is what became of a turn: its outcome and the far side's sentence
+// (Java WorkspaceAgentTurns.Turn).
+type Turn struct {
+	Outcome, Detail string
+}
+
+// Spoken: the agent was told, launched or resumed.
+func (t Turn) Spoken() bool {
+	return t.Outcome == Delivered || t.Outcome == Launched || t.Outcome == Resumed
+}
+
+// Deliver hands the agent of workID one turn with text; what became of it
+// is only logged.
+func (c *Client) Deliver(ctx context.Context, workID, text string) { c.Turn(ctx, workID, text) }
+
+// Turn hands the agent of workID one turn with text and says what became
+// of it. It never fails: a failure is COULD_NOT with the reason (Java
+// HttpWorkspaceAgentTurns.deliver).
+func (c *Client) Turn(ctx context.Context, workID, text string) Turn {
 	body, _ := json.Marshal(struct {
 		WorkID       string `json:"workId"`
 		Text         string `json:"text"`
 		CompactFirst bool   `json:"compactFirst"`
 	}{workID, text, false})
-	couldNot := func(reason string, args ...any) {
-		c.Log.Warn("could not tell the agent of a work item what happened", append([]any{"work", workID, "reason", reason}, args...)...)
+	couldNot := func(reason string) Turn {
+		c.Log.Warn("could not tell the agent of a work item what happened; the transition stands", "work", workID, "reason", reason)
+		return Turn{Outcome: CouldNot, Detail: reason}
 	}
 	status, raw, err := c.do(ctx, deliveryTimeout, http.MethodPost, "/workspaces/api/agent-dispatches/delivery", body)
 	switch {
 	case err != nil:
-		couldNot("the call failed", "error", err)
-		return
+		return couldNot(err.Error())
 	case status/100 != 2:
-		couldNot("refused", "status", status, "body", clip(raw))
-		return
+		return couldNot(fmt.Sprintf("qits-workspaces answered %d: %s", status, clip(raw)))
 	}
 	var answer map[string]any
 	if err := json.Unmarshal(raw, &answer); err != nil {
-		couldNot("an answer that is no JSON", "error", err)
-		return
+		return couldNot("qits-workspaces answered something unreadable: " + err.Error())
 	}
+	detail, _ := answer["detail"].(string)
 	if id, _ := answer["agentId"].(string); strings.TrimSpace(id) == "" {
 		c.Log.Debug("the work item has no agent, so the turn was not delivered", "work", workID)
-		return
+		return Turn{Outcome: NoAgent, Detail: detail}
 	}
-	if answer["launched"] != true && answer["resumed"] != true && answer["delivered"] != true {
-		couldNot("neither delivered, launched nor resumed", "body", clip(raw))
-		return
+	outcome := ""
+	switch {
+	case answer["resumed"] == true:
+		outcome = Resumed
+	case answer["launched"] == true:
+		outcome = Launched
+	case answer["delivered"] == true:
+		outcome = Delivered
+	default:
+		return couldNot("qits-workspaces neither delivered, launched nor resumed: " + clip(raw))
 	}
-	c.Log.Info("qits-workspaces took the turn", "work", workID, "agent", answer["agentId"])
+	c.Log.Info("qits-workspaces took the turn", "work", workID, "agent", answer["agentId"], "outcome", outcome)
+	return Turn{Outcome: outcome, Detail: detail}
+}
+
+// Subject is the work item an agent is dispatched onto (Java
+// WorkspaceAgentDispatch.Subject).
+type Subject struct {
+	WorkID string
+	// QualifiedID is the item as a person names it; "" when not known.
+	QualifiedID string
+	Title       string
+	Status      string
+	Blocked     bool
+	// Archetype is TICKET or EPIC: it names ticketId or epicId.
+	Archetype string
+}
+
+// Dispatched is the agent a dispatch made or adopted (Java
+// WorkspaceAgentDispatch.Dispatch).
+type Dispatched struct {
+	AgentID        string
+	WorkspaceRowID *int64
+	RepositoryID   *string
+	Fresh          bool
+	AgentLaunch    *string
+	AgentIdentity  *string
+}
+
+// Assignee is who the item is assigned to: the agent's identity, else
+// "agent <id>".
+func (d Dispatched) Assignee() string {
+	if d.AgentIdentity != nil && strings.TrimSpace(*d.AgentIdentity) != "" {
+		return *d.AgentIdentity
+	}
+	return "agent " + d.AgentID
+}
+
+// DispatchTimeout bounds one dispatch, as Java's.
+const DispatchTimeout = 60 * time.Second
+
+// Dispatch makes or adopts the work item's agent and places it on
+// wrapperBranch of the wrapper repositoryID with instruction (Java
+// HttpWorkspaceAgentDispatch.dispatchAgent). Somebody waits on it, so a
+// failed exchange is a 502 HTTPError.
+func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch string, s Subject, instruction string) (Dispatched, error) {
+	body := []byte(`{"repositoryId":` + quote(repositoryID) + `,"wrapperBranch":` + quote(wrapperBranch))
+	add := func(name, value string) { body = append(body, []byte(`,"`+name+`":`+value)...) }
+	if s.WorkID != "" {
+		add("workId", quote(s.WorkID))
+	}
+	if s.QualifiedID != "" {
+		add("entityId", quote(s.QualifiedID))
+	}
+	if s.Title != "" {
+		add("entityTitle", quote(s.Title))
+	}
+	if s.Status != "" {
+		add("entityStatus", quote(s.Status))
+	}
+	add("entityBlocked", fmt.Sprint(s.Blocked))
+	switch s.Archetype {
+	case "TICKET":
+		add("ticketId", quote(s.WorkID))
+	case "EPIC":
+		add("epicId", quote(s.WorkID))
+	}
+	add("instruction", quote(instruction))
+	body = append(body, '}')
+	failed := func(reason string) error {
+		return &DispatchError{Message: "Could not dispatch an agent onto " + wrapperBranch + ": " + reason}
+	}
+	status, raw, err := c.do(ctx, DispatchTimeout, http.MethodPost, "/workspaces/api/agent-dispatches", body)
+	switch {
+	case err != nil:
+		return Dispatched{}, failed("could not reach qits-workspaces: " + err.Error())
+	case status != http.StatusOK:
+		return Dispatched{}, failed(fmt.Sprintf("qits-workspaces answered %d: %s", status, string(raw)))
+	}
+	var answer struct {
+		Agent         map[string]any `json:"agent"`
+		Fresh         any            `json:"fresh"`
+		AgentLaunch   any            `json:"agentLaunch"`
+		AgentIdentity any            `json:"agentIdentity"`
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return Dispatched{}, failed("qits-workspaces answered something unreadable: " + err.Error())
+	}
+	id, _ := answer.Agent["agentId"].(string)
+	if strings.TrimSpace(id) == "" {
+		return Dispatched{}, failed("qits-workspaces answered no agent id: " + string(raw))
+	}
+	out := Dispatched{AgentID: id, RepositoryID: text(answer.Agent["repositoryId"]), Fresh: answer.Fresh == true}
+	if n, ok := answer.Agent["workspaceRowId"].(float64); ok {
+		v := int64(n)
+		out.WorkspaceRowID = &v
+	}
+	if answer.AgentLaunch != nil {
+		launch := fmt.Sprint(answer.AgentLaunch)
+		out.AgentLaunch = &launch
+	}
+	if who, ok := answer.AgentIdentity.(string); ok && strings.TrimSpace(who) != "" {
+		out.AgentIdentity = &who
+	}
+	c.Log.Info("qits-workspaces dispatched an agent", "agent", id, "branch", wrapperBranch, "fresh", out.Fresh)
+	return out, nil
+}
+
+// DispatchError is a dispatch that failed at qits-workspaces: Java's 502.
+type DispatchError struct{ Message string }
+
+func (e *DispatchError) Error() string { return e.Message }
+
+func quote(s string) string {
+	raw, _ := json.Marshal(s)
+	return string(raw)
 }
 
 // EntityChanged tells the agent of s.WorkID the work item's new state.

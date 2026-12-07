@@ -525,6 +525,75 @@ func (q *Queries) InsertTag(ctx context.Context, arg InsertTagParams) error {
 	return err
 }
 
+const listAgentWaitingBetween = `-- name: ListAgentWaitingBetween :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity
+where agent_waiting_since > $1 and agent_waiting_since <= $2 and agent_waiting_on is null
+order by agent_waiting_since, id
+`
+
+type ListAgentWaitingBetweenParams struct {
+	After *time.Time
+	UpTo  *time.Time
+}
+
+// The rows whose agent's wait crossed the debounce in (after, up_to]
+// (Java AgentWaitingService.waitingSince).
+func (q *Queries) ListAgentWaitingBetween(ctx context.Context, arg ListAgentWaitingBetweenParams) ([]Entity, error) {
+	rows, err := q.db.Query(ctx, listAgentWaitingBetween, arg.After, arg.UpTo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Entity
+	for rows.Next() {
+		var i Entity
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuditOfEntity = `-- name: ListAuditOfEntity :many
 select id, causation_id, entity_type, entity_id, epic_id, operation, changed_by, changed_at, snapshot from audit_entry where entity_type = $1 and entity_id = $2 order by changed_at desc, id desc
 `
@@ -896,6 +965,35 @@ func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfR
 	return items, nil
 }
 
+const listPreApprovedAtRefinedWithNeeds = `-- name: ListPreApprovedAtRefinedWithNeeds :many
+select e.id from entity e
+where e.archetype in ('EPIC', 'TICKET') and e.status = 'REFINED' and e.dispatch_continues
+  and e.pre_approved_by is not null and not e.blocked
+  and exists (select 1 from work_need n where n.entity_id = e.id)
+order by e.project_id, e.number
+`
+
+// Java EntityDispatchService.preApprovedAtRefinedWithNeeds.
+func (q *Queries) ListPreApprovedAtRefinedWithNeeds(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPreApprovedAtRefinedWithNeeds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectEntities = `-- name: ListProjectEntities :many
 select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where project_id = $1 order by created_at, id
 `
@@ -1155,6 +1253,33 @@ func (q *Queries) NextEntityNumber(ctx context.Context, projectID string) (int64
 	var number int64
 	err := row.Scan(&number)
 	return number, err
+}
+
+const recordAgentWaiting = `-- name: RecordAgentWaiting :exec
+update entity set agent_activity_at = $1, agent_waiting_since = $2,
+    agent_waiting_cause = $3, agent_waiting_on = $4
+where id = $5
+`
+
+type RecordAgentWaitingParams struct {
+	AgentActivityAt   *time.Time
+	AgentWaitingSince *time.Time
+	AgentWaitingCause *string
+	AgentWaitingOn    *string
+	ID                string
+}
+
+// Java AgentWaitingService.record's native update: the session's frame,
+// and never updated_at.
+func (q *Queries) RecordAgentWaiting(ctx context.Context, arg RecordAgentWaitingParams) error {
+	_, err := q.db.Exec(ctx, recordAgentWaiting,
+		arg.AgentActivityAt,
+		arg.AgentWaitingSince,
+		arg.AgentWaitingCause,
+		arg.AgentWaitingOn,
+		arg.ID,
+	)
+	return err
 }
 
 const saveEntity = `-- name: SaveEntity :exec

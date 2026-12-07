@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
-	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
@@ -246,6 +245,11 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 		return Item{}, err
 	}
 	s.hint(cur.ProjectID, hints.Epics, hints.Tickets)
+	if needs != nil {
+		// A needs write that leaves none unmet resumes the run they held
+		// (Java WorkEntityDoors.resumeIfReleased).
+		s.resumeHeld(ctx, written.ID, deref(by))
+	}
 	return s.answer(ctx, written, cur)
 }
 
@@ -614,8 +618,10 @@ func PhaseImplementStarts(status string) bool {
 }
 
 // announceMoves publishes EntityTransitioned for one batch of moved rows
-// and WorkNeedMet for the needs their moves met, then tells the hooks. A
-// before of "" is a row the batch created (a supersede's successor).
+// and WorkNeedMet for the needs their moves met, and tells the agent of
+// each epic and ticket its new state (Java EntityTransitionAnnouncer and
+// AgentEntitySignals). A before of "" is a row the batch created (a
+// supersede's successor).
 func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 	if len(rows) == 0 {
 		return
@@ -624,7 +630,6 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 	now := s.D.Clock()
 	name := s.userName(ctx, by)
 	var entries []events.TransitionedEntity
-	var told []app.Moved
 	for _, m := range rows {
 		r := m.r
 		slug := s.slugOf(ctx, r.ProjectID)
@@ -647,13 +652,15 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 			}
 		}
 		entries = append(entries, e)
-		told = append(told, app.Moved{EntityID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype,
-			Status: r.Status, StatusBefore: m.before, ChangedBy: deref(by)})
 	}
 	s.D.Publisher().Publish(ctx, events.NameEntityTransitioned, now, events.EntityTransitioned{
 		Entities: entries, TransitionedAt: events.Instant(now),
 	})
-	s.D.MoveHooks().Transitioned(ctx, told)
+	for _, m := range rows {
+		if lifecycle.RunsPhases(m.r.Archetype) {
+			s.D.Agents().EntityChanged(ctx, signalOf(m.r.Entity, blockOf(m.r.Entity, now)))
+		}
+	}
 	s.announceMet(ctx, rows)
 }
 
@@ -677,6 +684,7 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 		return
 	}
 	now := s.D.Clock()
+	var released []string
 	for _, w := range waiting {
 		m := byID[w.NeededEntityID]
 		if lifecycle.NeedReached(m.before, w.Status) || !lifecycle.NeedReached(m.r.Status, w.Status) {
@@ -693,5 +701,12 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 			NeededEntityID: m.r.ID, NeededQualifiedID: qualify(slug, m.r.Number), Status: w.Status,
 			NeededStatus: m.r.Status, AllMet: unmet(all[w.EntityID]) == 0, MetAt: events.Instant(now),
 		})
+		if unmet(all[w.EntityID]) == 0 && !slices.Contains(released, w.EntityID) {
+			released = append(released, w.EntityID)
+		}
+	}
+	// The runs the met needs held resume (Java NeedsMetResume).
+	for _, id := range released {
+		s.resumeHeld(ctx, id, platform)
 	}
 }

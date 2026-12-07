@@ -173,3 +173,25 @@ returning (next_number - $2::bigint)::bigint as first;
 
 -- name: ListBySlugScopes :many
 select id, slug, slug_scope from entity where slug_scope = any(@scopes::text[]) order by created_at, id;
+
+-- name: RecordAgentWaiting :exec
+-- Java AgentWaitingService.record's native update: the session's frame,
+-- and never updated_at.
+update entity set agent_activity_at = @agent_activity_at, agent_waiting_since = @agent_waiting_since,
+    agent_waiting_cause = @agent_waiting_cause, agent_waiting_on = @agent_waiting_on
+where id = @id;
+
+-- name: ListAgentWaitingBetween :many
+-- The rows whose agent's wait crossed the debounce in (after, up_to]
+-- (Java AgentWaitingService.waitingSince).
+select * from entity
+where agent_waiting_since > @after and agent_waiting_since <= @up_to and agent_waiting_on is null
+order by agent_waiting_since, id;
+
+-- name: ListPreApprovedAtRefinedWithNeeds :many
+-- Java EntityDispatchService.preApprovedAtRefinedWithNeeds.
+select e.id from entity e
+where e.archetype in ('EPIC', 'TICKET') and e.status = 'REFINED' and e.dispatch_continues
+  and e.pre_approved_by is not null and not e.blocked
+  and exists (select 1 from work_need n where n.entity_id = e.id)
+order by e.project_id, e.number;

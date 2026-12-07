@@ -51,6 +51,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		guide.Handlers(d),
 		projects.Handlers(d, d.Hints),
 		work.Handlers(d),
+		work.DispatchHandlers(d),
 		ideas.Handlers(d),
 		pitches.Handlers(d),
 		work.DossierHandlers(d),

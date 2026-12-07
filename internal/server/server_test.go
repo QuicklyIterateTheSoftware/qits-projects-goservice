@@ -60,27 +60,39 @@ func TestReadinessFollowsTheDatabase(t *testing.T) {
 	}
 }
 
-// Every route checks its caller first. An implemented route then answers;
-// any other answers 501 naming the feature that brings it.
+// Every route checks its caller first, then answers.
 func TestRoutes(t *testing.T) {
 	env := testkit.Start(t)
-	idea := "/projects/api/work/qits-1/dispatch"
-	if code, _ := env.Call(t, "GET", idea, "", nil); code != http.StatusUnauthorized {
+	item := "/projects/api/work/qits-1/dispatch"
+	if code, _ := env.Call(t, "GET", item, "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous: %d", code)
 	}
-	if code, _ := env.Call(t, "GET", idea, env.Idp.Mint(t, api.CIRun), nil); code != http.StatusForbidden {
+	if code, _ := env.Call(t, "GET", item, env.Idp.Mint(t, api.CIRun), nil); code != http.StatusForbidden {
 		t.Fatalf("a wrong role: %d", code)
 	}
-	code, body := env.Call(t, "GET", idea, env.Idp.Mint(t, api.Admin), nil)
-	if code != http.StatusNotImplemented || !strings.Contains(string(body), "qits-3396") {
-		t.Fatalf("not implemented yet: %d %s", code, body)
+	if code, body := env.Call(t, "GET", item, env.Idp.Mint(t, api.Admin), nil); code != http.StatusNotFound {
+		t.Fatalf("an item nobody has: %d %s", code, body)
 	}
-	code, body = env.Call(t, "GET", "/projects/api/projects", env.Idp.Mint(t, api.Admin), nil)
+	code, body := env.Call(t, "GET", "/projects/api/projects", env.Idp.Mint(t, api.Admin), nil)
 	if code != http.StatusOK || strings.TrimSpace(string(body)) != `{"entries":[]}` {
 		t.Fatalf("an implemented route: %d %s", code, body)
 	}
 	if code, _ := env.Call(t, "GET", "/projects/api/no-such-thing", env.Idp.Mint(t, api.Admin), nil); code != http.StatusNotFound {
 		t.Fatalf("an unknown route: %d", code)
+	}
+}
+
+// Since qits-3396 every route of the table has its handler: none answers
+// 501 any more.
+func TestEveryRouteIsServed(t *testing.T) {
+	env := testkit.Start(t)
+	handlers := server.Handlers(env.Deps)
+	for _, table := range api.Tables {
+		for _, r := range table.Routes {
+			if handlers[r.Key()] == nil {
+				t.Errorf("%s has no handler, so it answers 501", r.Key())
+			}
+		}
 	}
 }
 

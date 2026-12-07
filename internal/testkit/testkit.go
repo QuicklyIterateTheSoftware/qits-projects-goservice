@@ -377,6 +377,46 @@ type Workspaces struct {
 	Asked   [][]string
 	turns   []Turn
 	signals []workspaces.Signal
+	// Made is what Dispatch answers, with its agent's id "agent-41" when
+	// it names none; DispatchErr fails it instead.
+	Made        workspaces.Dispatched
+	DispatchErr error
+	// Dispatches are the dispatches asked so far.
+	Dispatches []Dispatched
+	// Outcome is what Turn answers (DELIVERED when empty), with Detail.
+	Outcome, Detail string
+}
+
+// Dispatched is one dispatch the fake was asked for.
+type Dispatched struct {
+	RepositoryID, Branch, Instruction string
+	Subject                           workspaces.Subject
+}
+
+// Dispatch records the dispatch and answers Made.
+func (w *Workspaces) Dispatch(_ context.Context, repositoryID, branch string, s workspaces.Subject, instruction string) (workspaces.Dispatched, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.Dispatches = append(w.Dispatches, Dispatched{repositoryID, branch, instruction, s})
+	if w.DispatchErr != nil {
+		return workspaces.Dispatched{}, w.DispatchErr
+	}
+	made := w.Made
+	if made.AgentID == "" {
+		made.AgentID = "agent-41"
+	}
+	return made, nil
+}
+
+// Turn records the turn and answers Outcome.
+func (w *Workspaces) Turn(_ context.Context, workID, text string) workspaces.Turn {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.turns = append(w.turns, Turn{workID, text})
+	if w.Outcome == "" {
+		return workspaces.Turn{Outcome: workspaces.Delivered, Detail: w.Detail}
+	}
+	return workspaces.Turn{Outcome: w.Outcome, Detail: w.Detail}
 }
 
 // Turn is one agent turn the fake was handed.

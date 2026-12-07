@@ -65,10 +65,15 @@ type Deps struct {
 	Now func() time.Time
 	// Hints tells browsers watching a project what to read again.
 	Hints *hints.Hub
-	// Moves is what a status move hands on beyond this service's tables;
-	// nil is NoMoveHooks, which does nothing (qits-3396 and the workspaces
-	// step bring the real ones).
-	Moves MoveHooks
+	// Dispatch puts agents on work items and hands them their phases'
+	// turns. nil is none: a dispatch press answers 503 and a phase advance
+	// tells no agent, as the Java service with no workspaces context. Set
+	// only when this service owns the dispatch (QITS_PROJECTS_DISPATCH_OWNED).
+	Dispatch Dispatcher
+	// Releases is what the phase advance asks the release requests, which
+	// qits-release owns (epic qits-3367); nil is NoReleases, which knows
+	// nothing.
+	Releases ReleaseRequests
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
@@ -107,12 +112,12 @@ func (d *Deps) Publisher() *events.Publisher {
 	return d.Events
 }
 
-// MoveHooks are d.Moves, NoMoveHooks when unset.
-func (d *Deps) MoveHooks() MoveHooks {
-	if d.Moves == nil {
-		return NoMoveHooks{}
+// ReleasesOf are d.Releases, NoReleases when unset.
+func (d *Deps) ReleasesOf() ReleaseRequests {
+	if d.Releases == nil {
+		return NoReleases{}
 	}
-	return d.Moves
+	return d.Releases
 }
 
 // Agents are d.Workspaces, NoWorkspaces when unset.
@@ -296,37 +301,87 @@ func (NoWorkspaces) Deliver(context.Context, string, string) {}
 // EntityChanged does nothing.
 func (NoWorkspaces) EntityChanged(context.Context, workspaces.Signal) {}
 
-// Moved is one status move, as the hooks see it.
-type Moved struct {
-	EntityID, ProjectID, Archetype string
-	Status, StatusBefore           string
-	// ChangedBy is the mover's name; "" for none.
-	ChangedBy string
+// Dispatcher is qits-workspaces' dispatch: it puts an agent on a work item
+// and hands an agent its turn. *workspaces.Client is one.
+type Dispatcher interface {
+	// Dispatch makes or adopts the item's agent on wrapperBranch of the
+	// wrapper repository; a failed exchange is a *workspaces.DispatchError.
+	Dispatch(ctx context.Context, repositoryID, wrapperBranch string, s workspaces.Subject, instruction string) (workspaces.Dispatched, error)
+	// Turn hands the item's agent one turn and says what became of it. It
+	// never fails.
+	Turn(ctx context.Context, workID, text string) workspaces.Turn
 }
 
-// MoveHooks are the parts of a status move that need other services (Java
-// EntityResolutions, PhaseAdvance and the agent signals). None may fail a
-// move: they log what goes wrong.
-type MoveHooks interface {
-	// AfterMove is Java PhaseAdvance.afterTransition: it starts the phase
-	// the new status starts, and on VERIFIED asks the release requests for
-	// the release and closes the item DONE when it is delivered.
-	AfterMove(ctx context.Context, m Moved)
-	// Transitioned tells the agents and rooms of the epics and tickets of
-	// one announced batch.
-	Transitioned(ctx context.Context, batch []Moved)
+// ErrUnknown is a release request read that has no answer: no release
+// requests service is connected, or it could not be asked.
+var ErrUnknown = errors.New("the release requests are not known")
+
+// Released is what the release requests answer about a VERIFIED item.
+type Released struct {
+	// Sentence is said on the item's thread; "" says nothing.
+	Sentence string
+	// NothingToRelease: no release will end for the item, so a ticket is
+	// DONE now.
+	NothingToRelease bool
 }
 
-// NoMoveHooks stands in until qits-3396 (release requests, the wrapper
-// verdict) and the workspaces step (phases, agents, rooms) bring the real
-// hooks. It does nothing.
-type NoMoveHooks struct{}
+// VerifiedItem is a work item that reached VERIFIED, and what its agents
+// pushed.
+type VerifiedItem struct {
+	ItemID, QualifiedID, Archetype, ProjectID string
+	// WrapperRepositoryID and WrapperBranch are the item's wrapper branch.
+	WrapperRepositoryID, WrapperBranch string
+	// Branches are the branches its agents pushed, every repository.
+	Branches []workspaces.Branch
+	// Requester asks for the releases: who moved the item.
+	Requester string
+}
 
-// AfterMove does nothing.
-func (NoMoveHooks) AfterMove(context.Context, Moved) {}
+// WrapperEnding is how the wrapper release request carrying a ticket's
+// branch ended (Java WrapperBranchEndings.Ended).
+type WrapperEnding struct {
+	// Ending is FINALIZED, EMPTY, DELETED_MERGED or NO_BRANCH; "" when it
+	// has not ended.
+	Ending string
+	// QualifiedID is the request's id; Version its release; DeletedSha the
+	// deleted branch's head. Each "" when not known.
+	QualifiedID, Version, DeletedSha string
+}
 
-// Transitioned does nothing.
-func (NoMoveHooks) Transitioned(context.Context, []Moved) {}
+// ReleaseRequests are the reads and asks the phase advance makes of the
+// release requests (Java PhaseAdvance and TicketWrapperDone over the
+// release tables). qits-release-service (epic qits-3367) is to answer them;
+// until it is connected, NoReleases answers ErrUnknown to each.
+type ReleaseRequests interface {
+	// ReleaseVerified asks for the release of a VERIFIED item's branches,
+	// the wrapper branch last (Java PhaseAdvance.releaseAgentBranches).
+	ReleaseVerified(ctx context.Context, item VerifiedItem) (Released, error)
+	// OpenCarrying is the qualified id of the open release request (any
+	// state but FINALIZED) of repositoryID that names branch as a source;
+	// "" for none.
+	OpenCarrying(ctx context.Context, repositoryID, branch string) (string, error)
+	// WrapperEnded is how the wrapper release request carrying the ticket's
+	// wrapper branch ended (Java TicketWrapperDone.settled).
+	WrapperEnded(ctx context.Context, projectID, wrapperRepositoryID, branch string) (WrapperEnding, error)
+}
+
+// NoReleases knows no release request: every read answers ErrUnknown.
+type NoReleases struct{}
+
+// ReleaseVerified answers ErrUnknown.
+func (NoReleases) ReleaseVerified(context.Context, VerifiedItem) (Released, error) {
+	return Released{}, ErrUnknown
+}
+
+// OpenCarrying answers ErrUnknown.
+func (NoReleases) OpenCarrying(context.Context, string, string) (string, error) {
+	return "", ErrUnknown
+}
+
+// WrapperEnded answers ErrUnknown.
+func (NoReleases) WrapperEnded(context.Context, string, string, string) (WrapperEnding, error) {
+	return WrapperEnding{}, ErrUnknown
+}
 
 // Clock is the current time, microsecond precise as Postgres keeps it.
 func (d *Deps) Clock() time.Time {

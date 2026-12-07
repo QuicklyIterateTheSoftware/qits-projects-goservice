@@ -119,7 +119,7 @@ func TestReadBodyCap(t *testing.T) {
 func TestUnsetSeams(t *testing.T) {
 	d := &app.Deps{}
 	ctx := context.Background()
-	h := d.MoveHooks()
+	r := d.ReleasesOf()
 	d.RoomsOf().DiscardOf(ctx, "e")
 	tokens := d.IdpTokensOf()
 	if _, err := tokens.Commission(ctx, "refinement", "1", nil, nil); !errors.Is(err, idptokens.ErrNotWired) {
@@ -131,8 +131,15 @@ func TestUnsetSeams(t *testing.T) {
 	if _, ok := tokens.List(ctx); ok {
 		t.Fatal("an unset idp lists")
 	}
-	h.AfterMove(ctx, app.Moved{})
-	h.Transitioned(ctx, nil)
+	if _, err := r.ReleaseVerified(ctx, app.VerifiedItem{}); !errors.Is(err, app.ErrUnknown) {
+		t.Fatal("unset release requests answer", err)
+	}
+	if _, err := r.OpenCarrying(ctx, "r", "b"); !errors.Is(err, app.ErrUnknown) {
+		t.Fatal("unset release requests answer", err)
+	}
+	if _, err := r.WrapperEnded(ctx, "p", "r", "b"); !errors.Is(err, app.ErrUnknown) {
+		t.Fatal("unset release requests answer", err)
+	}
 	w := d.Agents()
 	if len(w.AgentsFor(ctx, []string{"e"})) != 0 || w.WorkOf(ctx, "a") != "" {
 		t.Fatal("an unset workspaces knows agents")
@@ -145,14 +152,14 @@ func TestUnsetSeams(t *testing.T) {
 	if _, err := (&app.Deps{}).Sources().Figure(ctx, "e", "s", "IMAGE"); err == nil || err.Error() != "No refinement is open for epic e" {
 		t.Fatal(err)
 	}
-	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Moves: app.NoMoveHooks{}, NamedAgents: app.NoNamedAgents{}, Figures: app.NoFigures{}}
+	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Releases: app.NoReleases{}, NamedAgents: app.NoNamedAgents{}, Figures: app.NoFigures{}}
 	if set.Sources() != (app.NoFigures{}) {
 		t.Fatal("a set seam is not used")
 	}
 	if set.Named() != (app.NoNamedAgents{}) {
 		t.Fatal("a set seam is not used")
 	}
-	if set.Agents() != (app.NoWorkspaces{}) || set.MoveHooks() != (app.NoMoveHooks{}) {
+	if set.Agents() != (app.NoWorkspaces{}) || set.ReleasesOf() != (app.NoReleases{}) {
 		t.Fatal("a set seam is not used")
 	}
 }

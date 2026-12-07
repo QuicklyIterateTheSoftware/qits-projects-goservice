@@ -54,6 +54,14 @@ type Config struct {
 	ReservedEnvironments []string
 	// Desk is how this service runs the projects' front desks.
 	Desk Desk
+	// DispatchOwned turns on everything that puts agents to work or acts on
+	// the platform's events (QITS_PROJECTS_DISPATCH_OWNED, default false):
+	// the dispatch press reaches qits-workspaces, the phase advance hands
+	// agents their turns, and the listeners on qits-release's events move
+	// tickets. Off, a press answers 503, a move tells no agent, and no
+	// listener is registered: the Java service owns them until the cutover
+	// (qits-3397).
+	DispatchOwned bool
 }
 
 // Desk is the front desks' settings (Java qits.projects.agent-* and
@@ -157,6 +165,9 @@ func Load() (Config, error) {
 		}
 	}
 	if c.Desk, err = loadDesk(c.Domain); err != nil {
+		return Config{}, err
+	}
+	if c.DispatchOwned, err = flag("QITS_PROJECTS_DISPATCH_OWNED"); err != nil {
 		return Config{}, err
 	}
 	return c, nil

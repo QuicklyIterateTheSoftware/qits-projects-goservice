@@ -1,0 +1,667 @@
+package work
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// The dispatch modes (Java DispatchMode).
+const (
+	modeFlow  = "FLOW"
+	modePhase = "PHASE"
+)
+
+// The dispatch refusals Java names as constants (EntityDispatch).
+const (
+	issueNotDispatched  = "An issue is never dispatched: "
+	refinedWaits        = "REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched."
+	deskPreApproval     = "delivery desk (start-refined, .config/qits/project.yml)"
+	deskOtherProject    = "The delivery desk may dispatch only the items of its own project."
+	deskNoRule          = "The delivery desk names the rule it dispatches under."
+	deskLoopOff         = "The delivery loop is off for this project (front_desk.delivery.enabled in .config/qits/project.yml)."
+	deskStartRefinedOff = "start_refined is off."
+	skippedRunning      = "SKIPPED_RUNNING"
+)
+
+// parseMode is Java DispatchMode.parse: a missing or unknown mode is a 400.
+func parseMode(raw *string) (string, error) {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return "", badRequest("mode is required: FLOW (run the whole flow) or PHASE (run the next phase).")
+	}
+	switch m := strings.ToUpper(strings.TrimSpace(*raw)); m {
+	case modeFlow, modePhase:
+		return m, nil
+	}
+	return "", badRequest("Unknown mode " + *raw + ": FLOW (run the whole flow) or PHASE (run the next phase).")
+}
+
+// Dispatch is a press's answer (Java EntityDispatchDto), in Java's order.
+type Dispatch struct {
+	EntityID       string  `json:"entityId"`
+	Archetype      string  `json:"archetype"`
+	Phase          string  `json:"phase"`
+	Mode           string  `json:"mode"`
+	AgentID        string  `json:"agentId"`
+	WorkspaceRowID *int64  `json:"workspaceRowId"`
+	RepositoryID   string  `json:"repositoryId"`
+	Branch         string  `json:"branch"`
+	Fresh          bool    `json:"fresh"`
+	AgentLaunch    *string `json:"agentLaunch"`
+	Assignee       *string `json:"assignee"`
+}
+
+// DispatchState is what a press would start now (Java
+// EntityDispatchStateDto); the block's details only when set.
+type DispatchState struct {
+	EntityID      string  `json:"entityId"`
+	Archetype     string  `json:"archetype"`
+	Status        string  `json:"status"`
+	NextPhase     *string `json:"nextPhase"`
+	Blocked       bool    `json:"blocked"`
+	Dispatchable  bool    `json:"dispatchable"`
+	Mode          *string `json:"mode"`
+	PreApprovedBy *string `json:"preApprovedBy"`
+	BlockSource   *string `json:"blockSource,omitempty"`
+	BlockReason   *string `json:"blockReason,omitempty"`
+	BlockedBy     *string `json:"blockedBy,omitempty"`
+	WaitingOn     *string `json:"waitingOn,omitempty"`
+}
+
+// target is where an item's agent works: the wrapper and its branch (Java
+// EntityWorkspaces.Target).
+type target struct {
+	repositoryID, branch string
+}
+
+// dispatchState is Java EntityDispatch.state.
+func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchState, error) {
+	r, err := loadOne(ctx, s.q(), e.ID)
+	if err != nil {
+		return DispatchState{}, err
+	}
+	if r == nil {
+		return DispatchState{}, notFound(e.ID)
+	}
+	next := phaseOf(r.Entity)
+	phased := r.Status != "" && lifecycle.RunsPhases(r.Archetype)
+	flowRuns := next != "" || (phased && r.Status == lifecycle.Refined)
+	held, err := s.holding(ctx, r)
+	if err != nil {
+		return DispatchState{}, err
+	}
+	b := blockOf(r.Entity, s.D.Clock())
+	out := DispatchState{EntityID: r.ID, Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
+		Dispatchable: flowRuns && !r.Blocked && !hasTag(r.Tags, lifecycle.ReservedForHuman) && !claimed(r.Entity) &&
+			!hasTag(r.Tags, lifecycle.Condition) && len(held) == 0,
+		PreApprovedBy: r.PreApprovedBy, BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy,
+		WaitingOn: b.waitingOn}
+	if next != "" {
+		out.NextPhase = &next
+	}
+	if phased {
+		m := modePhase
+		if r.DispatchContinues {
+			m = modeFlow
+		}
+		out.Mode = &m
+	}
+	return out, nil
+}
+
+// claimed: a person holds the item (Java EntityDispatch.isClaimed).
+func claimed(e store.Entity) bool {
+	return e.AssigneeClaimed && e.Assignee != nil && strings.TrimSpace(*e.Assignee) != ""
+}
+
+// holding are the unmet needs that hold r back, qualified; none unless r
+// is REFINED or READY_FOR_DEV (Java UnmetNeeds.holding).
+func (s Service) holding(ctx context.Context, r *row) ([]NeedRef, error) {
+	if r.Status != lifecycle.Refined && r.Status != lifecycle.ReadyForDev {
+		return nil, nil
+	}
+	all, err := needsOf(ctx, s.q(), []string{r.ID})
+	if err != nil {
+		return nil, err
+	}
+	var out []NeedRef
+	for _, n := range qualifyNeeds(all[r.ID], s.slugOf(ctx, r.ProjectID)) {
+		if !n.Met {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// describeNeeds is Java UnmetNeeds.describe.
+func describeNeeds(needs []NeedRef) string {
+	parts := make([]string, len(needs))
+	for i, n := range needs {
+		id := n.ID
+		if n.QualifiedID != nil {
+			id = *n.QualifiedID
+		}
+		parts[i] = id + " at " + n.Status + " (now " + n.CurrentStatus + ")"
+	}
+	return strings.Join(parts, ", ")
+}
+
+// nameOf is the item's qualified id, else its id.
+func (s Service) nameOf(ctx context.Context, e store.Entity) string {
+	if q := qualify(s.slugOf(ctx, e.ProjectID), e.Number); q != nil && e.Number >= 1 {
+		return *q
+	}
+	return e.ID
+}
+
+// qualifiedIDOf is the item's qualified id; "" when it has none (Java
+// EntityWorkspaces.qualifiedIdOf).
+func (s Service) qualifiedIDOf(ctx context.Context, e store.Entity) string {
+	if e.ProjectID == "" || e.Number < 1 {
+		return ""
+	}
+	if q := qualify(s.slugOf(ctx, e.ProjectID), e.Number); q != nil {
+		return *q
+	}
+	return ""
+}
+
+// branchOf is the item's wrapper branch (Java WorkBranches.of).
+func branchOf(e store.Entity, qualifiedID string) string {
+	return strings.ToLower(e.Archetype) + "/" + qualifiedID
+}
+
+// findTarget is Java EntityWorkspaces.find: the wrapper and the branch, or
+// ok false when the project has no wrapper or the item no qualified id.
+func (s Service) findTarget(ctx context.Context, e store.Entity) (target, bool, error) {
+	wrapper, _, found, err := s.wrapperOf(ctx, e.ProjectID)
+	if err != nil || !found {
+		return target{}, false, err
+	}
+	q := s.qualifiedIDOf(ctx, e)
+	if q == "" {
+		return target{}, false, nil
+	}
+	return target{wrapper, branchOf(e, q)}, true, nil
+}
+
+// requireTarget is Java EntityWorkspaces.require: a project with no
+// wrapper, or an item with no qualified id, is a 409.
+func (s Service) requireTarget(ctx context.Context, e store.Entity) (target, error) {
+	wrapper, name, found, err := s.wrapperOf(ctx, e.ProjectID)
+	if err != nil {
+		return target{}, err
+	}
+	if !found {
+		return target{}, conflict("Project " + e.ProjectID + " has no wrapper repository (" + name +
+			"), so there is nothing to dispatch an agent onto.")
+	}
+	q := s.qualifiedIDOf(ctx, e)
+	if q == "" {
+		return target{}, conflict(lifecycle.Noun(e.Archetype) + " " + e.ID +
+			" has no qualified id, so there is no branch to dispatch an agent onto.")
+	}
+	return target{wrapper, branchOf(e, q)}, nil
+}
+
+// wrapperOf is the id of the project's wrapper repository, <slug>-<slug>,
+// as the githost knows it, and the name looked for.
+func (s Service) wrapperOf(ctx context.Context, projectID string) (id, name string, found bool, err error) {
+	p, err := s.q().GetProject(ctx, projectID)
+	if err != nil {
+		return "", "", false, err
+	}
+	name = p.Slug + "-" + p.Slug
+	repos, err := s.D.Githost.ProjectRepositories(ctx, p.ID)
+	if err != nil {
+		return "", name, false, err
+	}
+	for _, r := range repos {
+		if r.Name != nil && *r.Name == name {
+			return r.ID, name, true, nil
+		}
+	}
+	return "", name, false, nil
+}
+
+// refusals of an item a press would start nothing on, in Java's order
+// (EntityDispatch.phaseOrRefuse and its helpers).
+func (s Service) refuseHeld(ctx context.Context, r *row) error {
+	noun := lifecycle.Noun(r.Archetype)
+	if hasTag(r.Tags, lifecycle.ReservedForHuman) {
+		return conflict(noun + " " + r.ID + " is tagged reserved for human, so no agent is dispatched onto it — a person" +
+			" does this work and moves its status by hand. Clear the tag if an agent should take it after all, then dispatch.")
+	}
+	if claimed(r.Entity) {
+		return conflict(noun + " " + r.ID + " is assigned to `" + *r.Assignee + "`, so no agent is dispatched onto it." +
+			" Clear its assignee to hand it to an agent, then dispatch.")
+	}
+	return s.refuseConditionOrNeeds(ctx, r)
+}
+
+func (s Service) refuseConditionOrNeeds(ctx context.Context, r *row) error {
+	noun := lifecycle.Noun(r.Archetype)
+	if hasTag(r.Tags, lifecycle.Condition) {
+		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is tagged condition: other work waits for it, and it" +
+			" is not work of its own. A person or an agent moves its status; no agent is dispatched onto it.")
+	}
+	held, err := s.holding(ctx, r)
+	if err != nil {
+		return err
+	}
+	if len(held) > 0 {
+		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " needs " + describeNeeds(held) +
+			", so its implementation does not start yet. Dispatch it once those are met, or change its needs.")
+	}
+	return nil
+}
+
+func blockedRefusal(r *row) error {
+	noun := lifecycle.Noun(r.Archetype)
+	return conflict(noun + " " + r.ID + " is blocked, so its " + r.Status + " phase is not started — something is in" +
+		" the way and the " + strings.ToLower(noun) + "'s thread says what. Clear the block once that is resolved, then dispatch.")
+}
+
+// phaseOrRefuse is the phase a press starts on r, or the refusal (Java
+// EntityDispatch.phaseOrRefuse).
+func (s Service) phaseOrRefuse(ctx context.Context, r *row) (string, error) {
+	noun := lifecycle.Noun(r.Archetype)
+	if !lifecycle.RunsPhases(r.Archetype) {
+		return "", conflict("A " + r.Archetype + " runs no phase of its own, so there is no phase to dispatch an agent" +
+			" onto — dispatch its epic instead.")
+	}
+	if r.Status == lifecycle.Refined {
+		return "", conflict(noun + " " + r.ID + " is REFINED. " + refinedWaits)
+	}
+	if r.Blocked {
+		return "", blockedRefusal(r)
+	}
+	if err := s.refuseHeld(ctx, r); err != nil {
+		return "", err
+	}
+	if p := phaseOf(r.Entity); p != "" {
+		return p, nil
+	}
+	return "", conflict(noun + " " + r.ID + " is " + r.Status + ", so there is no phase left to start — what remains is" +
+		" a person's to decide, and an agent is not dispatched onto work that is over or that was decided against.")
+}
+
+// located is Java EntityDispatch.located: no dispatch wired is a 503, then
+// the wrapper.
+func (s Service) located(ctx context.Context, e store.Entity) (target, error) {
+	if s.D.Dispatch == nil {
+		return target{}, app.Errorf(http.StatusServiceUnavailable,
+			"No workspaces context is configured, so no agent can be dispatched onto %s %s.", strings.ToLower(e.Archetype), e.ID)
+	}
+	return s.requireTarget(ctx, e)
+}
+
+// press is Java DispatchDoors.press then EntityDispatch.dispatch. The mode
+// was parsed (400) and the item resolved (404) before.
+//
+// Like Java, a press does not ask whether the item has an open refinement
+// room: EntityDispatch.java (dispatch, lines 160 to 250) has no room check,
+// so a dispatch onto an item being refined is not refused.
+func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mode string, rule *string) (Dispatch, error) {
+	m := s.moverOf(ctx, c, false)
+	r, err := loadOne(ctx, s.q(), e.ID)
+	if err != nil {
+		return Dispatch{}, err
+	}
+	if r == nil {
+		return Dispatch{}, notFound(e.ID)
+	}
+	if m.desk {
+		if m, err = s.deskChecked(ctx, r, mode, m, rule); err != nil {
+			return Dispatch{}, err
+		}
+	}
+	schedules := mode == modeFlow && (m.person || (m.desk && m.declared != "")) &&
+		lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined
+	var phase string
+	if r.Archetype == lifecycle.Issue {
+		return Dispatch{}, conflict(issueNotDispatched + r.ID)
+	}
+	if schedules {
+		if r.Blocked {
+			return Dispatch{}, blockedRefusal(r)
+		}
+		if err := s.refuseHeld(ctx, r); err != nil {
+			return Dispatch{}, err
+		}
+		phase = lifecycle.PhaseImplement
+	} else if phase, err = s.phaseOrRefuse(ctx, r); err != nil {
+		return Dispatch{}, err
+	}
+	t, err := s.located(ctx, r.Entity)
+	if err != nil {
+		return Dispatch{}, err
+	}
+	by := m.name
+	read := r.Status
+	recorded := r.Entity
+	if schedules {
+		res, err := s.move(ctx, recorded.Archetype, recorded.ID, lifecycle.Refined, lifecycle.ReadyForDev, m, dropOutcome{})
+		if err != nil {
+			return Dispatch{}, err
+		}
+		if res == nil {
+			return Dispatch{}, conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " is no longer REFINED, so this press did" +
+				" not schedule it; press again to dispatch it from where it stands now.")
+		}
+		s.afterMove(ctx, res, by)
+		recorded = res.r.Entity
+	}
+	if recorded, err = s.setDispatchContinues(ctx, recorded.ID, mode == modeFlow, by); err != nil {
+		return Dispatch{}, err
+	}
+	if recorded, err = s.recordPreApproval(ctx, recorded, mode, m, schedules); err != nil {
+		return Dispatch{}, err
+	}
+	recorded = s.startPhase(ctx, recorded, by)
+	q := s.qualifiedIDOf(ctx, recorded)
+	instruction := phaseTurn(recorded, phase, q, guide.RenderHash(ctx, s.D, guideVariant))
+	made, err := s.D.Dispatch.Dispatch(ctx, t.repositoryID, t.branch, workspaces.Subject{WorkID: recorded.ID, QualifiedID: q,
+		Title: recorded.Title, Status: recorded.Status, Blocked: recorded.Blocked, Archetype: recorded.Archetype}, instruction)
+	var failed *workspaces.DispatchError
+	if errors.As(err, &failed) {
+		return Dispatch{}, app.Errorf(http.StatusBadGateway, "%s", failed.Message)
+	}
+	if err != nil {
+		return Dispatch{}, err
+	}
+	moved := schedules || read != recorded.Status
+	var handedOn *workspaces.Turn
+	if made.AgentLaunch != nil && *made.AgentLaunch == skippedRunning && moved {
+		turn := s.D.Dispatch.Turn(ctx, recorded.ID, instruction)
+		handedOn = &turn
+	}
+	if recorded, err = s.setAssignee(ctx, recorded.ID, made.Assignee(), by); err != nil {
+		return Dispatch{}, err
+	}
+	body := dispatchComment(strings.ToLower(recorded.Archetype), t.branch, made, phase, mode, handedOn)
+	if m.desk {
+		body += " Dispatched by the delivery desk under rule `" + deref(rule) + "`."
+	}
+	s.say(ctx, recorded, body, by)
+	s.D.Log.Info("dispatched an agent", "agent", made.AgentID, "item", recorded.ID, "phase", phase, "mode", mode,
+		"branch", t.branch)
+	return Dispatch{EntityID: recorded.ID, Archetype: recorded.Archetype, Phase: phase, Mode: mode, AgentID: made.AgentID,
+		WorkspaceRowID: made.WorkspaceRowID, RepositoryID: t.repositoryID, Branch: t.branch, Fresh: made.Fresh,
+		AgentLaunch: made.AgentLaunch, Assignee: recorded.Assignee}, nil
+}
+
+// deskChecked is Java EntityDispatch.deskChecked: the delivery desk's own
+// refusals, and its start_refined approval on a FLOW press.
+func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, rule *string) (mover, error) {
+	if m.project == "" || m.project != r.ProjectID {
+		return m, forbidden(deskOtherProject)
+	}
+	if rule == nil || strings.TrimSpace(*rule) == "" {
+		return m, badRequest(deskNoRule)
+	}
+	p, err := s.q().GetProject(ctx, r.ProjectID)
+	if err != nil {
+		return m, err
+	}
+	if !p.DeliveryEnabled {
+		return m, conflict(deskLoopOff)
+	}
+	if r.Archetype == lifecycle.Issue {
+		return m, conflict(issueNotDispatched + r.ID)
+	}
+	if err := s.refuseConditionOrNeeds(ctx, r); err != nil {
+		return m, err
+	}
+	if err := s.refuseNoSlot(ctx, r); err != nil {
+		return m, err
+	}
+	if lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined {
+		if !p.DeliveryStartRefined {
+			return m, conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " is REFINED. " + refinedWaits + " " + deskStartRefinedOff)
+		}
+		if mode == modeFlow {
+			m.declared = deskPreApproval
+			return m, nil
+		}
+	}
+	if mode == modeFlow && p.DeliveryStartRefined && r.Status == lifecycle.Reported {
+		m.declared = deskPreApproval
+	}
+	return m, nil
+}
+
+// refuseNoSlot is Java EntityDispatch.refuseNoSlot over DeskSlots: an item
+// of the project waiting for a workspace refuses the desk's press. The
+// targets' workspace capacity is not read here (qits-system's capacity read
+// is not ported), so it is logged as unknown, as Java does when the read
+// fails.
+func (s Service) refuseNoSlot(ctx context.Context, r *row) error {
+	waiting, err := s.waitingForWorkspace(ctx, r.ProjectID, r.ID)
+	if err != nil {
+		return err
+	}
+	if n := len(waiting); n > 0 {
+		names := make([]string, n)
+		for i, w := range waiting {
+			names[i] = s.nameOf(ctx, w)
+		}
+		verb, lease := "waits", "its lease is"
+		if n > 1 {
+			verb, lease = "wait", "their leases are"
+		}
+		return conflict(fmt.Sprintf("%d of this project's items %s for a workspace: %s. Dispatch again once %s granted.",
+			n, verb, strings.Join(names, ", "), lease))
+	}
+	s.D.Log.Warn("the desk's dispatch is not checked against the targets' workspace capacity: it could not be read",
+		"item", s.nameOf(ctx, r.Entity))
+	return nil
+}
+
+// waitingForWorkspace are the project's running epics and tickets whose
+// agent waits for a workspace lease (Java RunningItems.read's waiting).
+func (s Service) waitingForWorkspace(ctx context.Context, projectID, exceptID string) ([]store.Entity, error) {
+	if s.D.Dispatch == nil {
+		return nil, nil
+	}
+	rows, err := s.q().ListProjectEntities(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	needs, err := projectNeeds(ctx, s.q(), projectID)
+	if err != nil {
+		return nil, err
+	}
+	var candidates []store.Entity
+	var ids []string
+	for _, e := range rows {
+		held := (e.Status == lifecycle.Refined || e.Status == lifecycle.ReadyForDev) && unmet(needs[e.ID]) > 0
+		if lifecycle.RunsPhases(e.Archetype) && e.ID != exceptID && e.Status != lifecycle.Done &&
+			e.Status != lifecycle.Dropped && !e.Blocked && e.Assignee != nil && strings.TrimSpace(*e.Assignee) != "" && !held {
+			candidates = append(candidates, e)
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	active := map[string]workspaces.Agent{}
+	for _, a := range s.D.Agents().AgentsFor(ctx, ids) {
+		if _, seen := active[deref(a.WorkID)]; a.Active() && a.WorkID != nil && !seen {
+			active[*a.WorkID] = a
+		}
+	}
+	var waiting []store.Entity
+	for _, e := range candidates {
+		if a, ok := active[e.ID]; ok && a.SlotOrFallback() == workspaces.SlotQueued {
+			waiting = append(waiting, e)
+		}
+	}
+	return waiting, nil
+}
+
+// recordPreApproval is Java EntityDispatch.recordPreApproval.
+func (s Service) recordPreApproval(ctx context.Context, e store.Entity, mode string, m mover, scheduled bool) (store.Entity, error) {
+	now := e.PreApprovedBy
+	var wanted *string
+	switch {
+	case m.desk && scheduled:
+		if now != nil && *now == deskPreApproval {
+			return e, nil
+		}
+		v := deskPreApproval
+		wanted = &v
+	case m.desk:
+		if now != nil && *now != deskPreApproval {
+			return e, nil
+		}
+		wanted = now
+		if mode == modePhase {
+			wanted = nil
+		} else if m.declared != "" && e.Status == lifecycle.Reported {
+			v := deskPreApproval
+			wanted = &v
+		}
+	case m.person:
+		wanted = now
+		if mode == modePhase || scheduled {
+			wanted = nil
+		} else if e.Status == lifecycle.Reported {
+			wanted = m.name
+		}
+	default:
+		return e, nil
+	}
+	if deref(now) == deref(wanted) && (now == nil) == (wanted == nil) {
+		return e, nil
+	}
+	return s.setPreApprovedBy(ctx, e.ID, wanted, m.name)
+}
+
+// startPhase moves e into the status its phase runs in, if any, as by
+// (Java EntityDispatch.startPhase); e unchanged otherwise.
+func (s Service) startPhase(ctx context.Context, e store.Entity, by *string) store.Entity {
+	to := lifecycle.StartedStatusOf(e.Status)
+	if to == "" {
+		return e
+	}
+	res, err := s.move(ctx, e.Archetype, e.ID, e.Status, to, mover{name: by}, dropOutcome{})
+	if err != nil || res == nil {
+		if err != nil {
+			s.D.Log.Warn("an item was handed its turn but could not be moved", "item", e.ID, "to", to, "error", err)
+		}
+		return e
+	}
+	s.afterMove(ctx, res, by)
+	return res.r.Entity
+}
+
+// setColumn writes one change to e's row and audits it (Java
+// EntityDispatchService's setters).
+func (s Service) setColumn(ctx context.Context, id string, by *string, change func(r *row)) (store.Entity, error) {
+	var out store.Entity
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		r, err := loadOne(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		if r == nil {
+			return notFound(id)
+		}
+		change(r)
+		now := s.D.Clock()
+		r.UpdatedAt = now
+		if err := save(ctx, q, r.Entity); err != nil {
+			return err
+		}
+		out = r.Entity
+		return auditRow(ctx, q, now, r, r.ID, "UPDATE", by)
+	})
+	return out, err
+}
+
+func (s Service) setDispatchContinues(ctx context.Context, id string, continues bool, by *string) (store.Entity, error) {
+	return s.setColumn(ctx, id, by, func(r *row) { r.DispatchContinues = continues })
+}
+
+func (s Service) setPreApprovedBy(ctx context.Context, id string, who *string, by *string) (store.Entity, error) {
+	return s.setColumn(ctx, id, by, func(r *row) { r.PreApprovedBy = blankToNil(who) })
+}
+
+// setAssignee is Java AssigneeWrites.dispatch: the agent holds the item,
+// not a person, so the next press goes through; EntityAssigned when it
+// changed.
+func (s Service) setAssignee(ctx context.Context, id, assignee string, by *string) (store.Entity, error) {
+	var before *string
+	e, err := s.setColumn(ctx, id, by, func(r *row) {
+		before = r.Assignee
+		r.Assignee = blankToNil(&assignee)
+		r.AssigneeClaimed = false
+	})
+	if err != nil || deref(before) == deref(e.Assignee) {
+		return e, err
+	}
+	now := s.D.Clock()
+	slug := s.slugOf(ctx, e.ProjectID)
+	name := s.userName(ctx, by)
+	if name == nil {
+		name = by
+	}
+	s.D.Publisher().Publish(ctx, events.NameEntityAssigned, now, events.EntityAssigned{
+		EntityID: e.ID, ProjectID: s.slugOrID(ctx, e.ProjectID), Archetype: e.Archetype, Number: e.Number,
+		QualifiedID: qualify(slug, e.Number), Title: e.Title, Status: e.Status, Assignee: e.Assignee,
+		PreviousAssignee: before, Claimed: e.AssigneeClaimed, ChangedBy: by, ChangedByName: name,
+		AssignedAt: events.Instant(now), NeededBy: neededBy(ctx, s.q(), e.ID),
+	})
+	return e, nil
+}
+
+// say writes body on e's thread as by and tells the board (Java
+// PhaseAdvance.say and EntityCommentService.addComment): no event, no
+// agent turn.
+func (s Service) say(ctx context.Context, e store.Entity, body string, by *string) {
+	if _, _, err := s.writeComment(ctx, e, by, nil, body, by); err != nil {
+		s.D.Log.Warn("could not say on an item's thread what became of its next phase", "item", e.ID, "error", err)
+		return
+	}
+	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+}
+
+// dispatchComment is Java EntityDispatch.comment.
+func dispatchComment(noun, branch string, made workspaces.Dispatched, phase, mode string, handedOn *workspaces.Turn) string {
+	phaseSuffix := ""
+	if mode == modePhase {
+		phaseSuffix = " This run stops after that phase: the next one starts when somebody presses again."
+	}
+	assignee := " Assignee: `" + made.Assignee() + "`."
+	switch {
+	case handedOn != nil && handedOn.Spoken():
+		return "An agent was already working on this " + noun + " on `" + branch + "`; handed it the " + phase + " phase." +
+			assignee + phaseSuffix
+	case handedOn != nil:
+		reason := handedOn.Detail
+		if strings.TrimSpace(reason) == "" {
+			reason = handedOn.Outcome
+		}
+		return "Started the " + phase + " phase, but its turn could not be handed to the agent already running on `" + branch +
+			"`: " + reason + ". The status stands; prompt the agent by hand." + assignee + phaseSuffix
+	case made.AgentLaunch != nil && *made.AgentLaunch == skippedRunning:
+		stops := ""
+		if mode == modePhase {
+			stops = " It stops after its current phase: the next one starts when somebody presses again."
+		}
+		return "An agent is already working on this " + noun + " on `" + branch + "`; left it to carry on." + assignee + stops
+	}
+	return "Dispatched a coding agent onto `" + branch + "` for the " + phase + " phase." + assignee + phaseSuffix
+}

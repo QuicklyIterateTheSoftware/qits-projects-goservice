@@ -19,6 +19,7 @@ func set(t *testing.T) {
 	t.Setenv("QITS_PROJECTS_GITHOST_URL", "")
 	t.Setenv("QITS_PROJECTS_WORKSPACES_URL", "")
 	t.Setenv("QITS_PROJECTS_RESERVED_SLUGS", "")
+	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "")
 	os.Unsetenv("QITS_EVENTSTREAM_NAME_PREFIX")
 }
 
@@ -220,5 +221,22 @@ func TestBadDeskSettings(t *testing.T) {
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s=%s: %v", name, value, err)
 		}
+	}
+}
+
+// The dispatch switch: off unless set, on when true, and any other word
+// refuses the start.
+func TestTheDispatchSwitch(t *testing.T) {
+	set(t)
+	if c, err := Load(); err != nil || c.DispatchOwned {
+		t.Fatalf("unset: %v %v", c.DispatchOwned, err)
+	}
+	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "true")
+	if c, err := Load(); err != nil || !c.DispatchOwned {
+		t.Fatalf("true: %v %v", c.DispatchOwned, err)
+	}
+	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "on")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_DISPATCH_OWNED") {
+		t.Fatalf("on: %v", err)
 	}
 }

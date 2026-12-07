@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/docs"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -39,7 +40,9 @@ func TestOpenAPI(t *testing.T) {
 func ownPacts(t *testing.T) []contracts.ConsumerPact {
 	return []contracts.ConsumerPact{
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{Discover: auth.PactDiscover, JWKS: auth.PactJWKS, Mint: auth.PactMint}),
-		contracts.EventsPact(t, eventsgoldenmasters.FS, contracts.EventsCalls{Publish: eventstream.PactPublish, Body: eventstream.PactEventBody}),
+		contracts.EventsPact(t, eventsgoldenmasters.FS, contracts.EventsCalls{Publish: eventstream.PactPublish, Body: eventstream.PactEventBody,
+			Newest: eventstream.PactNewest, After: eventstream.PactAfter, PageSize: eventstream.PactPageSize,
+			Listeners: []contracts.CatchUpListener{{ConsumerID: work.WrapperEndingsConsumer, Names: []string{"BranchDeliveryChanged"}}}}),
 		idpTokensPact(t),
 		systemLeasesPact(t),
 	}
@@ -58,7 +61,7 @@ func TestEveryCallHasAPact(t *testing.T) {
 			"qits-3390, qits-3391): qits-githost-goservice publishes its golden masters for maven and npm only, so no " +
 			"Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
 		"internal/workspaces.Client.do": "the calls to qits-workspaces (the agents of work items, an agent's work item, " +
-			"an agent turn, a work item's new state; qits-3391): qits-workspaces publishes no golden masters for go, so " +
+			"an agent turn, a work item's new state; qits-3391; the dispatch of an agent and the turn it is handed, qits-3396): qits-workspaces publishes no golden masters for go, so " +
 			"no Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
 		"internal/daemon.Host.call": "the calls to a desk's daemon through its tunnel (front-desk/prompt, " +
 			"front-desk/last-answer, named-agents and an agent's prompt and last answer; qits-3395): " +

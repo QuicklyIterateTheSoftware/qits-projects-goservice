@@ -72,6 +72,12 @@ func newBackend(t *testing.T) *backend {
 	b.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = b.githost
 		d.Workspaces = b.agents
+		// qits-workspaces' dispatch, faked as Java's recorder fakes it.
+		b.agents.Made = workspaces.Dispatched{AgentID: "agent-41", WorkspaceRowID: ptr(int64(41)), Fresh: true,
+			AgentLaunch: str("SCHEDULED"), AgentIdentity: str("ws-agent-41")}
+		// No agent runs in a recorded state, so a move tells nobody.
+		b.agents.Outcome = workspaces.NoAgent
+		d.Dispatch = b.agents
 		d.Registrar = registered{}
 		// qits-system's leases, faked as Java's recorder fakes them. With no domain configured a
 		// desk that is wanted stays QUEUED with no detail, as Java's recording shows it.
@@ -287,6 +293,8 @@ func (b *backend) comment(it item, body, by string) string {
 
 func str(s string) *string { return &s }
 
+func ptr[T any](v T) *T { return &v }
+
 func params(kv ...string) map[string]string {
 	out := map[string]string{}
 	for i := 0; i+1 < len(kv); i += 2 {
@@ -494,6 +502,7 @@ var stateSetups = map[string]stateSetup{
 		comment := b.comment(ticket, "It answers 500 when the range holds no invoice.", devName)
 		return seeded{params("commentId", comment, "projectId", p.id, "qualifiedId", ticket.qid, "ticketId", ticket.id), []string{tok}}
 	},
+	"a-ticket-with-a-dispatched-agent":            ticketIn("IMPLEMENTING"),
 	"a-ticket-its-agent-is-waiting-on":            agentWaiting("Export waits on a question nobody answered", "Stop", nil),
 	"a-ticket-its-agent-waits-on-a-declared-wait": agentWaiting("Export waits for its release", "Wait", str("release-request 42; ci-run 7")),
 	"a-ticket-that-needs-another":                 ticketThatNeedsAnother,

@@ -36,6 +36,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
+	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
 )
@@ -99,26 +100,10 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	if _, err := db.Migrate(ctx, esdb, eventstream.Migrations, db.MigrateOptions{}); err != nil {
 		return err
 	}
-	bus, err := eventstream.New(eventstream.Options{
-		Tokens:        tokens,
-		Client:        httpx.NewClient(nil),
-		DB:            esdb,
-		Causation:     func(ctx context.Context) string { return httpx.From(ctx).CausationID },
-		WithCausation: httpx.WithCausation,
-		OnBehalfOf:    func(ctx context.Context) string { return httpx.From(ctx).OnBehalfOf },
-		Logger:        telemetry.Logger("eventstream"),
-		Publisher:     Publisher,
-	})
-	if err != nil {
-		return err
-	}
-	go bus.Run(ctx)
-
 	d := &app.Deps{
 		Config: cfg,
 		DB:     pool,
 		Auth:   auth.NewValidator(),
-		Bus:    bus,
 		Log:    log,
 		// Repositories move to the githost (qits-3396 wires the real client).
 		Repositories: repostub.Stub{GithostURL: cfg.GithostURL, Log: log},
@@ -128,6 +113,28 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 		RoomHints:    &hints.Hub{},
 		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
 	}
+	// The dispatch. Only when this service owns it (QITS_PROJECTS_DISPATCH_OWNED)
+	// does a press reach qits-workspaces, a phase advance hand agents their
+	// turns, and a listener act on qits-release's events; otherwise the Java
+	// service owns them and this one answers a press 503.
+	listeners := work.Own(d, cfg.DispatchOwned, workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch")))
+	bus, err := eventstream.New(eventstream.Options{
+		Tokens:        tokens,
+		Client:        httpx.NewClient(nil),
+		DB:            esdb,
+		Causation:     func(ctx context.Context) string { return httpx.From(ctx).CausationID },
+		WithCausation: httpx.WithCausation,
+		OnBehalfOf:    func(ctx context.Context) string { return httpx.From(ctx).OnBehalfOf },
+		Logger:        telemetry.Logger("eventstream"),
+		Publisher:     Publisher,
+		Listeners:     listeners,
+	})
+	if err != nil {
+		return err
+	}
+	d.Bus = bus
+	go bus.Run(ctx)
+
 	refinement.Attach(d)
 	// The desks. Only when this service owns them (QITS_PROJECTS_DESKS_OWNED)
 	// does it ask qits-system for leases and run the keeper; otherwise the
@@ -144,6 +151,11 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	// Seed and roll forward the shipped agent configuration, beside serving:
 	// a surface without its row reads as its shipped default meanwhile.
 	go agentconfig.Service{D: d}.Boot(ctx)
+
+	// The agents' waits that cross the debounce, every 10 s, and the
+	// pre-approved runs their met needs left held, once at boot.
+	go work.Service{D: d}.KeepSweepingWaits(ctx, work.WaitingSweepInterval)
+	go work.Service{D: d}.ResumeHeld(ctx)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)

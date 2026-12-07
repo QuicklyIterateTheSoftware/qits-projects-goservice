@@ -32,6 +32,8 @@ import (
 // purpose, when it is served; every other operation's interactions are skipped by design and
 // counted.
 var replayed = map[string]bool{
+	// qits-3396: dispatch and the agent's waits.
+	"dispatchWork": true, "getWorkDispatch": true, "reportWorkAgentWaiting": true,
 	// qits-3395: the desk, its triggers and the named agents.
 	"getFrontDesk": true, "stopFrontDesk": true, "deleteFrontDesk": true, "ensureFrontDesk": true,
 	"promptFrontDesk": true, "getFrontDeskLastAnswer": true, "listAgents": true, "promptAgent": true,
