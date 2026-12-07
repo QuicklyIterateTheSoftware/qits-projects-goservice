@@ -1194,6 +1194,68 @@ func (q *Queries) ListTags(ctx context.Context, ids []string) ([]EntityTag, erro
 	return items, nil
 }
 
+const listVerifiedTickets = `-- name: ListVerifiedTickets :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where archetype = 'TICKET' and status = 'VERIFIED' order by project_id, number
+`
+
+// The VERIFIED tickets, for the wrapper-done reconcile (Java
+// TicketWrapperDone.reconcile).
+func (q *Queries) ListVerifiedTickets(ctx context.Context) ([]Entity, error) {
+	rows, err := q.db.Query(ctx, listVerifiedTickets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Entity
+	for rows.Next() {
+		var i Entity
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const maxPosition = `-- name: MaxPosition :one
 select coalesce(max(position), -1)::integer as position from entity_membership where parent_id = $1
 `

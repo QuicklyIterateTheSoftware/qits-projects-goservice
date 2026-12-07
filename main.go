@@ -156,6 +156,11 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	// pre-approved runs their met needs left held, once at boot.
 	go work.Service{D: d}.KeepSweepingWaits(ctx, work.WaitingSweepInterval)
 	go work.Service{D: d}.ResumeHeld(ctx)
+	if cfg.DispatchOwned {
+		// The floor under the wrapper-endings listener: VERIFIED tickets
+		// whose wrapper release ended, every 10 minutes.
+		go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneInterval)
+	}
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)

@@ -91,3 +91,23 @@ func TestListPreApprovedAtRefinedWithNeeds(t *testing.T) {
 		t.Fatalf("%v %v", got, err)
 	}
 }
+
+// The reconcile reads the VERIFIED tickets, by project and number.
+func TestListVerifiedTickets(t *testing.T) {
+	pool := testkit.Database(t)
+	q := store.New(pool)
+	for i, id := range []string{"b", "a", "epic", "open"} {
+		p := item(id, int64(5-i), 0)
+		if id == "epic" {
+			p.Archetype = "EPIC"
+		}
+		put(t, q, p)
+	}
+	if _, err := pool.Exec(bg, `update entity set status = 'VERIFIED' where id <> 'open'`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := q.ListVerifiedTickets(bg)
+	if err != nil || !slices.Equal(entityIDs(got), []string{"a", "b"}) {
+		t.Fatalf("%v %v", entityIDs(got), err)
+	}
+}

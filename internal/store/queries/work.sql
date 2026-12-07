@@ -195,3 +195,8 @@ where e.archetype in ('EPIC', 'TICKET') and e.status = 'REFINED' and e.dispatch_
   and e.pre_approved_by is not null and not e.blocked
   and exists (select 1 from work_need n where n.entity_id = e.id)
 order by e.project_id, e.number;
+
+-- name: ListVerifiedTickets :many
+-- The VERIFIED tickets, for the wrapper-done reconcile (Java
+-- TicketWrapperDone.reconcile).
+select * from entity where archetype = 'TICKET' and status = 'VERIFIED' order by project_id, number;

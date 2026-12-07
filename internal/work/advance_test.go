@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -343,5 +344,51 @@ func TestTheReleaseThatStandsOpen(t *testing.T) {
 	f.move(200, q, f.admin, target("VERIFYING"))
 	if len(rel.asked) != asked {
 		t.Fatal("asked with no agent")
+	}
+}
+
+// The wrapper-done reconcile closes each VERIFIED ticket whose wrapper
+// release ended (Java TicketWrapperDone.reconcile); an unknown answer, or
+// a project with no wrapper, closes nothing.
+func TestTheWrapperDoneReconcile(t *testing.T) {
+	f, _, rel := dispatching(t)
+	svc := work.Service{D: f.env.Deps}
+	a, b := f.ticket("alpha", "Fix it"), f.ticket("beta", "Elsewhere")
+	f.set(str(a, "id"), "status", "VERIFIED")
+	f.set(str(b, "id"), "status", "VERIFIED")
+	rel.err = errors.New("unknown")
+	if n := svc.ReconcileVerified(context.Background()); n != 0 {
+		t.Fatalf("unknown: %d", n)
+	}
+	rel.err = nil
+	if n := svc.ReconcileVerified(context.Background()); n != 0 {
+		t.Fatalf("not ended: %d", n)
+	}
+	rel.ending = app.WrapperEnding{Ending: "NO_BRANCH"}
+	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(str(a, "qualifiedId")) != "DONE" ||
+		f.status(str(b, "qualifiedId")) != "VERIFIED" {
+		t.Fatalf("ended: %d", n)
+	}
+	if got := last(f.said(str(a, "qualifiedId"))); !strings.HasPrefix(got, "No wrapper branch `ticket/"+str(a, "qualifiedId")+"` exists") {
+		t.Fatalf("said %q", got)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	svc.KeepReconcilingVerified(ctx, 5*time.Millisecond)
+	f.env.Deps.DB.Close()
+	if n := svc.ReconcileVerified(context.Background()); n != 0 {
+		t.Fatalf("no database: %d", n)
+	}
+}
+
+// Not owning the dispatch, a move tells no agent its new state.
+func TestNoSignalsWithoutTheDispatch(t *testing.T) {
+	f := setup(t)
+	ws := f.workspaces()
+	tk := f.ticket("alpha", "Fix it")
+	f.set(str(tk, "id"), "status", "IMPLEMENTING")
+	f.move(200, str(tk, "qualifiedId"), f.admin, target("IMPLEMENTED"))
+	if len(ws.Signals()) != 0 || len(ws.Turns()) != 0 {
+		t.Fatalf("told %v %v", ws.Signals(), ws.Turns())
 	}
 }

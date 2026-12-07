@@ -117,7 +117,7 @@ func (s Service) reportWaiting(ctx context.Context, id string, f waitingFrame) e
 // announceWait tells the board and the item's agent the item's new state.
 func (s Service) announceWait(ctx context.Context, e store.Entity) {
 	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
-	s.D.Agents().EntityChanged(ctx, signalOf(e, blockOf(e, s.D.Clock())))
+	s.signalTheAgent(ctx, e, s.D.Clock())
 }
 
 // SweepWaiting is Java AgentWaiting.sweep: it announces the rows whose
@@ -156,4 +156,14 @@ func (s Service) KeepSweepingWaits(ctx context.Context, interval time.Duration) 
 			_, last = s.SweepWaiting(ctx, last, s.D.Clock())
 		}
 	}
+}
+
+// signalTheAgent tells e's agent its new state (Java
+// WorkspaceAgentSignals), only when this service owns the dispatch: until
+// the cutover the Java service tells the agents.
+func (s Service) signalTheAgent(ctx context.Context, e store.Entity, now time.Time) {
+	if s.D.Dispatch == nil {
+		return
+	}
+	s.D.Agents().EntityChanged(ctx, signalOf(e, blockOf(e, now)))
 }

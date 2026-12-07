@@ -658,7 +658,7 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 	})
 	for _, m := range rows {
 		if lifecycle.RunsPhases(m.r.Archetype) {
-			s.D.Agents().EntityChanged(ctx, signalOf(m.r.Entity, blockOf(m.r.Entity, now)))
+			s.signalTheAgent(ctx, m.r.Entity, now)
 		}
 	}
 	s.announceMet(ctx, rows)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
@@ -489,4 +490,48 @@ func (s Service) ResumeHeld(ctx context.Context) int {
 		}
 	}
 	return resumed
+}
+
+// WrapperDoneInterval is how often the wrapper-done reconcile runs (Java
+// qits.projects.wrapper-done.reconcile-every).
+const WrapperDoneInterval = 10 * time.Minute
+
+// ReconcileVerified is Java TicketWrapperDone.reconcile: every VERIFIED
+// ticket whose wrapper release ended, by qits-release's account, is moved
+// to DONE. It answers how many were.
+func (s Service) ReconcileVerified(ctx context.Context) int {
+	rows, err := s.q().ListVerifiedTickets(ctx)
+	if err != nil {
+		s.D.Log.Warn("could not list the VERIFIED tickets to reconcile; retried on the next interval", "error", err)
+		return 0
+	}
+	closed := 0
+	for _, e := range rows {
+		t, ok, err := s.findTarget(ctx, e)
+		if err != nil || !ok {
+			continue
+		}
+		ended, err := s.D.ReleasesOf().WrapperEnded(ctx, e.ProjectID, t.repositoryID, t.branch)
+		if err != nil || ended.Ending == "" {
+			continue
+		}
+		s.done(ctx, e, endedSentence(t.branch, ended))
+		closed++
+	}
+	return closed
+}
+
+// KeepReconcilingVerified runs ReconcileVerified every interval until ctx
+// ends.
+func (s Service) KeepReconcilingVerified(ctx context.Context, interval time.Duration) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			s.ReconcileVerified(ctx)
+		}
+	}
 }
