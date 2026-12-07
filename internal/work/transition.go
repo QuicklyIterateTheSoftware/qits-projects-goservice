@@ -1,0 +1,922 @@
+package work
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// entry is one entity's whole post-state (Java EntityTransition). Members
+// it has no slot for are ignored, as Jackson ignores them.
+type entry struct {
+	archetype                               *string
+	parent                                  *string
+	position                                *int
+	title, description, status, ticketType  *string
+	impetus, assignee, supersededBy, repoID *string
+	implementedAt                           *time.Time
+	criteria                                []string
+	outcome                                 *string
+}
+
+// unreadable is the 400 of an entry Jackson would not read; why stands in
+// for Jackson's own words.
+func unreadable(why string) error {
+	return badRequest("a transition entry is the entity in full: " + why)
+}
+
+// readEntry reads one entry; nil for a JSON null.
+func readEntry(v json.RawMessage) (*entry, error) {
+	kind := ojson.Kind(v)
+	if kind == "" || kind == "null" {
+		return nil, nil
+	}
+	body, err := ojson.Members(v)
+	if err != nil {
+		return nil, unreadable("Cannot deserialize value of type `EntityTransition` from " + jsonWord(kind) + " value")
+	}
+	if dv, ok := body.Get(wireDependsOn); ok && ojson.Kind(dv) != "null" {
+		return nil, badRequest(dependsOnRetired)
+	}
+	e := &entry{}
+	texts := []struct {
+		name string
+		to   **string
+	}{{"title", &e.title}, {"description", &e.description}, {"status", &e.status}, {"impetus", &e.impetus},
+		{"assignee", &e.assignee}, {"supersededBy", &e.supersededBy}, {"repositoryId", &e.repoID}}
+	for _, t := range texts {
+		if *t.to, err = textMember(body, t.name); err != nil {
+			return nil, err
+		}
+	}
+	enums := []struct {
+		name, class string
+		words       []string
+		to          **string
+	}{{"archetype", "Archetype", lifecycle.Archetypes, &e.archetype}, {"ticketType", "TicketType", lifecycle.TicketTypes, &e.ticketType},
+		{"outcome", "WorkOutcome", lifecycle.Outcomes, &e.outcome}}
+	for _, en := range enums {
+		s, err := textMember(body, en.name)
+		if err != nil {
+			return nil, err
+		}
+		if s != nil && !slices.Contains(en.words, *s) {
+			return nil, unreadable(fmt.Sprintf("Cannot deserialize value of type `%s` from String %q: not one of the values accepted for Enum class: [%s]",
+				en.class, *s, strings.Join(en.words, ", ")))
+		}
+		*en.to = s
+	}
+	if s, err := textMember(body, "implementedAt"); err != nil {
+		return nil, err
+	} else if s != nil {
+		t, perr := parseInstant(*s)
+		if perr != nil {
+			return nil, unreadable(fmt.Sprintf("Cannot deserialize value of type `java.time.Instant` from String %q", *s))
+		}
+		e.implementedAt = &t
+	}
+	if v, ok := body.Get("acceptanceCriteria"); ok && ojson.Kind(v) != "null" {
+		items, isArray := ojson.Items(v)
+		if !isArray {
+			return nil, unreadable("Cannot deserialize value of type `java.util.ArrayList<java.lang.String>` from " + jsonWord(ojson.Kind(v)) + " value")
+		}
+		e.criteria = []string{}
+		for _, it := range items {
+			s, isText := scalarText(it)
+			if !isText && ojson.Kind(it) != "null" {
+				return nil, unreadable("Cannot deserialize value of type `java.lang.String` from " + jsonWord(ojson.Kind(it)) + " value")
+			}
+			e.criteria = append(e.criteria, s)
+		}
+	}
+	if v, ok := body.Get("membership"); ok && ojson.Kind(v) != "null" {
+		m, err := ojson.Members(v)
+		if err != nil {
+			return nil, unreadable("Cannot deserialize value of type `Membership` from " + jsonWord(ojson.Kind(v)) + " value")
+		}
+		if e.parent, err = textMember(m, "parent"); err != nil {
+			return nil, err
+		}
+		if pv, ok := m.Get("position"); ok && ojson.Kind(pv) != "null" {
+			var n int32
+			if ojson.Kind(pv) != "number" || json.Unmarshal(pv, &n) != nil {
+				return nil, unreadable("Cannot deserialize value of type `java.lang.Integer` from " + jsonWord(ojson.Kind(pv)) + " value")
+			}
+			p := int(n)
+			e.position = &p
+		}
+	}
+	return e, nil
+}
+
+func jsonWord(kind string) string {
+	switch kind {
+	case "object":
+		return "Object"
+	case "array":
+		return "Array"
+	case "string":
+		return "String"
+	case "bool":
+		return "Boolean"
+	}
+	return "Number"
+}
+
+// textMember is a member read into a string as Jackson reads it: a scalar's
+// text, nil for absent or null, a 400 for an object or an array.
+func textMember(body ojson.Object, name string) (*string, error) {
+	v, ok := body.Get(name)
+	if !ok || ojson.Kind(v) == "null" {
+		return nil, nil
+	}
+	s, isText := scalarText(v)
+	if !isText {
+		return nil, unreadable("Cannot deserialize value of type `java.lang.String` from " + jsonWord(ojson.Kind(v)) + " value")
+	}
+	return &s, nil
+}
+
+// stated is one keyed entry of a request.
+type keyed struct {
+	key string
+	e   *entry
+}
+
+// readEntries reads the bulk body (Java WorkEntityDoors.entries); nil for
+// a JSON null.
+func readEntries(raw []byte) ([]keyed, error) {
+	if k := ojson.Kind(raw); k == "" || k == "null" {
+		return nil, nil
+	}
+	body, err := ojson.Members(raw)
+	if err != nil {
+		return nil, badRequest("a transition is a JSON object: {\"<id or qualified id>\": <the entity in full>, …}")
+	}
+	var out []keyed
+	var refused []string
+	for _, m := range body {
+		if ojson.Kind(m.Value) == "object" {
+			if inner, _ := ojson.Members(m.Value); inner != nil {
+				if dv, ok := inner.Get(wireDependsOn); ok && ojson.Kind(dv) != "null" {
+					refused = append(refused, m.Name+": "+dependsOnRetired)
+					continue
+				}
+			}
+		}
+		e, err := readEntry(m.Value)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, keyed{m.Name, e})
+	}
+	if len(refused) > 0 {
+		return nil, badRequest(strings.Join(refused, "; "))
+	}
+	return out, nil
+}
+
+// put is PUT /work/{qualifiedId}: the transition of one entry, keyed by the
+// row's id.
+func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw []byte) (Item, error) {
+	e, err := readEntry(json.RawMessage(strings.TrimSpace(string(raw))))
+	if err != nil {
+		return Item{}, err
+	}
+	if err := requireProject(c, row.ProjectID); err != nil {
+		return Item{}, err
+	}
+	if e == nil {
+		return Item{}, badRequest("a PUT must state the entity: a JSON object")
+	}
+	out, err := s.transition(ctx, c, []keyed{{row.ID, e}})
+	if err != nil {
+		return Item{}, err
+	}
+	it, _ := out.Get(row.ID)
+	return it.(Item), nil
+}
+
+// transition is POST /work/transition (Java WorkEntityDoors.transition over
+// EntityTransitionService): the answer is keyed as the request was.
+func (s Service) transition(ctx context.Context, c caller.Caller, request []keyed) (*ojson.Map, error) {
+	var stated []keyed
+	asSent := map[string]string{}
+	if request != nil {
+		var refused []string
+		for _, k := range request {
+			id := k.key
+			if strings.TrimSpace(id) != "" {
+				resolved, err := s.entityID(ctx, &k.key)
+				if err != nil {
+					return nil, err
+				}
+				id = *resolved
+			}
+			if earlier, ok := asSent[id]; ok {
+				refused = append(refused, earlier+" and "+k.key+" name the same entity")
+				continue
+			}
+			asSent[id] = k.key
+			if k.e != nil {
+				for _, p := range []**string{&k.e.parent, &k.e.supersededBy} {
+					if *p != nil && strings.TrimSpace(**p) != "" {
+						r, err := s.entityID(ctx, *p)
+						if err != nil {
+							return nil, err
+						}
+						*p = r
+					}
+				}
+			}
+			stated = append(stated, keyed{id, k.e})
+		}
+		if len(refused) > 0 {
+			return nil, badRequest(strings.Join(refused, "; "))
+		}
+	}
+	if err := s.requireAgentProjects(ctx, c, stated); err != nil {
+		return nil, err
+	}
+	if err := normalise(stated); err != nil {
+		return nil, err
+	}
+	by := changedBy(c)
+	done, err := s.applyTransition(ctx, stated, by)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range done.written {
+		s.publishAssigned(ctx, c, w.r.Entity, w.assigneeBefore)
+	}
+	for _, w := range done.written {
+		if w.cleared {
+			s.publishBlockChanged(ctx, w.r, "cleared by transition to "+w.r.Status, by)
+		}
+	}
+	var batch []moved
+	projects := []string{}
+	for _, w := range done.written {
+		batch = append(batch, moved{w.r, w.before})
+		if !slices.Contains(projects, w.r.ProjectID) {
+			projects = append(projects, w.r.ProjectID)
+		}
+	}
+	s.announceMoves(ctx, batch, by)
+	for _, p := range projects {
+		s.hint(p, hints.Epics, hints.Tickets)
+	}
+	answer := ojson.New()
+	now := s.D.Clock()
+	for _, w := range done.written {
+		it := w.r.wire(s.slugOf(ctx, w.r.ProjectID), now)
+		before := w.before
+		it.StatusBefore, it.ChangedBy = &before, by
+		key := w.r.ID
+		if k, ok := asSent[key]; ok {
+			key = k
+		}
+		answer.Set(key, it)
+	}
+	return answer, nil
+}
+
+// requireAgentProjects: a bound agent or desk writes only its project's
+// rows and places them only under its project's rows.
+func (s Service) requireAgentProjects(ctx context.Context, c caller.Caller, stated []keyed) error {
+	if len(stated) == 0 || !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
+		return nil
+	}
+	var named []string
+	for _, k := range stated {
+		named = append(named, k.key)
+		if k.e != nil && k.e.parent != nil {
+			named = append(named, *k.e.parent)
+		}
+	}
+	rows, err := s.q().ListEntities(ctx, named)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := requireProject(c, r.ProjectID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// normalise is Java EntityTransitionService.normalise.
+func normalise(stated []keyed) error {
+	if len(stated) == 0 {
+		return badRequest("a transition must state at least one entity")
+	}
+	var refused []string
+	for _, k := range stated {
+		switch {
+		case strings.TrimSpace(k.key) == "":
+			refused = append(refused, "an entity id is required as the key of every entry")
+		case k.e == nil:
+			refused = append(refused, k.key+" states no target state — a transition entry is the entity in full")
+		case k.e.archetype == nil:
+			refused = append(refused, k.key+" states no archetype, and the target archetype is what it is judged as")
+		}
+	}
+	if len(refused) > 0 {
+		return badRequest(strings.Join(refused, "; "))
+	}
+	return nil
+}
+
+// written is one row a transition wrote.
+type written struct {
+	r              *row
+	before         string
+	assigneeBefore *string
+	cleared        bool
+}
+
+type transitioned struct{ written []written }
+
+// applyTransition is Java EntityTransitionService.apply, in one
+// transaction.
+func (s Service) applyTransition(ctx context.Context, stated []keyed, by *string) (*transitioned, error) {
+	var out *transitioned
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		ids := make([]string, len(stated))
+		for i, k := range stated {
+			ids[i] = k.key
+		}
+		rows, err := load(ctx, q, ids)
+		if err != nil {
+			return err
+		}
+		if err := refuseIssues(stated, rows); err != nil {
+			return err
+		}
+		var wanted []string
+		for _, k := range stated {
+			if p := k.e.parent; p != nil && rows[*p] == nil {
+				wanted = append(wanted, *p)
+			}
+		}
+		parents, err := load(ctx, q, wanted)
+		if err != nil {
+			return err
+		}
+		violations, err := s.validateTransition(ctx, q, stated, rows, parents)
+		if err != nil {
+			return err
+		}
+		if len(violations) > 0 {
+			return badRequest(strings.Join(violations, "; "))
+		}
+		for _, k := range stated {
+			criteria := k.e.criteria
+			if criteria == nil {
+				criteria = []string{}
+			}
+			if !slices.Equal(criteria, rows[k.key].Criteria) {
+				if err := requireCriteriaEditable(rows[k.key].Entity); err != nil {
+					return err
+				}
+			}
+		}
+		if err := refuseTicketDone(stated, rows); err != nil {
+			return err
+		}
+		if err := refuseGatedStatus(stated, rows); err != nil {
+			return err
+		}
+		now := s.D.Clock()
+		out = &transitioned{}
+		for _, k := range stated {
+			r := rows[k.key]
+			cur := &row{Entity: r.Entity, Criteria: slices.Clone(r.Criteria), Tags: r.Tags}
+			w := written{r: r, before: r.Status, assigneeBefore: r.Assignee}
+			writeEntry(r, k.e)
+			if w.before != r.Status {
+				w.cleared = r.Blocked
+				clearBlocks(&r.Entity, now)
+			}
+			if !sameRow(cur, r) {
+				r.UpdatedAt = now
+				if err := save(ctx, q, r.Entity); err != nil {
+					return err
+				}
+				if !slices.Equal(cur.Criteria, r.Criteria) {
+					if err := writeCriteria(ctx, q, r.ID, r.Criteria); err != nil {
+						return err
+					}
+				}
+			}
+			out.written = append(out.written, w)
+		}
+		if err := replaceMemberships(ctx, q, stated, rows, now); err != nil {
+			return err
+		}
+		for _, w := range out.written {
+			root, err := auditRoot(ctx, q, w.r.ID)
+			if err != nil {
+				return err
+			}
+			if err := auditRow(ctx, q, now, w.r, root, "UPDATE", by); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// writeEntry is Java EntityTransitionService.write: absent clears.
+func writeEntry(r *row, e *entry) {
+	a := *e.archetype
+	spec := lifecycle.SpecOf(a)
+	r.Archetype = a
+	r.Title = deref(e.title)
+	r.Description = blankToNil(e.description)
+	r.Status = deref(blankToNil(e.status))
+	if r.Status == lifecycle.Dropped {
+		r.PreApprovedBy = nil
+	}
+	r.TicketType = e.ticketType
+	r.Impetus = blankToNil(e.impetus)
+	if next := blankToNil(e.assignee); next == nil {
+		r.Assignee, r.AssigneeClaimed = nil, false
+	} else if *next != deref(r.Assignee) || r.Assignee == nil {
+		v := *next
+		r.Assignee, r.AssigneeClaimed = &v, true
+	}
+	r.SupersededByEntityID = blankToNil(e.supersededBy)
+	r.Outcome = e.outcome
+	r.RepositoryID = blankToNil(e.repoID)
+	r.ImplementedAt = e.implementedAt
+	if !spec.Permits(lifecycle.PropImplementingAt) {
+		r.ImplementingAt = nil
+	}
+	criteria := e.criteria
+	if criteria == nil {
+		criteria = []string{}
+	}
+	if !slices.Equal(criteria, r.Criteria) {
+		r.Criteria = slices.Clone(criteria)
+	}
+	if !spec.Permits(lifecycle.PropCreatedBy) {
+		r.CreatedBy = nil
+	}
+	r.SlugScope = r.ProjectID
+	if e.parent != nil {
+		r.SlugScope = *e.parent
+	}
+	if a != lifecycle.Ticket {
+		r.ErrorIssue = nil
+	}
+}
+
+func refuseIssues(stated []keyed, rows map[string]*row) error {
+	var refused []string
+	for _, k := range stated {
+		if *k.e.archetype == lifecycle.Issue || (rows[k.key] != nil && rows[k.key].Archetype == lifecycle.Issue) {
+			refused = append(refused, k.key)
+		}
+	}
+	if len(refused) > 0 {
+		return conflict(strings.Join(refused, ", ") + ": an issue is not reshaped. The desk creates one through POST" +
+			" /projects/api/work, and it moves through POST /projects/api/work/{qualifiedId}/status (qits work status).")
+	}
+	return nil
+}
+
+func refuseTicketDone(stated []keyed, rows map[string]*row) error {
+	var refused []string
+	for _, k := range stated {
+		r := rows[k.key]
+		word := deref(blankToNil(k.e.status))
+		if word != lifecycle.Done || word == r.Status {
+			continue
+		}
+		if r.Archetype == lifecycle.Ticket || *k.e.archetype == lifecycle.Ticket {
+			refused = append(refused, k.key+" would move from "+r.Status+" to DONE")
+		}
+	}
+	if len(refused) > 0 {
+		return conflict(strings.Join(refused, "; ") + ": " + ticketDoneIsThePlatforms)
+	}
+	return nil
+}
+
+func scheduled(status string) bool {
+	return lifecycle.WalkIndex(status) >= 0 && lifecycle.IsAtOrPast(status, lifecycle.ReadyForDev)
+}
+
+func refuseGatedStatus(stated []keyed, rows map[string]*row) error {
+	var refused []string
+	for _, k := range stated {
+		r := rows[k.key]
+		word := deref(blankToNil(k.e.status))
+		if word == "" || word == r.Status || !lifecycle.IsStatus(r.Status) || !lifecycle.IsStatus(word) {
+			continue
+		}
+		mv := k.key + " would move from " + r.Status + " to " + word
+		switch {
+		case r.Status == lifecycle.ReadyForDev || word == lifecycle.ReadyForDev:
+			refused = append(refused, mv+": scheduling and unscheduling are moves of their own")
+		case !scheduled(r.Status) && scheduled(word):
+			refused = append(refused, mv+": that starts work nobody scheduled (READY_FOR_DEV)")
+		default:
+			if gates := lifecycle.GatesOn(*k.e.archetype, r.Status, word); len(gates) > 0 {
+				refused = append(refused, mv+": that move has quality gates ("+strings.Join(gates, ", ")+")")
+			}
+		}
+	}
+	if len(refused) > 0 {
+		return conflict(strings.Join(refused, "; ") + " — move it through POST /projects/api/work/{qualifiedId}/status, which judges the move")
+	}
+	return nil
+}
+
+// validateTransition is Java EntityTransitionService.validate: every
+// violation of the stated state, in Java's order.
+func (s Service) validateTransition(ctx context.Context, q *store.Queries, stated []keyed, rows, parents map[string]*row) ([]string, error) {
+	var out []string
+	for _, k := range stated {
+		if rows[k.key] == nil {
+			out = append(out, "there is no "+k.key+" to transition — a transition moves what exists and creates nothing")
+		}
+	}
+	var named []string
+	for _, k := range stated {
+		if p := blankToNil(k.e.supersededBy); p != nil && rows[*p] == nil {
+			named = append(named, strings.TrimSpace(*p))
+		}
+	}
+	refs, err := load(ctx, q, named)
+	if err != nil {
+		return nil, err
+	}
+	for id, r := range rows {
+		refs[id] = r
+	}
+	for _, k := range stated {
+		r := rows[k.key]
+		if r == nil {
+			continue
+		}
+		out = append(out, finalityViolations(k, r)...)
+		out = append(out, propertyViolations(k.e, r)...)
+		out = append(out, outcomeViolations(k, r, refs)...)
+		if p := k.e.parent; p != nil {
+			parent := rows[*p]
+			if parent == nil {
+				parent = parents[*p]
+			}
+			if parent != nil && parent.ProjectID != r.ProjectID {
+				out = append(out, k.key+" is in project "+r.ProjectID+" and "+*p+" is in project "+parent.ProjectID+
+					" — a transition does not move work between projects")
+			}
+		}
+	}
+	slugs, err := slugViolations(ctx, q, stated, rows)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, slugs...)
+	nesting, err := nestingViolations(ctx, q, stated, rows)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, nesting...), nil
+}
+
+func finalityViolations(k keyed, r *row) []string {
+	if !lifecycle.IsTerminal(r.Status) {
+		return nil
+	}
+	if *k.e.archetype != r.Archetype {
+		return []string{k.key + " is " + r.Status + " and cannot be re-archetyped from " + r.Archetype + " to " + *k.e.archetype +
+			": " + lifecycle.Finality(r.Status)}
+	}
+	if word := blankToNil(k.e.status); word == nil || *word != r.Status {
+		return []string{k.key + " is " + r.Status + " and cannot be moved to " + deref2(word) + ": " + lifecycle.Finality(r.Status)}
+	}
+	return nil
+}
+
+func propertyViolations(e *entry, r *row) []string {
+	a := *e.archetype
+	spec := lifecycle.SpecOf(a)
+	has := func(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
+	present := map[string]bool{
+		lifecycle.PropTitle: has(e.title), lifecycle.PropDescription: has(e.description),
+		lifecycle.PropTicketType: has(e.ticketType), lifecycle.PropImpetus: has(e.impetus),
+		lifecycle.PropAssignee: has(e.assignee), lifecycle.PropSupersededBy: has(e.supersededBy),
+		lifecycle.PropRepositoryID: has(e.repoID), lifecycle.PropImplementedAt: e.implementedAt != nil,
+		lifecycle.PropAcceptanceCriteria: len(e.criteria) > 0, lifecycle.PropSlug: strings.TrimSpace(r.Slug) != "",
+		lifecycle.PropCreatedBy: spec.Permits(lifecycle.PropCreatedBy) && has(r.CreatedBy),
+		lifecycle.PropStatus:    has(e.status),
+	}
+	status := deref(blankToNil(e.status))
+	out := lifecycle.Validate(a, present, status, false)
+	if spec.Permits(lifecycle.PropAcceptanceCriteria) {
+		out = append(out, criteriaRefusals("acceptanceCriteria", e.criteria)...)
+	}
+	if status == "" {
+		out = append(out, lifecycle.MissingRequired(a, lifecycle.PropStatus))
+	}
+	return out
+}
+
+func outcomeViolations(k keyed, r *row, refs map[string]*row) []string {
+	var out []string
+	d := newDrop(k.e.outcome, k.e.supersededBy)
+	word := deref(blankToNil(k.e.status))
+	dropped := word == lifecycle.Dropped
+	legacy := dropped && r.Status == lifecycle.Dropped && r.Outcome == nil && k.e.outcome == nil
+	switch {
+	case dropped && !legacy:
+		for _, why := range d.refusals(lifecycle.Dropped) {
+			out = append(out, k.key+": "+why)
+		}
+	case !dropped && k.e.outcome != nil:
+		out = append(out, k.key+": an outcome is recorded only on a DROPPED entity, and this one is stated "+deref2(k.e.status)+": leave outcome out")
+	}
+	if d.supersededBy != nil {
+		var found *store.Entity
+		if ref := refs[*d.supersededBy]; ref != nil {
+			found = &ref.Entity
+		}
+		if why := referenceRefusal(r.Entity, *d.supersededBy, found); why != "" {
+			out = append(out, k.key+": "+why)
+		}
+	}
+	return out
+}
+
+func scopeOf(e *entry, r *row) string {
+	if e.parent != nil {
+		return *e.parent
+	}
+	return r.ProjectID
+}
+
+func slugViolations(ctx context.Context, q *store.Queries, stated []keyed, rows map[string]*row) ([]string, error) {
+	isStated := map[string]bool{}
+	var scopes []string
+	for _, k := range stated {
+		isStated[k.key] = true
+		if r := rows[k.key]; r != nil {
+			scopes = append(scopes, scopeOf(k.e, r))
+		}
+	}
+	residents, err := q.ListBySlugScopes(ctx, scopes)
+	if err != nil {
+		return nil, err
+	}
+	occupied := map[string]map[string]string{}
+	take := func(scope, slug, id string) string {
+		if occupied[scope] == nil {
+			occupied[scope] = map[string]string{}
+		}
+		if holder, ok := occupied[scope][slug]; ok {
+			return holder
+		}
+		occupied[scope][slug] = id
+		return ""
+	}
+	for _, res := range residents {
+		if !isStated[res.ID] {
+			take(res.SlugScope, res.Slug, res.ID)
+		}
+	}
+	var out []string
+	for _, k := range stated {
+		r := rows[k.key]
+		if r == nil {
+			continue
+		}
+		scope := scopeOf(k.e, r)
+		if holder := take(scope, r.Slug, k.key); holder != "" {
+			out = append(out, "the slug "+r.Slug+" is already taken by "+holder+" under "+scope+
+				" — a move keeps its slug, so "+k.key+" cannot become part of "+scope)
+		}
+	}
+	return out, nil
+}
+
+// fact is one row's place in the tree (Java EntityFact).
+type fact struct {
+	id, archetype string
+	parent        *string
+}
+
+type nestingViolation struct {
+	id     string
+	reason int
+	msg    string
+}
+
+// nestingViolations is Java Nesting.check over the stated rows and the
+// stored children of them.
+func nestingViolations(ctx context.Context, q *store.Queries, stated []keyed, rows map[string]*row) ([]string, error) {
+	intended := map[string]fact{}
+	var order []string
+	for _, k := range stated {
+		if rows[k.key] != nil {
+			intended[k.key] = fact{k.key, *k.e.archetype, k.e.parent}
+			order = append(order, k.key)
+		}
+	}
+	stored := map[string]*fact{}
+	storedFacts := func(ids []string) error {
+		var want []string
+		for _, id := range ids {
+			if _, ok := stored[id]; !ok {
+				want = append(want, id)
+			}
+		}
+		if len(want) == 0 {
+			return nil
+		}
+		found, err := load(ctx, q, want)
+		if err != nil {
+			return err
+		}
+		for _, id := range want {
+			if r := found[id]; r != nil {
+				stored[id] = &fact{r.ID, r.Archetype, r.Parent}
+			} else {
+				stored[id] = nil
+			}
+		}
+		return nil
+	}
+	subjects := slices.Clone(order)
+	kids, err := q.ListChildrenOfAll(ctx, order)
+	if err != nil {
+		return nil, err
+	}
+	var kidIDs []string
+	for _, e := range kids {
+		if _, ok := intended[e.ChildID]; !ok && !slices.Contains(kidIDs, e.ChildID) {
+			kidIDs = append(kidIDs, e.ChildID)
+		}
+	}
+	if err := storedFacts(kidIDs); err != nil {
+		return nil, err
+	}
+	for _, id := range kidIDs {
+		if stored[id] != nil {
+			subjects = append(subjects, id)
+		}
+	}
+	resolve := func(id string) (*fact, error) {
+		if f, ok := intended[id]; ok {
+			return &f, nil
+		}
+		if err := storedFacts([]string{id}); err != nil {
+			return nil, err
+		}
+		return stored[id], nil
+	}
+	var vs []nestingViolation
+	for _, id := range subjects {
+		subj, _ := resolve(id)
+		if subj.parent == nil {
+			if !lifecycle.SpecOf(subj.archetype).MayBeRoot {
+				vs = append(vs, nestingViolation{id, 0, "a " + subj.archetype + " cannot stand on its own — it must be part of something"})
+			}
+			continue
+		}
+		cycle := nestingViolation{id, 3, "this would make " + id + " part of itself"}
+		if *subj.parent == id {
+			vs = append(vs, cycle)
+			continue
+		}
+		parent, err := resolve(*subj.parent)
+		if err != nil {
+			return nil, err
+		}
+		if parent == nil {
+			vs = append(vs, nestingViolation{id, 1, "there is no " + *subj.parent + " to be part of"})
+			continue
+		}
+		if lifecycle.SpecOf(parent.archetype).Depth >= lifecycle.SpecOf(subj.archetype).Depth {
+			vs = append(vs, nestingViolation{id, 2, "a " + subj.archetype + " cannot be part of a " + parent.archetype})
+			continue
+		}
+		seen := map[string]bool{id: true}
+		walker := subj
+		for step := 0; step < 64; step++ {
+			if walker.parent == nil {
+				break
+			}
+			if seen[*walker.parent] {
+				vs = append(vs, cycle)
+				break
+			}
+			seen[*walker.parent] = true
+			if walker, err = resolve(*walker.parent); err != nil {
+				return nil, err
+			}
+			if walker == nil {
+				break
+			}
+		}
+	}
+	sort.SliceStable(vs, func(i, j int) bool {
+		if vs[i].id != vs[j].id {
+			return vs[i].id < vs[j].id
+		}
+		return vs[i].reason < vs[j].reason
+	})
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = v.msg
+	}
+	return out, nil
+}
+
+// replaceMemberships is Java EntityTransitionService.replaceMemberships:
+// each stated row placed under its parent at its position (clamped; absent
+// appends), a row with no parent made a root, every affected parent's
+// children numbered densely from 0.
+func replaceMemberships(ctx context.Context, q *store.Queries, stated []keyed, rows map[string]*row, now time.Time) error {
+	isStated := map[string]bool{}
+	var affected []string
+	add := func(p string) {
+		if !slices.Contains(affected, p) {
+			affected = append(affected, p)
+		}
+	}
+	for _, k := range stated {
+		isStated[k.key] = true
+		if p := rows[k.key].Parent; p != nil {
+			add(*p)
+		}
+	}
+	for _, k := range stated {
+		if k.e.parent != nil {
+			add(*k.e.parent)
+		}
+	}
+	ordered := map[string][]string{}
+	edges, err := q.ListChildrenOfAll(ctx, affected)
+	if err != nil {
+		return err
+	}
+	for _, e := range edges {
+		if !isStated[e.ChildID] {
+			ordered[e.ParentID] = append(ordered[e.ParentID], e.ChildID)
+		}
+	}
+	for _, k := range stated {
+		r := rows[k.key]
+		if k.e.parent == nil {
+			if r.Parent != nil {
+				if err := q.DeleteMembership(ctx, r.ID); err != nil {
+					return err
+				}
+				r.Parent, r.Position = nil, nil
+			}
+			continue
+		}
+		p := *k.e.parent
+		if r.Parent == nil {
+			if err := q.InsertMembership(ctx, store.InsertMembershipParams{
+				ID: r.ID, ParentID: p, ChildID: r.ID, Position: 0, CreatedAt: now, UpdatedAt: now,
+			}); err != nil {
+				return err
+			}
+		}
+		r.Parent = &p
+		sibs := ordered[p]
+		at := len(sibs)
+		if k.e.position != nil {
+			at = min(max(*k.e.position, 0), len(sibs))
+		}
+		ordered[p] = slices.Insert(sibs, at, r.ID)
+	}
+	for _, p := range affected {
+		for i, child := range ordered[p] {
+			if err := q.SetMembership(ctx, store.SetMembershipParams{ChildID: child, ParentID: p, Position: int32(i), UpdatedAt: now}); err != nil {
+				return err
+			}
+			if r := rows[child]; r != nil && isStated[child] {
+				pos := int32(i)
+				r.Position = &pos
+			}
+		}
+	}
+	return nil
+}
