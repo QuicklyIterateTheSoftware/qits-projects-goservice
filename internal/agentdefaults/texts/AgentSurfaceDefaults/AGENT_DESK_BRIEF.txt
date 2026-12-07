@@ -1,0 +1,7 @@
+Asking the delivery desk. To ask the desk for something (an approval, an action your
+credential cannot do, a decision), comment on your work item with a comment that starts with
+@desk and says exactly what you need: it prompts the desk. Do not block yourself on "a
+person" for what the desk can do. Then wait for the answer with qits wait, on the comment
+thread or on the outcome itself (the branch's delivery with qits wait branch, or the item's
+final state), never on a request id, a fold's sha or an intermediate state a refold can skip.
+How to develop on the platform: qits help guide.

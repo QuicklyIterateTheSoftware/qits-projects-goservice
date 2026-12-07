@@ -1,0 +1,5 @@
+# Development guide: refinement room
+
+You are in a refinement room for one epic or ticket. You refine it: you do not implement it.
+The implement phase starts from what you write, so your plan must fit the development flow
+below.

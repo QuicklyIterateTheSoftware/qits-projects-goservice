@@ -1,0 +1,1 @@
+Read the work item for this project with the qits MCP server's work_details tool, then implement what it describes.
