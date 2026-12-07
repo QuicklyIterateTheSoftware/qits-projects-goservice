@@ -105,6 +105,45 @@ type AuditEntry struct {
 	Snapshot    *string
 }
 
+type DeskTriggerEvent struct {
+	ID            string
+	WindowID      string
+	Source        string
+	ItemRef       string
+	ItemID        *string
+	Label         *string
+	Cause         *string
+	EventID       string
+	OccurredAt    time.Time
+	AdmittedAt    time.Time
+	CommentID     *string
+	DroppedAt     *time.Time
+	DroppedReason *string
+}
+
+type DeskTriggerWindow struct {
+	ID              string
+	ProjectID       string
+	OpenedAt        time.Time
+	ClosesAt        time.Time
+	State           string
+	Message         *string
+	ClosedAt        *time.Time
+	Attempts        int32
+	LastAttemptAt   *time.Time
+	LastStatus      *int32
+	LastDetail      *string
+	AcceptedAt      *time.Time
+	CommandID       *string
+	QueuePosition   *int32
+	SentAt          *time.Time
+	NudgedAt        *time.Time
+	ConfirmedAt     *time.Time
+	Issue           *string
+	IssueResolvedAt *time.Time
+	QueueSeenAt     *time.Time
+}
+
 type DossierAsset struct {
 	ID          string
 	EpicID      string
@@ -211,6 +250,36 @@ type EntityTag struct {
 	Tag      string
 }
 
+type FrontDesk struct {
+	ProjectID            string
+	Desired              string
+	LastDemandAt         *time.Time
+	QueuedAt             *time.Time
+	PlacedAt             *time.Time
+	TokenID              *string
+	TokenValue           *string
+	TokenSubject         *string
+	SpecJson             []byte
+	SpecHash             *string
+	ReportedState        *string
+	ReportedSpecHash     *string
+	ReportedAt           *time.Time
+	FailureDetail        *string
+	CreatedAt            time.Time
+	DeliveryTokenID      *string
+	DeliveryTokenValue   *string
+	DeliveryTokenSubject *string
+	SessionTokenID       *string
+	SessionTokenValue    *string
+	SessionTokenSubject  *string
+	RollRequestedAt      *time.Time
+	SessionID            *string
+	LeaseID              *string
+	TargetID             *string
+	AdoptedVolume        *string
+	LeaseDetail          *string
+}
+
 type Idea struct {
 	ID            string
 	CausationID   *string
@@ -225,6 +294,27 @@ type Idea struct {
 	Priority      *int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type LegacyPlacement struct {
+	ProjectID   string
+	OldRunnerID string
+	EngineID    *string
+	Hostname    *string
+	RunnerName  *string
+}
+
+type NamedAgent struct {
+	ProjectID     string
+	Name          string
+	Surface       string
+	SessionID     *string
+	TokenID       *string
+	TokenValue    *string
+	TokenSubject  *string
+	LastDemandAt  *time.Time
+	PendingPrompt *string
+	CreatedAt     time.Time
 }
 
 type Pitch struct {

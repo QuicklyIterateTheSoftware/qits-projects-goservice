@@ -147,6 +147,65 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"InsertDesign":       func() error { return q.InsertDesign(gone, store.InsertDesignParams{}) },
 		"SaveDesign":         func() error { return one(q.SaveDesign(gone, store.SaveDesignParams{})) },
 		"DeleteDesign":       func() error { return one(q.DeleteDesign(gone, store.DeleteDesignParams{})) },
+
+		"GetFrontDesk":            func() error { return one(q.GetFrontDesk(gone, "p")) },
+		"LockFrontDesk":           func() error { return one(q.LockFrontDesk(gone, "p")) },
+		"LockFrontDeskByLease":    func() error { return one(q.LockFrontDeskByLease(gone, ptr(lease1))) },
+		"InsertFrontDesk":         func() error { return one(q.InsertFrontDesk(gone, store.InsertFrontDeskParams{})) },
+		"SaveFrontDesk":           func() error { return q.SaveFrontDesk(gone, store.SaveFrontDeskParams{}) },
+		"DeleteFrontDesk":         func() error { return one(q.DeleteFrontDesk(gone, "p")) },
+		"ListFrontDesks":          func() error { return one(q.ListFrontDesks(gone)) },
+		"ListFrontDesksWithLease": func() error { return one(q.ListFrontDesksWithLease(gone)) },
+		"SetFrontDeskDemand":      func() error { return q.SetFrontDeskDemand(gone, store.SetFrontDeskDemandParams{}) },
+		"StampFrontDeskEvidence":  func() error { return q.StampFrontDeskEvidence(gone, store.StampFrontDeskEvidenceParams{}) },
+		"StoreFrontDeskSessionToken": func() error {
+			return one(q.StoreFrontDeskSessionToken(gone, store.StoreFrontDeskSessionTokenParams{}))
+		},
+		"StoreFrontDeskDeliveryToken": func() error {
+			return one(q.StoreFrontDeskDeliveryToken(gone, store.StoreFrontDeskDeliveryTokenParams{}))
+		},
+		"ClearFrontDeskDeliveryToken": func() error {
+			return one(q.ClearFrontDeskDeliveryToken(gone, store.ClearFrontDeskDeliveryTokenParams{}))
+		},
+		"SetFrontDeskFailure":        func() error { return q.SetFrontDeskFailure(gone, store.SetFrontDeskFailureParams{}) },
+		"ClearFrontDeskLeaseFailure": func() error { return q.ClearFrontDeskLeaseFailure(gone, "p") },
+		"ClearFrontDeskFailure":      func() error { return q.ClearFrontDeskFailure(gone, store.ClearFrontDeskFailureParams{}) },
+		"SetFrontDeskSessionID":      func() error { return q.SetFrontDeskSessionID(gone, store.SetFrontDeskSessionIDParams{}) },
+		"ListFrontDeskTokenIDs":      func() error { return one(q.ListFrontDeskTokenIDs(gone)) },
+		"GetLegacyPlacement":         func() error { return one(q.GetLegacyPlacement(gone, "p")) },
+		"DeleteLegacyPlacement":      func() error { return one(q.DeleteLegacyPlacement(gone, "p")) },
+		"InsertLegacyPlacement": func() error {
+			return q.InsertLegacyPlacement(gone, store.InsertLegacyPlacementParams{})
+		},
+		"ListNamedAgents": func() error { return one(q.ListNamedAgents(gone, "p")) },
+		"GetNamedAgent":   func() error { return one(q.GetNamedAgent(gone, store.GetNamedAgentParams{})) },
+		"FindNamedAgentBySubject": func() error {
+			return one(q.FindNamedAgentBySubject(gone, store.FindNamedAgentBySubjectParams{}))
+		},
+		"InsertNamedAgent":     func() error { return one(q.InsertNamedAgent(gone, store.InsertNamedAgentParams{})) },
+		"StoreNamedAgentToken": func() error { return one(q.StoreNamedAgentToken(gone, store.StoreNamedAgentTokenParams{})) },
+		"SetNamedAgentDemand":  func() error { return q.SetNamedAgentDemand(gone, store.SetNamedAgentDemandParams{}) },
+		"StampNamedAgentEvidence": func() error {
+			return q.StampNamedAgentEvidence(gone, store.StampNamedAgentEvidenceParams{})
+		},
+		"HoldNamedAgentPrompt":  func() error { return one(q.HoldNamedAgentPrompt(gone, store.HoldNamedAgentPromptParams{})) },
+		"ClearNamedAgentPrompt": func() error { return q.ClearNamedAgentPrompt(gone, store.ClearNamedAgentPromptParams{}) },
+		"ListProjectsWithPendingPrompts": func() error {
+			return one(q.ListProjectsWithPendingPrompts(gone))
+		},
+		"SetNamedAgentSessionID": func() error { return q.SetNamedAgentSessionID(gone, store.SetNamedAgentSessionIDParams{}) },
+		"DeleteNamedAgents":      func() error { return one(q.DeleteNamedAgents(gone, "p")) },
+		"ListNamedAgentTokenIDs": func() error { return one(q.ListNamedAgentTokenIDs(gone)) },
+		"ListDeskTriggerWindows": func() error {
+			return one(q.ListDeskTriggerWindows(gone, store.ListDeskTriggerWindowsParams{}))
+		},
+		"ListDeskTriggerEvents": func() error { return one(q.ListDeskTriggerEvents(gone, nil)) },
+		"InsertDeskTriggerWindow": func() error {
+			return q.InsertDeskTriggerWindow(gone, store.InsertDeskTriggerWindowParams{})
+		},
+		"InsertDeskTriggerEvent": func() error {
+			return q.InsertDeskTriggerEvent(gone, store.InsertDeskTriggerEventParams{})
+		},
 	}
 	for name, call := range calls {
 		if err := call(); err == nil || errors.Is(err, pgx.ErrNoRows) {
