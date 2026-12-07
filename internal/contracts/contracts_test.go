@@ -41,6 +41,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{Discover: auth.PactDiscover, JWKS: auth.PactJWKS, Mint: auth.PactMint}),
 		contracts.EventsPact(t, eventsgoldenmasters.FS, contracts.EventsCalls{Publish: eventstream.PactPublish, Body: eventstream.PactEventBody}),
 		idpTokensPact(t),
+		systemLeasesPact(t),
 	}
 }
 
