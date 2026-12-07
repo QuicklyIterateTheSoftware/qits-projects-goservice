@@ -364,6 +364,15 @@ var stateSetups = map[string]stateSetup{
 		})
 		return seeded{params: params("surface", "project.work")}
 	},
+	"an-external-mcp-server-in-the-catalog": func(t *testing.T, b *backend, state string) seeded {
+		b.bootSurfaces()
+		b.call(seederName, "PUT", "/agent-mcp-catalog/credentials/env.WEATHER_TOKEN", map[string]any{"value": "Bearer contract-placeholder"})
+		b.call(seederName, "PUT", "/agent-mcp-catalog/weather", map[string]any{
+			"displayName": "Weather", "url": "https://mcp.weather.example.test/sse", "headerName": "Authorization",
+			"credentialKey": "env.WEATHER_TOKEN", "allowedTools": []any{"forecast"},
+		})
+		return seeded{params: params("catalogKey", "weather", "credentialKey", "env.WEATHER_TOKEN")}
+	},
 	"a-project-exists":       projectOnly,
 	"a-project-with-no-work": projectOnly,
 	"two-projects-exist":     twoProjectsExist,

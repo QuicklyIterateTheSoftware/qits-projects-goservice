@@ -55,6 +55,10 @@ var replayed = map[string]bool{
 	"getWorkDossierAssetContent": true, "inlineWorkDossierAsset": true,
 	// qits-3394: agent surfaces.
 	"listAgentSurfaces": true, "getAgentSurface": true, "updateAgentSurface": true, "listAgentSurfaceRevisions": true,
+	// qits-3394: the MCP catalog and its credentials.
+	"listAgentMcpCatalog": true, "getAgentMcpCatalogEntry": true, "saveAgentMcpCatalogEntry": true,
+	"deleteAgentMcpCatalogEntry": true, "listAgentMcpCredentials": true, "setAgentMcpCredential": true,
+	"deleteAgentMcpCredential": true,
 }
 
 // goldenOp is one recorded interaction of the index.

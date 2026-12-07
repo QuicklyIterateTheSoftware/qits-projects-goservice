@@ -1,6 +1,8 @@
 package agentconfig
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -60,12 +62,78 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			list, err := s.History(r.Context(), r.PathValue("surface"))
 			answer(w, http.StatusOK, map[string]any{"revisions": list}, err)
 		},
+		// AgentMcpCatalogController.
+		"GET " + prefix + "/agent-mcp-catalog": func(w http.ResponseWriter, r *http.Request) {
+			list, err := s.Catalog(r.Context())
+			answer(w, http.StatusOK, struct {
+				Entries      []CatalogEntry `json:"entries"`
+				ReservedKeys []string       `json:"reservedKeys"`
+			}{list, agentdefaults.ReservedServerKeys()}, err)
+		},
+		"GET " + prefix + "/agent-mcp-catalog/{key}": func(w http.ResponseWriter, r *http.Request) {
+			e, err := s.Entry(r.Context(), r.PathValue("key"))
+			answer(w, http.StatusOK, e, err)
+		},
+		"PUT " + prefix + "/agent-mcp-catalog/{key}": func(w http.ResponseWriter, r *http.Request) {
+			var req EntryRequest
+			if err := app.ReadJSON(r, &req); err != nil {
+				answer(w, 0, nil, err)
+				return
+			}
+			e, err := s.SaveEntry(r.Context(), r.PathValue("key"), req, changedBy(caller.From(r.Context())))
+			answer(w, http.StatusOK, e, err)
+		},
+		"DELETE " + prefix + "/agent-mcp-catalog/{key}": func(w http.ResponseWriter, r *http.Request) {
+			noContent(w, d, s.DeleteEntry(r.Context(), r.PathValue("key")))
+		},
+		"GET " + prefix + "/agent-mcp-catalog/credentials": func(w http.ResponseWriter, r *http.Request) {
+			list, err := s.Credentials(r.Context())
+			answer(w, http.StatusOK, map[string]any{"credentials": list}, err)
+		},
+		"PUT " + prefix + "/agent-mcp-catalog/credentials/{key}": func(w http.ResponseWriter, r *http.Request) {
+			value, err := credentialBody(r)
+			if err != nil {
+				answer(w, 0, nil, err)
+				return
+			}
+			c, err := s.SetCredential(r.Context(), r.PathValue("key"), value, changedBy(caller.From(r.Context())))
+			answer(w, http.StatusOK, c, err)
+		},
+		"DELETE " + prefix + "/agent-mcp-catalog/credentials/{key}": func(w http.ResponseWriter, r *http.Request) {
+			noContent(w, d, s.DeleteCredential(r.Context(), r.PathValue("key")))
+		},
 	}
 	out := make(map[string]http.Handler, len(h))
 	for k, f := range h {
 		out[k] = f
 	}
 	return out
+}
+
+// noContent answers 204, or the error.
+func noContent(w http.ResponseWriter, d *app.Deps, err error) {
+	if err != nil {
+		app.WriteError(w, d.Log, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// credentialBody is the value of a credential's body, nil for none. A body
+// that is no JSON object of a string value is a 400 that quotes nothing of
+// it: a decoder's message may carry a character of the secret.
+func credentialBody(r *http.Request) (*string, error) {
+	raw, err := app.ReadBody(r)
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		Value *string `json:"value"`
+	}
+	if len(bytes.TrimSpace(raw)) > 0 && json.Unmarshal(raw, &body) != nil {
+		return nil, badRequest("The request body is not a JSON object with a string value.")
+	}
+	return body.Value, nil
 }
 
 // deskAdminMayEdit: the delivery desk (qits:desk-admin, whatever else the
