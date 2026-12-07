@@ -3,6 +3,7 @@ module qits.wohlben.eu/qits-projects-goservice
 go 1.27.0
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -11,6 +12,7 @@ require (
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261205.183906
 	qits.wohlben.eu/qits-integrations-golib v0.20261207.195516
 	qits.wohlben.eu/qits-projects-golden-masters v0.20261207.154400
+	qits.wohlben.eu/qits-system-golden-masters v0.20261207.143814
 )
 
 require (
@@ -57,5 +59,4 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260819154853-08b0e4226688 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
-	qits.wohlben.eu/qits-system-golden-masters v0.20261207.143814 // indirect
 )

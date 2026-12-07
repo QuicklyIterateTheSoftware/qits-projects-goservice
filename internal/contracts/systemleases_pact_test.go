@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
-	systemgoldenmasters "qits.wohlben.eu/qits-system-golden-masters"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
+	systemgoldenmasters "qits.wohlben.eu/qits-system-golden-masters"
 )
 
 // systemLeasesClient is the call site of the calls to qits-system's leases API.
