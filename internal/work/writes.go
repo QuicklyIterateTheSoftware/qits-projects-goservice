@@ -1,0 +1,230 @@
+package work
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// inTx runs fn in one transaction.
+func (s Service) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
+	tx, err := s.D.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := fn(store.New(s.D.DB).WithTx(tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// save writes every changeable column of r.
+func save(ctx context.Context, q *store.Queries, e store.Entity) error {
+	return q.SaveEntity(ctx, store.SaveEntityParams{
+		ID: e.ID, Archetype: e.Archetype, Title: e.Title, SlugScope: e.SlugScope, Description: e.Description,
+		Status: e.Status, Blocked: e.Blocked, DispatchContinues: e.DispatchContinues, PreApprovedBy: e.PreApprovedBy,
+		BlockedBy: e.BlockedBy, BlockedReason: e.BlockedReason, AgentWaitingSince: e.AgentWaitingSince,
+		AgentWaitingCause: e.AgentWaitingCause, AgentWaitingOn: e.AgentWaitingOn, AgentActivityAt: e.AgentActivityAt,
+		TicketType: e.TicketType, Impetus: e.Impetus, Assignee: e.Assignee, AssigneeClaimed: e.AssigneeClaimed,
+		CreatedBy: e.CreatedBy, SupersededByEntityID: e.SupersededByEntityID, Outcome: e.Outcome,
+		RepositoryID: e.RepositoryID, ImplementedAt: e.ImplementedAt, ImplementingAt: e.ImplementingAt,
+		InspiredBy: e.InspiredBy, RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue, Priority: e.Priority,
+		UpdatedAt: e.UpdatedAt,
+	})
+}
+
+// writeCriteria replaces the row's criteria.
+func writeCriteria(ctx context.Context, q *store.Queries, id string, criteria []string) error {
+	if err := q.DeleteCriteria(ctx, id); err != nil {
+		return err
+	}
+	for i, c := range criteria {
+		if err := q.InsertCriterion(ctx, store.InsertCriterionParams{EntityID: id, Position: int32(i), Text: c}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeTags replaces the row's tags.
+func writeTags(ctx context.Context, q *store.Queries, id string, tags []string) error {
+	if err := q.DeleteTags(ctx, id); err != nil {
+		return err
+	}
+	for _, t := range tags {
+		if err := q.InsertTag(ctx, store.InsertTagParams{EntityID: id, Tag: t}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stated is one need as stated: the name as sent, the id it resolved to
+// ("" for none) and the status.
+type stated struct {
+	named, id, status *string
+}
+
+// writeNeeds replaces the row's needs (Java NeedService.replaceIn): each
+// needed item once, the first statement winning.
+func writeNeeds(ctx context.Context, q *store.Queries, id string, needs []stated, at time.Time) error {
+	if err := q.DeleteNeeds(ctx, id); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, n := range needs {
+		if n.id == nil || seen[*n.id] {
+			continue
+		}
+		seen[*n.id] = true
+		if err := q.InsertNeed(ctx, store.InsertNeedParams{EntityID: id, NeededEntityID: *n.id, Status: deref(n.status), CreatedAt: at}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// audit records one entry (Java AuditService.record).
+func audit(ctx context.Context, q *store.Queries, at time.Time, entityType, entityID, rootID, operation string, by *string, snapshot string) error {
+	return q.InsertAudit(ctx, store.InsertAuditParams{
+		ID: newID(), EntityType: entityType, EntityID: entityID, EpicID: rootID, Operation: operation,
+		ChangedBy: by, ChangedAt: at, Snapshot: &snapshot,
+	})
+}
+
+// auditRow records an entry of r, with its snapshot.
+func auditRow(ctx context.Context, q *store.Queries, at time.Time, r *row, rootID, operation string, by *string) error {
+	return audit(ctx, q, at, r.Archetype, r.ID, rootID, operation, by, snapshot(r))
+}
+
+// snapshot is the row as Jackson writes the Java WorkEntity: the audit
+// entry's snapshot.
+func snapshot(r *row) string {
+	e := r.Entity
+	m := ojson.New().
+		Set("id", e.ID).Set("causationId", e.CausationID).Set("projectId", e.ProjectID).
+		Set("archetype", e.Archetype).Set("number", e.Number).Set("title", e.Title).Set("slug", e.Slug).
+		Set("slugScope", e.SlugScope).Set("description", e.Description).Set("status", e.Status).
+		Set("blocked", e.Blocked).Set("dispatchContinues", e.DispatchContinues).
+		Set("preApprovedBy", e.PreApprovedBy).Set("blockedBy", e.BlockedBy).Set("blockedReason", e.BlockedReason).
+		Set("ticketType", e.TicketType).Set("impetus", e.Impetus).Set("assignee", e.Assignee).
+		Set("createdBy", e.CreatedBy).Set("supersededByEntityId", e.SupersededByEntityID).
+		Set("outcome", e.Outcome).Set("repositoryId", e.RepositoryID).
+		Set("implementedAt", events.InstantPtr(e.ImplementedAt)).
+		Set("implementingAt", events.InstantPtr(e.ImplementingAt))
+	if e.InspiredBy != nil {
+		m.Set("inspiredByIdeaId", *e.InspiredBy)
+	}
+	if e.RelatedTo != nil {
+		m.Set("relatedEntityId", *e.RelatedTo)
+	}
+	if e.ErrorIssue != nil {
+		m.Set("errorIssue", *e.ErrorIssue)
+	}
+	if e.Priority != 0 {
+		m.Set("priority", e.Priority)
+	}
+	m.Set("acceptanceCriteria", append([]string{}, r.Criteria...))
+	if len(r.Tags) > 0 {
+		m.Set("tags", r.Tags)
+	}
+	m.Set("createdAt", events.Instant(e.CreatedAt)).Set("updatedAt", events.Instant(e.UpdatedAt))
+	raw, _ := ojson.Marshal(m)
+	return string(raw)
+}
+
+// Slugs (Java Slugs).
+
+const maxSlugLength = 55
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// slugify is the title's slug, or <kind>-<the id's first 8> when the
+// title leaves none.
+func slugify(title, id, kind string) string {
+	slug := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	if len(slug) > maxSlugLength {
+		slug = strings.TrimRight(slug[:maxSlugLength], "-")
+	}
+	if slug == "" {
+		n := min(8, len(id))
+		return strings.ToLower(kind) + "-" + strings.ToLower(id[:n])
+	}
+	return slug
+}
+
+// uniqueSlug is base, or base-2, base-3, … when taken; at most 55 long.
+func uniqueSlug(base string, taken []string) string {
+	if !slices.Contains(taken, base) {
+		return base
+	}
+	for n := 2; ; n++ {
+		suffix := "-" + strconv.Itoa(n)
+		head := base
+		if len(base)+len(suffix) > maxSlugLength {
+			head = strings.TrimRight(base[:maxSlugLength-len(suffix)], "-")
+		}
+		if c := head + suffix; !slices.Contains(taken, c) {
+			return c
+		}
+	}
+}
+
+// requireCriteriaEditable: criteria are frozen from READY_FOR_DEV on
+// (DROPPED aside).
+func requireCriteriaEditable(e store.Entity) error {
+	st := e.Status
+	if st == lifecycle.Dropped || lifecycle.WalkIndex(st) < 0 || !lifecycle.IsAtOrPast(st, lifecycle.ReadyForDev) {
+		return nil
+	}
+	tail := ": they are frozen from READY_FOR_DEV on."
+	if st == lifecycle.ReadyForDev {
+		tail = ". Move it back to REFINED (unschedule it) to change them."
+	}
+	return conflict("The acceptance criteria of " + strings.ToLower(lifecycle.Noun(e.Archetype)) + " " + e.ID +
+		" are frozen: it is " + st + ", and what a person scheduled is not changed underneath them" + tail)
+}
+
+// requireReported: an epic's scope is editable only at REPORTED.
+func requireReported(epic store.Entity) error {
+	if epic.Status == lifecycle.Reported {
+		return nil
+	}
+	if lifecycle.IsTerminal(epic.Status) {
+		return conflict("The scope of epic " + epic.ID + " is frozen for good: " + lifecycle.Finality(epic.Status) + ".")
+	}
+	return conflict("The scope of epic " + epic.ID + " is frozen: it is " + epic.Status +
+		", and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.")
+}
+
+// requireBeingImplemented: task markers move only while the epic is
+// READY_FOR_DEV or IMPLEMENTING.
+func requireBeingImplemented(epic store.Entity) error {
+	if epic.Status == lifecycle.ReadyForDev || epic.Status == lifecycle.Implementing {
+		return nil
+	}
+	hint := ""
+	if epic.Status == lifecycle.Refined {
+		hint = " A REFINED epic waits for a person to schedule it (READY_FOR_DEV) first."
+	}
+	return conflict("Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being" +
+		" implemented): epic " + epic.ID + " is " + epic.Status + "." + hint)
+}
+
+// requireRankable: closed work takes no priority.
+func requireRankable(e store.Entity) error {
+	if e.Status == lifecycle.Done || e.Status == lifecycle.Dropped {
+		return conflict("The priority of " + strings.ToLower(lifecycle.Noun(e.Archetype)) + " " + e.ID +
+			" is not written: it is " + e.Status + ", and closed work takes no part in an order")
+	}
+	return nil
+}

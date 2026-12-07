@@ -1,0 +1,653 @@
+package work
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// patchMoves are the names a patch refuses, and the API that writes them.
+var patchMoves = map[string]string{
+	"status":    "a lifecycle move — POST /projects/api/work/{qualifiedId}/status",
+	"archetype": "a reshape — state it through PUT /projects/api/work/{qualifiedId} or POST /projects/api/work/transition",
+	"membership": "a reparent — state it through PUT /projects/api/work/{qualifiedId} or POST" +
+		" /projects/api/work/transition",
+	"supersededBy": "stated with a drop — POST /projects/api/work/{qualifiedId}/status with target" +
+		" DROPPED, an outcome and supersededBy — or through PUT" +
+		" /projects/api/work/{qualifiedId} or POST /projects/api/work/transition",
+	"outcome": "stated with a drop — POST /projects/api/work/{qualifiedId}/status with target DROPPED and an outcome",
+	"blocked": "the block — set it through POST /projects/api/work/{qualifiedId}/blocked",
+}
+
+// edit is one patch, read (Java EntityWrite). A nil field is untouched; a
+// clear flag clears it.
+type edit struct {
+	title, description, impetus, ticketType, assignee, repositoryID *string
+	clearDescription, clearImpetus, clearAssignee                   bool
+	implementedAt, implementingAt                                   *time.Time
+	clearImplementedAt                                              bool
+	criteria                                                        []string
+	inspiredBy                                                      *string
+	clearInspiredBy                                                 bool
+	priority                                                        *int32
+	touchesPriority                                                 bool
+	tags                                                            []string
+	relatedTo                                                       *string
+	clearRelatedTo                                                  bool
+	errorIssue                                                      *string
+	clearErrorIssue                                                 bool
+}
+
+func (w edit) touchesMarker() bool {
+	return w.implementedAt != nil || w.clearImplementedAt || w.implementingAt != nil
+}
+
+func (w edit) touchesScope() bool {
+	return w.title != nil || w.description != nil || w.clearDescription || w.impetus != nil || w.clearImpetus ||
+		w.ticketType != nil || w.assignee != nil || w.clearAssignee || w.repositoryID != nil ||
+		(!w.touchesMarker() && w.criteria == nil && w.inspiredBy == nil && !w.clearInspiredBy &&
+			!w.touchesPriority && w.tags == nil)
+}
+
+// editable are the names a patch writes, and their registry property.
+func editable(name string) (string, bool) {
+	s, ok := slotByWire(name)
+	if !ok || isMove(s.prop) {
+		return "", false
+	}
+	return s.prop, true
+}
+
+func patchText(body ojson.Object, name string) *string {
+	v, ok := body.Get(name)
+	if !ok || ojson.Kind(v) == "null" {
+		return nil
+	}
+	return text(body, name)
+}
+
+func cleared(body ojson.Object, name string) bool {
+	v, ok := body.Get(name)
+	return ok && ojson.Kind(v) == "null"
+}
+
+// readPatch is Java WorkEntityDoors.readPatch: every member judged, all
+// refusals in one 400.
+func readPatch(archetype string, body ojson.Object, needRefusals []string) (edit, error) {
+	if len(body) == 0 {
+		return edit{}, badRequest("a merge patch must name at least one property")
+	}
+	spec := lifecycle.SpecOf(archetype)
+	var refused []string
+	add := func(s string) {
+		if s != "" {
+			refused = append(refused, s)
+		}
+	}
+	for _, m := range body {
+		name, v := m.Name, m.Value
+		prop, isEditable := editable(name)
+		switch {
+		case archetype == lifecycle.Issue && (name == wireInspiredBy || name == wirePriority):
+			add(name + " is not a property of an issue")
+		case name == wireInspiredBy:
+			add(inspiredByRefusal(v))
+		case name == wirePriority:
+			add(priorityRefusal(v))
+		case name == wireTags:
+			add(tagsRefusal(v))
+		case name == wireNeeds:
+			if !lifecycle.HasNeeds(archetype) {
+				add(needsNotPermitted(archetype))
+			} else {
+				refused = append(refused, needsShapeRefusals(v)...)
+				refused = append(refused, needRefusals...)
+			}
+		case name == wireDependsOn:
+			add(dependsOnRetired)
+		case name == wireErrorIssue:
+			if !lifecycle.HasErrorIssue(archetype) {
+				add(errorIssueNotPermitted(archetype))
+			} else {
+				add(errorIssueRefusal(v))
+			}
+		case patchMoves[name] != "":
+			add(name + " is not written by a patch: it is " + patchMoves[name])
+		case name == "slug" || name == "createdBy":
+			add(name + " is server-owned and never written")
+		case !isEditable:
+			add("unknown property: " + name)
+		case !spec.Permits(prop):
+			add(lifecycle.NotPermitted(archetype, prop))
+		case ojson.Kind(v) == "null":
+			if s, _ := slotByWire(name); !s.clearable {
+				add(name + " cannot be cleared")
+			}
+		case prop == lifecycle.PropAcceptanceCriteria:
+			add(listRefusal(name, v))
+		case ojson.Kind(v) != "string":
+			add(name + " must be a string")
+		case name == "implementedAt" || name == "implementingAt":
+			s, _ := ojson.Text(v)
+			if _, err := parseInstant(s); err != nil {
+				add(name + " must be an ISO-8601 instant: " + s)
+			}
+		}
+	}
+	if len(refused) > 0 {
+		return edit{}, badRequest(strings.Join(refused, "; "))
+	}
+	w := edit{
+		title: patchText(body, "title"), description: patchText(body, "description"),
+		clearDescription: cleared(body, "description"), impetus: patchText(body, "impetus"),
+		clearImpetus: cleared(body, "impetus"), ticketType: patchText(body, "ticketType"),
+		assignee: patchText(body, wireAssignee), clearAssignee: cleared(body, wireAssignee),
+		repositoryID: patchText(body, "repositoryId"), clearImplementedAt: cleared(body, "implementedAt"),
+		inspiredBy: patchText(body, wireInspiredBy), clearInspiredBy: cleared(body, wireInspiredBy),
+		relatedTo: patchText(body, wireRelatedTo), clearRelatedTo: cleared(body, wireRelatedTo),
+		errorIssue: patchText(body, wireErrorIssue), clearErrorIssue: cleared(body, wireErrorIssue),
+	}
+	if s := patchText(body, "implementedAt"); s != nil {
+		t, _ := parseInstant(*s)
+		w.implementedAt = &t
+	}
+	if s := patchText(body, "implementingAt"); s != nil {
+		t, _ := parseInstant(*s)
+		w.implementingAt = &t
+	}
+	if v, ok := body.Get("acceptanceCriteria"); ok {
+		w.criteria, _ = stringItems(v)
+		if w.criteria == nil {
+			w.criteria = []string{}
+		}
+	}
+	if v, ok := body.Get(wirePriority); ok {
+		w.touchesPriority = true
+		if ojson.Kind(v) != "null" {
+			var n int32
+			_ = json.Unmarshal(v, &n)
+			w.priority = &n
+		}
+	}
+	tv, tpresent := body.Get(wireTags)
+	w.tags = tagsOf(tv, tpresent)
+	return w, nil
+}
+
+// patch is PATCH /work/{qualifiedId} (Java WorkEntityDoors.patch).
+func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []byte) (Item, error) {
+	body, perr := ojson.Members(raw)
+	cur, err := loadOne(ctx, s.q(), id)
+	if err != nil {
+		return Item{}, err
+	}
+	if cur == nil {
+		return Item{}, notFound(id)
+	}
+	if err := requireProject(c, cur.ProjectID); err != nil {
+		return Item{}, err
+	}
+	if cur.Archetype == lifecycle.Issue && !isDeskCaller(c) && !c.Has(caller.Admin) {
+		return Item{}, forbidden("Only the delivery desk or a person edits an issue.")
+	}
+	if perr == nil && body.Has(wireInspiredBy) {
+		if err := requireIdeaWriter(c); err != nil {
+			return Item{}, err
+		}
+	}
+	if perr == nil && body.Has(wireAssignee) && c.IsProjectAgent() {
+		if holder := deref(cur.Assignee); strings.TrimSpace(holder) != "" && holder != s.projectAgentName(ctx, c, cur.ProjectID) {
+			named := cur.ID
+			if q := qualify(s.slugOf(ctx, cur.ProjectID), cur.Number); q != nil {
+				named = *q
+			}
+			return Item{}, conflict(named + " is assigned to " + holder + "; a project agent takes only unassigned work")
+		}
+	}
+	if perr != nil {
+		return Item{}, badRequest("a merge patch must be a JSON object")
+	}
+	var needs []stated
+	var needRefusals []string
+	if v, ok := body.Get(wireNeeds); ok && lifecycle.HasNeeds(cur.Archetype) && len(needsShapeRefusals(v)) == 0 {
+		if needs, err = s.statedNeeds(ctx, needEntries(v, true)); err != nil {
+			return Item{}, err
+		}
+		if needRefusals, err = s.needRefusals(ctx, cur.ProjectID, cur.ID, needs); err != nil {
+			return Item{}, err
+		}
+	}
+	w, err := readPatch(cur.Archetype, body, needRefusals)
+	if err != nil {
+		return Item{}, err
+	}
+	if w.relatedTo, err = s.entityID(ctx, w.relatedTo); err != nil {
+		return Item{}, err
+	}
+	if err := s.requireRepositoryIn(ctx, w.repositoryID, cur.ProjectID); err != nil {
+		return Item{}, err
+	}
+	by := changedBy(c)
+	var written *row
+	if needs != nil && len(body) == 1 {
+		written, err = s.replaceNeeds(ctx, cur, needs, by)
+	} else {
+		written, err = s.edit(ctx, c, cur, w, needs, by)
+	}
+	if err != nil {
+		return Item{}, err
+	}
+	s.hint(cur.ProjectID, hints.Epics, hints.Tickets)
+	return s.answer(ctx, written, cur)
+}
+
+// answer is the written row with the edge as it was before the write, and
+// its needs.
+func (s Service) answer(ctx context.Context, written, before *row) (Item, error) {
+	written.Parent, written.Position = before.Parent, before.Position
+	slug := s.slugOf(ctx, written.ProjectID)
+	it := written.wire(slug, s.D.Clock())
+	needs, err := needsOf(ctx, s.q(), []string{written.ID})
+	if err != nil {
+		return Item{}, err
+	}
+	it.withNeeds(needs[written.ID], slug)
+	return it, nil
+}
+
+// projectAgentName is the project agent's name in projectID: its subject
+// after tok-project-agent-<slug>-.
+func (s Service) projectAgentName(ctx context.Context, c caller.Caller, projectID string) string {
+	if c.Claim(caller.ClaimProject) != projectID {
+		return ""
+	}
+	slug := s.slugOf(ctx, projectID)
+	prefix := "tok-project-agent-" + slug + "-"
+	if slug == "" || !strings.HasPrefix(c.Subject(), prefix) || len(c.Subject()) == len(prefix) {
+		return ""
+	}
+	return strings.TrimPrefix(c.Subject(), prefix)
+}
+
+// replaceNeeds is a needs-only patch: no freeze and no status rule; the row
+// is touched and audited.
+func (s Service) replaceNeeds(ctx context.Context, cur *row, needs []stated, by *string) (*row, error) {
+	now := s.D.Clock()
+	r := *cur
+	r.UpdatedAt = now
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := writeNeeds(ctx, q, r.ID, needs, now); err != nil {
+			return err
+		}
+		if err := save(ctx, q, r.Entity); err != nil {
+			return err
+		}
+		root, err := auditRoot(ctx, q, r.ID)
+		if err != nil {
+			return err
+		}
+		return auditRow(ctx, q, now, &r, root, "UPDATE", by)
+	})
+	return &r, err
+}
+
+// moved is a row whose status a write moved.
+type moved struct {
+	r      *row
+	before string
+}
+
+// edit is Java WorkEntityService.edit, then the needs and the task's
+// implementing mark.
+func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, needs []stated, by *string) (*row, error) {
+	q := s.q()
+	r := &row{Entity: cur.Entity, Criteria: slices.Clone(cur.Criteria), Tags: slices.Clone(cur.Tags), Parent: cur.Parent, Position: cur.Position}
+	var owner *store.Entity
+	root := r.ID
+	if lifecycle.FreezeOwner(r.Archetype) != "" {
+		var err error
+		if root, err = auditRoot(ctx, q, r.ID); err != nil {
+			return nil, err
+		}
+		o, err := q.GetEntity(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		if o.Archetype == lifecycle.Epic {
+			owner = &o
+		}
+	}
+	if owner != nil {
+		if w.touchesScope() {
+			if err := requireReported(*owner); err != nil {
+				return nil, err
+			}
+		}
+		if w.touchesMarker() {
+			if err := requireBeingImplemented(*owner); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if w.title != nil {
+		if strings.TrimSpace(*w.title) == "" {
+			return nil, badRequest("title is required")
+		}
+		r.Title = *w.title
+	}
+	switch {
+	case w.clearImpetus:
+		r.Impetus = nil
+	case w.impetus != nil:
+		r.Impetus = w.impetus
+	}
+	switch {
+	case w.clearDescription:
+		r.Description = nil
+	case w.description != nil:
+		r.Description = w.description
+	}
+	if w.ticketType != nil {
+		if !slices.Contains(lifecycle.TicketTypes, *w.ticketType) {
+			return nil, badRequest("Unknown ticket type: " + *w.ticketType)
+		}
+		r.TicketType = w.ticketType
+	}
+	assigneeBefore := cur.Assignee
+	switch {
+	case w.clearAssignee:
+		r.Assignee, r.AssigneeClaimed = nil, false
+	case w.assignee != nil:
+		if a := blankToNil(w.assignee); a == nil {
+			r.Assignee, r.AssigneeClaimed = nil, false
+		} else if *a != deref(r.Assignee) || r.Assignee == nil {
+			r.Assignee, r.AssigneeClaimed = a, true
+		}
+	}
+	if w.repositoryID != nil {
+		r.RepositoryID = w.repositoryID
+	}
+	if w.criteria != nil {
+		if why := criteriaRefusals("acceptanceCriteria", w.criteria); len(why) > 0 {
+			return nil, badRequest(strings.Join(why, "; "))
+		}
+		if !slices.Equal(w.criteria, r.Criteria) {
+			if err := requireCriteriaEditable(r.Entity); err != nil {
+				return nil, err
+			}
+			r.Criteria = slices.Clone(w.criteria)
+		}
+	}
+	switch {
+	case w.clearInspiredBy:
+		r.InspiredBy = nil
+	case w.inspiredBy != nil:
+		return nil, badRequest("inspiredBy names no idea: " + *w.inspiredBy)
+	}
+	if w.touchesPriority {
+		if err := requireRankable(r.Entity); err != nil {
+			return nil, err
+		}
+		r.Priority = 0
+		if w.priority != nil {
+			r.Priority = *w.priority
+		}
+	}
+	if w.tags != nil && !slices.Equal(w.tags, r.Tags) {
+		r.Tags = slices.Clone(w.tags)
+	}
+	statusBefore := r.Status
+	piece := lifecycle.IsPlanPiece(r.Archetype)
+	if w.implementingAt != nil {
+		r.ImplementingAt = w.implementingAt
+		if piece {
+			if err := advanceTo(r, lifecycle.Implementing); err != nil {
+				return nil, err
+			}
+		}
+	}
+	switch {
+	case w.clearImplementedAt:
+		r.ImplementedAt = nil
+		if piece && r.Status == lifecycle.Implemented {
+			r.Status = lifecycle.ReadyForDev
+			if r.ImplementingAt != nil {
+				r.Status = lifecycle.Implementing
+			}
+		}
+	case w.implementedAt != nil:
+		r.ImplementedAt = w.implementedAt
+		if piece {
+			if err := advanceTo(r, lifecycle.Implemented); err != nil {
+				return nil, err
+			}
+		}
+	}
+	switch {
+	case w.clearRelatedTo:
+		r.RelatedTo = nil
+	case w.relatedTo != nil:
+		rel, err := q.GetEntity(ctx, *w.relatedTo)
+		if err != nil || rel.ProjectID != r.ProjectID || rel.ID == r.ID {
+			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
+		}
+		r.RelatedTo = w.relatedTo
+	}
+	switch {
+	case w.clearErrorIssue:
+		r.ErrorIssue = nil
+	case w.errorIssue != nil:
+		r.ErrorIssue = w.errorIssue
+	}
+	if err := requireShortIssue(r.Entity); err != nil {
+		return nil, err
+	}
+	if v := lifecycle.Validate(r.Archetype, present(r), r.Status, false); len(v) > 0 {
+		return nil, badRequest(strings.Join(v, "; "))
+	}
+	now := s.D.Clock()
+	dirty := !sameRow(cur, r)
+	if dirty {
+		r.UpdatedAt = now
+	}
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		if dirty {
+			if err := save(ctx, q, r.Entity); err != nil {
+				return err
+			}
+			if !slices.Equal(cur.Criteria, r.Criteria) {
+				if err := writeCriteria(ctx, q, r.ID, r.Criteria); err != nil {
+					return err
+				}
+			}
+			if !slices.Equal(cur.Tags, r.Tags) {
+				if err := writeTags(ctx, q, r.ID, r.Tags); err != nil {
+					return err
+				}
+			}
+		}
+		if err := auditRow(ctx, q, now, r, root, "UPDATE", by); err != nil {
+			return err
+		}
+		if needs != nil {
+			return writeNeeds(ctx, q, r.ID, needs, now)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var movedRows []moved
+	if statusBefore != r.Status {
+		movedRows = append(movedRows, moved{r, statusBefore})
+	}
+	if r.Archetype == lifecycle.Task && w.implementingAt != nil {
+		more, err := s.markImplementing(ctx, r, owner, *w.implementingAt, by)
+		if err != nil {
+			return nil, err
+		}
+		movedRows = append(movedRows, more...)
+	}
+	s.announceMoves(ctx, c, movedRows, by)
+	s.publishAssigned(ctx, c, r.Entity, assigneeBefore)
+	return r, nil
+}
+
+// sameRow: the write changed nothing.
+func sameRow(a, b *row) bool {
+	x, y := a.Entity, b.Entity
+	return x == y || (equalEntity(x, y) && slices.Equal(a.Criteria, b.Criteria) && slices.Equal(a.Tags, b.Tags))
+}
+
+func equalEntity(x, y store.Entity) bool {
+	jx, _ := json.Marshal(x)
+	jy, _ := json.Marshal(y)
+	return string(jx) == string(jy)
+}
+
+// advanceTo moves a plan piece forward to target, unless it is there or
+// past it; a DROPPED piece takes no marker.
+func advanceTo(r *row, target string) error {
+	if r.Status == lifecycle.Dropped {
+		return conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " is DROPPED: it was decided against, so it takes no marker." +
+			" Reopen it first if the work is to be done after all.")
+	}
+	if lifecycle.WalkIndex(r.Status) >= 0 && lifecycle.IsAtOrPast(r.Status, target) {
+		return nil
+	}
+	r.Status = target
+	return nil
+}
+
+// markImplementing stamps the task's feature the first time a task starts
+// and moves it to IMPLEMENTING, and starts the epic's implement phase
+// (Java WorkEntityService.markImplementing).
+func (s Service) markImplementing(ctx context.Context, task *row, epic *store.Entity, at time.Time, by *string) ([]moved, error) {
+	if task.Parent == nil || epic == nil {
+		return nil, nil
+	}
+	q := s.q()
+	var out []moved
+	now := s.D.Clock()
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		f, err := loadOne(ctx, q, *task.Parent)
+		if err != nil || f == nil || f.ImplementingAt != nil {
+			return err
+		}
+		before := f.Status
+		f.ImplementingAt = &at
+		if f.Status != lifecycle.Dropped {
+			_ = advanceTo(f, lifecycle.Implementing)
+		}
+		f.UpdatedAt = now
+		if err := save(ctx, q, f.Entity); err != nil {
+			return err
+		}
+		if before != f.Status {
+			out = append(out, moved{f, before})
+		}
+		return auditRow(ctx, q, now, f, epic.ID, "UPDATE", by)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if PhaseImplementStarts(epic.Status) {
+		e, err := loadOne(ctx, q, epic.ID)
+		if err != nil || e == nil {
+			return out, err
+		}
+		before := e.Status
+		e.Status = lifecycle.StartedStatusOf(before)
+		e.UpdatedAt = now
+		err = s.inTx(ctx, func(q *store.Queries) error {
+			if err := save(ctx, q, e.Entity); err != nil {
+				return err
+			}
+			return auditRow(ctx, q, now, e, e.ID, "UPDATE", by)
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, moved{e, before})
+	}
+	return out, nil
+}
+
+// PhaseImplementStarts: a task's start moves the epic on from this status.
+func PhaseImplementStarts(status string) bool {
+	return lifecycle.PhaseStartedBy(status) == lifecycle.PhaseImplement && lifecycle.StartedStatusOf(status) != ""
+}
+
+// announceMoves publishes EntityTransitioned for moved rows and WorkNeedMet
+// for the needs their moves met.
+func (s Service) announceMoves(ctx context.Context, c caller.Caller, rows []moved, by *string) {
+	if len(rows) == 0 {
+		return
+	}
+	q := s.q()
+	now := s.D.Clock()
+	name := s.assignerName(ctx, c, by)
+	var entries []events.TransitionedEntity
+	for _, m := range rows {
+		r := m.r
+		slug := s.slugOf(ctx, r.ProjectID)
+		e := events.TransitionedEntity{
+			EntityID: r.ID, ProjectID: s.slugOrID(ctx, r.ProjectID), Archetype: r.Archetype, Slug: r.Slug,
+			Title: r.Title, Status: r.Status, StatusBefore: &m.before, ChangedBy: by, Number: r.Number,
+			QualifiedID: qualify(slug, r.Number), ChangedByName: name, NeededBy: neededBy(ctx, q, r.ID),
+		}
+		if edge, err := q.GetMembership(ctx, r.ID); err == nil {
+			e.ParentID, e.Position = &edge.ParentID, &edge.Position
+			if p, err := q.GetEntity(ctx, edge.ParentID); err == nil {
+				e.ParentQualifiedID = qualify(slug, p.Number)
+			}
+		}
+		entries = append(entries, e)
+	}
+	s.D.Publisher().Publish(ctx, events.NameEntityTransitioned, now, events.EntityTransitioned{
+		Entities: entries, TransitionedAt: events.Instant(now),
+	})
+	s.announceMet(ctx, rows)
+}
+
+// announceMet publishes WorkNeedMet for each need a move flipped to met.
+func (s Service) announceMet(ctx context.Context, rows []moved) {
+	q := s.q()
+	byID := map[string]moved{}
+	var idsMoved []string
+	for _, m := range rows {
+		byID[m.r.ID] = m
+		idsMoved = append(idsMoved, m.r.ID)
+	}
+	waiting, err := q.NeedersOf(ctx, idsMoved)
+	if err != nil {
+		return
+	}
+	now := s.D.Clock()
+	for _, w := range waiting {
+		m := byID[w.NeededEntityID]
+		if lifecycle.NeedReached(m.before, w.Status) || !lifecycle.NeedReached(m.r.Status, w.Status) {
+			continue
+		}
+		waiter, err := q.GetEntity(ctx, w.EntityID)
+		if err != nil {
+			continue
+		}
+		all, _ := needsOf(ctx, q, []string{w.EntityID})
+		slug := s.slugOf(ctx, m.r.ProjectID)
+		s.D.Publisher().Publish(ctx, events.NameWorkNeedMet, now, events.WorkNeedMet{
+			ProjectID: s.slugOrID(ctx, m.r.ProjectID), EntityID: w.EntityID, QualifiedID: qualify(slug, waiter.Number),
+			NeededEntityID: m.r.ID, NeededQualifiedID: qualify(slug, m.r.Number), Status: w.Status,
+			NeededStatus: m.r.Status, AllMet: unmet(all[w.EntityID]) == 0, MetAt: events.Instant(now),
+		})
+	}
+}

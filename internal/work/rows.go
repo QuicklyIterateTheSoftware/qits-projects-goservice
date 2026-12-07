@@ -1,0 +1,343 @@
+package work
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// row is a work item as the service reads it: the entity row, its criteria
+// and tags, and its structural edge.
+type row struct {
+	store.Entity
+	Criteria []string
+	Tags     []string
+	Parent   *string
+	Position *int32
+}
+
+// load reads the rows ids name, with their criteria, tags and edges. An id
+// naming no row is left out.
+func load(ctx context.Context, q *store.Queries, ids []string) (map[string]*row, error) {
+	out := map[string]*row{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	es, err := q.ListEntities(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return attach(ctx, q, es)
+}
+
+// attach reads the criteria, tags and edges of es.
+func attach(ctx context.Context, q *store.Queries, es []store.Entity) (map[string]*row, error) {
+	out := make(map[string]*row, len(es))
+	ids := make([]string, 0, len(es))
+	for _, e := range es {
+		out[e.ID] = &row{Entity: e, Criteria: []string{}, Tags: []string{}}
+		ids = append(ids, e.ID)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	crit, err := q.ListCriteria(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range crit {
+		out[c.EntityID].Criteria = append(out[c.EntityID].Criteria, c.Text)
+	}
+	tags, err := q.ListTags(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tags {
+		out[t.EntityID].Tags = append(out[t.EntityID].Tags, t.Tag)
+	}
+	edges, err := q.ListMembershipsOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range edges {
+		p, pos := m.ParentID, m.Position
+		out[m.ChildID].Parent, out[m.ChildID].Position = &p, &pos
+	}
+	for _, r := range out {
+		r.Tags = lifecycle.OrderTags(r.Tags)
+	}
+	return out, nil
+}
+
+// loadOne reads one row; nil when there is none.
+func loadOne(ctx context.Context, q *store.Queries, id string) (*row, error) {
+	rows, err := load(ctx, q, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	return rows[id], nil
+}
+
+// NeedRef is one need on the wire (Java NeedRef).
+type NeedRef struct {
+	ID            string  `json:"id"`
+	QualifiedID   *string `json:"qualifiedId"`
+	Title         string  `json:"title"`
+	Archetype     string  `json:"archetype"`
+	Status        string  `json:"status"`
+	CurrentStatus string  `json:"currentStatus"`
+	Met           bool    `json:"met"`
+	number        int64
+	projectID     string
+}
+
+// needsOf reads the needs of ids, keyed by the waiting item, in Java's
+// order (created, then the needed id).
+func needsOf(ctx context.Context, q *store.Queries, ids []string) (map[string][]NeedRef, error) {
+	rows, err := q.ListNeedsOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]NeedRef{}
+	for _, n := range rows {
+		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
+	}
+	return out, nil
+}
+
+func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[string][]NeedRef, error) {
+	rows, err := q.ListProjectNeeds(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]NeedRef{}
+	for _, n := range rows {
+		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
+	}
+	return out, nil
+}
+
+func needRef(id, wanted, title, archetype, current string, number int64, projectID string) NeedRef {
+	return NeedRef{ID: id, Title: title, Archetype: archetype, Status: wanted, CurrentStatus: current,
+		Met: lifecycle.NeedReached(current, wanted), number: number, projectID: projectID}
+}
+
+func unmet(needs []NeedRef) int {
+	n := 0
+	for _, x := range needs {
+		if !x.Met {
+			n++
+		}
+	}
+	return n
+}
+
+// Item is a work item on the wire (Java TransitionedEntity). The fields
+// with omitempty are Java's NON_NULL ones.
+type Item struct {
+	ID                 string     `json:"id"`
+	Archetype          string     `json:"archetype"`
+	ProjectID          string     `json:"projectId"`
+	Number             int64      `json:"number"`
+	QualifiedID        *string    `json:"qualifiedId"`
+	Title              string     `json:"title"`
+	Slug               string     `json:"slug"`
+	SlugScope          string     `json:"slugScope"`
+	Description        *string    `json:"description"`
+	Status             string     `json:"status"`
+	StatusBefore       *string    `json:"statusBefore"`
+	TicketType         *string    `json:"ticketType"`
+	Impetus            *string    `json:"impetus"`
+	Assignee           *string    `json:"assignee"`
+	CreatedBy          *string    `json:"createdBy"`
+	SupersededBy       *string    `json:"supersededBy"`
+	Outcome            *string    `json:"outcome"`
+	RepositoryID       *string    `json:"repositoryId"`
+	ImplementedAt      *string    `json:"implementedAt"`
+	ImplementingAt     *string    `json:"implementingAt"`
+	Parent             *string    `json:"parent"`
+	Position           *int32     `json:"position"`
+	Priority           int32      `json:"priority"`
+	CreatedAt          string     `json:"createdAt"`
+	UpdatedAt          string     `json:"updatedAt"`
+	ChangedBy          *string    `json:"changedBy"`
+	Blocked            *bool      `json:"blocked,omitempty"`
+	AcceptanceCriteria *[]string  `json:"acceptanceCriteria,omitempty"`
+	BlockSource        *string    `json:"blockSource,omitempty"`
+	BlockReason        *string    `json:"blockReason,omitempty"`
+	BlockedBy          *string    `json:"blockedBy,omitempty"`
+	WaitingOn          *string    `json:"waitingOn,omitempty"`
+	InspiredBy         *string    `json:"inspiredBy,omitempty"`
+	Tags               []string   `json:"tags"`
+	RelatedTo          *string    `json:"relatedTo,omitempty"`
+	ErrorIssue         *string    `json:"errorIssue,omitempty"`
+	Needs              *[]NeedRef `json:"needs,omitempty"`
+	UnmetNeeds         *int       `json:"unmetNeeds,omitempty"`
+}
+
+// Summary is a list row (Java EntitySummary).
+type Summary struct {
+	ID             string     `json:"id"`
+	Archetype      string     `json:"archetype"`
+	ProjectID      string     `json:"projectId"`
+	Number         int64      `json:"number"`
+	QualifiedID    *string    `json:"qualifiedId"`
+	Title          string     `json:"title"`
+	Excerpt        *string    `json:"excerpt"`
+	Slug           string     `json:"slug"`
+	SlugScope      string     `json:"slugScope"`
+	Status         string     `json:"status"`
+	StatusBefore   *string    `json:"statusBefore"`
+	TicketType     *string    `json:"ticketType"`
+	Impetus        *string    `json:"impetus"`
+	Assignee       *string    `json:"assignee"`
+	CreatedBy      *string    `json:"createdBy"`
+	SupersededBy   *string    `json:"supersededBy"`
+	Outcome        *string    `json:"outcome"`
+	RepositoryID   *string    `json:"repositoryId"`
+	ImplementedAt  *string    `json:"implementedAt"`
+	ImplementingAt *string    `json:"implementingAt"`
+	Parent         *string    `json:"parent"`
+	Position       *int32     `json:"position"`
+	Priority       int32      `json:"priority"`
+	CreatedAt      string     `json:"createdAt"`
+	UpdatedAt      string     `json:"updatedAt"`
+	ChangedBy      *string    `json:"changedBy"`
+	Blocked        *bool      `json:"blocked,omitempty"`
+	BlockSource    *string    `json:"blockSource,omitempty"`
+	BlockReason    *string    `json:"blockReason,omitempty"`
+	BlockedBy      *string    `json:"blockedBy,omitempty"`
+	WaitingOn      *string    `json:"waitingOn,omitempty"`
+	Tags           []string   `json:"tags"`
+	Needs          *[]NeedRef `json:"needs,omitempty"`
+	UnmetNeeds     *int       `json:"unmetNeeds,omitempty"`
+
+	createdAt  time.Time
+	ticketType string
+}
+
+// AgentWaitingReason is the reason of a block the agent's wait alone makes.
+const AgentWaitingReason = "The agent ended its turn with nothing in flight and is waiting for a person."
+
+// AgentWaitingDebounce is how long an agent waits before its wait reads as a
+// block (Java qits.projects.agent-waiting.debounce, default 60 s).
+const AgentWaitingDebounce = 60 * time.Second
+
+// blockState is Java EntityBlockState: the explicit flag, or an agent that
+// waits for a person with nothing in flight, past the debounce.
+type blockState struct {
+	blocked                              bool
+	source, reason, blockedBy, waitingOn *string
+}
+
+func blockOf(e store.Entity, now time.Time) blockState {
+	derived := e.AgentWaitingSince != nil && e.AgentWaitingOn == nil && !now.Before(e.AgentWaitingSince.Add(AgentWaitingDebounce))
+	str := func(s string) *string { return &s }
+	switch {
+	case e.Blocked && derived:
+		return blockState{true, str("BOTH"), e.BlockedReason, e.BlockedBy, e.AgentWaitingOn}
+	case e.Blocked:
+		return blockState{true, str("EXPLICIT"), e.BlockedReason, e.BlockedBy, e.AgentWaitingOn}
+	case derived:
+		return blockState{true, str("AGENT_WAITING"), str(AgentWaitingReason), nil, e.AgentWaitingOn}
+	}
+	return blockState{waitingOn: e.AgentWaitingOn}
+}
+
+// wire is r on the wire; slug renders the qualified ids ("" leaves them
+// null).
+func (r *row) wire(slug string, now time.Time) Item {
+	e := r.Entity
+	it := Item{
+		ID: e.ID, Archetype: e.Archetype, ProjectID: e.ProjectID, Number: e.Number,
+		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug, SlugScope: e.SlugScope,
+		Description: e.Description, Status: e.Status, TicketType: e.TicketType, Impetus: e.Impetus,
+		Assignee: e.Assignee, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
+		Outcome: e.Outcome, RepositoryID: e.RepositoryID, ImplementedAt: events.InstantPtr(e.ImplementedAt),
+		ImplementingAt: events.InstantPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
+		Priority: e.Priority, CreatedAt: events.Instant(e.CreatedAt), UpdatedAt: events.Instant(e.UpdatedAt),
+		InspiredBy: e.InspiredBy, Tags: append([]string{}, r.Tags...), RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue,
+	}
+	if !lifecycle.RunsNoPhase(e.Archetype) {
+		b := blockOf(e, now)
+		it.Blocked, it.BlockSource, it.BlockReason, it.BlockedBy, it.WaitingOn = &b.blocked, b.source, b.reason, b.blockedBy, b.waitingOn
+	}
+	if lifecycle.SpecOf(e.Archetype).Permits(lifecycle.PropAcceptanceCriteria) {
+		c := append([]string{}, r.Criteria...)
+		it.AcceptanceCriteria = &c
+	}
+	return it
+}
+
+// withNeeds sets the needs and their unmet count, qualified with slug.
+func (it *Item) withNeeds(needs []NeedRef, slug string) {
+	n := qualifyNeeds(needs, slug)
+	u := unmet(n)
+	it.Needs, it.UnmetNeeds = &n, &u
+}
+
+func qualifyNeeds(needs []NeedRef, slug string) []NeedRef {
+	out := make([]NeedRef, len(needs))
+	for i, n := range needs {
+		n.QualifiedID = qualify(slug, n.number)
+		out[i] = n
+	}
+	return out
+}
+
+// summary is r as a list row.
+func (r *row) summary(slug string, now time.Time, needs []NeedRef) Summary {
+	it := r.wire(slug, now)
+	s := Summary{
+		ID: it.ID, Archetype: it.Archetype, ProjectID: it.ProjectID, Number: it.Number, QualifiedID: it.QualifiedID,
+		Title: it.Title, Slug: it.Slug, SlugScope: it.SlugScope, Status: it.Status, TicketType: it.TicketType,
+		Impetus: it.Impetus, Assignee: it.Assignee, CreatedBy: it.CreatedBy, SupersededBy: it.SupersededBy,
+		Outcome: it.Outcome, RepositoryID: it.RepositoryID, ImplementedAt: it.ImplementedAt,
+		ImplementingAt: it.ImplementingAt, Parent: it.Parent, Position: it.Position, Priority: it.Priority,
+		CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Blocked: it.Blocked, BlockSource: it.BlockSource,
+		BlockReason: it.BlockReason, BlockedBy: it.BlockedBy, WaitingOn: it.WaitingOn, Tags: it.Tags,
+		createdAt: r.CreatedAt,
+	}
+	if r.TicketType != nil {
+		s.ticketType = *r.TicketType
+	}
+	if r.Archetype == lifecycle.Ticket || r.Archetype == lifecycle.Epic {
+		s.Excerpt = Excerpt(lead(r.Description))
+	}
+	n := qualifyNeeds(needs, slug)
+	u := unmet(n)
+	s.Needs, s.UnmetNeeds = &n, &u
+	return s
+}
+
+// lead is the first 2000 characters of a description, as Java's list
+// reads it.
+func lead(d *string) string {
+	if d == nil {
+		return ""
+	}
+	rs := []rune(*d)
+	if len(rs) > 2000 {
+		rs = rs[:2000]
+	}
+	return string(rs)
+}
+
+func qualify(slug string, number int64) *string {
+	if slug == "" {
+		return nil
+	}
+	s := renderQualified(slug, number)
+	return &s
+}
+
+func renderQualified(slug string, number int64) string {
+	return slug + "-" + strconv.FormatInt(number, 10)
+}
+
+func hasTag(tags []string, t string) bool { return slices.Contains(tags, t) }

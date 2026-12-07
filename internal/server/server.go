@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
+	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
 // New builds the whole handler.
@@ -44,6 +45,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 	for _, part := range []map[string]http.Handler{
 		guide.Handlers(d),
 		projects.Handlers(d, d.Hints),
+		work.Handlers(d),
 	} {
 		for k, h := range part {
 			out[k] = h

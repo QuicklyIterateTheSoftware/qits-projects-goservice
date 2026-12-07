@@ -1,0 +1,653 @@
+package work
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// get is GET /work/{qualifiedId}: the item with its needs.
+func (s Service) get(ctx context.Context, e store.Entity) (Item, error) {
+	r, err := loadOne(ctx, s.q(), e.ID)
+	if err != nil {
+		return Item{}, err
+	}
+	if r == nil {
+		return Item{}, notFound(e.ID)
+	}
+	return s.answer(ctx, r, r)
+}
+
+// children is GET /work/{qualifiedId}/children: an epic's features or a
+// feature's tasks, in position order, with their needs.
+func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, error) {
+	out := []Item{}
+	kind := lifecycle.ChildKind(parent.Archetype)
+	if kind == "" {
+		return out, nil
+	}
+	q := s.q()
+	edges, err := q.ListChildren(ctx, parent.ID)
+	if err != nil {
+		return nil, err
+	}
+	var childIDs []string
+	for _, m := range edges {
+		childIDs = append(childIDs, m.ChildID)
+	}
+	rows, err := load(ctx, q, childIDs)
+	if err != nil {
+		return nil, err
+	}
+	needs, err := needsOf(ctx, q, childIDs)
+	if err != nil {
+		return nil, err
+	}
+	slug := s.slugOf(ctx, parent.ProjectID)
+	now := s.D.Clock()
+	for _, id := range childIDs {
+		r := rows[id]
+		if r == nil || r.Archetype != kind {
+			continue
+		}
+		it := r.wire(slug, now)
+		it.withNeeds(needs[id], slug)
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// createChild is POST /work/{qualifiedId}/children: the create of a
+// feature under an epic or a task under a feature.
+func (s Service) createChild(ctx context.Context, c caller.Caller, parent store.Entity, raw []byte) (Item, error) {
+	kind := lifecycle.ChildKind(parent.Archetype)
+	if kind == "" {
+		return Item{}, conflict("A " + strings.ToLower(lifecycle.Noun(parent.Archetype)) +
+			" has no children: only an epic (its features) and a feature (its tasks) do.")
+	}
+	body, err := ojson.Members(raw)
+	if err != nil {
+		return Item{}, badRequest("a child must be a JSON object")
+	}
+	var named []string
+	for _, n := range []string{"archetype", wireParent, wireProject} {
+		if body.Has(n) {
+			named = append(named, n)
+		}
+	}
+	if len(named) > 0 {
+		verb := " are"
+		if len(named) == 1 {
+			verb = " is"
+		}
+		return Item{}, badRequest(strings.Join(named, ", ") + verb +
+			" decided by the path: the parent is the entity it names, and the child's archetype is " + kind)
+	}
+	a, _ := ojson.Marshal(kind)
+	p, _ := ojson.Marshal(parent.ID)
+	full := append(ojson.Object{{Name: "archetype", Value: a}, {Name: wireParent, Value: p}}, body...)
+	return s.create(ctx, c, full)
+}
+
+// listQuery is GET /projects/{project}/work's query.
+type listQuery struct {
+	archetype, status, parent, outcome, supersededBy, tag, assignee *string
+	unassigned, active, order, limit, errorIssue                    *string
+}
+
+func query(r *http.Request, name string) *string {
+	if !r.URL.Query().Has(name) {
+		return nil
+	}
+	v := r.URL.Query().Get(name)
+	return &v
+}
+
+func blank(s *string) bool { return s == nil || strings.TrimSpace(*s) == "" }
+
+func flag(name string, v *string) (bool, error) {
+	if v == nil {
+		return false, nil
+	}
+	if *v == "true" {
+		return true, nil
+	}
+	return false, badRequest(name + " must be true")
+}
+
+const maxListLimit = 200
+
+// list is GET /projects/{project}/work (Java WorkEntityDoors.list).
+func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summary, error) {
+	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
+		return nil, badRequest(errorIssueMalformed(*lq.errorIssue))
+	}
+	holder := ""
+	if lq.assignee != nil {
+		if holder = strings.TrimSpace(*lq.assignee); holder == "" {
+			return nil, badRequest("assignee must not be blank")
+		}
+	}
+	takeable, err := flag("unassigned", lq.unassigned)
+	if err != nil {
+		return nil, err
+	}
+	if holder != "" && takeable {
+		return nil, badRequest("assignee and unassigned exclude each other")
+	}
+	activeOnly, err := flag("active", lq.active)
+	if err != nil {
+		return nil, err
+	}
+	if lq.order != nil && *lq.order != "priority" {
+		return nil, badRequest("order must be priority")
+	}
+	limit := 0
+	if lq.limit != nil {
+		n, err := strconv.Atoi(strings.TrimSpace(*lq.limit))
+		if err != nil || n < 1 || n > maxListLimit {
+			return nil, badRequest("limit must be an integer from 1 to 200")
+		}
+		limit = n
+	}
+	tag := ""
+	if !blank(lq.tag) {
+		t, ok := lifecycle.ParseTag(*lq.tag)
+		if !ok {
+			return nil, badRequest("Unknown tag: " + *lq.tag + " — one of " + strings.Join(lifecycle.Tags, ", "))
+		}
+		tag = t
+	}
+	kind := ""
+	if !blank(lq.archetype) {
+		if kind = strings.ToUpper(strings.TrimSpace(*lq.archetype)); !lifecycle.IsArchetype(kind) {
+			return nil, badRequest("Unknown archetype: " + *lq.archetype)
+		}
+	}
+	word := ""
+	if !blank(lq.status) {
+		if word = strings.ToUpper(strings.TrimSpace(*lq.status)); !lifecycle.IsStatus(word) {
+			return nil, badRequest("Unknown status: " + *lq.status)
+		}
+	}
+	if kind != "" && word != "" && !lifecycle.IsLegalStatus(kind, word) {
+		return nil, badRequest("Unknown status: " + *lq.status)
+	}
+	closedAs := ""
+	if !blank(lq.outcome) {
+		o, ok := lifecycle.ParseOutcome(*lq.outcome)
+		if !ok {
+			return nil, badRequest("Unknown outcome: " + *lq.outcome + " — one of " + strings.Join(lifecycle.Outcomes, ", "))
+		}
+		closedAs = o
+	}
+	p, err := s.resolveProject(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	parentID, successorID := "", ""
+	if !blank(lq.parent) {
+		e, err := s.resolve(ctx, *lq.parent)
+		if err != nil {
+			return nil, err
+		}
+		parentID = e.ID
+	}
+	if !blank(lq.supersededBy) {
+		e, err := s.resolve(ctx, *lq.supersededBy)
+		if err != nil {
+			return nil, err
+		}
+		successorID = e.ID
+	}
+	rows, err := s.treeOrder(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	var found []*row
+	for _, r := range rows {
+		switch {
+		case kind != "" && r.Archetype != kind,
+			word != "" && r.Status != word,
+			parentID != "" && deref(r.Parent) != parentID,
+			closedAs != "" && deref(r.Outcome) != closedAs,
+			successorID != "" && deref(r.SupersededByEntityID) != successorID,
+			tag != "" && !hasTag(r.Tags, tag),
+			lq.errorIssue != nil && deref(r.ErrorIssue) != *lq.errorIssue:
+			continue
+		}
+		found = append(found, r)
+	}
+	needs := map[string][]NeedRef{}
+	if len(found) > 0 {
+		if needs, err = projectNeeds(ctx, s.q(), p.ID); err != nil {
+			return nil, err
+		}
+	}
+	now := s.D.Clock()
+	out := []Summary{}
+	for _, r := range found {
+		sum := r.summary(p.Slug, now, needs[r.ID])
+		switch {
+		case holder != "" && strings.TrimSpace(deref(r.Assignee)) != holder,
+			takeable && !isTakeable(sum),
+			activeOnly && (r.Status == lifecycle.Verified || r.Status == lifecycle.Done || r.Status == lifecycle.Dropped):
+			continue
+		}
+		out = append(out, sum)
+	}
+	if lq.order != nil {
+		sort.SliceStable(out, func(i, j int) bool { return backlogLess(out[i], out[j]) })
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// isTakeable is Java Takeable: open, unassigned, unblocked, untagged epics
+// and tickets whose needs are met.
+func isTakeable(s Summary) bool {
+	statuses := []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
+	return (s.Archetype == lifecycle.Epic || s.Archetype == lifecycle.Ticket) &&
+		strings.TrimSpace(deref(s.Assignee)) == "" && slices.Contains(statuses, s.Status) &&
+		(s.Blocked == nil || !*s.Blocked) &&
+		!hasTag(s.Tags, lifecycle.ReservedForHuman) && !hasTag(s.Tags, lifecycle.Condition) &&
+		(s.UnmetNeeds == nil || *s.UnmetNeeds == 0)
+}
+
+// backlogLess is Java BacklogOrder: bugs first, then priority high to low,
+// then oldest, then id.
+func backlogLess(a, b Summary) bool {
+	ab, bb := a.ticketType == "BUG", b.ticketType == "BUG"
+	if ab != bb {
+		return ab
+	}
+	if a.Priority != b.Priority {
+		return a.Priority > b.Priority
+	}
+	if !a.createdAt.Equal(b.createdAt) {
+		return a.createdAt.Before(b.createdAt)
+	}
+	return a.ID < b.ID
+}
+
+// treeOrder is the project's rows: each root oldest first, followed depth
+// first by its descendants in position order; orphans last.
+func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error) {
+	q := s.q()
+	es, err := q.ListProjectEntities(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := attach(ctx, q, es)
+	if err != nil {
+		return nil, err
+	}
+	kids := map[string][]*row{}
+	for _, e := range es {
+		r := rows[e.ID]
+		if r.Parent != nil {
+			kids[*r.Parent] = append(kids[*r.Parent], r)
+		}
+	}
+	for _, list := range kids {
+		sort.SliceStable(list, func(i, j int) bool { return *list[i].Position < *list[j].Position })
+	}
+	out := make([]*row, 0, len(es))
+	seen := map[string]bool{}
+	var walk func(r *row)
+	walk = func(r *row) {
+		if seen[r.ID] {
+			return
+		}
+		seen[r.ID] = true
+		out = append(out, r)
+		for _, k := range kids[r.ID] {
+			walk(k)
+		}
+	}
+	for _, e := range es {
+		if r := rows[e.ID]; r.Parent == nil {
+			walk(r)
+		}
+	}
+	for _, e := range es {
+		if !seen[e.ID] {
+			walk(rows[e.ID])
+		}
+	}
+	return out, nil
+}
+
+// Brief is one row of GET /projects/{project}/work/briefs.
+type Brief struct {
+	ID          string `json:"id"`
+	QualifiedID string `json:"qualifiedId"`
+	Archetype   string `json:"archetype"`
+	Status      string `json:"status"`
+	Title       string `json:"title"`
+	UpdatedAt   string `json:"updatedAt"`
+}
+
+const maxBriefIDs = 200
+
+// briefs is GET /projects/{project}/work/briefs: the named items of the
+// project, in the order named; the rest are left out.
+func (s Service) briefs(ctx context.Context, project string, requested []string) ([]Brief, error) {
+	var named []string
+	for _, v := range requested {
+		for _, part := range strings.Split(v, ",") {
+			if t := strings.ToLower(strings.TrimSpace(part)); t != "" && !slices.Contains(named, t) {
+				named = append(named, t)
+			}
+		}
+	}
+	if len(named) > maxBriefIDs {
+		return nil, badRequest("Too many ids: " + strconv.Itoa(len(named)) + " — at most 200 per request")
+	}
+	p, err := s.resolveProject(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	var numbers []int64
+	for _, id := range named {
+		slug, n, ok := parseQualified(id)
+		if ok && strings.EqualFold(slug, p.Slug) && !slices.Contains(numbers, n) {
+			numbers = append(numbers, n)
+		}
+	}
+	out := []Brief{}
+	if len(numbers) == 0 {
+		return out, nil
+	}
+	rows, err := s.q().EntityBriefs(ctx, store.EntityBriefsParams{ProjectID: p.ID, Numbers: numbers})
+	if err != nil {
+		return nil, err
+	}
+	byNumber := map[int64]store.EntityBriefsRow{}
+	for _, r := range rows {
+		byNumber[r.Number] = r
+	}
+	for _, n := range numbers {
+		if r, ok := byNumber[n]; ok {
+			out = append(out, Brief{ID: r.ID, QualifiedID: renderQualified(p.Slug, n), Archetype: r.Archetype,
+				Status: r.Status, Title: r.Title, UpdatedAt: events.Instant(r.UpdatedAt)})
+		}
+	}
+	return out, nil
+}
+
+// remove is DELETE /work/{qualifiedId} (Java WorkEntityDoors.delete and
+// WorkEntityService.delete): the row, its subtree and their comments, each
+// audited.
+func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) error {
+	if e.Archetype == lifecycle.Issue {
+		return conflict("An issue is not deleted: move it to OBSOLETE through POST /projects/api/work/{qualifiedId}/status.")
+	}
+	if (e.Archetype == lifecycle.Epic || e.Archetype == lifecycle.Ticket) &&
+		!c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) && !c.IsDesk() {
+		what := "a ticket"
+		if e.Archetype == lifecycle.Epic {
+			what = "an epic"
+		}
+		return forbidden("Deleting " + what + " is qits:admin alone: deleting is on no agent's surface.")
+	}
+	if err := requireProject(c, e.ProjectID); err != nil {
+		return err
+	}
+	by := changedBy(c)
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		r, err := loadOne(ctx, q, e.ID)
+		if err != nil {
+			return err
+		}
+		if r == nil {
+			return notFound(e.ID)
+		}
+		root, err := auditRoot(ctx, q, e.ID)
+		if err != nil {
+			return err
+		}
+		if root != e.ID {
+			owner, err := q.GetEntity(ctx, root)
+			if err != nil {
+				return err
+			}
+			if owner.Archetype == lifecycle.Epic {
+				if err := requireReported(owner); err != nil {
+					return err
+				}
+			}
+		}
+		subtree, err := descendants(ctx, q, e.ID)
+		if err != nil {
+			return err
+		}
+		threaded := []string{e.ID}
+		for _, d := range subtree {
+			threaded = append(threaded, d.ID)
+		}
+		now := s.D.Clock()
+		comments, err := q.ListCommentsOf(ctx, threaded)
+		if err != nil {
+			return err
+		}
+		for _, cm := range comments {
+			if err := q.DeleteComment(ctx, cm.ID); err != nil {
+				return err
+			}
+			if err := audit(ctx, q, now, "COMMENT", cm.ID, root, "DELETE", by, commentSnapshot(cm)); err != nil {
+				return err
+			}
+		}
+		sort.SliceStable(subtree, func(i, j int) bool {
+			if !subtree[i].CreatedAt.Equal(subtree[j].CreatedAt) {
+				return subtree[i].CreatedAt.Before(subtree[j].CreatedAt)
+			}
+			return subtree[i].ID < subtree[j].ID
+		})
+		for _, d := range subtree {
+			if err := q.DeleteEntity(ctx, d.ID); err != nil {
+				return err
+			}
+			if err := auditRow(ctx, q, now, d, root, "DELETE", by); err != nil {
+				return err
+			}
+		}
+		if r.Parent != nil {
+			if err := q.DeleteMembership(ctx, r.ID); err != nil {
+				return err
+			}
+			if err := q.CloseGapAfter(ctx, store.CloseGapAfterParams{ParentID: *r.Parent, Position: *r.Position, UpdatedAt: now}); err != nil {
+				return err
+			}
+		}
+		if err := q.DeleteEntity(ctx, r.ID); err != nil {
+			return err
+		}
+		return auditRow(ctx, q, now, r, root, "DELETE", by)
+	})
+	if err != nil {
+		return err
+	}
+	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+	return nil
+}
+
+// descendants are every row under id, read level by level.
+func descendants(ctx context.Context, q *store.Queries, id string) ([]*row, error) {
+	var out []*row
+	seen := map[string]bool{id: true}
+	level := []string{id}
+	for len(level) > 0 {
+		edges, err := q.ListChildrenOfAll(ctx, level)
+		if err != nil {
+			return nil, err
+		}
+		var next []string
+		for _, m := range edges {
+			if !seen[m.ChildID] {
+				seen[m.ChildID] = true
+				next = append(next, m.ChildID)
+			}
+		}
+		rows, err := load(ctx, q, next)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range next {
+			if r := rows[n]; r != nil {
+				out = append(out, r)
+			}
+		}
+		level = next
+	}
+	return out, nil
+}
+
+// commentSnapshot is a comment as Jackson writes the Java EntityComment.
+func commentSnapshot(c store.EntityComment) string {
+	m := ojson.New().Set("id", c.ID).Set("causationId", c.CausationID).Set("entityId", c.EntityID).
+		Set("author", c.Author).Set("authorWorkId", c.AuthorWorkID).Set("body", c.Body).
+		Set("createdAt", events.Instant(c.CreatedAt)).Set("updatedAt", events.Instant(c.UpdatedAt))
+	raw, _ := ojson.Marshal(m)
+	return string(raw)
+}
+
+// Ranked is one item of PUT /work/{qualifiedId}/priority's answer.
+type Ranked struct {
+	QualifiedID string `json:"qualifiedId"`
+	Priority    int32  `json:"priority"`
+}
+
+// reprioritize is PUT /work/{qualifiedId}/priority (Java
+// EntityPriorityService and SiblingPriorities.drop).
+func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.Entity, above, below *string) ([]Ranked, error) {
+	if err := requireProject(c, item.ProjectID); err != nil {
+		return nil, err
+	}
+	hasAbove, hasBelow := !blank(above), !blank(below)
+	if hasAbove == hasBelow {
+		return nil, badRequest(`a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`)
+	}
+	named := strings.TrimSpace(deref(above))
+	if hasBelow {
+		named = strings.TrimSpace(deref(below))
+	}
+	anchor, err := s.resolve(ctx, named)
+	if err != nil {
+		var he *app.HTTPError
+		if errors.As(err, &he) {
+			return nil, badRequest("The anchor names no entity: " + named)
+		}
+		return nil, err
+	}
+	if item.Archetype == lifecycle.Issue {
+		return nil, badRequest("Issue " + item.ID + " takes no part in an order: issues are not ranked among the project's roots")
+	}
+	if err := requireRankable(item); err != nil {
+		return nil, err
+	}
+	if anchor.ID == item.ID {
+		return nil, badRequest("The anchor is the item itself: an item is not moved relative to itself")
+	}
+	q := s.q()
+	parentOf := func(id string) (string, error) {
+		m, err := q.GetMembership(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", nil
+		}
+		return m.ParentID, err
+	}
+	parentID, err := parentOf(item.ID)
+	if err != nil {
+		return nil, err
+	}
+	anchorParent, err := parentOf(anchor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if item.ProjectID != anchor.ProjectID || anchor.Archetype == lifecycle.Issue || parentID != anchorParent ||
+		anchor.Status == lifecycle.Done || anchor.Status == lifecycle.Dropped {
+		return nil, badRequest("The anchor " + anchor.ID + " is not a reorderable sibling of " + item.ID +
+			": it must hang under the same parent (or be a root of the same project, not an" +
+			" issue) and be neither DONE nor DROPPED")
+	}
+	var siblings []store.Entity
+	if parentID == "" {
+		siblings, err = q.ListProjectRoots(ctx, item.ProjectID)
+	} else {
+		var edges []store.EntityMembership
+		if edges, err = q.ListChildren(ctx, parentID); err == nil {
+			var kidIDs []string
+			for _, m := range edges {
+				kidIDs = append(kidIDs, m.ChildID)
+			}
+			siblings, err = q.ListEntities(ctx, kidIDs)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	var order []store.Entity
+	for _, sib := range siblings {
+		if sib.ID != item.ID && sib.Status != lifecycle.Done && sib.Status != lifecycle.Dropped {
+			order = append(order, sib)
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := order[i], order[j]
+		if a.Priority != b.Priority {
+			return a.Priority > b.Priority
+		}
+		if a.Number != b.Number {
+			return a.Number < b.Number
+		}
+		return a.ID < b.ID
+	})
+	at := slices.IndexFunc(order, func(e store.Entity) bool { return e.ID == anchor.ID })
+	if hasBelow {
+		at++
+	}
+	order = slices.Insert(order, at, item)
+	var floor int32
+	for _, below := range order[at+1:] {
+		floor = max(floor, below.Priority)
+	}
+	now := s.D.Clock()
+	slug := s.slugOf(ctx, item.ProjectID)
+	out := make([]Ranked, 0, at+1)
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		for j := 0; j <= at; j++ {
+			p := floor + int32(at+1-j)
+			if err := q.SetEntityPriority(ctx, store.SetEntityPriorityParams{ID: order[j].ID, Priority: p, UpdatedAt: now}); err != nil {
+				return err
+			}
+			name := order[j].ID
+			if slug != "" {
+				name = renderQualified(slug, order[j].Number)
+			}
+			out = append(out, Ranked{QualifiedID: name, Priority: p})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.hint(item.ProjectID, hints.Epics, hints.Tickets)
+	return out, nil
+}

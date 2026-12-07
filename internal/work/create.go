@@ -1,0 +1,544 @@
+package work
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+func badRequest(msg string) error { return &app.HTTPError{Status: http.StatusBadRequest, Message: msg} }
+func conflict(msg string) error   { return &app.HTTPError{Status: http.StatusConflict, Message: msg} }
+func forbidden(msg string) error  { return &app.HTTPError{Status: http.StatusForbidden, Message: msg} }
+
+// text is the member's string value; nil when absent or not a string.
+func text(body ojson.Object, name string) *string {
+	v, ok := body.Get(name)
+	if !ok {
+		return nil
+	}
+	s, ok := ojson.Text(v)
+	if !ok {
+		return nil
+	}
+	return &s
+}
+
+func archetypeOf(v json.RawMessage, present bool) (string, error) {
+	s, ok := ojson.Text(v)
+	if !present || !ok || strings.TrimSpace(s) == "" {
+		return "", badRequest("archetype is required: EPIC, TICKET, FEATURE, TASK or ISSUE")
+	}
+	a := strings.ToUpper(strings.TrimSpace(s))
+	if !lifecycle.IsArchetype(a) {
+		return "", badRequest("Unknown archetype: " + s)
+	}
+	return a, nil
+}
+
+// namesIdea: inspiredBy is present and neither null nor a blank string.
+func namesIdea(v json.RawMessage, present bool) bool {
+	if !present || ojson.Kind(v) == "null" {
+		return false
+	}
+	s, isText := ojson.Text(v)
+	return !isText || strings.TrimSpace(s) != ""
+}
+
+// statedNeeds resolves each need's item.
+func (s Service) statedNeeds(ctx context.Context, entries []needEntry) ([]stated, error) {
+	if entries == nil {
+		return nil, nil
+	}
+	out := make([]stated, 0, len(entries))
+	for _, e := range entries {
+		st := stated{named: e.item, status: e.status}
+		if e.item != nil && strings.TrimSpace(*e.item) != "" {
+			found, err := s.resolve(ctx, strings.TrimSpace(*e.item))
+			var he *app.HTTPError
+			switch {
+			case err == nil:
+				st.id = &found.ID
+			case errors.As(err, &he):
+			default:
+				return nil, err
+			}
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// needRefusals are Java NeedService.refusals; selfID "" at create, where
+// no cycle is possible.
+func (s Service) needRefusals(ctx context.Context, projectID, selfID string, needs []stated) ([]string, error) {
+	if len(needs) == 0 {
+		return nil, nil
+	}
+	q := s.q()
+	var idsNamed []string
+	for _, n := range needs {
+		if n.id != nil {
+			idsNamed = append(idsNamed, *n.id)
+		}
+	}
+	items, err := q.ListEntities(ctx, idsNamed)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]store.Entity{}
+	for _, e := range items {
+		byID[e.ID] = e
+	}
+	var refused []string
+	var valid []string
+	seen := map[string]bool{}
+	var twice []string
+	for i, n := range needs {
+		where := "needs[" + itoaInt(i) + "]"
+		named := "null"
+		if n.named != nil {
+			named = *n.named
+		}
+		item, ok := store.Entity{}, false
+		if n.id != nil {
+			item, ok = byID[*n.id]
+		}
+		itemOK := false
+		switch {
+		case !ok || item.ProjectID != projectID:
+			refused = append(refused, where+".item "+named+" is not a work item of this project")
+		case !lifecycle.HasNeeds(item.Archetype):
+			refused = append(refused, where+".item "+named+" is "+lifecycle.Article(item.Archetype)+" "+item.Archetype+
+				"; only an epic, a ticket, a feature or a task can be needed")
+		case item.ID == selfID:
+			refused = append(refused, where+".item "+named+" is this item itself")
+		default:
+			itemOK = true
+			if seen[item.ID] {
+				if !slices.Contains(twice, named) {
+					twice = append(twice, named)
+				}
+			}
+			seen[item.ID] = true
+		}
+		statusOK := n.status != nil && lifecycle.IsNeedable(*n.status)
+		if !statusOK {
+			refused = append(refused, where+".status "+deref2(n.status)+" is not a status of the walk ("+
+				strings.Join(lifecycle.Walk, ", ")+") or DROPPED")
+		}
+		if itemOK && statusOK && !slices.Contains(valid, item.ID) {
+			valid = append(valid, item.ID)
+		}
+	}
+	for _, named := range twice {
+		refused = append(refused, "needs names "+named+" twice")
+	}
+	if selfID != "" && len(valid) > 0 {
+		cycle, err := s.cycle(ctx, projectID, selfID, valid)
+		if err != nil {
+			return nil, err
+		}
+		if cycle != "" {
+			refused = append(refused, cycle)
+		}
+	}
+	return refused, nil
+}
+
+func deref2(s *string) string {
+	if s == nil {
+		return "null"
+	}
+	return *s
+}
+
+// cycle is the shortest cycle the stated needs would close, found breadth
+// first; "" for none.
+func (s Service) cycle(ctx context.Context, projectID, selfID string, stated []string) (string, error) {
+	q := s.q()
+	rows, err := q.ListProjectNeeds(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	graph := map[string][]string{}
+	for _, r := range rows {
+		if r.EntityID != selfID {
+			graph[r.EntityID] = append(graph[r.EntityID], r.NeededEntityID)
+		}
+	}
+	graph[selfID] = stated
+	cameFrom := map[string]string{}
+	var queue []string
+	for _, next := range graph[selfID] {
+		if _, ok := cameFrom[next]; !ok {
+			cameFrom[next] = selfID
+			queue = append(queue, next)
+		}
+	}
+	for len(queue) > 0 {
+		at := queue[0]
+		queue = queue[1:]
+		if at == selfID {
+			path := []string{selfID}
+			for step := cameFrom[selfID]; step != selfID; step = cameFrom[step] {
+				path = append([]string{step}, path...)
+			}
+			path = append([]string{selfID}, path...)
+			named, err := q.ListEntities(ctx, path)
+			if err != nil {
+				return "", err
+			}
+			numbers := map[string]int64{}
+			for _, e := range named {
+				numbers[e.ID] = e.Number
+			}
+			slug := s.slugOf(ctx, projectID)
+			words := make([]string, len(path))
+			for i, id := range path {
+				n, ok := numbers[id]
+				switch {
+				case !ok:
+					words[i] = id
+				case slug == "":
+					words[i] = itoaInt(int(n))
+				default:
+					words[i] = renderQualified(slug, n)
+				}
+			}
+			return "needs would close a cycle: " + strings.Join(words, " → "), nil
+		}
+		for _, next := range graph[at] {
+			if _, ok := cameFrom[next]; !ok {
+				cameFrom[next] = at
+				queue = append(queue, next)
+			}
+		}
+	}
+	return "", nil
+}
+
+// requireRepositoryIn: a repository named must be the githost's and in the
+// project.
+func (s Service) requireRepositoryIn(ctx context.Context, repoID *string, projectID string) error {
+	if repoID == nil {
+		return nil
+	}
+	repo, err := s.D.Githost.Repository(ctx, *repoID)
+	if errors.Is(err, githost.ErrNotFound) {
+		return app.Errorf(http.StatusNotFound, "Repository not found: %s", *repoID)
+	}
+	if err != nil {
+		return err
+	}
+	if repo.ProjectID == "" || repo.ProjectID != projectID {
+		return badRequest("Repository " + *repoID + " is not in this entity's project")
+	}
+	return nil
+}
+
+// create is POST /work (Java WorkEntityDoors.create): 201 and the item.
+func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object) (Item, error) {
+	av, apresent := body.Get("archetype")
+	archetype, err := archetypeOf(av, apresent)
+	if err != nil {
+		return Item{}, err
+	}
+	if archetype == lifecycle.Issue && !isDeskCaller(c) && !c.Has(caller.System) {
+		return Item{}, forbidden("Only the delivery desk or a platform service (qits:system) creates an issue.")
+	}
+	spec := lifecycle.SpecOf(archetype)
+	var projectID, under string
+	var parent *store.Entity
+	if spec.MayBeRoot {
+		if p := text(body, wireProject); p != nil && strings.TrimSpace(*p) != "" {
+			proj, err := s.resolveProject(ctx, *p)
+			if err != nil {
+				return Item{}, err
+			}
+			projectID, under = proj.ID, proj.ID
+		}
+	} else if p := text(body, wireParent); p != nil && strings.TrimSpace(*p) != "" {
+		found, err := s.resolve(ctx, *p)
+		if err != nil {
+			return Item{}, err
+		}
+		parent = &found
+		projectID, under = found.ProjectID, found.ID
+	}
+	if projectID != "" {
+		if err := requireProject(c, projectID); err != nil {
+			return Item{}, err
+		}
+	}
+	if v, ok := body.Get(wireInspiredBy); namesIdea(v, ok) {
+		if err := requireIdeaWriter(c); err != nil {
+			return Item{}, err
+		}
+	}
+	refused := createRefusals(archetype, body)
+	var needs []stated
+	nv, npresent := body.Get(wireNeeds)
+	if lifecycle.HasNeeds(archetype) && len(needsShapeRefusals(nv)) == 0 {
+		if needs, err = s.statedNeeds(ctx, needEntries(nv, npresent)); err != nil {
+			return Item{}, err
+		}
+		if needs != nil && projectID != "" {
+			more, err := s.needRefusals(ctx, projectID, "", needs)
+			if err != nil {
+				return Item{}, err
+			}
+			refused = append(refused, more...)
+		}
+	}
+	if pk := lifecycle.ParentKind(archetype); parent != nil && parent.Archetype != pk {
+		article := "a "
+		if pk == lifecycle.Epic {
+			article = "an "
+		}
+		refused = append(refused, "a "+archetype+"'s parent must be "+article+pk+": "+deref(text(body, wireParent))+" is a "+parent.Archetype)
+	}
+	if len(refused) > 0 {
+		return Item{}, badRequest(strings.Join(refused, "; "))
+	}
+	relatedTo, err := s.entityID(ctx, text(body, wireRelatedTo))
+	if err != nil {
+		return Item{}, err
+	}
+	w := newRow{
+		title: text(body, "title"), description: text(body, "description"), impetus: text(body, "impetus"),
+		ticketType: text(body, "ticketType"), assignee: text(body, wireAssignee), repositoryID: text(body, "repositoryId"),
+		inspiredBy: text(body, wireInspiredBy), relatedTo: relatedTo, errorIssue: text(body, wireErrorIssue),
+	}
+	if v, ok := body.Get("acceptanceCriteria"); ok {
+		w.criteria, _ = stringItems(v)
+	}
+	tv, tpresent := body.Get(wireTags)
+	w.tags = tagsOf(tv, tpresent)
+	if err := s.requireRepositoryIn(ctx, w.repositoryID, projectID); err != nil {
+		return Item{}, err
+	}
+	made, err := s.insert(ctx, c, archetype, under, w, needs)
+	if err != nil {
+		return Item{}, err
+	}
+	s.hint(made.ProjectID, hints.TopicOf(archetype))
+	return made.wire(s.slugOf(ctx, made.ProjectID), s.D.Clock()), nil
+}
+
+// newRow is what a create writes.
+type newRow struct {
+	title, description, impetus, ticketType, assignee, repositoryID *string
+	inspiredBy, relatedTo, errorIssue                               *string
+	criteria, tags                                                  []string
+}
+
+// intake are the create's required texts, in Java's order and words.
+var intake = []struct{ prop, label string }{
+	{lifecycle.PropTitle, "title"}, {lifecycle.PropImpetus, "impetus"},
+	{lifecycle.PropTicketType, "type"}, {lifecycle.PropRepositoryID, "repositoryId"},
+}
+
+// insert is Java WorkEntityService.create: the row, its edge and its
+// audit entry in one transaction, then EntityAssigned and EntityCreated.
+func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under string, w newRow, needs []stated) (*row, error) {
+	spec := lifecycle.SpecOf(archetype)
+	if spec.MayBeRoot && strings.TrimSpace(under) == "" {
+		return nil, badRequest("projectId is required")
+	}
+	values := map[string]*string{
+		lifecycle.PropTitle: w.title, lifecycle.PropImpetus: w.impetus,
+		lifecycle.PropTicketType: w.ticketType, lifecycle.PropRepositoryID: w.repositoryID,
+	}
+	for _, f := range intake {
+		if slices.Contains(spec.RequiredAtCreate, f.prop) && blankToNil(values[f.prop]) == nil {
+			return nil, badRequest(f.label + " is required")
+		}
+	}
+	if w.ticketType != nil && !slices.Contains(lifecycle.TicketTypes, *w.ticketType) {
+		return nil, badRequest("Unknown ticket type: " + *w.ticketType)
+	}
+	q := s.q()
+	projectID, rootID := under, ""
+	var parentID string
+	if !spec.MayBeRoot {
+		pk := lifecycle.ParentKind(archetype)
+		p, err := q.GetEntity(ctx, under)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Archetype != pk) {
+			return nil, app.Errorf(http.StatusNotFound, "%s not found: %s", lifecycle.Noun(pk), under)
+		}
+		if err != nil {
+			return nil, err
+		}
+		root, err := auditRoot(ctx, q, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		owner := p
+		if root != p.ID {
+			if owner, err = q.GetEntity(ctx, root); err != nil {
+				return nil, err
+			}
+		}
+		if owner.Archetype == lifecycle.Epic {
+			if err := requireReported(owner); err != nil {
+				return nil, err
+			}
+		}
+		projectID, rootID, parentID = p.ProjectID, root, p.ID
+	}
+	number, err := q.NextEntityNumber(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	by := changedBy(c)
+	now := s.D.Clock()
+	id := newID()
+	r := &row{Entity: store.Entity{
+		ID: id, ProjectID: projectID, Archetype: archetype, Number: number, Title: deref(w.title),
+		SlugScope: under, Description: w.description, Status: lifecycle.Initial(archetype),
+		DispatchContinues: true, TicketType: w.ticketType, Impetus: w.impetus, RepositoryID: w.repositoryID,
+		CreatedAt: now, UpdatedAt: now,
+	}, Criteria: []string{}, Tags: []string{}}
+	if a := blankToNil(w.assignee); a != nil {
+		r.Assignee, r.AssigneeClaimed = a, true
+	}
+	if w.criteria != nil {
+		if why := criteriaRefusals("acceptanceCriteria", w.criteria); len(why) > 0 {
+			return nil, badRequest(strings.Join(why, "; "))
+		}
+		r.Criteria = w.criteria
+	}
+	if w.tags != nil {
+		r.Tags = w.tags
+	}
+	if spec.Permits(lifecycle.PropCreatedBy) {
+		r.CreatedBy = by
+	}
+	if w.inspiredBy != nil {
+		// Ideas come with qits-3392; until then no idea exists to name.
+		return nil, badRequest("inspiredBy names no idea: " + *w.inspiredBy)
+	}
+	if w.relatedTo != nil {
+		rel, err := q.GetEntity(ctx, *w.relatedTo)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		if err != nil || rel.ProjectID != projectID || rel.ID == id {
+			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
+		}
+		r.RelatedTo = w.relatedTo
+	}
+	if w.errorIssue != nil {
+		if archetype != lifecycle.Ticket {
+			return nil, badRequest(errorIssueNotPermitted(archetype))
+		}
+		if !errorIssueShape.MatchString(*w.errorIssue) {
+			return nil, badRequest(errorIssueMalformed(*w.errorIssue))
+		}
+		r.ErrorIssue = w.errorIssue
+	}
+	if err := requireShortIssue(r.Entity); err != nil {
+		return nil, err
+	}
+	if v := lifecycle.Validate(archetype, present(r), r.Status, true); len(v) > 0 {
+		return nil, badRequest(strings.Join(v, "; "))
+	}
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		taken, err := q.SlugsInScope(ctx, under)
+		if err != nil {
+			return err
+		}
+		r.Slug = uniqueSlug(slugify(r.Title, id, archetype), taken)
+		if err := q.InsertEntity(ctx, store.InsertEntityParams{
+			ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: r.Slug,
+			SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
+			Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, CreatedBy: r.CreatedBy,
+			RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
+			Priority: 0, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			return err
+		}
+		if err := writeCriteria(ctx, q, id, r.Criteria); err != nil {
+			return err
+		}
+		if err := writeTags(ctx, q, id, r.Tags); err != nil {
+			return err
+		}
+		if parentID != "" {
+			max, err := q.MaxPosition(ctx, parentID)
+			if err != nil {
+				return err
+			}
+			pos := max + 1
+			if err := q.InsertMembership(ctx, store.InsertMembershipParams{
+				ID: id, ParentID: parentID, ChildID: id, Position: pos, CreatedAt: now, UpdatedAt: now,
+			}); err != nil {
+				return err
+			}
+			r.Parent, r.Position = &parentID, &pos
+		}
+		root := rootID
+		if root == "" {
+			root = id
+		}
+		if err := auditRow(ctx, q, now, r, root, "CREATE", by); err != nil {
+			return err
+		}
+		if len(needs) > 0 {
+			return writeNeeds(ctx, q, id, needs, now)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.publishAssigned(ctx, c, r.Entity, nil)
+	root := rootID
+	if root == "" {
+		root = id
+	}
+	slug := s.slugOf(ctx, projectID)
+	s.D.Publisher().Publish(ctx, events.NameEntityCreated, now, events.EntityCreated{
+		EntityID: id, RootEntityID: root, ProjectID: s.slugOrID(ctx, projectID), Archetype: archetype,
+		Number: number, QualifiedID: qualify(slug, number), Title: r.Title, Status: r.Status,
+		ChangedBy: by, ChangedByName: s.userName(ctx, by), CreatedAt: events.Instant(now),
+	})
+	return r, nil
+}
+
+// present are the registry properties the row holds (Java EntityState.of).
+func present(r *row) map[string]bool {
+	e := r.Entity
+	has := func(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
+	return map[string]bool{
+		lifecycle.PropTitle: strings.TrimSpace(e.Title) != "", lifecycle.PropSlug: true,
+		lifecycle.PropDescription: has(e.Description), lifecycle.PropStatus: e.Status != "",
+		lifecycle.PropTicketType: e.TicketType != nil, lifecycle.PropImpetus: has(e.Impetus),
+		lifecycle.PropAssignee: has(e.Assignee), lifecycle.PropCreatedBy: has(e.CreatedBy),
+		lifecycle.PropSupersededBy: has(e.SupersededByEntityID), lifecycle.PropRepositoryID: has(e.RepositoryID),
+		lifecycle.PropImplementedAt: e.ImplementedAt != nil, lifecycle.PropImplementingAt: e.ImplementingAt != nil,
+		lifecycle.PropAcceptanceCriteria: len(r.Criteria) > 0, lifecycle.PropRelatedTo: has(e.RelatedTo),
+	}
+}
+
+// requireShortIssue: an issue's description holds at most 280 characters.
+func requireShortIssue(e store.Entity) error {
+	if e.Archetype == lifecycle.Issue && e.Description != nil && utf8.RuneCountInString(*e.Description) > lifecycle.IssueDescriptionLimit {
+		return badRequest("An issue's description holds at most 280 characters. Put the analysis on the related work item.")
+	}
+	return nil
+}
