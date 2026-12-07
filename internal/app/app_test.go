@@ -128,7 +128,13 @@ func TestUnsetSeams(t *testing.T) {
 	}
 	w.Deliver(ctx, "e", "x")
 	w.EntityChanged(ctx, workspaces.Signal{})
-	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Moves: app.NoMoveHooks{}}
+	if _, ok := (&app.Deps{}).Named().Resolve(ctx, "p", "s"); ok {
+		t.Fatal("no named agent is known")
+	}
+	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Moves: app.NoMoveHooks{}, NamedAgents: app.NoNamedAgents{}}
+	if set.Named() != (app.NoNamedAgents{}) {
+		t.Fatal("a set seam is not used")
+	}
 	if set.Agents() != (app.NoWorkspaces{}) || set.MoveHooks() != (app.NoMoveHooks{}) {
 		t.Fatal("a set seam is not used")
 	}

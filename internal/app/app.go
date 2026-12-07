@@ -71,6 +71,9 @@ type Deps struct {
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
+	// NamedAgents tells which named agent a token subject is; nil is
+	// NoNamedAgents, which knows none (qits-3395 brings the named agents).
+	NamedAgents NamedAgents
 
 	once sync.Once
 }
@@ -113,6 +116,28 @@ type Workspaces interface {
 	Deliver(ctx context.Context, workID, text string)
 	// EntityChanged tells the agent of a work item its new state.
 	EntityChanged(ctx context.Context, s workspaces.Signal)
+}
+
+// NamedAgents resolves a token subject to a named agent of a project, or
+// the project's front desk (Java NamedAgentCaller).
+type NamedAgents interface {
+	// Resolve is the name the subject goes by in the project; ok is false
+	// when it is none of the project's agents.
+	Resolve(ctx context.Context, projectID, subject string) (name string, ok bool)
+}
+
+// NoNamedAgents knows no named agent.
+type NoNamedAgents struct{}
+
+// Resolve answers none.
+func (NoNamedAgents) Resolve(context.Context, string, string) (string, bool) { return "", false }
+
+// Named are d.NamedAgents, NoNamedAgents when unset.
+func (d *Deps) Named() NamedAgents {
+	if d.NamedAgents == nil {
+		return NoNamedAgents{}
+	}
+	return d.NamedAgents
 }
 
 // NoWorkspaces knows no agent and tells nobody.

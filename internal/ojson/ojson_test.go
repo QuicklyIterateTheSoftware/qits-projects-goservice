@@ -65,3 +65,23 @@ func TestMembers(t *testing.T) {
 		t.Fatal("compact")
 	}
 }
+
+func TestFields(t *testing.T) {
+	for _, empty := range []string{"", " null "} {
+		if f, err := Fields([]byte(empty)); f != nil || err != nil {
+			t.Fatal(empty, f, err)
+		}
+	}
+	f, err := Fields([]byte(`{"a":"x","b":1.5,"c":true,"d":null}`))
+	if err != nil || *f["a"] != "x" || *f["b"] != "1.5" || *f["c"] != "true" || f["d"] != nil || len(f) != 4 {
+		t.Fatal(f, err)
+	}
+	for _, bad := range []string{`[1]`, `{"a":{}}`, `{"a":[]}`} {
+		if _, err := Fields([]byte(bad)); err != ErrNotObject {
+			t.Fatal(bad, err)
+		}
+	}
+	if _, err := Fields([]byte(`{`)); err == nil || err == ErrNotObject {
+		t.Fatal(err)
+	}
+}

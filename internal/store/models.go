@@ -112,6 +112,36 @@ type Idea struct {
 	UpdatedAt     time.Time
 }
 
+type Pitch struct {
+	ID              string
+	ProjectID       string
+	AgentName       string
+	RepositoryID    string
+	Route           string
+	Screenshot      string
+	Kind            string
+	Viewport        string
+	ColorScheme     *string
+	ManifestVersion string
+	Title           string
+	Note            *string
+	ArchivedAt      *time.Time
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	CausationID     *string
+}
+
+type PitchVersion struct {
+	PitchID     string
+	Number      int32
+	Html        string
+	HtmlBytes   int32
+	Note        *string
+	CreatedAt   time.Time
+	CausationID *string
+}
+
 type Project struct {
 	ID                   string
 	Name                 string

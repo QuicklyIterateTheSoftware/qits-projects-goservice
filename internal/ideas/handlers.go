@@ -229,37 +229,19 @@ func statusOf(raw string) (*string, error) {
 	return &s, nil
 }
 
-// readObject reads a body Jackson would bind to a record of strings: an
-// absent or null body is no members; a string, number or boolean member is
-// its text; a body that is no object, or a member that is an object or an
-// array, is a 400 with refusal.
+// readObject reads the body's members (ojson.Fields); an absent body is no
+// members, a body that is no object a 400 with refusal.
 func readObject(r *http.Request, refusal string) (map[string]*string, error) {
 	raw, err := app.ReadBody(r)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]*string{}
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || string(trimmed) == "null" {
-		return out, nil
-	}
-	obj, err := ojson.Members(trimmed)
+	out, err := ojson.Fields(raw)
 	if err != nil {
 		return nil, badRequest(refusal)
 	}
-	for _, m := range obj {
-		switch ojson.Kind(m.Value) {
-		case "null":
-			out[m.Name] = nil
-		case "string":
-			t, _ := ojson.Text(m.Value)
-			out[m.Name] = &t
-		case "number", "bool":
-			t := string(bytes.TrimSpace(m.Value))
-			out[m.Name] = &t
-		default:
-			return nil, badRequest(refusal)
-		}
+	if out == nil {
+		out = map[string]*string{}
 	}
 	return out, nil
 }

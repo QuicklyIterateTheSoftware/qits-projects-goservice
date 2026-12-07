@@ -205,3 +205,34 @@ func Compact(v json.RawMessage) string {
 	}
 	return buf.String()
 }
+
+// Fields reads a body as Jackson binds it to a record of strings: an empty
+// or null body is nil; a string, number or boolean member is its text, a
+// null member nil. ErrNotObject when the body is no object or a member is
+// an object or an array; another error when it is no JSON.
+func Fields(raw []byte) (map[string]*string, error) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, nil
+	}
+	obj, err := Members(raw)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*string, len(obj))
+	for _, m := range obj {
+		switch Kind(m.Value) {
+		case "null":
+			out[m.Name] = nil
+		case "string":
+			t, _ := Text(m.Value)
+			out[m.Name] = &t
+		case "number", "bool":
+			t := string(bytes.TrimSpace(m.Value))
+			out[m.Name] = &t
+		default:
+			return nil, ErrNotObject
+		}
+	}
+	return out, nil
+}

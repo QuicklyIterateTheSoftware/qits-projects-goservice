@@ -46,6 +46,9 @@ var replayed = map[string]bool{
 	// qits-3392: ideas.
 	"listIdeas": true, "getIdea": true, "createIdea": true, "patchIdea": true, "reprioritizeIdea": true,
 	"archiveIdea": true, "unarchiveIdea": true,
+	// qits-3392: pitches.
+	"listPitches": true, "getPitch": true, "getPitchVersion": true, "createPitch": true, "addPitchVersion": true,
+	"archivePitch": true,
 }
 
 // goldenOp is one recorded interaction of the index.
@@ -161,9 +164,6 @@ func replay(t *testing.T, b *backend, state goldenState, seeded seeded, op golde
 	if len(op.Body) > 0 && string(op.Body) != "null" {
 		body = strings.NewReader(expand(t, string(op.Body), seeded.params, true))
 	}
-	if len(op.Headers) > 0 {
-		t.Fatalf("%s carries headers; this replay sends only the consumers' caller", op.OperationID)
-	}
 	req, err := http.NewRequestWithContext(t.Context(), op.Method, target, body)
 	if err != nil {
 		t.Fatal(err)
@@ -173,6 +173,10 @@ func replay(t *testing.T, b *backend, state goldenState, seeded seeded, op golde
 	}
 	// The recorded caller: the person "dev" with qits:admin and qits:system.
 	req.Header.Set("Authorization", "Bearer "+b.consumer)
+	// A recorded header, its parameters the state's: an Authorization replaces the consumer's.
+	for name, v := range op.Headers {
+		req.Header.Set(name, expand(t, v, seeded.params, false))
+	}
 	b.env.Bus.Reset()
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

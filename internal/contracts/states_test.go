@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,22 +48,45 @@ func (registered) RegisterNow(context.Context, string, string, string, string, s
 	return "REGISTERED", "", nil
 }
 
+// namedAgents are the named agents a state writes: subject to project and name.
+type namedAgents struct {
+	mu        sync.Mutex
+	bySubject map[string][2]string
+}
+
+func (n *namedAgents) add(subject, project, name string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.bySubject[subject] = [2]string{project, name}
+}
+
+// Resolve is the name of the subject in project (Java NamedAgentCaller).
+func (n *namedAgents) Resolve(_ context.Context, project, subject string) (string, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	v, ok := n.bySubject[subject]
+	return v[1], ok && v[0] == project
+}
+
 // backend is the service in one state, with its fakes and the callers that seed it.
 type backend struct {
 	t        *testing.T
 	env      *testkit.Env
 	githost  *testkit.Githost
 	agents   *testkit.Workspaces
+	named    *namedAgents
 	consumer string // the recorded caller: the person dev with qits:admin and qits:system
 	bearers  map[string]string
 }
 
 func newBackend(t *testing.T) *backend {
 	t.Helper()
-	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{}}
+	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{},
+		named: &namedAgents{bySubject: map[string][2]string{}}}
 	b.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = b.githost
 		d.Workspaces = b.agents
+		d.NamedAgents = b.named
 		d.Registrar = registered{}
 	})
 	b.consumer = b.env.Idp.Person(t, "qits:admin", "qits:system")
@@ -466,6 +490,29 @@ var stateSetups = map[string]stateSetup{
 			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "inspiredBy": idea})
 		return seeded{params("projectId", p.id, "qualifiedId", epic.qid, "ideaId", idea, "enabledIdeaId", enabled,
 			"archivedIdeaId", archived), []string{tok}}
+	},
+	"a-project-with-a-pitch": func(t *testing.T, b *backend, state string) seeded {
+		// The named agent is written to the fake resolver with a subject of its own; its bearer is a
+		// qits:agent token with the project's claim, which is all a named agent's token is.
+		tok := token()
+		p := b.contract(tok, state)
+		repo := b.repo(p, "contract-app", "FRONTEND")
+		subject := "tok-ui-builder-" + tok
+		b.named.add(subject, p.id, "ui-builder")
+		bearer := b.env.Idp.MintClaims(t, map[string]any{"sub": subject, "project": p.id}, "qits:agent")
+		b.bearers["ui-builder"] = bearer
+		live := b.call("ui-builder", "POST", "/pitches", map[string]any{"project": p.id, "repository": repo, "route": "/work",
+			"screenshot": "work/board-desktop-light.html", "kind": "DATA", "viewport": "DESKTOP", "colorScheme": "LIGHT",
+			"manifestVersion": "2026.1113.1", "title": "A calmer board header", "note": "The banner folds into the toolbar.",
+			"html": "<main><h1>Board</h1></main>", "versionNote": "First cut"})["id"].(string)
+		b.call("ui-builder", "POST", "/pitches/"+live+"/versions", map[string]any{
+			"html": "<main><h1>Board</h1><nav>Filters</nav></main>", "note": "Filters beside the title"})
+		archived := b.call("ui-builder", "POST", "/pitches", map[string]any{"project": p.id, "repository": repo, "route": "/work",
+			"screenshot": "work/board-phone.html", "kind": "NO_DATA", "viewport": "PHONE", "manifestVersion": "2026.1113.1",
+			"title": "An empty board that explains itself", "html": "<main><p>Nothing yet</p></main>"})["id"].(string)
+		b.call("ui-builder", "POST", "/pitches/"+archived+"/archive", nil)
+		return seeded{params("projectId", p.id, "repositoryId", repo, "pitchId", live, "archivedPitchId", archived,
+			"authorization", "Bearer "+bearer), []string{tok}}
 	},
 	"a-project-with-three-ideas-one-with-a-priority": func(t *testing.T, b *backend, state string) seeded {
 		tok := token()
