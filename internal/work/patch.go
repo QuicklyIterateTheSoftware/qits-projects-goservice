@@ -205,13 +205,9 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 			return Item{}, err
 		}
 	}
-	if perr == nil && body.Has(wireAssignee) && c.IsProjectAgent() {
-		if holder := deref(cur.Assignee); strings.TrimSpace(holder) != "" && holder != s.projectAgentName(ctx, c, cur.ProjectID) {
-			named := cur.ID
-			if q := qualify(s.slugOf(ctx, cur.ProjectID), cur.Number); q != nil {
-				named = *q
-			}
-			return Item{}, conflict(named + " is assigned to " + holder + "; a project agent takes only unassigned work")
+	if perr == nil {
+		if err := s.refuseAnotherHoldersItem(ctx, c, cur, body); err != nil {
+			return Item{}, err
 		}
 	}
 	if perr != nil {
@@ -277,6 +273,26 @@ func (s Service) projectAgentName(ctx context.Context, c caller.Caller, projectI
 		return ""
 	}
 	return strings.TrimPrefix(c.Subject(), prefix)
+}
+
+// refuseAnotherHoldersItem: a project agent's patch that names assignee at
+// all, on an item another name holds, is a 409 (Java
+// WorkEntityDoors.refuseAnotherHoldersItem, WorkEntityDoors.java:434). Java
+// asks it of the patch only (:377); PUT and the transition do not, and
+// neither do they here (see transition.go).
+func (s Service) refuseAnotherHoldersItem(ctx context.Context, c caller.Caller, cur *row, body ojson.Object) error {
+	if !body.Has(wireAssignee) || !c.IsProjectAgent() {
+		return nil
+	}
+	holder := deref(cur.Assignee)
+	if strings.TrimSpace(holder) == "" || holder == s.projectAgentName(ctx, c, cur.ProjectID) {
+		return nil
+	}
+	named := cur.ID
+	if q := qualify(s.slugOf(ctx, cur.ProjectID), cur.Number); q != nil {
+		named = *q
+	}
+	return conflict(named + " is assigned to " + holder + "; a project agent takes only unassigned work")
 }
 
 // replaceNeeds is a needs-only patch: no freeze and no status rule; the row

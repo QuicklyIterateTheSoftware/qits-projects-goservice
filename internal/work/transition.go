@@ -349,7 +349,11 @@ type written struct {
 type transitioned struct{ written []written }
 
 // applyTransition is Java EntityTransitionService.apply, in one
-// transaction.
+// transaction. Parity with Java EntityTransitionService: the assignee is claimed (:860) and the
+// repositoryId written (:865) without the checks create and patch make —
+// no requireRepositoryIn (WorkEntityDoors.java:560) and no
+// refuseAnotherHoldersItem (WorkEntityDoors.java:434). That is a gap in
+// Java, mirrored here on purpose until Java and Go change together.
 func (s Service) applyTransition(ctx context.Context, stated []keyed, by *string) (*transitioned, error) {
 	var out *transitioned
 	err := s.inTx(ctx, func(q *store.Queries) error {
