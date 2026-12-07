@@ -331,8 +331,13 @@ type VerifiedItem struct {
 	ItemID, QualifiedID, Archetype, ProjectID string
 	// WrapperRepositoryID and WrapperBranch are the item's wrapper branch.
 	WrapperRepositoryID, WrapperBranch string
-	// Branches are the branches its agents pushed, every repository.
+	// Branches are the branches its agents pushed in its scope: the
+	// wrapper branch or <wrapper branch>-*, in a repository of its project.
+	// The ones the githost lists in that scope are qits-release's to add.
 	Branches []workspaces.Branch
+	// OutOfScope are the branches its agents pushed outside that scope:
+	// not released, only named on the thread.
+	OutOfScope []string
 	// Requester asks for the releases: who moved the item.
 	Requester string
 }

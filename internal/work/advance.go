@@ -292,10 +292,16 @@ func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
 }
 
 // inScope: the branch is the item's wrapper branch, or one of its agent
-// branches (<wrapper branch>-*), in any repository (Java
-// PhaseAdvance.inScope).
-func inScope(wrapperBranch string, b workspaces.Branch) bool {
-	return b.Branch == wrapperBranch || strings.HasPrefix(b.Branch, wrapperBranch+"-")
+// branches (<wrapper branch>-<at least one character>), in a repository
+// of the item's project (Java PhaseAdvance.inScope over
+// WorkBranches.isAgentBranch).
+func (s Service) inScope(ctx context.Context, e store.Entity, wrapperBranch string, b workspaces.Branch) bool {
+	prefix := wrapperBranch + "-"
+	if wrapperBranch == "" || (b.Branch != wrapperBranch && (!strings.HasPrefix(b.Branch, prefix) || len(b.Branch) == len(prefix))) {
+		return false
+	}
+	repo, err := s.D.Githost.Repository(ctx, b.RepositoryID)
+	return err == nil && repo.ProjectID == e.ProjectID
 }
 
 // noteTheReleaseThatStandsOpen says which release request still names the
@@ -308,7 +314,7 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 		return
 	}
 	for _, b := range agent.Branches {
-		if !inScope(t.branch, b) {
+		if !s.inScope(ctx, e, t.branch, b) {
 			continue
 		}
 		open, err := s.D.ReleasesOf().OpenCarrying(ctx, b.RepositoryID, b.Branch)
@@ -360,9 +366,17 @@ func (s Service) releaseAgentBranches(ctx context.Context, e store.Entity, by st
 		wrapper = newest.RepositoryID
 	}
 	var branches []workspaces.Branch
+	var outOfScope []string
 	for _, a := range agents {
 		for _, b := range a.Branches {
-			if !slices.Contains(branches, b) {
+			switch {
+			case !s.inScope(ctx, e, t.branch, b):
+				s.D.Log.Warn("an agent reported a branch outside its scope; not released", "item", e.ID, "agent", a.AgentID,
+					"branch", b.Branch, "repository", b.RepositoryID)
+				if !slices.Contains(outOfScope, b.Branch) {
+					outOfScope = append(outOfScope, b.Branch)
+				}
+			case !slices.Contains(branches, b):
 				branches = append(branches, b)
 			}
 		}
@@ -373,7 +387,7 @@ func (s Service) releaseAgentBranches(ctx context.Context, e store.Entity, by st
 	}
 	answer, err := s.D.ReleasesOf().ReleaseVerified(ctx, app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e),
 		Archetype: e.Archetype, ProjectID: e.ProjectID, WrapperRepositoryID: wrapper, WrapperBranch: t.branch,
-		Branches: branches, Requester: requester})
+		Branches: branches, OutOfScope: outOfScope, Requester: requester})
 	if err != nil {
 		s.D.Log.Info("an item is VERIFIED, but the release requests could not be asked for its release", "item", e.ID,
 			"error", err)

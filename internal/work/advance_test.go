@@ -255,13 +255,15 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 	ws.Agents = []workspaces.Agent{
 		{AgentID: "agent-40", RepositoryID: "", WorkID: &id, State: &old, Branches: []workspaces.Branch{{RepositoryID: "repo-a", Branch: "ticket/" + q}}},
 		{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, State: &live, Branches: []workspaces.Branch{
-			{RepositoryID: "wrap-a", Branch: "ticket/" + q}, {RepositoryID: "repo-a", Branch: "ticket/" + q}}},
+			{RepositoryID: "wrap-a", Branch: "ticket/" + q}, {RepositoryID: "repo-a", Branch: "ticket/" + q},
+			{RepositoryID: "repo-b", Branch: "ticket/" + q + "-x"}, {RepositoryID: "repo-a", Branch: "ticket/" + q + "-"}}},
 	}
 	rel.released = app.Released{Sentence: "Asked for the release of `ticket/" + q + "`."}
 	verify("VERIFIED")
 	got := rel.verified[len(rel.verified)-1]
 	if got.ItemID != id || got.QualifiedID != q || got.Archetype != "TICKET" || got.ProjectID != f.alpha ||
-		got.WrapperRepositoryID != "wrap-a" || got.WrapperBranch != "ticket/"+q || got.Requester != "dev" || len(got.Branches) != 2 {
+		got.WrapperRepositoryID != "wrap-a" || got.WrapperBranch != "ticket/"+q || got.Requester != "dev" || len(got.Branches) != 2 ||
+		strings.Join(got.OutOfScope, ",") != "ticket/"+q+"-x,ticket/"+q+"-" {
 		t.Fatalf("asked %+v", got)
 	}
 	if last(f.said(q)) != "Asked for the release of `ticket/"+q+"`." {
