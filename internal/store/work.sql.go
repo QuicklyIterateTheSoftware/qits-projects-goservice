@@ -956,39 +956,6 @@ func (q *Queries) ListProjectEntities(ctx context.Context, projectID string) ([]
 	return items, nil
 }
 
-const listProjectMemberships = `-- name: ListProjectMemberships :many
-select m.id, m.causation_id, m.kind, m.parent_id, m.child_id, m.position, m.created_at, m.updated_at from entity_membership m join entity e on e.id = m.child_id where e.project_id = $1
-`
-
-func (q *Queries) ListProjectMemberships(ctx context.Context, projectID string) ([]EntityMembership, error) {
-	rows, err := q.db.Query(ctx, listProjectMemberships, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []EntityMembership
-	for rows.Next() {
-		var i EntityMembership
-		if err := rows.Scan(
-			&i.ID,
-			&i.CausationID,
-			&i.Kind,
-			&i.ParentID,
-			&i.ChildID,
-			&i.Position,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listProjectNeeds = `-- name: ListProjectNeeds :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
        e.title, e.archetype, e.status as current_status, e.number, e.project_id

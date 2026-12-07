@@ -118,9 +118,6 @@ select * from entity_membership where parent_id = $1 order by position, id;
 -- name: ListChildrenOfAll :many
 select * from entity_membership where parent_id = any(@ids::text[]) order by position, id;
 
--- name: ListProjectMemberships :many
-select m.* from entity_membership m join entity e on e.id = m.child_id where e.project_id = $1;
-
 -- name: MaxPosition :one
 select coalesce(max(position), -1)::integer as position from entity_membership where parent_id = $1;
 
