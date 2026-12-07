@@ -92,6 +92,15 @@ func (i *Idp) Person(t testing.TB, roles ...string) string {
 	return i.MintClaims(t, map[string]any{"credential_type": "cli", "preferred_username": "dev"}, roles...)
 }
 
+// ServiceClient returns a plain service client's bearer, as the idp mints
+// for client credentials: sub clients/<name>, qits:system plus roles, and no
+// context_kind, credential_type or act, so auth.Claims.PlainServiceClient
+// holds and the on-behalf-of headers it forwards are honoured.
+func (i *Idp) ServiceClient(t testing.TB, name string, roles ...string) string {
+	t.Helper()
+	return i.MintClaims(t, map[string]any{"sub": "clients/" + name}, append([]string{auth.RoleSystem}, roles...)...)
+}
+
 // MintClaims returns a bearer with roles and extra claims; an extra claim
 // may replace sub.
 func (i *Idp) MintClaims(t testing.TB, extra map[string]any, roles ...string) string {

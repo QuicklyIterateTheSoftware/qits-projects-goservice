@@ -305,21 +305,45 @@ func TestStartExitCodes(t *testing.T) {
 }
 
 // An event a request causes carries the request's causation id and the
-// subject it acts for, so the chain can be followed across services. Here
+// subject it acts for, so the chain can be followed across services. The
+// on-behalf-of header is honoured only from a plain service client; a
+// person's request acts for the person, whatever the header claims. Here
 // qits-events cannot be reached (the fake idp gives no service token), so
 // the event waits in the outbox, where its envelope can be read.
 func TestEventsCarryTheCallersCause(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		bearer     func(*testkit.Idp) string
+	}{
+		{"service client", "someone", func(idp *testkit.Idp) string { return idp.ServiceClient(t, "qits-ci") }},
+		{"person", "test-subject", func(idp *testkit.Idp) string { return idp.Person(t, auth.RoleAdmin) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			parent, onBehalfOf, publisher := createTraced(t, c.bearer)
+			if parent != tracedCause || onBehalfOf != c.want || publisher != Publisher {
+				t.Fatalf("parent %q, on behalf of %q (want %q), publisher %q", parent, onBehalfOf, c.want, publisher)
+			}
+		})
+	}
+}
+
+const tracedCause = "0b6f3c1e-9d1a-4f6e-8a51-2c7d5e9b4a10"
+
+// createTraced creates a project as bearer with a causation id and an
+// on-behalf-of of "someone", and returns the ProjectCreated envelope's
+// parent, on-behalf-of and publisher from the outbox.
+func createTraced(t *testing.T, bearer func(*testkit.Idp) string) (parent, onBehalfOf, publisher string) {
+	t.Helper()
 	idp, _ := environment(t)
 	t.Setenv("QITS_EVENTSTREAM_ENABLED", "")
 	t.Setenv("QITS_EVENTS_URL", "http://127.0.0.1:1")
 	url, stop := serve(t)
 	defer func() { _ = stop() }()
-	const cause = "0b6f3c1e-9d1a-4f6e-8a51-2c7d5e9b4a10"
 	body := `{"name":"Traced","dns":{"domain":"example.test.eu","type":"A","value":"203.0.113.9"}}`
 	req, _ := http.NewRequest("POST", url+"/projects/api/projects", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+idp.Person(t, auth.RoleAdmin))
-	req.Header.Set(httpx.HeaderCausation, cause)
+	req.Header.Set("Authorization", "Bearer "+bearer(idp))
+	req.Header.Set(httpx.HeaderCausation, tracedCause)
 	req.Header.Set(httpx.HeaderOnBehalfOf, "someone")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -340,7 +364,6 @@ func TestEventsCarryTheCallersCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	var parent, onBehalfOf, publisher string
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		err = pool.QueryRow(context.Background(),
 			"select parent_id, on_behalf_of, publisher from outbox_event where name like '%ProjectCreated'").
@@ -352,9 +375,7 @@ func TestEventsCarryTheCallersCause(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no ProjectCreated in the outbox: %v", err)
 	}
-	if parent != cause || onBehalfOf != "someone" || publisher != Publisher {
-		t.Fatalf("parent %q, on behalf of %q, publisher %q", parent, onBehalfOf, publisher)
-	}
+	return parent, onBehalfOf, publisher
 }
 
 // The service's events name it, so they can be told from the Java
