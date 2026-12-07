@@ -10,6 +10,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -44,7 +45,7 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 		if trimmed == "" {
 			return nil, err
 		}
-		if _, _, ok := parseQualified(trimmed); ok && !uuidShape.MatchString(trimmed) {
+		if _, _, ok := resolve.ParseQualified(trimmed); ok && !uuidShape.MatchString(trimmed) {
 			return nil, err
 		}
 		entries, err = q.ListAuditOfRoot(ctx, trimmed)

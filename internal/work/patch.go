@@ -7,10 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -194,14 +196,14 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 	if cur == nil {
 		return Item{}, notFound(id)
 	}
-	if err := requireProject(c, cur.ProjectID); err != nil {
+	if err := access.RequireProject(c, cur.ProjectID); err != nil {
 		return Item{}, err
 	}
 	if cur.Archetype == lifecycle.Issue && !isDeskCaller(c) && !c.Has(caller.Admin) {
 		return Item{}, forbidden("Only the delivery desk or a person edits an issue.")
 	}
 	if perr == nil && body.Has(wireInspiredBy) {
-		if err := requireIdeaWriter(c); err != nil {
+		if err := access.RequireIdeaWriter(c); err != nil {
 			return Item{}, err
 		}
 	}
@@ -408,7 +410,10 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	case w.clearInspiredBy:
 		r.InspiredBy = nil
 	case w.inspiredBy != nil:
-		return nil, badRequest("inspiredBy names no idea: " + *w.inspiredBy)
+		if err := ideas.RequireInspirable(ctx, q, *w.inspiredBy, r.ProjectID); err != nil {
+			return nil, err
+		}
+		r.InspiredBy = w.inspiredBy
 	}
 	if w.touchesPriority {
 		if err := requireRankable(r.Entity); err != nil {
@@ -476,6 +481,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	if dirty {
 		r.UpdatedAt = now
 	}
+	var ideaChanges []ideas.Change
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		if dirty {
 			if err := save(ctx, q, r.Entity); err != nil {
@@ -496,13 +502,18 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 			return err
 		}
 		if needs != nil {
-			return writeNeeds(ctx, q, r.ID, needs, now)
+			if err := writeNeeds(ctx, q, r.ID, needs, now); err != nil {
+				return err
+			}
 		}
-		return nil
+		var err error
+		ideaChanges, err = ideas.Recompute(ctx, q, []*string{cur.InspiredBy, r.InspiredBy}, by, now)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	ideas.Announce(ctx, s.D, ideaChanges)
 	var movedRows []moved
 	if statusBefore != r.Status {
 		movedRows = append(movedRows, moved{r, statusBefore})

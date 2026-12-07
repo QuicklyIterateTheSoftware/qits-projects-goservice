@@ -9,8 +9,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -18,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -38,49 +37,9 @@ func (s Service) q() *store.Queries { return store.New(s.D.DB) }
 // notFound is the Java answer for an id that names no work item.
 func notFound(raw string) error { return app.Errorf(http.StatusNotFound, "Entity not found: %s", raw) }
 
-var qualifiedGrammar = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]*)-([0-9]{1,18})$`)
-
-// parseQualified splits "<slug>-<n>"; ok is false when s is not one.
-func parseQualified(s string) (slug string, number int64, ok bool) {
-	m := qualifiedGrammar.FindStringSubmatch(s)
-	if m == nil {
-		return "", 0, false
-	}
-	n, err := strconv.ParseInt(m[2], 10, 64)
-	return m[1], n, err == nil
-}
-
-// resolve finds the work item raw names: its id, else its qualified id
-// (Java EntityIdResolver.resolve).
+// resolve finds the work item raw names (resolve.Entity).
 func (s Service) resolve(ctx context.Context, raw string) (store.Entity, error) {
-	q := s.q()
-	named := strings.TrimSpace(raw)
-	if named == "" {
-		return store.Entity{}, notFound(raw)
-	}
-	e, err := q.GetEntity(ctx, named)
-	if err == nil {
-		return e, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return store.Entity{}, err
-	}
-	slug, number, ok := parseQualified(named)
-	if !ok {
-		return store.Entity{}, notFound(raw)
-	}
-	p, err := q.GetProjectBySlug(ctx, slug)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Entity{}, notFound(raw)
-	}
-	if err != nil {
-		return store.Entity{}, err
-	}
-	e, err = q.GetEntityByNumber(ctx, store.GetEntityByNumberParams{ProjectID: p.ID, Number: number})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Entity{}, notFound(raw)
-	}
-	return e, err
+	return resolve.Entity(ctx, s.q(), raw)
 }
 
 // entityID is the id named resolves to, or named itself when it names
@@ -100,67 +59,19 @@ func (s Service) entityID(ctx context.Context, named *string) (*string, error) {
 	return &e.ID, nil
 }
 
-// resolveProject finds a project by its slug, then its id (Java
-// EntityIdResolver.resolveProject).
+// resolveProject finds a project by its slug, then its id (resolve.Project).
 func (s Service) resolveProject(ctx context.Context, raw string) (store.Project, error) {
-	named := strings.TrimSpace(raw)
-	if named == "" {
-		return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", raw)
-	}
-	q := s.q()
-	p, err := q.GetProjectBySlug(ctx, named)
-	if err == nil {
-		return p, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, err
-	}
-	p, err = q.GetProject(ctx, named)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", named)
-	}
-	return p, err
+	return resolve.Project(ctx, s.q(), raw)
 }
 
 // slugOf is the project's slug; "" when it cannot be read.
 func (s Service) slugOf(ctx context.Context, projectID string) string {
-	p, err := s.q().GetProject(ctx, projectID)
-	if err != nil {
-		return ""
-	}
-	return p.Slug
+	return resolve.SlugOf(ctx, s.q(), projectID)
 }
 
-// slugOrID is the project's slug, or its id when the slug cannot be read
-// (Java ProjectSlugs.orId): what the events name a project by.
+// slugOrID is the project's slug, or its id when the slug cannot be read.
 func (s Service) slugOrID(ctx context.Context, projectID string) string {
-	if slug := s.slugOf(ctx, projectID); slug != "" {
-		return slug
-	}
-	return projectID
-}
-
-// requireProject: an agent or the desk bound to a project writes only its
-// own project's work (Java EntitiesAgentAccess.requireProject).
-func requireProject(c caller.Caller, projectID string) error {
-	bound := c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()
-	if bound && !c.CoversProject(projectID) {
-		if c.IsDesk() {
-			return app.Errorf(http.StatusForbidden, "The delivery desk may write only the entities of its own project.")
-		}
-		return app.Errorf(http.StatusForbidden, "An agent may write only the entities of its own project.")
-	}
-	return nil
-}
-
-// requireIdeaWriter: a plain agent may not link work to an idea.
-func requireIdeaWriter(c caller.Caller) error {
-	if c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) && !c.HasAny(caller.Desk, caller.DeskAdmin) {
-		return app.Errorf(http.StatusForbidden, "An agent may not link work to an idea (inspiredBy): file the work without it and ask"+
-			" the delivery desk (@desk) to link the idea. Only the delivery desk and admins"+
-			" write ideas.")
-	}
-	return nil
+	return resolve.SlugOrID(ctx, s.q(), projectID)
 }
 
 func isDeskCaller(c caller.Caller) bool { return c.HasAny(caller.Desk, caller.DeskAdmin) }

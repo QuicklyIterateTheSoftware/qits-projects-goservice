@@ -143,6 +143,18 @@ type item struct {
 	id, qid, archetype string
 }
 
+// idea is a new idea of p; description and enabledBy are left out when "".
+func (b *backend) idea(p project, title, description, enabledBy string) string {
+	body := map[string]any{"project": p.id, "title": title}
+	if description != "" {
+		body["description"] = description
+	}
+	if enabledBy != "" {
+		body["enabledBy"] = enabledBy
+	}
+	return b.call(seederName, "POST", "/ideas", body)["id"].(string)
+}
+
 func (b *backend) create(who string, body map[string]any) item {
 	b.t.Helper()
 	out := b.call(who, "POST", "/work", body)
@@ -444,16 +456,33 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "errorIssue", errorIssue), []string{tok}}
 	},
 	"a-project-with-ideas": func(t *testing.T, b *backend, state string) seeded {
-		// The ideas are qits-3392's tables: the epic names the first idea's id, which the
-		// column holds without a row behind it until then. The ids stand in for the three ideas.
 		tok := token()
 		p := b.contract(tok, state)
-		idea, enabled, archived := ids.New().String(), ids.New().String(), ids.New().String()
+		idea := b.idea(p, "Faster builds", "Cache the dependencies between runs.\n\nShare the cache across runners.", "")
+		enabled := b.idea(p, "Share the build cache", "", idea)
+		archived := b.idea(p, "Nightly rebuilds", "", "")
+		b.call(seederName, "POST", "/ideas/"+archived+"/archive", map[string]any{"reason": "The cache makes them unnecessary."})
 		epic := b.create(seederName, map[string]any{"archetype": "EPIC", "project": p.id,
-			"title": "Cache the build dependencies", "description": "A shared dependency cache."})
-		b.sql("update entity set inspired_by = $1 where id = $2", idea, epic.id)
+			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "inspiredBy": idea})
 		return seeded{params("projectId", p.id, "qualifiedId", epic.qid, "ideaId", idea, "enabledIdeaId", enabled,
 			"archivedIdeaId", archived), []string{tok}}
+	},
+	"a-project-with-three-ideas-one-with-a-priority": func(t *testing.T, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		first := b.idea(p, "Faster builds", "", "")
+		b.idea(p, "Fewer flaky tests", "", "")
+		third := b.idea(p, "Smaller images", "", "")
+		b.call(seederName, "PATCH", "/ideas/"+first, map[string]any{"priority": 2})
+		return seeded{params("projectId", p.id, "anchor", first, "ideaId", third), []string{tok}}
+	},
+	"an-idea-enabled-by-another-idea": func(t *testing.T, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		enabler := b.idea(p, "Faster builds", "Cache the dependencies.", "")
+		idea := b.idea(p, "Share the build cache", "", enabler)
+		b.call(seederName, "POST", "/ideas/"+enabler+"/archive", map[string]any{"reason": "The cache epic covers it."})
+		return seeded{params("projectId", p.id, "enablerIdeaId", enabler, "ideaId", idea), []string{tok}}
 	},
 	"a-project-with-verified-tickets-in-every-wrapper-verdict": func(t *testing.T, b *backend, state string) seeded {
 		// The release requests and branch deliveries Java seeds beside the tickets are qits-release's;

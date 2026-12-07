@@ -1,0 +1,365 @@
+package ideas_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+)
+
+func TestMain(m *testing.M) { testkit.Main(m) }
+
+const api = "/projects/api"
+
+type fixture struct {
+	t      *testing.T
+	env    *testkit.Env
+	admin  string
+	desk   string
+	agent  string
+	beta   string
+	reader string
+}
+
+// setup is a running service with the projects alpha and beta.
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	env := testkit.Start(t)
+	q := store.New(env.Deps.DB)
+	for _, p := range [][2]string{{"p-alpha", "alpha"}, {"p-beta", "beta"}} {
+		if err := q.InsertProject(context.Background(), store.InsertProjectParams{ID: p[0], Name: p[1], Slug: p[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &fixture{t: t, env: env, admin: env.Idp.Person(t, "qits:admin"),
+		desk:   env.Idp.MintClaims(t, map[string]any{"project": "p-alpha"}, "qits:desk"),
+		beta:   env.Idp.MintClaims(t, map[string]any{"project": "p-beta"}, "qits:desk"),
+		agent:  env.Idp.MintClaims(t, map[string]any{"project": "p-alpha"}, "qits:agent"),
+		reader: env.Idp.MintClaims(t, map[string]any{"project": "p-beta"}, "qits:agent")}
+}
+
+func (f *fixture) raw(want int, method, path, bearer string, body any) []byte {
+	f.t.Helper()
+	code, raw := f.env.Call(f.t, method, api+path, bearer, body)
+	if code != want {
+		f.t.Fatalf("%s %s: want %d, got %d %s", method, path, want, code, raw)
+	}
+	return raw
+}
+
+func (f *fixture) must(want int, method, path, bearer string, body any) map[string]any {
+	f.t.Helper()
+	var out map[string]any
+	_ = json.Unmarshal(f.raw(want, method, path, bearer, body), &out)
+	return out
+}
+
+func (f *fixture) refused(want int, message, method, path, bearer string, body any) {
+	f.t.Helper()
+	code, raw := f.env.Call(f.t, method, api+path, bearer, body)
+	var m app.Message
+	_ = json.Unmarshal(raw, &m)
+	if code != want || m.Message != message {
+		f.t.Fatalf("%s %s: want %d %q, got %d %s", method, path, want, message, code, raw)
+	}
+}
+
+func (f *fixture) idea(title string, extra ...string) string {
+	f.t.Helper()
+	b := map[string]any{"project": "alpha", "title": title}
+	for i := 0; i+1 < len(extra); i += 2 {
+		b[extra[i]] = extra[i+1]
+	}
+	return f.must(201, "POST", "/ideas", f.admin, b)["id"].(string)
+}
+
+func ids(list []any) []string {
+	var out []string
+	for _, i := range list {
+		out = append(out, i.(map[string]any)["id"].(string))
+	}
+	return out
+}
+
+func keys(raw []byte) string {
+	var out []string
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	_, _ = dec.Token()
+	for dec.More() {
+		k, _ := dec.Token()
+		out = append(out, k.(string))
+		var skip json.RawMessage
+		_ = dec.Decode(&skip)
+	}
+	return strings.Join(out, ",")
+}
+
+func TestCreateAndRead(t *testing.T) {
+	f := setup(t)
+	raw := f.raw(201, "POST", "/ideas", f.desk, map[string]any{"projectId": "p-alpha", "title": "Faster builds",
+		"description": "  Cache the dependencies.\n\n\nShare it.  "})
+	if keys(raw) != "id,projectId,title,description,enabledBy,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt" {
+		t.Fatal(keys(raw))
+	}
+	var made map[string]any
+	_ = json.Unmarshal(raw, &made)
+	id := made["id"].(string)
+	if made["projectId"] != "p-alpha" || made["status"] != "PLANNED" || made["description"] != "Cache the dependencies.\n\n\nShare it." {
+		t.Fatalf("%s", raw)
+	}
+	if got := f.env.Bus.Names(); len(got) != 1 || got[0] != "IdeaCreated" {
+		t.Fatal(got)
+	}
+	enabled := f.idea("Share the cache", "enabledBy", id, "description", " ")
+	raw = f.raw(200, "GET", "/ideas/"+id, f.agent, nil)
+	if keys(raw) != "id,projectId,title,description,enabledBy,enabledByIdea,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt,inspired,enables" {
+		t.Fatal(keys(raw))
+	}
+	d := f.must(200, "GET", "/ideas/"+id, f.agent, nil)
+	if d["enabledByIdea"] != nil || len(d["inspired"].([]any)) != 0 || ids(d["enables"].([]any))[0] != enabled {
+		t.Fatalf("%v", d)
+	}
+	d = f.must(200, "GET", "/ideas/"+enabled, f.agent, nil)
+	if d["description"] != nil || d["enabledByIdea"].(map[string]any)["title"] != "Faster builds" {
+		t.Fatalf("%v", d)
+	}
+	f.refused(404, "Idea not found: nope", "GET", "/ideas/nope", f.agent, nil)
+}
+
+func TestCreateRefusals(t *testing.T) {
+	f := setup(t)
+	first := f.idea("Faster builds")
+	second := f.idea("Shared cache", "enabledBy", first)
+	other := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"})["id"].(string)
+	long := strings.Repeat("a", 601)
+	for _, c := range []struct {
+		body   any
+		status int
+		msg    string
+	}{
+		{`[1]`, 400, "an idea create must be a JSON object"},
+		{`{"title":{"a":1}}`, 400, "an idea create must be a JSON object"},
+		{`{"title":"x"}`, 400, "project is required: its id or its slug"},
+		{nil, 400, "project is required: its id or its slug"},
+		{map[string]any{"project": "gamma", "title": "x"}, 404, "Project not found: gamma"},
+		{map[string]any{"project": "alpha"}, 400, "title is required"},
+		{map[string]any{"project": "alpha", "title": "a\nb"}, 400, "title contains a line break; one title is one line"},
+		{map[string]any{"project": "alpha", "title": "x", "description": long}, 400, "description has 601 characters; at most 600 keeps an idea short"},
+		{map[string]any{"project": "alpha", "title": "x", "description": "a\n\nb\n \nc\n\n\td\n\ne"}, 400,
+			"description has 5 paragraphs; at most 3 (a paragraph is a block separated by a blank line)"},
+		{map[string]any{"project": "alpha", "title": "x", "enabledBy": " "}, 400, "enabledBy must not be blank; null clears it"},
+		{map[string]any{"project": "alpha", "title": "x", "enabledBy": "nope"}, 400, "enabledBy names no idea: nope"},
+		{map[string]any{"project": "alpha", "title": "x", "enabledBy": other}, 400, "enabledBy must name an idea of the same project: " + other + " is another project's"},
+		{map[string]any{"project": "alpha", "title": "x", "enabledBy": second}, 400, "enabledBy is one layer deep: idea " + second + " is itself enabled by " + first},
+	} {
+		f.refused(c.status, c.msg, "POST", "/ideas", f.admin, c.body)
+	}
+	f.refused(403, "The delivery desk may write only the entities of its own project.", "POST", "/ideas", f.beta, map[string]any{"project": "alpha", "title": "x"})
+	if code, _ := f.env.Call(t, "POST", api+"/ideas", f.agent, map[string]any{"project": "alpha", "title": "x"}); code != 403 {
+		t.Fatal(code)
+	}
+}
+
+func TestList(t *testing.T) {
+	f := setup(t)
+	a, b, c := f.idea("A"), f.idea("B"), f.idea("C")
+	f.must(200, "PATCH", "/ideas/"+c, f.admin, map[string]any{"priority": 5})
+	f.must(200, "PATCH", "/ideas/"+b, f.admin, map[string]any{"priority": 1})
+	f.must(200, "POST", "/ideas/"+a+"/archive", f.admin, map[string]any{"reason": "no"})
+	list := f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any)
+	if got := ids(list); fmt.Sprint(got) != fmt.Sprint([]string{c, b}) {
+		t.Fatal(got)
+	}
+	list = f.must(200, "GET", "/ideas?project=p-alpha&archived=TRUE&status=planned", f.agent, nil)["ideas"].([]any)
+	if got := ids(list); fmt.Sprint(got) != fmt.Sprint([]string{c, b, a}) {
+		t.Fatal(got)
+	}
+	if l := f.must(200, "GET", "/ideas?project=alpha&status=DONE", f.agent, nil)["ideas"].([]any); len(l) != 0 {
+		t.Fatal(l)
+	}
+	f.refused(400, "project is required: its id or its slug", "GET", "/ideas", f.agent, nil)
+	f.refused(400, "Unknown idea status: x (PLANNED, QUEUED or DONE)", "GET", "/ideas?project=alpha&status=x", f.agent, nil)
+	f.refused(404, "Project not found: gamma", "GET", "/ideas?project=gamma", f.agent, nil)
+}
+
+func TestPatch(t *testing.T) {
+	f := setup(t)
+	a := f.idea("A", "description", "first")
+	b := f.idea("B")
+	f.env.Bus.Reset()
+	out := f.must(200, "PATCH", "/ideas/"+b, f.desk, map[string]any{"title": "B2", "description": "more", "enabledBy": a, "priority": 3})
+	if out["title"] != "B2" || out["description"] != "more" || out["enabledBy"] != a || out["priority"] != 3.0 {
+		t.Fatalf("%v", out)
+	}
+	before := out["updatedAt"]
+	// The same edit writes nothing, but is announced.
+	out = f.must(200, "PATCH", "/ideas/"+b, f.desk, map[string]any{"title": "B2", "enabledBy": a})
+	if out["updatedAt"] != before {
+		t.Fatalf("%v", out)
+	}
+	if got := f.env.Bus.Names(); len(got) != 2 || got[1] != "IdeaUpdated" {
+		t.Fatal(got)
+	}
+	out = f.must(200, "PATCH", "/ideas/"+b, f.desk, map[string]any{"description": nil, "enabledBy": nil, "priority": nil})
+	if out["description"] != nil || out["enabledBy"] != nil || out["priority"] != nil {
+		t.Fatalf("%v", out)
+	}
+	f.must(200, "PATCH", "/ideas/"+b, f.desk, map[string]any{"enabledBy": a})
+	for _, c := range []struct {
+		body   string
+		status int
+		msg    string
+	}{
+		{`[]`, 400, "a merge patch must be a JSON object"},
+		{`{}`, 400, "a merge patch must name at least one property"},
+		{`{"status":"DONE","color":1,"title":null,"priority":1.5,"description":2}`, 400,
+			"status is not written by a patch: it is derived from the work naming the idea, never written; unknown property: color; " +
+				"title cannot be cleared; priority must be an integer, or null to clear it; description must be a string"},
+		{`{"priority":"1"}`, 400, "priority must be an integer, or null to clear it"},
+		{`{"priority":99999999999}`, 400, "priority must be an integer, or null to clear it"},
+		{`{"title":" "}`, 400, "title is required"},
+		{`{"description":"` + strings.Repeat("b", 601) + `"}`, 400, "description has 601 characters; at most 600 keeps an idea short"},
+		{`{"enabledBy":"` + b + `"}`, 400, "an idea cannot be enabled by itself"},
+		{`{"enabledBy":"` + f.idea("C") + `"}`, 400, "enabledBy is one layer deep: idea " + a + " already enables other ideas, so it is not enabled by one"},
+	} {
+		target := b
+		if strings.Contains(c.msg, "already enables") {
+			target = a
+		}
+		f.refused(c.status, c.msg, "PATCH", "/ideas/"+target, f.desk, json.RawMessage(c.body))
+	}
+	f.refused(404, "Idea not found: nope", "PATCH", "/ideas/nope", f.desk, map[string]any{"title": "x"})
+	f.refused(403, "The delivery desk may write only the entities of its own project.", "PATCH", "/ideas/"+a, f.beta, map[string]any{"title": "x"})
+	f.must(200, "POST", "/ideas/"+a+"/archive", f.desk, map[string]any{"reason": "gone"})
+	f.refused(409, "The priority of idea "+a+" is not written: it is archived, and an archived or DONE idea takes no part in an order",
+		"PATCH", "/ideas/"+a, f.desk, map[string]any{"priority": 1})
+}
+
+func TestArchive(t *testing.T) {
+	f := setup(t)
+	a := f.idea("A")
+	f.must(200, "PATCH", "/ideas/"+a, f.desk, map[string]any{"priority": 2})
+	f.env.Bus.Reset()
+	f.refused(400, "reason is required to archive an idea", "POST", "/ideas/"+a+"/archive", f.desk, map[string]any{"reason": " "})
+	f.refused(400, "an archive must be a JSON object", "POST", "/ideas/"+a+"/archive", f.desk, json.RawMessage(`"x"`))
+	out := f.must(200, "POST", "/ideas/"+a+"/archive", f.desk, map[string]any{"reason": " Not now. "})
+	if out["archived"] != true || out["archiveReason"] != "Not now." || out["archivedAt"] == nil || out["priority"] != nil {
+		t.Fatalf("%v", out)
+	}
+	out = f.must(200, "POST", "/ideas/"+a+"/unarchive", f.desk, nil)
+	if out["archived"] != false || out["archiveReason"] != nil || out["archivedAt"] != nil {
+		t.Fatalf("%v", out)
+	}
+	f.must(200, "POST", "/ideas/"+a+"/unarchive", f.desk, nil)
+	if got := f.env.Bus.Names(); fmt.Sprint(got) != "[IdeaArchived IdeaUnarchived]" {
+		t.Fatal(got)
+	}
+	f.refused(404, "Idea not found: nope", "POST", "/ideas/nope/archive", f.desk, map[string]any{"reason": "x"})
+	f.refused(404, "Idea not found: nope", "POST", "/ideas/nope/unarchive", f.desk, nil)
+	f.refused(403, "The delivery desk may write only the entities of its own project.", "POST", "/ideas/"+a+"/unarchive", f.beta, nil)
+}
+
+func TestReprioritize(t *testing.T) {
+	f := setup(t)
+	a, b, c := f.idea("A"), f.idea("B"), f.idea("C")
+	f.must(200, "PATCH", "/ideas/"+a, f.admin, map[string]any{"priority": 2})
+	f.env.Bus.Reset()
+	items := f.must(200, "PUT", "/ideas/"+c+"/priority", f.desk, map[string]any{"above": a})["items"].([]any)
+	if fmt.Sprint(items) != fmt.Sprintf("[map[id:%s priority:3]]", c) {
+		t.Fatal(items)
+	}
+	if got := f.env.Bus.Names(); len(got) != 1 {
+		t.Fatal(got)
+	}
+	items = f.must(200, "PUT", "/ideas/"+b+"/priority", f.desk, map[string]any{"below": a})["items"].([]any)
+	if fmt.Sprint(items) != fmt.Sprintf("[map[id:%s priority:3] map[id:%s priority:2] map[id:%s priority:1]]", c, a, b) {
+		t.Fatal(items)
+	}
+	if got := f.env.Bus.Names(); len(got) != 2 {
+		t.Fatal(got)
+	}
+	list := ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any))
+	if fmt.Sprint(list) != fmt.Sprint([]string{c, a, b}) {
+		t.Fatal(list)
+	}
+	other := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"})["id"].(string)
+	anchor := `a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`
+	f.refused(400, anchor, "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{})
+	f.refused(400, anchor, "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": b, "below": c})
+	f.refused(400, "a reprioritize must be a JSON object", "PUT", "/ideas/"+a+"/priority", f.desk, json.RawMessage(`[]`))
+	f.refused(400, "The anchor names no idea: nope", "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": "nope"})
+	f.refused(400, "The anchor is the idea itself: an idea is not moved relative to itself", "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": a})
+	f.refused(400, "The anchor "+other+" is not a rankable idea beside "+a+": it must be an idea of the same project, neither archived nor DONE",
+		"PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": other})
+	f.must(200, "POST", "/ideas/"+b+"/archive", f.desk, map[string]any{"reason": "x"})
+	f.refused(409, "The priority of idea "+b+" is not written: it is archived, and an archived or DONE idea takes no part in an order",
+		"PUT", "/ideas/"+b+"/priority", f.desk, map[string]any{"above": a})
+	f.refused(404, "Idea not found: nope", "PUT", "/ideas/nope/priority", f.desk, map[string]any{"above": a})
+}
+
+// TestInspiredWork: a work item names an idea, and the idea's status
+// follows the work (Java IdeaStatusRecompute).
+func TestInspiredWork(t *testing.T) {
+	f := setup(t)
+	idea := f.idea("Faster builds")
+	other := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"})["id"].(string)
+	f.refused(400, "inspiredBy must name an idea of the same project: "+other+" is another project's", "POST", "/work", f.admin,
+		map[string]any{"archetype": "EPIC", "title": "x", "project": "alpha", "inspiredBy": other})
+	f.env.Bus.Reset()
+	epic := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Cache", "project": "alpha", "inspiredBy": idea})
+	if epic["inspiredBy"] != idea {
+		t.Fatalf("%v", epic)
+	}
+	if got := f.env.Bus.Names(); fmt.Sprint(got) != "[IdeaUpdated EntityCreated]" {
+		t.Fatal(got)
+	}
+	status := func() string { return f.must(200, "GET", "/ideas/"+idea, f.agent, nil)["status"].(string) }
+	if status() != "QUEUED" {
+		t.Fatal(status())
+	}
+	d := f.must(200, "GET", "/ideas/"+idea, f.agent, nil)
+	if w := d["inspired"].([]any)[0].(map[string]any); w["qualifiedId"] != "alpha-2" || w["archetype"] != "EPIC" || w["status"] != "REPORTED" {
+		t.Fatalf("%v", w)
+	}
+	ticket := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "Bug", "project": "alpha",
+		"ticketType": "BUG", "impetus": "broke"})
+	tid := ticket["id"].(string)
+	f.must(200, "PATCH", "/work/"+tid, f.admin, map[string]any{"inspiredBy": idea})
+	f.refused(400, "inspiredBy names no idea: nope", "PATCH", "/work/"+tid, f.admin, map[string]any{"inspiredBy": "nope"})
+	// Dropping the epic leaves the ticket counted.
+	f.must(200, "POST", "/work/alpha-2/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
+	if status() != "QUEUED" {
+		t.Fatal(status())
+	}
+	// Unlinking the ticket leaves only the dropped epic: PLANNED.
+	f.must(200, "PATCH", "/work/"+tid, f.admin, map[string]any{"inspiredBy": nil})
+	if status() != "PLANNED" {
+		t.Fatal(status())
+	}
+	f.must(200, "PATCH", "/work/"+tid, f.admin, map[string]any{"inspiredBy": idea})
+	if status() != "QUEUED" {
+		t.Fatal(status())
+	}
+	// Deleting the ticket recomputes as well.
+	f.must(200, "DELETE", "/work/"+tid, f.admin, nil)
+	if status() != "PLANNED" {
+		t.Fatal(status())
+	}
+	// Every counted item DONE: DONE, and a DONE idea takes no rank.
+	t2 := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "Bug2", "project": "alpha",
+		"ticketType": "BUG", "impetus": "broke", "inspiredBy": idea})
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "update entity set status = 'DONE' where id = $1", t2["id"]); err != nil {
+		t.Fatal(err)
+	}
+	f.must(200, "PATCH", "/work/"+t2["id"].(string), f.admin, map[string]any{"title": "Bug two"})
+	if status() != "DONE" {
+		t.Fatal(status())
+	}
+	f.refused(409, "The priority of idea "+idea+" is not written: it is DONE, and an archived or DONE idea takes no part in an order",
+		"PATCH", "/ideas/"+idea, f.desk, map[string]any{"priority": 1})
+}

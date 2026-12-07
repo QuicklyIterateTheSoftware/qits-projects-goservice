@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -257,7 +258,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				return
 			}
 			c := caller.From(r.Context())
-			if err := requireProject(c, e.ProjectID); err != nil {
+			if err := access.RequireProject(c, e.ProjectID); err != nil {
 				fail(w, err)
 				return
 			}

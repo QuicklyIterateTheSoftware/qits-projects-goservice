@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -259,7 +260,7 @@ func commentBodyOf(raw []byte) (string, error) {
 // editComment is PATCH /work/{qualifiedId}/comments/{commentId}: the
 // binding, the authorship (admins too), the patch, the write. No event.
 func (s Service) editComment(ctx context.Context, c caller.Caller, e store.Entity, cm store.EntityComment, raw []byte) (Comment, error) {
-	if err := requireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireProject(c, e.ProjectID); err != nil {
 		return Comment{}, err
 	}
 	if !isAuthor(c, cm) {
@@ -291,7 +292,7 @@ func (s Service) editComment(ctx context.Context, c caller.Caller, e store.Entit
 // deleteComment is DELETE /work/{qualifiedId}/comments/{commentId}: the
 // binding, then the delete, audited. No event.
 func (s Service) deleteComment(ctx context.Context, c caller.Caller, e store.Entity, cm store.EntityComment) error {
-	if err := requireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireProject(c, e.ProjectID); err != nil {
 		return err
 	}
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -346,7 +347,7 @@ func requireBlockable(e store.Entity) error {
 // thread's remark and the row, the event when the explicit flag moved,
 // and the agent's signal when the effective flag did.
 func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity, blocked bool, reason *string) (Block, error) {
-	if err := requireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireProject(c, e.ProjectID); err != nil {
 		return Block{}, err
 	}
 	stated := strings.TrimSpace(deref(reason))

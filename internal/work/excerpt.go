@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
 
 // The excerpt of a list row (Java DescriptionExcerpt): the description's
@@ -25,10 +27,10 @@ var (
 
 // Excerpt is the excerpt of markdown; nil when it holds no prose.
 func Excerpt(markdown string) *string {
-	if strings.TrimFunc(markdown, isJavaWhitespace) == "" {
+	if strings.TrimFunc(markdown, wording.IsJavaSpace) == "" {
 		return nil
 	}
-	text := strings.TrimFunc(excerptSpace.ReplaceAllString(inline(firstParagraph(markdown)), " "), isJavaWhitespace)
+	text := strings.TrimFunc(excerptSpace.ReplaceAllString(inline(firstParagraph(markdown)), " "), wording.IsJavaSpace)
 	if text == "" {
 		return nil
 	}
@@ -40,7 +42,7 @@ func firstParagraph(markdown string) string {
 	var para []string
 	fence := ""
 	for _, raw := range lineBreak.Split(markdown, -1) {
-		line := strings.TrimFunc(raw, isJavaWhitespace)
+		line := strings.TrimFunc(raw, wording.IsJavaSpace)
 		if fence != "" {
 			if strings.HasPrefix(line, fence) {
 				fence = ""
@@ -55,7 +57,7 @@ func firstParagraph(markdown string) string {
 			continue
 		}
 		for strings.HasPrefix(line, ">") {
-			line = strings.TrimFunc(line[1:], isJavaWhitespace)
+			line = strings.TrimFunc(line[1:], wording.IsJavaSpace)
 		}
 		if line == "" || excerptHeading.MatchString(line) || strings.HasPrefix(line, "|") || isRule(line) {
 			if len(para) > 0 {
@@ -243,5 +245,5 @@ func cut(text string) string {
 			end = excerptLimit - 1
 		}
 	}
-	return strings.TrimRightFunc(string(utf16.Decode(u[:end])), isJavaWhitespace) + "…"
+	return strings.TrimRightFunc(string(utf16.Decode(u[:end])), wording.IsJavaSpace) + "…"
 }

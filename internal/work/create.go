@@ -11,11 +11,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -281,12 +283,12 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		projectID, under = found.ProjectID, found.ID
 	}
 	if projectID != "" {
-		if err := requireProject(c, projectID); err != nil {
+		if err := access.RequireProject(c, projectID); err != nil {
 			return Item{}, err
 		}
 	}
 	if v, ok := body.Get(wireInspiredBy); namesIdea(v, ok) {
-		if err := requireIdeaWriter(c); err != nil {
+		if err := access.RequireIdeaWriter(c); err != nil {
 			return Item{}, err
 		}
 	}
@@ -430,8 +432,10 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		r.CreatedBy = by
 	}
 	if w.inspiredBy != nil {
-		// Ideas come with qits-3392; until then no idea exists to name.
-		return nil, badRequest("inspiredBy names no idea: " + *w.inspiredBy)
+		if err := ideas.RequireInspirable(ctx, q, *w.inspiredBy, projectID); err != nil {
+			return nil, err
+		}
+		r.InspiredBy = w.inspiredBy
 	}
 	if w.relatedTo != nil {
 		rel, err := q.GetEntity(ctx, *w.relatedTo)
@@ -458,6 +462,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	if v := lifecycle.Validate(archetype, present(r), r.Status, true); len(v) > 0 {
 		return nil, badRequest(strings.Join(v, "; "))
 	}
+	var ideaChanges []ideas.Change
 	err = s.inTx(ctx, func(q *store.Queries) error {
 		taken, err := q.SlugsInScope(ctx, under)
 		if err != nil {
@@ -500,13 +505,17 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 			return err
 		}
 		if len(needs) > 0 {
-			return writeNeeds(ctx, q, id, needs, now)
+			if err := writeNeeds(ctx, q, id, needs, now); err != nil {
+				return err
+			}
 		}
-		return nil
+		ideaChanges, err = ideas.Recompute(ctx, q, []*string{r.InspiredBy}, by, now)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	ideas.Announce(ctx, s.D, ideaChanges)
 	s.publishAssigned(ctx, c, r.Entity, nil)
 	root := rootID
 	if root == "" {

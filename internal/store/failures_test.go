@@ -77,6 +77,16 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		},
 		"ListMembershipsOf": func() error { return one(q.ListMembershipsOf(gone, nil)) },
 		"ListBySlugScopes":  func() error { return one(q.ListBySlugScopes(gone, nil)) },
+
+		"InsertIdea":         func() error { return q.InsertIdea(gone, store.InsertIdeaParams{}) },
+		"GetIdea":            func() error { return one(q.GetIdea(gone, "i")) },
+		"GetIdeaForUpdate":   func() error { return one(q.GetIdeaForUpdate(gone, "i")) },
+		"ListProjectIdeas":   func() error { return one(q.ListProjectIdeas(gone, store.ListProjectIdeasParams{})) },
+		"ListIdeasEnabledBy": func() error { return one(q.ListIdeasEnabledBy(gone, nil)) },
+		"IdeaEnablesAny":     func() error { return one(q.IdeaEnablesAny(gone, nil)) },
+		"SaveIdea":           func() error { return q.SaveIdea(gone, store.SaveIdeaParams{}) },
+		"ListInspiredBy":     func() error { return one(q.ListInspiredBy(gone, nil)) },
+		"StatusesInspiredBy": func() error { return one(q.StatusesInspiredBy(gone, nil)) },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil || errors.Is(err, pgx.ErrNoRows) {

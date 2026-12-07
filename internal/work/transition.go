@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -193,7 +195,7 @@ func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw
 	if err != nil {
 		return Item{}, err
 	}
-	if err := requireProject(c, row.ProjectID); err != nil {
+	if err := access.RequireProject(c, row.ProjectID); err != nil {
 		return Item{}, err
 	}
 	if e == nil {
@@ -259,6 +261,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	for _, w := range done.written {
 		s.publishAssigned(ctx, c, w.r.Entity, w.assigneeBefore)
 	}
+	ideas.Announce(ctx, s.D, done.ideas)
 	for _, w := range done.written {
 		if w.cleared {
 			reason := "cleared by transition to " + w.r.Status
@@ -310,7 +313,7 @@ func (s Service) requireAgentProjects(ctx context.Context, c caller.Caller, stat
 		return err
 	}
 	for _, r := range rows {
-		if err := requireProject(c, r.ProjectID); err != nil {
+		if err := access.RequireProject(c, r.ProjectID); err != nil {
 			return err
 		}
 	}
@@ -347,7 +350,11 @@ type written struct {
 	cleared        bool
 }
 
-type transitioned struct{ written []written }
+type transitioned struct {
+	written []written
+	// ideas are the idea statuses the transition moved.
+	ideas []ideas.Change
+}
 
 // applyTransition is Java EntityTransitionService.apply, in one
 // transaction. Parity with Java EntityTransitionService: the assignee is claimed (:860) and the
@@ -439,7 +446,12 @@ func (s Service) applyTransition(ctx context.Context, stated []keyed, by *string
 				return err
 			}
 		}
-		return nil
+		named := make([]*string, len(out.written))
+		for i, w := range out.written {
+			named[i] = w.r.InspiredBy
+		}
+		out.ideas, err = ideas.Recompute(ctx, q, named, by, now)
+		return err
 	})
 	return out, err
 }

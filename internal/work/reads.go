@@ -10,12 +10,15 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -365,7 +368,7 @@ func (s Service) briefs(ctx context.Context, project string, requested []string)
 	}
 	var numbers []int64
 	for _, id := range named {
-		slug, n, ok := parseQualified(id)
+		slug, n, ok := resolve.ParseQualified(id)
 		if ok && strings.EqualFold(slug, p.Slug) && !slices.Contains(numbers, n) {
 			numbers = append(numbers, n)
 		}
@@ -406,10 +409,11 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 		}
 		return forbidden("Deleting " + what + " is qits:admin alone: deleting is on no agent's surface.")
 	}
-	if err := requireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireProject(c, e.ProjectID); err != nil {
 		return err
 	}
 	by := changedBy(c)
+	var ideaChanges []ideas.Change
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		r, err := loadOne(ctx, q, e.ID)
 		if err != nil {
@@ -479,11 +483,20 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 		if err := q.DeleteEntity(ctx, r.ID); err != nil {
 			return err
 		}
-		return auditRow(ctx, q, now, r, root, "DELETE", by)
+		if err := auditRow(ctx, q, now, r, root, "DELETE", by); err != nil {
+			return err
+		}
+		named := []*string{r.InspiredBy}
+		for _, d := range subtree {
+			named = append(named, d.InspiredBy)
+		}
+		ideaChanges, err = ideas.Recompute(ctx, q, named, by, now)
+		return err
 	})
 	if err != nil {
 		return err
 	}
+	ideas.Announce(ctx, s.D, ideaChanges)
 	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
 	return nil
 }
@@ -537,7 +550,7 @@ type Ranked struct {
 // reprioritize is PUT /work/{qualifiedId}/priority (Java
 // EntityPriorityService and SiblingPriorities.drop).
 func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.Entity, above, below *string) ([]Ranked, error) {
-	if err := requireProject(c, item.ProjectID); err != nil {
+	if err := access.RequireProject(c, item.ProjectID); err != nil {
 		return nil, err
 	}
 	hasAbove, hasBelow := !blank(above), !blank(below)
@@ -624,9 +637,13 @@ func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.E
 		at++
 	}
 	order = slices.Insert(order, at, item)
+	// The floor is the highest priority below the drop, 0 when nothing is
+	// below: negative when every row below is (Java SiblingPriorities.drop).
 	var floor int32
-	for _, below := range order[at+1:] {
-		floor = max(floor, below.Priority)
+	for i, below := range order[at+1:] {
+		if i == 0 || below.Priority > floor {
+			floor = below.Priority
+		}
 	}
 	now := s.D.Clock()
 	slug := s.slugOf(ctx, item.ProjectID)

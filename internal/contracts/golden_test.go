@@ -43,6 +43,9 @@ var replayed = map[string]bool{
 	"addWorkComment": true, "editWorkComment": true, "deleteWorkComment": true, "getWork": true,
 	"createWork": true, "putWork": true, "patchWork": true, "reprioritizeWork": true,
 	"transitionWork": true, "setWorkStatus": true, "setWorkBlocked": true, "deleteWork": true,
+	// qits-3392: ideas.
+	"listIdeas": true, "getIdea": true, "createIdea": true, "patchIdea": true, "reprioritizeIdea": true,
+	"archiveIdea": true, "unarchiveIdea": true,
 }
 
 // goldenOp is one recorded interaction of the index.

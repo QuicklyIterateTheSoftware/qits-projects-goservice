@@ -156,6 +156,9 @@ func TestSlugScope(t *testing.T) {
 // and leaves the number, the slug and the creation time.
 func TestAnEntityRoundTripsAndSaves(t *testing.T) {
 	q := store.New(testkit.Database(t))
+	if err := q.InsertIdea(bg, idea("idea", "p", 0)); err != nil {
+		t.Fatal(err)
+	}
 	in := item("a", 7, 0)
 	in.Description, in.TicketType, in.Impetus = ptr("why"), ptr("BUG"), ptr("seen")
 	in.Assignee, in.AssigneeClaimed, in.CreatedBy = ptr("dev"), true, ptr("ci")

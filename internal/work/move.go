@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -502,6 +504,8 @@ type moveResult struct {
 	batch  []moved
 	// cleared is set when the move cleared an explicit block.
 	cleared bool
+	// ideas are the idea statuses the move changed.
+	ideas []ideas.Change
 }
 
 // move is Java WorkEntityService.move, in one transaction: the refusals in
@@ -588,7 +592,15 @@ func (s Service) write(ctx context.Context, q *store.Queries, r *row, to, target
 		batch = append(batch, moved{successor, ""})
 	}
 	batch = append(batch, carried...)
-	return &moveResult{r: r, before: before, batch: batch, cleared: cleared}, nil
+	named := make([]*string, len(batch))
+	for i, m := range batch {
+		named[i] = m.r.InspiredBy
+	}
+	changes, err := ideas.Recompute(ctx, q, named, by, now)
+	if err != nil {
+		return nil, err
+	}
+	return &moveResult{r: r, before: before, batch: batch, cleared: cleared, ideas: changes}, nil
 }
 
 // clearBlocks: every move clears both blocks (Java clearBlocks).
@@ -881,7 +893,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	if epicByAgent && !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
 		return Item{}, forbidden("Moving an epic's status is qits:admin's, or an agent's in its own project.")
 	}
-	if err := requireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireProject(c, e.ProjectID); err != nil {
 		return Item{}, err
 	}
 	if epicByAgent && target == supersede {
@@ -956,6 +968,7 @@ func (s Service) afterMove(ctx context.Context, res *moveResult, by *string) {
 		s.publishBlockChanged(ctx, res.r, &reason, by)
 	}
 	s.announceMoves(ctx, res.batch, by)
+	ideas.Announce(ctx, s.D, res.ideas)
 }
 
 // publishBlockChanged announces an explicit block set or cleared (Java

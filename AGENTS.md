@@ -31,6 +31,9 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
   and the Java recorder's freezer. A new outbound call needs a pact row or a library kit
   (`TestEveryCallHasAPact`); a new route needs its operation in the OpenAPI document
   (`TestOpenAPI`).
+- **Shared rules have one home.** Which project a caller may write is `internal/access`; the work
+  item or project a name resolves to is `internal/resolve`; Java's whitespace and one-line text
+  rules are `internal/wording`. A feature package calls them and never copies them.
 - A Postgres query is SQL compiled by sqlc on pgx (the first feature with tables adds `sqlc.yaml`);
   commit the generated code.
 - Never edit an applied migration; add `V<next>__<name>.sql`.

@@ -96,6 +96,22 @@ type EntityTag struct {
 	Tag      string
 }
 
+type Idea struct {
+	ID            string
+	CausationID   *string
+	ProjectID     string
+	Title         string
+	Description   *string
+	EnabledBy     *string
+	Status        string
+	Archived      bool
+	ArchiveReason *string
+	ArchivedAt    *time.Time
+	Priority      *int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type Project struct {
 	ID                   string
 	Name                 string

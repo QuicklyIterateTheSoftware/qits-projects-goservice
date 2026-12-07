@@ -4,10 +4,11 @@ qits-projects, rewritten in Go (epic qits-3369): the Java service's (`qits-proje
 without release requests and repositories. Release requests move to qits-release (epic qits-3367),
 repositories to the githost (epic qits-3368); this service will call them over their APIs.
 
-**Projects and work are served (qits-3390, qits-3391).** The service starts, migrates its
-databases and checks every caller's roles as the Java service does. The 9 project and guide routes
-and the 22 work routes answer as Java does (the replay of Java's golden masters checks it, see
-"Contracts"). Every other route answers 501 until the feature that implements it lands.
+**Projects, work and ideas are served (qits-3390, qits-3391, part of qits-3392).** The service
+starts, migrates its databases and checks every caller's roles as the Java service does. The 9
+project and guide routes, the 22 work routes and the 7 idea routes answer as Java does (the replay
+of Java's golden masters checks it, see "Contracts"). Every other route answers 501 until the
+feature that implements it lands.
 
 It serves `projects-go.qits.<domain>` while the Java service keeps `projects.qits.<domain>`
 (qits-3397 moves the name at the cutover).
@@ -22,7 +23,8 @@ the feature that implements it.
 |---|---|---|
 | `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
 | `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
-| ideas, pitches, dossier pages and assets | 22 | qits-3392 |
+| `/ideas…` | 7 | qits-3392, served |
+| pitches, dossier pages and assets | 15 | qits-3392 |
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393 |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394 |
 | `/projects/{id}/agent-container`, front desk, desk triggers, named agents, `/pins`, the desk daemon's sockets and proxy | 15 | qits-3395 |

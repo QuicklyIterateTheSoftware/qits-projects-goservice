@@ -117,9 +117,6 @@ func TestSmallRefusals(t *testing.T) {
 	if valueRefusal("implementedAt", dateTimeSchema("d"), raw(`"x"`)) != "implementedAt must be an ISO-8601 instant: x" {
 		t.Fatal("instant")
 	}
-	if !isJavaWhitespace('\u2003') || isJavaWhitespace('\u00a0') || isJavaWhitespace('x') {
-		t.Fatal("whitespace")
-	}
 	if e := needEntries(raw(`[{"item":1,"status":null}]`), true); len(e) != 1 || *e[0].item != "1" || e[0].status != nil {
 		t.Fatal(e)
 	}

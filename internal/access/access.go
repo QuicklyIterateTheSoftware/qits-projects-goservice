@@ -1,0 +1,40 @@
+// Package access holds the checks a role alone cannot make, shared by every
+// API that makes them (Java EntitiesAgentAccess). Each answers nil or the
+// Java refusal.
+package access
+
+import (
+	"net/http"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+)
+
+// wider are the roles that free an agent from its project (Java
+// EntitiesAgentAccess.WIDER).
+var wider = []string{caller.Admin, caller.AdminAgent, caller.System}
+
+// RequireProject: an agent or the desk bound to a project reaches only its
+// own project's rows (Java EntitiesAgentAccess.requireProject). Java uses
+// it for reads too (pitches); the message speaks of writing either way.
+func RequireProject(c caller.Caller, projectID string) error {
+	bound := c.IsBoundAgent(wider...) || c.IsDesk()
+	if bound && !c.CoversProject(projectID) {
+		if c.IsDesk() {
+			return app.Errorf(http.StatusForbidden, "The delivery desk may write only the entities of its own project.")
+		}
+		return app.Errorf(http.StatusForbidden, "An agent may write only the entities of its own project.")
+	}
+	return nil
+}
+
+// RequireIdeaWriter: a plain agent may not link work to an idea (Java
+// EntitiesAgentAccess.requireIdeaWriter).
+func RequireIdeaWriter(c caller.Caller) error {
+	if c.IsBoundAgent(wider...) && !c.HasAny(caller.Desk, caller.DeskAdmin) {
+		return app.Errorf(http.StatusForbidden, "An agent may not link work to an idea (inspiredBy): file the work without it and ask"+
+			" the delivery desk (@desk) to link the idea. Only the delivery desk and admins"+
+			" write ideas.")
+	}
+	return nil
+}

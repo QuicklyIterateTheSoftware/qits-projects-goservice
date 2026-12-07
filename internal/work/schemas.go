@@ -10,6 +10,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
 
 // The wire slots of the registry's properties (Java EntityWireProperties).
@@ -45,7 +46,6 @@ const dependsOnRetired = `dependsOn is retired: name what this waits for in need
 const (
 	criteriaPattern = `^(?=.*\S)(?![^.]*\.[^.]*\.)(?!(?:\S*\s){20})[^\n\r]*$`
 	criteriaRules   = "Each item is one line of Markdown: not blank, no line break, at most one '.', and fewer than 20 whitespace characters."
-	whitespaceLimit = 20
 )
 
 const errorIssuePattern = "^[0-9a-f]{32}$"
@@ -478,38 +478,7 @@ func listRefusal(name string, v json.RawMessage) string {
 }
 
 // criterionRefusal is why one acceptance criterion is refused; "" for none.
-func criterionRefusal(item string) string {
-	if strings.TrimSpace(item) == "" {
-		return "is blank"
-	}
-	if strings.ContainsAny(item, "\n\r") {
-		return "contains a line break; one criterion is one line"
-	}
-	if dots := strings.Count(item, "."); dots > 1 {
-		return fmt.Sprintf("has %d '.' characters; at most one, so one criterion is one sentence", dots)
-	}
-	ws := 0
-	for _, r := range item {
-		if isJavaWhitespace(r) {
-			ws++
-		}
-	}
-	if ws >= whitespaceLimit {
-		return fmt.Sprintf("has %d whitespace characters; fewer than %d keeps it short", ws, whitespaceLimit)
-	}
-	return ""
-}
-
-// isJavaWhitespace is Java Character.isWhitespace.
-func isJavaWhitespace(r rune) bool {
-	switch r {
-	case ' ', ' ', ' ':
-		return false
-	case '\t', '\n', '\u000b', '\f', '\r', '\u001c', '\u001d', '\u001e', '\u001f', ' ', ' ', ' ', ' ', ' ', '　':
-		return true
-	}
-	return r >= ' ' && r <= ' '
-}
+func criterionRefusal(item string) string { return wording.LineRefusal(item, "criterion") }
 
 func criteriaRefusals(field string, items []string) []string {
 	var out []string

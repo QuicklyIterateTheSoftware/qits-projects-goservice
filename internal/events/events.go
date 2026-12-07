@@ -236,3 +236,46 @@ type EntityCommented struct {
 	CommentedAt   string   `json:"commentedAt"`
 	NeededBy      []string `json:"neededBy"`
 }
+
+// The idea events (Java bus/IdeaCreated, IdeaUpdated, IdeaArchived,
+// IdeaUnarchived): one payload, four names. projectId is the project's slug,
+// or its id when the slug cannot be read.
+const (
+	NameIdeaCreated    = "IdeaCreated"
+	NameIdeaUpdated    = "IdeaUpdated"
+	NameIdeaArchived   = "IdeaArchived"
+	NameIdeaUnarchived = "IdeaUnarchived"
+)
+
+// IdeaChanged is the payload of every idea event: the idea as the change
+// left it.
+type IdeaChanged struct {
+	IdeaID        string  `json:"ideaId"`
+	ProjectID     string  `json:"projectId"`
+	Title         string  `json:"title"`
+	Status        string  `json:"status"`
+	StatusBefore  *string `json:"statusBefore"`
+	Archived      bool    `json:"archived"`
+	ArchiveReason *string `json:"archiveReason"`
+	ChangedBy     *string `json:"changedBy"`
+	ChangedByName *string `json:"changedByName"`
+	ChangedAt     string  `json:"changedAt"`
+}
+
+// NamePitchChanged: a pitch was created, given a version or archived (Java
+// bus/PitchChanged).
+const NamePitchChanged = "PitchChanged"
+
+// PitchChanged is a pitch's change. change is CREATED, VERSION_ADDED or
+// ARCHIVED; version the pitch's newest version.
+type PitchChanged struct {
+	ProjectID    string `json:"projectId"`
+	PitchID      string `json:"pitchId"`
+	AgentName    string `json:"agentName"`
+	RepositoryID string `json:"repositoryId"`
+	Route        string `json:"route"`
+	Screenshot   string `json:"screenshot"`
+	Change       string `json:"change"`
+	Version      int32  `json:"version"`
+	ChangedAt    string `json:"changedAt"`
+}
