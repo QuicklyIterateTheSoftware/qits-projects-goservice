@@ -276,6 +276,60 @@ type Project struct {
 	CausationID          *string
 }
 
+type Refinement struct {
+	ID               int64
+	EntityID         string
+	ProjectID        string
+	RepositoryID     string
+	Label            string
+	CreatedAt        time.Time
+	CausationID      *string
+	TokenID          *string
+	TokenValue       *string
+	TokenSubject     *string
+	LastDemandAt     *time.Time
+	SessionID        *string
+	SessionState     *string
+	SessionDetail    *string
+	SessionCommandID *string
+}
+
+type RefinementDesign struct {
+	ID             string
+	RefinementIDFk int64
+	Title          string
+	SourceRoute    *string
+	Html           string
+	HtmlBytes      int32
+	Truncated      bool
+	CreatedBy      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	CausationID    *string
+	Version        int64
+}
+
+type RefinementPromptAttachment struct {
+	ID             string
+	RefinementIDFk int64
+	MimeType       string
+	Label          string
+	Source         string
+	Bytes          []byte
+	CreatedAt      time.Time
+}
+
+type RefinementPromptDraft struct {
+	RefinementIDFk       int64
+	Content              string
+	SerializedPrompt     *string
+	PromptVersion        int64
+	LastRunAt            *time.Time
+	LastRunPromptVersion *int64
+	LastRunCommandID     *string
+	UpdatedAt            time.Time
+}
+
 type WorkNeed struct {
 	EntityID       string
 	NeededEntityID string
