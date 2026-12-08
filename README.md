@@ -346,19 +346,19 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
   and `qits:agent`; the container proxy `qits:admin`, `qits:admin-agent` and `qits:desk-admin`;
   the dial-back any valid bearer (its nonce and the desk's token subject are checked by the route).
 - **`qits:system` may use every API** (owner ruling, qits-3092).
-- **The delivery desk acts only in its own project** (`access.RequireDeskProject`), on the
-  container, prompt and agent APIs.
-- **A control socket is held by the desk's own token or by `qits:system`**, stricter than Java
-  (owner's review): a token minted by qits-idp (a `tok-` subject) only when it is the token the
-  project's desk holds; any other caller 403. A live socket is replaced only by the same identity;
-  any other is refused 409.
+- **The desk's own doors bind every caller but `qits:admin`, `qits:admin-agent` and `qits:system`
+  to its token's project** (`access.RequireCallerProject`, as Java since qits-3454): the
+  container APIs (the read included), the prompt and agent APIs and the desk triggers read. An
+  agent, the desk and a `qits:desk-admin` token with or without `qits:desk` reach only their own
+  project; the project is read first, so an unknown id is a 404 before another project's 403.
+- **A control socket is held by the desk's own token or by `qits:system`**, as in Java since
+  qits-3454 (owner's review): a token minted by qits-idp (a `tok-` subject) only when it is the
+  token the project's desk holds; any other caller 403. A live socket is replaced only by the same
+  identity, or when its holder is no longer admitted; any other is refused 409.
 - **The daemon sees one bearer**, `QITS_PROJECTS_DAEMON_API_TOKEN`, the same for every desk, as in
-  Java. The caller's bearer is never forwarded or logged. The container proxy also drops the
-  daemon's `Set-Cookie` (Java strips nothing).
-- **Java's gaps, kept on purpose and pinned by tests** (each listed for a ticket): the container
-  read binds no caller to the project; the desk triggers read binds no `qits:agent` to its
-  project; a `qits:desk-admin` token without `qits:desk` is not treated as the desk, so it reaches
-  every project.
+  Java (a per-desk bearer needs the daemon and a desk roll; proposed on qits-3454). The caller's
+  bearer is never forwarded or logged. The container proxy drops the daemon's `Set-Cookie`, as
+  Java does since qits-3454.
 
 ## Direct ingress (qits-3260)
 

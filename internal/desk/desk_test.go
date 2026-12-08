@@ -243,22 +243,35 @@ func TestTheDeskIsBoundToItsProject(t *testing.T) {
 		}
 	}
 	f.must(200, "POST", "/projects/p-beta/agent-container/ensure", other, nil)
-	// The binding comes before the project is read (AgentContainerController.java:124): another
-	// project's unknown id is a 403.
-	if code, _ := f.call("POST", "/projects/p-nope/agent-container/ensure", other, nil); code != 403 {
+	// The project is read before the binding (Java AgentContainerController.requireDeskProject):
+	// another project's unknown id is a 404.
+	if code, _ := f.call("POST", "/projects/p-nope/agent-container/ensure", other, nil); code != 404 {
 		t.Fatal(code)
 	}
 }
 
-// Java gap, mirrored: the read binds nobody to the project. qits-projects-service
-// api/AgentContainerController.java:143 (get) calls no requireDeskProject, so another project's
-// desk, and a qits:agent of another project, read it.
-func TestJavaGapTheContainerReadBindsNobody(t *testing.T) {
+// The read binds the desk and an agent to their project too, and every door binds a
+// qits:desk-admin token without qits:desk (Java AgentAccess.requireCallerProject, qits-3454).
+func TestTheContainerDoorsBindEveryCallerButThePlatformWide(t *testing.T) {
 	f := setup(t)
 	f.sql("insert into project (id, name, slug) values ('p-beta', 'beta', 'beta')")
-	f.must(200, "GET", "/projects/p-alpha/agent-container", f.deskToken("p-beta"), nil)
+	if code, body := f.call("GET", "/projects/p-alpha/agent-container", f.deskToken("p-beta"), nil); code != 403 ||
+		body["message"] != "The delivery desk may act only in its own project, and this belongs to another." {
+		t.Fatal(code, body)
+	}
 	agent := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-agent", "project": "p-beta"}, "qits:agent")
-	f.must(200, "GET", "/projects/p-alpha/agent-container", agent, nil)
+	if code, body := f.call("GET", "/projects/p-alpha/agent-container", agent, nil); code != 403 ||
+		body["message"] != "This token may act only in its own project, and this belongs to another." {
+		t.Fatal(code, body)
+	}
+	f.must(200, "GET", "/projects/p-beta/agent-container", agent, nil)
+	deskAdmin := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-da", "project": "p-beta"}, "qits:agent", "qits:desk-admin")
+	for _, c := range []struct{ method, path string }{{"GET", ""}, {"POST", "/ensure"}, {"POST", "/stop"}, {"DELETE", ""}} {
+		if code, _ := f.call(c.method, "/projects/p-alpha/agent-container"+c.path, deskAdmin, nil); code != 403 {
+			t.Fatal(c, code)
+		}
+	}
+	f.must(200, "GET", "/projects/p-beta/agent-container", deskAdmin, nil)
 }
 
 func TestAnOwnedDeskIsLeased(t *testing.T) {

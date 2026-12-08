@@ -41,6 +41,25 @@ func RequireDeskProject(c interface {
 	return nil
 }
 
+// RequireCallerProject binds every caller that does not reach every project
+// (qits:admin, qits:admin-agent, qits:system) to its token's project claim:
+// an agent, the desk, and a qits:desk-admin token whether or not it carries
+// qits:desk (Java AgentAccess.requireCallerProject, qits-3454). The desk's
+// own doors ask it. The caller reads the project first where an unknown id
+// must stay a 404.
+func RequireCallerProject(c caller.Caller, projectID string) error {
+	if c.IsPlatformWide() {
+		return nil
+	}
+	if err := RequireDeskProject(c, projectID); err != nil {
+		return err
+	}
+	if !c.CoversProject(projectID) {
+		return app.Errorf(http.StatusForbidden, "This token may act only in its own project, and this belongs to another.")
+	}
+	return nil
+}
+
 // RequireIdeaWriter: a plain agent may not link work to an idea (Java
 // EntitiesAgentAccess.requireIdeaWriter).
 func RequireIdeaWriter(c caller.Caller) error {

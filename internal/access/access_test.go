@@ -129,13 +129,39 @@ func TestRequireDeskProject(t *testing.T) {
 	}{
 		{"the desk at home", with(t, "p", caller.Desk, caller.DeskAdmin), 0},
 		{"the desk elsewhere", with(t, "q", caller.Desk, caller.DeskAdmin), http.StatusForbidden},
-		// Java gap (AgentAccess.isDesk): a desk-admin token without qits:desk is
-		// not judged as the desk, so it reaches every project.
+		// A desk-admin token without qits:desk is not judged as the desk here;
+		// the desk's own doors bind it with RequireCallerProject (qits-3454).
 		{"a desk admin without the desk role elsewhere", with(t, "q", caller.DeskAdmin), 0},
 		{"an admin", with(t, "", caller.Admin), 0},
 	} {
 		status, msg := refusal(access.RequireDeskProject(c.c, "p"))
 		if status != c.status || (status != 0 && msg != "The delivery desk may act only in its own project, and this belongs to another.") {
+			t.Errorf("%s: %d %q", c.name, status, msg)
+		}
+	}
+}
+
+func TestRequireCallerProject(t *testing.T) {
+	const notOwn = "This token may act only in its own project, and this belongs to another."
+	const desk = "The delivery desk may act only in its own project, and this belongs to another."
+	for _, c := range []struct {
+		name   string
+		c      caller.Caller
+		status int
+		msg    string
+	}{
+		{"an admin anywhere", with(t, "", caller.Admin), 0, ""},
+		{"a platform service anywhere", with(t, "", caller.System), 0, ""},
+		{"an admin agent anywhere", with(t, "q", caller.AdminAgent, caller.DeskAdmin), 0, ""},
+		{"an agent at home", with(t, "p", caller.Agent), 0, ""},
+		{"an agent elsewhere", with(t, "q", caller.Agent), http.StatusForbidden, notOwn},
+		{"an agent with no project", with(t, "", caller.Agent), http.StatusForbidden, notOwn},
+		{"the desk elsewhere", with(t, "q", caller.Agent, caller.Desk, caller.DeskAdmin), http.StatusForbidden, desk},
+		{"a desk admin without the desk role elsewhere", with(t, "q", caller.Agent, caller.DeskAdmin), http.StatusForbidden, notOwn},
+		{"a desk admin without the desk role at home", with(t, "p", caller.Agent, caller.DeskAdmin), 0, ""},
+	} {
+		status, msg := refusal(access.RequireCallerProject(c.c, "p"))
+		if status != c.status || msg != c.msg {
 			t.Errorf("%s: %d %q", c.name, status, msg)
 		}
 	}

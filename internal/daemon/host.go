@@ -106,15 +106,12 @@ func (h *Host) admitted(ctx context.Context, projectID string, id identity) bool
 // ControlSocket serves /projects/daemon/{projectId} (Java AgentControlSocket)
 // behind the route's role check (qits:system, qits:agent).
 //
-// Stricter than Java on purpose (AgentControlSocketAccess.java:67-77 admits
-// any qits:system or qits:agent caller that is not a platform token, an
-// agent only within its project claim): the socket receives the desk's
-// prompts and credentials, so only the identity the project's desk holds
-// its token for, or a qits:system caller that is no platform token, may
-// open it. Anyone else is 403 before the upgrade. A socket of another
-// identity does not replace a live one (Java AgentDaemonRegistry.java:262
-// replaces any): that is 409, unless the live identity is no longer
-// admitted.
+// The socket receives the desk's prompts and credentials, so only the
+// identity the project's desk holds its token for, or a qits:system caller
+// that is no platform token, may open it (Java AgentControlSocketAccess,
+// qits-3454). Anyone else is 403 before the upgrade. A socket of another
+// identity does not replace a live one: that is 409, unless the live
+// identity is no longer admitted (Java AgentDaemonRegistry.register).
 func (h *Host) ControlSocket() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		projectID := r.PathValue("projectId")
@@ -228,8 +225,8 @@ func (h *Host) Container() http.Handler {
 				pr.Out.Host = authority
 				pr.Out.Header.Set("Authorization", "Bearer "+token)
 			},
-			// Java strips no response header; this proxy drops Set-Cookie, so
-			// a daemon cannot set a cookie on the platform's host.
+			// Set-Cookie is dropped, so a daemon cannot set a cookie on the
+			// platform's host (Java ContainerProxyRoute.dropCookies, qits-3454).
 			ModifyResponse: func(res *http.Response) error {
 				res.Header.Del("Set-Cookie")
 				return nil

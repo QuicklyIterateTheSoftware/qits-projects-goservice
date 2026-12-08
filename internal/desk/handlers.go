@@ -73,20 +73,24 @@ func (s *Service) handlers() map[string]http.Handler {
 		}
 		app.JSON(w, http.StatusOK, map[string]State{"container": st})
 	}
-	// desk reads the project (404 first), then binds the delivery desk to
-	// it (Java AgentAccess.requireDeskProject).
+	// desk reads the project (404 first), then binds every caller that is
+	// not platform-wide to it (Java AgentAccess.requireCallerProject,
+	// qits-3454).
 	desk := func(r *http.Request) error {
 		id := r.PathValue("projectId")
 		if err := s.exists(r.Context(), id); err != nil {
 			return err
 		}
-		return access.RequireDeskProject(caller.From(r.Context()), id)
+		return access.RequireCallerProject(caller.From(r.Context()), id)
 	}
-	// bound binds the delivery desk to the project before the project is
-	// read, as AgentContainerController does (a desk naming another
-	// project's unknown id is a 403, not a 404).
+	// bound is desk for the agent-container doors (Java
+	// AgentContainerController.requireDeskProject): a platform-wide caller
+	// is not even read the project, so an unknown id answers ABSENT to it.
 	bound := func(r *http.Request) error {
-		return access.RequireDeskProject(caller.From(r.Context()), r.PathValue("projectId"))
+		if caller.From(r.Context()).IsPlatformWide() {
+			return nil
+		}
+		return desk(r)
 	}
 	// known reads the project for the relays: an unknown one is a 404
 	// refusal, then the desk is bound to it.
@@ -99,7 +103,7 @@ func (s *Service) handlers() map[string]http.Handler {
 			fail(w, err)
 			return false
 		}
-		if err := access.RequireDeskProject(caller.From(r.Context()), id); err != nil {
+		if err := access.RequireCallerProject(caller.From(r.Context()), id); err != nil {
 			fail(w, err)
 			return false
 		}
@@ -138,10 +142,13 @@ func (s *Service) handlers() map[string]http.Handler {
 			st, err := s.Stop(r.Context(), r.PathValue("projectId"))
 			container(w, st, err)
 		}),
-		// Java gap, mirrored: the read binds neither the desk nor an agent
-		// to the project (AgentContainerController.java:143, get, calls no
-		// requireDeskProject).
+		// The read binds an agent and the desk to their project too
+		// (qits-3454).
 		"GET " + base + "/agent-container": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := bound(r); err != nil {
+				fail(w, err)
+				return
+			}
 			st, err := s.Get(r.Context(), r.PathValue("projectId"))
 			container(w, st, err)
 		}),
@@ -267,9 +274,8 @@ func (s *Service) handlers() map[string]http.Handler {
 			}
 			s.relay(r.Context(), id, http.MethodGet, deskLastAnswer, nil, true).write(w)
 		}),
-		// Java gap, mirrored: an agent token reads any project's trigger
-		// messages (ProjectDeskTriggersController.java:235-242, list, binds
-		// no project).
+		// Every caller but a platform-wide one reads only its own project's
+		// trigger messages, a 403 after the 404 (qits-3454).
 		"GET " + base + "/desk-triggers": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := 20
 			if raw, set := r.URL.Query()["limit"]; set {
@@ -281,7 +287,7 @@ func (s *Service) handlers() map[string]http.Handler {
 				limit = n
 			}
 			id := r.PathValue("projectId")
-			if err := s.exists(r.Context(), id); err != nil {
+			if err := desk(r); err != nil {
 				fail(w, err)
 				return
 			}
