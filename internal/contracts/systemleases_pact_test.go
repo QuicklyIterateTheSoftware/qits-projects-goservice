@@ -25,8 +25,10 @@ func leasesOf(base string, op contracts.Operation) *systemleases.Client {
 }
 
 // deskSpec is the spec of the desk lease the pact's requests carry: the
-// shape a desk's spec has, its values fixed.
-var deskSpec = systemleases.Spec{Image: "registry.qits.example.test/qits/project-agent:2026.1",
+// shape a desk's spec has, its values fixed. The image sits under
+// registry.qits.wohlben.eu/qits/project-agent because qits-system admits a
+// DESK lease only for an image under that prefix, and refuses any other.
+var deskSpec = systemleases.Spec{Image: "registry.qits.wohlben.eu/qits/project-agent:2026.1",
 	Env: map[string]string{"QITS_TOKEN": "qits_tok_lease"}, User: "1000", Limits: &systemleases.Limits{Memory: "2g", MemorySwap: "2g"}}
 
 // leaseFields are the parts of a lease answer a desk reads.
@@ -131,9 +133,10 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("ensureFrontDesk"), State: "a connected target with leases",
+			// The request names no Authorization: the state grants no bearer, and
+			// the provider's verifier supplies the operator's. The call still sends one.
 			OperationID: "listTargets", Variant: "(legacy desk)", Client: systemLeasesClient,
-			RequestHeaders: map[string]string{"Authorization": "Bearer qits_tok_contract-qits-projects"},
-			Consumes:       []string{"$[*].id", "$[*].name", "$[*].engineId", "$[*].hostname", "$[*].reservations.desk"},
+			Consumes: []string{"$[*].id", "$[*].name", "$[*].engineId", "$[*].hostname", "$[*].reservations.desk"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				targets, err := systemleases.New(base, bearer("qits_tok_contract-qits-projects")).Targets(ctx)
 				if err == nil && (len(targets) != 1 || targets[0].ID != op.Params["targetId"]) {

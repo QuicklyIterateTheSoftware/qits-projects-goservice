@@ -244,50 +244,68 @@ func (s *Service) pushSessions(ctx context.Context, projectID string) {
 
 // onReport records a daemon's session report (Java RefinementSessions.apply
 // and NamedAgentHost.onReport): the desk's session, the named agents'
-// sessions and commands, and each room's session state.
+// sessions and commands, and each room's session state. The report is written
+// in one transaction, and the rooms are hinted after it commits, so a reader
+// never sees it half applied.
 func (s *Service) onReport(ctx context.Context, projectID string, report []daemon.ReportedState) {
-	q := s.q()
-	if desk, ok := daemon.Find(report, daemon.FrontDeskKey); ok && desk.SessionID != "" {
-		_ = q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{ProjectID: projectID, SessionID: &desk.SessionID})
-	}
 	namesAnAgent := false
 	for _, e := range report {
-		name, ok := daemon.AgentName(e.Key)
-		if !ok {
-			continue
-		}
-		namesAnAgent = true
-		s.named.note(projectID, name, e.CommandID, e.SessionID)
-		if e.SessionID != "" {
-			_ = q.SetNamedAgentSessionID(ctx, store.SetNamedAgentSessionIDParams{ProjectID: projectID, Name: name, SessionID: &e.SessionID})
+		if name, ok := daemon.AgentName(e.Key); ok {
+			namesAnAgent = true
+			s.named.note(projectID, name, e.CommandID, e.SessionID)
 		}
 	}
-	rooms, err := q.ListProjectRefinements(ctx, projectID)
+	var moved []int64
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		moved = moved[:0]
+		if desk, ok := daemon.Find(report, daemon.FrontDeskKey); ok && desk.SessionID != "" {
+			if err := q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{ProjectID: projectID, SessionID: &desk.SessionID}); err != nil {
+				return err
+			}
+		}
+		for _, e := range report {
+			name, ok := daemon.AgentName(e.Key)
+			if !ok || e.SessionID == "" {
+				continue
+			}
+			if err := q.SetNamedAgentSessionID(ctx, store.SetNamedAgentSessionIDParams{ProjectID: projectID, Name: name, SessionID: &e.SessionID}); err != nil {
+				return err
+			}
+		}
+		rooms, err := q.ListProjectRefinements(ctx, projectID)
+		if err != nil {
+			return err
+		}
+		for _, r := range rooms {
+			e, _ := daemon.Find(report, r.EntityID)
+			state := e.State
+			if state == "" {
+				state = daemon.Stopped
+			}
+			detail, command := optional(e.Detail), optional(e.CommandID)
+			session := r.SessionID
+			if e.SessionID != "" {
+				session = &e.SessionID
+			}
+			if text(r.SessionState) == state && text(r.SessionDetail) == text(detail) && text(r.SessionCommandID) == text(command) &&
+				text(r.SessionID) == text(session) {
+				continue
+			}
+			if err := q.SetRefinementSession(ctx, store.SetRefinementSessionParams{ID: r.ID, SessionState: &state,
+				SessionDetail: detail, SessionCommandID: command, SessionID: session}); err != nil {
+				return err
+			}
+			moved = append(moved, r.ID)
+		}
+		return nil
+	})
 	if err != nil {
 		s.D.Log.Warn("could not record the desk daemon's session report", "project", projectID, "error", err)
 		return
 	}
-	for _, r := range rooms {
-		e, _ := daemon.Find(report, r.EntityID)
-		state := e.State
-		if state == "" {
-			state = daemon.Stopped
-		}
-		detail, command := optional(e.Detail), optional(e.CommandID)
-		session := r.SessionID
-		if e.SessionID != "" {
-			session = &e.SessionID
-		}
-		if text(r.SessionState) == state && text(r.SessionDetail) == text(detail) && text(r.SessionCommandID) == text(command) &&
-			text(r.SessionID) == text(session) {
-			continue
-		}
-		if err := q.SetRefinementSession(ctx, store.SetRefinementSessionParams{ID: r.ID, SessionState: &state,
-			SessionDetail: detail, SessionCommandID: command, SessionID: session}); err != nil {
-			continue
-		}
-		if s.D.RoomHints != nil {
-			s.D.RoomHints.Hint(strconv.FormatInt(r.ID, 10), "process")
+	if s.D.RoomHints != nil {
+		for _, id := range moved {
+			s.D.RoomHints.Hint(strconv.FormatInt(id, 10), "process")
 		}
 	}
 	if namesAnAgent {

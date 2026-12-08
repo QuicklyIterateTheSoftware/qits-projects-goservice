@@ -211,6 +211,10 @@ verdict is the whole quality gate: every step of that pipeline gates and no step
 may opt out (the wrapper's `README.md`, "Branching model"). There is nothing else
 to satisfy and nothing to bypass.
 
+A step in `.config/qits/` never sets `QITS_MAVEN_*_URL`, `QITS_NPM_*_URL` or `GOPROXY` to an
+address of its own: the CI lease gives them. Write `"${QITS_MAVEN_CENTRAL_URL:-https://…}"` so
+the lease's value wins, or qits-ci refuses the release request.
+
 That gate runs the whole suite, so do not run it locally first. Before you push,
 run only the tests you know your change affects — the new ones and the existing
 classes covering the code you touched — on a best-effort basis, and leave the rest

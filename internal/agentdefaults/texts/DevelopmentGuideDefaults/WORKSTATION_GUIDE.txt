@@ -37,6 +37,9 @@ How to develop on the qits platform from your own machine. Inside the platform, 
 - npm reads its registries from `~/.npmrc`: `npm ci` needs nothing else.
 - Run the tests your change affects, not the whole suite: the release request runs it.
 - Quarkus tests: pass `-Dquarkus.http.test-port=0`, so a test does not take a fixed port.
+- A step in `.config/qits/` never sets `QITS_MAVEN_*_URL`, `QITS_NPM_*_URL` or `GOPROXY` to
+  an address of its own: the CI lease gives them. Write `"${QITS_MAVEN_CENTRAL_URL:-https://…}"`
+  so the lease's value wins, or qits-ci refuses the release request.
 
 ## Go repositories
 

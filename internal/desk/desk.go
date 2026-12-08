@@ -102,6 +102,18 @@ func (s *Service) boundSubject(ctx context.Context, projectID string) string {
 
 func (s *Service) q() *store.Queries { return store.New(s.D.DB) }
 
+func (s *Service) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
+	tx, err := s.D.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := fn(s.q().WithTx(tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (s *Service) idle() time.Duration {
 	if s.D.Config.Desk.IdleTimeout > 0 {
 		return s.D.Config.Desk.IdleTimeout
