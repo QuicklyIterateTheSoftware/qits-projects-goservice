@@ -70,6 +70,8 @@ type Service struct {
 	poll time.Duration
 	// relaying holds the projects whose capability relay runs.
 	relaying map[string]bool
+	// reapedAt is when the keeper last reaped tokens.
+	reapedAt time.Time
 	// res is what this process knows of the leases' resolvers.
 	res *resolvers
 }
@@ -91,6 +93,12 @@ func Attach(d *app.Deps, leases systemleases.Leases) *Service {
 	d.Desk = s
 	d.NamedAgents = resolver{s}
 	s.Host.Registry.Listen(wire{s})
+	if q := d.Config.Desk.Quiet(); q >= daemon.StaleActivityTTL {
+		// Java AgentActivityHorizonAudit: the activity rollup can veto a roll
+		// only while its entries outlive the quiet window.
+		d.Log.Warn("QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW is not shorter than the activity rollup's horizon: a busy agent"+
+			" no longer holds back a roll the quiet stamp missed", "quietWindow", q, "horizon", daemon.StaleActivityTTL)
+	}
 	return s
 }
 

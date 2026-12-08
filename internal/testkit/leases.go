@@ -208,6 +208,9 @@ type Tokens struct {
 	Keep    bool     // Delete answers false
 	Minted  []string // kind of each commission
 	Deleted []string
+	// Live is what List answers; ListFails fails it.
+	Live      []idptokens.Live
+	ListFails bool
 }
 
 // Commission mints a token.
@@ -231,5 +234,9 @@ func (k *Tokens) Delete(_ context.Context, id string) bool {
 	return !k.Keep
 }
 
-// List is none.
-func (k *Tokens) List(context.Context) ([]idptokens.Live, bool) { return nil, true }
+// List answers Live.
+func (k *Tokens) List(context.Context) ([]idptokens.Live, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.Live, !k.ListFails
+}

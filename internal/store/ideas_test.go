@@ -33,6 +33,9 @@ func TestIdeas(t *testing.T) {
 	if err := q.InsertIdea(bg, ghost); code(err) != foreignKeyViolation {
 		t.Fatal(err)
 	}
+	if all, err := q.ListIdeaIDs(bg); err != nil || len(all) != 5 || all[0] != "a" || all[4] != "x" {
+		t.Fatal(all, err)
+	}
 	got, err := q.GetIdea(bg, "a")
 	if err != nil || got.ProjectID != "p" || got.Status != "PLANNED" || got.Archived || !got.UpdatedAt.Equal(at(1)) {
 		t.Fatal(got, err)

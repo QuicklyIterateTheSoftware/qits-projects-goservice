@@ -214,9 +214,45 @@ Where it is stricter than Java, on purpose:
   without control characters, at most 1000 characters; a wait's turn keeps its lines, loses its
   other control characters and is cut at 4000. Java stores them as they came.
 
-**Not ported, by choice** (each is the simplest safe option; see the feature's report):
+**Boot and background parts** (qits-3455):
 
-- Legacy placement pins and adoption and the explicit legacy target override.
+- **Desk token reconcile** (Java `FrontDeskTokenReconcile`), in the keeper's first pass and hourly,
+  so only when the desks are owned: this service's desk, delivery, session and named-agent tokens
+  that no desk or named agent row holds are revoked; one minted within 5 minutes, and any token
+  after a failed listing, is left alone. Java's other half, revoking the desk token of a desk with
+  no lease, is not ported: a lease's end clears and revokes it here, and the listing catches a
+  missed end.
+- **Lease events** (Java `TargetLeaseEvents`, its event half), only when owned: the durable
+  listener `projects-goservice-desk-leases` applies qits-system's `TargetLeaseChanged` of a DESK
+  lease to the desk that holds it; a lease no desk holds changes nothing. Like Java it reads any
+  publisher. Its reconcile half is the keeper's listing.
+- **Project config and reserved slugs at boot** (Java `ProjectConfigBootPass`, `ReservedSlugAudit`):
+  each project's `project.yml` is re-asserted and its `ProjectChanged` restated, then each project
+  holding a reserved slug is named in a warning. Both run at every boot, beside serving.
+- **Idea statuses at boot** (Java `IdeaStatusReconcile`): every idea's status is re-derived; one
+  that moved is fixed, named in a warning and announced.
+- **Horizon check** (Java `AgentActivityHorizonAudit`): a quiet window no shorter than the activity
+  rollup's 4-hour horizon is named in a warning at start.
+- **SIGHUP** is a log line, not a stop (Java `HangupImmunity`).
+
+Dropped, with the reason:
+
+- `ProjectAnnounceBackfill`: it announces projects created before ProjectCreated existed, once per
+  row (`announced_at`). Java has stamped every row it holds, the import copies the stamp, and this
+  service stamps at create.
+- `StartupSelfSeed`: it registers the `qits` project and its wrapper repository. The import brings
+  the project; repositories are the githost's (epic qits-3368).
+- The retired-key warnings (`RetiredImageVersionKeys`, `RetiredContainerGitKeys`): they name Java
+  settings left in the Java application's environment. This service's settings have their own
+  names, read in its own environment, and none is retired.
+- `LegacyRunnerClients`, `LegacyRefinementContainers`, `LegacyAgentPlaces`: each cleans up, once per
+  boot, what a path retired in 2026 left at qits-idp or on the hosts (runner clients, refinement
+  containers, direct agent containers). Java runs them at every boot until the cutover, and nothing
+  this service does creates such leftovers.
+- Legacy placement pins and adoption, and the explicit legacy target override: they adopt a desk
+  still run by the retired runner into its first lease (Java's notes, epic qits-1481). The
+  `legacy_placement` table is kept for the import; the cutover checks it is empty in Java's
+  database first.
 
 The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps. The import copies the rows
 of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are, with

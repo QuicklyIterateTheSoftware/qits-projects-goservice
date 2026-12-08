@@ -101,6 +101,31 @@ func (q *Queries) InsertIdea(ctx context.Context, arg InsertIdeaParams) error {
 	return err
 }
 
+const listIdeaIDs = `-- name: ListIdeaIDs :many
+select id from idea order by id
+`
+
+// Every idea's id, for the boot pass that re-derives their statuses.
+func (q *Queries) ListIdeaIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listIdeaIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIdeasEnabledBy = `-- name: ListIdeasEnabledBy :many
 select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at from idea where enabled_by = $1 order by created_at, id
 `

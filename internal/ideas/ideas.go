@@ -650,3 +650,31 @@ func (s Service) reprioritize(ctx context.Context, id, anchorID string, below bo
 	Announce(ctx, s.D, changes)
 	return out, nil
 }
+
+// ReconcileAll re-derives every idea's stored status once at boot (Java
+// IdeaStatusReconcile): each one that moved is written, named in a warning
+// with both statuses, and announced as an IdeaUpdated. It answers how
+// many moved.
+func (s Service) ReconcileAll(ctx context.Context) (int, error) {
+	idsOf, err := s.q().ListIdeaIDs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	named := make([]*string, len(idsOf))
+	for i := range idsOf {
+		named[i] = &idsOf[i]
+	}
+	var changes []Change
+	if err := s.inTx(ctx, func(q *store.Queries) error {
+		changes, err = Recompute(ctx, q, named, nil, s.D.Clock())
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	for _, c := range changes {
+		s.D.Log.Warn("an idea's stored status did not match its work; fixed", "idea", c.Idea.ID,
+			"stored", *c.StatusBefore, "derived", c.Idea.Status)
+	}
+	Announce(ctx, s.D, changes)
+	return len(changes), nil
+}

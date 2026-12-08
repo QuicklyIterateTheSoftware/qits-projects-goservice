@@ -118,4 +118,8 @@ func TestTheFakeTokens(t *testing.T) {
 	if live, ok := k.List(ctx); live != nil || !ok {
 		t.Fatal(live, ok)
 	}
+	k.ListFails = true
+	if _, ok := k.List(ctx); ok {
+		t.Fatal("fails")
+	}
 }

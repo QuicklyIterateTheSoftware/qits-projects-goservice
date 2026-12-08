@@ -19,6 +19,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 	"qits.wohlben.eu/qits-projects-goservice/docs"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -45,7 +46,8 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Newest: eventstream.PactNewest, After: eventstream.PactAfter, PageSize: eventstream.PactPageSize,
 			Listeners: []contracts.CatchUpListener{{ConsumerID: work.WrapperEndingsConsumer, Names: []string{"BranchDeliveryChanged"}},
 				{ConsumerID: desktriggers.ConsumerID, Names: []string{"DeskWaitClosed", "shadow.EntityTransitioned",
-					"shadow.EntityCommented", "TargetOomKilled", "AgentWaitClosed", "AgentObsolete", "AgentRemoved"}}}}),
+					"shadow.EntityCommented", "TargetOomKilled", "AgentWaitClosed", "AgentObsolete", "AgentRemoved"}},
+				{ConsumerID: desk.LeaseConsumerID, Names: []string{"TargetLeaseChanged"}}}}),
 		idpTokensPact(t),
 		systemLeasesPact(t),
 	}

@@ -32,7 +32,9 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
+	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
@@ -47,13 +49,35 @@ func main() { os.Exit(start()) }
 // start runs the service until SIGINT or SIGTERM and returns its exit code.
 func start() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	stopHangups := ignoreHangups(slog.Default())
 	err := run(ctx, nil)
+	stopHangups()
 	stop()
 	if err != nil {
 		slog.Error("qits-projects-goservice stopped", "error", err)
 		return 1
 	}
 	return 0
+}
+
+// ignoreHangups makes a SIGHUP a log line instead of a stop (Java
+// HangupImmunity): this service runs as PID 1 with no terminal to lose, so
+// a hangup is never somebody's session ending. It answers the undo.
+func ignoreHangups(log *slog.Logger) func() {
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range hup {
+			log.Warn("ignored a SIGHUP: only SIGINT and SIGTERM stop this service")
+		}
+	}()
+	return func() {
+		signal.Stop(hup)
+		close(hup)
+		<-done
+	}
 }
 
 // run serves until ctx ends, configured from the environment. listening,
@@ -123,6 +147,11 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	// the desks (QITS_PROJECTS_DESKS_OWNED).
 	triggers, triggerListeners := desktriggers.Own(d, cfg.Desk.Owned)
 	listeners = append(listeners, triggerListeners...)
+	// qits-system's lease events, applied to the desks only when owned.
+	var desks *desk.Service
+	if cfg.Desk.Owned {
+		listeners = append(listeners, desk.LeaseListener(func() *desk.Service { return desks }))
+	}
 	bus, err := eventstream.New(eventstream.Options{
 		Tokens:        tokens,
 		Client:        httpx.NewClient(nil),
@@ -154,7 +183,7 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 			leases = system
 		}
 	}
-	desks := desk.Attach(d, leases)
+	desks = desk.Attach(d, leases)
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
 	if triggers != nil {
 		triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
@@ -162,6 +191,15 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)
 	// The rooms' tokens and orphans, at boot and every hour.
 	go refinement.Rooms{D: d}.Upkeep(ctx)
+
+	// The boot passes: every project's project.yml re-asserted and its
+	// reserved slug named, every idea's status re-derived.
+	go func() {
+		projects.Service{D: d}.Boot(ctx)
+		if _, err := (ideas.Service{D: d}).ReconcileAll(ctx); err != nil {
+			log.Warn("the idea status reconcile failed; the next boot tries again", "error", err)
+		}
+	}()
 
 	// Seed and roll forward the shipped agent configuration, beside serving:
 	// a surface without its row reads as its shipped default meanwhile.

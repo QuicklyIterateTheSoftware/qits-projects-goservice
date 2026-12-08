@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -210,6 +211,37 @@ func TestRunOwningTheDesksAndTheDispatch(t *testing.T) {
 		})
 	}
 }
+
+// A SIGHUP is a log line, not a stop (Java HangupImmunity).
+func TestAHangupIsIgnored(t *testing.T) {
+	var b strings.Builder
+	var mu sync.Mutex
+	log := slog.New(slog.NewTextHandler(writerFunc(func(p []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return b.Write(p)
+	}), nil))
+	undo := ignoreHangups(log)
+	if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		mu.Lock()
+		got := b.String()
+		mu.Unlock()
+		if strings.Contains(got, "ignored a SIGHUP") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no log line")
+		}
+	}
+	undo()
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (w writerFunc) Write(p []byte) (int, error) { return w(p) }
 
 // Each thing run needs and cannot have stops it at start with an error
 // that names it. There is no setting that lets it start without them.

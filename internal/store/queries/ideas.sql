@@ -38,3 +38,7 @@ select * from entity where inspired_by = $1 order by created_at, id;
 
 -- name: StatusesInspiredBy :many
 select status from entity where inspired_by = $1;
+
+-- name: ListIdeaIDs :many
+-- Every idea's id, for the boot pass that re-derives their statuses.
+select id from idea order by id;

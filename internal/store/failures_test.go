@@ -82,6 +82,7 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"GetIdea":                func() error { return one(q.GetIdea(gone, "i")) },
 		"GetIdeaForUpdate":       func() error { return one(q.GetIdeaForUpdate(gone, "i")) },
 		"ListProjectIdeas":       func() error { return one(q.ListProjectIdeas(gone, store.ListProjectIdeasParams{})) },
+		"ListIdeaIDs":            func() error { return one(q.ListIdeaIDs(gone)) },
 		"ListIdeasEnabledBy":     func() error { return one(q.ListIdeasEnabledBy(gone, nil)) },
 		"IdeaEnablesAny":         func() error { return one(q.IdeaEnablesAny(gone, nil)) },
 		"SaveIdea":               func() error { return q.SaveIdea(gone, store.SaveIdeaParams{}) },
