@@ -137,9 +137,15 @@ func TestPromptAttachments(t *testing.T) {
 	f.refused(400, "Only PNG and JPEG images can be attached.", "POST", base, f.admin, img(b64([]byte{0xFF}), "SKETCH"))
 	f.refused(400, "The attachment source must be SKETCH or PASTE.", "POST", base, f.admin, img(b64(png), "sketch"))
 	f.refused(400, "The attachment source must be SKETCH or PASTE.", "POST", base, f.admin, map[string]any{"label": "x", "dataBase64": b64(png)})
-	// Java gap, mirrored: a missing label reaches the not-null column and answers 500
-	// (qits-projects-service RefinementPromptAttachments.java add, line 67: row.label = label, unchecked).
-	f.refused(500, "Internal Server Error", "POST", base, f.admin, map[string]any{"source": "SKETCH", "dataBase64": b64(png)})
+	// A missing or blank label is refused before anything is stored (qits-3441).
+	f.refused(400, "The attachment carries no label.", "POST", base, f.admin, map[string]any{"source": "SKETCH", "dataBase64": b64(png)})
+	for _, blank := range []string{"", "  "} {
+		f.refused(400, "The attachment carries no label.", "POST", base, f.admin,
+			map[string]any{"label": blank, "source": "SKETCH", "dataBase64": b64(png)})
+	}
+	if got := f.must(200, "GET", base, f.admin, nil)["attachments"].([]any); len(got) != 0 {
+		t.Fatal("a refused add stores nothing", got)
+	}
 	f.refused(400, "The request body is not valid JSON: unexpected end of JSON input", "POST", base, f.admin, `{`)
 
 	sketch := add(img(b64(png), "SKETCH"))
@@ -184,7 +190,8 @@ func TestPromptAttachments(t *testing.T) {
 	f.refused(404, "No such attachment", "PUT", base+"/nope", f.admin, img(b64(png), "nonsense"))
 	f.refused(400, "Only PNG and JPEG images can be attached.", "PUT", base+"/"+id, f.admin, img(b64([]byte("x")), "SKETCH"))
 	f.refused(400, "The attachment source must be SKETCH or PASTE.", "PUT", base+"/"+id, f.admin, img(b64(png), "nonsense"))
-	f.refused(500, "Internal Server Error", "PUT", base+"/"+id, f.admin, map[string]any{"source": "PASTE", "dataBase64": b64(png)})
+	f.refused(400, "The attachment carries no label.", "PUT", base+"/"+id, f.admin, map[string]any{"source": "PASTE", "dataBase64": b64(png)})
+	f.refused(400, "The attachment carries no label.", "PUT", base+"/"+id, f.admin, map[string]any{"label": " ", "source": "PASTE", "dataBase64": b64(png)})
 	f.refused(400, "The request body is not valid JSON: unexpected end of JSON input", "PUT", base+"/"+id, f.admin, `{`)
 	replaced := f.must(200, "PUT", base+"/"+id, f.admin, map[string]any{"label": "Flow, revised", "source": "PASTE", "dataBase64": b64(jpeg)})
 	if replaced["id"] != id || replaced["createdAt"] != sketch["createdAt"] || replaced["mimeType"] != "image/jpeg" ||

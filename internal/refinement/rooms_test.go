@@ -543,22 +543,47 @@ func TestResolvedAndDeletedItemsLoseTheirRoom(t *testing.T) {
 	f.must(200, "DELETE", "/work/"+bare, f.admin, nil)
 }
 
-// Java gap, mirrored: the batch transition and PUT move an item without
-// discarding its room (qits-projects-service WorkEntityDoors.java: only the
-// status door, line 804, and the delete, line 1348, call EntityResolutions).
-func TestJavaGapPutKeepsTheRoomOfAResolvedItem(t *testing.T) {
+// The PUT and the batch transition discard the room of an item they resolve,
+// as the status move and the delete do (qits-3441; Java
+// EntityResolutions.afterWrite). A batch that resolves nothing, or is
+// refused, leaves the room.
+func TestPutAndBatchTransitionDiscardTheRoomOfAResolvedItem(t *testing.T) {
 	f := setup(t)
-	created := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "project": "p-alpha", "title": "Bug",
-		"impetus": "it broke", "ticketType": "BUG", "acceptanceCriteria": []string{"works"}})
-	qid := created["qualifiedId"].(string)
-	f.open(qid)
-	f.must(200, "PUT", "/work/"+qid, f.admin, map[string]any{"archetype": "TICKET", "title": "Bug", "status": "DROPPED",
-		"outcome": "WONT_DO", "impetus": "it broke", "ticketType": "BUG", "acceptanceCriteria": []string{"works"}})
-	if got := f.must(200, "GET", "/work/"+qid, f.admin, nil); got["status"] != "DROPPED" {
-		t.Fatal(got)
+	ticket := func(title string) (qid, id string) {
+		created := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "project": "p-alpha", "title": title,
+			"impetus": "it broke", "ticketType": "BUG", "acceptanceCriteria": []string{"works"}})
+		qid = created["qualifiedId"].(string)
+		f.open(qid)
+		return qid, created["id"].(string)
 	}
-	if _, err := f.q.GetRefinementByEntity(bg, created["id"].(string)); err != nil {
-		t.Fatal("the room stays, as in Java", err)
+	at := func(title, status string) map[string]any {
+		state := map[string]any{"archetype": "TICKET", "title": title, "status": status,
+			"impetus": "it broke", "ticketType": "BUG", "acceptanceCriteria": []string{"works"}}
+		if status == "DROPPED" {
+			state["outcome"] = "WONT_DO"
+		}
+		return state
+	}
+
+	put, putID := ticket("Put")
+	f.must(200, "PUT", "/work/"+put, f.admin, at("Put", "DROPPED"))
+	if _, err := f.q.GetRefinementByEntity(bg, putID); err == nil {
+		t.Fatal("a PUT that resolves the item discards its room")
+	}
+
+	batch, batchID := ticket("Batch")
+	f.must(200, "POST", "/work/transition", f.admin, map[string]any{batch: at("Batch", "DROPPED")})
+	if _, err := f.q.GetRefinementByEntity(bg, batchID); err == nil {
+		t.Fatal("a batch transition that resolves the item discards its room")
+	}
+
+	kept, keptID := ticket("Kept")
+	f.must(200, "POST", "/work/transition", f.admin, map[string]any{kept: at("Kept, reworded", "REPORTED")})
+	if code, _ := f.call("POST", "/work/transition", f.admin, map[string]any{kept: at("Kept, reworded", "DONE")}); code < 400 {
+		t.Fatal("a REPORTED ticket cannot be stated DONE", code)
+	}
+	if _, err := f.q.GetRefinementByEntity(bg, keptID); err != nil {
+		t.Fatal("a batch that resolves nothing, or is refused, keeps the room", err)
 	}
 }
 
