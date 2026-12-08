@@ -38,7 +38,7 @@ func (b *backend) deskOf() *desk.Service { return b.env.Deps.Desk.(*desk.Service
 
 // daemon connects a fake daemon for the project, as qits:system, answering routes, and waits
 // until the service holds it.
-func (b *backend) daemon(t *testing.T, projectID string, capability int, routes *daemontest.Routes) {
+func (b *backend) daemon(t testing.TB, projectID string, capability int, routes *daemontest.Routes) {
 	t.Helper()
 	d := &daemontest.Daemon{Base: b.env.URL, ProjectID: projectID, Bearer: b.env.Idp.Mint(t, "qits:system"),
 		Capability: capability, API: routes}
@@ -83,7 +83,7 @@ type triggerLine struct {
 
 func init() {
 	for slug, setup := range map[string]stateSetup{
-		"a-project-whose-front-desk-can-be-leased": func(t *testing.T, b *backend, state string) seeded {
+		"a-project-whose-front-desk-can-be-leased": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
 			version := token()
@@ -96,7 +96,7 @@ func init() {
 			b.leases.Detail = "no target has a free DESK slot"
 			return seeded{params("projectId", p.id), []string{tok, version}}
 		},
-		"a-project-whose-front-desk-is-running": func(t *testing.T, b *backend, state string) seeded {
+		"a-project-whose-front-desk-is-running": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
 			routes := &daemontest.Routes{}
@@ -105,7 +105,7 @@ func init() {
 			b.daemon(t, p.id, 3, routes)
 			return seeded{params("projectId", p.id), []string{tok}}
 		},
-		"a-project-whose-named-agent-is-running": func(t *testing.T, b *backend, state string) seeded {
+		"a-project-whose-named-agent-is-running": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
 			routes := &daemontest.Routes{}
@@ -116,7 +116,7 @@ func init() {
 			b.daemon(t, p.id, 4, routes)
 			return seeded{params("projectId", p.id, "name", "ui-builder"), []string{tok}}
 		},
-		"a-project-whose-desk-received-a-trigger-message": func(t *testing.T, b *backend, state string) seeded {
+		"a-project-whose-desk-received-a-trigger-message": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
 			b.window(deskTriggerWindow, p.id, p.slug, "\n\nMoved to VERIFIED:\n- "+p.slug+"-1580 (Desk triggers read door)"+
@@ -131,7 +131,7 @@ func init() {
 				})
 			return seeded{params("projectId", p.id), []string{tok}}
 		},
-		"a-project-whose-desk-was-addressed-in-a-comment": func(t *testing.T, b *backend, state string) seeded {
+		"a-project-whose-desk-was-addressed-in-a-comment": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
 			ticket := b.ticket(p, "Desk mentions carry their comment")
@@ -144,7 +144,7 @@ func init() {
 			})
 			return seeded{params("projectId", p.id), []string{tok}}
 		},
-		"an-agent-launch-image-in-use": func(t *testing.T, b *backend, state string) seeded {
+		"an-agent-launch-image-in-use": func(t testing.TB, b *backend, state string) seeded {
 			agent, workspace := token(), token()
 			d := b.env.Deps
 			d.Config.Desk.AgentImageRepo = "registry.qits.contract.example.test/qits/project-agent"
