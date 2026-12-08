@@ -93,7 +93,9 @@ func TestBoundEntity(t *testing.T) {
 		{jwt.MapClaims{}, "", false},
 		{jwt.MapClaims{"entity": nil}, "", false},
 		{jwt.MapClaims{"entity": " e1\t"}, "e1", true},
-		{jwt.MapClaims{"entity": ""}, "", true},
+		// a blank claim binds to nothing, as an absent one does (qits-3441).
+		{jwt.MapClaims{"entity": ""}, "", false},
+		{jwt.MapClaims{"entity": " \t"}, "", false},
 		{jwt.MapClaims{"entity": 7}, "7", true},
 	}
 	for _, c := range cases {

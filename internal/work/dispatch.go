@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
@@ -102,10 +105,14 @@ func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchSta
 	if err != nil {
 		return DispatchState{}, err
 	}
+	room, err := s.roomRefining(ctx, r)
+	if err != nil {
+		return DispatchState{}, err
+	}
 	b := blockOf(r.Entity, s.D.Clock())
 	out := DispatchState{EntityID: r.ID, Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
 		Dispatchable: flowRuns && !r.Blocked && !hasTag(r.Tags, lifecycle.ReservedForHuman) && !claimed(r.Entity) &&
-			!hasTag(r.Tags, lifecycle.Condition) && len(held) == 0,
+			!hasTag(r.Tags, lifecycle.Condition) && len(held) == 0 && room == nil,
 		PreApprovedBy: r.PreApprovedBy, BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy,
 		WaitingOn: b.waitingOn}
 	if next != "" {
@@ -291,11 +298,44 @@ func (s Service) phaseOrRefuse(ctx context.Context, r *row) (string, error) {
 	if err := s.refuseHeld(ctx, r); err != nil {
 		return "", err
 	}
+	if err := s.refuseRoomRefining(ctx, r); err != nil {
+		return "", err
+	}
 	if p := phaseOf(r.Entity); p != "" {
 		return p, nil
 	}
 	return "", conflict(noun + " " + r.ID + " is " + r.Status + ", so there is no phase left to start — what remains is" +
 		" a person's to decide, and an agent is not dispatched onto work that is over or that was decided against.")
+}
+
+// refuseRoomRefining is Java EntityDispatch.refuseRoomRefining (qits-3459):
+// a refine press onto an item whose refinement room is open is a 409,
+// whoever pressed — a person is refining it there.
+func (s Service) refuseRoomRefining(ctx context.Context, r *row) error {
+	room, err := s.roomRefining(ctx, r)
+	if err != nil || room == nil {
+		return err
+	}
+	return conflict(lifecycle.Noun(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " has a refinement room open (refinement " +
+		strconv.FormatInt(*room, 10) + "), so no agent is dispatched to refine it beside the room — two authors on one" +
+		" draft would overwrite each other. Finish refining in the room, or discard it, then dispatch.")
+}
+
+// roomRefining is the id of r's refinement room when a press would start
+// the refine phase on it — an epic or a ticket at REPORTED — and it has
+// one; nil otherwise, without a read (Java EntityDispatch.roomRefining).
+func (s Service) roomRefining(ctx context.Context, r *row) (*int64, error) {
+	if !lifecycle.RunsPhases(r.Archetype) || r.Status != lifecycle.Reported {
+		return nil, nil
+	}
+	room, err := s.q().GetRefinementByEntity(ctx, r.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &room.ID, nil
 }
 
 // located is Java EntityDispatch.located: no dispatch wired is a 503, then
@@ -310,11 +350,6 @@ func (s Service) located(ctx context.Context, e store.Entity) (target, error) {
 
 // press is Java DispatchDoors.press then EntityDispatch.dispatch. The mode
 // was parsed (400) and the item resolved (404) before.
-//
-// Like Java, a press does not ask whether the item has an open refinement
-// room: EntityDispatch.java (dispatch, lines 345 to 412, and located, line
-// 603) has no room check,
-// so a dispatch onto an item being refined is not refused.
 func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mode string, rule *string) (Dispatch, error) {
 	m := s.moverOf(ctx, c, false)
 	r, err := loadOne(ctx, s.q(), e.ID)

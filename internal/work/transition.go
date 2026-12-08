@@ -261,6 +261,14 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	if err != nil {
 		return nil, err
 	}
+	// A resolved item's room goes as the status move's does (qits-3441; Java
+	// EntityResolutions.afterWrite): after the commit, since the batch has no
+	// preview to act on, so a refused batch has discarded nothing.
+	for _, w := range done.written {
+		if w.r.Status != w.before && resolves(w.r.Status) {
+			s.D.RoomsOf().DiscardOf(ctx, w.r.ID)
+		}
+	}
 	for _, w := range done.written {
 		s.publishAssigned(ctx, c, w.r.Entity, w.assigneeBefore)
 	}

@@ -18,6 +18,10 @@ func DispatchHandlers(d *app.Deps) map[string]http.Handler {
 	path := prefix + "/work/{qualifiedId}/"
 	h := map[string]http.HandlerFunc{
 		"POST " + path + "dispatch": func(w http.ResponseWriter, r *http.Request) {
+			if err := refuseDeskAdminAlone(caller.From(r.Context())); err != nil {
+				fail(w, err)
+				return
+			}
 			var req struct {
 				Mode *string `json:"mode"`
 				Rule *string `json:"rule"`
@@ -47,6 +51,10 @@ func DispatchHandlers(d *app.Deps) map[string]http.Handler {
 		"GET " + path + "dispatch": func(w http.ResponseWriter, r *http.Request) {
 			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
 			if err != nil {
+				fail(w, err)
+				return
+			}
+			if err := requireDispatchReader(caller.From(r.Context()), e.ProjectID); err != nil {
 				fail(w, err)
 				return
 			}
@@ -84,6 +92,33 @@ func DispatchHandlers(d *app.Deps) map[string]http.Handler {
 		out[k] = f
 	}
 	return out
+}
+
+// platformWide: qits:admin, qits:admin-agent or qits:system, which reach
+// every project.
+func platformWide(c caller.Caller) bool {
+	return c.HasAny(caller.Admin, caller.AdminAgent, caller.System)
+}
+
+// refuseDeskAdminAlone is Java WorkDispatchController.refuseDeskAdminAlone
+// (qits-3459): qits:desk-admin presses only beside qits:desk, as the
+// delivery desk; a caller holding a wider role is judged by that role.
+func refuseDeskAdminAlone(c caller.Caller) error {
+	if c.Has(caller.DeskAdmin) && !c.Has(caller.Desk) && !platformWide(c) {
+		return app.Errorf(http.StatusForbidden, "qits:desk-admin dispatches only beside qits:desk, as its project's delivery desk.")
+	}
+	return nil
+}
+
+// requireDispatchReader is Java WorkDispatchController.state's binding
+// (qits-3459): every caller but a platform-wide one reads the dispatch
+// state of its own project's items only. The item is resolved first, so an
+// unknown one is still a 404.
+func requireDispatchReader(c caller.Caller, projectID string) error {
+	if !platformWide(c) && !c.CoversProject(projectID) {
+		return app.Errorf(http.StatusForbidden, "This token may read the dispatch state of its own project's items only.")
+	}
+	return nil
 }
 
 // readOptional reads the body, capped, into v; an empty body leaves v

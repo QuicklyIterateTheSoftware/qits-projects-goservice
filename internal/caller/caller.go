@@ -71,9 +71,10 @@ func (c Caller) HasAny(roles ...string) bool {
 	return false
 }
 
-// BoundEntity is the entity claim, trimmed, and whether the token carries
-// one at all: a claim present but blank still binds (Java
-// EntitiesPrincipal.entityOf). A value that is no string is read as its text.
+// BoundEntity is the entity claim, trimmed, and whether it binds the caller
+// to an entity at all (Java EntitiesPrincipal.entityOf). A blank claim names
+// no entity and binds to nothing, as an absent one does (qits-3441). A value
+// that is no string is read as its text, and a malformed one still binds.
 func (c Caller) BoundEntity() (string, bool) {
 	v, ok := c.raw[ClaimEntity]
 	if !ok || v == nil {
@@ -83,7 +84,8 @@ func (c Caller) BoundEntity() (string, bool) {
 	if !isText {
 		text = fmt.Sprint(v)
 	}
-	return strings.TrimFunc(text, func(r rune) bool { return r <= ' ' }), true
+	trimmed := strings.TrimFunc(text, func(r rune) bool { return r <= ' ' })
+	return trimmed, trimmed != ""
 }
 
 // Claim is a string claim, "" when absent or blank.

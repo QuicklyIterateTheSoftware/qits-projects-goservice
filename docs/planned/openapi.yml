@@ -6334,12 +6334,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkDispatchState"
+        "403":
+          description: An agent or desk reading another project's item
         "404":
           description: No entity with this id
         "401":
           description: Not Authorized
-        "403":
-          description: Not Allowed
       tags:
       - Work Dispatch Controller
       security:
@@ -6376,14 +6376,16 @@ paths:
         "400":
           description: "A missing or unknown mode, or a delivery desk naming no rule"
         "403":
-          description: A delivery desk reaching for another project's item
+          description: "A delivery desk reaching for another project's item, or a\
+            \ qits:desk-admin token without qits:desk"
         "404":
           description: No entity with this id
         "409":
           description: "A status that starts no phase, a feature or a task, a blocked\
-            \ entity, a project with no wrapper; for the delivery desk also its loop\
-            \ off, an item of its project waiting for a workspace, or no target able\
-            \ to grant a workspace lease"
+            \ entity, a refine press on an item with an open refinement room, a project\
+            \ with no wrapper; for the delivery desk also its loop off, an item of\
+            \ its project waiting for a workspace, or no target able to grant a workspace\
+            \ lease"
         "401":
           description: Not Authorized
       tags:
