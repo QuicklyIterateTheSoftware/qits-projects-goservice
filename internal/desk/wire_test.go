@@ -136,6 +136,35 @@ func TestASessionReport(t *testing.T) {
 	waitFor(t, "the daemon is gone", func() bool { _, ok := f.svc.Host.Registry.Lookup("p-alpha"); return !ok })
 }
 
+// A session report is written whole or not at all: when one room's write fails, nothing of it stays.
+func TestASessionReportIsOneTransaction(t *testing.T) {
+	f := setup(t)
+	f.container("POST", "/ensure")
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-alpha', 'e-1', 'r', 'l', now())`)
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-alpha', 'e-2', 'r', 'l', now())`)
+	f.sql(`create function refuse_e2() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`)
+	f.sql(`create trigger refuse_e2 before update on refinement for each row when (new.entity_id = 'e-2') execute function refuse_e2()`)
+	t.Cleanup(func() {
+		f.sql("drop trigger refuse_e2 on refinement")
+		f.sql("drop function refuse_e2()")
+	})
+	d := f.connect(daemon.NamedAgentsCapability, &daemontest.Routes{})
+	d.Send(t, map[string]any{"type": "sessionReport", "sessions": []any{
+		map[string]any{"key": "front-desk", "state": "RUNNING", "sessionId": "desk-session-7"},
+		map[string]any{"key": "e-1", "state": "FAILED", "detail": "no clone", "commandId": "c-1", "sessionId": "s-1"},
+	}})
+	waitFor(t, "the report is refused", func() bool {
+		return strings.Contains(f.log.String(), "could not record the desk daemon's session report")
+	})
+	room, _ := f.q.GetRefinementByEntity(bg, "e-1")
+	if room.SessionState != nil || room.SessionID != nil {
+		t.Fatal("a room written before the failing one is rolled back", room.SessionState)
+	}
+	if f.row().SessionID != nil {
+		t.Fatal("the desk's session is rolled back with the rooms")
+	}
+}
+
 // No desk attached, no handlers.
 func TestNoDeskNoHandlers(t *testing.T) {
 	if got := desk.Handlers(&app.Deps{}); len(got) != 0 {
