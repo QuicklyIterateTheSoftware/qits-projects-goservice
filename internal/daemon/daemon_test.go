@@ -234,7 +234,7 @@ func TestTheControlSocketsAccess(t *testing.T) {
 		{"a person", e.idp.Person(t, "qits:admin"), 403},
 		{"an agent of another project", e.idp.MintClaims(t, map[string]any{"project": "p2"}, "qits:agent"), 403},
 		{"an agent without a project", e.idp.Mint(t, "qits:agent"), 403},
-		// Stricter than Java (AgentControlSocketAccess.java:67-77 admits these two).
+		// Java refuses these two too since qits-3454 (AgentControlSocketAccess).
 		{"an agent of the project", e.idp.MintClaims(t, map[string]any{"project": project}, "qits:agent"), 403},
 		{"an agent of every project", e.idp.MintClaims(t, map[string]any{"project": "*"}, "qits:agent"), 403},
 		{"the desk's token as an agent", e.idp.MintClaims(t, map[string]any{"sub": "tok-desk", "project": project}, "qits:agent"), 101},

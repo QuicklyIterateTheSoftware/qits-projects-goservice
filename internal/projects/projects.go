@@ -149,13 +149,7 @@ func (s Service) requireCallerProject(ctx context.Context, c caller.Caller, id s
 	if _, err := s.Get(ctx, id); err != nil {
 		return err
 	}
-	if err := access.RequireDeskProject(c, id); err != nil {
-		return err
-	}
-	if !c.CoversProject(id) {
-		return app.Errorf(http.StatusForbidden, "This token may act only in its own project, and this belongs to another.")
-	}
-	return nil
+	return access.RequireCallerProject(c, id)
 }
 
 type deskCaller interface {

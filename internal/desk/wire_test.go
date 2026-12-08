@@ -231,10 +231,18 @@ func TestDeskTriggerMessages(t *testing.T) {
 		events[0].(map[string]any)["droppedReason"] != "moved on" || fmt.Sprint(got[1].(map[string]any)["events"]) != "[]" {
 		t.Fatal(got)
 	}
-	// Java gap, mirrored: a qits:agent of another project reads the messages
-	// (qits-projects-service api/ProjectDeskTriggersController.java:235-242, list, binds no project).
+	// An agent reads only its own project's messages, a 403 after the 404 (Java
+	// AgentAccess.requireCallerProject, qits-3454).
 	agent := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-agent", "project": "p-beta"}, "qits:agent")
-	f.must(200, "GET", "/projects/p-alpha/desk-triggers", agent, nil)
+	if code, body := f.call("GET", "/projects/p-alpha/desk-triggers", agent, nil); code != 403 ||
+		body["message"] != "This token may act only in its own project, and this belongs to another." {
+		t.Fatal(code, body)
+	}
+	if code, _ := f.call("GET", "/projects/p-nope/desk-triggers", agent, nil); code != 404 {
+		t.Fatal(code)
+	}
+	own := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-own", "project": "p-alpha"}, "qits:agent")
+	f.must(200, "GET", "/projects/p-alpha/desk-triggers", own, nil)
 }
 
 func TestClassifyingADaemonAnswer(t *testing.T) {
