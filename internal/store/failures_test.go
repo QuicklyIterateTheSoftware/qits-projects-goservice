@@ -208,6 +208,39 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"InsertDeskTriggerEvent": func() error {
 			return q.InsertDeskTriggerEvent(gone, store.InsertDeskTriggerEventParams{})
 		},
+		"LockOpenDeskTriggerWindow": func() error { return one(q.LockOpenDeskTriggerWindow(gone, "p")) },
+		"OpenDeskTriggerWindow": func() error {
+			return one(q.OpenDeskTriggerWindow(gone, store.OpenDeskTriggerWindowParams{}))
+		},
+		"AdmitDeskTriggerEvent": func() error {
+			return one(q.AdmitDeskTriggerEvent(gone, store.AdmitDeskTriggerEventParams{}))
+		},
+		"DeleteDeskTriggerWindow": func() error { return q.DeleteDeskTriggerWindow(gone, "w") },
+		"BringDeskTriggerWindowForward": func() error {
+			return q.BringDeskTriggerWindowForward(gone, store.BringDeskTriggerWindowForwardParams{})
+		},
+		"CountDeskTriggerLinesOfRef": func() error {
+			return one(q.CountDeskTriggerLinesOfRef(gone, store.CountDeskTriggerLinesOfRefParams{}))
+		},
+		"CountDeskTriggerLinesOfItem": func() error {
+			return one(q.CountDeskTriggerLinesOfItem(gone, store.CountDeskTriggerLinesOfItemParams{}))
+		},
+		"ListOpenDeskTriggerWindowIDs":        func() error { return one(q.ListOpenDeskTriggerWindowIDs(gone)) },
+		"ListDueDeskTriggerWindowIDs":         func() error { return one(q.ListDueDeskTriggerWindowIDs(gone, at(0))) },
+		"ListOwedDeskTriggerWindows":          func() error { return one(q.ListOwedDeskTriggerWindows(gone)) },
+		"ListUnconfirmedDeskTriggerWindowIDs": func() error { return one(q.ListUnconfirmedDeskTriggerWindowIDs(gone)) },
+		"GetDeskTriggerWindow":                func() error { return one(q.GetDeskTriggerWindow(gone, "w")) },
+		"LockDeskTriggerWindow":               func() error { return one(q.LockDeskTriggerWindow(gone, "w")) },
+		"SaveDeskTriggerWindow": func() error {
+			return q.SaveDeskTriggerWindow(gone, store.SaveDeskTriggerWindowParams{})
+		},
+		"ListLiveDeskTriggerLines": func() error { return one(q.ListLiveDeskTriggerLines(gone, "w")) },
+		"DropDeskTriggerLine": func() error {
+			return one(q.DropDeskTriggerLine(gone, store.DropDeskTriggerLineParams{}))
+		},
+		"FindOpenDeskTriggerIssue": func() error {
+			return one(q.FindOpenDeskTriggerIssue(gone, store.FindOpenDeskTriggerIssueParams{}))
+		},
 	}
 	for name, call := range calls {
 		if err := call(); err == nil || errors.Is(err, pgx.ErrNoRows) {

@@ -29,6 +29,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
@@ -118,6 +119,10 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	// turns, and a listener act on qits-release's events; otherwise the Java
 	// service owns them and this one answers a press 503.
 	listeners := work.Own(d, cfg.DispatchOwned, workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch")))
+	// The desk triggers: listened for and swept only when this service owns
+	// the desks (QITS_PROJECTS_DESKS_OWNED).
+	triggers, triggerListeners := desktriggers.Own(d, cfg.Desk.Owned)
+	listeners = append(listeners, triggerListeners...)
 	bus, err := eventstream.New(eventstream.Options{
 		Tokens:        tokens,
 		Client:        httpx.NewClient(nil),
@@ -145,6 +150,10 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	}
 	desks := desk.Attach(d, leases)
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
+	if triggers != nil {
+		triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
+	}
+	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)
 	// The rooms' tokens and orphans, at boot and every hour.
 	go refinement.Rooms{D: d}.Upkeep(ctx)
 

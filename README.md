@@ -145,10 +145,30 @@ session) and `ui-builder` (surface `project.ui-builder`). Each has its own idp t
 when the daemon says hello or reports sessions; a second one is a 409. `NamedAgentStateChanged` is
 published when an agent's state moves, off the request.
 
+**Desk triggers** (`internal/desktriggers`, Java `desktriggers`, qits-3455). The listener
+`projects-goservice-desk-triggers` reads the platform's events from the head of the log; each
+source finds triggers in them, and each trigger goes into its project's open window (15 minutes).
+The sweep re-checks every open window, closes the due ones into one message (OWED, or REDUNDANT when
+no line still holds), confirms the typed ones through `front-desk/turn`, sends one lone Enter
+(`front-desk/submit`) to a turn not taken, files an issue as `qits-projects` (qits:system) for one
+never taken, and types the oldest owed window of each project into its desk (`front-desk/prompt`).
+Both run only when `QITS_PROJECTS_DESKS_OWNED` is true.
+
+The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
+`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented, read
+under its event prefix), `target-oom-killed` (TargetOomKilled) and `wait-broken`
+(AgentWaitClosed). Not ported:
+
+- The scan sources (`agent-idle`, `request-stalled`, `ship-missing`, `target-connectivity`) and the
+  re-raise of unanswered lines every 2 hours: they find triggers because time passed, which is a
+  timer on the desk (owner ruling).
+- `approval-needed` and `request-failed`: they read release requests, which move to qits-release.
+- A `wait-broken` line is not dropped once its agent is gone: qits-workspaces' agent read answers
+  no agents when it fails, so a drop would rest on no evidence.
+- A prompt that got no answer records only that, never the transport's error text.
+
 **Not ported, by choice** (each is the simplest safe option; see the feature's report):
 
-- The desk trigger sources, their window sweep and delivery. `GET …/desk-triggers` reads the
-  windows the import brings; nothing new is collected until they are ported.
 - `AgentCapabilityRelay`, the resolvers-stale refresh, legacy placement pins and adoption, the
   explicit legacy target override and the capacity API.
 - The spec roll waits for no quiet moment: a changed spec is replaced at once.
@@ -272,10 +292,11 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
 | `QITS_HTTP_ADDR` | Where it listens. Default `:8080`. |
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
-| `QITS_PROJECTS_DESKS_OWNED` | `true` makes this service own the desks: it leases them and runs the keeper. Default `false` (the Java service owns them). |
+| `QITS_PROJECTS_DESKS_OWNED` | `true` makes this service own the desks: it leases them, runs the keeper, and listens for and sweeps the desk triggers. Default `false` (the Java service owns them). |
 | `QITS_PROJECTS_DISPATCH_OWNED` | `true` makes this service own the dispatch: a press reaches qits-workspaces, a move hands agents their turns and signals, the wrapper-endings listener and the wrapper-done reconcile run. Default `false` (the Java service owns them). |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Read only when owned. Default `https://system.qits.<QITS_DOMAIN>`. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
+| `QITS_PROJECTS_DESK_TRIGGERS_WINDOW`, `_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how long a window collects, how often the sweep runs when owned, how long a closed window may stay owed, how long a typed one may wait for its turn. Defaults `15m`, `30s`, `4h`, `60s`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
 | `QITS_PROJECTS_DAEMON_API_TOKEN`, `_API_PORT`, `_HOOKS_PORT` | The daemon's bearer and ports. Defaults `qits-projects-daemon`, `13338`, `13337`. |

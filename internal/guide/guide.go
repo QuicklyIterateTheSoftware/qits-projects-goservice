@@ -122,6 +122,17 @@ func RenderHash(ctx context.Context, d *app.Deps, variant string) string {
 	return Hash(md)
 }
 
+// Pointer is the brief pointer before a prompt to the desk (Java
+// DeskBrief.pointer); hash is the desk guide's hash, "" when not known.
+func Pointer(hash string) string {
+	if hash == "" {
+		return "Run `qits help guide` and follow your brief. `qits help guide --hash-only` prints its current hash:" +
+			" re-read the guide only when that differs from the hash you last read."
+	}
+	return "Run `qits help guide` and follow your brief. Its guide-hash is " + hash + ": re-read the guide only when that" +
+		" differs from the hash you last read."
+}
+
 // answer is a guide, its members in the order Java writes them.
 type answer struct {
 	Variant  string `json:"variant"`

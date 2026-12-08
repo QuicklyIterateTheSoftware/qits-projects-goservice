@@ -18,8 +18,6 @@ func Classify(route string, notFoundIsContract bool, status int, body string) Re
 
 func Unreachable(projectID string, err error) Reply { return unreachable(projectID, err) }
 
-func Pointer(hash string) string { return pointer(hash) }
-
 type Pin = pin
 
 func Pins(cfg config.Desk) []Pin { return pins(cfg) }

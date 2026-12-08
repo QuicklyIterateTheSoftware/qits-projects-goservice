@@ -162,7 +162,8 @@ var deskNames = []string{"QITS_PROJECTS_DESKS_OWNED", "QITS_PROJECTS_SYSTEM_URL"
 	"QITS_PROJECTS_AGENT_CONFIGURATION_PATH", "QITS_PROJECTS_AGENT_TIMEZONE", "QITS_PROJECTS_AGENT_USER",
 	"QITS_PROJECTS_AGENT_MEMORY_LIMIT", "QITS_PROJECTS_AGENT_CPUS", "QITS_PROJECTS_AGENT_PIDS_LIMIT",
 	"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ", "QITS_PROJECTS_GIT_NAME", "QITS_PROJECTS_GIT_EMAIL", "QITS_TRUST_ANCHORS",
-	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL"}
+	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_WINDOW",
+	"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", "QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN"}
 
 func deskEnv(t *testing.T) {
 	t.Helper()
@@ -185,7 +186,8 @@ func TestTheDeskDefaults(t *testing.T) {
 		d.DaemonAPIToken != "qits-projects-daemon" || d.DaemonAPIPort != 13338 || d.HooksPort != 13337 ||
 		d.ConfigurationPath != "/tmp/qits/agent-configuration.json" || d.User != "1000" || d.Memory != "2g" ||
 		d.PidsLimit != nil || d.OomScoreAdj != 800 || d.GitName != "qits" || d.GitEmail != "qits@local" ||
-		d.IdleTimeout != 4*time.Hour || d.SweepInterval != time.Minute {
+		d.IdleTimeout != 4*time.Hour || d.SweepInterval != time.Minute || d.TriggerWindow != 15*time.Minute ||
+		d.TriggerSweepInterval != 30*time.Second || d.TriggerGiveUp != 4*time.Hour || d.TriggerConfirmWithin != time.Minute {
 		t.Fatalf("%+v", d)
 	}
 }
@@ -212,7 +214,8 @@ func TestBadDeskSettings(t *testing.T) {
 	for name, value := range map[string]string{"QITS_PROJECTS_DESKS_OWNED": "yes", "QITS_PROJECTS_AGENT_PIDS_LIMIT": "0",
 		"QITS_PROJECTS_DAEMON_API_PORT": "x", "QITS_PROJECTS_DAEMON_HOOKS_PORT": "70000",
 		"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ": "high", "QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
-		"QITS_PROJECTS_DESK_SWEEP_INTERVAL": "-1s", "QITS_PROJECTS_SYSTEM_URL": "ftp://x"} {
+		"QITS_PROJECTS_DESK_SWEEP_INTERVAL": "-1s", "QITS_PROJECTS_SYSTEM_URL": "ftp://x",
+		"QITS_PROJECTS_DESK_TRIGGERS_WINDOW": "0s", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP": "soon"} {
 		deskEnv(t)
 		t.Setenv(name, value)
 		if name == "QITS_PROJECTS_SYSTEM_URL" {

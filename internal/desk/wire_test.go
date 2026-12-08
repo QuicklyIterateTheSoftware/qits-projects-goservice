@@ -269,15 +269,6 @@ func TestClassifyingADaemonAnswer(t *testing.T) {
 	}
 }
 
-func TestThePointer(t *testing.T) {
-	if got := desk.Pointer("abc"); !strings.Contains(got, "Its guide-hash is abc:") {
-		t.Fatal(got)
-	}
-	if got := desk.Pointer(""); !strings.Contains(got, "--hash-only") {
-		t.Fatal(got)
-	}
-}
-
 func TestTheImageAndTheSpec(t *testing.T) {
 	cfg := config.Desk{AgentImageRepo: "registry.qits.example.test/qits/project-agent", AgentImageVersion: "v1"}
 	for _, c := range []struct{ repo, domain, want string }{

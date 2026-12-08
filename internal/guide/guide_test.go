@@ -148,3 +148,12 @@ func TestRenderHash(t *testing.T) {
 		t.Fatal("an unknown variant has a hash")
 	}
 }
+
+func TestThePointer(t *testing.T) {
+	if got := guide.Pointer("abc"); !strings.Contains(got, "Its guide-hash is abc:") {
+		t.Fatal(got)
+	}
+	if got := guide.Pointer(""); !strings.Contains(got, "--hash-only") {
+		t.Fatal(got)
+	}
+}

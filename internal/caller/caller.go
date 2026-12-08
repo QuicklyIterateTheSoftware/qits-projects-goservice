@@ -162,3 +162,12 @@ func (c Caller) IsDeskMover() bool {
 func (c Caller) IsProjectAgent() bool {
 	return c.Claim(ClaimContextKind) == ProjectAgentContextKind
 }
+
+// Self is this service acting on its own behalf in process, with qits:system
+// under name (Java DeskTriggerIssues.SELF): what the work APIs check of a
+// platform service, with no token behind it.
+func Self(name string) Caller {
+	c := &auth.Claims{Groups: []string{System}}
+	c.Subject = name
+	return Caller{claims: c, raw: jwt.MapClaims{"sub": name}}
+}

@@ -13,6 +13,78 @@
           "qits-trigger": {
             "app": "qits-projects-goservice",
             "kind": "schedule",
+            "schedule": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers)"
+          },
+          "qits-via": {
+            "artifact": "qits-eventstream-golib",
+            "repository": "qits-eventstream-golib",
+            "version": "v0.20261207.155929"
+          }
+        }
+      },
+      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (5 names)",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no events"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/events/api/events",
+        "query": {
+          "limit": [
+            "200"
+          ],
+          "name": [
+            "AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+          ],
+          "order": [
+            "asc"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "events": []
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-events-service",
+            "operationId": "listEvents"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
             "schedule": "eventstream.Bus.CatchUp(projects-goservice-wrapper-endings)"
           },
           "qits-via": {
@@ -221,6 +293,75 @@
       },
       "response": {
         "status": 400
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-events-service",
+            "operationId": "listEvents"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "eventstream.Bus.initialize(projects-goservice-desk-triggers)"
+          },
+          "qits-via": {
+            "artifact": "qits-eventstream-golib",
+            "repository": "qits-eventstream-golib",
+            "version": "v0.20261207.155929"
+          }
+        }
+      },
+      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (5 names)",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no events"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/events/api/events",
+        "query": {
+          "limit": [
+            "1"
+          ],
+          "name": [
+            "AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "events": []
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
       },
       "transport": "http",
       "type": "Synchronous/HTTP"

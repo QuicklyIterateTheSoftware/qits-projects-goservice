@@ -1,0 +1,448 @@
+package desktriggers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	eventstream "qits.wohlben.eu/qits-eventstream-golib"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// lines are "- <item> (<label>)", one a line (Java DeskTriggerEventRow.line).
+func lines(events []store.DeskTriggerEvent, distinct bool) string {
+	var out []string
+	for _, e := range events {
+		l := "- " + e.ItemRef
+		if !blank(text(e.Label)) {
+			l += " (" + *e.Label + ")"
+		}
+		if !distinct || !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// colonLines are "- <item>: <label>", one a line.
+func colonLines(events []store.DeskTriggerEvent) string {
+	out := make([]string, len(events))
+	for i, e := range events {
+		out[i] = "- " + e.ItemRef
+		if !blank(text(e.Label)) {
+			out[i] += ": " + *e.Label
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// orNull is s, or "null" as Java concatenates a missing value.
+func orNull(s *string) string {
+	if s == nil {
+		return "null"
+	}
+	return *s
+}
+
+// join is "<title>; <what>", or what alone for no title.
+func join(title, what string) string {
+	if blank(title) {
+		return what
+	}
+	return title + "; " + what
+}
+
+// commentCause is "comment <first 8 of the id>"; "" for none (Java
+// DeskMentionedSource.cause).
+func commentCause(commentID string) string {
+	if blank(commentID) {
+		return ""
+	}
+	return "comment " + id8(commentID)
+}
+
+// transitioned reads an EntityTransitioned: its entries and when.
+func transitioned(f eventstream.Frame) ([]events.TransitionedEntity, time.Time, string, error) {
+	var ev events.EntityTransitioned
+	if err := f.Decode(&ev); err != nil {
+		return nil, time.Time{}, "", err
+	}
+	id, err := eventID(f)
+	return ev.Entities, occurred(ev.TransitionedAt, f), id, err
+}
+
+// commented reads an EntityCommented.
+func commented(f eventstream.Frame) (events.EntityCommented, string, error) {
+	var ev events.EntityCommented
+	if err := f.Decode(&ev); err != nil {
+		return ev, "", err
+	}
+	id, err := eventID(f)
+	return ev, id, err
+}
+
+// qualifiedOf is the item's qualified id, and its project's id, when the
+// event's project is known and has a slug.
+func qualifiedOf(ctx context.Context, q *store.Queries, projectID string, number int64) (ref, id string, err error) {
+	p, err := project(ctx, q, projectID)
+	if err != nil || p == nil || p.Slug == "" {
+		return "", "", err
+	}
+	return p.Slug + "-" + strconv.FormatInt(number, 10), p.ID, nil
+}
+
+// workVerified: an epic or a ticket moved to VERIFIED (Java
+// WorkVerifiedSource).
+type workVerified struct{ news }
+
+func (workVerified) ID() string      { return "work-verified" }
+func (workVerified) Order() int      { return 10 }
+func (workVerified) Names() []string { return []string{events.NameEntityTransitioned} }
+
+func (workVerified) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	entries, at, id, err := transitioned(f)
+	if err != nil {
+		return nil, err
+	}
+	var out []Trigger
+	for _, e := range entries {
+		if e.Status != "VERIFIED" || text(e.StatusBefore) == "VERIFIED" || (e.Archetype != "EPIC" && e.Archetype != "TICKET") ||
+			e.ProjectID == "" {
+			continue
+		}
+		ref, pid, err := qualifiedOf(ctx, q, e.ProjectID, e.Number)
+		if err != nil {
+			return nil, err
+		}
+		if ref == "" {
+			continue
+		}
+		by := text(e.ChangedBy)
+		out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: by, Label: e.Title, EventID: id,
+			OccurredAt: at, Principal: by})
+	}
+	return out, nil
+}
+
+func (workVerified) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Moved to VERIFIED:\n" + lines(events, false)
+}
+
+// issueAnswered: a person resolved an issue or commented on it (Java
+// IssueAnsweredSource). An agent's comment does not count.
+type issueAnswered struct{ news }
+
+func (issueAnswered) ID() string { return "issue-answered" }
+func (issueAnswered) Order() int { return 25 }
+func (issueAnswered) Names() []string {
+	return []string{events.NameEntityTransitioned, events.NameEntityCommented}
+}
+
+func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string, f eventstream.Frame) ([]Trigger, error) {
+	if name == events.NameEntityTransitioned {
+		entries, at, id, err := transitioned(f)
+		if err != nil {
+			return nil, err
+		}
+		var out []Trigger
+		for _, e := range entries {
+			if e.Archetype != "ISSUE" || e.Status != "RESOLVED" || text(e.StatusBefore) == "RESOLVED" || e.ProjectID == "" {
+				continue
+			}
+			ref, pid, err := qualifiedOf(ctx, q, e.ProjectID, e.Number)
+			if err != nil {
+				return nil, err
+			}
+			if ref == "" {
+				continue
+			}
+			by := text(e.ChangedBy)
+			out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: by,
+				Label: join(e.Title, "resolved by "+orNull(e.ChangedBy)), EventID: id, OccurredAt: at, Principal: by})
+		}
+		return out, nil
+	}
+	c, id, err := commented(f)
+	if err != nil || c.Archetype != "ISSUE" || c.AuthorAgentOf != nil || c.ProjectID == "" {
+		return nil, err
+	}
+	ref, pid, err := qualifiedOf(ctx, q, c.ProjectID, c.Number)
+	if err != nil || ref == "" {
+		return nil, err
+	}
+	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID),
+		Label: join(c.Title, "comment from "+orNull(c.Author)), EventID: id, OccurredAt: occurred(c.CommentedAt, f),
+		CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
+}
+
+func (issueAnswered) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Issues a person answered (read the thread, then continue the blocked work):\n" + lines(events, true)
+}
+
+// deskMentioned: a comment mentions @desk (Java DeskMentionedSource).
+type deskMentioned struct{ news }
+
+func (deskMentioned) ID() string      { return "desk-mentioned" }
+func (deskMentioned) Order() int      { return 30 }
+func (deskMentioned) Names() []string { return []string{events.NameEntityCommented} }
+
+func (deskMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	c, id, err := commented(f)
+	if err != nil || !slices.Contains(c.Mentions, "desk") || c.ProjectID == "" {
+		return nil, err
+	}
+	ref, pid, err := qualifiedOf(ctx, q, c.ProjectID, c.Number)
+	if err != nil || ref == "" {
+		return nil, err
+	}
+	from := ""
+	switch {
+	case c.AuthorAgentOf != nil:
+		from = "from " + *c.AuthorAgentOf + "'s agent"
+	case c.Author != nil:
+		from = "from " + *c.Author
+	}
+	label := from
+	if !blank(c.Title) {
+		label = c.Title
+		if from != "" {
+			label += "; " + from
+		}
+	}
+	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID), Label: label,
+		EventID: id, OccurredAt: occurred(c.CommentedAt, f), CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
+}
+
+func (deskMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Comments to @desk:\n" + lines(events, true)
+}
+
+// waitClosed: a qits wait the desk declared closed (Java WaitClosedSource,
+// qits-workspaces' DeskWaitClosed). It answers the desk.
+type waitClosed struct{}
+
+func (waitClosed) ID() string            { return "wait" }
+func (waitClosed) Order() int            { return 0 }
+func (waitClosed) Names() []string       { return []string{"DeskWaitClosed"} }
+func (waitClosed) RequestedByDesk() bool { return true }
+
+func (waitClosed) Resolved(context.Context, string, []store.DeskTriggerEvent) map[string]bool {
+	return nil
+}
+
+type deskWaitClosed struct {
+	WaitID    string `json:"waitId"`
+	ProjectID string `json:"projectId"`
+	Label     string `json:"label"`
+	State     string `json:"state"`
+	EventName string `json:"eventName"`
+	Turn      string `json:"turn"`
+	ClosedAt  string `json:"closedAt"`
+}
+
+func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var c deskWaitClosed
+	if err := f.Decode(&c); err != nil {
+		return nil, err
+	}
+	if blank(c.WaitID) || blank(c.ProjectID) {
+		return nil, nil
+	}
+	// A wait closes once: a redelivery after its window closed would wake
+	// the desk twice.
+	n, err := q.CountDeskTriggerLinesOfRef(ctx, store.CountDeskTriggerLinesOfRefParams{Source: w.ID(), ItemRef: c.WaitID})
+	if err != nil || n > 0 {
+		return nil, err
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	turn := c.Turn
+	if blank(turn) {
+		how := "matched"
+		if c.State == "TIMED_OUT" {
+			how = "timed out"
+		}
+		turn = "Your wait \"" + c.Label + "\" " + how
+		if !blank(c.EventName) {
+			turn += ": " + c.EventName
+		}
+		turn += "."
+	}
+	cause := "wait \"" + c.Label + "\" " + c.State
+	return []Trigger{{ProjectID: c.ProjectID, ItemRef: c.WaitID, ItemID: c.WaitID, Cause: cause, Label: turn, EventID: id,
+		OccurredAt: occurred(c.ClosedAt, f), Principal: cause}}, nil
+}
+
+func (waitClosed) Render(_ string, events []store.DeskTriggerEvent) string {
+	turns := make([]string, len(events))
+	for i, e := range events {
+		turns[i] = text(e.Label)
+	}
+	return "Waits you declared:\n" + strings.Join(turns, "\n\n")
+}
+
+// detailMax is the longest a label's part is (Java RequestFailedSource.DETAIL_MAX).
+const detailMax = 300
+
+var spaces = regexp.MustCompile(`\s+`)
+
+// cut is detail on one line, at most detailMax characters.
+func cut(detail string) string {
+	one := []rune(spaces.ReplaceAllString(detail, " "))
+	if len(one) <= detailMax {
+		return string(one)
+	}
+	return string(one[:detailMax-1]) + "…"
+}
+
+// waitBroken: an agent's qits wait broke (Java WaitBrokenSource,
+// qits-workspaces' AgentWaitClosed in state BROKEN).
+//
+// Java drops a line once its agent is no longer active. Here the line
+// always holds: qits-workspaces' agent read answers no agents when it
+// fails, which would drop lines on no evidence.
+type waitBroken struct{ news }
+
+func (waitBroken) ID() string      { return "wait-broken" }
+func (waitBroken) Order() int      { return 56 }
+func (waitBroken) Names() []string { return []string{"AgentWaitClosed"} }
+
+type agentWaitClosed struct {
+	AgentID    string `json:"agentId"`
+	WorkID     string `json:"workId"`
+	ProjectID  string `json:"projectId"`
+	WaitID     string `json:"waitId"`
+	State      string `json:"state"`
+	Label      string `json:"label"`
+	Reason     string `json:"reason"`
+	OccurredAt string `json:"occurredAt"`
+}
+
+func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var c agentWaitClosed
+	if err := f.Decode(&c); err != nil {
+		return nil, err
+	}
+	if c.State != "BROKEN" || blank(c.ProjectID) || blank(c.WaitID) || blank(c.AgentID) {
+		return nil, nil
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	ref := "agent " + id8(c.AgentID)
+	if !blank(c.WorkID) {
+		e, err := q.GetEntity(ctx, c.WorkID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		if err == nil && e.Number >= 1 {
+			if p, err := q.GetProject(ctx, e.ProjectID); err == nil && p.Slug != "" {
+				ref = p.Slug + "-" + strconv.FormatInt(e.Number, 10)
+			}
+		}
+	}
+	label := "broken wait \"" + cut(strings.TrimSpace(c.Label)) + "\""
+	if !blank(c.Reason) {
+		label += ": " + cut(strings.TrimSpace(c.Reason))
+	}
+	return []Trigger{{ProjectID: c.ProjectID, ItemRef: ref, ItemID: c.WaitID, Cause: "agent " + id8(c.AgentID),
+		Label: label, EventID: id, OccurredAt: occurred(c.OccurredAt, f)}}, nil
+}
+
+func (waitBroken) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Agents' waits that broke:\n" + colonLines(events)
+}
+
+// oomKilled: a target lost processes to the out-of-memory killer (Java
+// TargetOomKilledSource, qits-system's TargetOomKilled): one trigger per
+// project whose lease was on it.
+type oomKilled struct{ news }
+
+func (oomKilled) ID() string      { return "target-oom-killed" }
+func (oomKilled) Order() int      { return 45 }
+func (oomKilled) Names() []string { return []string{"TargetOomKilled"} }
+
+type targetOomKilled struct {
+	TargetID       string   `json:"targetId"`
+	TargetName     string   `json:"targetName"`
+	NodeOomKills   *int64   `json:"nodeOomKills"`
+	KernelOomKills *int64   `json:"kernelOomKills"`
+	Delta          *int64   `json:"delta"`
+	ProjectIDs     []string `json:"projectIds"`
+	OccurredAt     string   `json:"occurredAt"`
+}
+
+func (o oomKilled) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var k targetOomKilled
+	if err := f.Decode(&k); err != nil {
+		return nil, err
+	}
+	if len(k.ProjectIDs) == 0 || (blank(k.TargetID) && blank(k.TargetName)) || k.Delta == nil || *k.Delta < 1 {
+		return nil, nil
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	ref, cause := "target "+k.TargetName, "oom "+id8(k.TargetID)
+	if blank(k.TargetName) {
+		ref = "target " + k.TargetID
+	}
+	if blank(k.TargetID) {
+		cause = "oom " + id8(k.TargetName)
+	}
+	var out []Trigger
+	var seen []string
+	for _, named := range k.ProjectIDs {
+		if blank(named) {
+			continue
+		}
+		pid := named
+		p, err := project(ctx, q, named)
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
+			pid = p.ID
+		}
+		if slices.Contains(seen, pid) {
+			continue
+		}
+		seen = append(seen, pid)
+		out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: k.TargetID, Cause: cause, Label: oomLabel(k),
+			EventID: nameUUID(o.ID() + "|" + id + "|" + pid), OccurredAt: occurred(k.OccurredAt, f)})
+	}
+	return out, nil
+}
+
+// oomLabel is "the out-of-memory killer killed 3 processes (node counter
+// 292 → 295)".
+func oomLabel(k targetOomKilled) string {
+	what := fmt.Sprintf("the out-of-memory killer killed %d process", *k.Delta)
+	if *k.Delta != 1 {
+		what += "es"
+	}
+	counter, which := k.NodeOomKills, "node counter"
+	if counter == nil {
+		counter, which = k.KernelOomKills, "kernel counter"
+	}
+	if counter == nil {
+		return what
+	}
+	return fmt.Sprintf("%s (%s %d → %d)", what, which, *counter-*k.Delta, *counter)
+}
+
+func (oomKilled) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Out-of-memory kills on targets running your work:\n" + colonLines(events)
+}

@@ -105,3 +105,13 @@ func TestBoundEntity(t *testing.T) {
 		t.Fatal("anonymous")
 	}
 }
+
+// Self is this service in process: qits:system under its own name, no
+// project, not a person.
+func TestSelf(t *testing.T) {
+	c := caller.Self("qits-projects")
+	if c.Anonymous() || !c.Has(caller.System) || c.Name() != "qits-projects" || c.Subject() != "qits-projects" ||
+		c.IsPerson() || c.IsDesk() || c.CoversProject("p") {
+		t.Fatalf("%+v", c)
+	}
+}

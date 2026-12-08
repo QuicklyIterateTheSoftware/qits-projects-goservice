@@ -46,17 +46,6 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 	return out
 }
 
-// pointer is the brief pointer before a prompt to the desk (Java
-// DeskBrief.pointer).
-func pointer(hash string) string {
-	if hash == "" {
-		return "Run `qits help guide` and follow your brief. `qits help guide --hash-only` prints its current hash:" +
-			" re-read the guide only when that differs from the hash you last read."
-	}
-	return "Run `qits help guide` and follow your brief. Its guide-hash is " + hash + ": re-read the guide only when that" +
-		" differs from the hash you last read."
-}
-
 // promptText reads a prompt's text; "" for none. A body over the cap is
 // refused.
 func promptText(w http.ResponseWriter, r *http.Request, log func(http.ResponseWriter, error)) (string, bool) {
@@ -128,7 +117,7 @@ func (s *Service) handlers() map[string]http.Handler {
 		return a, ok
 	}
 	promptDesk := func(ctx context.Context, projectID, text string) Reply {
-		body := textBody(pointer(guide.RenderHash(ctx, s.D, "desk")) + "\n\n" + text)
+		body := textBody(guide.Pointer(guide.RenderHash(ctx, s.D, "desk")) + "\n\n" + text)
 		return s.relay(ctx, projectID, http.MethodPost, deskPrompt, body, false)
 	}
 	base := prefix + "/projects/{projectId}"

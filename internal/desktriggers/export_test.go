@@ -1,0 +1,24 @@
+package desktriggers
+
+import (
+	"context"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+var (
+	NameUUID    = nameUUID
+	IsoDuration = isoDuration
+	Cut         = cut
+)
+
+// Message is message, for the Slots section no source fills yet.
+func (s *Service) Message(slug, hash string, w store.DeskTriggerWindow, grouped map[string][]store.DeskTriggerEvent, slots string) string {
+	return s.message(slug, hash, w, grouped, slots)
+}
+
+// Admit is admit with now.
+func (s *Service) Admit(src Source, t Trigger, now time.Time) (string, error) {
+	return s.admit(context.Background(), src, t, now)
+}

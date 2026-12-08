@@ -1,0 +1,216 @@
+package desktriggers_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// line is "<source> <item> (<label>) <cause>" of the window's live lines.
+func (f *fixture) said(projectID string) []string {
+	f.t.Helper()
+	var out []string
+	for _, w := range f.windows(projectID) {
+		for _, l := range f.lines(w.ID) {
+			out = append(out, l.Source+" "+l.ItemRef+" ("+text(l.Label)+") "+text(l.Cause)+" "+text(l.ItemID))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func entry(projectID, archetype, status, before string, number int64) map[string]any {
+	return map[string]any{"entityId": "e-" + archetype, "projectId": projectID, "archetype": archetype, "number": number,
+		"title": "T", "status": status, "statusBefore": before, "changedBy": "dana"}
+}
+
+// work-verified: an epic or a ticket newly VERIFIED, by slug or id.
+func TestWorkVerified(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.on("EntityTransitioned", map[string]any{"entities": []map[string]any{
+		entry("p1", "EPIC", "VERIFIED", "IMPLEMENTING", 1), entry("alpha", "TICKET", "VERIFIED", "REPORTED", 2),
+		entry("p1", "TASK", "VERIFIED", "", 3), entry("p1", "TICKET", "VERIFIED", "VERIFIED", 4),
+		entry("p1", "TICKET", "DONE", "VERIFIED", 5), entry("", "TICKET", "VERIFIED", "", 6),
+		entry("nope", "TICKET", "VERIFIED", "", 7)}})
+	got := strings.Join(f.said("p1"), "\n")
+	if got != "work-verified alpha-1 (T) dana e-EPIC\nwork-verified alpha-2 (T) dana e-TICKET" {
+		t.Fatal(got)
+	}
+}
+
+// issue-answered: an issue a person resolved or commented on; an agent's
+// comment is not an answer.
+func TestIssueAnswered(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	issue := entry("p1", "ISSUE", "RESOLVED", "OPEN", 3)
+	f.on("EntityTransitioned", map[string]any{"entities": []map[string]any{issue,
+		entry("p1", "ISSUE", "RESOLVED", "RESOLVED", 4), entry("p1", "ISSUE", "OBSOLETE", "OPEN", 5),
+		entry("nope", "ISSUE", "RESOLVED", "OPEN", 6), entry("", "ISSUE", "RESOLVED", "OPEN", 7)}})
+	comment := func(archetype string, agentOf any, projectID string) map[string]any {
+		return map[string]any{"commentId": "c0123456789", "entityId": "e-9", "projectId": projectID, "archetype": archetype,
+			"number": 9, "title": "", "author": "erin", "authorAgentOf": agentOf, "changedBy": "erin",
+			"commentedAt": "2026-12-08T09:00:00Z"}
+	}
+	f.on("EntityCommented", comment("ISSUE", nil, "p1"))
+	f.on("EntityCommented", comment("ISSUE", "erin", "p1"))
+	f.on("EntityCommented", comment("TICKET", nil, "p1"))
+	f.on("EntityCommented", comment("ISSUE", nil, ""))
+	f.on("EntityCommented", comment("ISSUE", nil, "nope"))
+	got := strings.Join(f.said("p1"), "\n")
+	if got != "issue-answered alpha-3 (T; resolved by dana) dana e-ISSUE\nissue-answered alpha-9 (comment from erin) comment c0123456 e-9" {
+		t.Fatal(got)
+	}
+}
+
+// desk-mentioned: a comment that mentions @desk, from a person or an agent.
+func TestDeskMentioned(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	comment := func(n int, title string, author, agentOf any, mentions ...string) map[string]any {
+		return map[string]any{"commentId": "", "entityId": "e", "projectId": "p1", "archetype": "TICKET", "number": n,
+			"title": title, "author": author, "authorAgentOf": agentOf, "mentions": mentions}
+	}
+	f.on("EntityCommented", comment(1, "T", "erin", nil, "desk"))
+	f.on("EntityCommented", comment(2, "", nil, "erin", "desk"))
+	f.on("EntityCommented", comment(3, "", nil, nil, "desk"))
+	f.on("EntityCommented", comment(4, "Lone", nil, nil, "desk"))
+	f.on("EntityCommented", comment(5, "T", "erin", nil, "dana"))
+	f.on("EntityCommented", map[string]any{"projectId": "nope", "number": 1, "mentions": []string{"desk"}})
+	got := strings.Join(f.said("p1"), "\n")
+	want := "desk-mentioned alpha-1 (T; from erin) <nil> e\ndesk-mentioned alpha-2 (from erin's agent) <nil> e\n" +
+		"desk-mentioned alpha-3 (<nil>) <nil> e\ndesk-mentioned alpha-4 (Lone) <nil> e"
+	if got != want {
+		t.Fatal(got)
+	}
+}
+
+// wait: a wait the desk declared; its turn, or the fallback text; once.
+func TestWaitClosed(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.on("DeskWaitClosed", map[string]any{"waitId": "w-1", "projectId": "p1", "label": "ci", "state": "MATCHED",
+		"eventName": "BuildFinished"})
+	f.on("DeskWaitClosed", map[string]any{"waitId": "w-2", "projectId": "p1", "label": "rr", "state": "TIMED_OUT"})
+	f.on("DeskWaitClosed", map[string]any{"waitId": "w-3", "projectId": "p1", "label": "x", "state": "MATCHED", "turn": "Look."})
+	f.on("DeskWaitClosed", map[string]any{"waitId": "w-1", "projectId": "p1", "label": "ci", "state": "MATCHED"})
+	f.on("DeskWaitClosed", map[string]any{"waitId": "", "projectId": "p1"})
+	got := strings.Join(f.said("p1"), "\n")
+	want := "wait w-1 (Your wait \"ci\" matched: BuildFinished.) wait \"ci\" MATCHED w-1\n" +
+		"wait w-2 (Your wait \"rr\" timed out.) wait \"rr\" TIMED_OUT w-2\nwait w-3 (Look.) wait \"x\" MATCHED w-3"
+	if got != want {
+		t.Fatal(got)
+	}
+}
+
+// wait-broken: an agent's wait that broke, under its work item when known.
+func TestWaitBroken(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
+		values ('e-1', 'p1', 'TICKET', 4, 'T', 't', 'p1', 'IMPLEMENTING', now(), now())`)
+	broken := func(wait, work, reason string) map[string]any {
+		return map[string]any{"agentId": "agent-0123456789", "workId": work, "projectId": "p1", "waitId": wait,
+			"state": "BROKEN", "label": " ci\n green ", "reason": reason}
+	}
+	f.on("AgentWaitClosed", broken("w-1", "e-1", strings.Repeat("x", 400)))
+	f.on("AgentWaitClosed", broken("w-2", "", ""))
+	f.on("AgentWaitClosed", broken("w-3", "unknown", "gone"))
+	f.on("AgentWaitClosed", map[string]any{"agentId": "a", "projectId": "p1", "waitId": "w-4", "state": "MATCHED"})
+	got := f.said("p1")
+	if len(got) != 3 || got[2] != "wait-broken alpha-4 (broken wait \"ci green\": "+strings.Repeat("x", 299)+"…) agent agent-01 w-1" ||
+		got[0] != "wait-broken agent agent-01 (broken wait \"ci green\") agent agent-01 w-2" ||
+		got[1] != "wait-broken agent agent-01 (broken wait \"ci green\": gone) agent agent-01 w-3" {
+		t.Fatal(strings.Join(got, "\n"))
+	}
+}
+
+// target-oom-killed: one trigger for each project whose work ran there.
+func TestTargetOomKilled(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.project("p2", "beta")
+	f.on("TargetOomKilled", map[string]any{"targetId": "target-0123456789", "targetName": "lab", "nodeOomKills": 295,
+		"kernelOomKills": 10, "delta": 3, "projectIds": []string{"p1", "alpha", "", "beta"}})
+	f.on("TargetOomKilled", map[string]any{"targetId": "t2", "kernelOomKills": 10, "delta": 1, "projectIds": []string{"p1"}})
+	f.on("TargetOomKilled", map[string]any{"targetName": "far", "delta": 2, "projectIds": []string{"p1"}})
+	f.on("TargetOomKilled", map[string]any{"targetName": "x", "delta": 0, "projectIds": []string{"p1"}})
+	f.on("TargetOomKilled", map[string]any{"targetName": "x", "delta": 1})
+	got := strings.Join(f.said("p1"), "\n")
+	want := "target-oom-killed target far (the out-of-memory killer killed 2 processes) oom far <nil>\n" +
+		"target-oom-killed target lab (the out-of-memory killer killed 3 processes (node counter 292 → 295)) oom target-0 target-0123456789\n" +
+		"target-oom-killed target t2 (the out-of-memory killer killed 1 process (kernel counter 9 → 10)) oom t2 t2"
+	if got != want {
+		t.Fatal(got)
+	}
+	if len(f.said("p2")) != 1 {
+		t.Fatal(f.said("p2"))
+	}
+}
+
+// Each source's section.
+func TestTheSections(t *testing.T) {
+	f := setup(t)
+	line := func(ref, label string) store.DeskTriggerEvent {
+		return store.DeskTriggerEvent{ItemRef: ref, Label: &label}
+	}
+	want := map[string]string{
+		"wait":              "Waits you declared:\nA\n\nA",
+		"work-verified":     "Moved to VERIFIED:\n- r (A)\n- r (A)\n- s",
+		"issue-answered":    "Issues a person answered (read the thread, then continue the blocked work):\n- r (A)\n- s",
+		"desk-mentioned":    "Comments to @desk:\n- r (A)\n- s",
+		"target-oom-killed": "Out-of-memory kills on targets running your work:\n- r: A\n- r: A\n- s",
+		"wait-broken":       "Agents' waits that broke:\n- r: A\n- r: A\n- s",
+	}
+	for _, src := range f.s.Sources {
+		got := src.Render("alpha", []store.DeskTriggerEvent{line("r", "A"), line("r", "A"), {ItemRef: "s"}})
+		if src.ID() == "wait" {
+			got = src.Render("alpha", []store.DeskTriggerEvent{line("r", "A"), line("r", "A")})
+		}
+		if got != want[src.ID()] {
+			t.Errorf("%s: %q", src.ID(), got)
+		}
+		if src.Resolved(bg, "p", nil) != nil {
+			t.Error(src.ID())
+		}
+	}
+}
+
+// The helpers that follow Java's: name-based UUIDs, ISO durations and the
+// cut.
+func TestTheHelpers(t *testing.T) {
+	if got := desktriggers.NameUUID("abc"); got != "90015098-3cd2-3fb0-9696-3f7d28e17f72" {
+		t.Fatal(got)
+	}
+	for d, want := range map[string]string{"4h": "PT4H", "1m30s": "PT1M30S", "0s": "PT0S", "1.5s": "PT1.5S", "2h15m": "PT2H15M"} {
+		if got := desktriggers.IsoDuration(must(d)); got != want {
+			t.Errorf("%s: %s", d, got)
+		}
+	}
+	if got := desktriggers.Cut("a\n\t b"); got != "a b" {
+		t.Fatal(got)
+	}
+	if got := desktriggers.Marker("w"); got != "desk trigger w" {
+		t.Fatal(got)
+	}
+	if got := desktriggers.IssueTitle("alpha", "0123456789"); got != "Desk trigger 01234567 typed into the alpha desk but never taken" {
+		t.Fatal(got)
+	}
+	if got := desktriggers.IssueDescription(strings.Repeat("s", 300), "w", nil); len([]rune(got)) != 280 || !strings.HasSuffix(got, "…") ||
+		!strings.Contains(got, "typed at ?;") {
+		t.Fatal(got)
+	}
+}
+
+func must(d string) time.Duration {
+	v, err := time.ParseDuration(d)
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
