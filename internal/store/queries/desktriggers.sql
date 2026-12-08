@@ -26,8 +26,9 @@ delete from desk_trigger_window where id = $1;
 update desk_trigger_window set closes_at = sqlc.arg(at) where id = sqlc.arg(id) and closes_at > sqlc.arg(at);
 
 -- name: CountDeskTriggerLinesOfRef :one
--- How many lines of the source name the item, in any window.
-select count(*) from desk_trigger_event where source = $1 and item_ref = $2;
+-- How many lines of the source name the item, in any window of the project.
+select count(*) from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.source = $1 and e.item_ref = $2 and w.project_id = $3;
 
 -- name: CountDeskTriggerLinesOfItem :one
 -- How many lines of the source carry the item id, in any window.

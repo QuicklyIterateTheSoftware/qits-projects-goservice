@@ -167,6 +167,19 @@ under its event prefix), `target-oom-killed` (TargetOomKilled) and `wait-broken`
   no agents when it fails, so a drop would rest on no evidence.
 - A prompt that got no answer records only that, never the transport's error text.
 
+Where it is stricter than Java, on purpose:
+
+- A `DeskWaitClosed` is read only under a qits-workspaces publisher (`WaitPublishers`): its turn
+  goes into the desk's prompt and skips the drops. qits-events takes the publisher as the event
+  says it, so this narrows and does not prove. Java reads any publisher. Nothing in this service
+  records which waits a desk declared, so a wait id is not checked against one. Like Java
+  (`DeskTriggerListener.java:169`), a wait is admitted with delivery off.
+- A wait wakes a desk once per project; Java counts every project's lines
+  (`WaitClosedSource.java:88`), so one project's wait id suppressed another's.
+- What an event says is cleaned before it is stored: the item, the cause and the label on one line
+  without control characters, at most 1000 characters; a wait's turn keeps its lines, loses its
+  other control characters and is cut at 4000. Java stores them as they came.
+
 **Not ported, by choice** (each is the simplest safe option; see the feature's report):
 
 - `AgentCapabilityRelay`, the resolvers-stale refresh, legacy placement pins and adoption, the

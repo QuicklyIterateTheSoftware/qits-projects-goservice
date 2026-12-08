@@ -124,7 +124,13 @@ func (s *Service) admissible(ctx context.Context, src Source, t Trigger) (Trigge
 	return t, true, nil
 }
 
-// admit puts the trigger into its project's open window, opening one that
+// admit puts the trigger into its project's open window. What it stores
+// of the event's text, which a desk will read, is cleaned first: the item,
+// the cause and the label on one line without control characters and at
+// most lineMax characters; the turn of a wait the desk declared keeps its
+// lines and is cut at turnMax. Java stores them as they came.
+//
+// It puts the trigger into its project's open window, opening one that
 // closes after Window when there is none (Java DeskTriggerWindows.admit). A
 // window's close is set once and never pushed back; a trigger the desk asked
 // for brings it forward to now. A repeat is one line, and a line some
@@ -154,9 +160,13 @@ func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Tim
 		if when.IsZero() {
 			when = at
 		}
+		label := oneLine(t.Label, lineMax)
+		if src.RequestedByDesk() {
+			label = block(t.Label, turnMax)
+		}
 		n, err := q.AdmitDeskTriggerEvent(ctx, store.AdmitDeskTriggerEventParams{ID: ids.New().String(), WindowID: id,
-			Source: src.ID(), ItemRef: t.ItemRef, ItemID: optional(t.ItemID), Label: optional(t.Label),
-			Cause: optional(t.Cause), CommentID: optional(t.CommentID), EventID: t.EventID,
+			Source: src.ID(), ItemRef: oneLine(t.ItemRef, lineMax), ItemID: optional(t.ItemID), Label: optional(label),
+			Cause: optional(oneLine(t.Cause, lineMax)), CommentID: optional(t.CommentID), EventID: t.EventID,
 			OccurredAt: when.UTC().Truncate(time.Microsecond), AdmittedAt: at})
 		if err != nil {
 			return err

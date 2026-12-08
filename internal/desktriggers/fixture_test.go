@@ -147,7 +147,8 @@ func (f *fixture) frame(name string, payload any) eventstream.Frame {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return eventstream.Frame{ID: ids.New().String(), Name: name, OccurredAt: f.now, Payload: string(raw)}
+	return eventstream.Frame{ID: ids.New().String(), Name: name, OccurredAt: f.now, Payload: string(raw),
+		Publisher: desktriggers.WaitPublishers[0]}
 }
 
 func (f *fixture) on(name string, payload any) {

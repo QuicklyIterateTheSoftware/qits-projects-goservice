@@ -79,7 +79,7 @@ func TestTheDrops(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.on("EntityTransitioned", verified("nope", 1, "x", "dana"))
-	f.on("DeskWaitClosed", map[string]any{"waitId": "w-0", "projectId": "nope"})
+	f.on("TargetOomKilled", map[string]any{"targetName": "lab", "delta": 1, "projectIds": []string{"nope"}})
 	f.on("EntityTransitioned", verified("p2", 1, "x", "dana"))
 	if len(f.windows("p2")) != 0 {
 		t.Fatal("delivery off")

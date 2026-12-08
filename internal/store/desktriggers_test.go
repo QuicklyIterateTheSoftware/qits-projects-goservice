@@ -52,10 +52,13 @@ func TestDeskTriggerAdmission(t *testing.T) {
 		want int64
 	}{
 		{func() (int64, error) {
-			return q.CountDeskTriggerLinesOfRef(bg, store.CountDeskTriggerLinesOfRefParams{Source: "s", ItemRef: "a"})
+			return q.CountDeskTriggerLinesOfRef(bg, store.CountDeskTriggerLinesOfRefParams{Source: "s", ItemRef: "a", ProjectID: "p"})
 		}, 1},
 		{func() (int64, error) {
-			return q.CountDeskTriggerLinesOfRef(bg, store.CountDeskTriggerLinesOfRefParams{Source: "x", ItemRef: "a"})
+			return q.CountDeskTriggerLinesOfRef(bg, store.CountDeskTriggerLinesOfRefParams{Source: "s", ItemRef: "a", ProjectID: "o"})
+		}, 0},
+		{func() (int64, error) {
+			return q.CountDeskTriggerLinesOfRef(bg, store.CountDeskTriggerLinesOfRefParams{Source: "x", ItemRef: "a", ProjectID: "p"})
 		}, 0},
 		{func() (int64, error) {
 			return q.CountDeskTriggerLinesOfItem(bg, store.CountDeskTriggerLinesOfItemParams{Source: "s", ItemID: ptr("item-b")})

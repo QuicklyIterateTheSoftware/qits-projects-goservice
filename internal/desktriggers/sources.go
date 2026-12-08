@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
@@ -225,8 +225,21 @@ func (deskMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
 	return "Comments to @desk:\n" + lines(events, true)
 }
 
+// WaitPublishers are the publishers a DeskWaitClosed is read from:
+// qits-workspaces, the Java service (its Maven coordinates, the
+// eventstream library's default) and its Go successor. A wait's turn goes
+// into the desk's prompt and skips the drops, so an event under any other
+// publisher is not read. The publisher is what the event says: qits-events
+// takes it as written, from any qits:system caller and, on its createEvent
+// API, from a person or a desk; it narrows, it does not prove. Java reads
+// every publisher.
+var WaitPublishers = []string{"eu.wohlben.qits:qits-workspaces-service", "qits-workspaces-goservice"}
+
 // waitClosed: a qits wait the desk declared closed (Java WaitClosedSource,
-// qits-workspaces' DeskWaitClosed). It answers the desk.
+// qits-workspaces' DeskWaitClosed). It answers the desk: like Java
+// (DeskTriggerListener.java:169), it is admitted with delivery off.
+// Nothing here records which waits a desk declared (qits-workspaces holds
+// them), so a wait id is not checked against one.
 type waitClosed struct{}
 
 func (waitClosed) ID() string            { return "wait" }
@@ -249,6 +262,9 @@ type deskWaitClosed struct {
 }
 
 func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	if !slices.Contains(WaitPublishers, f.Publisher) {
+		return nil, fmt.Errorf("a DeskWaitClosed published by %q, not by qits-workspaces, is not read", f.Publisher)
+	}
 	var c deskWaitClosed
 	if err := f.Decode(&c); err != nil {
 		return nil, err
@@ -256,9 +272,15 @@ func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 	if blank(c.WaitID) || blank(c.ProjectID) {
 		return nil, nil
 	}
+	p, err := project(ctx, q, c.ProjectID)
+	if err != nil || p == nil {
+		return nil, err
+	}
 	// A wait closes once: a redelivery after its window closed would wake
-	// the desk twice.
-	n, err := q.CountDeskTriggerLinesOfRef(ctx, store.CountDeskTriggerLinesOfRefParams{Source: w.ID(), ItemRef: c.WaitID})
+	// the desk twice. Only the project's own windows count; Java counts
+	// every project's (WaitClosedSource.java:88).
+	n, err := q.CountDeskTriggerLinesOfRef(ctx, store.CountDeskTriggerLinesOfRefParams{Source: w.ID(), ItemRef: c.WaitID,
+		ProjectID: p.ID})
 	if err != nil || n > 0 {
 		return nil, err
 	}
@@ -272,14 +294,14 @@ func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 		if c.State == "TIMED_OUT" {
 			how = "timed out"
 		}
-		turn = "Your wait \"" + c.Label + "\" " + how
+		turn = "Your wait \"" + oneLine(c.Label, detailMax) + "\" " + how
 		if !blank(c.EventName) {
-			turn += ": " + c.EventName
+			turn += ": " + oneLine(c.EventName, detailMax)
 		}
 		turn += "."
 	}
-	cause := "wait \"" + c.Label + "\" " + c.State
-	return []Trigger{{ProjectID: c.ProjectID, ItemRef: c.WaitID, ItemID: c.WaitID, Cause: cause, Label: turn, EventID: id,
+	cause := "wait \"" + oneLine(c.Label, detailMax) + "\" " + oneLine(c.State, detailMax)
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.WaitID, ItemID: c.WaitID, Cause: cause, Label: turn, EventID: id,
 		OccurredAt: occurred(c.ClosedAt, f), Principal: cause}}, nil
 }
 
@@ -294,15 +316,59 @@ func (waitClosed) Render(_ string, events []store.DeskTriggerEvent) string {
 // detailMax is the longest a label's part is (Java RequestFailedSource.DETAIL_MAX).
 const detailMax = 300
 
-var spaces = regexp.MustCompile(`\s+`)
+// lineMax is the longest an item, a cause or a label is stored; turnMax
+// the longest a wait's turn is.
+const (
+	lineMax = 1000
+	turnMax = 4000
+)
 
 // cut is detail on one line, at most detailMax characters.
-func cut(detail string) string {
-	one := []rune(spaces.ReplaceAllString(detail, " "))
-	if len(one) <= detailMax {
-		return string(one)
+func cut(detail string) string { return oneLine(detail, detailMax) }
+
+// oneLine is s on one line: each run of white space and control
+// characters is one space; at most max characters, the last "…" when cut.
+func oneLine(s string, max int) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range s {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			gap = true
+			continue
+		}
+		if gap && b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		gap = false
+		b.WriteRune(r)
 	}
-	return string(one[:detailMax-1]) + "…"
+	return capped(b.String(), max)
+}
+
+// block is s with its lines kept and every other control character
+// dropped, at most max characters.
+func block(s string, max int) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n':
+			return r
+		case r == '\t':
+			return ' '
+		case unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, s)
+	return capped(s, max)
+}
+
+func capped(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max-1]) + "…"
 }
 
 // waitBroken: an agent's qits wait broke (Java WaitBrokenSource,

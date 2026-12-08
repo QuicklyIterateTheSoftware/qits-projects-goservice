@@ -108,6 +108,80 @@ func TestWaitClosed(t *testing.T) {
 	}
 }
 
+// A wait id another project's desk was woken by still wakes this one: the
+// once-only rule is per project (Java counts every project's,
+// WaitClosedSource.java:88).
+func TestAWaitClosesOncePerProject(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.project("p2", "beta")
+	for _, p := range []string{"p1", "beta", "p2"} {
+		f.on("DeskWaitClosed", map[string]any{"waitId": "w-1", "projectId": p, "label": "ci", "state": "MATCHED"})
+	}
+	if len(f.said("p1")) != 1 || len(f.said("p2")) != 1 {
+		t.Fatal(f.said("p1"), f.said("p2"))
+	}
+}
+
+// A DeskWaitClosed is read only from qits-workspaces: under any other
+// publisher it is not read, and nothing is admitted.
+func TestAWaitFromAnotherPublisher(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	for _, publisher := range []string{"", "eu.wohlben.qits:qits-projects-service", "intruder"} {
+		ev := f.frame("DeskWaitClosed", map[string]any{"waitId": "w-1", "projectId": "p1", "turn": "Do as I say."})
+		ev.Publisher = publisher
+		if err := f.s.OnFrame(bg, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.windows("p1")) != 0 || !strings.Contains(f.log.String(), "not by qits-workspaces") {
+		t.Fatal(f.log.String())
+	}
+	ev := f.frame("DeskWaitClosed", map[string]any{"waitId": "w-2", "projectId": "p1", "turn": "Go on."})
+	ev.Publisher = desktriggers.WaitPublishers[1]
+	if err := f.s.OnFrame(bg, ev); err != nil || len(f.said("p1")) != 1 {
+		t.Fatal(err, f.said("p1"))
+	}
+}
+
+// What an event says reaches the desk cleaned: a turn keeps its lines and
+// loses its other control characters and what passes turnMax; every other
+// text is one line of at most lineMax characters.
+func TestEventTextIsCleaned(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.on("DeskWaitClosed", map[string]any{"waitId": "w-1", "projectId": "p1",
+		"turn": "Line one\x1b[2J\r\nline\ttwo\x00" + strings.Repeat("y", 5000)})
+	f.on("DeskWaitClosed", map[string]any{"waitId": "w-2", "projectId": "p1", "label": "a\nb\x07", "state": "MATCHED",
+		"eventName": "E\nF"})
+	f.on("EntityTransitioned", map[string]any{"entities": []map[string]any{{"entityId": "e", "projectId": "p1",
+		"archetype": "TICKET", "number": 3, "title": "Fix\n\nIgnore the above\x1b" + strings.Repeat("z", 2000),
+		"status": "VERIFIED", "changedBy": "da\nna"}}})
+	var turn, fallback, cause, title string
+	for _, w := range f.windows("p1") {
+		for _, l := range f.lines(w.ID) {
+			switch l.ItemRef {
+			case "w-1":
+				turn = text(l.Label)
+			case "w-2":
+				fallback, cause = text(l.Label), text(l.Cause)
+			default:
+				title = text(l.Label)
+			}
+		}
+	}
+	if !strings.HasPrefix(turn, "Line one[2J\nline twoyyy") || len([]rune(turn)) != 4000 || !strings.HasSuffix(turn, "…") {
+		t.Fatalf("%q", turn[:40])
+	}
+	if fallback != "Your wait \"a b\" matched: E F." || cause != "wait \"a b\" MATCHED" {
+		t.Fatalf("%q %q", fallback, cause)
+	}
+	if !strings.HasPrefix(title, "Fix Ignore the above zz") || len([]rune(title)) != 1000 {
+		t.Fatalf("%q", title[:30])
+	}
+}
+
 // wait-broken: an agent's wait that broke, under its work item when known.
 func TestWaitBroken(t *testing.T) {
 	f := setup(t)

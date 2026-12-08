@@ -85,17 +85,19 @@ func (q *Queries) CountDeskTriggerLinesOfItem(ctx context.Context, arg CountDesk
 }
 
 const countDeskTriggerLinesOfRef = `-- name: CountDeskTriggerLinesOfRef :one
-select count(*) from desk_trigger_event where source = $1 and item_ref = $2
+select count(*) from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.source = $1 and e.item_ref = $2 and w.project_id = $3
 `
 
 type CountDeskTriggerLinesOfRefParams struct {
-	Source  string
-	ItemRef string
+	Source    string
+	ItemRef   string
+	ProjectID string
 }
 
-// How many lines of the source name the item, in any window.
+// How many lines of the source name the item, in any window of the project.
 func (q *Queries) CountDeskTriggerLinesOfRef(ctx context.Context, arg CountDeskTriggerLinesOfRefParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countDeskTriggerLinesOfRef, arg.Source, arg.ItemRef)
+	row := q.db.QueryRow(ctx, countDeskTriggerLinesOfRef, arg.Source, arg.ItemRef, arg.ProjectID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
