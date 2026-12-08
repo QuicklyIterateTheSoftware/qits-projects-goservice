@@ -125,6 +125,20 @@ func (c Caller) IsDesk() bool {
 	return c.Has(Desk) && !c.HasAny(Admin, AdminAgent, System)
 }
 
+// IsDeskAdmin is true for the delivery desk's coordinator rights:
+// qits:desk-admin without a wider role (Java AgentAccess.isDeskAdmin,
+// qits-3436).
+func (c Caller) IsDeskAdmin() bool {
+	return c.Has(DeskAdmin) && !c.HasAny(Admin, AdminAgent, System)
+}
+
+// IsPlatformWide is true for a token that reaches every project: qits:admin,
+// qits:admin-agent or qits:system (Java AgentAccess.isPlatformWide,
+// qits-3436).
+func (c Caller) IsPlatformWide() bool {
+	return c.HasAny(Admin, AdminAgent, System)
+}
+
 // IsBoundAgent is true for an agent's token without any of wider (Java
 // AgentAccess.isBoundAgent).
 func (c Caller) IsBoundAgent(wider ...string) bool {

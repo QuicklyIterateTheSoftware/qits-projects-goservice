@@ -156,13 +156,14 @@ func credentialBody(r *http.Request) (*string, error) {
 	return body.Value, nil
 }
 
-// deskAdminMayEdit: the delivery desk (qits:desk-admin, whatever else the
-// token holds) never edits its own brief, project.delivery, nor the
-// development guide, which is part of every brief (Java
-// AgentSurfaceConfigurationController.update). The key is compared trimmed
-// and in any case.
+// deskAdminMayEdit: the delivery desk (qits:desk-admin without a wider
+// role, caller.IsDeskAdmin) never edits its own brief, project.delivery, nor
+// the development guide, which is part of every brief (Java
+// AgentSurfaceConfigurationController.update). A token holding qits:admin,
+// qits:admin-agent or qits:system beside it is judged by the wider role
+// (qits-3436). The key is compared trimmed and in any case.
 func deskAdminMayEdit(c caller.Caller, key string) error {
-	if !c.Has(caller.DeskAdmin) {
+	if !c.IsDeskAdmin() {
 		return nil
 	}
 	k := strings.ToLower(wording.Trim(key))

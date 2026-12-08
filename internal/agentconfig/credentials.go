@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -56,17 +57,32 @@ func (s Service) SetCredential(ctx context.Context, key string, value *string, b
 	return Credential{Key: k, UpdatedAt: events.Instant(now), UpdatedBy: by}, nil
 }
 
-// DeleteCredential removes a credential; a 404 when none is set.
+// DeleteCredential removes a credential; a 404 when none is set, and a 400
+// naming them while any catalog entry still names it (Java
+// AgentMcpCredentialStore.delete, qits-3436).
 func (s Service) DeleteCredential(ctx context.Context, key string) error {
 	k, err := requireCredentialKey(&key)
 	if err != nil {
 		return err
 	}
-	n, err := s.q().DeleteCredential(ctx, k)
-	if err == nil && n == 0 {
-		return notFound("No MCP credential: " + k)
-	}
-	return err
+	return s.inTx(ctx, func(q *store.Queries) error {
+		if _, err := q.GetCredentialValue(ctx, k); errors.Is(err, pgx.ErrNoRows) {
+			return notFound("No MCP credential: " + k)
+		} else if err != nil {
+			return err
+		}
+		naming, err := q.ListCatalogKeysNamingCredential(ctx, k)
+		if err != nil {
+			return err
+		}
+		if len(naming) > 0 {
+			return badRequest("`" + k + "` is still named by the catalog entries " + strings.Join(naming, ", ") +
+				". Point them at another credential or delete them first — deleting it here would" +
+				" leave them naming a credential that is not set.")
+		}
+		_, err = q.DeleteCredential(ctx, k)
+		return err
+	})
 }
 
 // credentialValue is the value set under key; false when none is set or it

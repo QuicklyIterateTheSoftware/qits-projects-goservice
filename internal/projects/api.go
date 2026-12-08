@@ -66,7 +66,7 @@ func Handlers(d *app.Deps, hub *hints.Hub) map[string]http.Handler {
 		},
 		"POST " + prefix + "/projects/{projectId}/agent-config-repository": func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("projectId")
-			if err := s.requireDeskProject(r.Context(), caller.From(r.Context()), id); err != nil {
+			if err := s.requireCallerProject(r.Context(), caller.From(r.Context()), id); err != nil {
 				app.WriteError(w, d.Log, err)
 				return
 			}

@@ -182,6 +182,27 @@ func TestTheCredentials(t *testing.T) {
 	}
 }
 
+// TestACredentialAnEntryNamesIsNotDeleted: a credential a catalog entry
+// still names is a 400 naming every such entry, and stays (qits-3436).
+func TestACredentialAnEntryNamesIsNotDeleted(t *testing.T) {
+	f := setup(t)
+	f.call("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, map[string]any{"value": "v"})
+	f.sql("insert into agent_mcp_catalog_entry (catalog_key, display_name, url, header_name, credential_key, allowed_tools, created_at, updated_at) " +
+		"values ('weather', 'Weather', 'https://w', 'Authorization', 'env.WEATHER', '', now(), now()), " +
+		"('maps', 'Maps', 'https://m', 'Authorization', 'env.WEATHER', '', now(), now())")
+	if code, out := f.call("DELETE", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, nil); code != 400 ||
+		!strings.HasPrefix(out["message"].(string), "`env.WEATHER` is still named by the catalog entries maps, weather.") {
+		t.Fatal(code, out)
+	}
+	if _, out := f.call("GET", "/agent-mcp-catalog/credentials", f.admin, nil); len(out["credentials"].([]any)) != 1 {
+		t.Fatal("the refused delete removed the credential", out)
+	}
+	f.sql("delete from agent_mcp_catalog_entry")
+	if code, _ := f.call("DELETE", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, nil); code != 204 {
+		t.Fatal(code)
+	}
+}
+
 // TestNoAnswerLogOrEventCarriesASecret: a credential's value leaves only in
 // the agent configuration document (document_test.go), never in an
 // editor's answer, a revision snapshot, a log line, an event or an error.
