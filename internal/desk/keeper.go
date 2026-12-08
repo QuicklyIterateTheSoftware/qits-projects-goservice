@@ -86,15 +86,24 @@ func (s *Service) reconcileLeases(ctx context.Context) {
 		s.D.Log.Warn("the desk keeper could not list the leases", "error", err)
 		return
 	}
+	readAt := s.D.Clock()
 	byID := map[string]systemleases.Lease{}
 	for _, l := range listed {
 		if l.SlotType == "" || l.SlotType == systemleases.SlotType {
 			byID[l.ID] = l
 		}
 	}
+	desked := map[string]bool{}
+	for _, row := range rows {
+		desked[text(row.LeaseID)] = true
+	}
+	s.keepResolvers(desked)
 	for _, row := range rows {
 		id := text(row.LeaseID)
 		lease, ok := byID[id]
+		if ok {
+			s.noteResolvers(lease, readAt)
+		}
 		if !ok {
 			read, err := s.Leases.Get(ctx, id)
 			if err != nil {

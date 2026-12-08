@@ -170,9 +170,26 @@ func TestFramesUpdateTheRegistry(t *testing.T) {
 		reg.SessionActivity(project, "x", "c1") != "" || reg.SessionActivity("other", "s1", "") != "" {
 		t.Fatal("activity")
 	}
+	// The rollup is the busiest live session; the use stamp is the last
+	// frame that showed somebody at the desk.
+	if reg.Activity(project) != "BUSY" || reg.Activity("other") != "" {
+		t.Fatal("rollup", reg.Activity(project))
+	}
+	d.Send(t, map[string]any{"type": "agentActivity", "sessionId": "s1", "state": "SOMETHING-NEW"})
+	d.Send(t, map[string]any{"type": "agentActivity", "sessionId": "s3", "state": "WAITING"})
+	eventually(t, "waiting", func() bool { return reg.Activity(project) == "WAITING" })
+	if used, ok := reg.LastUse(project); !ok || used.IsZero() {
+		t.Fatal("no use stamp")
+	}
+	if _, ok := reg.LastUse("other"); ok {
+		t.Fatal("use of a project with no frames")
+	}
 	reg.Forget(project)
-	if reg.SessionActivity(project, "s1", "") != "" {
+	if reg.SessionActivity(project, "s1", "") != "" || reg.Activity(project) != "" {
 		t.Fatal("not forgotten")
+	}
+	if _, ok := reg.LastUse(project); ok {
+		t.Fatal("use not forgotten")
 	}
 	if err := reg.Send(context.Background(), "other", daemon.Ack{Type: "ack"}); !errors.Is(err, daemon.ErrNotConnected) {
 		t.Fatal(err)
@@ -226,10 +243,16 @@ func TestTheControlSocketsAccess(t *testing.T) {
 		{"the desk's token", e.idp.MintClaims(t, map[string]any{"sub": "tok-desk"}, "qits:system"), 101},
 	} {
 		d := e.daemon(t, c.bearer, 1, nil)
-		if got := d.Connect(t); got != c.want {
+		got := d.Connect(t)
+		if got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 		d.Shutdown()
+		if got == 101 {
+			// The next case connects to the same project: wait until this
+			// connection is gone, or it is refused as a second one.
+			eventually(t, "released", func() bool { _, ok := e.host.Registry.Lookup(project); return !ok })
+		}
 	}
 	// The desk token of p1 opens no other project's socket.
 	other := &daemontest.Daemon{Base: e.url, ProjectID: "p2", Bearer: e.idp.MintClaims(t, map[string]any{"sub": "tok-desk"}, "qits:agent")}

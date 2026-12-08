@@ -57,6 +57,7 @@ type Registry struct {
 	activity   map[string]map[string]activity
 	listeners  []Listener
 	lastActive map[string]time.Time
+	lastUse    map[string]time.Time
 
 	// gone is told a project's current connection closed (the tunnel's
 	// pending nonces).
@@ -74,7 +75,8 @@ func NewRegistry(log *slog.Logger) *Registry {
 		log = slog.Default()
 	}
 	return &Registry{log: log, now: time.Now, conns: map[string]*conn{}, failures: map[string]string{},
-		activity: map[string]map[string]activity{}, lastActive: map[string]time.Time{}}
+		activity: map[string]map[string]activity{}, lastActive: map[string]time.Time{},
+		lastUse: map[string]time.Time{}}
 }
 
 // Listen adds a listener. Add listeners before the server starts.
@@ -191,6 +193,16 @@ func (r *Registry) LastActivity(projectID string) (time.Time, bool) {
 	return t, ok
 }
 
+// LastUse is when a frame last showed somebody using the project's desk
+// (EvidencesUse; Java AgentDaemonRegistry.lastAgentActivityAt). None is the
+// quietest a desk gets.
+func (r *Registry) LastUse(projectID string) (time.Time, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.lastUse[projectID]
+	return t, ok
+}
+
 // Forget drops what the registry remembers of a project whose desk is gone.
 func (r *Registry) Forget(projectID string) {
 	r.mu.Lock()
@@ -198,13 +210,12 @@ func (r *Registry) Forget(projectID string) {
 	delete(r.failures, projectID)
 	delete(r.activity, projectID)
 	delete(r.lastActive, projectID)
+	delete(r.lastUse, projectID)
 }
 
-// SessionActivity is the activity the daemon last reported for a session,
-// by its session id or else its command id; "" for none.
-func (r *Registry) SessionActivity(projectID, sessionID, commandID string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+// sessions are the project's live session activities: an ENDED one goes
+// after EndedActivityTTL, any after StaleActivityTTL. Call with r.mu held.
+func (r *Registry) sessions(projectID string) map[string]activity {
 	sessions := r.activity[projectID]
 	now := r.now()
 	for key, a := range sessions {
@@ -213,6 +224,33 @@ func (r *Registry) SessionActivity(projectID, sessionID, commandID string) strin
 			delete(sessions, key)
 		}
 	}
+	return sessions
+}
+
+// activityRank orders the states the rollup folds: an unknown one ranks
+// below every known one.
+var activityRank = map[string]int{ActivityBusy: 4, ActivityWaiting: 3, ActivityIdle: 2, ActivityEnded: 1}
+
+// Activity is the busiest state of the project's live sessions, "" when
+// none reported one (Java AgentDaemonRegistry.agentActivity).
+func (r *Registry) Activity(projectID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out, rank := "", -1
+	for _, a := range r.sessions(projectID) {
+		if n := activityRank[a.state]; n > rank {
+			out, rank = a.state, n
+		}
+	}
+	return out
+}
+
+// SessionActivity is the activity the daemon last reported for a session,
+// by its session id or else its command id; "" for none.
+func (r *Registry) SessionActivity(projectID, sessionID, commandID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	sessions := r.sessions(projectID)
 	for _, key := range []string{sessionID, commandID} {
 		if a, ok := sessions[key]; key != "" && ok {
 			return a.state
@@ -247,6 +285,9 @@ func (r *Registry) onFrame(ctx context.Context, c *conn, f Frame) {
 	id := c.info.ProjectID
 	r.mu.Lock()
 	r.lastActive[id] = r.now()
+	if EvidencesUse(f) {
+		r.lastUse[id] = r.now()
+	}
 	listeners := append([]Listener(nil), r.listeners...)
 	r.mu.Unlock()
 	switch f.Type {

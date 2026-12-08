@@ -23,8 +23,13 @@ var topics = map[string]string{"EPICS": "epics", "TICKETS": "tickets", "COMMANDS
 type wire struct{ s *Service }
 
 // Hello: a daemon said hello. It is sent its credentials and sessions, and
-// the prompts held for its named agents (Java AgentDaemonRegistry.onHello).
+// the prompts held for its named agents (Java AgentDaemonRegistry.onHello);
+// when the desks are owned, its harness capabilities are read
+// (AgentCapabilityRelay).
 func (w wire) Hello(projectID string) {
+	if w.s.Leases != nil {
+		go w.s.relayCapabilities(context.Background(), projectID)
+	}
 	go func() {
 		ctx := context.Background()
 		w.s.pushCredentials(ctx, projectID)

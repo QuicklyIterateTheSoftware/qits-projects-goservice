@@ -68,6 +68,10 @@ type Service struct {
 	// poll is how often a removed desk's ending lease is read; a second
 	// when zero.
 	poll time.Duration
+	// relaying holds the projects whose capability relay runs.
+	relaying map[string]bool
+	// res is what this process knows of the leases' resolvers.
+	res *resolvers
 }
 
 // Attach builds the desks and the daemon's host on d, and wires them into

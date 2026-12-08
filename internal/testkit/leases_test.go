@@ -21,9 +21,25 @@ func TestTheFakeLeases(t *testing.T) {
 	if got, _ := l.Get(ctx, "none"); got != nil {
 		t.Fatal(got)
 	}
-	if got, _ := l.Refresh(ctx, a.ID); got.ID != a.ID {
+	if got, _ := l.Refresh(ctx, a.ID); got.ID != a.ID || *got.Generation != 1 {
 		t.Fatal(got)
 	}
+	if got, _ := l.Refresh(ctx, a.ID); *got.Generation != 2 || len(l.Refreshed) != 2 {
+		t.Fatal(got)
+	}
+	if got, _ := l.Refresh(ctx, "none"); got != nil {
+		t.Fatal(got)
+	}
+	l.Resolvers(a.ID, true)
+	l.Resolvers("none", true)
+	if got, _ := l.Get(ctx, a.ID); !*got.ResolversStale {
+		t.Fatal(got)
+	}
+	l.RefreshErr = errors.New("refused")
+	if _, err := l.Refresh(ctx, a.ID); err == nil {
+		t.Fatal("refused")
+	}
+	l.RefreshErr = nil
 	l.Set(a.ID, systemleases.Running, "")
 	if list, _ := l.List(ctx); len(list) != 1 || list[0].State != systemleases.Running {
 		t.Fatal(list)

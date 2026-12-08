@@ -139,6 +139,16 @@ prompts it on a schedule. The control socket listens either way, which is safe b
 daemon dials only the URL its spec names, and only this service's specs name this service; its
 fresh database binds no desk token, so a platform desk token is refused.
 
+**Capability relay and stale resolvers** (qits-3455), both only when the desks are owned. On a
+daemon's hello, `agents/available` is read and recorded in the harness capability catalogue
+(`AgentCapabilityRelay`): one window per project, a daemon not ready (no answer, non-2xx other than
+404, an empty body) is asked again up to 12 times with a wait doubling from 2 s to 30 s, and a
+window that ends unanswered is a warning. The keeper keeps what each lease listing says of its
+resolvers; a RUNNING desk whose spec is unchanged and whose lease reads stale is refreshed between
+turns (`POST /system/api/leases/{id}/refresh`), once per generation until 30 minutes have passed,
+and not on a reading made within 2 minutes of a roll. Java's settings for the relay's pace and the
+cooldown are constants here.
+
 **Named agents** (`NamedAgents`, `NamedAgentHost`): `desk` (surface `project.work`, the desk's own
 session) and `ui-builder` (surface `project.ui-builder`). Each has its own idp token (kind
 `named-agent`). A prompt to an agent whose session is not up is held (202 STARTING) and delivered
@@ -182,8 +192,7 @@ Where it is stricter than Java, on purpose:
 
 **Not ported, by choice** (each is the simplest safe option; see the feature's report):
 
-- `AgentCapabilityRelay`, the resolvers-stale refresh, legacy placement pins and adoption, the
-  explicit legacy target override and the capacity API.
+- Legacy placement pins and adoption, the explicit legacy target override and the capacity API.
 - The spec roll waits for no quiet moment: a changed spec is replaced at once.
 - An idle timeout must be positive; Java's "zero disables" is not kept.
 

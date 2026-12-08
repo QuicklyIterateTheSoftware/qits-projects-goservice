@@ -56,3 +56,14 @@ var bg = context.Background()
 
 // SetEndingDeadline sets how long a removed desk's lease is waited on.
 func SetEndingDeadline(d time.Duration) { endingDeadline = d }
+
+// SetRelayPace sets the capability relay's attempts and waits.
+func SetRelayPace(attempts int, initial, most time.Duration) {
+	relayAttempts, relayInitial, relayMax = attempts, initial, most
+}
+
+// Relay runs one capability relay window.
+func (s *Service) Relay(ctx context.Context, projectID string) { s.relayCapabilities(ctx, projectID) }
+
+// SetRefreshCooldown sets how long a refreshed lease is left alone.
+func SetRefreshCooldown(d time.Duration) { refreshCooldown = d }

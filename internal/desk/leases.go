@@ -302,7 +302,11 @@ func (s *Service) roll(ctx context.Context, projectID string) {
 		return
 	}
 	spec, err := compose(s.D.Config.Desk, s.D.Config.Domain, p, row, document)
-	if err != nil || spec.hash == text(row.SpecHash) {
+	if err != nil {
+		return
+	}
+	if spec.hash == text(row.SpecHash) {
+		s.refreshIfStale(ctx, row, s.D.Clock())
 		return
 	}
 	rolled, err := s.Leases.ReplaceSpec(ctx, *row.LeaseID, spec.spec)
@@ -310,6 +314,7 @@ func (s *Service) roll(ctx context.Context, projectID string) {
 		s.D.Log.Warn("could not roll the desk onto its new spec; the keeper asks again", "project", projectID, "error", err)
 		return
 	}
+	s.rolled(*row.LeaseID, s.D.Clock())
 	_, _, _ = s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
 		if text(r.LeaseID) != *row.LeaseID {
 			return false

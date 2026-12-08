@@ -25,6 +25,9 @@ type Leases struct {
 	Ended   []string
 	Purged  []string
 	Created int
+	// Refreshed are the leases refreshed; RefreshErr is a refresh's answer.
+	Refreshed  []string
+	RefreshErr error
 }
 
 func (l *Leases) init() {
@@ -100,9 +103,33 @@ func (l *Leases) ReplaceSpec(_ context.Context, id string, spec systemleases.Spe
 	return &c, nil
 }
 
-// Refresh answers the lease.
+// Refresh records the refresh and answers the lease at its next
+// generation.
 func (l *Leases) Refresh(ctx context.Context, id string) (*systemleases.Lease, error) {
+	l.mu.Lock()
+	if l.RefreshErr != nil {
+		l.mu.Unlock()
+		return nil, l.RefreshErr
+	}
+	l.Refreshed = append(l.Refreshed, id)
+	if lease, ok := l.Leases[id]; ok {
+		gen := int64(1)
+		if lease.Generation != nil {
+			gen = *lease.Generation + 1
+		}
+		lease.Generation = &gen
+	}
+	l.mu.Unlock()
 	return l.Get(ctx, id)
+}
+
+// Resolvers sets what a lease's listing says of its resolvers.
+func (l *Leases) Resolvers(id string, stale bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if lease, ok := l.Leases[id]; ok {
+		lease.ResolversStale = &stale
+	}
 }
 
 // End ends the lease at once.
