@@ -3,6 +3,7 @@ package work_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -271,16 +272,58 @@ func TestAPersonsFlowPress(t *testing.T) {
 	if got["phase"] != "implement" || f.status(q) != "IMPLEMENTING" || f.row(id, "pre_approved_by") != nil {
 		t.Fatalf("scheduled: %v %s %v", got, f.status(q), f.row(id, "pre_approved_by"))
 	}
-	// The refinement room's gap is Java's: a dispatch onto an item with an
-	// open room is not refused (EntityDispatch.java, dispatch at lines 345
-	// to 412 and located at line 603 ask nothing of the room).
-	room := f.ticket("alpha", "Being refined")
-	if _, err := f.env.Deps.DB.Exec(context.Background(), `insert into refinement (entity_id, project_id, repository_id, label, created_at)
-		values ($1, $2, 'wrap-a', 'refining-x', now())`, str(room, "id"), f.alpha); err != nil {
+}
+
+// openRoom gives the item a refinement room, as its open leaves the row;
+// its id.
+func (f *fixture) openRoom(entityID string) int64 {
+	f.t.Helper()
+	var id int64
+	if err := f.env.Deps.DB.QueryRow(context.Background(), `insert into refinement (entity_id, project_id, repository_id, label, created_at)
+		values ($1, $2, 'wrap-a', 'refining-' || $1, now()) returning id`, entityID, f.alpha).Scan(&id); err != nil {
+		f.t.Fatal(err)
+	}
+	return id
+}
+
+// A refine press onto an item whose refinement room is open is a 409
+// (qits-3459, Java EntityDispatch.refuseRoomRefining) and its state reads
+// not dispatchable; past REPORTED the room refuses nothing, and once it is
+// gone the refine press goes through.
+func TestAnOpenRoomRefusesTheRefinePress(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	tk := f.ticket("alpha", "Being refined")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	ep := f.epic("alpha", "Being planned")
+	room := f.openRoom(id)
+	epicRoom := f.openRoom(str(ep, "id"))
+	says := func(noun, name string, room int64) string {
+		return fmt.Sprintf("%s %s has a refinement room open (refinement %d), so no agent is dispatched to refine it beside"+
+			" the room — two authors on one draft would overwrite each other. Finish refining in the room, or discard it,"+
+			" then dispatch.", noun, name, room)
+	}
+	f.refused(409, says("Ticket", q, room), "POST", "/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
+	f.refused(409, says("Ticket", q, room), "POST", "/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "FLOW"})
+	eq := str(ep, "qualifiedId")
+	f.refused(409, says("Epic", eq, epicRoom), "POST", "/work/"+eq+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
+	if f.state(q)["dispatchable"] != false || f.state(eq)["dispatchable"] != false {
+		t.Fatalf("dispatchable: %v %v", f.state(q), f.state(eq))
+	}
+	if len(ws.Dispatches) != 0 || f.row(id, "pre_approved_by") != nil {
+		t.Fatalf("a refused press wrote: %v %v", ws.Dispatches, f.row(id, "pre_approved_by"))
+	}
+	f.set(id, "status", "READY_FOR_DEV")
+	if f.state(q)["dispatchable"] != true {
+		t.Fatalf("ready: %v", f.state(q))
+	}
+	if got := f.press(200, q, "PHASE", f.admin); got["phase"] != "implement" {
+		t.Fatalf("ready: %v", got)
+	}
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "delete from refinement where id = $1", epicRoom); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.press(200, str(room, "qualifiedId"), "PHASE", f.admin); got["phase"] != "refine" {
-		t.Fatalf("room: %v", got)
+	if got := f.press(200, eq, "PHASE", f.admin); got["phase"] != "refine" {
+		t.Fatalf("gone: %v", got)
 	}
 }
 
@@ -420,7 +463,8 @@ func TestDispatchState(t *testing.T) {
 	f, _, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
 	id, q := str(tk, "id"), str(tk, "qualifiedId")
-	code, raw := f.env.Call(t, "GET", api+"/work/"+q+"/dispatch", f.env.Idp.Mint(t, "qits:agent"), nil)
+	own := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
+	code, raw := f.env.Call(t, "GET", api+"/work/"+q+"/dispatch", own, nil)
 	want := `{"state":{"entityId":"` + id + `","archetype":"TICKET","status":"REPORTED","nextPhase":"refine","blocked":false,` +
 		`"dispatchable":true,"mode":"FLOW","preApprovedBy":null}}`
 	if code != 200 || strings.TrimSpace(string(raw)) != want {
@@ -444,26 +488,41 @@ func TestDispatchState(t *testing.T) {
 }
 func text(s string) *string { return &s }
 
-// Java's gaps, kept on purpose (each listed for a ticket):
-// WorkDispatchController.java line 116 admits any qits:agent to read the
-// dispatch state of any project's item, and line 79 admits a
-// qits:desk-admin token without qits:desk to press an item of any
-// project (EntityDispatch.deskChecked binds only the desk).
-func TestTheDispatchAuthorizationGaps(t *testing.T) {
-	f, _, _ := dispatching(t)
+// Who may read and press a dispatch (qits-3459, Java
+// WorkDispatchController): the read binds every caller but a platform-wide
+// one to its project claim, and qits:desk-admin presses only beside
+// qits:desk.
+func TestTheDispatchAuthorization(t *testing.T) {
+	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
 	q := str(tk, "qualifiedId")
+	path := "/work/" + q + "/dispatch"
+	reads := "This token may read the dispatch state of its own project's items only."
 	other := f.env.Idp.MintClaims(t, map[string]any{"project": f.beta, "agent": "a-9"}, "qits:agent")
-	if code, _ := f.call("GET", "/work/"+q+"/dispatch", other, nil); code != 200 {
-		t.Fatalf("another project's agent reads: %d", code)
+	f.refused(403, reads, "GET", path, other, nil)
+	f.refused(403, reads, "GET", path, f.env.Idp.Mint(t, "qits:agent"), nil)
+	f.refused(403, reads, "GET", path, f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:desk-admin"), nil)
+	if code, _ := f.call("GET", "/work/alpha-999/dispatch", other, nil); code != 404 {
+		t.Fatalf("an unknown item: %d", code)
 	}
-	deskAdmin := f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:desk-admin")
-	if got := f.press(200, q, "PHASE", deskAdmin); got["phase"] != "refine" {
-		t.Fatalf("another project's desk-admin presses: %v", got)
+	f.must(200, "GET", path, f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent"), nil)
+	f.must(200, "GET", path, f.env.Idp.Mint(t, "qits:admin-agent"), nil)
+
+	presses := "qits:desk-admin dispatches only beside qits:desk, as its project's delivery desk."
+	f.refused(403, presses, "POST", path, f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:desk-admin"),
+		map[string]any{"mode": "PHASE"})
+	f.refused(403, presses, "POST", path, f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent", "qits:desk-admin"),
+		map[string]any{"mode": "PHASE"})
+	// The desk's own token passes it, to the desk's refusals.
+	f.refused(403, "The delivery desk may dispatch only the items of its own project.", "POST", path,
+		f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:agent", "qits:desk", "qits:desk-admin"),
+		map[string]any{"mode": "PHASE", "rule": "ready-tickets"})
+	if len(ws.Dispatches) != 0 {
+		t.Fatalf("a refused press dispatched: %v", ws.Dispatches)
 	}
-	// What Java enforces: a plain agent may not press, the desk only in
-	// its own project (above), agent-waiting is qits:system's alone.
-	if code, _ := f.call("POST", "/work/"+q+"/dispatch", other, map[string]any{"mode": "PHASE"}); code != 403 {
+	// What else Java enforces: a plain agent may not press, agent-waiting
+	// is qits:system's alone.
+	if code, _ := f.call("POST", path, other, map[string]any{"mode": "PHASE"}); code != 403 {
 		t.Fatalf("an agent pressed: %d", code)
 	}
 	if code, _ := f.call("POST", "/work/"+q+"/agent-waiting", f.admin, map[string]any{"waiting": true}); code != 403 {
