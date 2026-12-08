@@ -5,15 +5,58 @@ import (
 	"testing"
 )
 
-// TestTheDocumentCarriesTheCredentials: the document is the one answer that
-// carries a credential's value, the header a container renders.
-//
-// Java gap, mirrored: AgentConfigurationController.java line 43
-// (@RolesAllowed on the class) admits qits:agent, so any agent token reads
-// every credential value. Listed for a ticket.
+// TestTheDocumentCarriesTheCredentials: the document a container is created
+// with is the one shape that carries a credential's value, the header a
+// container renders. It is built in process for a desk's spec and never
+// answered over HTTP (qits-3435).
 func TestTheDocumentCarriesTheCredentials(t *testing.T) {
 	f := setup(t)
 	const secret = "Bearer document-only"
+	f.call("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, map[string]any{"value": secret})
+	f.call("PUT", "/agent-mcp-catalog/weather", f.admin, weather())
+	f.call("PUT", "/agent-mcp-catalog/maps", f.admin, map[string]any{"displayName": "Maps", "url": "https://maps.test"})
+	b := work("")
+	b["externalMcpServers"] = []any{"maps", "weather"}
+	f.call("PUT", "/agent-surfaces/epic.chat", f.admin, b)
+	doc, err := f.s.Document(bg)
+	if err != nil || doc.Version != 2 || doc.GeneratedAt == "" || len(doc.Surfaces) != 9 {
+		t.Fatal(doc, err)
+	}
+	chat := doc.Surfaces[1]
+	servers := chat.ExternalMcpServers
+	if chat.Configuration.Surface != "epic.chat" || len(servers) != 2 || servers[0].HeaderValue != "" ||
+		servers[1].HeaderValue != secret || servers[1].HeaderName != "Authorization" ||
+		strings.Join(servers[1].AllowedTools, ",") != "forecast,alerts" {
+		t.Fatal(chat)
+	}
+	// A credential that is gone fails the whole document, naming the key and never a value.
+	f.sql("update agent_mcp_credential set value = ' '")
+	_, err = f.s.Document(bg)
+	if err == nil || !strings.HasPrefix(err.Error(), "Could not resolve the credential for MCP server `weather` on surface"+
+		" `epic.chat`: credential `env.WEATHER` is not set.") || !strings.HasSuffix(err.Error(), "--key env.WEATHER`.") {
+		t.Fatal(err)
+	}
+	f.sql("delete from agent_mcp_credential")
+	if _, err := f.s.Document(bg); err == nil {
+		t.Fatal("a missing credential built a document")
+	}
+	if strings.Contains(f.logs.String(), "document-only") {
+		t.Fatal("a log line carries the secret")
+	}
+	f.env.Deps.DB.Close()
+	if _, err := f.s.Document(bg); err == nil {
+		t.Fatal("a closed database")
+	}
+}
+
+// TestTheDoorAnswersNoCredential: GET /agent-configuration answers each
+// server's header name and whether its credential is set, never the value
+// and no headerValue field (qits-3435; Java
+// AgentMcpCatalogControllerTest.theDoorAnswersTheServerWithoutItsCredential).
+// A missing credential reads credentialSet false rather than a 500.
+func TestTheDoorAnswersNoCredential(t *testing.T) {
+	f := setup(t)
+	const secret = "Bearer door-never"
 	f.call("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, map[string]any{"value": secret})
 	f.call("PUT", "/agent-mcp-catalog/weather", f.admin, weather())
 	f.call("PUT", "/agent-mcp-catalog/maps", f.admin, map[string]any{"displayName": "Maps", "url": "https://maps.test"})
@@ -30,39 +73,35 @@ func TestTheDocumentCarriesTheCredentials(t *testing.T) {
 	}
 	chat := list[1].(map[string]any)
 	servers := chat["externalMcpServers"].([]any)
-	weather := servers[1].(map[string]any)
+	maps, weather := servers[0].(map[string]any), servers[1].(map[string]any)
+	_, mapsValue := maps["headerValue"]
+	_, weatherValue := weather["headerValue"]
 	if chat["configuration"].(map[string]any)["surface"] != "epic.chat" || len(servers) != 2 ||
-		servers[0].(map[string]any)["headerValue"] != "" || weather["headerValue"] != secret ||
-		weather["headerName"] != "Authorization" || strings.Join(asStrings(weather["allowedTools"]), ",") != "forecast,alerts" {
+		mapsValue || weatherValue || maps["credentialSet"] != false || weather["credentialSet"] != true ||
+		weather["headerName"] != "Authorization" || weather["url"] != "https://mcp.weather.test/mcp" ||
+		strings.Join(asStrings(weather["allowedTools"]), ",") != "forecast,alerts" {
 		t.Fatal(chat)
 	}
-	// A credential that is gone fails the whole document, naming the key and never a value.
 	f.sql("update agent_mcp_credential set value = ' '")
 	code, out = f.call("GET", "/agent-configuration", f.admin, nil)
-	if code != 500 || !strings.HasPrefix(out["message"].(string), "Could not resolve the credential for MCP server `weather` on surface"+
-		" `epic.chat`: credential `env.WEATHER` is not set.") || !strings.HasSuffix(out["message"].(string), "--key env.WEATHER`.") {
+	if code != 200 || out["surfaces"].([]any)[1].(map[string]any)["externalMcpServers"].([]any)[1].(map[string]any)["credentialSet"] != false {
 		t.Fatal(code, out)
 	}
 	f.sql("delete from agent_mcp_credential")
-	if code, _ := f.call("GET", "/agent-configuration", f.admin, nil); code != 500 {
+	if code, _ := f.call("GET", "/agent-configuration", f.admin, nil); code != 200 {
 		t.Fatal(code)
 	}
-	if strings.Contains(f.logs.String(), "document-only") {
-		t.Fatal("a log line carries the secret")
-	}
 	f.env.Deps.DB.Close()
-	if _, err := f.s.Document(bg); err == nil {
+	if _, err := f.s.Readout(bg); err == nil {
 		t.Fatal("a closed database")
 	}
 }
 
-// TestWhoReadsTheSecret pins, per caller kind, whether the document carries
-// a credential's value. Java admits five roles on the whole class
-// (AgentConfigurationController.java line 43; the GET at line 49 adds no
-// rule of its own) and builds one document for all of them
-// (AgentMcpCatalogService.resolve, AgentMcpCatalogService.java lines
-// 109-137: headerValue is the stored value). Every admitted caller reads the
-// value, qits:agent included: a Java gap, mirrored and listed for a ticket.
+// TestWhoReadsTheSecret pins, per caller kind, that GET /agent-configuration
+// carries no credential's value. Java admits five roles on the whole class
+// (AgentConfigurationController) and, since qits-3435, answers all of them
+// the readout, which reads no value: every admitted caller is answered,
+// qits:agent included, and none of them reads the secret.
 func TestWhoReadsTheSecret(t *testing.T) {
 	f := setup(t)
 	const secret = "Bearer per-caller-fake"
@@ -76,11 +115,11 @@ func TestWhoReadsTheSecret(t *testing.T) {
 		status int
 		secret bool
 	}{
-		{[]string{"qits:admin"}, 200, true},
-		{[]string{"qits:admin-agent"}, 200, true},
-		{[]string{"qits:desk-admin"}, 200, true},
-		{[]string{"qits:system"}, 200, true},
-		{[]string{"qits:agent"}, 200, true},
+		{[]string{"qits:admin"}, 200, false},
+		{[]string{"qits:admin-agent"}, 200, false},
+		{[]string{"qits:desk-admin"}, 200, false},
+		{[]string{"qits:system"}, 200, false},
+		{[]string{"qits:agent"}, 200, false},
 		{[]string{"qits:desk"}, 403, false},
 		{nil, 403, false},
 	} {

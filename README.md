@@ -88,9 +88,11 @@ each text's checksum and their count). At every start the service writes each sh
 guide part it lacks and rolls an unedited shipped prompt forward to the current text, as Java does.
 The guide reads its parts and each holder's brief from these surfaces.
 
-A credential's value is read in one place: the agent configuration document
-(`GET /agent-configuration`), which carries it as `headerValue` to every role Java admits there,
-`qits:agent` included. No other answer, log line, revision snapshot, event or error carries it.
+A credential's value is read in one place: the agent configuration document a desk's container
+spec carries (`DocumentForSpec`), built in process. `GET /agent-configuration` answers a readout of
+it instead, each external server with `credentialSet` and no `headerValue`, to every role Java admits
+there (qits-3435: it used to carry the value, `qits:agent` included). No answer, log line, revision
+snapshot, event or error carries it.
 
 ## The front desk
 

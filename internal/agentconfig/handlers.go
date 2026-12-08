@@ -116,9 +116,10 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			n, err := s.Record(r.Context(), req)
 			answer(w, http.StatusOK, map[string]any{"recorded": n}, err)
 		},
-		// AgentConfigurationController.
+		// AgentConfigurationController: the readout, never a credential value
+		// (qits-3435).
 		"GET " + prefix + "/agent-configuration": func(w http.ResponseWriter, r *http.Request) {
-			doc, err := s.Document(r.Context())
+			doc, err := s.Readout(r.Context())
 			answer(w, http.StatusOK, doc, err)
 		},
 	}

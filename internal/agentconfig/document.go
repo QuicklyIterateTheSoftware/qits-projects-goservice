@@ -26,6 +26,32 @@ type ResolvedServer struct {
 	AllowedTools []string `json:"allowedTools"`
 }
 
+// ReadoutServer is an attached catalog entry as GET /agent-configuration
+// answers it: whether its credential is set, never the value (Java
+// AgentMcpServerReadoutDto, qits-3435). That door admits qits:agent, so a
+// value there was every agent reading every credential.
+type ReadoutServer struct {
+	Key           string   `json:"key"`
+	URL           string   `json:"url"`
+	HeaderName    string   `json:"headerName"`
+	CredentialSet bool     `json:"credentialSet"`
+	AllowedTools  []string `json:"allowedTools"`
+}
+
+// ReadoutSurface is one surface of the readout (Java AgentSurfaceReadoutDto).
+type ReadoutSurface struct {
+	Configuration      Configuration   `json:"configuration"`
+	ExternalMcpServers []ReadoutServer `json:"externalMcpServers"`
+}
+
+// Readout is what GET /agent-configuration answers: the document's surfaces
+// with no credential value in them (Java AgentConfigurationReadoutDto).
+type Readout struct {
+	Version     int              `json:"version"`
+	GeneratedAt string           `json:"generatedAt"`
+	Surfaces    []ReadoutSurface `json:"surfaces"`
+}
+
 // DocumentSurface is one surface of the document.
 type DocumentSurface struct {
 	Configuration      Configuration    `json:"configuration"`
@@ -33,7 +59,8 @@ type DocumentSurface struct {
 }
 
 // Document is what a container is created with: every surface, resolved,
-// credentials included (Java AgentConfigurationDocumentDto).
+// credentials included (Java AgentConfigurationDocumentDto). It leaves the
+// service only inside a desk's container spec, never in an HTTP answer.
 type Document struct {
 	Version     int               `json:"version"`
 	GeneratedAt string            `json:"generatedAt"`
@@ -57,6 +84,38 @@ func (s Service) Document(ctx context.Context) (Document, error) {
 			return Document{}, err
 		}
 		out.Surfaces = append(out.Surfaces, DocumentSurface{Configuration: c, ExternalMcpServers: servers})
+	}
+	return out, nil
+}
+
+// Readout is every surface in listing order, each attached server saying
+// whether its credential is set (Java readout, qits-3435). No value is read
+// and a missing credential does not fail it: it reads credentialSet false,
+// which is how an operator finds out why a container's document would not
+// build.
+func (s Service) Readout(ctx context.Context) (Readout, error) {
+	list, err := s.Surfaces(ctx)
+	if err != nil {
+		return Readout{}, err
+	}
+	q := s.q()
+	out := Readout{Version: documentVersion, GeneratedAt: events.Instant(s.D.Clock()), Surfaces: make([]ReadoutSurface, 0, len(list))}
+	for _, c := range list {
+		entries, err := s.attachedTo(ctx, q, c.Surface)
+		if err != nil {
+			return Readout{}, err
+		}
+		servers := make([]ReadoutServer, 0, len(entries))
+		for _, e := range entries {
+			set := false
+			if e.CredentialKey != "" {
+				if set, err = credentialExists(ctx, q, e.CredentialKey); err != nil {
+					return Readout{}, err
+				}
+			}
+			servers = append(servers, ReadoutServer{Key: e.Key, URL: e.URL, HeaderName: e.HeaderName, CredentialSet: set, AllowedTools: e.AllowedTools})
+		}
+		out.Surfaces = append(out.Surfaces, ReadoutSurface{Configuration: c, ExternalMcpServers: servers})
 	}
 	return out, nil
 }

@@ -85,3 +85,11 @@ func credentialValue(ctx context.Context, q *store.Queries, key string) (string,
 	}
 	return v, wording.Strip(v) != "", nil
 }
+
+// credentialExists is whether a non-blank value is set under key (Java
+// McpCredentials.exists). The readout asks this and nothing more, so the
+// value stays inside this function.
+func credentialExists(ctx context.Context, q *store.Queries, key string) (bool, error) {
+	_, set, err := credentialValue(ctx, q, key)
+	return set, err
+}
