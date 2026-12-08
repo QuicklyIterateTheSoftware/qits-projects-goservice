@@ -139,6 +139,34 @@ type Leases interface {
 	// PurgeWorkVolume is false when there was no such volume.
 	PurgeWorkVolume(ctx context.Context, workKey string) (bool, error)
 	Targets(ctx context.Context) ([]Target, error)
+	CapacityReader
+}
+
+// CapacityReader reads how many more leases the targets can grant.
+type CapacityReader interface {
+	// Capacity of slotType (GET /targets/capacity); an error when it
+	// cannot be read.
+	Capacity(ctx context.Context, slotType string) (*Capacity, error)
+}
+
+// WorkspaceSlot is the slot type of a workspace lease.
+const WorkspaceSlot = "WORKSPACE"
+
+// TargetCapacity is one target's part of a capacity reading.
+type TargetCapacity struct {
+	Name      string
+	Held      int
+	Grantable int
+	Detail    string
+}
+
+// Capacity is how many more leases of one slot type the targets can grant
+// now, by qits-system's own rule (Java SystemLeases.Capacity): Grantable
+// is the targets' sum; Held the type's GRANTED, RUNNING and ENDING leases;
+// Queued its QUEUED ones.
+type Capacity struct {
+	Grantable, Held, Queued int
+	Targets                 []TargetCapacity
 }
 
 // Client calls qits-system.
@@ -235,6 +263,53 @@ func (c *Client) PurgeWorkVolume(ctx context.Context, workKey string) (bool, err
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// Capacity reads the targets' capacity of slotType. An answer without a
+// whole grantable is unreadable.
+func (c *Client) Capacity(ctx context.Context, slotType string) (*Capacity, error) {
+	what := "read the targets' " + slotType + " capacity"
+	answer, err := c.do(ctx, http.MethodGet, "/targets/capacity?slotType="+url.QueryEscape(slotType), nil, what)
+	if err != nil {
+		return nil, err
+	}
+	var w struct {
+		Grantable any `json:"grantable"`
+		Held      any `json:"held"`
+		Queued    any `json:"queued"`
+		Targets   []struct {
+			Name      any `json:"name"`
+			Held      any `json:"held"`
+			Grantable any `json:"grantable"`
+			Detail    any `json:"detail"`
+		} `json:"targets"`
+	}
+	if len(answer) == 0 || json.Unmarshal(answer, &w) != nil {
+		return nil, unreadable(what)
+	}
+	grantable, ok := whole(w.Grantable)
+	if !ok {
+		return nil, unreadable(what)
+	}
+	out := &Capacity{Grantable: grantable, Targets: []TargetCapacity{}}
+	out.Held, _ = whole(w.Held)
+	out.Queued, _ = whole(w.Queued)
+	for _, t := range w.Targets {
+		held, _ := whole(t.Held)
+		g, _ := whole(t.Grantable)
+		out.Targets = append(out.Targets, TargetCapacity{Name: text(t.Name), Held: held, Grantable: g,
+			Detail: strings.TrimSpace(text(t.Detail))})
+	}
+	return out, nil
+}
+
+// whole is v when it is a whole JSON number.
+func whole(v any) (int, bool) {
+	n, ok := v.(float64)
+	if !ok || n != float64(int(n)) {
+		return 0, false
+	}
+	return int(n), true
 }
 
 // Targets lists the targets.

@@ -11,7 +11,13 @@ var (
 	NameUUID    = nameUUID
 	IsoDuration = isoDuration
 	Cut         = cut
+	Human       = human
 )
+
+// Slots is slots now.
+func (s *Service) Slots(windowID string) string {
+	return s.slots(context.Background(), windowID, time.Now())
+}
 
 // Message is message, for the Slots section no source fills yet.
 func (s *Service) Message(slug, hash string, w store.DeskTriggerWindow, grouped map[string][]store.DeskTriggerEvent, slots string) string {

@@ -225,3 +225,29 @@ func TestASpecPrintsNoCredential(t *testing.T) {
 		}
 	}
 }
+
+// The capacity read (Java HttpSystemLeases.capacity): the sum and each
+// target; an answer without a whole grantable, or no answer, is an error.
+func TestCapacity(t *testing.T) {
+	body := `{"slotType":"WORKSPACE","grantable":2,"held":3,"queued":1,"targets":[{"name":"lab","held":3,"grantable":0,` +
+		`"detail":" target lab has no free WORKSPACE slot "},{"name":"ws","grantable":2,"held":"x"}]}`
+	c, got := fake(t, map[string]func() (int, string){"GET /system/api/targets/capacity": answer(200, body)})
+	capacity, err := c.Capacity(bg, systemleases.WorkspaceSlot)
+	if err != nil || capacity.Grantable != 2 || capacity.Held != 3 || capacity.Queued != 1 || len(capacity.Targets) != 2 ||
+		capacity.Targets[0].Detail != "target lab has no free WORKSPACE slot" || capacity.Targets[1].Held != 0 {
+		t.Fatalf("%+v %v", capacity, err)
+	}
+	if (*got)[0].path != "/system/api/targets/capacity?slotType=WORKSPACE" || (*got)[0].auth != "Bearer tok" {
+		t.Fatal(*got)
+	}
+	for _, bad := range []string{``, `[]`, `{"grantable":"2"}`, `{"grantable":1.5}`} {
+		c, _ := fake(t, map[string]func() (int, string){"GET /system/api/targets/capacity": answer(200, bad)})
+		if _, err := c.Capacity(bg, systemleases.WorkspaceSlot); err == nil {
+			t.Error(bad)
+		}
+	}
+	c, _ = fake(t, map[string]func() (int, string){"GET /system/api/targets/capacity": answer(503, `{}`)})
+	if _, err := c.Capacity(bg, systemleases.WorkspaceSlot); err == nil {
+		t.Fatal("refused")
+	}
+}

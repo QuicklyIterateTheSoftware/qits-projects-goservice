@@ -145,8 +145,14 @@ func run(ctx context.Context, listening func(net.Addr)) error {
 	// does it ask qits-system for leases and run the keeper; otherwise the
 	// Java service runs them and this one only serves the daemon's wire.
 	var leases systemleases.Leases
-	if cfg.Desk.Owned {
-		leases = systemleases.New(cfg.Desk.SystemURL, tokens)
+	if cfg.Desk.SystemURL != "" {
+		// Read only when the desks or the dispatch are owned: both check
+		// the targets' workspace capacity.
+		system := systemleases.New(cfg.Desk.SystemURL, tokens)
+		d.Capacity = system
+		if cfg.Desk.Owned {
+			leases = system
+		}
 	}
 	desks := desk.Attach(d, leases)
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)

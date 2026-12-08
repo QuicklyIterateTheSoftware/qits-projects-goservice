@@ -45,7 +45,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Newest: eventstream.PactNewest, After: eventstream.PactAfter, PageSize: eventstream.PactPageSize,
 			Listeners: []contracts.CatchUpListener{{ConsumerID: work.WrapperEndingsConsumer, Names: []string{"BranchDeliveryChanged"}},
 				{ConsumerID: desktriggers.ConsumerID, Names: []string{"DeskWaitClosed", "shadow.EntityTransitioned",
-					"shadow.EntityCommented", "TargetOomKilled", "AgentWaitClosed"}}}}),
+					"shadow.EntityCommented", "TargetOomKilled", "AgentWaitClosed", "AgentObsolete", "AgentRemoved"}}}}),
 		idpTokensPact(t),
 		systemLeasesPact(t),
 	}

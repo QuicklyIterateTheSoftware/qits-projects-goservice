@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -443,19 +444,18 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, 
 	return m, nil
 }
 
-// refuseNoSlot is Java EntityDispatch.refuseNoSlot over DeskSlots: an item
-// of the project waiting for a workspace refuses the desk's press. The
-// targets' workspace capacity is not read here (qits-system's capacity read
-// is not ported), so it is logged as unknown, as Java does when the read
-// fails.
+// refuseNoSlot is Java EntityDispatch.refuseNoSlot over one Slots
+// reading: an item of the project waiting for a workspace refuses the
+// desk's press, then no target able to grant a workspace lease. A capacity
+// that cannot be read refuses nothing and warns.
 func (s Service) refuseNoSlot(ctx context.Context, r *row) error {
-	waiting, err := s.waitingForWorkspace(ctx, r.ProjectID, r.ID)
+	slots, err := s.Slots(ctx, r.ProjectID, r.ID)
 	if err != nil {
 		return err
 	}
-	if n := len(waiting); n > 0 {
+	if n := len(slots.Waiting); n > 0 {
 		names := make([]string, n)
-		for i, w := range waiting {
+		for i, w := range slots.Waiting {
 			names[i] = s.nameOf(ctx, w)
 		}
 		verb, lease := "waits", "its lease is"
@@ -465,24 +465,103 @@ func (s Service) refuseNoSlot(ctx context.Context, r *row) error {
 		return conflict(fmt.Sprintf("%d of this project's items %s for a workspace: %s. Dispatch again once %s granted.",
 			n, verb, strings.Join(names, ", "), lease))
 	}
-	s.D.Log.Warn("the desk's dispatch is not checked against the targets' workspace capacity: it could not be read",
-		"item", s.nameOf(ctx, r.Entity))
+	if !slots.Known() {
+		s.D.Log.Warn("the desk's dispatch is not checked against the targets' workspace capacity: it could not be read",
+			"item", s.nameOf(ctx, r.Entity))
+		return nil
+	}
+	if *slots.Free == 0 {
+		why := slots.Refusals()
+		if why == "" {
+			why = "."
+		} else {
+			why = ": " + why + "."
+		}
+		return conflict("No target can grant a workspace lease now (" + slots.RunningText() + ")" + why)
+	}
 	return nil
 }
 
-// waitingForWorkspace are the project's running epics and tickets whose
-// agent waits for a workspace lease (Java RunningItems.read's waiting).
-func (s Service) waitingForWorkspace(ctx context.Context, projectID, exceptID string) ([]store.Entity, error) {
-	if s.D.Dispatch == nil {
+// SlotReading is how a project's items stand against the targets' room
+// for workspaces (Java DeskSlots.Reading).
+type SlotReading struct {
+	// Running are the items whose agent holds a workspace, RunningAgentIDs
+	// those agents; Waiting the items whose agent waits for one.
+	Running         []store.Entity
+	RunningAgentIDs []string
+	Waiting         []store.Entity
+	// Free is how many more workspace leases the targets can grant; nil
+	// when it could not be read.
+	Free    *int
+	Targets []systemleases.TargetCapacity
+}
+
+// Known is whether the capacity was read.
+func (r SlotReading) Known() bool { return r.Free != nil }
+
+// Open is a free slot and no item waiting.
+func (r SlotReading) Open() bool { return r.Free != nil && *r.Free > 0 && len(r.Waiting) == 0 }
+
+// RunningText is "running N", "of N+F" when the capacity is known.
+func (r SlotReading) RunningText() string {
+	t := fmt.Sprintf("running %d", len(r.Running))
+	if r.Free != nil {
+		t += fmt.Sprintf(" of %d", len(r.Running)+*r.Free)
+	}
+	return t
+}
+
+// Refusals are the reasons of the targets that can grant none.
+func (r SlotReading) Refusals() string {
+	var out []string
+	for _, t := range r.Targets {
+		if t.Grantable == 0 && t.Detail != "" {
+			out = append(out, strings.TrimPrefix(t.Detail, "target "))
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// Slots reads the project's items besides exceptID against the targets'
+// workspace capacity (Java DeskSlots.read).
+func (s Service) Slots(ctx context.Context, projectID, exceptID string) (SlotReading, error) {
+	r, err := s.slotsOf(ctx, projectID, exceptID)
+	if err != nil {
+		return r, err
+	}
+	r.Free, r.Targets = s.capacity(ctx)
+	return r, nil
+}
+
+// capacity is the targets' free workspace leases and their parts; nil
+// when there is no reader or it fails.
+func (s Service) capacity(ctx context.Context) (*int, []systemleases.TargetCapacity) {
+	if s.D.Capacity == nil {
 		return nil, nil
+	}
+	c, err := s.D.Capacity.Capacity(ctx, systemleases.WorkspaceSlot)
+	if err != nil {
+		s.D.Log.Warn("the targets' workspace capacity is unknown", "error", err.Error())
+		return nil, nil
+	}
+	free := max(0, c.Grantable)
+	return &free, c.Targets
+}
+
+// slotsOf are the project's running epics and tickets whose agent holds
+// or waits for a workspace lease (Java RunningItems.read).
+func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotReading, error) {
+	var r SlotReading
+	if s.D.Dispatch == nil {
+		return r, nil
 	}
 	rows, err := s.q().ListProjectEntities(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return r, err
 	}
 	needs, err := projectNeeds(ctx, s.q(), projectID)
 	if err != nil {
-		return nil, err
+		return r, err
 	}
 	var candidates []store.Entity
 	var ids []string
@@ -495,7 +574,7 @@ func (s Service) waitingForWorkspace(ctx context.Context, projectID, exceptID st
 		}
 	}
 	if len(ids) == 0 {
-		return nil, nil
+		return r, nil
 	}
 	active := map[string]workspaces.Agent{}
 	for _, a := range s.D.Agents().AgentsFor(ctx, ids) {
@@ -503,13 +582,20 @@ func (s Service) waitingForWorkspace(ctx context.Context, projectID, exceptID st
 			active[*a.WorkID] = a
 		}
 	}
-	var waiting []store.Entity
 	for _, e := range candidates {
-		if a, ok := active[e.ID]; ok && a.SlotOrFallback() == workspaces.SlotQueued {
-			waiting = append(waiting, e)
+		a, ok := active[e.ID]
+		if !ok {
+			continue
+		}
+		switch a.SlotOrFallback() {
+		case workspaces.SlotHeld:
+			r.Running = append(r.Running, e)
+			r.RunningAgentIDs = append(r.RunningAgentIDs, a.AgentID)
+		case workspaces.SlotQueued:
+			r.Waiting = append(r.Waiting, e)
 		}
 	}
-	return waiting, nil
+	return r, nil
 }
 
 // recordPreApproval is Java EntityDispatch.recordPreApproval.

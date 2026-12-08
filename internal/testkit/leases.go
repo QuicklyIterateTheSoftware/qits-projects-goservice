@@ -28,6 +28,9 @@ type Leases struct {
 	// Refreshed are the leases refreshed; RefreshErr is a refresh's answer.
 	Refreshed  []string
 	RefreshErr error
+	// Room is the workspace capacity Capacity answers; nil answers an
+	// error.
+	Room *systemleases.Capacity
 }
 
 func (l *Leases) init() {
@@ -161,6 +164,20 @@ func (l *Leases) PurgeWorkVolume(_ context.Context, key string) (bool, error) {
 	}
 	l.Purged = append(l.Purged, key)
 	return true, nil
+}
+
+// Capacity answers Room, or an error when it is nil or Err is set.
+func (l *Leases) Capacity(context.Context, string) (*systemleases.Capacity, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.Err != nil {
+		return nil, l.Err
+	}
+	if l.Room == nil {
+		return nil, fmt.Errorf("no capacity")
+	}
+	c := *l.Room
+	return &c, nil
 }
 
 // Targets is none.

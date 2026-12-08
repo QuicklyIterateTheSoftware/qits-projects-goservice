@@ -167,9 +167,6 @@ func (s *Service) warn(err error, msg string, args ...any) {
 	}
 }
 
-// slots is the Slots section of the window's message; "" leaves it out.
-func (s *Service) slots(context.Context, string, time.Time) string { return "" }
-
 // locked runs fn on the window under its row lock, then saves it when fn
 // answers true. A window that is gone runs nothing.
 func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Queries, w *store.DeskTriggerWindow) (bool, error)) error {

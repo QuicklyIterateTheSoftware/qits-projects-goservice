@@ -40,6 +40,13 @@ func TestTheFakeLeases(t *testing.T) {
 		t.Fatal("refused")
 	}
 	l.RefreshErr = nil
+	if _, err := l.Capacity(ctx, "WORKSPACE"); err == nil {
+		t.Fatal("no room set")
+	}
+	l.Room = &systemleases.Capacity{Grantable: 2}
+	if c, err := l.Capacity(ctx, "WORKSPACE"); err != nil || c.Grantable != 2 {
+		t.Fatal(c, err)
+	}
 	l.Set(a.ID, systemleases.Running, "")
 	if list, _ := l.List(ctx); len(list) != 1 || list[0].State != systemleases.Running {
 		t.Fatal(list)
@@ -72,6 +79,9 @@ func TestTheFakeLeases(t *testing.T) {
 		t.Fatal("down")
 	}
 	if _, err := l.Get(ctx, a.ID); err == nil {
+		t.Fatal("down")
+	}
+	if _, err := l.Capacity(ctx, "WORKSPACE"); err == nil {
 		t.Fatal("down")
 	}
 	if _, err := l.List(ctx); err == nil {

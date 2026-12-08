@@ -21,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -70,6 +71,9 @@ type Deps struct {
 	// tells no agent, as the Java service with no workspaces context. Set
 	// only when this service owns the dispatch (QITS_PROJECTS_DISPATCH_OWNED).
 	Dispatch Dispatcher
+	// Capacity reads the targets' workspace capacity (qits-system); nil is
+	// unknown. Set when this service owns the desks or the dispatch.
+	Capacity systemleases.CapacityReader
 	// Releases is what the phase advance asks the release requests, which
 	// qits-release owns (epic qits-3367); nil is NoReleases, which knows
 	// nothing.

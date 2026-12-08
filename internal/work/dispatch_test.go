@@ -9,6 +9,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -393,6 +394,24 @@ func TestTheDesksPress(t *testing.T) {
 	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-42", RepositoryID: "wrap-a", WorkID: &nid, Slot: &queued})
 	f.refused(409, "2 of this project's items wait for a workspace: "+q+", "+nq+". Dispatch again once their leases are granted.",
 		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+
+	// The targets' workspace capacity (qits-3455): none free refuses, with
+	// the refusing targets' reasons; one free passes; an unreadable one
+	// passes, as above.
+	held := "HELD"
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, Slot: &held}}
+	room := &testkit.Leases{Room: &systemleases.Capacity{Grantable: -1, Targets: []systemleases.TargetCapacity{
+		{Name: "lab", Detail: "target lab has no free WORKSPACE slot"}, {Name: "ws", Detail: "offline"},
+		{Name: "quiet"}, {Name: "big", Grantable: 1, Detail: "fine"}}}}
+	f.env.Deps.Capacity = room
+	t.Cleanup(func() { f.env.Deps.Capacity = nil })
+	f.refused(409, "No target can grant a workspace lease now (running 1 of 1): lab has no free WORKSPACE slot; offline.",
+		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+	room.Room = &systemleases.Capacity{}
+	f.refused(409, "No target can grant a workspace lease now (running 1 of 1).",
+		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+	room.Room = &systemleases.Capacity{Grantable: 1}
+	f.must(200, "POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
 }
 
 // GET .../dispatch says what a press would start (Java

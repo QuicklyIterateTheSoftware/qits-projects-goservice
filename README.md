@@ -166,20 +166,28 @@ Both run only when `QITS_PROJECTS_DESKS_OWNED` is true.
 
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented, read
-under its event prefix), `target-oom-killed` (TargetOomKilled) and `wait-broken`
-(AgentWaitClosed). Not ported:
+under its event prefix), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed) and
+`capacity-opened` (AgentObsolete, and AgentRemoved for DISCARDED or UNKNOWN_TO_DAEMON, when the
+project then has a free workspace slot and nothing waits; its lines drop once the slots are known
+and closed). A window of a project with delivery on ends with its Slots section: the items running
+of the slots the targets can hold, the items waiting for a workspace, and the running items at
+VERIFIED with how long. Not ported:
 
-- The scan sources (`agent-idle`, `request-stalled`, `ship-missing`, `target-connectivity`) and the
+- The scan sources (`agent-idle`, `request-stalled`, `ship-missing`, `target-connectivity`), the
+  scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), and the
   re-raise of unanswered lines every 2 hours: they find triggers because time passed, which is a
   timer on the desk (owner ruling).
 - `approval-needed` and `request-failed`: they read release requests, which move to qits-release.
 - A `wait-broken` line is not dropped once its agent is gone: qits-workspaces' agent read answers
   no agents when it fails, so a drop would rest on no evidence.
 - A prompt that got no answer records only that, never the transport's error text.
+- The Slots section does not name the open release requests of each VERIFIED item: they are
+  qits-release's.
 
 Where it is stricter than Java, on purpose:
 
-- A `DeskWaitClosed` is read only under a qits-workspaces publisher (`WaitPublishers`): its turn
+- A `DeskWaitClosed`, an `AgentObsolete` and an `AgentRemoved` are read only under a qits-workspaces
+  publisher (`WaitPublishers`): its turn
   goes into the desk's prompt and skips the drops. qits-events takes the publisher as the event
   says it, so this narrows and does not prove. Java reads any publisher. Nothing in this service
   records which waits a desk declared, so a wait id is not checked against one. Like Java
@@ -192,7 +200,7 @@ Where it is stricter than Java, on purpose:
 
 **Not ported, by choice** (each is the simplest safe option; see the feature's report):
 
-- Legacy placement pins and adoption, the explicit legacy target override and the capacity API.
+- Legacy placement pins and adoption and the explicit legacy target override.
 - The spec roll waits for no quiet moment: a changed spec is replaced at once.
 - An idle timeout must be positive; Java's "zero disables" is not kept.
 
@@ -212,7 +220,8 @@ idp client; the cutover must check that before it turns the switch on.
 - **The press** (`POST /work/{qualifiedId}/dispatch`, `{"mode": "FLOW"|"PHASE", "rule": …}`). The
   mode is read first (400), then the item (404). Then Java's refusals in Java's order: the desk's
   own (other project 403, no rule 400, loop off 409, an item of the project waiting for a workspace
-  409, REFINED with `start_refined` off 409), an issue, a feature or task, REFINED, a block, the
+  409, no target able to grant a workspace lease by qits-system's capacity read 409 (a capacity that
+  cannot be read passes, with a warning), REFINED with `start_refined` off 409), an issue, a feature or task, REFINED, a block, the
   `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
   press of a person (or of the desk under `start_refined`) at REFINED schedules the item first. The
   press records FLOW or PHASE and the pre-approval, moves the item into the status its phase runs
@@ -266,8 +275,6 @@ the head of the log; the reconcile is the floor under it.
 
 **Not ported, by choice:**
 
-- The desk's check against the targets' workspace capacity (qits-system's capacity read): it is
-  logged as unknown and passes, as Java does when the read fails.
 - Everything release-side Java did in this service: the approval and withdrawal comments, the
   unattended-gate tickets, the branch listing on the githost, the released-branch workspace
   cleanup. qits-release does them through the work APIs.
@@ -316,7 +323,7 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_DESKS_OWNED` | `true` makes this service own the desks: it leases them, runs the keeper, and listens for and sweeps the desk triggers. Default `false` (the Java service owns them). |
 | `QITS_PROJECTS_DISPATCH_OWNED` | `true` makes this service own the dispatch: a press reaches qits-workspaces, a move hands agents their turns and signals, the wrapper-endings listener and the wrapper-done reconcile run. Default `false` (the Java service owns them). |
-| `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Read only when owned. Default `https://system.qits.<QITS_DOMAIN>`. |
+| `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Read only when the desks or the dispatch are owned (the dispatch reads the targets' workspace capacity). Default `https://system.qits.<QITS_DOMAIN>`. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_DESK_TRIGGERS_WINDOW`, `_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how long a window collects, how often the sweep runs when owned, how long a closed window may stay owed, how long a typed one may wait for its turn. Defaults `15m`, `30s`, `4h`, `60s`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |

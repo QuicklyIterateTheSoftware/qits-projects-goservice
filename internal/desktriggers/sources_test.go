@@ -240,6 +240,7 @@ func TestTheSections(t *testing.T) {
 		"desk-mentioned":    "Comments to @desk:\n- r (A)\n- s",
 		"target-oom-killed": "Out-of-memory kills on targets running your work:\n- r: A\n- r: A\n- s",
 		"wait-broken":       "Agents' waits that broke:\n- r: A\n- r: A\n- s",
+		"capacity-opened":   "A slot opened; dispatch the next item:\n- r (A)\n- r (A)\n- s",
 	}
 	for _, src := range f.s.Sources {
 		got := src.Render("alpha", []store.DeskTriggerEvent{line("r", "A"), line("r", "A"), {ItemRef: "s"}})

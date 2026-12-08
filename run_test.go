@@ -192,6 +192,25 @@ func TestRunWithoutTelemetry(t *testing.T) {
 	}
 }
 
+// With the desks and the dispatch owned the service starts and stops; it
+// reads qits-system (here unreachable) for the leases and the capacity.
+func TestRunOwningTheDesksAndTheDispatch(t *testing.T) {
+	for _, owned := range []string{"QITS_PROJECTS_DESKS_OWNED", "QITS_PROJECTS_DISPATCH_OWNED"} {
+		t.Run(owned, func(t *testing.T) {
+			environment(t)
+			t.Setenv(owned, "true")
+			t.Setenv("QITS_PROJECTS_SYSTEM_URL", "http://127.0.0.1:1")
+			url, stop := serve(t)
+			if code, _ := call(t, "GET", url+"/projects/q/health/live", ""); code != http.StatusOK {
+				t.Fatalf("live: %d", code)
+			}
+			if err := stop(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 // Each thing run needs and cannot have stops it at start with an error
 // that names it. There is no setting that lets it start without them.
 func TestRunRefusesToStart(t *testing.T) {

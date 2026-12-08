@@ -235,8 +235,8 @@ func TestTheDispatchSwitch(t *testing.T) {
 		t.Fatalf("unset: %v %v", c.DispatchOwned, err)
 	}
 	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "true")
-	if c, err := Load(); err != nil || !c.DispatchOwned {
-		t.Fatalf("true: %v %v", c.DispatchOwned, err)
+	if c, err := Load(); err != nil || !c.DispatchOwned || c.Desk.SystemURL == "" {
+		t.Fatalf("true: %v %v %q", c.DispatchOwned, err, c.Desk.SystemURL)
 	}
 	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "on")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_DISPATCH_OWNED") {

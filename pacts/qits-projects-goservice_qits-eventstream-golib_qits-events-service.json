@@ -22,7 +22,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (5 names)",
+      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (7 names)",
       "pending": false,
       "providerStates": [
         {
@@ -37,7 +37,7 @@
             "200"
           ],
           "name": [
-            "AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ],
           "order": [
             "asc"
@@ -316,7 +316,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (5 names)",
+      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (7 names)",
       "pending": false,
       "providerStates": [
         {
@@ -331,7 +331,7 @@
             "1"
           ],
           "name": [
-            "AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ]
         }
       },

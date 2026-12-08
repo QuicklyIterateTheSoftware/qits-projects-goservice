@@ -144,5 +144,17 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "a connected target with leases",
+			// The desk's press checks the targets' workspace capacity (qits-3455).
+			OperationID: "getTargetCapacity", Client: systemLeasesClient,
+			Consumes: []string{"grantable", "held", "queued", "$.targets[*].name", "$.targets[*].held",
+				"$.targets[*].grantable", "$.targets[*].detail"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c, err := systemleases.New(base, bearer("qits_tok_contract-qits-projects")).Capacity(ctx, systemleases.WorkspaceSlot)
+				if err == nil && (c.Grantable != 2 || len(c.Targets) != 1 || c.Targets[0].Name != "lab") {
+					err = fmt.Errorf("the capacity read %+v", c)
+				}
+				return err
+			}},
 	)
 }

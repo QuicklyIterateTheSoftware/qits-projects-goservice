@@ -75,7 +75,8 @@ type Desk struct {
 	// daemon's sockets and proxy are served either way.
 	Owned bool
 	// SystemURL is qits-system's origin (QITS_PROJECTS_SYSTEM_URL, else
-	// https://system.qits.<QITS_DOMAIN>); read only when Owned.
+	// https://system.qits.<QITS_DOMAIN>); read only when Owned or the
+	// dispatch is owned.
 	SystemURL string
 	// AgentImageRepo is the desk image's repository
 	// (QITS_PROJECTS_AGENT_IMAGE_REPO, default
@@ -174,17 +175,18 @@ func Load() (Config, error) {
 			c.ReservedEnvironments = append(c.ReservedEnvironments, name)
 		}
 	}
-	if c.Desk, err = loadDesk(c.Domain); err != nil {
+	if c.DispatchOwned, err = flag("QITS_PROJECTS_DISPATCH_OWNED"); err != nil {
 		return Config{}, err
 	}
-	if c.DispatchOwned, err = flag("QITS_PROJECTS_DISPATCH_OWNED"); err != nil {
+	if c.Desk, err = loadDesk(c.Domain, c.DispatchOwned); err != nil {
 		return Config{}, err
 	}
 	return c, nil
 }
 
-// loadDesk reads the desk's settings.
-func loadDesk(domain string) (Desk, error) {
+// loadDesk reads the desk's settings; qits-system's origin only when the
+// desks or the dispatch are owned (the dispatch reads its capacity).
+func loadDesk(domain string, dispatchOwned bool) (Desk, error) {
 	d := Desk{
 		AgentImageRepo:         get("QITS_PROJECTS_AGENT_IMAGE_REPO", "registry.qits."+domain+"/qits/project-agent"),
 		AgentImageVersion:      get("QITS_PROJECTS_AGENT_IMAGE_VERSION", ""),
@@ -245,7 +247,7 @@ func loadDesk(domain string) (Desk, error) {
 			return Desk{}, err
 		}
 	}
-	if d.Owned {
+	if d.Owned || dispatchOwned {
 		if d.SystemURL, err = origin("QITS_PROJECTS_SYSTEM_URL", "system", domain); err != nil {
 			return Desk{}, err
 		}
