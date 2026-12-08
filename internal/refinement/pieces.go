@@ -401,10 +401,15 @@ func sourceOf(s *string) (string, error) {
 	return *s, nil
 }
 
-// errNoLabel mirrors Java: a missing label reaches the database's not-null
-// column, which answers a 500 (RefinementPromptAttachments.add and
-// replace).
-var errNoLabel = errors.New("refinement: an image without a label violates refinement_prompt_attachment.label not null")
+// labelOf is the label, or a 400 (qits-3441; Java
+// RefinementPromptAttachments.labelOf): a missing or blank one names nothing
+// and is refused before anything is stored. Stored as sent, never trimmed.
+func labelOf(label *string) (string, error) {
+	if label == nil || strings.TrimSpace(*label) == "" {
+		return "", badRequest("The attachment carries no label.")
+	}
+	return *label, nil
+}
 
 // readImage checks the body in Java's order: the data, then its type.
 func readImage(req image) (data []byte, mime string, err error) {
@@ -424,10 +429,11 @@ func (r Rooms) addAttachment(ctx context.Context, room store.Refinement, req ima
 	if err != nil {
 		return Attachment{}, err
 	}
-	if req.Label == nil {
-		return Attachment{}, errNoLabel
+	label, err := labelOf(req.Label)
+	if err != nil {
+		return Attachment{}, err
 	}
-	row := store.InsertPromptAttachmentParams{ID: ids.New().String(), RefinementIDFk: room.ID, MimeType: mime, Label: *req.Label,
+	row := store.InsertPromptAttachmentParams{ID: ids.New().String(), RefinementIDFk: room.ID, MimeType: mime, Label: label,
 		Source: source, Bytes: data, CreatedAt: r.D.Clock()}
 	if err := r.q().InsertPromptAttachment(ctx, row); err != nil {
 		return Attachment{}, err
@@ -448,11 +454,12 @@ func (r Rooms) replaceAttachment(ctx context.Context, room store.Refinement, id 
 	if err != nil {
 		return Attachment{}, err
 	}
-	if req.Label == nil {
-		return Attachment{}, errNoLabel
+	label, err := labelOf(req.Label)
+	if err != nil {
+		return Attachment{}, err
 	}
 	row, err := r.q().ReplacePromptAttachment(ctx, store.ReplacePromptAttachmentParams{RefinementIDFk: room.ID, ID: id,
-		MimeType: mime, Label: *req.Label, Source: source, Bytes: data})
+		MimeType: mime, Label: label, Source: source, Bytes: data})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Attachment{}, noAttachment()
 	}

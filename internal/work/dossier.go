@@ -337,6 +337,15 @@ func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageI
 			named = append(named, m[2])
 		}
 	}
+	// Only the owner's own figures: another epic's figure named under this
+	// epic's URL is no reference, and a stale cross-epic row is dropped below.
+	if len(named) > 0 {
+		own, err := q.AssetsHeldByEpic(ctx, store.AssetsHeldByEpicParams{EpicID: owner.ID, Ids: named})
+		if err != nil {
+			return err
+		}
+		named = own
+	}
 	before, err := q.ListPageAssets(ctx, pageID)
 	if err != nil {
 		return err
@@ -344,17 +353,6 @@ func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageI
 	for _, id := range named {
 		if slices.Contains(before, id) {
 			continue
-		}
-		// Parity with Java DossierAssetService.syncReferences (DossierAssetService.java:142): any
-		// existing figure is linked, also another epic's when the URL names this epic with that
-		// figure's id. That is a gap in Java, mirrored here on purpose until Java and Go change
-		// together. Serving stays safe: asset checks the owner (DossierAssetService.java:105).
-		_, err := q.GetDossierAsset(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return err
 		}
 		if err := q.InsertPageAsset(ctx, store.InsertPageAssetParams{PageID: pageID, AssetID: id}); err != nil {
 			return err

@@ -56,7 +56,7 @@ var figurePNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEA
 
 // backend is the service in one state, with its fakes and the callers that seed it.
 type backend struct {
-	t        *testing.T
+	t        testing.TB
 	env      *testkit.Env
 	githost  *testkit.Githost
 	agents   *testkit.Workspaces
@@ -65,7 +65,7 @@ type backend struct {
 	bearers  map[string]string
 }
 
-func newBackend(t *testing.T) *backend {
+func newBackend(t testing.TB) *backend {
 	t.Helper()
 	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{},
 		leases: &testkit.Leases{}}
@@ -304,31 +304,31 @@ func params(kv ...string) map[string]string {
 }
 
 // stateSetup seeds one state and answers its params.
-type stateSetup func(t *testing.T, b *backend, state string) seeded
+type stateSetup func(t testing.TB, b *backend, state string) seeded
 
 // stateSetups are the states by their slug.
 var stateSetups = map[string]stateSetup{
-	"no-projects-exist":           func(*testing.T, *backend, string) seeded { return seeded{params: params()} },
-	"the-development-guide-ships": func(*testing.T, *backend, string) seeded { return seeded{params: params()} },
-	"the-archetype-registry":      func(*testing.T, *backend, string) seeded { return seeded{params: params()} },
-	"the-archetype-registry-s-update-schema": func(*testing.T, *backend, string) seeded {
+	"no-projects-exist":           func(testing.TB, *backend, string) seeded { return seeded{params: params()} },
+	"the-development-guide-ships": func(testing.TB, *backend, string) seeded { return seeded{params: params()} },
+	"the-archetype-registry":      func(testing.TB, *backend, string) seeded { return seeded{params: params()} },
+	"the-archetype-registry-s-update-schema": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params()}
 	},
-	"the-archetype-registry-s-transition-schema": func(*testing.T, *backend, string) seeded {
+	"the-archetype-registry-s-transition-schema": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params()}
 	},
-	"no-project-with-the-given-id": func(*testing.T, *backend, string) seeded {
+	"no-project-with-the-given-id": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params("projectId", ids.New().String(), "repoName", "contract-service")}
 	},
-	"a-project-slug-that-names-no-project": func(*testing.T, *backend, string) seeded {
+	"a-project-slug-that-names-no-project": func(testing.TB, *backend, string) seeded {
 		tok := token()
 		return seeded{params: params("slug", "contract-"+tok), tokens: []string{tok}}
 	},
-	"every-agent-surface-at-its-shipped-default": func(t *testing.T, b *backend, state string) seeded {
+	"every-agent-surface-at-its-shipped-default": func(t testing.TB, b *backend, state string) seeded {
 		b.bootSurfaces()
 		return seeded{params: params("surface", "project.work")}
 	},
-	"an-agent-surface-with-a-saved-revision": func(t *testing.T, b *backend, state string) seeded {
+	"an-agent-surface-with-a-saved-revision": func(t testing.TB, b *backend, state string) seeded {
 		b.bootSurfaces()
 		// The boot's revision goes, so the trail is the one save.
 		b.sql("delete from agent_surface_configuration_revision where surface_key = 'project.work'")
@@ -341,7 +341,7 @@ var stateSetups = map[string]stateSetup{
 	},
 	// The catalog state's entry takes no credential, so its credential deletes
 	// (qits-3436); the entry that names it is the next state's.
-	"an-external-mcp-server-in-the-catalog": func(t *testing.T, b *backend, state string) seeded {
+	"an-external-mcp-server-in-the-catalog": func(t testing.TB, b *backend, state string) seeded {
 		b.bootSurfaces()
 		b.call(seederName, "PUT", "/agent-mcp-catalog/credentials/env.WEATHER_TOKEN", map[string]any{"value": "Bearer contract-placeholder"})
 		b.call(seederName, "PUT", "/agent-mcp-catalog/weather", map[string]any{
@@ -350,7 +350,7 @@ var stateSetups = map[string]stateSetup{
 		})
 		return seeded{params: params("catalogKey", "weather", "credentialKey", "env.WEATHER_TOKEN")}
 	},
-	"an-mcp-credential-a-catalog-entry-names": func(t *testing.T, b *backend, state string) seeded {
+	"an-mcp-credential-a-catalog-entry-names": func(t testing.TB, b *backend, state string) seeded {
 		b.bootSurfaces()
 		b.call(seederName, "PUT", "/agent-mcp-catalog/credentials/env.WEATHER_TOKEN", map[string]any{"value": "Bearer contract-placeholder"})
 		b.call(seederName, "PUT", "/agent-mcp-catalog/weather", map[string]any{
@@ -359,7 +359,7 @@ var stateSetups = map[string]stateSetup{
 		})
 		return seeded{params: params("catalogKey", "weather", "credentialKey", "env.WEATHER_TOKEN")}
 	},
-	"a-container-reported-its-harness-capabilities": func(t *testing.T, b *backend, state string) seeded {
+	"a-container-reported-its-harness-capabilities": func(t testing.TB, b *backend, state string) seeded {
 		b.bootSurfaces()
 		b.call(seederName, "PUT", "/agent-capabilities", json.RawMessage(`{"reportedBy":"contract-daemon","imageVersion":"2026.101.0",`+
 			`"capabilities":[{"harness":"CLAUDE","harnessVersion":"2.1.0 (Claude Code)","models":["opus","sonnet","haiku"],`+
@@ -371,7 +371,7 @@ var stateSetups = map[string]stateSetup{
 	"a-project-with-no-work": projectOnly,
 	"two-projects-exist":     twoProjectsExist,
 
-	"a-project-with-refined-work": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-with-refined-work": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		epic := b.epic(p, "Refined epic", "Seeded work.")
@@ -385,7 +385,7 @@ var stateSetups = map[string]stateSetup{
 		b.walk(done, "DONE")
 		return seeded{params("projectId", p.id), []string{tok}}
 	},
-	"a-project-with-work-to-brief": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-with-work-to-brief": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		epic := b.epic(p, "Brief the work items a page references", "Seeded work.")
@@ -394,7 +394,7 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "epicQualifiedId", epic.qid, "ticketQualifiedId", ticket.qid,
 			"unknownQualifiedId", p.slug+"-999"), []string{tok}}
 	},
-	"a-project-whose-work-has-workspaces": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-whose-work-has-workspaces": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		ticket := b.ticket(p, "Checkout times out under load")
@@ -412,7 +412,7 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "ticketId", ticket.id, "epicId", epic.id, "idleTicketId", idle.id,
 			"ticketQualifiedId", ticket.qid, "epicQualifiedId", epic.qid), []string{tok}}
 	},
-	"three-reported-tickets-one-with-a-priority": func(t *testing.T, b *backend, state string) seeded {
+	"three-reported-tickets-one-with-a-priority": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		first := b.ticket(p, "Checkout times out under load")
@@ -424,7 +424,7 @@ var stateSetups = map[string]stateSetup{
 	"work-for-a-long-running-agent-to-take-and-hold": workForALongRunningAgent,
 	"work-a-long-running-agent-holds":                workForALongRunningAgent,
 	"a-project-with-work-in-every-status":            workInEveryStatus,
-	"an-item-that-other-items-name-as-their-supersededby": func(t *testing.T, b *backend, state string) seeded {
+	"an-item-that-other-items-name-as-their-supersededby": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		successor := b.ticket(p, "Retry the deploy when the database refuses connections")
@@ -434,7 +434,7 @@ var stateSetups = map[string]stateSetup{
 		b.drop(b.ticket(p, "Document the old deploy script"), "OBSOLETE", nil)
 		return seeded{params("projectId", p.id, "entityId", successor.qid), []string{tok}}
 	},
-	"an-epic-with-features-and-tasks": func(t *testing.T, b *backend, state string) seeded {
+	"an-epic-with-features-and-tasks": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		repo := b.repo(p, "contract-service", "SERVICE")
@@ -450,7 +450,7 @@ var stateSetups = map[string]stateSetup{
 		b.implemented(done)
 		return seeded{params("projectId", p.id, "qualifiedId", open.qid), []string{tok}}
 	},
-	"an-epic-with-tasks-in-every-status": func(t *testing.T, b *backend, state string) seeded {
+	"an-epic-with-tasks-in-every-status": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		repo := b.repo(p, "contract-service", "SERVICE")
@@ -476,7 +476,7 @@ var stateSetups = map[string]stateSetup{
 	"an-epic-with-a-feature-whose-tasks-are-all-verified":          featureWhoseTasksAreVerified(false),
 	"an-epic-with-a-verified-feature-whose-tasks-are-all-verified": featureWhoseTasksAreVerified(true),
 	"an-implementing-epic-with-features-in-mixed-statuses":         mixedFeatures,
-	"a-verified-epic": func(t *testing.T, b *backend, state string) seeded {
+	"a-verified-epic": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		repo := b.repo(p, "contract-service", "SERVICE")
@@ -489,14 +489,14 @@ var stateSetups = map[string]stateSetup{
 		b.walk(epic, "VERIFIED")
 		return seeded{params("epicId", epic.id, "projectId", p.id, "qualifiedId", epic.qid), []string{tok}}
 	},
-	"a-verified-ticket": func(t *testing.T, b *backend, state string) seeded {
+	"a-verified-ticket": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		ticket := b.ticket(p, "Verified ticket")
 		b.walk(ticket, "VERIFIED")
 		return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "ticketId", ticket.id), []string{tok}}
 	},
-	"a-ticket-of-every-type": func(t *testing.T, b *backend, state string) seeded {
+	"a-ticket-of-every-type": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		for _, kind := range []string{"BUG", "IMPROVEMENT", "MAINTENANCE"} {
@@ -506,7 +506,7 @@ var stateSetups = map[string]stateSetup{
 	},
 	"a-verified-epic-with-every-task-implemented": everyTaskImplemented(false),
 	"a-done-epic-with-every-task-implemented":     everyTaskImplemented(true),
-	"a-ticket-with-a-comment": func(t *testing.T, b *backend, state string) seeded {
+	"a-ticket-with-a-comment": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		ticket := b.ticket(p, "Export fails for an empty quarter")
@@ -517,14 +517,14 @@ var stateSetups = map[string]stateSetup{
 	"a-ticket-its-agent-is-waiting-on":            agentWaiting("Export waits on a question nobody answered", "Stop", nil),
 	"a-ticket-its-agent-waits-on-a-declared-wait": agentWaiting("Export waits for its release", "Wait", str("release-request 42; ci-run 7")),
 	"a-ticket-that-needs-another":                 ticketThatNeedsAnother,
-	"a-project-with-an-open-issue": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-with-an-open-issue": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		issue := b.create(seederName, map[string]any{"archetype": "ISSUE", "project": p.id, "title": "Lift the runner lease",
 			"description": "The CI runner's lease on target one is stuck; a person lifts it."})
 		return seeded{params("projectId", p.id, "qualifiedId", issue.qid), []string{tok}}
 	},
-	"a-ticket-made-from-an-error-issue": func(t *testing.T, b *backend, state string) seeded {
+	"a-ticket-made-from-an-error-issue": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		const errorIssue = "0123456789abcdef0123456789abcdef"
@@ -533,7 +533,7 @@ var stateSetups = map[string]stateSetup{
 			"ticketType": "BUG", "errorIssue": errorIssue})
 		return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "errorIssue", errorIssue), []string{tok}}
 	},
-	"a-project-with-ideas": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-with-ideas": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		idea := b.idea(p, "Faster builds", "Cache the dependencies between runs.\n\nShare the cache across runners.", "")
@@ -545,7 +545,7 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "qualifiedId", epic.qid, "ideaId", idea, "enabledIdeaId", enabled,
 			"archivedIdeaId", archived), []string{tok}}
 	},
-	"an-epic-with-a-sketch-to-inline": func(t *testing.T, b *backend, state string) seeded {
+	"an-epic-with-a-sketch-to-inline": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		epic := b.epic(p, "Export invoices for the accountants", "Seeded.")
@@ -555,7 +555,7 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "epicId", epic.id, "qualifiedId", epic.qid, "refinementId", room,
 			"sketchId", sketch), []string{tok}}
 	},
-	"a-ticket-with-a-design": func(t *testing.T, b *backend, state string) seeded {
+	"a-ticket-with-a-design": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		ticket := b.invoiceTicket(p)
@@ -565,7 +565,7 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("designId", design, "projectId", p.id, "qualifiedId", ticket.qid, "refinementId", room,
 			"ticketId", ticket.id), []string{tok}}
 	},
-	"a-refinement-room-with-a-prompt-draft": func(t *testing.T, b *backend, state string) seeded {
+	"a-refinement-room-with-a-prompt-draft": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		ticket := b.invoiceTicket(p)
@@ -575,10 +575,10 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "refinementId", room, "ticketId", ticket.id),
 			[]string{tok}}
 	},
-	"no-refinement-with-the-given-id": func(*testing.T, *backend, string) seeded {
+	"no-refinement-with-the-given-id": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params("refinementId", "987654321")}
 	},
-	"a-project-with-a-pitch": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-with-a-pitch": func(t testing.TB, b *backend, state string) seeded {
 		// The named agent's row is written straight to the table with a subject of its own, as Java
 		// writes it; its bearer is a qits:agent token with the project's claim, which is all a named
 		// agent's token is.
@@ -603,7 +603,7 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "repositoryId", repo, "pitchId", live, "archivedPitchId", archived,
 			"authorization", "Bearer "+bearer), []string{tok}}
 	},
-	"a-project-with-three-ideas-one-with-a-priority": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-with-three-ideas-one-with-a-priority": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		first := b.idea(p, "Faster builds", "", "")
@@ -612,7 +612,7 @@ var stateSetups = map[string]stateSetup{
 		b.call(seederName, "PATCH", "/ideas/"+first, map[string]any{"priority": 2})
 		return seeded{params("projectId", p.id, "anchor", first, "ideaId", third), []string{tok}}
 	},
-	"an-idea-enabled-by-another-idea": func(t *testing.T, b *backend, state string) seeded {
+	"an-idea-enabled-by-another-idea": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		enabler := b.idea(p, "Faster builds", "Cache the dependencies.", "")
@@ -620,7 +620,7 @@ var stateSetups = map[string]stateSetup{
 		b.call(seederName, "POST", "/ideas/"+enabler+"/archive", map[string]any{"reason": "The cache epic covers it."})
 		return seeded{params("projectId", p.id, "enablerIdeaId", enabler, "ideaId", idea), []string{tok}}
 	},
-	"a-project-with-verified-tickets-in-every-wrapper-verdict": func(t *testing.T, b *backend, state string) seeded {
+	"a-project-with-verified-tickets-in-every-wrapper-verdict": func(t testing.TB, b *backend, state string) seeded {
 		// The release requests and branch deliveries Java seeds beside the tickets are qits-release's;
 		// no answer replayed here reads them.
 		tok := token()
@@ -635,7 +635,7 @@ var stateSetups = map[string]stateSetup{
 		b.walk(b.ticket(p, "Not verified yet"), "REFINED")
 		return seeded{params("projectId", p.id, "qualifiedId", tickets[1].qid), []string{tok}}
 	},
-	"a-released-request-whose-deploy-is-held-for-a-ticket": func(t *testing.T, b *backend, state string) seeded {
+	"a-released-request-whose-deploy-is-held-for-a-ticket": func(t testing.TB, b *backend, state string) seeded {
 		// The release request is qits-release's; only its ids are params here.
 		tok := token()
 		p := b.contract(tok, state)
@@ -658,13 +658,13 @@ func (b *backend) invoiceTicket(p project) item {
 		str("Add a CSV export to the invoice list."), "IMPROVEMENT", nil)
 }
 
-func projectOnly(t *testing.T, b *backend, state string) seeded {
+func projectOnly(t testing.TB, b *backend, state string) seeded {
 	tok := token()
 	p := b.contract(tok, state)
 	return seeded{params("projectId", p.id), []string{tok}}
 }
 
-func twoProjectsExist(t *testing.T, b *backend, state string) seeded {
+func twoProjectsExist(t testing.TB, b *backend, state string) seeded {
 	first, second := token(), token()
 	qits := b.project("qits", "qits-"+first, state)
 	telemetry := b.project("telemetry", "telemetry-"+second, state)
@@ -678,7 +678,7 @@ func twoProjectsExist(t *testing.T, b *backend, state string) seeded {
 	return seeded{params("projectId", qits.id, "secondProjectId", telemetry.id), []string{first, second}}
 }
 
-func workForALongRunningAgent(t *testing.T, b *backend, state string) seeded {
+func workForALongRunningAgent(t testing.TB, b *backend, state string) seeded {
 	tok := token()
 	p := b.contract(tok, state)
 	b.ticket(p, "Checkout times out under load")
@@ -697,7 +697,7 @@ func workForALongRunningAgent(t *testing.T, b *backend, state string) seeded {
 	return seeded{params("projectId", p.id), []string{tok}}
 }
 
-func workInEveryStatus(t *testing.T, b *backend, state string) seeded {
+func workInEveryStatus(t testing.TB, b *backend, state string) seeded {
 	tok := token()
 	p := b.contract(tok, state)
 	walk := []string{"REFINED", "READY_FOR_DEV", "IMPLEMENTING", "IMPLEMENTED", "VERIFYING", "VERIFIED", "DONE"}
@@ -737,7 +737,7 @@ func workInEveryStatus(t *testing.T, b *backend, state string) seeded {
 }
 
 func featureWhoseTasksAreVerified(featureVerified bool) stateSetup {
-	return func(t *testing.T, b *backend, state string) seeded {
+	return func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		repo := b.repo(p, "contract-service", "SERVICE")
@@ -770,7 +770,7 @@ func featureWhoseTasksAreVerified(featureVerified bool) stateSetup {
 	}
 }
 
-func mixedFeatures(t *testing.T, b *backend, state string) seeded {
+func mixedFeatures(t testing.TB, b *backend, state string) seeded {
 	tok := token()
 	p := b.contract(tok, state)
 	repo := b.repo(p, "contract-service", "SERVICE")
@@ -803,7 +803,7 @@ func mixedFeatures(t *testing.T, b *backend, state string) seeded {
 }
 
 func everyTaskImplemented(done bool) stateSetup {
-	return func(t *testing.T, b *backend, state string) seeded {
+	return func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		repo := b.repo(p, "contract-service", "SERVICE")
@@ -841,7 +841,7 @@ func everyTaskImplemented(done bool) stateSetup {
 // agentWaiting is Java's AgentWaitingService.record of a wait two minutes old, written into the
 // row as Java's native update writes it: qits-workspaces reports it, through qits-3396's API.
 func agentWaiting(title, cause string, on *string) stateSetup {
-	return func(t *testing.T, b *backend, state string) seeded {
+	return func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		ticket := b.ticket(p, title)
@@ -852,7 +852,7 @@ func agentWaiting(title, cause string, on *string) stateSetup {
 	}
 }
 
-func ticketThatNeedsAnother(t *testing.T, b *backend, state string) seeded {
+func ticketThatNeedsAnother(t testing.TB, b *backend, state string) seeded {
 	tok := token()
 	p := b.contract(tok, state)
 	needed := b.ticket(p, "Shared work-id renderer")
@@ -898,7 +898,7 @@ func init() {
 // ticketIn is Java's aTicketIn: a BUG ticket walked to status (dropped with WONT_DO), with the
 // implementer's comment from IMPLEMENTED on.
 func ticketIn(status string) stateSetup {
-	return func(t *testing.T, b *backend, state string) seeded {
+	return func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		ticket := b.fullTicket(p, "Database runs out of connection slots during deploys",
@@ -915,7 +915,7 @@ func ticketIn(status string) stateSetup {
 
 // epicIn is Java's anEpicIn: an epic with no children, walked to status.
 func epicIn(status string) stateSetup {
-	return func(t *testing.T, b *backend, state string) seeded {
+	return func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		epic := b.epic(p, "Work item actions", "Seeded work: the page's moves and dispatches.")
@@ -928,7 +928,7 @@ func epicIn(status string) stateSetup {
 // page. The dossier pages and the figure are qits-3392's: the figure's and the page's ids are
 // params that no answer replayed here holds.
 func workInDetail(focus string) stateSetup {
-	return func(t *testing.T, b *backend, state string) seeded {
+	return func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
 		service := b.repo(p, "billing-service", "SERVICE")

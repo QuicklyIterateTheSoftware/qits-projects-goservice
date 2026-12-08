@@ -100,15 +100,16 @@ func TestRequireEntity(t *testing.T) {
 		{"its own entity", bound(t, " e1 ", caller.Agent), ""},
 		{"another entity", bound(t, "e2", caller.Agent), "e2"},
 		{"another entity, whatever the roles", bound(t, "e2", caller.Admin, caller.System), "e2"},
-		// Java EntitiesPrincipal.entityOf (qits-projects-service entities/.../EntitiesPrincipal.java:66-74):
-		// a claim present but blank still binds, to the empty entity.
-		{"a blank claim binds", bound(t, "  ", caller.Agent), ""},
+		// Java EntitiesPrincipal.entityOf: a blank claim binds to nothing,
+		// as an absent one does (qits-3441).
+		{"a blank claim binds to nothing", bound(t, "  ", caller.Agent), ""},
+		{"an empty claim binds to nothing", bound(t, "", caller.Agent), ""},
 		{"a claim that is no string is read as text", bound(t, 7, caller.Agent), "7"},
 	}
 	for _, c := range cases {
 		status, msg := refusal(access.RequireEntity(c.c, "e1"))
 		want := ""
-		if c.msg != "" || c.name == "a blank claim binds" {
+		if c.msg != "" {
 			want = fmt.Sprintf(refused, c.msg)
 		}
 		if msg != want || (want != "" && status != http.StatusForbidden) {

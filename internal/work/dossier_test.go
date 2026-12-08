@@ -210,27 +210,28 @@ func TestDossierFigures(t *testing.T) {
 		map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"})
 
 	// A page of the second epic names the first epic's figure under its own epic's URL, and an
-	// unknown id. Parity with Java DossierAssetService.java:142: the existing figure is linked
-	// although it is another epic's (a Java gap, mirrored); the unknown id is not. Serving it
-	// through the second epic stays a 404 (DossierAssetService.java:105).
+	// unknown id. Neither is linked: a page references only its own epic's figures, so the first
+	// epic's listing names only its own page, the second epic's stays empty and serving the
+	// figure through the second epic stays a 404.
 	d2 := "/work/" + second["qualifiedId"].(string) + "/dossier"
 	foreign := f.must(201, "POST", d2, f.admin, map[string]any{"title": "Borrowed",
 		"body": "![x](/epics/" + second["id"].(string) + "/dossier-assets/sketch-1/content) ![y](/epics/" + second["id"].(string) + "/dossier-assets/unknown/content)"})
 	list = f.must(200, "GET", a, f.admin, nil)["assets"].([]any)
-	if got := fmt.Sprint(list[0].(map[string]any)["pageIds"]); !strings.Contains(got, foreign["id"].(string)) || !strings.Contains(got, page["id"].(string)) {
-		t.Fatalf("the Java gap is not mirrored: %v", got)
+	if len(list) != 1 || list[0].(map[string]any)["id"] != "sketch-1" || fmt.Sprint(list[0].(map[string]any)["pageIds"]) != "["+page["id"].(string)+"]" {
+		t.Fatalf("a borrowed reference is linked: %v (borrowed page %v)", list, foreign["id"])
 	}
 	if l := f.must(200, "GET", "/work/"+second["qualifiedId"].(string)+"/dossier-assets", f.admin, nil)["assets"].([]any); len(l) != 0 {
 		t.Fatalf("%v", l)
 	}
 	f.refused(404, "No such figure: sketch-1", "GET", "/work/"+second["qualifiedId"].(string)+"/dossier-assets/sketch-1/content", f.admin, nil)
-	f.must(200, "DELETE", d2+"/borrowed", f.admin, nil)
 
-	// Rewriting the body without the reference deletes the figure.
+	// Rewriting the body without the reference deletes the figure, although the borrowed page
+	// still names it: that page never pinned it.
 	f.must(200, "PUT", d+"/flow", f.admin, map[string]any{"body": "gone", "version": 0})
 	if list := f.must(200, "GET", a, f.admin, nil)["assets"].([]any); len(list) != 0 {
-		t.Fatalf("%v", list)
+		t.Fatalf("a borrowed reference pins the figure: %v", list)
 	}
+	f.must(200, "DELETE", d2+"/borrowed", f.admin, nil)
 }
 
 func get(t *testing.T, f *fixture, path string) *http.Response {
