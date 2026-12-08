@@ -224,13 +224,19 @@ func TestAWriteRefusesWhatNoLaunchCarries(t *testing.T) {
 func TestTheDeskNeverEditsItsOwnBriefOrTheGuide(t *testing.T) {
 	f := setup(t)
 	desk := f.env.Idp.Mint(t, "qits:desk-admin")
-	// The Java check looks at the role alone: an admin's token holding qits:desk-admin too is refused as well.
-	wide := f.env.Idp.Mint(t, "qits:desk-admin", "qits:admin")
 	for _, path := range []string{"project.delivery", "%20PROJECT.Delivery%20"} {
-		for _, tok := range []string{desk, wide} {
-			if code, out := f.call("PUT", "/agent-surfaces/"+path, tok, work("")); code != 403 ||
-				out["message"] != "The delivery desk never edits its own brief: project.delivery is a person's." {
-				t.Fatal(path, code, out)
+		if code, out := f.call("PUT", "/agent-surfaces/"+path, desk, work("")); code != 403 ||
+			out["message"] != "The delivery desk never edits its own brief: project.delivery is a person's." {
+			t.Fatal(path, code, out)
+		}
+	}
+	// qits-3436: the refusal is the desk's, not the role string's. A token holding a wider role beside
+	// qits:desk-admin is judged by that role and edits both the brief and the guide.
+	for _, wider := range []string{"qits:admin", "qits:admin-agent"} {
+		wide := f.env.Idp.Mint(t, "qits:desk-admin", wider)
+		for _, path := range []string{"project.delivery", "GUIDE.flow"} {
+			if code, out := f.call("PUT", "/agent-surfaces/"+path, wide, work("")); code != 200 {
+				t.Fatal(wider, path, code, out)
 			}
 		}
 	}

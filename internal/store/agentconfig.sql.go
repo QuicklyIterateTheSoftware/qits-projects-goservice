@@ -308,6 +308,30 @@ func (q *Queries) ListCatalogKeyAttachments(ctx context.Context, catalogKey stri
 	return items, nil
 }
 
+const listCatalogKeysNamingCredential = `-- name: ListCatalogKeysNamingCredential :many
+select catalog_key from agent_mcp_catalog_entry where credential_key = $1 order by catalog_key
+`
+
+func (q *Queries) ListCatalogKeysNamingCredential(ctx context.Context, credentialKey string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCatalogKeysNamingCredential, credentialKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var catalog_key string
+		if err := rows.Scan(&catalog_key); err != nil {
+			return nil, err
+		}
+		items = append(items, catalog_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCredentialInfos = `-- name: ListCredentialInfos :many
 select credential_key, updated_at, updated_by from agent_mcp_credential order by credential_key
 `

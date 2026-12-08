@@ -96,6 +96,9 @@ on conflict (credential_key) do update
 -- name: DeleteCredential :execrows
 delete from agent_mcp_credential where credential_key = $1;
 
+-- name: ListCatalogKeysNamingCredential :many
+select catalog_key from agent_mcp_catalog_entry where credential_key = $1 order by catalog_key;
+
 -- name: ListCapabilitiesNewestFirst :many
 -- Every report, newest arrival first.
 select * from agent_harness_capability order by reported_at desc, image_version desc;

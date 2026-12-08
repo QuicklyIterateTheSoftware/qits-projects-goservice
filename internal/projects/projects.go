@@ -23,6 +23,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
@@ -133,6 +134,28 @@ func (s Service) requireDeskProject(ctx context.Context, c deskCaller, id string
 		return err
 	}
 	return access.RequireDeskProject(c, id)
+}
+
+// requireCallerProject binds every caller that does not reach every project
+// (qits:admin, qits:admin-agent, qits:system) to its token's project claim:
+// an agent and the desk's coordinator rights as well as the desk (Java
+// ProjectController.requireCallerProject, qits-3436). The project is read
+// first, so an unknown id is still a 404; another project's, or a token with
+// no project claim, is a 403.
+func (s Service) requireCallerProject(ctx context.Context, c caller.Caller, id string) error {
+	if c.IsPlatformWide() {
+		return nil
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		return err
+	}
+	if err := access.RequireDeskProject(c, id); err != nil {
+		return err
+	}
+	if !c.CoversProject(id) {
+		return app.Errorf(http.StatusForbidden, "This token may act only in its own project, and this belongs to another.")
+	}
+	return nil
 }
 
 type deskCaller interface {

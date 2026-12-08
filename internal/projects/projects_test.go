@@ -275,11 +275,18 @@ func TestEnsureAgentConfigRepository(t *testing.T) {
 	if code, _ := env.Call(t, "POST", base+"/nope/agent-config-repository", admin, nil); code != 404 {
 		t.Fatalf("unknown project: %d", code)
 	}
-	// The desk binding (Java ProjectController.java lines 78-83) bites a qits:desk token only; the route
-	// itself admits qits:desk alone nowhere, so the desk arrives holding qits:agent or qits:desk-admin too.
-	elsewhere := env.Idp.MintClaims(t, map[string]any{"project": "other"}, "qits:desk", "qits:agent")
-	if code, _ := env.Call(t, "POST", path, elsewhere, nil); code != 403 {
-		t.Fatalf("desk elsewhere: %d", code)
+	// qits-3436: every caller but qits:admin, qits:admin-agent and qits:system is bound to its token's
+	// project claim — the desk, an agent and the desk's coordinator rights alike.
+	for _, roles := range [][]string{{"qits:desk", "qits:agent"}, {"qits:agent"}, {"qits:desk-admin"}} {
+		if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": "other"}, roles...), nil); code != 403 {
+			t.Fatalf("%v elsewhere: %d", roles, code)
+		}
+	}
+	if code, _ := env.Call(t, "POST", path, env.Idp.Mint(t, "qits:agent"), nil); code != 403 {
+		t.Fatalf("agent without a project: %d", code)
+	}
+	if code, _ := env.Call(t, "POST", base+"/nope/agent-config-repository", env.Idp.MintClaims(t, map[string]any{"project": "other"}, "qits:agent"), nil); code != 404 {
+		t.Fatalf("unknown project, bound agent: %d", code)
 	}
 	if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": p.ID}, "qits:desk", "qits:desk-admin"), nil); code != 201 {
 		t.Fatalf("desk at home: %d", code)
@@ -288,8 +295,13 @@ func TestEnsureAgentConfigRepository(t *testing.T) {
 		t.Fatalf("desk alone: %d", code)
 	}
 	env.Deps.Repositories = existingRepos{}
-	if code, _ := env.Call(t, "POST", path, env.Idp.Mint(t, "qits:agent"), nil); code != 200 {
+	if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": p.ID}, "qits:agent"), nil); code != 200 {
 		t.Fatalf("existing: %d", code)
+	}
+	for _, roles := range [][]string{{"qits:admin-agent"}, {"qits:admin", "qits:desk-admin"}} {
+		if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": "other"}, roles...), nil); code != 200 {
+			t.Fatalf("%v: %d", roles, code)
+		}
 	}
 	env.Deps.Repositories = failingRepos{err: errors.New("githost down")}
 	if code, _ := env.Call(t, "POST", path, admin, nil); code != 500 {
