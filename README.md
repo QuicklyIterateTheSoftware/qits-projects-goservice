@@ -67,6 +67,10 @@ bytes.
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
   id, the landing app reads only qits-workspaces' processes. Storing it here would have no reader
   (qits-3455 leaves it; the cutover decides who answers that path).
+- **A room hears its entity change** (Java `RefinementSessions.entityChanged`, qits-3455): a move,
+  a block or unblock, a wait that crossed the debounce and a retitle of an epic or a ticket send
+  the desk's daemon its sessions list again, which carries the entity as it is now. A retitle also
+  tells the item's agent, when this service owns the dispatch (Java `AgentEntitySignals.onRetitled`).
 - **Each room has its own qits-idp token** (`internal/idptokens`, `app.Deps.Tokens`): kind
   `refinement`, the room id as context, claims `project` and `entity`, no git refs. It is minted at
   open and revoked at discard. Without a client secret nothing is minted and each try logs a warning.
@@ -288,7 +292,6 @@ the head of the log; the reconcile is the floor under it.
 - Everything release-side Java did in this service: the approval and withdrawal comments, the
   unattended-gate tickets, the branch listing on the githost, the released-branch workspace
   cleanup. qits-release does them through the work APIs.
-- The refinement room's own "entity changed" note.
 
 **Java's gaps, kept on purpose and pinned by tests** (each listed for a ticket): a press does not
 ask whether the item has an open refinement room (`EntityDispatch.java`, `dispatch` lines 345 to

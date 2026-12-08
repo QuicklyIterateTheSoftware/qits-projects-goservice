@@ -529,6 +529,25 @@ func (s *Service) RoomsChanged(ctx context.Context, projectID string) {
 	s.pushSessions(ctx, projectID)
 }
 
+// EntityChanged: the entity of a refinement room moved, was blocked or
+// unblocked, or was retitled; its daemon is sent the sessions list again,
+// which carries the entity's facts as they are now (Java
+// RefinementSessions.entityChanged). An entity without a room tells
+// nobody.
+func (s *Service) EntityChanged(ctx context.Context, projectID, entityID string) {
+	ctx = context.WithoutCancel(ctx)
+	room, err := s.q().GetRefinementByEntity(ctx, entityID)
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			s.D.Log.Warn("could not tell the refinement session its entity changed", "entity", entityID, "error", err)
+		}
+		return
+	}
+	if room.ProjectID == projectID {
+		s.pushSessions(ctx, projectID)
+	}
+}
+
 // ProjectChanged: the project's lifecycle or delivery moved (Java
 // FrontDeskHooks.onChanged and onDeliveryChanged).
 func (s *Service) ProjectChanged(ctx context.Context, projectID string) {

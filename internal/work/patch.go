@@ -245,6 +245,12 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 		return Item{}, err
 	}
 	s.hint(cur.ProjectID, hints.Epics, hints.Tickets)
+	if written.Title != cur.Title && lifecycle.RunsPhases(written.Archetype) {
+		// A retitle tells the item's agent and its room (Java
+		// AgentEntitySignals.onRetitled).
+		s.signalTheAgent(ctx, written.Entity, s.D.Clock())
+		s.noteTheRoom(ctx, written.Entity)
+	}
 	if needs != nil {
 		// A needs write that leaves none unmet resumes the run they held
 		// (Java WorkEntityDoors.resumeIfReleased).
@@ -659,6 +665,7 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 	for _, m := range rows {
 		if lifecycle.RunsPhases(m.r.Archetype) {
 			s.signalTheAgent(ctx, m.r.Entity, now)
+			s.noteTheRoom(ctx, m.r.Entity)
 		}
 	}
 	s.announceMet(ctx, rows)

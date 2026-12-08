@@ -67,7 +67,11 @@ func TestStaleResolversAreRefreshed(t *testing.T) {
 	// A roll recreates the container: a stale reading within two minutes
 	// of it is not believed.
 	f.env.Deps.Config.Desk.Memory = "4g"
-	f.svc.Pass(bg) // rolls; the listing reads stale at the roll's time
+	f.svc.ProjectChanged(bg, "p-alpha") // asked for, it rolls between turns
+	if f.leases.Specs[id].Limits.Memory != "4g" {
+		t.Fatal("not rolled")
+	}
+	f.svc.Pass(bg) // the listing reads stale at the roll's time
 	f.svc.Pass(bg)
 	if len(f.leases.Refreshed) != 2 {
 		t.Fatal("just rolled: not refreshed", f.leases.Refreshed)

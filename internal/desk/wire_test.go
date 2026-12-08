@@ -309,3 +309,29 @@ func TestTheImageAndTheSpec(t *testing.T) {
 		t.Fatal("the trust anchors moved the hash")
 	}
 }
+
+// A room's entity that changed sends the daemon its sessions again, with
+// the entity as it is now (Java RefinementSessions.entityChanged); an
+// entity without a room, or of another project, sends nothing.
+func TestARoomsEntityChanged(t *testing.T) {
+	f := setup(t)
+	f.sql(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at, ticket_type, impetus)
+		values ('e-1', 'p-alpha', 'TICKET', 7, 'Export', 'e-1', 'p-alpha', 'REPORTED', now(), now(), 'BUG', 'it broke')`)
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at)
+		values ('p-alpha', 'e-1', 'r', 'refining-e-1', now(), now())`)
+	d := f.connect(daemon.SessionsCapability, &daemontest.Routes{})
+	d.NextOf(t, daemon.TypeSessions)
+	f.env.Deps.Desks().EntityChanged(bg, "p-alpha", "e-none")
+	f.env.Deps.Desks().EntityChanged(bg, "p-beta", "e-1")
+	f.sql("update entity set title = 'Export all', status = 'REFINED' where id = 'e-1'")
+	f.env.Deps.Desks().EntityChanged(bg, "p-alpha", "e-1")
+	for _, s := range d.NextOf(t, daemon.TypeSessions)["sessions"].([]any) {
+		if m := s.(map[string]any); m["key"] == "e-1" {
+			if e := m["entity"].(map[string]any); e["title"] != "Export all" || e["status"] != "REFINED" {
+				t.Fatal(e)
+			}
+			return
+		}
+	}
+	t.Fatal("the room's session is not sent")
+}

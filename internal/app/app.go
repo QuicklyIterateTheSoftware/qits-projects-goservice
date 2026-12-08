@@ -265,6 +265,9 @@ type Desk interface {
 	ProjectChanged(ctx context.Context, projectID string)
 	// ProjectDeleting: the project is about to go.
 	ProjectDeleting(ctx context.Context, projectID string)
+	// EntityChanged: an epic or a ticket moved, was blocked or unblocked,
+	// or was retitled; its refinement room's session, if any, is told.
+	EntityChanged(ctx context.Context, projectID, entityID string)
 }
 
 // NoDesk has no desk and does nothing.
@@ -281,6 +284,9 @@ func (NoDesk) ProjectChanged(context.Context, string) {}
 
 // ProjectDeleting does nothing.
 func (NoDesk) ProjectDeleting(context.Context, string) {}
+
+// EntityChanged does nothing.
+func (NoDesk) EntityChanged(context.Context, string, string) {}
 
 // Desks is d.Desk, NoDesk when unset.
 func (d *Deps) Desks() Desk {

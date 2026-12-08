@@ -423,6 +423,7 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	b := blockOf(written.Entity, s.D.Clock())
 	if was != b.blocked && (written.Archetype == lifecycle.Ticket || written.Archetype == lifecycle.Epic) {
 		s.D.Agents().EntityChanged(ctx, signalOf(written.Entity, b))
+		s.noteTheRoom(ctx, written.Entity)
 	}
 	return Block{EntityID: written.ID, Archetype: written.Archetype, Status: written.Status, Blocked: b.blocked,
 		BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy}, nil

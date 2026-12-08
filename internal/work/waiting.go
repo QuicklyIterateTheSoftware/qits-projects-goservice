@@ -118,6 +118,7 @@ func (s Service) reportWaiting(ctx context.Context, id string, f waitingFrame) e
 func (s Service) announceWait(ctx context.Context, e store.Entity) {
 	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
 	s.signalTheAgent(ctx, e, s.D.Clock())
+	s.noteTheRoom(ctx, e)
 }
 
 // SweepWaiting is Java AgentWaiting.sweep: it announces the rows whose
@@ -155,6 +156,14 @@ func (s Service) KeepSweepingWaits(ctx context.Context, interval time.Duration) 
 		case <-tick.C:
 			_, last = s.SweepWaiting(ctx, last, s.D.Clock())
 		}
+	}
+}
+
+// noteTheRoom tells the refinement room of an epic or a ticket that it
+// changed (Java AgentEntitySignals.tell, its second target).
+func (s Service) noteTheRoom(ctx context.Context, e store.Entity) {
+	if lifecycle.RunsPhases(e.Archetype) {
+		s.D.Desks().EntityChanged(ctx, e.ProjectID, e.ID)
 	}
 }
 
