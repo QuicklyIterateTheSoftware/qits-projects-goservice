@@ -360,6 +360,34 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
   project; a `qits:desk-admin` token without `qits:desk` is not treated as the desk, so it reaches
   every project.
 
+## Direct ingress (qits-3260)
+
+With `tls: wildcard` in `.config/qits/deployments.yml` the deployer hands the service the platform
+certificate (`QITS_TLS_CERT_FILE`, `QITS_TLS_KEY_FILE`) and its names (`QITS_SERVED_HOSTS`). With
+both files set, the service does what the edge did in front of it (qits-integrations-golib
+`tlsserve`, `auth.Normalizer`, `cors`; `internal/ingress`):
+
+- **TLS on 443**, HTTP/2 offered. A TLS request for a name not in `QITS_SERVED_HOSTS` gets 421.
+  Port 8080 stays and serves everything: the edge still proxies there until `ingress: direct`.
+- **The gate**, on 443 and on 8080. Every credential form arrives at the routes as
+  `Authorization: Bearer <JWT>`: Bearer JWT is checked offline; Bearer or Basic `qits_tok_` (an
+  agent's, a desk daemon's or a CI run's token) is introspected at idp with the service's own
+  client; a Basic client id and secret is spent at idp. A browser WebSocket's bearer subprotocol is
+  taken from a page under the domain or a loopback page. A refusal is 401 with a Bearer and a Basic
+  challenge; idp out of reach is 503 with `Retry-After`. `X-Qits-*` headers pass only with a
+  `qits:system` JWT. The rules under "Who may do what" still apply behind the gate.
+- **Open without a credential**: only `/projects/q/health`, `/live`, `/ready` and `/started`
+  (exact paths), as at the edge. The API document needs a credential, as at the edge. The daemon's
+  dial-back carries its token, so it needs no opening.
+- **CORS** with the edge's rules: https pages under `QITS_DOMAIN` with credentials, loopback pages
+  without; a preflight is answered before the gate.
+
+Without the certificate nothing of this is on, and the service behaves as before. One certificate
+file without the other stops the start. Settings turn parts off without a release:
+`QITS_INGRESS_TLS_ENABLED=false` (all of it), `QITS_INGRESS_AUTH_ENABLED=false` (the gate),
+`QITS_INGRESS_CORS_ENABLED=false`. `ingress_test.go` runs the whole service from its environment
+and takes each caller's credential form through the gate on both ports.
+
 ## Configuration
 
 | Variable | Meaning |
@@ -367,7 +395,9 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
 | `QITS_RESOURCE_DB_*` | Required. The service's own database. |
 | `QITS_RESOURCE_EVENTSTREAM_*` | Required. The eventstream outbox's database. |
 | `QITS_RESOURCE_IDP_URL`, `_CLIENT_ID`, `_CLIENT_SECRET` | Required (the URL, or `QITS_DOMAIN`). The service's idp client; it also gets the service's own token. |
-| `QITS_HTTP_ADDR` | Where it listens. Default `:8080`. |
+| `QITS_HTTP_ADDR`, `QITS_HTTPS_ADDR` | The plain and the TLS listen address. Default `:8080` and `:443`. |
+| `QITS_TLS_CERT_FILE`, `QITS_TLS_KEY_FILE`, `QITS_SERVED_HOSTS` | Set by the deployer for `tls: wildcard`: see "Direct ingress". |
+| `QITS_INGRESS_TLS_ENABLED`, `QITS_INGRESS_AUTH_ENABLED`, `QITS_INGRESS_CORS_ENABLED` | Turn parts of direct ingress off. Default `true`. |
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_DESKS_OWNED` | `true` makes this service own the desks: it leases them, runs the keeper, and listens for and sweeps the desk triggers. Default `false` (the Java service owns them). |
