@@ -6,16 +6,14 @@ archetype: go-service
 artifacts:
   - { type: docker, name: qits/qits-projects-goservice, sbom: .sbom/sbom.json }
 
-# THE CONTRACTS. Projects and work are served (qits-3390, qits-3391); every other route answers 501
-# until its feature lands, so the Java service's contracts are not claimed yet:
-# - no provider: the consumers' pacts for qits-projects-service would fail on the 501 routes, and
-#   the library cannot yet verify only the served ones;
-# - no golden masters: internal/contracts/golden_test.go replays those of the served operations,
-#   but the whole Java set would not replay;
-# - no OpenAPI artifact and no docs/openapi.yml: qits-ci's golden-master coverage gate (qits-1940)
-#   needs a golden master for every operation there. The document is docs/planned/openapi.yml.
-# The features of epic qits-3369 add all three, with `provider: qits-projects-service`, once their
-# routes answer.
+# THE CONTRACTS. This service stands in for qits-projects-service for the operations it serves
+# (served, internal/contracts/golden_test.go); every other route answers 501 until its feature
+# lands.
+# - provider: TestConsumerPacts verifies the consumers' published pacts of the served operations.
+# - TestGoldenMasters replays the Java golden masters of the served operations, read from the
+#   module qits-projects-golden-masters.
+# - no golden-masters entry and no docs/openapi.yml: the Java service publishes both until the
+#   cutover. The document is docs/planned/openapi.yml.
 #
 # - application: this service's own while both services run; the Java service owns qits-projects.
 # - pacts: this service's own calls, all made by the platform libraries, packed as
@@ -23,6 +21,7 @@ artifacts:
 #   TestEveryCallHasAPact (internal/contracts).
 contracts:
   application: qits-projects-goservice
+  provider: qits-projects-service
   pacts:
     qits-idp-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
