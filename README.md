@@ -149,6 +149,14 @@ turns (`POST /system/api/leases/{id}/refresh`), once per generation until 30 min
 and not on a reading made within 2 minutes of a roll. Java's settings for the relay's pace and the
 cooldown are constants here.
 
+**The quiet roll** (Java `FrontDeskSpecRoll.rollOne`, qits-3455). A RUNNING desk whose spec changed
+rolls only once it is quiet: nothing happened in its container (heartbeats aside) within
+`QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW` and no agent is busy or waiting. A change of the project's
+lifecycle or delivery asks for a roll instead (`roll_requested_at`): that roll waits only for the
+running turn to end, and is dropped when the composed spec is already the applied one. A desk not
+yet RUNNING rolls at once. Java logs the waits as warnings; here they are information, because the
+keeper looks every minute where Java's sweep looked every 15.
+
 **Named agents** (`NamedAgents`, `NamedAgentHost`): `desk` (surface `project.work`, the desk's own
 session) and `ui-builder` (surface `project.ui-builder`). Each has its own idp token (kind
 `named-agent`). A prompt to an agent whose session is not up is held (202 STARTING) and delivered
@@ -201,8 +209,6 @@ Where it is stricter than Java, on purpose:
 **Not ported, by choice** (each is the simplest safe option; see the feature's report):
 
 - Legacy placement pins and adoption and the explicit legacy target override.
-- The spec roll waits for no quiet moment: a changed spec is replaced at once.
-- An idle timeout must be positive; Java's "zero disables" is not kept.
 
 The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps. The import copies the rows
 of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are, with
@@ -333,7 +339,8 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
 | `QITS_PROJECTS_AGENT_TIMEZONE`, `_USER`, `_MEMORY_LIMIT`, `_CPUS`, `_PIDS_LIMIT`, `_OOM_SCORE_ADJ` | The desk container's settings. Defaults: none, `1000`, `2g`, none, none, `800`. |
 | `QITS_PROJECTS_GIT_NAME`, `_EMAIL` | The desk's git identity. Defaults `qits`, `qits@local`. |
 | `QITS_TRUST_ANCHORS` | Extra CA certificates for the desk; outside the spec's hash. |
-| `QITS_PROJECTS_AGENT_IDLE_TIMEOUT` | How long a use keeps a desk, a room or an agent wanted. Default `4h`; must be positive. |
+| `QITS_PROJECTS_AGENT_IDLE_TIMEOUT` | How long a use keeps a desk, a room or an agent wanted. Default `4h`; zero or less turns the idle rule off (a use keeps it wanted for good), as in Java. |
+| `QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW` | How long a running desk must be quiet before a changed spec rolls it. Default `30m`; zero or less means never quiet (it rolls only when asked), as in Java. |
 
 A missing required setting stops the start, with an error that names it. There is no flag that
 lets the service start without them.

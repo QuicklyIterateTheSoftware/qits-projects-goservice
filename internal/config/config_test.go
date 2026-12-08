@@ -163,7 +163,8 @@ var deskNames = []string{"QITS_PROJECTS_DESKS_OWNED", "QITS_PROJECTS_SYSTEM_URL"
 	"QITS_PROJECTS_AGENT_MEMORY_LIMIT", "QITS_PROJECTS_AGENT_CPUS", "QITS_PROJECTS_AGENT_PIDS_LIMIT",
 	"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ", "QITS_PROJECTS_GIT_NAME", "QITS_PROJECTS_GIT_EMAIL", "QITS_TRUST_ANCHORS",
 	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_WINDOW",
-	"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", "QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN"}
+	"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", "QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN",
+	"QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW"}
 
 func deskEnv(t *testing.T) {
 	t.Helper()
@@ -215,7 +216,8 @@ func TestBadDeskSettings(t *testing.T) {
 		"QITS_PROJECTS_DAEMON_API_PORT": "x", "QITS_PROJECTS_DAEMON_HOOKS_PORT": "70000",
 		"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ": "high", "QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
 		"QITS_PROJECTS_DESK_SWEEP_INTERVAL": "-1s", "QITS_PROJECTS_SYSTEM_URL": "ftp://x",
-		"QITS_PROJECTS_DESK_TRIGGERS_WINDOW": "0s", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP": "soon"} {
+		"QITS_PROJECTS_DESK_TRIGGERS_WINDOW": "0s", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP": "soon",
+		"QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW": "later"} {
 		deskEnv(t)
 		t.Setenv(name, value)
 		if name == "QITS_PROJECTS_SYSTEM_URL" {
@@ -241,5 +243,34 @@ func TestTheDispatchSwitch(t *testing.T) {
 	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "on")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_DISPATCH_OWNED") {
 		t.Fatalf("on: %v", err)
+	}
+}
+
+// Zero or less turns the idle rule and the quiet roll off (Java
+// RecentUseDemand and FrontDeskSpecRoll.quiet); unset is the default.
+func TestZeroDisables(t *testing.T) {
+	for v, want := range map[string]time.Duration{"0": Never, "PT0S": Never, "-1h": Never, "2h": 2 * time.Hour, "": DefaultIdleTimeout} {
+		deskEnv(t)
+		t.Setenv("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", v)
+		t.Setenv("QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW", v)
+		c, err := Load()
+		if err != nil || c.Desk.IdleTimeout != want || (v != "" && c.Desk.QuietWindow != want) {
+			t.Fatalf("%q: %v %v %v", v, c.Desk.IdleTimeout, c.Desk.QuietWindow, err)
+		}
+	}
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	old := now.Add(-5 * time.Hour)
+	var unset Desk
+	if unset.Idle() != DefaultIdleTimeout || unset.Quiet() != DefaultQuietWindow || unset.Recent(&old, now) ||
+		unset.Recent(nil, now) || !unset.IdleFloor(now).Equal(now.Add(-DefaultIdleTimeout)) {
+		t.Fatal("unset is the default")
+	}
+	off := Desk{IdleTimeout: Never, QuietWindow: Never}
+	if off.Idle() != 0 || off.Quiet() != 0 || !off.Recent(&old, now) || off.Recent(nil, now) || off.IdleFloor(now).Unix() != 0 {
+		t.Fatal("off never expires")
+	}
+	set := Desk{IdleTimeout: 6 * time.Hour}
+	if !set.Recent(&old, now) {
+		t.Fatal("set")
 	}
 }

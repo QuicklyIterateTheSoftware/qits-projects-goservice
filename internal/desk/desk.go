@@ -118,16 +118,9 @@ func (s *Service) inTx(ctx context.Context, fn func(q *store.Queries) error) err
 	return tx.Commit(ctx)
 }
 
-func (s *Service) idle() time.Duration {
-	if s.D.Config.Desk.IdleTimeout > 0 {
-		return s.D.Config.Desk.IdleTimeout
-	}
-	return 4 * time.Hour
-}
-
-// recent: t is set and within the idle window.
+// recent: t is set and within the idle window, or the idle rule is off.
 func (s *Service) recent(t *time.Time, now time.Time) bool {
-	return t != nil && now.Sub(*t) < s.idle()
+	return s.D.Config.Desk.Recent(t, now)
 }
 
 // deskOf is the project's desk row; ok is false for none.
@@ -550,8 +543,16 @@ func (s *Service) ProjectChanged(ctx context.Context, projectID string) {
 		s.syncDelivery(ctx, projectID)
 	}
 	s.pushCredentials(ctx, projectID)
-	s.reconcileAndApply(ctx, projectID, s.D.Clock())
-	s.roll(ctx, projectID)
+	now := s.D.Clock()
+	s.reconcileAndApply(ctx, projectID, now)
+	// The desk's settings changed: it rolls between turns rather than
+	// waiting for a quiet moment (Java FrontDeskHooks.rollBetweenTurns).
+	if _, ok, err := s.mutate(ctx, projectID, func(r *store.FrontDesk) bool { r.RollRequestedAt = &now; return true }); err != nil {
+		s.D.Log.Warn("could not ask the desk to roll onto its new settings; the keeper rolls it once quiet",
+			"project", projectID, "error", err)
+	} else if ok {
+		s.roll(ctx, projectID)
+	}
 	s.pushSessions(ctx, projectID)
 }
 

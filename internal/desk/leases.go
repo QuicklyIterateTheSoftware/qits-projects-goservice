@@ -305,9 +305,29 @@ func (s *Service) roll(ctx context.Context, projectID string) {
 	if err != nil {
 		return
 	}
+	now := s.D.Clock()
 	if spec.hash == text(row.SpecHash) {
-		s.refreshIfStale(ctx, row, s.D.Clock())
+		if row.RollRequestedAt != nil {
+			_, _, _ = s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
+				r.RollRequestedAt = nil
+				return true
+			})
+		}
+		s.refreshIfStale(ctx, row, now)
 		return
+	}
+	if row.SpecJson != nil && text(row.ReportedState) == systemleases.Running {
+		// A running desk rolls between turns when its settings changed,
+		// else once it is quiet (Java FrontDeskSpecRoll.rollOne).
+		requested := row.RollRequestedAt != nil
+		if requested && s.turnRunning(projectID) {
+			s.D.Log.Info("the desk has new settings and is busy; it rolls when the current turn ends", "project", projectID)
+			return
+		}
+		if !requested && !s.quiet(projectID, now) {
+			s.D.Log.Info("the desk has a new spec and is in use; it rolls once it is quiet", "project", projectID)
+			return
+		}
 	}
 	rolled, err := s.Leases.ReplaceSpec(ctx, *row.LeaseID, spec.spec)
 	if err != nil {

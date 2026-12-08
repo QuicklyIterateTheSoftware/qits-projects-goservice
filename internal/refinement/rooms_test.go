@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
@@ -326,10 +327,15 @@ func TestTheCap(t *testing.T) {
 	f.refused(409, "Project alpha already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/1/ensure-container", f.admin, nil)
 
-	// A room asked for longer ago than the idle window is not wanted.
+	// A room asked for longer ago than the idle window is not wanted,
+	// unless the idle rule is off (zero or less).
 	if _, err := f.env.Deps.DB.Exec(bg, "update refinement set last_demand_at = now() - interval '5 hours' where id = 2"); err != nil {
 		t.Fatal(err)
 	}
+	f.env.Deps.Config.Desk.IdleTimeout = config.Never
+	f.refused(409, "Project alpha already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
+		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/1/ensure", f.admin, nil)
+	f.env.Deps.Config.Desk.IdleTimeout = 0
 	if got := f.must(200, "POST", "/refinements/1/ensure", f.admin, nil)["refinement"].(map[string]any); got["runtimeStatus"] != "STARTING" {
 		t.Fatal(got)
 	}

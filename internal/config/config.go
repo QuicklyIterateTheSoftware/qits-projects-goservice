@@ -121,10 +121,16 @@ type Desk struct {
 	// TrustAnchors is the PEM the desk trusts beyond the system roots
 	// (QITS_TRUST_ANCHORS); it never enters the spec's hash.
 	TrustAnchors string
-	// IdleTimeout is how long a desk or named agent stays wanted after its
-	// last use (QITS_PROJECTS_AGENT_IDLE_TIMEOUT, default 4h; zero or
-	// QITS_PROJECTS_AGENT_IDLE_TIMEOUT must be positive here).
+	// IdleTimeout is how long a desk, a named agent or a refinement room
+	// stays wanted after its last use (QITS_PROJECTS_AGENT_IDLE_TIMEOUT,
+	// default 4h). Zero or less there disables the idle rule: it is kept
+	// as Never. Unset (0) here is the default; read it through Recent.
 	IdleTimeout time.Duration
+	// QuietWindow is how long a running desk must have been quiet before
+	// a changed spec rolls it unasked (QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW,
+	// default 30m). Zero or less there is Never: such a desk rolls only
+	// when asked. Unset (0) here is the default.
+	QuietWindow time.Duration
 	// SweepInterval is how often the keeper runs, when Owned
 	// (QITS_PROJECTS_DESK_SWEEP_INTERVAL, default 1m).
 	SweepInterval time.Duration
@@ -229,7 +235,10 @@ func loadDesk(domain string, dispatchOwned bool) (Desk, error) {
 		}
 		d.PidsLimit = &pids
 	}
-	if d.IdleTimeout, err = duration("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", 4*time.Hour); err != nil {
+	if d.IdleTimeout, err = switchable("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", DefaultIdleTimeout); err != nil {
+		return Desk{}, err
+	}
+	if d.QuietWindow, err = switchable("QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW", DefaultQuietWindow); err != nil {
 		return Desk{}, err
 	}
 	if d.SweepInterval, err = duration("QITS_PROJECTS_DESK_SWEEP_INTERVAL", time.Minute); err != nil {
@@ -310,6 +319,63 @@ func get(name, def string) string {
 		return v
 	}
 	return def
+}
+
+// Never is a duration setting of zero or less: the rule it sets is off.
+const Never time.Duration = -1
+
+// The defaults of IdleTimeout and QuietWindow.
+const (
+	DefaultIdleTimeout = 4 * time.Hour
+	DefaultQuietWindow = 30 * time.Minute
+)
+
+// switchable is a duration setting whose zero or less is Never.
+func switchable(name string, def time.Duration) (time.Duration, error) {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return def, nil
+	}
+	d, err := time.ParseDuration(strings.TrimPrefix(strings.ToLower(v), "pt"))
+	if err != nil {
+		return def, fmt.Errorf("%s: %q is not a duration such as 4h, or 0 to turn it off", name, v)
+	}
+	if d <= 0 {
+		return Never, nil
+	}
+	return d, nil
+}
+
+// orDefault is d, def when it is unset, 0 when it is Never.
+func orDefault(d, def time.Duration) time.Duration {
+	switch {
+	case d == 0:
+		return def
+	case d < 0:
+		return 0
+	}
+	return d
+}
+
+// Idle is the idle timeout; 0 when the idle rule is off.
+func (d Desk) Idle() time.Duration { return orDefault(d.IdleTimeout, DefaultIdleTimeout) }
+
+// Quiet is the quiet window; 0 when no desk is ever quiet.
+func (d Desk) Quiet() time.Duration { return orDefault(d.QuietWindow, DefaultQuietWindow) }
+
+// Recent: t is set and within the idle timeout, or the idle rule is off.
+func (d Desk) Recent(t *time.Time, now time.Time) bool {
+	idle := d.Idle()
+	return t != nil && (idle == 0 || now.Sub(*t) < idle)
+}
+
+// IdleFloor is the oldest use that still counts: the epoch when the idle
+// rule is off.
+func (d Desk) IdleFloor(now time.Time) time.Time {
+	if idle := d.Idle(); idle > 0 {
+		return now.Add(-idle)
+	}
+	return time.Unix(0, 0).UTC()
 }
 
 func duration(name string, def time.Duration) (time.Duration, error) {

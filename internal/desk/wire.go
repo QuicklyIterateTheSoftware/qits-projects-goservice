@@ -81,7 +81,7 @@ func (s *Service) evidenced(projectID, commandID string) {
 			s.D.Log.Debug("could not stamp demand on the desk", "project", projectID, "error", err)
 		}
 		if name := s.named.commandAgent(projectID, commandID); name != "" {
-			floor := now.Add(-s.idle())
+			floor := s.D.Config.Desk.IdleFloor(now)
 			_ = s.q().StampNamedAgentEvidence(ctx, store.StampNamedAgentEvidenceParams{ProjectID: projectID, Name: name,
 				LastDemandAt: &now, Floor: floor})
 		}

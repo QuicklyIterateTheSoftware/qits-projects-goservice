@@ -36,9 +36,6 @@ const (
 	// SessionsMax is how many rooms of a project may want their session at
 	// once (qits.projects.refinement-sessions-max).
 	SessionsMax = 4
-	// IdleTimeout is how long a room is wanted after it was last asked for
-	// (qits.projects.agent-idle-timeout).
-	IdleTimeout = 4 * time.Hour
 	// SessionsFull names the refusal of a room beyond SessionsMax.
 	SessionsFull = "REFINEMENT_SESSIONS_FULL"
 	// TokenKind is the context kind of a room's token at qits-idp.
@@ -132,10 +129,10 @@ func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (sto
 	return room, access.RequireProject(c, room.ProjectID)
 }
 
-// wanted: somebody asked for the room's session within the idle window
-// (Java RefinementSessions.wantsRunning).
-func wanted(room store.Refinement, now time.Time) bool {
-	return room.LastDemandAt != nil && now.Sub(*room.LastDemandAt) < IdleTimeout
+// wanted: somebody asked for the room's session within the idle window,
+// or the idle rule is off (Java RefinementSessions.wantsRunning).
+func (r Rooms) wanted(room store.Refinement, now time.Time) bool {
+	return r.D.Config.Desk.Recent(room.LastDemandAt, now)
 }
 
 // running are the project's rooms that want their session.
@@ -146,7 +143,7 @@ func (r Rooms) running(ctx context.Context, projectID string, now time.Time) ([]
 	}
 	var out []store.Refinement
 	for _, room := range rooms {
-		if wanted(room, now) {
+		if r.wanted(room, now) {
 			out = append(out, room)
 		}
 	}
@@ -238,7 +235,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 				beside++
 			}
 		}
-		if wanted(room, now) || beside < SessionsMax {
+		if r.wanted(room, now) || beside < SessionsMax {
 			return r.stamp(ctx, room, now)
 		}
 		return room, nil
@@ -327,7 +324,7 @@ func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
 func (r Rooms) ensure(ctx context.Context, room store.Refinement) (store.Refinement, error) {
 	room = r.mint(ctx, room)
 	now := r.D.Clock()
-	if !wanted(room, now) {
+	if !r.wanted(room, now) {
 		p, err := r.project(ctx, room.ProjectID)
 		if err != nil {
 			return store.Refinement{}, err
@@ -447,7 +444,7 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	switch {
 	case room.SessionState != nil:
 		status = *room.SessionState
-	case wanted(room, now):
+	case r.wanted(room, now):
 		status = "STARTING"
 	}
 	desk, detail, _ := r.D.Desks().Status(ctx, room.ProjectID)

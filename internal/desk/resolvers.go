@@ -125,6 +125,21 @@ func (s *Service) turnRunning(projectID string) bool {
 	return s.Host.Registry.Activity(projectID) == daemon.ActivityBusy
 }
 
+// quiet: nothing happened in the desk's container within the quiet window
+// and no agent is busy or waiting (Java FrontDeskSpecRoll.quiet). A quiet
+// window of zero or less is never quiet.
+func (s *Service) quiet(projectID string, now time.Time) bool {
+	window := s.D.Config.Desk.Quiet()
+	if window == 0 {
+		return false
+	}
+	if last, ok := s.Host.Registry.LastUse(projectID); ok && last.After(now.Add(-window)) {
+		return false
+	}
+	a := s.Host.Registry.Activity(projectID)
+	return a != daemon.ActivityBusy && a != daemon.ActivityWaiting
+}
+
 // refreshIfStale refreshes the desk's RUNNING lease when its resolvers read
 // stale, between turns (Java FrontDeskSpecRoll.refreshIfStale): qits-system
 // recreates its container on the same work volume.
