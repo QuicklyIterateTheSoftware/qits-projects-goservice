@@ -781,7 +781,7 @@
               "env": {
                 "QITS_TOKEN": "qits_tok_lease"
               },
-              "image": "registry.qits.example.test/qits/project-agent:2026.1",
+              "image": "registry.qits.wohlben.eu/qits/project-agent:2026.1",
               "limits": {
                 "memory": "2g",
                 "memorySwap": "2g"
@@ -911,7 +911,7 @@
               "env": {
                 "QITS_TOKEN": "qits_tok_lease"
               },
-              "image": "registry.qits.example.test/qits/project-agent:2026.1",
+              "image": "registry.qits.wohlben.eu/qits/project-agent:2026.1",
               "limits": {
                 "memory": "2g",
                 "memorySwap": "2g"
@@ -1043,7 +1043,7 @@
               "env": {
                 "QITS_TOKEN": "qits_tok_lease"
               },
-              "image": "registry.qits.example.test/qits/project-agent:2026.1",
+              "image": "registry.qits.wohlben.eu/qits/project-agent:2026.1",
               "limits": {
                 "memory": "2g",
                 "memorySwap": "2g"
@@ -1220,11 +1220,6 @@
         }
       ],
       "request": {
-        "headers": {
-          "Authorization": [
-            "Bearer qits_tok_contract-qits-projects"
-          ]
-        },
         "method": "GET",
         "path": "/system/api/targets"
       },
