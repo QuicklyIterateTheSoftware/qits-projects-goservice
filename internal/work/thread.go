@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-integrations-golib/refs"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
@@ -148,7 +149,7 @@ func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity
 		CommentID: cm.ID, EntityID: e.ID, RootEntityID: &root, ProjectID: s.slugOrID(ctx, e.ProjectID),
 		Archetype: e.Archetype, Number: e.Number, Title: e.Title, Author: author,
 		AuthorName: s.assignerName(ctx, c, by), AuthorAgentOf: written.AuthorAgentOf, ChangedBy: by,
-		QualifiedID: qualify(slug, e.Number), ChangedByName: s.userName(ctx, by), Mentions: mentions(body),
+		QualifiedID: qualify(slug, e.Number), ChangedByName: s.userName(ctx, by), Mentions: refs.Mentions(body),
 		CommentedAt: events.Instant(cm.CreatedAt), NeededBy: neededBy(ctx, s.q(), e.ID),
 	})
 	return written, nil

@@ -982,28 +982,6 @@ func (s Service) publishBlockChanged(ctx context.Context, r *row, reason *string
 	})
 }
 
-// mentionPattern is Java's @name grammar; the look-behind (no word
-// character, @ or . before the @) is checked by hand.
-var mentionPattern = regexp.MustCompile(`@([A-Za-z0-9_]+(?:[-.][A-Za-z0-9_]+)*)`)
-
-// mentions are the @names of body, lower case, in order, each once.
-func mentions(body string) []string {
-	out := []string{}
-	for _, m := range mentionPattern.FindAllStringSubmatchIndex(body, -1) {
-		if at := m[0]; at > 0 {
-			b := body[at-1]
-			if b == '@' || b == '.' || b == '_' || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z') || ('0' <= b && b <= '9') {
-				continue
-			}
-		}
-		name := strings.ToLower(body[m[2]:m[3]])
-		if !slices.Contains(out, name) {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
 // commentAuthor is the agent claim when it is a UUID, else the principal
 // (Java EntitiesPrincipal.commentAuthor).
 func commentAuthor(c caller.Caller) *string {

@@ -109,7 +109,7 @@
             "200"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,ReleaseRequestThreadCommented,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ],
           "order": [
             "stored"
@@ -472,7 +472,7 @@
             "1"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,ReleaseRequestThreadCommented,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ]
         }
       },

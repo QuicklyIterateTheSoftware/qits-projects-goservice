@@ -237,6 +237,28 @@ type EntityCommented struct {
 	NeededBy      []string `json:"neededBy"`
 }
 
+// NameReleaseRequestThreadCommented is qits-release's event for one comment
+// written on a release request's review thread (qits-3639). This service
+// only reads it, under the bare name: the release service publishes it
+// under its shadow prefix until its toggle is off, and a shadow event
+// wakes no desk.
+const NameReleaseRequestThreadCommented = "ReleaseRequestThreadCommented"
+
+// ReleaseRequestThreadCommented is the part of it a desk reads. The body is
+// not in it; the lower-cased @names of it are.
+type ReleaseRequestThreadCommented struct {
+	ProjectID                 string   `json:"projectId"`
+	RequestID                 string   `json:"requestId"`
+	ReleaseRequestQualifiedID string   `json:"releaseRequestQualifiedId"`
+	ThreadID                  string   `json:"threadId"`
+	CommentID                 string   `json:"commentId"`
+	First                     bool     `json:"first"`
+	Edited                    bool     `json:"edited"`
+	Author                    string   `json:"author"`
+	StartedBy                 string   `json:"startedBy"`
+	Mentions                  []string `json:"mentions"`
+}
+
 // The idea events (Java bus/IdeaCreated, IdeaUpdated, IdeaArchived,
 // IdeaUnarchived): one payload, four names. projectId is the project's slug,
 // or its id when the slug cannot be read.

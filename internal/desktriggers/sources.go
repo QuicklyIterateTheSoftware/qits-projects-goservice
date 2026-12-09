@@ -225,6 +225,45 @@ func (deskMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
 	return "Comments to @desk:\n" + lines(events, true)
 }
 
+// reviewMentioned: a comment on a release request's review thread mentions
+// @desk (qits-3639). The desk the listener finds is the project's own: its
+// own comment is dropped there, by the author's principal.
+type reviewMentioned struct{ news }
+
+func (reviewMentioned) ID() string      { return "review-mentioned" }
+func (reviewMentioned) Order() int      { return 32 }
+func (reviewMentioned) Names() []string { return []string{events.NameReleaseRequestThreadCommented} }
+
+func (reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var c events.ReleaseRequestThreadCommented
+	if err := f.Decode(&c); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(c.Mentions, "desk") || blank(c.ProjectID) || blank(c.ReleaseRequestQualifiedID) {
+		return nil, nil
+	}
+	p, err := project(ctx, q, c.ProjectID)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	verb := "comment"
+	if c.Edited {
+		verb = "edited comment"
+	}
+	label := "review thread " + id8(c.ThreadID) + "; " + verb + " from " + c.Author
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.RequestID,
+		Cause: commentCause(c.CommentID), Label: label, EventID: id, OccurredAt: occurred("", f), CommentID: c.CommentID,
+		Principal: c.Author}}, nil
+}
+
+func (reviewMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Review comments to @desk (read them with qits release-request comments --request <id>):\n" + lines(events, true)
+}
+
 // WaitPublishers are the publishers a DeskWaitClosed is read from:
 // qits-workspaces, the Java service (its Maven coordinates, the
 // eventstream library's default) and its Go successor. A wait's turn goes

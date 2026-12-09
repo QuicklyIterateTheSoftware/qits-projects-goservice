@@ -90,6 +90,30 @@ func TestDeskMentioned(t *testing.T) {
 	}
 }
 
+// review-mentioned: a comment on a release request's review thread that
+// mentions @desk; the desk's own comment wakes nobody.
+func TestReviewMentioned(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	comment := func(author, thread string, edited bool, mentions ...string) map[string]any {
+		return map[string]any{"projectId": "p1", "requestId": "r-1", "releaseRequestQualifiedId": "alpha-rr-7",
+			"threadId": thread, "commentId": "0194c0de-0000-7000-8000-000000000001", "edited": edited, "author": author, "mentions": mentions}
+	}
+	f.on("ReleaseRequestThreadCommented", comment("erin", "0194aaaa-bbbb", false, "desk"))
+	f.on("ReleaseRequestThreadCommented", comment("erin", "0194cccc-dddd", true, "dana", "desk"))
+	f.on("ReleaseRequestThreadCommented", comment("erin", "0194eeee-ffff", false, "dana"))
+	f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "nope", "releaseRequestQualifiedId": "x-rr-1",
+		"mentions": []string{"desk"}})
+	f.exec("insert into front_desk (project_id, delivery_token_subject, session_token_subject, token_subject) values ('p1', 'sub-d', 'sub-s', 'sub-t')")
+	f.on("ReleaseRequestThreadCommented", comment("sub-s", "0194gggg-hhhh", false, "desk"))
+	got := strings.Join(f.said("p1"), "\n")
+	want := "review-mentioned alpha-rr-7 (review thread 0194aaaa; comment from erin) comment 0194c0de r-1\n" +
+		"review-mentioned alpha-rr-7 (review thread 0194cccc; edited comment from erin) comment 0194c0de r-1"
+	if got != want {
+		t.Fatal(got)
+	}
+}
+
 // wait: a wait the desk declared; its turn, or the fallback text; once.
 func TestWaitClosed(t *testing.T) {
 	f := setup(t)
@@ -237,6 +261,7 @@ func TestTheSections(t *testing.T) {
 		"wait":              "Waits you declared:\nA\n\nA",
 		"work-verified":     "Moved to VERIFIED:\n- r (A)\n- r (A)\n- s",
 		"issue-answered":    "Issues a person answered (read the thread, then continue the blocked work):\n- r (A)\n- s",
+		"review-mentioned":  "Review comments to @desk (read them with qits release-request comments --request <id>):\n- r (A)\n- s",
 		"desk-mentioned":    "Comments to @desk:\n- r (A)\n- s",
 		"target-oom-killed": "Out-of-memory kills on targets running your work:\n- r: A\n- r: A\n- s",
 		"wait-broken":       "Agents' waits that broke:\n- r: A\n- r: A\n- s",
