@@ -9,9 +9,9 @@ require (
 	github.com/pact-foundation/pact-go/v2 v2.9.1
 	gopkg.in/yaml.v3 v3.0.1
 	qits.wohlben.eu/qits-events-golden-masters v0.20261209.64517
-	qits.wohlben.eu/qits-eventstream-golib v0.20261207.155929
+	qits.wohlben.eu/qits-eventstream-golib v0.20261209.153558
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261209.123506
-	qits.wohlben.eu/qits-integrations-golib v0.20261209.131945
+	qits.wohlben.eu/qits-integrations-golib v0.20261209.153702
 	qits.wohlben.eu/qits-projects-golden-masters v0.20261208.165518
 	qits.wohlben.eu/qits-system-golden-masters v0.20261209.141027
 )
