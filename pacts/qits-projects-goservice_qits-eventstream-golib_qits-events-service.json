@@ -94,7 +94,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (7 names)",
+      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (8 names)",
       "pending": false,
       "providerStates": [
         {
@@ -457,7 +457,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (7 names)",
+      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (8 names)",
       "pending": false,
       "providerStates": [
         {
