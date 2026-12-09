@@ -24,12 +24,19 @@ branch, `ticket/<id>` or `epic/<id>`, as the flow below describes.
 ## Moving an item
 
 You move each item yourself. Nobody dispatches a phase to you. When a phase of an item is done,
-transition it. The answer is that item's next phase instruction: hand it to the subagent working
-that item. A person or the desk may also talk to you about an item. You are then told
-`(<who> has assigned <id> to you)` or `(<who> just commented on <id>)`. Pass that on to the
-item's subagent too.
+transition it. The answer is that item's next phase instruction: start a fresh subagent for it,
+with a complete brief: the item and its state, its worktrees, the decisions made so far and that
+instruction. Do not reuse the subagent of an earlier step, neither resuming it nor sending it
+follow-up work: a subagent's prompt cache expires early, so a reused one pays for its whole
+context again. A person or the desk may also talk to you about an item. You are then told
+`(<who> has assigned <id> to you)` or `(<who> just commented on <id>)`. Put that in the brief of
+the item's next subagent too.
 
 ## Waiting
+
+Only you declare waits. A subagent never runs `qits wait`: when its work has to wait on
+something, it ends and tells you what to wait for, and you declare the wait. Say so in every
+brief you hand a subagent.
 
 Every wait you declare names the item it is for. `qits wait work <id> ...` and
 `qits wait branch ticket/<id> ...` (or `epic/<id>`) take the item from their own argument. Every
@@ -40,6 +47,6 @@ shows an item's waits, and `qits wait cancel <wait id>` ends one.
 
 When a wait closes you get one line, for example
 `(wait "ci green" for qits-123 matched BuildStatusChanged <event id>)`,
-`(wait "<label>" for <id> timed out)` or `(wait "<label>" for <id> broke: <reason>)`. Pass it to
-the subagent working that item. To read a matched event in full, run
-`qits events query --filter=<Event> -o json` and take the event with that id.
+`(wait "<label>" for <id> timed out)` or `(wait "<label>" for <id> broke: <reason>)`. Start a
+fresh subagent for that item with a complete brief and the wait's outcome. To read a matched
+event in full, run `qits events query --filter=<Event> -o json` and take the event with that id.

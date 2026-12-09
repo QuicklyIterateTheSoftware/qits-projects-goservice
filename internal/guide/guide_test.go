@@ -31,7 +31,7 @@ func TestRender(t *testing.T) {
 	ws := guide.Variants[0]
 	md := render(ws, "")
 	// The Java service's answer, as its golden master records it.
-	if h := guide.Hash(md); h != "62df1f9d764093a6" {
+	if h := guide.Hash(md); h != "b105ea5defd1ced6" {
 		t.Fatalf("workstation hash: %s", h)
 	}
 	if strings.Contains(md, "# Development flow") {

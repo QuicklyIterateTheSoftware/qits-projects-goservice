@@ -99,6 +99,19 @@ A person or an admin can also talk to the desk directly:
 `qits projects desk prompt --project <project> "<text>"`, then
 `qits projects desk answer --project <project>` for its answer.
 
+## Subagents
+
+If your session hands work to subagents:
+
+- Hand each subagent one piece of work and let it end when that piece is done. Do not reuse
+  one across steps, neither resuming it nor sending it follow-up work: a subagent's prompt
+  cache expires early, so a reused one pays for its whole context again. Start a fresh
+  subagent with a complete brief for each new piece of work instead.
+- Only the main session declares waits. A subagent never runs `qits wait`: when its work has
+  to wait on something, it ends and tells the main session what to wait for. Say so in every
+  brief. When the wait closes, start a fresh subagent with a complete brief and the wait's
+  outcome.
+
 ## Ship a change
 
 1. Commit on a branch. Name the work in the subject: `term(<project>-<n>): message`, for
