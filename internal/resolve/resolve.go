@@ -36,33 +36,53 @@ func entityNotFound(raw string) error {
 // Entity finds the work item raw names: its id, else its qualified id (Java
 // EntityIdResolver.resolve). A name that names none is a 404.
 func Entity(ctx context.Context, q *store.Queries, raw string) (store.Entity, error) {
-	named := strings.TrimSpace(raw)
-	if named == "" {
-		return store.Entity{}, entityNotFound(raw)
-	}
-	e, err := q.GetEntity(ctx, named)
-	if err == nil {
-		return e, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return store.Entity{}, err
-	}
-	slug, number, ok := ParseQualified(named)
-	if !ok {
-		return store.Entity{}, entityNotFound(raw)
-	}
-	p, err := q.GetProjectBySlug(ctx, slug)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Entity{}, entityNotFound(raw)
-	}
+	e, found, err := lookupEntity(ctx, q, raw)
 	if err != nil {
 		return store.Entity{}, err
 	}
+	if found {
+		return e, nil
+	}
+	if rt := app.ReadThroughFrom(ctx); rt != nil {
+		if _ = rt.EnsureEntity(ctx, strings.TrimSpace(raw)); true {
+			if e, found, err = lookupEntity(ctx, q, raw); err != nil {
+				return store.Entity{}, err
+			} else if found {
+				return e, nil
+			}
+		}
+	}
+	return store.Entity{}, entityNotFound(raw)
+}
+
+func lookupEntity(ctx context.Context, q *store.Queries, raw string) (store.Entity, bool, error) {
+	named := strings.TrimSpace(raw)
+	if named == "" {
+		return store.Entity{}, false, nil
+	}
+	e, err := q.GetEntity(ctx, named)
+	if err == nil {
+		return e, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return store.Entity{}, false, err
+	}
+	slug, number, ok := ParseQualified(named)
+	if !ok {
+		return store.Entity{}, false, nil
+	}
+	p, err := q.GetProjectBySlug(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Entity{}, false, nil
+	}
+	if err != nil {
+		return store.Entity{}, false, err
+	}
 	e, err = q.GetEntityByNumber(ctx, store.GetEntityByNumberParams{ProjectID: p.ID, Number: number})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Entity{}, entityNotFound(raw)
+		return store.Entity{}, false, nil
 	}
-	return e, err
+	return e, err == nil, err
 }
 
 // Project finds a project by its slug, then its id (Java
@@ -72,18 +92,37 @@ func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, 
 	if named == "" {
 		return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", raw)
 	}
-	p, err := q.GetProjectBySlug(ctx, named)
-	if err == nil {
+	p, found, err := lookupProject(ctx, q, named)
+	if err != nil {
+		return store.Project{}, err
+	}
+	if found {
 		return p, nil
 	}
+	if rt := app.ReadThroughFrom(ctx); rt != nil {
+		_ = rt.EnsureProject(ctx, named)
+		if p, found, err = lookupProject(ctx, q, named); err != nil {
+			return store.Project{}, err
+		} else if found {
+			return p, nil
+		}
+	}
+	return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", named)
+}
+
+func lookupProject(ctx context.Context, q *store.Queries, named string) (store.Project, bool, error) {
+	p, err := q.GetProjectBySlug(ctx, named)
+	if err == nil {
+		return p, true, nil
+	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, err
+		return store.Project{}, false, err
 	}
 	p, err = q.GetProject(ctx, named)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", named)
+		return store.Project{}, false, nil
 	}
-	return p, err
+	return p, err == nil, err
 }
 
 // SlugOf is the project's slug; "" when it cannot be read.

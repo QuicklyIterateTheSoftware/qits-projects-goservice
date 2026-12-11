@@ -36,6 +36,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
+	"qits.wohlben.eu/qits-projects-goservice/internal/readthrough"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/releases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
@@ -146,6 +147,10 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 		RoomHints:    &hints.Hub{},
 		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
+	}
+	if cfg.JavaProjectsURL != "" {
+		d.ReadThrough = readthrough.New(cfg.JavaProjectsURL, tokens, pool, telemetry.Logger("readthrough"))
+		log.Info("read-through migration from Java qits-projects enabled", "url", cfg.JavaProjectsURL)
 	}
 	// The dispatch. Only when this service owns it (QITS_PROJECTS_DISPATCH_OWNED)
 	// does a press reach qits-workspaces, a phase advance hand agents their
