@@ -235,7 +235,8 @@ func TestTargetOomKilled(t *testing.T) {
 	f.project("p2", "beta")
 	f.on("TargetOomKilled", map[string]any{"targetId": "target-0123456789", "targetName": "lab", "nodeOomKills": 295,
 		"kernelOomKills": 10, "delta": 3, "projectIds": []string{"p1", "alpha", "", "beta"}})
-	f.on("TargetOomKilled", map[string]any{"targetId": "t2", "kernelOomKills": 10, "delta": 1, "projectIds": []string{"p1"}})
+	f.on("TargetOomKilled", map[string]any{"targetId": "t2", "kernelOomKills": 10, "delta": 1, "projectIds": []string{"p1"},
+		"leaseIds": []string{}})
 	f.on("TargetOomKilled", map[string]any{"targetName": "far", "delta": 2, "projectIds": []string{"p1"}})
 	f.on("TargetOomKilled", map[string]any{"targetName": "x", "delta": 0, "projectIds": []string{"p1"}})
 	f.on("TargetOomKilled", map[string]any{"targetName": "x", "delta": 1})
@@ -248,6 +249,23 @@ func TestTargetOomKilled(t *testing.T) {
 	}
 	if len(f.said("p2")) != 1 {
 		t.Fatal(f.said("p2"))
+	}
+}
+
+// target-oom-killed names the leases qits-system credited with the kill
+// (qits-3739): one, several, blanks and repeats dropped.
+func TestTargetOomKilledNamesTheLeases(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.on("TargetOomKilled", map[string]any{"targetId": "t1", "targetName": "lab", "nodeOomKills": 295, "delta": 3,
+		"projectIds": []string{"p1"}, "leaseIds": []string{"01a2624f-0000-4000-8000-000000000001"}})
+	f.on("TargetOomKilled", map[string]any{"targetName": "far", "delta": 1, "projectIds": []string{"p1"},
+		"leaseIds": []string{"l-1", "", "l-2", "l-1"}})
+	got := strings.Join(f.said("p1"), "\n")
+	want := "target-oom-killed target far (the out-of-memory killer killed 1 process in leases l-1, l-2) oom far <nil>\n" +
+		"target-oom-killed target lab (the out-of-memory killer killed 3 processes in lease 01a2624f-0000-4000-8000-000000000001 (node counter 292 → 295)) oom t1 t1"
+	if got != want {
+		t.Fatal(got)
 	}
 }
 

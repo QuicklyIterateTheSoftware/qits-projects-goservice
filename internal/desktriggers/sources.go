@@ -485,6 +485,7 @@ type targetOomKilled struct {
 	KernelOomKills *int64   `json:"kernelOomKills"`
 	Delta          *int64   `json:"delta"`
 	ProjectIDs     []string `json:"projectIds"`
+	LeaseIDs       []string `json:"leaseIds"`
 	OccurredAt     string   `json:"occurredAt"`
 }
 
@@ -531,12 +532,27 @@ func (o oomKilled) Qualify(ctx context.Context, q *store.Queries, _ string, f ev
 	return out, nil
 }
 
-// oomLabel is "the out-of-memory killer killed 3 processes (node counter
-// 292 → 295)".
+// oomLabel is "the out-of-memory killer killed 3 processes in lease
+// 01a2624f-… (node counter 292 → 295)". The leases are the ones qits-system's
+// inventory credited with the kill (qits-3739); with none, or a payload from
+// before the field, the text names none.
 func oomLabel(k targetOomKilled) string {
 	what := fmt.Sprintf("the out-of-memory killer killed %d process", *k.Delta)
 	if *k.Delta != 1 {
 		what += "es"
+	}
+	var leases []string
+	for _, l := range k.LeaseIDs {
+		if l = strings.TrimSpace(l); l != "" && !slices.Contains(leases, l) {
+			leases = append(leases, l)
+		}
+	}
+	switch len(leases) {
+	case 0:
+	case 1:
+		what += " in lease " + leases[0]
+	default:
+		what += " in leases " + strings.Join(leases, ", ")
 	}
 	counter, which := k.NodeOomKills, "node counter"
 	if counter == nil {
