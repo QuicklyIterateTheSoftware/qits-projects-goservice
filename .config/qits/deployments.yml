@@ -7,11 +7,8 @@
 # Java service's databases (qits_projects, qits_epics) is reused: their data is imported once at the
 # cutover (qits-3397).
 
-# ITS OWN HOST WHILE BOTH SERVICES RUN (epic qits-3369): projects-go.qits.<domain>. The Java
-# service keeps projects.qits.<domain> until the cutover (qits-3397). The edge picks the
-# application by host name alone, so the same route prefix as the Java service never reaches this
-# service on the Java service's name.
-host: projects-go
+# Cutover to projects.qits.<domain> (qits-3397): this Go service is now the sole qits-projects.
+host: projects
 
 # The Java service's prefix: /projects/api (REST), /projects/q (health, OpenAPI), and the desk
 # daemon's sockets and proxy under /projects/daemon and /projects/container.
