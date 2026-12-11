@@ -34,7 +34,7 @@ type failingRepos struct{ err error }
 func (f failingRepos) CreateWrapper(context.Context, string, string, string) (app.RepositoryRow, error) {
 	return app.RepositoryRow{}, f.err
 }
-func (f failingRepos) DeleteProjectRepositories(context.Context, string) error { return f.err }
+func (f failingRepos) DeleteProjectRepositories(context.Context, string, string) error { return f.err }
 func (f failingRepos) EnsureAgentConfig(context.Context, string, string) (app.RepositoryRow, bool, error) {
 	return app.RepositoryRow{}, false, f.err
 }

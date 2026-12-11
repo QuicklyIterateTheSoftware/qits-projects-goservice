@@ -22,7 +22,7 @@ func TestStub(t *testing.T) {
 		row.CloneURL != "https://githost.example.test/git/demo/qits-agent-config" || row.ProjectID != "p1" || row.ID == "" {
 		t.Fatalf("%+v %v %v", row, created, err)
 	}
-	if err := s.DeleteProjectRepositories(context.Background(), "p1"); err != nil {
+	if err := s.DeleteProjectRepositories(context.Background(), "p1", "demo"); err != nil {
 		t.Fatal(err)
 	}
 }

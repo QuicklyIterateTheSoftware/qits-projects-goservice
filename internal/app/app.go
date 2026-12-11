@@ -441,7 +441,7 @@ type Repositories interface {
 	CreateWrapper(ctx context.Context, projectID, slug, upstream string) (RepositoryRow, error)
 	// DeleteProjectRepositories removes every repository of the project,
 	// the wrapper included.
-	DeleteProjectRepositories(ctx context.Context, projectID string) error
+	DeleteProjectRepositories(ctx context.Context, projectID, slug string) error
 	// EnsureAgentConfig makes the project's qits-agent-config, seeded from
 	// the agent configuration template, or answers the one it has; created
 	// says which (Java ProjectService.ensureAgentConfigRepository).

@@ -52,6 +52,9 @@ type Config struct {
 	// else https://workspaces.qits.<QITS_DOMAIN>). Without either the start
 	// stops.
 	WorkspacesURL string
+	// ReleaseURL is qits-release's origin (QITS_PROJECTS_RELEASE_URL,
+	// else https://release.qits.<QITS_DOMAIN>).
+	ReleaseURL string
 	// Domain is the platform's domain (QITS_DOMAIN). The guide writes it as
 	// "<domain>"; empty leaves the placeholder.
 	Domain string
@@ -206,6 +209,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if c.WorkspacesURL, err = origin("QITS_PROJECTS_WORKSPACES_URL", "workspaces", c.Domain); err != nil {
+		return Config{}, err
+	}
+	if c.ReleaseURL, err = origin("QITS_PROJECTS_RELEASE_URL", "release", c.Domain); err != nil {
 		return Config{}, err
 	}
 	for _, name := range strings.Split(os.Getenv("QITS_PROJECTS_RESERVED_SLUGS"), ",") {

@@ -405,7 +405,7 @@ func (s Service) Delete(ctx context.Context, id string) error {
 	}
 	// The named agents and the desk go first (Java FrontDeskHooks.projectDeleting).
 	s.D.Desks().ProjectDeleting(ctx, id)
-	if err := s.D.Repositories.DeleteProjectRepositories(ctx, id); err != nil {
+	if err := s.D.Repositories.DeleteProjectRepositories(ctx, id, p.Slug); err != nil {
 		return err
 	}
 	if _, err := store.New(s.D.DB).DeleteProject(ctx, id); err != nil {

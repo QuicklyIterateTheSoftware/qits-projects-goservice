@@ -37,6 +37,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
+	"qits.wohlben.eu/qits-projects-goservice/internal/releases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
@@ -132,14 +133,15 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		return err
 	}
 	validator := auth.NewValidator()
+	gh := githost.New(cfg.GithostURL, tokens)
 	d := &app.Deps{
-		Config: cfg,
-		DB:     pool,
-		Auth:   validator,
-		Log:    log,
-		// Repositories move to the githost (qits-3396 wires the real client).
-		Repositories: repostub.Stub{GithostURL: cfg.GithostURL, Log: log},
-		Githost:      githost.New(cfg.GithostURL, tokens),
+		Config:       cfg,
+		DB:           pool,
+		Auth:         validator,
+		Log:          log,
+		Repositories: repostub.NewGithost(gh),
+		Githost:      gh,
+		Releases:     releases.New(cfg.ReleaseURL, tokens, gh),
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 		RoomHints:    &hints.Hub{},
