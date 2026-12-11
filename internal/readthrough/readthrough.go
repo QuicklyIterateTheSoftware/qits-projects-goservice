@@ -186,10 +186,13 @@ func (m *Migrator) EnsureIdea(ctx context.Context, ideaID string) error {
 	var wrap struct {
 		Idea javaIdea `json:"idea"`
 	}
-	if err := json.Unmarshal(body, &wrap); err != nil || wrap.Idea.ID == "" {
-		return nil
-	}
+	_ = json.Unmarshal(body, &wrap)
 	i := wrap.Idea
+	if i.ID == "" {
+		if err := json.Unmarshal(body, &i); err != nil || i.ID == "" {
+			return nil
+		}
+	}
 	if i.ProjectID != "" {
 		_ = m.EnsureProject(ctx, i.ProjectID)
 	}
@@ -284,10 +287,13 @@ func (m *Migrator) EnsureEntity(ctx context.Context, idOrQualified string) error
 	var wrap struct {
 		Entity javaEntity `json:"entity"`
 	}
-	if err := json.Unmarshal(body, &wrap); err != nil || wrap.Entity.ID == "" {
-		return nil
-	}
+	_ = json.Unmarshal(body, &wrap)
 	e := wrap.Entity
+	if e.ID == "" {
+		if err := json.Unmarshal(body, &e); err != nil || e.ID == "" {
+			return nil
+		}
+	}
 	if e.ID != idOrQualified {
 		if !m.enter("entity:" + e.ID) {
 			return nil
@@ -354,6 +360,7 @@ func (m *Migrator) EnsureEntity(ctx context.Context, idOrQualified string) error
 		e.InspiredBy, e.RelatedTo, e.ErrorIssue, e.Priority, createdAt, updatedAt,
 	)
 	if err != nil {
+		m.Log.Warn("read-through entity insert failed", "entity", e.ID, "error", err)
 		return err
 	}
 	_, _ = m.DB.Exec(ctx, `
@@ -416,20 +423,33 @@ func (m *Migrator) migrateComments(ctx context.Context, entityID string) {
 	if err != nil || status != http.StatusOK {
 		return
 	}
+	type javaComment struct {
+		ID        string  `json:"id"`
+		EntityID  string  `json:"entityId"`
+		Author    *string `json:"author"`
+		Body      string  `json:"body"`
+		CreatedAt string  `json:"createdAt"`
+		UpdatedAt string  `json:"updatedAt"`
+	}
 	var wrap struct {
-		Comments []struct {
-			ID        string  `json:"id"`
-			EntityID  string  `json:"entityId"`
-			Author    *string `json:"author"`
-			Body      string  `json:"body"`
-			CreatedAt string  `json:"createdAt"`
-			UpdatedAt string  `json:"updatedAt"`
-		} `json:"comments"`
+		Comments []javaComment `json:"comments"`
+		Entries  []struct {
+			Comment javaComment `json:"comment"`
+		} `json:"entries"`
 	}
 	if json.Unmarshal(body, &wrap) != nil {
 		return
 	}
-	for _, c := range wrap.Comments {
+	comments := wrap.Comments
+	for _, entry := range wrap.Entries {
+		if entry.Comment.ID != "" {
+			comments = append(comments, entry.Comment)
+		}
+	}
+	for _, c := range comments {
+		if c.ID == "" {
+			continue
+		}
 		_, _ = m.DB.Exec(ctx, `
 			insert into entity_comment (id, entity_id, author, body, created_at, updated_at)
 			values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing`,
@@ -529,36 +549,40 @@ func (m *Migrator) EnsurePitch(ctx context.Context, pitchID string) error {
 	if err != nil || status != http.StatusOK {
 		return err
 	}
+	type javaPitch struct {
+		ID              string  `json:"id"`
+		ProjectID       string  `json:"projectId"`
+		Agent           string  `json:"agent"`
+		RepositoryID    string  `json:"repositoryId"`
+		Route           string  `json:"route"`
+		Screenshot      string  `json:"screenshot"`
+		Kind            string  `json:"kind"`
+		Viewport        string  `json:"viewport"`
+		ColorScheme     *string `json:"colorScheme"`
+		ManifestVersion string  `json:"manifestVersion"`
+		Title           string  `json:"title"`
+		Note            *string `json:"note"`
+		ArchivedAt      *string `json:"archivedAt"`
+		CreatedBy       string  `json:"createdBy"`
+		CreatedAt       string  `json:"createdAt"`
+		UpdatedAt       string  `json:"updatedAt"`
+		Versions        []struct {
+			Number    int32   `json:"number"`
+			HTMLBytes int32   `json:"htmlBytes"`
+			Note      *string `json:"note"`
+			CreatedAt string  `json:"createdAt"`
+		} `json:"versions"`
+	}
 	var wrap struct {
-		Pitch struct {
-			ID              string  `json:"id"`
-			ProjectID       string  `json:"projectId"`
-			Agent           string  `json:"agent"`
-			RepositoryID    string  `json:"repositoryId"`
-			Route           string  `json:"route"`
-			Screenshot      string  `json:"screenshot"`
-			Kind            string  `json:"kind"`
-			Viewport        string  `json:"viewport"`
-			ColorScheme     *string `json:"colorScheme"`
-			ManifestVersion string  `json:"manifestVersion"`
-			Title           string  `json:"title"`
-			Note            *string `json:"note"`
-			ArchivedAt      *string `json:"archivedAt"`
-			CreatedBy       string  `json:"createdBy"`
-			CreatedAt       string  `json:"createdAt"`
-			UpdatedAt       string  `json:"updatedAt"`
-			Versions        []struct {
-				Number    int32   `json:"number"`
-				HTMLBytes int32   `json:"htmlBytes"`
-				Note      *string `json:"note"`
-				CreatedAt string  `json:"createdAt"`
-			} `json:"versions"`
-		} `json:"pitch"`
+		Pitch javaPitch `json:"pitch"`
 	}
-	if err := json.Unmarshal(body, &wrap); err != nil || wrap.Pitch.ID == "" {
-		return nil
-	}
+	_ = json.Unmarshal(body, &wrap)
 	p := wrap.Pitch
+	if p.ID == "" {
+		if err := json.Unmarshal(body, &p); err != nil || p.ID == "" {
+			return nil
+		}
+	}
 	if p.ArchivedAt != nil && *p.ArchivedAt != "" {
 		return nil
 	}
@@ -579,6 +603,7 @@ func (m *Migrator) EnsurePitch(ctx context.Context, pitchID string) error {
 		p.ColorScheme, p.ManifestVersion, p.Title, p.Note, createdBy, parseTime(p.CreatedAt), parseTime(p.UpdatedAt),
 	)
 	if err != nil {
+		m.Log.Warn("read-through pitch insert failed", "pitch", p.ID, "error", err)
 		return err
 	}
 	for _, v := range p.Versions {
@@ -586,21 +611,26 @@ func (m *Migrator) EnsurePitch(ctx context.Context, pitchID string) error {
 		if err != nil || st != http.StatusOK {
 			continue
 		}
-		var vw struct {
-			Version struct {
-				HTML      string  `json:"html"`
-				HTMLBytes int32   `json:"htmlBytes"`
-				Note      *string `json:"note"`
-				CreatedAt string  `json:"createdAt"`
-			} `json:"version"`
+		type javaPitchVersion struct {
+			HTML      string  `json:"html"`
+			HTMLBytes int32   `json:"htmlBytes"`
+			Note      *string `json:"note"`
+			CreatedAt string  `json:"createdAt"`
 		}
-		if json.Unmarshal(vbody, &vw) != nil {
-			continue
+		var vw struct {
+			Version javaPitchVersion `json:"version"`
+		}
+		_ = json.Unmarshal(vbody, &vw)
+		pv := vw.Version
+		if pv.HTML == "" && pv.HTMLBytes == 0 {
+			if json.Unmarshal(vbody, &pv) != nil {
+				continue
+			}
 		}
 		_, _ = m.DB.Exec(ctx, `
 			insert into pitch_version (pitch_id, number, html, html_bytes, note, created_at)
 			values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
-			p.ID, v.Number, vw.Version.HTML, vw.Version.HTMLBytes, vw.Version.Note, parseTime(vw.Version.CreatedAt),
+			p.ID, v.Number, pv.HTML, pv.HTMLBytes, pv.Note, parseTime(pv.CreatedAt),
 		)
 	}
 	return nil

@@ -47,7 +47,7 @@ update_order: start-first
 
 # THE MEMORY CEILING. One Go process that serves 501s, as the Go workspaces service's first cap.
 # Raise it as the features of epic qits-3369 add work, from measured use (container.memory.anon).
-memory: 256m
+memory: 512m
 
 # The service's own database (empty until the features add tables), the eventstream outbox's
 # database, and its own idp service client.
