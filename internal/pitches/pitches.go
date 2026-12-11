@@ -120,6 +120,12 @@ func get(ctx context.Context, q *store.Queries, id string, lock bool) (store.Pit
 		read = q.GetPitchForUpdate
 	}
 	p, err := read(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) && !lock {
+		if rt := app.ReadThroughFrom(ctx); rt != nil {
+			_ = rt.EnsurePitch(ctx, id)
+			p, err = read(ctx, id)
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.Pitch{}, notFound(id)
 	}

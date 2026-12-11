@@ -54,7 +54,7 @@ func (s Stub) EnsureAgentConfig(_ context.Context, projectID, slug string) (app.
 }
 
 // DeleteProjectRepositories removes nothing.
-func (s Stub) DeleteProjectRepositories(_ context.Context, projectID string) error {
+func (s Stub) DeleteProjectRepositories(_ context.Context, projectID, _ string) error {
 	s.log().Warn("no repository was deleted: the githost writes come with qits-3396", "project", projectID)
 	return nil
 }

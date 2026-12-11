@@ -250,6 +250,12 @@ func find(ctx context.Context, q *store.Queries, id string, lock bool) (store.Id
 		get = q.GetIdeaForUpdate
 	}
 	i, err := get(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) && !lock {
+		if rt := app.ReadThroughFrom(ctx); rt != nil {
+			_ = rt.EnsureIdea(ctx, id)
+			i, err = get(ctx, id)
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.Idea{}, app.Errorf(http.StatusNotFound, "Idea not found: %s", id)
 	}

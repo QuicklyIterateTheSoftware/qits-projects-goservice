@@ -94,6 +94,7 @@ func environment(t *testing.T) (*testkit.Idp, *otlp) {
 		"QITS_EVENTSTREAM_ENABLED":        "false",
 		"QITS_PROJECTS_GITHOST_URL":       "http://127.0.0.1:1",
 		"QITS_PROJECTS_WORKSPACES_URL":    "http://127.0.0.1:1",
+		"QITS_PROJECTS_RELEASE_URL":       "http://127.0.0.1:1",
 	} {
 		t.Setenv(k, v)
 	}
@@ -261,6 +262,7 @@ func TestRunRefusesToStart(t *testing.T) {
 		}, want: auth.ErrNotConfigured.Error()},
 		{name: "no githost address", unset: "QITS_PROJECTS_GITHOST_URL", want: "QITS_PROJECTS_GITHOST_URL"},
 		{name: "no workspaces address", unset: "QITS_PROJECTS_WORKSPACES_URL", want: "QITS_PROJECTS_WORKSPACES_URL"},
+		{name: "no release address", unset: "QITS_PROJECTS_RELEASE_URL", want: "QITS_PROJECTS_RELEASE_URL"},
 		{name: "a bad event prefix", set: func(*testing.T) map[string]string {
 			return map[string]string{"QITS_EVENTSTREAM_NAME_PREFIX": "9 bad"}
 		}, want: "QITS_EVENTSTREAM_NAME_PREFIX"},
@@ -386,6 +388,12 @@ const tracedCause = "0b6f3c1e-9d1a-4f6e-8a51-2c7d5e9b4a10"
 func createTraced(t *testing.T, bearer func(*testkit.Idp) string) (parent, onBehalfOf, publisher string) {
 	t.Helper()
 	idp, _ := environment(t)
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"repository":{"id":"00000000-0000-4000-8000-000000000099","name":"traced-traced"}}`)
+	}))
+	t.Cleanup(gh.Close)
+	t.Setenv("QITS_PROJECTS_GITHOST_URL", gh.URL)
 	t.Setenv("QITS_EVENTSTREAM_ENABLED", "")
 	t.Setenv("QITS_EVENTS_URL", "http://127.0.0.1:1")
 	url, stop := serve(t)

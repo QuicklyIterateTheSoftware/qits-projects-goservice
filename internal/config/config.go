@@ -52,6 +52,12 @@ type Config struct {
 	// else https://workspaces.qits.<QITS_DOMAIN>). Without either the start
 	// stops.
 	WorkspacesURL string
+	// ReleaseURL is qits-release's origin (QITS_PROJECTS_RELEASE_URL,
+	// else https://release.qits.<QITS_DOMAIN>).
+	ReleaseURL string
+	// JavaProjectsURL, when set (QITS_PROJECTS_JAVA_URL), enables read-through
+	// migration from the retiring Java qits-projects-service (qits-3397).
+	JavaProjectsURL string
 	// Domain is the platform's domain (QITS_DOMAIN). The guide writes it as
 	// "<domain>"; empty leaves the placeholder.
 	Domain string
@@ -208,6 +214,10 @@ func Load() (Config, error) {
 	if c.WorkspacesURL, err = origin("QITS_PROJECTS_WORKSPACES_URL", "workspaces", c.Domain); err != nil {
 		return Config{}, err
 	}
+	if c.ReleaseURL, err = origin("QITS_PROJECTS_RELEASE_URL", "release", c.Domain); err != nil {
+		return Config{}, err
+	}
+	c.JavaProjectsURL = strings.TrimRight(strings.TrimSpace(os.Getenv("QITS_PROJECTS_JAVA_URL")), "/")
 	for _, name := range strings.Split(os.Getenv("QITS_PROJECTS_RESERVED_SLUGS"), ",") {
 		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
 			c.ReservedEnvironments = append(c.ReservedEnvironments, name)

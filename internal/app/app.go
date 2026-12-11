@@ -60,6 +60,9 @@ type Deps struct {
 	// Repositories creates and removes repositories. The githost does that
 	// part since epic qits-3368; until qits-3396 calls it, a stub stands in.
 	Repositories Repositories
+	// ReadThrough, when set, lazily migrates missing rows from the retiring
+	// Java qits-projects-service (qits-3397).
+	ReadThrough ReadThrough
 	// Registrar re-asserts a project's dns record; nil when none is wired.
 	Registrar DomainRegistrar
 	// Now is the clock; time.Now when nil.
@@ -441,7 +444,7 @@ type Repositories interface {
 	CreateWrapper(ctx context.Context, projectID, slug, upstream string) (RepositoryRow, error)
 	// DeleteProjectRepositories removes every repository of the project,
 	// the wrapper included.
-	DeleteProjectRepositories(ctx context.Context, projectID string) error
+	DeleteProjectRepositories(ctx context.Context, projectID, slug string) error
 	// EnsureAgentConfig makes the project's qits-agent-config, seeded from
 	// the agent configuration template, or answers the one it has; created
 	// says which (Java ProjectService.ensureAgentConfigRepository).
@@ -453,6 +456,38 @@ type Repositories interface {
 // NOT_CONFIGURED or FAILED.
 type DomainRegistrar interface {
 	RegisterNow(ctx context.Context, projectID, slug, domain, recordType, value string) (outcome, detail string, err error)
+}
+
+// ReadThrough fetches missing rows from the retiring Java service on miss
+// (qits-3397, owner ruling 2026-12-09).
+type ReadThrough interface {
+	EnsureProject(ctx context.Context, idOrSlug string) error
+	EnsureEntity(ctx context.Context, idOrQualified string) error
+	EnsureIdea(ctx context.Context, ideaID string) error
+	EnsurePitch(ctx context.Context, pitchID string) error
+}
+
+type readThroughKey struct{}
+
+// WithReadThrough attaches rt to ctx so lookup helpers can migrate on miss.
+func WithReadThrough(ctx context.Context, rt ReadThrough) context.Context {
+	if rt == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, readThroughKey{}, rt)
+}
+
+// ReadThroughFrom returns the ReadThrough attached to ctx, or nil.
+func ReadThroughFrom(ctx context.Context) ReadThrough {
+	rt, _ := ctx.Value(readThroughKey{}).(ReadThrough)
+	return rt
+}
+
+// ReadThroughMiddleware attaches rt to every incoming request's context.
+func ReadThroughMiddleware(rt ReadThrough, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(WithReadThrough(r.Context(), rt)))
+	})
 }
 
 // Problem is the error body: a message, as the Java service answers, and a

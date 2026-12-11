@@ -36,7 +36,9 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
+	"qits.wohlben.eu/qits-projects-goservice/internal/readthrough"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
+	"qits.wohlben.eu/qits-projects-goservice/internal/releases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
@@ -132,18 +134,23 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		return err
 	}
 	validator := auth.NewValidator()
+	gh := githost.New(cfg.GithostURL, tokens)
 	d := &app.Deps{
-		Config: cfg,
-		DB:     pool,
-		Auth:   validator,
-		Log:    log,
-		// Repositories move to the githost (qits-3396 wires the real client).
-		Repositories: repostub.Stub{GithostURL: cfg.GithostURL, Log: log},
-		Githost:      githost.New(cfg.GithostURL, tokens),
+		Config:       cfg,
+		DB:           pool,
+		Auth:         validator,
+		Log:          log,
+		Repositories: repostub.NewGithost(gh),
+		Githost:      gh,
+		Releases:     releases.New(cfg.ReleaseURL, tokens, gh),
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 		RoomHints:    &hints.Hub{},
 		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
+	}
+	if cfg.JavaProjectsURL != "" {
+		d.ReadThrough = readthrough.New(cfg.JavaProjectsURL, tokens, pool, telemetry.Logger("readthrough"))
+		log.Info("read-through migration from Java qits-projects enabled", "url", cfg.JavaProjectsURL)
 	}
 	// The dispatch. Only when this service owns it (QITS_PROJECTS_DISPATCH_OWNED)
 	// does a press reach qits-workspaces, a phase advance hand agents their
