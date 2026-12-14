@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -183,7 +184,7 @@ func TestTheDeskDefaults(t *testing.T) {
 	}
 	d := c.Desk
 	if d.Owned || d.SystemURL != "" || d.AgentImageRepo != "registry.qits.example.test/qits/project-agent" ||
-		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != "" ||
+		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != pinned(t) ||
 		d.DaemonAPIToken != "qits-projects-daemon" || d.DaemonAPIPort != 13338 || d.HooksPort != 13337 ||
 		d.ConfigurationPath != "/tmp/qits/agent-configuration.json" || d.User != "1000" || d.Memory != "2g" ||
 		d.PidsLimit != nil || d.OomScoreAdj != 800 || d.GitName != "qits" || d.GitEmail != "qits@local" ||
@@ -208,6 +209,35 @@ func TestTheDeskSettings(t *testing.T) {
 	if !d.Owned || d.SystemURL != "https://system.qits.example.test" || *d.PidsLimit != 64 || d.ConfigurationPath != "" ||
 		d.DaemonAPIPort != 9000 || d.TrustAnchors != "pem" {
 		t.Fatalf("%+v", d)
+	}
+}
+
+// pinned is the qits/project-agent version docker/Dockerfile pins, read
+// from the file itself.
+func pinned(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../../docker/Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^ARG PROJECT_AGENT_IMAGE=\S+/qits/project-agent:(\S+)$`).FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("docker/Dockerfile pins no qits/project-agent")
+	}
+	return string(m[1])
+}
+
+// The desk image's version is the bumped pin, never a deployment setting:
+// the retired QITS_PROJECTS_AGENT_IMAGE_VERSION is ignored (qits-3926).
+func TestTheDeskImageIsThePinNotASetting(t *testing.T) {
+	deskEnv(t)
+	t.Setenv("QITS_PROJECTS_AGENT_IMAGE_VERSION", "2026.1211.100247")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Desk.AgentImageVersion != pinned(t) || c.Desk.AgentImageVersion == "2026.1211.100247" {
+		t.Fatalf("the desk image version: %q, the pin: %q", c.Desk.AgentImageVersion, pinned(t))
 	}
 }
 

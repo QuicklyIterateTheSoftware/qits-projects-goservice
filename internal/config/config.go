@@ -3,13 +3,22 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/docker"
 )
+
+// RetiredAgentImageVersion is the deployment setting that used to pick the
+// desk image's version. No bump moved it, so a released image never reached
+// the desks (qits-3926); the version is a bumped pin now. A deployment still
+// carrying it is warned about at start and otherwise ignored.
+const RetiredAgentImageVersion = "QITS_PROJECTS_AGENT_IMAGE_VERSION"
 
 // Required are the settings the service cannot start without. The deployer
 // injects them for the resources in .config/qits/deployments.yml. There is
@@ -110,8 +119,11 @@ type Desk struct {
 	// (QITS_PROJECTS_AGENT_IMAGE_REPO, default
 	// registry.qits.<QITS_DOMAIN>/qits/project-agent).
 	AgentImageRepo string
-	// AgentImageVersion is the desk image's pinned version
-	// (QITS_PROJECTS_AGENT_IMAGE_VERSION). Empty, no desk is leased.
+	// AgentImageVersion is the desk image's pinned version: the
+	// PROJECT_AGENT_IMAGE build argument of docker/Dockerfile, which
+	// qits-maintenance bumps when qits-projects-daemon releases (qits-3926).
+	// It is not a setting: QITS_PROJECTS_AGENT_IMAGE_VERSION is retired and
+	// only warned about. Empty (tests only), no desk is leased.
 	AgentImageVersion string
 	// RefinementImageRepo and RefinementImageVersion are the refinement
 	// image's pin, which /pins lists (QITS_PROJECTS_REFINEMENT_IMAGE_REPO,
@@ -237,7 +249,6 @@ func Load() (Config, error) {
 func loadDesk(domain string, dispatchOwned bool) (Desk, error) {
 	d := Desk{
 		AgentImageRepo:         get("QITS_PROJECTS_AGENT_IMAGE_REPO", "registry.qits."+domain+"/qits/project-agent"),
-		AgentImageVersion:      get("QITS_PROJECTS_AGENT_IMAGE_VERSION", ""),
 		RefinementImageRepo:    get("QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "registry.qits."+domain+"/qits/workspace"),
 		RefinementImageVersion: get("QITS_PROJECTS_REFINEMENT_IMAGE_VERSION", ""),
 		DaemonAPIToken:         get("QITS_PROJECTS_DAEMON_API_TOKEN", "qits-projects-daemon"),
@@ -254,6 +265,13 @@ func loadDesk(domain string, dispatchOwned bool) (Desk, error) {
 		d.ConfigurationPath = strings.TrimSpace(v)
 	}
 	var err error
+	if d.AgentImageVersion, err = docker.ProjectAgentVersion(); err != nil {
+		return Desk{}, fmt.Errorf("the project-agent image pin: %w", err)
+	}
+	if v := get(RetiredAgentImageVersion, ""); v != "" && v != d.AgentImageVersion {
+		slog.Warn(RetiredAgentImageVersion+" is retired and ignored: the desk image is the pin in docker/Dockerfile; delete the deployment setting",
+			"set", v, "pinned", d.AgentImageVersion)
+	}
 	if d.Owned, err = flag("QITS_PROJECTS_DESKS_OWNED"); err != nil {
 		return Desk{}, err
 	}

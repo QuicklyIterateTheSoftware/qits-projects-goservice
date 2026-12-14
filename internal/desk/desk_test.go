@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
@@ -625,5 +628,46 @@ func TestTheSpecNeverLeaks(t *testing.T) {
 	}
 	if got := f.container("GET", ""); strings.Contains(fmt.Sprint(got), "mcp-credential") {
 		t.Fatal(got)
+	}
+}
+
+// The image a desk is launched from is the qits/project-agent version
+// docker/Dockerfile pins, the line qits-maintenance bumps when
+// qits-projects-daemon releases, and a deployment setting cannot move it
+// (qits-3926). The desk settings come from config.Load, as in production.
+func TestADeskLaunchesThePinnedImage(t *testing.T) {
+	raw, err := os.ReadFile("../../docker/Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^ARG PROJECT_AGENT_IMAGE=\S+/qits/project-agent:(\S+)$`).FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("docker/Dockerfile pins no qits/project-agent")
+	}
+	pin := string(m[1])
+	for _, n := range config.Required {
+		t.Setenv(n, "x")
+	}
+	t.Setenv("QITS_DOMAIN", "example.test")
+	t.Setenv("QITS_PROJECTS_AGENT_IMAGE_REPO", "")
+	t.Setenv("QITS_PROJECTS_AGENT_IMAGE_VERSION", "2026.1211.100247")
+	loaded, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setup(t, owned, func(*fixture) func(*app.Deps) {
+		return func(d *app.Deps) {
+			d.Config.Desk.AgentImageRepo = loaded.Desk.AgentImageRepo
+			d.Config.Desk.AgentImageVersion = loaded.Desk.AgentImageVersion
+		}
+	})
+	if ensured := f.container("POST", "/ensure"); ensured["pinnedDaemonVersion"] != pin {
+		t.Fatal(ensured)
+	}
+	if spec := f.leases.Spec(f.lease()); spec.Image != "registry.qits.example.test/qits/project-agent:"+pin {
+		t.Fatalf("the desk is launched from %q, the pin is %q", spec.Image, pin)
+	}
+	if got := fmt.Sprint(f.must(200, "GET", "/pins", f.admin, nil)["pins"]); !strings.Contains(got, "version:"+pin) {
+		t.Fatalf("the pins: %s", got)
 	}
 }
