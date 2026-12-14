@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
@@ -19,17 +20,77 @@ func (f fakeBranches) ListBranches(_ context.Context, repoID string) ([]githost.
 	return f[repoID], nil
 }
 
+// ledger fakes qits-release's branch deliveries and project release request
+// reads in their real shape (qits-release-service BranchDeliveriesView,
+// ProjectReleaseRequest): rows by branch, requests by id.
+type ledger struct {
+	rows     map[string]string // branch → one BranchDeliveryRow, JSON
+	requests map[string]string // id → ReleaseRequestDto, JSON
+	asked    []string
+}
+
+func (l *ledger) serve(w http.ResponseWriter, r *http.Request) bool {
+	switch {
+	case r.URL.Path == "/release/api/branch-deliveries":
+		q := r.URL.Query()
+		l.asked = append(l.asked, q.Encode())
+		if q.Get("repositoryId") != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return true
+		}
+		rows := "[]"
+		if row, ok := l.rows[q.Get("branch")]; ok && q.Get("repository") == "wrap" && q.Get("project") == "p1" {
+			rows = "[" + row + "]"
+		}
+		_, _ = w.Write([]byte(`{"branch":"` + q.Get("branch") + `","everywhere":null,"deliveries":` + rows + `}`))
+		return true
+	case strings.HasPrefix(r.URL.Path, "/release/api/projects/p1/release-requests/"):
+		id := strings.TrimPrefix(r.URL.Path, "/release/api/projects/p1/release-requests/")
+		req, ok := l.requests[id]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		_, _ = w.Write([]byte(`{"request":` + req + `,"checkout":null}`))
+		return true
+	}
+	return false
+}
+
+func row(branch, step, requestID, qualifiedID, version string) string {
+	null := func(s string) string {
+		if s == "" {
+			return "null"
+		}
+		return `"` + s + `"`
+	}
+	return `{"projectId":"p1","repoId":"wrap","repository":"proj-proj","step":"` + step + `","requestId":` + null(requestID) +
+		`,"qualifiedId":` + null(qualifiedID) + `,"foldSha":null,"runId":null,"version":` + null(version) +
+		`,"changedAt":"2026-12-14T15:17:12Z"}`
+}
+
 func TestOpenCarryingAndWrapperEnded(t *testing.T) {
+	l := &ledger{
+		rows: map[string]string{
+			"ticket/qits-live":    row("ticket/qits-live", "LIVE", "rq-live", "wrap-rr-2", "2026.1211.1"),
+			"ticket/qits-joined":  row("ticket/qits-joined", "JOINED", "rq-joined", "wrap-rr-3", ""),
+			"ticket/qits-empty":   row("ticket/qits-empty", "WITHDRAWN", "rq-empty", "wrap-rr-4", ""),
+			"ticket/qits-person":  row("ticket/qits-person", "WITHDRAWN", "rq-person", "wrap-rr-5", ""),
+			"ticket/qits-pushed":  row("ticket/qits-pushed", "PUSHED", "", "", ""),
+			"ticket/qits-release": row("ticket/qits-release", "RELEASED", "rq-rel", "wrap-rr-6", "2026.1211.2"),
+		},
+		requests: map[string]string{
+			"rq-empty":  `{"id":"rq-empty","qualifiedId":"wrap-rr-4","state":"WITHDRAWN","detail":"Withdrawn: the fold adds nothing to main and the estate pins are fresh","approvalState":"NOT_REQUIRED"}`,
+			"rq-person": `{"id":"rq-person","qualifiedId":"wrap-rr-5","state":"WITHDRAWN","detail":"Withdrawn by dana","approvalState":"NOT_REQUIRED"}`,
+		},
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if l.serve(w, r) {
+			return
+		}
 		switch r.URL.Path {
 		case "/release/api/repositories/r1/release-requests":
 			_, _ = w.Write([]byte(`{"requests":[{"id":"1","qualifiedId":"repo-rr-5","state":"FOLDED","sources":[{"name":"ticket/qits-9"}]}]}`))
-		case "/release/api/branch-deliveries":
-			if r.URL.Query().Get("branch") == "ticket/qits-live" {
-				_, _ = w.Write([]byte(`{"deliveries":[{"state":"LIVE","version":"2026.1211.1","releaseRequestQualifiedId":"wrap-rr-2"}]}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{"deliveries":[]}`))
 		case "/release/api/repositories/wrap/release-requests":
 			_, _ = w.Write([]byte(`{"requests":[]}`))
 		default:
@@ -53,13 +114,75 @@ func TestOpenCarryingAndWrapperEnded(t *testing.T) {
 		t.Fatalf("OpenCarrying none = %q, %v", none, err)
 	}
 
+	// A LIVE row is FINALIZED, with the row's qualified id and version.
 	live, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-live")
-	if err != nil || live.Ending != "FINALIZED" || live.QualifiedID != "wrap-rr-2" || live.Version != "2026.1211.1" {
+	if err != nil || live != (app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "wrap-rr-2", Version: "2026.1211.1"}) {
 		t.Fatalf("WrapperEnded live = %+v, %v", live, err)
+	}
+	if got := l.asked[len(l.asked)-1]; got != "branch=ticket%2Fqits-live&project=p1&repository=wrap" {
+		t.Fatalf("branch deliveries asked %q", got)
+	}
+	// Withdrawn as the empty wrapper: EMPTY.
+	empty, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-empty")
+	if err != nil || empty != (app.WrapperEnding{Ending: "EMPTY", QualifiedID: "wrap-rr-4"}) {
+		t.Fatalf("WrapperEnded empty = %+v, %v", empty, err)
+	}
+	// Any other row has not ended, whatever the githost says of the branch
+	// (it lists only main): NO_BRANCH is for a branch with no row.
+	for _, branch := range []string{"ticket/qits-joined", "ticket/qits-person", "ticket/qits-pushed", "ticket/qits-release"} {
+		if open, err := c.WrapperEnded(ctx, "p1", "wrap", branch); err != nil || open.Ending != "" {
+			t.Fatalf("WrapperEnded %s = %+v, %v", branch, open, err)
+		}
 	}
 	gone, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-gone")
 	if err != nil || gone.Ending != "NO_BRANCH" {
 		t.Fatalf("WrapperEnded gone = %+v, %v", gone, err)
+	}
+}
+
+func TestWrapperRow(t *testing.T) {
+	l := &ledger{
+		rows: map[string]string{
+			"ticket/qits-1": row("ticket/qits-1", "JOINED", "rq-1", "wrap-rr-1", ""),
+			"ticket/qits-2": row("ticket/qits-2", "LIVE", "rq-gone", "wrap-rr-2", "2026.1211.1"),
+		},
+		requests: map[string]string{
+			"rq-1": `{"id":"rq-1","qualifiedId":"wrap-rr-1","state":"PENDING","detail":"","approvalState":"WAITING"}`,
+		},
+	}
+	failing := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failing {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		if !l.serve(w, r) {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
+	ctx := context.Background()
+
+	got, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-1")
+	if err != nil || got == nil || got.Step != "JOINED" || *got.RequestID != "rq-1" || got.Request == nil ||
+		*got.Request != (app.WrapperRequest{ID: "rq-1", QualifiedID: "wrap-rr-1", State: "PENDING", ApprovalState: "WAITING"}) {
+		t.Fatalf("WrapperRow joined = %+v, %v", got, err)
+	}
+	// A request qits-release no longer knows: no request, the row's own ids.
+	gone, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-2")
+	if err != nil || gone == nil || gone.Request != nil || *gone.QualifiedID != "wrap-rr-2" || *gone.Version != "2026.1211.1" {
+		t.Fatalf("WrapperRow gone request = %+v, %v", gone, err)
+	}
+	if none, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-3"); err != nil || none != nil {
+		t.Fatalf("WrapperRow no row = %+v, %v", none, err)
+	}
+	failing = true
+	if _, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-1"); err == nil {
+		t.Fatal("a failing qits-release is no error")
+	}
+	if _, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-1"); err == nil {
+		t.Fatal("a failing qits-release is no error to WrapperEnded")
 	}
 }
 

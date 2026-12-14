@@ -366,6 +366,71 @@ type WrapperEnding struct {
 	QualifiedID, Version, DeletedSha string
 }
 
+// WrapperRow is the wrapper repository's delivery ledger row for a ticket's
+// wrapper branch, as qits-release's branch deliveries answer it, and the
+// request it names (Java TicketWrapperDone.Facts: held and request).
+type WrapperRow struct {
+	// Step is the row's step: PUSHED, JOINED, MOVED, FAILED, CONFLICTED,
+	// WITHDRAWN, RELEASED or LIVE.
+	Step string
+	// RequestID and QualifiedID name the request the row names; Version is
+	// the row's version (RELEASED, LIVE). Each nil when the row has none.
+	RequestID, QualifiedID, Version *string
+	// Request is the request RequestID names; nil when the row names none or
+	// qits-release knows it no more.
+	Request *WrapperRequest
+}
+
+// WrapperRequest is the release request a wrapper ledger row names.
+type WrapperRequest struct {
+	ID, QualifiedID, State, ApprovalState string
+	// WithdrawnEmpty is the request withdrawn as the empty wrapper: its fold
+	// added nothing to main (Java ReleaseRequests.EMPTY_WRAPPER_WITHDRAWN).
+	WithdrawnEmpty bool
+}
+
+// Ended is how the ledger alone says the wrapper delivery ended (Java
+// TicketWrapperDone.endedOnTheLedger): the row LIVE is FINALIZED at its
+// version; the row WITHDRAWN with its request withdrawn as the empty
+// wrapper is EMPTY. ok is false for every other row.
+func (r WrapperRow) Ended() (ending WrapperEnding, ok bool) {
+	if r.RequestID == nil {
+		return WrapperEnding{}, false
+	}
+	switch {
+	case r.Step == "LIVE":
+		return WrapperEnding{Ending: "FINALIZED", QualifiedID: r.qualifiedID(), Version: deref(r.Version)}, true
+	case r.Step == "WITHDRAWN" && r.Request != nil && r.Request.State == "WITHDRAWN" && r.Request.WithdrawnEmpty:
+		return WrapperEnding{Ending: "EMPTY", QualifiedID: r.qualifiedID()}, true
+	}
+	return WrapperEnding{}, false
+}
+
+// RowEnded is Java TicketWrapperDone.rowEnded: the row is WITHDRAWN, or
+// names a request WITHDRAWN or OBSOLETE, so the branch reached no
+// successor. Only the git host can still prove such an ending.
+func (r WrapperRow) RowEnded() bool {
+	if r.Step == "WITHDRAWN" {
+		return true
+	}
+	return r.Request != nil && (r.Request.State == "WITHDRAWN" || r.Request.State == "OBSOLETE")
+}
+
+// qualifiedID is the request's qualified id, else the row's.
+func (r WrapperRow) qualifiedID() string {
+	if r.Request != nil && r.Request.QualifiedID != "" {
+		return r.Request.QualifiedID
+	}
+	return deref(r.QualifiedID)
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 // ReleaseRequests are the reads and asks the phase advance makes of the
 // release requests (Java PhaseAdvance and TicketWrapperDone over the
 // release tables). qits-release-service (epic qits-3367) is to answer them;
@@ -381,6 +446,9 @@ type ReleaseRequests interface {
 	// WrapperEnded is how the wrapper release request carrying the ticket's
 	// wrapper branch ended (Java TicketWrapperDone.settled).
 	WrapperEnded(ctx context.Context, projectID, wrapperRepositoryID, branch string) (WrapperEnding, error)
+	// WrapperRow is the wrapper repository's ledger row for branch and the
+	// request it names; nil when there is no row. It moves nothing.
+	WrapperRow(ctx context.Context, projectID, wrapperRepositoryID, branch string) (*WrapperRow, error)
 }
 
 // NoReleases knows no release request: every read answers ErrUnknown.
@@ -399,6 +467,11 @@ func (NoReleases) OpenCarrying(context.Context, string, string) (string, error) 
 // WrapperEnded answers ErrUnknown.
 func (NoReleases) WrapperEnded(context.Context, string, string, string) (WrapperEnding, error) {
 	return WrapperEnding{}, ErrUnknown
+}
+
+// WrapperRow answers ErrUnknown.
+func (NoReleases) WrapperRow(context.Context, string, string, string) (*WrapperRow, error) {
+	return nil, ErrUnknown
 }
 
 // Clock is the current time, microsecond precise as Postgres keeps it.
