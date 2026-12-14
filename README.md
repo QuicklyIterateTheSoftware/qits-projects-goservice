@@ -306,7 +306,7 @@ the head of the log; the reconcile is the floor under it.
   and `…/delivery`. No pact: qits-workspaces publishes no Go golden masters.
 - `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
   nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
-  nothing either. To connect qits-release, it must answer three calls:
+  nothing either. To connect qits-release, it must answer four calls:
   - `ReleaseVerified(item)`: ask for the release of a VERIFIED item's branches (Java
     `PhaseAdvance.releaseAgentBranches` from the scope on). The item carries its id, qualified id,
     archetype, project, wrapper repository and branch, the in-scope branches its agents pushed, the
@@ -319,6 +319,15 @@ the head of the log; the reconcile is the floor under it.
   - `WrapperEnded(project, wrapper repository, branch)`: how the wrapper request carrying the
     ticket's branch ended: `FINALIZED`, `EMPTY`, `DELETED_MERGED`, `NO_BRANCH` (after Java's 15
     minutes of grace) or "", with the request's qualified id, the version and the deleted head.
+    `internal/releases` reads the wrapper's ledger row first (`GET /release/api/branch-deliveries`
+    with `branch`, `project` and `repository`): `LIVE` is `FINALIZED`, `WITHDRAWN` with its request
+    withdrawn as the empty wrapper is `EMPTY`, and any other row has not ended; only with no row do
+    the repository's requests and the githost's branches decide.
+  - `WrapperRow(project, wrapper repository, branch)`: that ledger row and the request it names
+    (`GET /release/api/projects/{projectId}/release-requests/{ref}`), for the wrapper-closings read
+    (`GET /projects/{project}/wrapper-closings`, qits-3873). Its verdict is `app.WrapperRow`'s
+    `Ended` and `RowEnded`, the rules `WrapperEnded` closes by; any qits-release failure fails the
+    whole read with a 502 (503 when unset) rather than answer a verdict it does not know.
   qits-release reads work-item status through `GET /work/{qualifiedId}` (admits `qits:system`), and
   writes comments, tickets and status moves through the work APIs.
 - The githost reads (the wrapper's id, a branch's repository) through `app.Deps.Githost`.
@@ -607,7 +616,7 @@ also touch repositories.
 | WorkRefinementController | POST | `/projects/api/work/{qualifiedId}/refinement` | startWorkRefinement | admin, admin-agent, desk-admin, desk | here, qits-3393 |
 | WorkRefinementController | GET | `/projects/api/work/{qualifiedId}/refinement` | getWorkRefinement | admin, admin-agent, desk-admin, agent | here, qits-3393 |
 | WorkWorkspacesController | GET | `/projects/api/work/{qualifiedId}/workspaces` | listWorkWorkspaces | admin, admin-agent, desk-admin, agent | here, qits-3391 |
-| WrapperClosingsController | GET | `/projects/api/projects/{project}/wrapper-closings` | listWrapperClosings | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
+| WrapperClosingsController | GET | `/projects/api/projects/{project}/wrapper-closings` | listWrapperClosings | admin, admin-agent, desk-admin, system, agent | here, qits-3873 |
 | IdeaController | GET | `/projects/api/ideas` | listIdeas | admin, admin-agent, desk-admin, agent, system | here, qits-3392 |
 | IdeaController | GET | `/projects/api/ideas/{id}` | getIdea | admin, admin-agent, desk-admin, agent, system | here, qits-3392 |
 | IdeaController | POST | `/projects/api/ideas` | createIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |

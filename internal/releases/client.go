@@ -172,36 +172,27 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 }
 
 // WrapperEnded checks whether the wrapper release request carrying branch has
-// ended, combining qits-release's branch deliveries, repository requests, and
-// githost branch presence.
-func (c *Client) WrapperEnded(ctx context.Context, _, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
-	q := url.Values{"repositoryId": {wrapperRepositoryID}, "branch": {branch}}
-	status, body, err := c.do(ctx, http.MethodGet, "/release/api/branch-deliveries?"+q.Encode(), nil)
+// ended (Java TicketWrapperDone.settled and reconciled). The wrapper's
+// ledger row decides when there is one: LIVE is FINALIZED, WITHDRAWN with
+// its request withdrawn as the empty wrapper is EMPTY, and every other row
+// has not ended — the git host's DELETED_MERGED proof is not made here, and
+// NO_BRANCH is for a branch with no row at all, as in Java. With no row, the
+// repository's requests naming branch and the githost's branches decide.
+func (c *Client) WrapperEnded(ctx context.Context, projectID, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
+	held, err := c.ledgerRow(ctx, projectID, wrapperRepositoryID, branch)
 	if err != nil {
 		return app.WrapperEnding{}, err
 	}
-	if status == http.StatusOK {
-		var answer struct {
-			Deliveries []struct {
-				State                     string `json:"state"`
-				Version                   string `json:"version"`
-				ReleaseRequestQualifiedID string `json:"releaseRequestQualifiedId"`
-			} `json:"deliveries"`
-		}
-		if err := json.Unmarshal(body, &answer); err == nil {
-			for _, d := range answer.Deliveries {
-				switch d.State {
-				case "LIVE":
-					return app.WrapperEnding{
-						Ending:      "FINALIZED",
-						QualifiedID: d.ReleaseRequestQualifiedID,
-						Version:     d.Version,
-					}, nil
-				case "JOINED", "RELEASING":
-					return app.WrapperEnding{}, nil
-				}
+	if held != nil {
+		row := held.wrapperRow()
+		// Only a WITHDRAWN row needs its request: the empty wrapper's proof.
+		if row.Step == "WITHDRAWN" && row.RequestID != nil {
+			if row.Request, err = c.wrapperRequest(ctx, projectID, *row.RequestID); err != nil {
+				return app.WrapperEnding{}, err
 			}
 		}
+		ended, _ := row.Ended()
+		return ended, nil
 	}
 	reqs, err := c.listRepositoryRequests(ctx, wrapperRepositoryID, "all")
 	if err != nil {
@@ -222,7 +213,7 @@ func (c *Client) WrapperEnded(ctx context.Context, _, wrapperRepositoryID, branc
 		case "FINALIZED":
 			return app.WrapperEnding{Ending: "FINALIZED", QualifiedID: r.QualifiedID, Version: r.Version}, nil
 		case "WITHDRAWN":
-			if strings.Contains(strings.ToLower(r.Detail), "empty") || strings.Contains(strings.ToLower(r.Detail), "no changes") {
+			if withdrawnEmpty(r.Detail) {
 				return app.WrapperEnding{Ending: "EMPTY", QualifiedID: r.QualifiedID}, nil
 			}
 		case "DECLINED", "OBSOLETE", "SUPERSEDED":
@@ -244,6 +235,110 @@ func (c *Client) WrapperEnded(ctx context.Context, _, wrapperRepositoryID, branc
 		}
 	}
 	return app.WrapperEnding{}, nil
+}
+
+// WrapperRow is the wrapper repository's ledger row for branch and the
+// request it names, read off qits-release; nil when there is no row. A
+// request qits-release no longer knows leaves Request nil.
+func (c *Client) WrapperRow(ctx context.Context, projectID, wrapperRepositoryID, branch string) (*app.WrapperRow, error) {
+	held, err := c.ledgerRow(ctx, projectID, wrapperRepositoryID, branch)
+	if err != nil || held == nil {
+		return nil, err
+	}
+	row := held.wrapperRow()
+	if row.RequestID != nil {
+		if row.Request, err = c.wrapperRequest(ctx, projectID, *row.RequestID); err != nil {
+			return nil, err
+		}
+	}
+	return &row, nil
+}
+
+// deliveryRow is one row of qits-release's branch deliveries
+// (BranchDeliveryRow there).
+type deliveryRow struct {
+	RepoID      string  `json:"repoId"`
+	Step        string  `json:"step"`
+	RequestID   *string `json:"requestId"`
+	QualifiedID *string `json:"qualifiedId"`
+	Version     *string `json:"version"`
+}
+
+func (d deliveryRow) wrapperRow() app.WrapperRow {
+	return app.WrapperRow{Step: d.Step, RequestID: d.RequestID, QualifiedID: d.QualifiedID, Version: d.Version}
+}
+
+// ledgerRow is the delivery ledger's row of branch in the repository
+// repositoryID of the project projectID; nil when there is none. Any answer
+// but a 200 is an error.
+func (c *Client) ledgerRow(ctx context.Context, projectID, repositoryID, branch string) (*deliveryRow, error) {
+	q := url.Values{"branch": {branch}, "repository": {repositoryID}}
+	if projectID != "" {
+		q.Set("project", projectID)
+	}
+	status, body, err := c.do(ctx, http.MethodGet, "/release/api/branch-deliveries?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, answered(status, body)
+	}
+	var answer struct {
+		Deliveries []deliveryRow `json:"deliveries"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return nil, fmt.Errorf("release: branch deliveries that are no JSON: %w", err)
+	}
+	// repository= matches a repository's id or its name: the id decides.
+	for _, d := range answer.Deliveries {
+		if d.RepoID == repositoryID {
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+
+// wrapperRequest is the project's release request id; nil when qits-release
+// answers 404.
+func (c *Client) wrapperRequest(ctx context.Context, projectID, id string) (*app.WrapperRequest, error) {
+	path := "/release/api/projects/" + url.PathEscape(projectID) + "/release-requests/" + url.PathEscape(id)
+	status, body, err := c.do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status == http.StatusNotFound {
+		return nil, nil
+	}
+	if status != http.StatusOK {
+		return nil, answered(status, body)
+	}
+	var answer struct {
+		Request struct {
+			ID            string `json:"id"`
+			QualifiedID   string `json:"qualifiedId"`
+			State         string `json:"state"`
+			ApprovalState string `json:"approvalState"`
+			Detail        string `json:"detail"`
+		} `json:"request"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return nil, fmt.Errorf("release: a release request that is no JSON: %w", err)
+	}
+	r := answer.Request
+	return &app.WrapperRequest{ID: r.ID, QualifiedID: r.QualifiedID, State: r.State, ApprovalState: r.ApprovalState,
+		WithdrawnEmpty: r.State == "WITHDRAWN" && withdrawnEmpty(r.Detail)}, nil
+}
+
+// javaEmptyWrapperWithdrawn is the detail Java's ReleaseRequests wrote on a
+// wrapper request it withdrew because its fold added nothing to main
+// (EMPTY_WRAPPER_WITHDRAWN); requests carried over from it still say so.
+const javaEmptyWrapperWithdrawn = "Withdrawn: the fold adds nothing to main and the estate pins are fresh"
+
+// withdrawnEmpty is whether a WITHDRAWN request's detail says it was
+// withdrawn as the empty wrapper.
+func withdrawnEmpty(detail string) bool {
+	lower := strings.ToLower(detail)
+	return detail == javaEmptyWrapperWithdrawn || strings.Contains(lower, "empty") || strings.Contains(lower, "no changes")
 }
 
 func (c *Client) openOrJoin(ctx context.Context, repoID, branch string) (qid, note string, active bool, err error) {

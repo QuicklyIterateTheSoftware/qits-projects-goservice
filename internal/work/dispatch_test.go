@@ -23,6 +23,7 @@ type releases struct {
 	released app.Released
 	open     string
 	ending   app.WrapperEnding
+	rows     map[string]*app.WrapperRow // by branch
 	err      error
 	asked    []string
 }
@@ -46,6 +47,13 @@ func (r *releases) WrapperEnded(_ context.Context, projectID, wrapperRepositoryI
 	defer r.mu.Unlock()
 	r.asked = append(r.asked, projectID+" "+wrapperRepositoryID+" "+branch)
 	return r.ending, r.err
+}
+
+func (r *releases) WrapperRow(_ context.Context, projectID, wrapperRepositoryID, branch string) (*app.WrapperRow, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, "row "+projectID+" "+wrapperRepositoryID+" "+branch)
+	return r.rows[branch], r.err
 }
 
 // dispatching is the fixture with the dispatch wired: alpha has its wrapper

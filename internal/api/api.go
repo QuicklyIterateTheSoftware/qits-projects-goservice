@@ -5,7 +5,8 @@
 // class's). qits:system is admitted everywhere by the guard, as on every
 // platform API (qits-3092).
 //
-// Not here: release requests (epic qits-3367, qits-release) and repositories
+// Not here: release requests (epic qits-3367, qits-release; but for the
+// wrapper-closings read, qits-3873, which reads qits-release) and repositories
 // (epic qits-3368, the githost). README.md lists every Java route and where
 // it goes.
 //
@@ -152,6 +153,7 @@ const (
 	taskAgentConfig = "qits-3394" // agent configuration
 	taskDesk        = "qits-3395" // the desk, desk triggers and named agents
 	taskDispatch    = "qits-3396" // dispatch and phase advance
+	taskClosings    = "qits-3873" // the wrapper-closings read
 )
 
 const prefix = "/projects/api"
@@ -191,6 +193,7 @@ var Tables = []Table{
 	projectFrontDeskController,
 	workAgentWaitingController,
 	workDispatchController,
+	wrapperClosingsController,
 	daemonAndProxy,
 }
 
@@ -433,6 +436,12 @@ var workAgentWaitingController = Table{"WorkAgentWaitingController", []Route{
 var workDispatchController = Table{"WorkDispatchController", []Route{
 	{Method: "POST", Path: prefix + "/work/{qualifiedId}/dispatch", Roles: []string{Admin, AdminAgent, DeskAdmin, Desk}, Task: taskDispatch},
 	{Method: "GET", Path: prefix + "/work/{qualifiedId}/dispatch", Roles: []string{Admin, AdminAgent, DeskAdmin, Agent}, Task: taskDispatch},
+}}
+
+// WrapperClosingsController (qits-3873): where each VERIFIED ticket's wrapper
+// closing stands, read off the close rules and qits-release's ledger.
+var wrapperClosingsController = Table{"WrapperClosingsController", []Route{
+	{Method: "GET", Path: prefix + "/projects/{project}/wrapper-closings", Roles: []string{Admin, AdminAgent, DeskAdmin, System, Agent}, Task: taskClosings},
 }}
 
 // The desk daemon's sockets and proxy: raw routes in Java, outside
