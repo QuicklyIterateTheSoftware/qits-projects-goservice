@@ -64,6 +64,8 @@ var served = []string{
 	"replaceRefinementPromptAttachment", "getRefinementPromptAttachmentContent",
 	"deleteRefinementPromptAttachment",
 	"getRefinementPromptDraft", "saveRefinementPromptDraft", "deleteRefinementPromptDraft",
+	// qits-3873: the wrapper-closings read.
+	"listWrapperClosings",
 }
 
 // offThread are the events Java publishes off the request's thread, so its recorder never saw

@@ -621,8 +621,12 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "enablerIdeaId", enabler, "ideaId", idea), []string{tok}}
 	},
 	"a-project-with-verified-tickets-in-every-wrapper-verdict": func(t testing.TB, b *backend, state string) seeded {
-		// The release requests and branch deliveries Java seeds beside the tickets are qits-release's;
-		// no answer replayed here reads them.
+		// Java seeds the release requests and the wrapper's ledger rows beside the tickets; they are
+		// qits-release's here, so qits-release is faked with them (wrapperLedger), set once the
+		// tickets stand at VERIFIED, so their walk asks it for nothing. -1 has no row (NO_REQUEST),
+		// -2 is JOINED on a PENDING request (IN_FLIGHT), -3 LIVE on a FINALIZED one (CLOSING), -4
+		// WITHDRAWN as the empty wrapper (CLOSING), -5 WITHDRAWN by a person (UNPROVEN); the
+		// sixth ticket, REFINED, the read leaves out.
 		tok := token()
 		p := b.contract(tok, state)
 		var tickets []item
@@ -633,6 +637,18 @@ var stateSetups = map[string]stateSetup{
 			tickets = append(tickets, ticket)
 		}
 		b.walk(b.ticket(p, "Not verified yet"), "REFINED")
+		wrapperName := p.slug + "-" + p.slug
+		ledger := wrapperLedger{}
+		row := func(it item, n int, step, state string, empty bool, version *string) {
+			id, qid := ids.New().String(), wrapperName+"-rr-"+strconv.Itoa(n)
+			ledger["ticket/"+it.qid] = &app.WrapperRow{Step: step, RequestID: &id, QualifiedID: &qid, Version: version,
+				Request: &app.WrapperRequest{ID: id, QualifiedID: qid, State: state, ApprovalState: "NOT_REQUIRED", WithdrawnEmpty: empty}}
+		}
+		row(tickets[1], 1, "JOINED", "PENDING", false, nil)
+		row(tickets[2], 2, "LIVE", "FINALIZED", false, str("2026.1105.120000"))
+		row(tickets[3], 3, "WITHDRAWN", "WITHDRAWN", true, nil)
+		row(tickets[4], 4, "WITHDRAWN", "WITHDRAWN", false, nil)
+		b.env.Deps.Releases = ledger
 		return seeded{params("projectId", p.id, "qualifiedId", tickets[1].qid), []string{tok}}
 	},
 	"a-released-request-whose-deploy-is-held-for-a-ticket": func(t testing.TB, b *backend, state string) seeded {
@@ -644,6 +660,26 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "repositoryId", repo, "requestId", ids.New().String(),
 			"requestQualifiedId", "contract-service-rr-1", "qualifiedId", ticket.qid), []string{tok}}
 	},
+}
+
+// wrapperLedger is qits-release as the wrapper-closings state seeds it: the wrapper's ledger rows,
+// by branch, and the requests they name. Nothing else is known, so nothing is released or ends.
+type wrapperLedger map[string]*app.WrapperRow
+
+func (wrapperLedger) ReleaseVerified(context.Context, app.VerifiedItem) (app.Released, error) {
+	return app.Released{}, app.ErrUnknown
+}
+
+func (wrapperLedger) OpenCarrying(context.Context, string, string) (string, error) {
+	return "", app.ErrUnknown
+}
+
+func (wrapperLedger) WrapperEnded(context.Context, string, string, string) (app.WrapperEnding, error) {
+	return app.WrapperEnding{}, app.ErrUnknown
+}
+
+func (l wrapperLedger) WrapperRow(_ context.Context, _, _, branch string) (*app.WrapperRow, error) {
+	return l[branch], nil
 }
 
 // room is the item's refinement room, opened as the refine press opens it; its id.

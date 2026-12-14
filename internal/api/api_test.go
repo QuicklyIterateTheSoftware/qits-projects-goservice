@@ -51,10 +51,11 @@ var wantCounts = map[string]int{
 	"ProjectFrontDeskController":                                 2,
 	"WorkAgentWaitingController":                                 1,
 	"WorkDispatchController":                                     2,
+	"WrapperClosingsController":                                  1,
 	"AgentControlSocket, DaemonStreamRoute, ContainerProxyRoute": 3,
 }
 
-const wantTotal = 108
+const wantTotal = 109
 
 // known are every role the Java service names; other is one it never
 // admits.
@@ -80,11 +81,11 @@ func TestTablesHoldEveryJavaRoute(t *testing.T) {
 	}
 }
 
-var task = regexp.MustCompile(`^qits-339[0-6]$`)
+var task = regexp.MustCompile(`^qits-(339[0-6]|3873)$`)
 
 // What moves to qits-release (epic qits-3367) and the githost (epic
 // qits-3368) has no route here.
-var leftOut = []string{"/repositories", "/release-requests", "/branch-deliveries", "/wrapper-closings", "/gc/", "/technical-processes"}
+var leftOut = []string{"/repositories", "/release-requests", "/branch-deliveries", "/gc/", "/technical-processes"}
 
 // Every route has a feature of the epic, either roles the Java service knows
 // or AnyCaller, a pattern no other route has, and a path that stays in

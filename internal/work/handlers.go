@@ -157,6 +157,14 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}
 			app.JSON(w, http.StatusOK, map[string]any{"entities": rows})
 		},
+		"GET " + prefix + "/projects/{project}/wrapper-closings": func(w http.ResponseWriter, r *http.Request) {
+			out, err := s.wrapperClosings(r.Context(), r.PathValue("project"))
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, out)
+		},
 		"GET " + prefix + "/projects/{project}/work/briefs": func(w http.ResponseWriter, r *http.Request) {
 			out, err := s.briefs(r.Context(), r.PathValue("project"), r.URL.Query()["id"])
 			if err != nil {
