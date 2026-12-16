@@ -1,0 +1,15 @@
+{
+  "generatedAt": "2026-01-01T00:00:00Z",
+  "pins": [
+    {
+      "image": "qits/project-agent",
+      "version": "00000001",
+      "launches": "agent"
+    },
+    {
+      "image": "qits/workspace",
+      "version": "00000002",
+      "launches": "refinement"
+    }
+  ]
+}

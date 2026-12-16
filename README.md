@@ -6,7 +6,8 @@ repositories to the githost (epic qits-3368); this service will call them over t
 
 **Every route of the Java service that stays in qits-projects is served (qits-3390 to qits-3396).**
 The service starts, migrates its databases and checks every caller's roles as the Java service does.
-The routes answer as Java does; the replay of Java's golden masters checks it (see "Contracts").
+The routes answer as Java did; this service's golden masters, which started as the Java
+recordings, check it (see "Contracts").
 
 It serves `projects-go.qits.<domain>` while the Java service keeps `projects.qits.<domain>`
 (qits-3397 moves the name at the cutover).
@@ -450,9 +451,31 @@ reused. Their data is imported once at the cutover (qits-3397).
 
 ## Contracts
 
-Declared in `.config/qits/release.yml` and checked by qits-integrations-golib's `contracts` package
-from `internal/contracts`. Declared so far:
+This service publishes its own contracts (qits-3398). They are declared in
+`.config/qits/release.yml` and checked by qits-integrations-golib's `contracts` package from
+`internal/contracts`:
 
+- **The consumers' pacts.** `provider: qits-projects-goservice`. `TestConsumerPacts` verifies the
+  pacts the consumers published, for every deployed and rollback version, the interactions of the
+  served operations only. Until every consumer has moved its pacts to this name, the pacts they
+  published for the retired Java service are verified too: `former-providers:
+  [qits-projects-service]`. The release fetches both; a local run needs the signed-in `qits` CLI,
+  or `QITS_DEPLOYED_PACTS_DIR`. No pact is pinned here. Drop `former-providers` once no deployed
+  consumer has a pact for `qits-projects-service`.
+- **The golden masters**, `golden-masters/`. `TestGoldenMasters` (`golden_test.go`) replays each
+  recorded interaction: the request, as the recorded caller (the person `dev` with `qits:admin`
+  and `qits:system`), in its provider state (`states_test.go`), and compares the answer and the
+  published event names. The set started as the Java recordings of the served operations. A
+  release publishes it as `eu.wohlben.qits:qits-projects-goservice-golden-masters`,
+  `@qits/projects-goservice-golden-masters` and the Go module
+  `qits.<domain>/qits-projects-goservice-golden-masters`, each only when it changed.
+- **The OpenAPI document**, `docs/openapi.yml`: the Java document without the release and
+  repository operations. Served at `/projects/q/openapi` and published as
+  `@apidocs/qits-projects-goservice`. `TestOpenAPI` holds it to the routes; qits-release's
+  golden-master coverage check holds every operation in it to a golden master.
+- **The entity docs**: `docs/entities.json` and `docs/database/projects.md`, written from the
+  migrations and the sqlc models by `TestEntityExposure` and `TestEntityDiagram`
+  (`entitydocs_test.go`). A new table needs its marking there.
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
   libraries'. The tokens API of qits-idp (`internal/idptokens`) has its own pact, written from
   qits-idp's Go golden masters, and qits-system's leases API (`internal/systemleases`) from
@@ -460,34 +483,9 @@ from `internal/contracts`. Declared so far:
   golden masters yet (qits-projects-daemon publishes for maven and npm only), so they stay behind
   their seams with no pact. `TestOwnPacts` writes `pacts/`;
   `TestEveryCallHasAPact` fails on a call no pact covers.
-- **The OpenAPI document**, `docs/planned/openapi.yml`: the Java document without the release and
-  repository operations. Operations Java leaves unnamed take the name of their Java golden
-  masters. Served at `/projects/q/openapi`. `TestOpenAPI` holds it to the routes. It is not
-  `docs/openapi.yml` yet, because qits-ci's golden-master coverage gate (qits-1940) refuses a
-  release whose `docs/openapi.yml` has an operation with no golden master.
 
-Checked, not declared yet:
-
-- **The Java golden masters** of the served operations. `TestGoldenMasters` (`golden_test.go`)
-  replays each recorded interaction of an operation in its list `replayed`: the request, as the
-  recorded caller (the person `dev` with `qits:admin` and `qits:system`), in its provider state
-  (`states_test.go`, seeded through this service's APIs as the Java state seeds it). It freezes the
-  answer as the Java recorder's Freezer does, compares it exactly, key order included, and
-  compares the published event names. The golden masters come from the Go module
-  `qits-projects-golden-masters`. Interactions of other operations are skipped by design and
-  counted in the log. Add an operation to `replayed` when its route is served.
-  The Java service is retired and records no more, so a shipped text this service changes after
-  the recording is replayed moved forward: `movedTexts` pairs the file under
-  `internal/agentdefaults/texts` that keeps Java's text as a previous one with the file of the text
-  shipped now, every string of the recordings holding the former holds the latter, and a guide's
-  `hash` is recomputed for its new markdown (qits-3967).
-
-The features of epic qits-3369 add the rest as their routes answer: the consumers' pacts
-(`provider: qits-projects-service`), the golden masters in `.config/qits/release.yml`,
-`docs/openapi.yml` and its `@apidocs` artifact. The consumers' pacts need qits-integrations-golib
-to verify only the interactions of served operations (`contracts.Verify` has no such filter yet).
-
-Rewrite the pacts with `QITS_GOLDEN_UPDATE=true go test ./internal/contracts/`, and review the diff.
+Write the golden masters, the entity docs and the pacts again with
+`QITS_GOLDEN_UPDATE=true go test ./internal/contracts/`, and review the diff.
 
 ## Every Java route, and where it goes
 

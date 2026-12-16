@@ -1,0 +1,86 @@
+package contracts_test
+
+import (
+	"testing"
+
+	"qits.wohlben.eu/qits-integrations-golib/entitydocs"
+	"qits.wohlben.eu/qits-integrations-golib/pgtest"
+)
+
+// entityDocs are this service's entity docs: the ER diagram of its database
+// (docs/database/projects.md) and the entity exposure map (docs/entities.json),
+// written from the migrations and the sqlc models. .config/qits/release.yml
+// declares both, so the release publishes them in @contracts/<application>.
+//
+// EVERY TABLE NEEDS A MARKING HERE. A new table adds its line, then writes
+// both files again:
+//
+//	QITS_GOLDEN_UPDATE=true go test ./internal/contracts/ -run 'TestEntity' -count=1
+//
+// The markings follow the Java service's map (its docs/entities.json), with
+// the operations this service serves.
+var entityDocs = entitydocs.Options{
+	Units: []entitydocs.Unit{{Name: "projects", Schema: "migrations"}},
+	Tables: map[string]entitydocs.Marking{
+		// projects
+		"project": entitydocs.Domain("listProjects", "getProject", "createProject", "updateProject"),
+		// work
+		"entity": entitydocs.Domain("getWork", "listProjectWork", "listProjectWorkBriefs", "listWorkChildren",
+			"createWork", "createWorkChild", "putWork", "patchWork", "transitionWork", "setWorkStatus", "setWorkBlocked",
+			"reprioritizeWork", "deleteWork"),
+		"entity_acceptance_criterion": entitydocs.Domain("getWork", "putWork", "patchWork"),
+		"entity_comment":              entitydocs.Domain("listWorkComments", "addWorkComment", "editWorkComment", "deleteWorkComment"),
+		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWorkChildren", "createWorkChild"),
+		"entity_number_sequence": entitydocs.Technical("The next number of each project's qualified ids; " +
+			"a work item's qualified id shows the number it took"),
+		"entity_tag":  entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
+		"work_need":   entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
+		"audit_entry": entitydocs.Domain("getWorkAudit"),
+		// ideas and pitches
+		"idea":          entitydocs.Domain("listIdeas", "getIdea", "createIdea", "patchIdea", "archiveIdea", "unarchiveIdea"),
+		"pitch":         entitydocs.Domain("listPitches", "getPitch", "createPitch", "archivePitch"),
+		"pitch_version": entitydocs.Domain("getPitch", "getPitchVersion", "addPitchVersion"),
+		// dossiers
+		"dossier_page": entitydocs.Domain("listWorkDossier", "getWorkDossierPage", "createWorkDossierPage",
+			"putWorkDossierPage", "moveWorkDossierPage", "deleteWorkDossierPage"),
+		"dossier_asset":      entitydocs.Domain("listWorkDossierAssets", "getWorkDossierAssetContent", "inlineWorkDossierAsset"),
+		"dossier_page_asset": entitydocs.Domain("listWorkDossierAssets"),
+		// agent configuration
+		"agent_surface_configuration":           entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration"),
+		"agent_surface_configuration_revision":  entitydocs.Domain("listAgentSurfaceRevisions"),
+		"agent_surface_mcp_attachment":          entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration"),
+		"agent_surface_external_mcp_attachment": entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration"),
+		"agent_mcp_catalog_entry":               entitydocs.Domain("listAgentMcpCatalog", "getAgentMcpCatalogEntry", "saveAgentMcpCatalogEntry", "getAgentConfiguration"),
+		"agent_mcp_credential":                  entitydocs.Domain("listAgentMcpCredentials", "setAgentMcpCredential"),
+		"agent_harness_capability":              entitydocs.Domain("getAgentCapabilities", "reportAgentCapabilities"),
+		// refinement rooms
+		"refinement": entitydocs.Domain("listProjectRefinements", "getRefinement", "getWorkRefinement",
+			"startWorkRefinement", "ensureRefinementSession"),
+		"refinement_design": entitydocs.Domain("listRefinementDesigns", "getRefinementDesign", "addRefinementDesign",
+			"updateRefinementDesign"),
+		"refinement_prompt_attachment": entitydocs.Domain("listRefinementPromptAttachments", "addRefinementPromptAttachment",
+			"replaceRefinementPromptAttachment", "getRefinementPromptAttachmentContent"),
+		"refinement_prompt_draft": entitydocs.Domain("getRefinementPromptDraft", "saveRefinementPromptDraft"),
+		// the desk
+		"front_desk":          entitydocs.Domain("getFrontDesk", "ensureFrontDesk", "stopFrontDesk"),
+		"named_agent":         entitydocs.Domain("listAgents", "startAgent", "promptAgent", "getAgentLastAnswer"),
+		"desk_trigger_window": entitydocs.Domain("listDeskTriggerMessages"),
+		"desk_trigger_event":  entitydocs.Domain("listDeskTriggerMessages"),
+		"legacy_placement": entitydocs.Technical("Left from the retired front-desk runner: lets a desk's first " +
+			"lease adopt the old container and volume, then is deleted. Nothing reads it but that adoption"),
+	},
+}
+
+// TestEntityDiagram keeps docs/database/projects.md current.
+func TestEntityDiagram(t *testing.T) {
+	o := entityDocs
+	o.DSN = pgtest.DSN(t)
+	entitydocs.CheckDiagrams(t, o)
+}
+
+// TestEntityExposure keeps docs/entities.json current and every table marked.
+func TestEntityExposure(t *testing.T) {
+	o := entityDocs
+	o.DSN = pgtest.DSN(t)
+	entitydocs.CheckExposure(t, o)
+}

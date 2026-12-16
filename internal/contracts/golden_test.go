@@ -1,25 +1,19 @@
 package contracts_test
 
 import (
-	"bytes"
 	"encoding/json"
-	"io/fs"
 	"net/http"
 	"os"
-	"path"
-	"strings"
+	"path/filepath"
 	"sync"
 	"testing"
-	"testing/fstest"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
-	goldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
-	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 )
 
-// served are the operations this service serves: the golden masters replayed, the consumers'
-// pacts verified. An operation is added here on purpose, when it is served; every other
-// operation's interactions are left out by design and counted.
+// served are the operations this service serves, all of docs/openapi.yml: the golden masters
+// replayed, the consumers' pacts verified. The consumers' pacts for the Java service name more
+// operations; their interactions are left out by design and counted.
 var served = []string{
 	// qits-3396: dispatch and the agent's waits.
 	"dispatchWork", "getWorkDispatch", "reportWorkAgentWaiting",
@@ -74,19 +68,19 @@ var served = []string{
 	"listWrapperClosings",
 }
 
-// offThread are the events Java publishes off the request's thread, so its recorder never saw
-// them: this service publishes them off the request too, and the replay leaves them out.
+// offThread are the events this service publishes off the request, as the Java service did: when
+// one lands is not fixed, so the recordings leave them out.
 var offThread = map[string]bool{"RefinementRoomChanged": true, "NamedAgentStateChanged": true}
 
-// TestGoldenMasters replays the Java service's golden masters (qits-projects-service
-// golden-masters/, published as the Go module qits-projects-golden-masters) of every served
-// operation: each recorded request, as the recorded caller, against a fresh backend in the
-// interaction's provider state (states_test.go), the answer and the publishes held to the
-// recording.
+// TestGoldenMasters keeps this service's golden masters current (golden-masters/, published as
+// qits-projects-goservice-golden-masters): each recorded request, as the recorded caller, against a
+// fresh backend in the interaction's provider state (states_test.go), the answer and the events it
+// published held to the recording. The set started as the Java service's recordings of the served
+// operations (qits-3398). With QITS_GOLDEN_UPDATE=true the answers and the index's publishes are
+// written again from this service's run.
 func TestGoldenMasters(t *testing.T) {
 	var current *backend
 	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
-		FS:         movedForward(t, goldenmasters.FS),
 		Operations: served,
 		State: func(t *testing.T, state string) contracts.GoldenState {
 			setup := setupOf(t, state)
@@ -110,8 +104,8 @@ func TestGoldenMasters(t *testing.T) {
 			return out
 		},
 		VolatileParams: []string{
-			// A named agent's bearer: Java records "Bearer contract-ui-builder", a fixed token of its
-			// fake idp; this service's idp mints a JWT per run.
+			// A named agent's bearer: the recording holds "Bearer contract-ui-builder", the Java
+			// service's fixed token; this service's idp mints a JWT per run.
 			"authorization",
 		},
 	})
@@ -142,7 +136,7 @@ var (
 func stateSlugs(t testing.TB) map[string]string {
 	t.Helper()
 	slugsOnce.Do(func() {
-		raw, err := fs.ReadFile(goldenmasters.FS, "golden-masters/index.json")
+		raw, err := os.ReadFile(filepath.Join(contracts.RepositoryRoot("."), "golden-masters", "index.json"))
 		if err != nil {
 			slugsErr = err
 			return
@@ -174,109 +168,4 @@ func anyParams(params map[string]string) map[string]any {
 		out[k] = v
 	}
 	return out
-}
-
-// movedTexts are the shipped texts this service changed after the Java service, which is retired
-// and records no more, recorded its golden masters: each pair is the file under
-// internal/agentdefaults/texts that keeps Java's text as a previous one, and the file of the text
-// shipped now. qits-3967 moved the guides and the delivery desk's brief off the removed `qits ci`
-// commands.
-var movedTexts = [][2]string{
-	{"DevelopmentGuideDefaults/QITS_3967_PREVIOUS_WORKSTATION_GUIDE.txt", "DevelopmentGuideDefaults/WORKSTATION_GUIDE.txt"},
-	{"DevelopmentGuideDefaults/QITS_3967_PREVIOUS_DEVELOPMENT_FLOW.txt", "DevelopmentGuideDefaults/DEVELOPMENT_FLOW.txt"},
-	{"DevelopmentGuideDefaults/QITS_3967_DESK_GUIDE.txt", "DevelopmentGuideDefaults/DESK_GUIDE.txt"},
-	{"DevelopmentGuideDefaults/QITS_3967_PREVIOUS_PROJECT_AGENT_GUIDE.txt", "DevelopmentGuideDefaults/PROJECT_AGENT_GUIDE.txt"},
-	{"AgentSurfaceDefaults/QITS_3967_PRE_DELIVERY_DESK_PROMPT.txt", "AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt"},
-}
-
-// movedForward is the golden masters with every string that holds one of movedTexts' Java texts
-// holding the text shipped now instead, and a guide's hash recomputed for its new markdown. Every
-// other byte of the recordings is replayed as Java recorded it.
-func movedForward(t testing.TB, golden fs.FS) fs.FS {
-	t.Helper()
-	var pairs [][2]string
-	for _, m := range movedTexts {
-		var texts [2]string
-		for i, name := range m {
-			raw, err := os.ReadFile(path.Join("..", "agentdefaults", "texts", name))
-			if err != nil {
-				t.Fatal(err)
-			}
-			texts[i] = string(raw)
-		}
-		pairs = append(pairs, texts)
-	}
-	out := fstest.MapFS{}
-	err := fs.WalkDir(golden, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		raw, err := fs.ReadFile(golden, name)
-		if err != nil {
-			return err
-		}
-		if strings.HasSuffix(name, ".json") {
-			raw = moveTexts(t, name, raw, pairs)
-		}
-		out[name] = &fstest.MapFile{Data: raw}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-// moveTexts is one recording with pairs moved forward; a recording that holds none is returned as
-// it is, byte for byte.
-func moveTexts(t testing.TB, name string, raw []byte, pairs [][2]string) []byte {
-	t.Helper()
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var doc any
-	if err := dec.Decode(&doc); err != nil {
-		return raw
-	}
-	moved := false
-	var walk func(v any) any
-	walk = func(v any) any {
-		switch v := v.(type) {
-		case string:
-			for _, p := range pairs {
-				if strings.Contains(v, p[0]) {
-					v, moved = strings.ReplaceAll(v, p[0], p[1]), true
-				}
-			}
-			return v
-		case []any:
-			for i := range v {
-				v[i] = walk(v[i])
-			}
-			return v
-		case map[string]any:
-			before, isGuide := v["markdown"].(string)
-			for k := range v {
-				v[k] = walk(v[k])
-			}
-			if after, ok := v["markdown"].(string); isGuide && ok && after != before {
-				if _, ok := v["hash"].(string); ok {
-					v["hash"] = guide.Hash(after)
-				}
-			}
-			return v
-		}
-		return v
-	}
-	doc = walk(doc)
-	if !moved {
-		return raw
-	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(doc); err != nil {
-		t.Fatalf("%s: %v", name, err)
-	}
-	return buf.Bytes()
 }

@@ -1,0 +1,12 @@
+{
+  "state": {
+    "entityId": "00000000-0000-4000-8000-000000000002",
+    "archetype": "TICKET",
+    "status": "REPORTED",
+    "nextPhase": "refine",
+    "blocked": false,
+    "dispatchable": true,
+    "mode": "FLOW",
+    "preApprovedBy": null
+  }
+}

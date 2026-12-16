@@ -1,0 +1,15 @@
+{
+  "dispatch": {
+    "entityId": "00000000-0000-4000-8000-000000000001",
+    "archetype": "EPIC",
+    "phase": "refine",
+    "mode": "PHASE",
+    "agentId": "agent-41",
+    "workspaceRowId": 41,
+    "repositoryId": "00000000-0000-4000-8000-000000000003",
+    "branch": "epic/contract-00000001-1",
+    "fresh": true,
+    "agentLaunch": "SCHEDULED",
+    "assignee": "ws-agent-41"
+  }
+}

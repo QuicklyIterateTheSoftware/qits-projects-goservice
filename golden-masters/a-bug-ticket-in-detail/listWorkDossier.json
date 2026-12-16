@@ -1,0 +1,28 @@
+{
+  "pages": [
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "epicId": null,
+      "ticketId": "00000000-0000-4000-8000-000000000001",
+      "slug": "reproduction",
+      "title": "Reproduction",
+      "position": 0,
+      "body": "1. Create an invoice with three lines of 0.335 EUR each.\n2. Read its total: **1.02 EUR**. The lines add up to 1.005, which rounds once to 1.01.\n",
+      "version": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "epicId": null,
+      "ticketId": "00000000-0000-4000-8000-000000000001",
+      "slug": "affected-invoices",
+      "title": "Affected invoices",
+      "position": 1,
+      "body": "| Invoice | Total | Expected |\n|---|---|---|\n| 2026-0412 | 1.01 | 1.00 |\n| 2026-0418 | 20.04 | 20.03 |\n| 2026-0533 | 7.11 | 7.10 |\n",
+      "version": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

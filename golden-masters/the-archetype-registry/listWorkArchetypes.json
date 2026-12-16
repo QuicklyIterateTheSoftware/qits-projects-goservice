@@ -1,0 +1,1133 @@
+{
+  "properties": [
+    "TITLE",
+    "SLUG",
+    "DESCRIPTION",
+    "STATUS",
+    "TICKET_TYPE",
+    "IMPETUS",
+    "ASSIGNEE",
+    "CREATED_BY",
+    "SUPERSEDED_BY",
+    "REPOSITORY_ID",
+    "IMPLEMENTED_AT",
+    "IMPLEMENTING_AT",
+    "ACCEPTANCE_CRITERIA",
+    "RELATED_TO"
+  ],
+  "serverOwned": [
+    "SLUG",
+    "CREATED_BY"
+  ],
+  "archetypes": [
+    {
+      "archetype": "EPIC",
+      "depth": 0,
+      "mayBeRoot": true,
+      "required": [
+        "TITLE"
+      ],
+      "requiredAtCreate": [
+        "TITLE"
+      ],
+      "requiredOnTransition": [
+        "TITLE",
+        "STATUS"
+      ],
+      "permitted": [
+        "TITLE",
+        "SLUG",
+        "DESCRIPTION",
+        "STATUS",
+        "ASSIGNEE",
+        "SUPERSEDED_BY",
+        "ACCEPTANCE_CRITERIA"
+      ],
+      "legalStatuses": [
+        "DONE",
+        "DROPPED",
+        "IMPLEMENTED",
+        "IMPLEMENTING",
+        "READY_FOR_DEV",
+        "REFINED",
+        "REPORTED",
+        "VERIFIED",
+        "VERIFYING"
+      ],
+      "transitions": {
+        "REPORTED": [
+          {
+            "to": "REFINED",
+            "kind": "FORWARD",
+            "gates": [
+              "ACCEPTANCE_CRITERIA"
+            ]
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "REFINED": [
+          {
+            "to": "READY_FOR_DEV",
+            "kind": "FORWARD",
+            "gates": [
+              "ACCEPTANCE_CRITERIA",
+              "PERSON_APPROVAL"
+            ]
+          },
+          {
+            "to": "REPORTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "READY_FOR_DEV": [
+          {
+            "to": "IMPLEMENTING",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "SKIP"
+          },
+          {
+            "to": "REFINED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTING": [
+          {
+            "to": "IMPLEMENTED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTED": [
+          {
+            "to": "VERIFYING",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "VERIFIED",
+            "kind": "SKIP",
+            "gates": [
+              "CHILDREN_VERIFIED"
+            ]
+          },
+          {
+            "to": "IMPLEMENTING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFYING": [
+          {
+            "to": "VERIFIED",
+            "kind": "FORWARD",
+            "gates": [
+              "CHILDREN_VERIFIED"
+            ]
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFIED": [
+          {
+            "to": "DONE",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "VERIFYING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "DONE": [],
+        "DROPPED": [
+          {
+            "to": "REPORTED",
+            "kind": "REOPEN"
+          }
+        ]
+      },
+      "lifecycle": [
+        "REPORTED",
+        "REFINED",
+        "READY_FOR_DEV",
+        "IMPLEMENTING",
+        "IMPLEMENTED",
+        "VERIFYING",
+        "VERIFIED",
+        "DONE",
+        "DROPPED"
+      ],
+      "phases": {
+        "REPORTED": {
+          "next": {
+            "phase": "refine",
+            "from": "REPORTED",
+            "enters": null,
+            "endsIn": "REFINED"
+          },
+          "flow": [
+            {
+              "phase": "refine",
+              "from": "REPORTED",
+              "enters": null,
+              "endsIn": "REFINED"
+            },
+            {
+              "phase": "implement",
+              "from": "READY_FOR_DEV",
+              "enters": "IMPLEMENTING",
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "REFINED": {
+          "next": null,
+          "flow": [
+            {
+              "phase": "implement",
+              "from": "READY_FOR_DEV",
+              "enters": "IMPLEMENTING",
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "READY_FOR_DEV": {
+          "next": {
+            "phase": "implement",
+            "from": "READY_FOR_DEV",
+            "enters": "IMPLEMENTING",
+            "endsIn": "IMPLEMENTED"
+          },
+          "flow": [
+            {
+              "phase": "implement",
+              "from": "READY_FOR_DEV",
+              "enters": "IMPLEMENTING",
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "IMPLEMENTING": {
+          "next": {
+            "phase": "implement",
+            "from": "IMPLEMENTING",
+            "enters": null,
+            "endsIn": "IMPLEMENTED"
+          },
+          "flow": [
+            {
+              "phase": "implement",
+              "from": "IMPLEMENTING",
+              "enters": null,
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "IMPLEMENTED": {
+          "next": {
+            "phase": "verify",
+            "from": "IMPLEMENTED",
+            "enters": "VERIFYING",
+            "endsIn": "VERIFIED"
+          },
+          "flow": [
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "VERIFYING": {
+          "next": {
+            "phase": "verify",
+            "from": "VERIFYING",
+            "enters": null,
+            "endsIn": "VERIFIED"
+          },
+          "flow": [
+            {
+              "phase": "verify",
+              "from": "VERIFYING",
+              "enters": null,
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "VERIFIED": {
+          "next": null,
+          "flow": []
+        },
+        "DONE": {
+          "next": null,
+          "flow": []
+        },
+        "DROPPED": {
+          "next": null,
+          "flow": []
+        }
+      }
+    },
+    {
+      "archetype": "TICKET",
+      "depth": 0,
+      "mayBeRoot": true,
+      "required": [
+        "TITLE",
+        "STATUS",
+        "TICKET_TYPE"
+      ],
+      "requiredAtCreate": [
+        "TITLE",
+        "STATUS",
+        "TICKET_TYPE",
+        "IMPETUS"
+      ],
+      "requiredOnTransition": [
+        "TITLE",
+        "STATUS",
+        "TICKET_TYPE"
+      ],
+      "permitted": [
+        "TITLE",
+        "SLUG",
+        "DESCRIPTION",
+        "STATUS",
+        "TICKET_TYPE",
+        "IMPETUS",
+        "ASSIGNEE",
+        "CREATED_BY",
+        "ACCEPTANCE_CRITERIA"
+      ],
+      "legalStatuses": [
+        "DONE",
+        "DROPPED",
+        "IMPLEMENTED",
+        "IMPLEMENTING",
+        "READY_FOR_DEV",
+        "REFINED",
+        "REPORTED",
+        "VERIFIED",
+        "VERIFYING"
+      ],
+      "transitions": {
+        "REPORTED": [
+          {
+            "to": "REFINED",
+            "kind": "FORWARD",
+            "gates": [
+              "ACCEPTANCE_CRITERIA"
+            ]
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CONDITION_MET"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "REFINED": [
+          {
+            "to": "READY_FOR_DEV",
+            "kind": "FORWARD",
+            "gates": [
+              "ACCEPTANCE_CRITERIA",
+              "PERSON_APPROVAL"
+            ]
+          },
+          {
+            "to": "REPORTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CONDITION_MET"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "READY_FOR_DEV": [
+          {
+            "to": "IMPLEMENTING",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "SKIP"
+          },
+          {
+            "to": "REFINED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CONDITION_MET"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTING": [
+          {
+            "to": "IMPLEMENTED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CONDITION_MET"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTED": [
+          {
+            "to": "VERIFYING",
+            "kind": "FORWARD",
+            "gates": [
+              "QUALITY_CHECKS"
+            ]
+          },
+          {
+            "to": "VERIFIED",
+            "kind": "SKIP",
+            "gates": [
+              "QUALITY_CHECKS"
+            ]
+          },
+          {
+            "to": "IMPLEMENTING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CONDITION_MET"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFYING": [
+          {
+            "to": "VERIFIED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CONDITION_MET"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFIED": [
+          {
+            "to": "DONE",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "VERIFYING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "DONE": [],
+        "DROPPED": [
+          {
+            "to": "REPORTED",
+            "kind": "REOPEN"
+          }
+        ]
+      },
+      "lifecycle": [
+        "REPORTED",
+        "REFINED",
+        "READY_FOR_DEV",
+        "IMPLEMENTING",
+        "IMPLEMENTED",
+        "VERIFYING",
+        "VERIFIED",
+        "DONE",
+        "DROPPED"
+      ],
+      "phases": {
+        "REPORTED": {
+          "next": {
+            "phase": "refine",
+            "from": "REPORTED",
+            "enters": null,
+            "endsIn": "REFINED"
+          },
+          "flow": [
+            {
+              "phase": "refine",
+              "from": "REPORTED",
+              "enters": null,
+              "endsIn": "REFINED"
+            },
+            {
+              "phase": "implement",
+              "from": "READY_FOR_DEV",
+              "enters": "IMPLEMENTING",
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "REFINED": {
+          "next": null,
+          "flow": [
+            {
+              "phase": "implement",
+              "from": "READY_FOR_DEV",
+              "enters": "IMPLEMENTING",
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "READY_FOR_DEV": {
+          "next": {
+            "phase": "implement",
+            "from": "READY_FOR_DEV",
+            "enters": "IMPLEMENTING",
+            "endsIn": "IMPLEMENTED"
+          },
+          "flow": [
+            {
+              "phase": "implement",
+              "from": "READY_FOR_DEV",
+              "enters": "IMPLEMENTING",
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "IMPLEMENTING": {
+          "next": {
+            "phase": "implement",
+            "from": "IMPLEMENTING",
+            "enters": null,
+            "endsIn": "IMPLEMENTED"
+          },
+          "flow": [
+            {
+              "phase": "implement",
+              "from": "IMPLEMENTING",
+              "enters": null,
+              "endsIn": "IMPLEMENTED"
+            },
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "IMPLEMENTED": {
+          "next": {
+            "phase": "verify",
+            "from": "IMPLEMENTED",
+            "enters": "VERIFYING",
+            "endsIn": "VERIFIED"
+          },
+          "flow": [
+            {
+              "phase": "verify",
+              "from": "IMPLEMENTED",
+              "enters": "VERIFYING",
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "VERIFYING": {
+          "next": {
+            "phase": "verify",
+            "from": "VERIFYING",
+            "enters": null,
+            "endsIn": "VERIFIED"
+          },
+          "flow": [
+            {
+              "phase": "verify",
+              "from": "VERIFYING",
+              "enters": null,
+              "endsIn": "VERIFIED"
+            }
+          ]
+        },
+        "VERIFIED": {
+          "next": null,
+          "flow": []
+        },
+        "DONE": {
+          "next": null,
+          "flow": []
+        },
+        "DROPPED": {
+          "next": null,
+          "flow": []
+        }
+      }
+    },
+    {
+      "archetype": "FEATURE",
+      "depth": 1,
+      "mayBeRoot": false,
+      "required": [
+        "TITLE"
+      ],
+      "requiredAtCreate": [
+        "TITLE"
+      ],
+      "requiredOnTransition": [
+        "TITLE",
+        "STATUS"
+      ],
+      "permitted": [
+        "TITLE",
+        "SLUG",
+        "DESCRIPTION",
+        "STATUS",
+        "IMPLEMENTED_AT",
+        "IMPLEMENTING_AT"
+      ],
+      "legalStatuses": [
+        "DONE",
+        "DROPPED",
+        "IMPLEMENTED",
+        "IMPLEMENTING",
+        "READY_FOR_DEV",
+        "REFINED",
+        "REPORTED",
+        "VERIFIED",
+        "VERIFYING"
+      ],
+      "transitions": {
+        "REPORTED": [
+          {
+            "to": "REFINED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "REFINED": [
+          {
+            "to": "READY_FOR_DEV",
+            "kind": "FORWARD",
+            "gates": [
+              "PERSON_APPROVAL"
+            ]
+          },
+          {
+            "to": "REPORTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "READY_FOR_DEV": [
+          {
+            "to": "IMPLEMENTING",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "SKIP"
+          },
+          {
+            "to": "REFINED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTING": [
+          {
+            "to": "IMPLEMENTED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTED": [
+          {
+            "to": "VERIFYING",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "VERIFIED",
+            "kind": "SKIP",
+            "gates": [
+              "CHILDREN_VERIFIED"
+            ]
+          },
+          {
+            "to": "IMPLEMENTING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFYING": [
+          {
+            "to": "VERIFIED",
+            "kind": "FORWARD",
+            "gates": [
+              "CHILDREN_VERIFIED"
+            ]
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DONE",
+            "kind": "CLOSE",
+            "gates": [
+              "CHILDREN_CLOSED"
+            ]
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFIED": [
+          {
+            "to": "DONE",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "VERIFYING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "DONE": [],
+        "DROPPED": [
+          {
+            "to": "REPORTED",
+            "kind": "REOPEN"
+          }
+        ]
+      },
+      "lifecycle": [
+        "REPORTED",
+        "REFINED",
+        "READY_FOR_DEV",
+        "IMPLEMENTING",
+        "IMPLEMENTED",
+        "VERIFYING",
+        "VERIFIED",
+        "DONE",
+        "DROPPED"
+      ],
+      "phases": {}
+    },
+    {
+      "archetype": "TASK",
+      "depth": 2,
+      "mayBeRoot": false,
+      "required": [
+        "TITLE",
+        "REPOSITORY_ID"
+      ],
+      "requiredAtCreate": [
+        "TITLE",
+        "REPOSITORY_ID"
+      ],
+      "requiredOnTransition": [
+        "TITLE",
+        "STATUS",
+        "REPOSITORY_ID"
+      ],
+      "permitted": [
+        "TITLE",
+        "SLUG",
+        "DESCRIPTION",
+        "STATUS",
+        "REPOSITORY_ID",
+        "IMPLEMENTED_AT",
+        "IMPLEMENTING_AT"
+      ],
+      "legalStatuses": [
+        "DONE",
+        "DROPPED",
+        "IMPLEMENTED",
+        "IMPLEMENTING",
+        "READY_FOR_DEV",
+        "REFINED",
+        "REPORTED",
+        "VERIFIED",
+        "VERIFYING"
+      ],
+      "transitions": {
+        "REPORTED": [
+          {
+            "to": "REFINED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "REFINED": [
+          {
+            "to": "READY_FOR_DEV",
+            "kind": "FORWARD",
+            "gates": [
+              "PERSON_APPROVAL"
+            ]
+          },
+          {
+            "to": "REPORTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "READY_FOR_DEV": [
+          {
+            "to": "IMPLEMENTING",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "SKIP"
+          },
+          {
+            "to": "REFINED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTING": [
+          {
+            "to": "IMPLEMENTED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "IMPLEMENTED": [
+          {
+            "to": "VERIFYING",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "VERIFIED",
+            "kind": "SKIP"
+          },
+          {
+            "to": "IMPLEMENTING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFYING": [
+          {
+            "to": "VERIFIED",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "IMPLEMENTED",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "VERIFIED": [
+          {
+            "to": "DONE",
+            "kind": "FORWARD"
+          },
+          {
+            "to": "VERIFYING",
+            "kind": "BACK"
+          },
+          {
+            "to": "DROPPED",
+            "kind": "DROP"
+          }
+        ],
+        "DONE": [],
+        "DROPPED": [
+          {
+            "to": "REPORTED",
+            "kind": "REOPEN"
+          }
+        ]
+      },
+      "lifecycle": [
+        "REPORTED",
+        "REFINED",
+        "READY_FOR_DEV",
+        "IMPLEMENTING",
+        "IMPLEMENTED",
+        "VERIFYING",
+        "VERIFIED",
+        "DONE",
+        "DROPPED"
+      ],
+      "phases": {}
+    },
+    {
+      "archetype": "ISSUE",
+      "depth": 0,
+      "mayBeRoot": true,
+      "required": [
+        "TITLE",
+        "DESCRIPTION"
+      ],
+      "requiredAtCreate": [
+        "TITLE",
+        "DESCRIPTION"
+      ],
+      "requiredOnTransition": [
+        "TITLE",
+        "DESCRIPTION",
+        "STATUS"
+      ],
+      "permitted": [
+        "TITLE",
+        "SLUG",
+        "DESCRIPTION",
+        "STATUS",
+        "CREATED_BY",
+        "RELATED_TO"
+      ],
+      "legalStatuses": [
+        "OBSOLETE",
+        "OPEN",
+        "RESOLVED"
+      ],
+      "transitions": {
+        "OPEN": [
+          {
+            "to": "RESOLVED",
+            "kind": "SETTLE"
+          },
+          {
+            "to": "OBSOLETE",
+            "kind": "SETTLE"
+          }
+        ],
+        "RESOLVED": [],
+        "OBSOLETE": []
+      },
+      "lifecycle": [
+        "OPEN",
+        "RESOLVED",
+        "OBSOLETE"
+      ],
+      "phases": {}
+    }
+  ]
+}

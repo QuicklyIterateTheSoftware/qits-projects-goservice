@@ -1,0 +1,16 @@
+{
+  "pages": [
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "epicId": null,
+      "ticketId": "00000000-0000-4000-8000-00000000000b",
+      "slug": "what-the-platform-saw",
+      "title": "What the platform saw",
+      "position": 0,
+      "body": "The fold built green, and the deployment never reported the version live.\n\n- requested: `2026.1003.90000`\n- last gate: `deployment`\n",
+      "version": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

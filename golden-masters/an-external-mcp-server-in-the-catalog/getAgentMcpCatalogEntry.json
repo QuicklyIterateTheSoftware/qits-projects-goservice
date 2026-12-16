@@ -1,0 +1,11 @@
+{
+  "key": "weather",
+  "displayName": "Weather",
+  "url": "https://mcp.weather.example.test/sse",
+  "headerName": "",
+  "credentialKey": "",
+  "allowedTools": [
+    "forecast"
+  ],
+  "attachedBy": []
+}

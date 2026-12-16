@@ -1,0 +1,1185 @@
+{
+  "formatVersion": 2,
+  "application": "qits-projects-goservice",
+  "entities": [
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentHarnessCapability",
+      "table": "agent_harness_capability",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getAgentCapabilities",
+          "method": "GET",
+          "path": "/projects/api/agent-capabilities",
+          "dto": "AgentCapabilityCatalogueDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "reportAgentCapabilities",
+          "method": "PUT",
+          "path": "/projects/api/agent-capabilities",
+          "dto": "CapabilityReportResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentMcpCatalogEntry",
+      "table": "agent_mcp_catalog_entry",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getAgentConfiguration",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration",
+          "dto": "AgentConfigurationReadoutDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getAgentMcpCatalogEntry",
+          "method": "GET",
+          "path": "/projects/api/agent-mcp-catalog/{key}",
+          "dto": "AgentMcpCatalogEntryDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listAgentMcpCatalog",
+          "method": "GET",
+          "path": "/projects/api/agent-mcp-catalog",
+          "dto": "CatalogListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "saveAgentMcpCatalogEntry",
+          "method": "PUT",
+          "path": "/projects/api/agent-mcp-catalog/{key}",
+          "dto": "AgentMcpCatalogEntryDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentMcpCredential",
+      "table": "agent_mcp_credential",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listAgentMcpCredentials",
+          "method": "GET",
+          "path": "/projects/api/agent-mcp-catalog/credentials",
+          "dto": "CredentialListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "setAgentMcpCredential",
+          "method": "PUT",
+          "path": "/projects/api/agent-mcp-catalog/credentials/{key}",
+          "dto": "AgentMcpCredentialDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceConfiguration",
+      "table": "agent_surface_configuration",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getAgentConfiguration",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration",
+          "dto": "AgentConfigurationReadoutDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getAgentSurface",
+          "method": "GET",
+          "path": "/projects/api/agent-surfaces/{surface}",
+          "dto": "AgentSurfaceConfigurationDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listAgentSurfaces",
+          "method": "GET",
+          "path": "/projects/api/agent-surfaces",
+          "dto": "SurfaceListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "updateAgentSurface",
+          "method": "PUT",
+          "path": "/projects/api/agent-surfaces/{surface}",
+          "dto": "AgentSurfaceConfigurationDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceConfigurationRevision",
+      "table": "agent_surface_configuration_revision",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listAgentSurfaceRevisions",
+          "method": "GET",
+          "path": "/projects/api/agent-surfaces/{surface}/revisions",
+          "dto": "RevisionListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceExternalMcpAttachment",
+      "table": "agent_surface_external_mcp_attachment",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getAgentConfiguration",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration",
+          "dto": "AgentConfigurationReadoutDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getAgentSurface",
+          "method": "GET",
+          "path": "/projects/api/agent-surfaces/{surface}",
+          "dto": "AgentSurfaceConfigurationDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listAgentSurfaces",
+          "method": "GET",
+          "path": "/projects/api/agent-surfaces",
+          "dto": "SurfaceListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "updateAgentSurface",
+          "method": "PUT",
+          "path": "/projects/api/agent-surfaces/{surface}",
+          "dto": "AgentSurfaceConfigurationDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceMcpAttachment",
+      "table": "agent_surface_mcp_attachment",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getAgentConfiguration",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration",
+          "dto": "AgentConfigurationReadoutDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getAgentSurface",
+          "method": "GET",
+          "path": "/projects/api/agent-surfaces/{surface}",
+          "dto": "AgentSurfaceConfigurationDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listAgentSurfaces",
+          "method": "GET",
+          "path": "/projects/api/agent-surfaces",
+          "dto": "SurfaceListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "updateAgentSurface",
+          "method": "PUT",
+          "path": "/projects/api/agent-surfaces/{surface}",
+          "dto": "AgentSurfaceConfigurationDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AuditEntry",
+      "table": "audit_entry",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWorkAudit",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/audit",
+          "dto": "WorkAudit",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.DeskTriggerEvent",
+      "table": "desk_trigger_event",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listDeskTriggerMessages",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/desk-triggers",
+          "dto": "DeskTriggerMessages",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.DeskTriggerWindow",
+      "table": "desk_trigger_window",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listDeskTriggerMessages",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/desk-triggers",
+          "dto": "DeskTriggerMessages",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.DossierAsset",
+      "table": "dossier_asset",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWorkDossierAssetContent",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "inlineWorkDossierAsset",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/dossier-assets",
+          "dto": "WorkDossierAssetInlined",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkDossierAssets",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/dossier-assets",
+          "dto": "WorkDossierAssetList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.DossierPage",
+      "table": "dossier_page",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "createWorkDossierPage",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/dossier",
+          "dto": "DossierPageDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "deleteWorkDossierPage",
+          "method": "DELETE",
+          "path": "/projects/api/work/{qualifiedId}/dossier/{page}",
+          "dto": "WorkDossierPageDeleted",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getWorkDossierPage",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/dossier/{page}",
+          "dto": "DossierPageDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkDossier",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/dossier",
+          "dto": "WorkDossier",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "moveWorkDossierPage",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/dossier/{page}/move",
+          "dto": "DossierPageDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "putWorkDossierPage",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}/dossier/{page}",
+          "dto": "DossierPageDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.DossierPageAsset",
+      "table": "dossier_page_asset",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listWorkDossierAssets",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/dossier-assets",
+          "dto": "WorkDossierAssetList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Entity",
+      "table": "entity",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "createWork",
+          "method": "POST",
+          "path": "/projects/api/work",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "createWorkChild",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/children",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "deleteWork",
+          "method": "DELETE",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "WorkDeleted",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjectWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjectWorkBriefs",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/work/briefs",
+          "dto": "WorkBriefs",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkChildren",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/children",
+          "dto": "WorkChildren",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "patchWork",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "putWork",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "reprioritizeWork",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}/priority",
+          "dto": "WorkPriorities",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "setWorkBlocked",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/blocked",
+          "dto": "WorkBlockAnswer",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "setWorkStatus",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/status",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "transitionWork",
+          "method": "POST",
+          "path": "/projects/api/work/transition",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.EntityAcceptanceCriterion",
+      "table": "entity_acceptance_criterion",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "patchWork",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "putWork",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.EntityComment",
+      "table": "entity_comment",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "addWorkComment",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/comments",
+          "dto": "WorkCommentAnswer",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "deleteWorkComment",
+          "method": "DELETE",
+          "path": "/projects/api/work/{qualifiedId}/comments/{commentId}",
+          "dto": "WorkCommentDeleted",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "editWorkComment",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}/comments/{commentId}",
+          "dto": "WorkCommentAnswer",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkComments",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/comments",
+          "dto": "WorkCommentList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.EntityMembership",
+      "table": "entity_membership",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "createWorkChild",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/children",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjectWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkChildren",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/children",
+          "dto": "WorkChildren",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.EntityNumberSequence",
+      "table": "entity_number_sequence",
+      "marking": "technical",
+      "reason": "The next number of each project's qualified ids; a work item's qualified id shows the number it took",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.EntityTag",
+      "table": "entity_tag",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjectWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "patchWork",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "putWork",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.FrontDesk",
+      "table": "front_desk",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "ensureFrontDesk",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/agent-container/ensure",
+          "dto": "AgentContainerResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getFrontDesk",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/agent-container",
+          "dto": "AgentContainerResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "stopFrontDesk",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/agent-container/stop",
+          "dto": "AgentContainerResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Idea",
+      "table": "idea",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "archiveIdea",
+          "method": "POST",
+          "path": "/projects/api/ideas/{id}/archive",
+          "dto": "Idea",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "createIdea",
+          "method": "POST",
+          "path": "/projects/api/ideas",
+          "dto": "Idea",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getIdea",
+          "method": "GET",
+          "path": "/projects/api/ideas/{id}",
+          "dto": "IdeaDetail",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listIdeas",
+          "method": "GET",
+          "path": "/projects/api/ideas",
+          "dto": "IdeaList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "patchIdea",
+          "method": "PATCH",
+          "path": "/projects/api/ideas/{id}",
+          "dto": "Idea",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "unarchiveIdea",
+          "method": "POST",
+          "path": "/projects/api/ideas/{id}/unarchive",
+          "dto": "Idea",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.LegacyPlacement",
+      "table": "legacy_placement",
+      "marking": "technical",
+      "reason": "Left from the retired front-desk runner: lets a desk's first lease adopt the old container and volume, then is deleted. Nothing reads it but that adoption",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.NamedAgent",
+      "table": "named_agent",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getAgentLastAnswer",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/agents/{name}/last-answer",
+          "dto": "NamedAgentLastAnswer",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listAgents",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/agents",
+          "dto": "NamedAgents",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "promptAgent",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/agents/{name}/prompt",
+          "dto": "NamedAgentPromptResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "startAgent",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/agents/{name}/start",
+          "dto": "NamedAgent",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Pitch",
+      "table": "pitch",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "archivePitch",
+          "method": "POST",
+          "path": "/projects/api/pitches/{id}/archive",
+          "dto": "PitchDetail",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "createPitch",
+          "method": "POST",
+          "path": "/projects/api/pitches",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPitch",
+          "method": "GET",
+          "path": "/projects/api/pitches/{id}",
+          "dto": "PitchDetail",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listPitches",
+          "method": "GET",
+          "path": "/projects/api/pitches",
+          "dto": "PitchList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.PitchVersion",
+      "table": "pitch_version",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "addPitchVersion",
+          "method": "POST",
+          "path": "/projects/api/pitches/{id}/versions",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPitch",
+          "method": "GET",
+          "path": "/projects/api/pitches/{id}",
+          "dto": "PitchDetail",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getPitchVersion",
+          "method": "GET",
+          "path": "/projects/api/pitches/{id}/versions/{number}",
+          "dto": "PitchVersion",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Project",
+      "table": "project",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "createProject",
+          "method": "POST",
+          "path": "/projects/api/projects",
+          "dto": "Response9",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getProject",
+          "method": "GET",
+          "path": "/projects/api/projects/{id}",
+          "dto": "Response6",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjects",
+          "method": "GET",
+          "path": "/projects/api/projects",
+          "dto": "Response5",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "updateProject",
+          "method": "PUT",
+          "path": "/projects/api/projects/{id}",
+          "dto": "Response",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Refinement",
+      "table": "refinement",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "ensureRefinementSession",
+          "method": "POST",
+          "path": "/projects/api/refinements/{id}/ensure",
+          "dto": "RefinementResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getRefinement",
+          "method": "GET",
+          "path": "/projects/api/refinements/{id}",
+          "dto": "RefinementResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getWorkRefinement",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/refinement",
+          "dto": "WorkRefinementAnswer",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjectRefinements",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/refinements",
+          "dto": "ListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "startWorkRefinement",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/refinement",
+          "dto": "WorkRefinementAnswer",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.RefinementDesign",
+      "table": "refinement_design",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "addRefinementDesign",
+          "method": "POST",
+          "path": "/projects/api/refinements/{id}/designs",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getRefinementDesign",
+          "method": "GET",
+          "path": "/projects/api/refinements/{id}/designs/{designId}",
+          "dto": "DesignDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listRefinementDesigns",
+          "method": "GET",
+          "path": "/projects/api/refinements/{id}/designs",
+          "dto": "ListResponse1",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "updateRefinementDesign",
+          "method": "PUT",
+          "path": "/projects/api/refinements/{id}/designs/{designId}",
+          "dto": "DesignDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.RefinementPromptAttachment",
+      "table": "refinement_prompt_attachment",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "addRefinementPromptAttachment",
+          "method": "POST",
+          "path": "/projects/api/refinements/{id}/prompt-attachments",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getRefinementPromptAttachmentContent",
+          "method": "GET",
+          "path": "/projects/api/refinements/{id}/prompt-attachments/{attachmentId}/content",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listRefinementPromptAttachments",
+          "method": "GET",
+          "path": "/projects/api/refinements/{id}/prompt-attachments",
+          "dto": "ListResponse2",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "replaceRefinementPromptAttachment",
+          "method": "PUT",
+          "path": "/projects/api/refinements/{id}/prompt-attachments/{attachmentId}",
+          "dto": "AttachmentDto",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.RefinementPromptDraft",
+      "table": "refinement_prompt_draft",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getRefinementPromptDraft",
+          "method": "GET",
+          "path": "/projects/api/refinements/{id}/prompt-draft",
+          "dto": "DraftResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "saveRefinementPromptDraft",
+          "method": "PUT",
+          "path": "/projects/api/refinements/{id}/prompt-draft",
+          "dto": "DraftResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.WorkNeed",
+      "table": "work_need",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjectWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "patchWork",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "putWork",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    }
+  ]
+}

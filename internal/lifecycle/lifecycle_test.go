@@ -3,18 +3,18 @@ package lifecycle
 import (
 	"bytes"
 	"encoding/json"
-	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
-	goldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
-// Golden reads a Java golden master and compacts it.
+// Golden reads one of this service's golden masters and compacts it.
 func golden(t *testing.T, path string) string {
 	t.Helper()
-	raw, err := fs.ReadFile(goldenmasters.FS, "golden-masters/"+path)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "golden-masters", filepath.FromSlash(path)))
 	if err != nil {
 		t.Fatal(err)
 	}

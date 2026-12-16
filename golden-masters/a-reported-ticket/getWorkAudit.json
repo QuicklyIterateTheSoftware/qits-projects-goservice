@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "entityType": "TICKET",
+      "entityId": "00000000-0000-4000-8000-000000000002",
+      "epicId": "00000000-0000-4000-8000-000000000002",
+      "operation": "CREATE",
+      "changedBy": "contract-seeder",
+      "changedAt": "2026-01-01T00:00:00Z",
+      "snapshot": "{\"id\":\"00000000-0000-4000-8000-000000000002\",\"causationId\":null,\"projectId\":\"00000000-0000-4000-8000-000000000001\",\"archetype\":\"TICKET\",\"number\":1,\"title\":\"Database runs out of connection slots during deploys\",\"slug\":\"database-runs-out-of-connection-slots-during-deploys\",\"slugScope\":\"00000000-0000-4000-8000-000000000001\",\"description\":\"Raise the database's connection limit, so two pools fit during a rolling deploy. Verify by deploying again.\",\"status\":\"REPORTED\",\"blocked\":false,\"dispatchContinues\":true,\"preApprovedBy\":null,\"blockedBy\":null,\"blockedReason\":null,\"ticketType\":\"BUG\",\"impetus\":\"A new container fails its migration at boot: the database refuses the connection.\",\"assignee\":null,\"createdBy\":\"contract-seeder\",\"supersededByEntityId\":null,\"outcome\":null,\"repositoryId\":null,\"implementedAt\":null,\"implementingAt\":null,\"acceptanceCriteria\":[\"It does what it says.\"],\"createdAt\":\"2026-01-01T00:00:00Z\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}"
+    }
+  ]
+}

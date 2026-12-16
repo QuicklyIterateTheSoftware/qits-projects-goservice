@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TICKET create",
+  "description": "The body of POST /projects/api/work, less its archetype (\"archetype\": \"TICKET\" is added beside these). The status is minted REPORTED by the writer.",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "The label.",
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string",
+      "description": "The long-form Markdown body."
+    },
+    "ticketType": {
+      "type": "string",
+      "description": "A ticket's kind.",
+      "enum": [
+        "BUG",
+        "IMPROVEMENT",
+        "MAINTENANCE"
+      ]
+    },
+    "impetus": {
+      "type": "string",
+      "description": "Why a ticket came about, in the reporter's words; usually one sentence.",
+      "pattern": "\\S"
+    },
+    "assignee": {
+      "type": "string",
+      "description": "Who is looking at it; free text."
+    },
+    "acceptanceCriteria": {
+      "type": "array",
+      "description": "What the work is accepted against, in order: short Markdown statements. The whole list is written at once; an empty list (or null on a patch) clears it. Frozen from READY_FOR_DEV on: restating the same list passes, a changed one is a 409.",
+      "items": {
+        "type": "string",
+        "description": "Each item is one line of Markdown: not blank, no line break, at most one '.', and fewer than 20 whitespace characters.",
+        "pattern": "^(?=.*\\S)(?![^.]*\\.[^.]*\\.)(?!(?:\\S*\\s){20})[^\\n\\r]*$"
+      }
+    },
+    "project": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "The project the new TICKET goes in: its id or its slug."
+    },
+    "inspiredBy": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "The idea this work was inspired by: the id of an idea of the same project (GET /projects/api/ideas). An archived idea may be named."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "RESERVED_FOR_HUMAN",
+          "CONDITION"
+        ]
+      },
+      "description": "The work's tags, the whole set: RESERVED_FOR_HUMAN — the work cannot be completed by an agent and a person has to do it (say why in the description); no agent is dispatched onto it. CONDITION — a condition other work waits for, not work of its own (say what closes it in the description); no agent is dispatched onto it, and a person or an agent moves its status. Editable at every status, outside every scope freeze; an empty array or null clears them."
+    },
+    "needs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The needed work item of the same project — an epic, a ticket, a feature or a task — by qualified id or UUID; never the item itself."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REPORTED",
+              "REFINED",
+              "READY_FOR_DEV",
+              "IMPLEMENTING",
+              "IMPLEMENTED",
+              "VERIFYING",
+              "VERIFIED",
+              "DONE",
+              "DROPPED"
+            ],
+            "description": "The status the needed item must reach: met once it is at or past it on the walk; a DROPPED need is met by DROPPED alone."
+          }
+        },
+        "required": [
+          "item",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What this work waits for, the whole list: each entry names a work item of the same project and the status it must reach. The desk and the dispatch hold the item at REFINED and READY_FOR_DEV while a need is unmet. Editable at every status, outside every scope freeze; an empty array or null clears them. A need may not name the item itself, an issue, an item twice, or close a cycle."
+    },
+    "errorIssue": {
+      "type": "string",
+      "description": "The qits-observability error issue this ticket was made from: its fingerprint, 32 lower-case hex digits. Not checked against qits-observability; one error issue may have any number of tickets. A ticket's alone.",
+      "pattern": "^[0-9a-f]{32}$"
+    }
+  },
+  "required": [
+    "title",
+    "ticketType",
+    "impetus",
+    "project"
+  ],
+  "additionalProperties": false
+}

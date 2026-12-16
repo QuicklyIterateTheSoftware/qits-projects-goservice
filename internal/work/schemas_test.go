@@ -3,18 +3,18 @@ package work
 import (
 	"bytes"
 	"encoding/json"
-	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	goldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
 func golden(t *testing.T, path string) string {
 	t.Helper()
-	raw, err := fs.ReadFile(goldenmasters.FS, "golden-masters/"+path)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "golden-masters", filepath.FromSlash(path)))
 	if err != nil {
 		t.Fatal(err)
 	}

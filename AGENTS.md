@@ -22,13 +22,15 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
   and not for tests. Tests sign tokens with the fake idp in `internal/testkit`.
 - **One fresh database.** Nothing of the Java databases is reused; their data is imported once at
   the cutover (qits-3397).
-- **Golden masters prove parity.** A route that starts to answer adds its operation to `replayed`
-  in `internal/contracts/golden_test.go`, and a seed for each provider state its golden masters
-  name (`states_test.go`). A mismatch is a parity bug: fix the service, not the replay.
+- **Golden masters are this service's contract.** It publishes its own (`golden-masters/`,
+  qits-3398); the set started as the Java recordings. A new route adds its operation to `served`
+  in `internal/contracts/golden_test.go` and to the index, and a seed for each provider state it
+  names (`states_test.go`). An answer that changes on purpose is written again with
+  `QITS_GOLDEN_UPDATE=true`; review the diff, since the consumers build their pacts from it.
 - **Contracts are the library's.** Declare them in `.config/qits/release.yml` and call
   qits-integrations-golib `contracts` from `internal/contracts`; keep no contract logic here. One
-  exception until the library can do it: the golden-master replay, which needs an operation filter
-  and the Java recorder's freezer. A new outbound call needs a pact row or a library kit
+  exception until the library can do it: `TestConsumerPacts` also verifies the pacts published for
+  `contracts.former-providers`. A new outbound call needs a pact row or a library kit
   (`TestEveryCallHasAPact`); a new route needs its operation in the OpenAPI document
   (`TestOpenAPI`).
 - **Shared rules have one home.** Which project a caller may write is `internal/access`; the work

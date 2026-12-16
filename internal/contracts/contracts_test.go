@@ -1,8 +1,7 @@
 // Package contracts_test holds this service to the platform's contract
-// tooling (qits-integrations-golib contracts): the consumers' published pacts
-// and the Java service's golden masters of the operations it serves (served,
-// golden_test.go), the OpenAPI document, this service's own consumer pacts and
-// the call guard. The service declares; the library does the work.
+// tooling (qits-integrations-golib contracts): the consumers' published pacts,
+// its golden masters (golden-masters/, golden_test.go), the OpenAPI document,
+// the entity docs, this service's own consumer pacts and the call guard. The service declares; the library does the work.
 package contracts_test
 
 import (
@@ -15,6 +14,8 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/pact-foundation/pact-go/v2/models"
 	"github.com/pact-foundation/pact-go/v2/provider"
+	"gopkg.in/yaml.v3"
 	eventsgoldenmasters "qits.wohlben.eu/qits-events-golden-masters"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	idpgoldenmasters "qits.wohlben.eu/qits-idp-golden-masters"
@@ -38,10 +40,34 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-// TestConsumerPacts verifies the pacts the consumers PUBLISHED for the provider
-// .config/qits/release.yml names (qits-projects-service, the Java service this one stands in
-// for): every deployed and rollback version, the interactions of the served operations only.
+// TestConsumerPacts verifies the pacts the consumers PUBLISHED for this service: every deployed
+// and rollback version, the interactions of the served operations only. A consumer names this
+// service contracts.provider of .config/qits/release.yml, qits-projects-goservice, or, until it has
+// moved, a name in contracts.former-providers: qits-projects-service, the Java service this one
+// replaced. The pacts of every name are verified, so none goes unverified while the consumers move.
+// The release's "fetch deployed pacts" step fetches them all into QITS_DEPLOYED_PACTS_DIR; without
+// it, the signed-in qits CLI fetches them.
 func TestConsumerPacts(t *testing.T) {
+	providers := pactProviders(t)
+	dirs, total := map[string]string{}, 0
+	for _, name := range providers {
+		dir := os.Getenv(contracts.DeployedPactsDirEnv)
+		if dir == "" {
+			dir = contracts.FetchDeployedPacts(t, name)
+		}
+		files, err := contracts.FindPacts(name, nil, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) == 0 {
+			t.Logf("no deployed consumer has a pact for %s", name)
+			continue
+		}
+		dirs[name], total = dir, total+len(files)
+	}
+	if total == 0 {
+		t.Fatalf("no deployed consumer has a pact for any of %v, so nothing is verified", providers)
+	}
 	f := newFront(t)
 	// The verifier waits 10 s at most for a state; the first one starts the embedded Postgres,
 	// which can take longer, so it starts here.
@@ -61,20 +87,58 @@ func TestConsumerPacts(t *testing.T) {
 			return models.ProviderStateResponse(anyParams(params)), err
 		}
 	}
-	contracts.Verify(t, contracts.Options{
-		Operations: served,
-		Request: provider.VerifyRequest{
-			ProviderBaseURL: f.url,
-			StateHandlers:   handlers,
-			RequestFilter: func(next http.Handler) http.Handler {
-				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if f.prepare(w, r) {
-						next.ServeHTTP(w, r)
-					}
-				})
-			},
-		},
-	})
+	for _, name := range providers {
+		dir, ok := dirs[name]
+		if !ok {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			contracts.Verify(t, contracts.Options{
+				Provider:         name,
+				DeployedPactsDir: dir,
+				Required:         true,
+				Operations:       served,
+				Request: provider.VerifyRequest{
+					ProviderBaseURL: f.url,
+					StateHandlers:   handlers,
+					RequestFilter: func(next http.Handler) http.Handler {
+						return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+							if f.prepare(w, r) {
+								next.ServeHTTP(w, r)
+							}
+						})
+					},
+				},
+			})
+		})
+	}
+}
+
+// pactProviders are the names the consumers' pacts may give this service: contracts.provider, then
+// contracts.former-providers.
+func pactProviders(t *testing.T) []string {
+	t.Helper()
+	root := contracts.RepositoryRoot(".")
+	d, err := contracts.ReadDeclaration(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.ProviderDeclared {
+		t.Fatalf("%s declares no contracts.provider", contracts.ReleaseConfig)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, contracts.ReleaseConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Contracts struct {
+			FormerProviders []string `yaml:"former-providers"`
+		} `yaml:"contracts"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return append([]string{d.Provider}, doc.Contracts.FormerProviders...)
 }
 
 // front is the provider at one address for the pact verifier, which takes one ProviderBaseURL:
@@ -368,7 +432,7 @@ func TestEveryCallHasAPact(t *testing.T) {
 		"internal/githost.Client.do": "the calls to the githost (a repository row, a project's repositories, a file, " +
 			"repository lifecycle writes, branch lists; qits-3390, qits-3391, qits-3397): qits-githost-goservice publishes its golden masters for maven and npm only, so no " +
 			"Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
-		"internal/releases.Client.do": "the calls to qits-release-service (open requests carrying a branch, release requests for verified items, branch deliveries; qits-3397): wired directly to qits-release-service for cutover",
+		"internal/releases.Client.do":      "the calls to qits-release-service (open requests carrying a branch, release requests for verified items, branch deliveries; qits-3397): wired directly to qits-release-service for cutover",
 		"internal/readthrough.Migrator.do": "temporary read-through migration client calling retiring Java qits-projects-service (qits-3397, owner ruling 2026-12-09)",
 		"internal/workspaces.Client.do": "the calls to qits-workspaces (the agents of work items, an agent's work item, " +
 			"an agent turn, a work item's new state; qits-3391; the dispatch of an agent and the turn it is handed, qits-3396): qits-workspaces publishes no golden masters for go, so " +

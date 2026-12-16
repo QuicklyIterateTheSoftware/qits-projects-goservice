@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "project": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Contract project",
+        "slug": "contract-00000001",
+        "description": "Seeded by the provider state 'a project exists'.",
+        "dns": {
+          "domain": "example.test.eu",
+          "type": "A",
+          "value": "203.0.113.9"
+        },
+        "frontDeskLifecycle": "ON_DEMAND",
+        "delivery": {
+          "enabled": false,
+          "startRefined": false,
+          "approves": []
+        }
+      }
+    }
+  ]
+}

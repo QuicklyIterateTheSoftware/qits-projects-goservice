@@ -1,0 +1,36 @@
+{
+  "entities": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "archetype": "TICKET",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "number": 1,
+      "qualifiedId": "contract-00000001-1",
+      "title": "Database runs out of connection slots during deploys",
+      "excerpt": "Raise the database's connection limit, so two pools fit during a rolling deploy. Verify by deploying again.",
+      "slug": "database-runs-out-of-connection-slots-during-deploys",
+      "slugScope": "00000000-0000-4000-8000-000000000001",
+      "status": "IMPLEMENTED",
+      "statusBefore": null,
+      "ticketType": "BUG",
+      "impetus": "A new container fails its migration at boot: the database refuses the connection.",
+      "assignee": null,
+      "createdBy": "contract-seeder",
+      "supersededBy": null,
+      "outcome": null,
+      "repositoryId": null,
+      "implementedAt": null,
+      "implementingAt": null,
+      "parent": null,
+      "position": null,
+      "priority": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "changedBy": null,
+      "blocked": false,
+      "tags": [],
+      "needs": [],
+      "unmetNeeds": 0
+    }
+  ]
+}

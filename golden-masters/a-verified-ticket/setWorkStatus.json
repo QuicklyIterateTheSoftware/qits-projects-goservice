@@ -1,0 +1,3 @@
+{
+  "message": "Ticket 00000000-0000-4000-8000-000000000002: DONE is not a status anybody claims for a ticket — the platform sets it when the wrapper release request carrying the ticket's branch is finalized, or about 15 minutes after VERIFIED when no wrapper branch or request exists."
+}

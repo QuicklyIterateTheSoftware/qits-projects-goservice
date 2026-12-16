@@ -1,0 +1,12 @@
+{
+  "id": "00000000-0000-4000-8000-000000000012",
+  "epicId": null,
+  "ticketId": "00000000-0000-4000-8000-000000000001",
+  "slug": "reproduction",
+  "title": "Reproduction",
+  "position": 0,
+  "body": "1. Create an invoice with three lines of 0.335 EUR each.\n2. Read its total: 1.02 EUR.",
+  "version": 1,
+  "createdAt": "2026-01-01T00:00:00Z",
+  "updatedAt": "2026-01-01T00:00:00Z"
+}
