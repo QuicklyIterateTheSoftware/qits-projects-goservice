@@ -40,13 +40,13 @@ brief you hand a subagent.
 
 Every wait you declare names the item it is for. `qits wait work <id> ...` and
 `qits wait branch ticket/<id> ...` (or `epic/<id>`) take the item from their own argument. Every
-other wait takes `--work <id>`, for example `qits wait ci-run <run> --work <id>`. While an item has
-an open wait it reads `waiting on <label>`. An item you hold with no wait and no subagent at work
-on it looks stalled, so give every item either a subagent or a wait. `qits wait list --work <id>`
-shows an item's waits, and `qits wait cancel <wait id>` ends one.
+other wait takes `--work <id>`, for example `qits wait release-request <request> --work <id>`.
+While an item has an open wait it reads `waiting on <label>`. An item you hold with no wait
+and no subagent at work on it looks stalled, so give every item either a subagent or a wait.
+`qits wait list --work <id>` shows an item's waits, and `qits wait cancel <wait id>` ends one.
 
 When a wait closes you get one line, for example
-`(wait "ci green" for qits-123 matched BuildStatusChanged <event id>)`,
+`(wait "request done" for qits-123 matched ReleaseRequestStateChanged <event id>)`,
 `(wait "<label>" for <id> timed out)` or `(wait "<label>" for <id> broke: <reason>)`. Start a
 fresh subagent for that item with a complete brief and the wait's outcome. To read a matched
 event in full, run `qits events query --filter=<Event> -o json` and take the event with that id.

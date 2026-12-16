@@ -15,9 +15,9 @@ agent that owns it is told directly. A request created right after a commit, bef
 branch's push reaches the git host, is fine: a source added in the last two minutes is
 waited for, not rejected, and nobody is told. A request that stalls (RELEASED but not
 FINALIZED, or PENDING on automations or CI) reaches you once per stall. For each: retry a
-run that failed through the platform's fault (`qits ci retry`), or regenerate what an
-automation owes; fix it yourself or hand it to the agent that owns the work;
-withdraw a dependency bump of a repository that is retired. When one source alone holds a
+step that failed through the platform's fault (`qits release-request rerun-step`), or
+regenerate what an automation owes; fix it yourself or hand it to the agent that owns the
+work; withdraw a dependency bump of a repository that is retired. When one source alone holds a
 shared request back (it conflicts, its check is red, or it is not ready) and nobody else
 will move it, move it to the next request with `qits release-request move` rather than
 holding the others. When it is unclear, file an issue: your brief says how.

@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 81 {
-		t.Fatalf("%d texts, %d checksums; 81 were extracted", seen, len(checksums))
+	if seen != len(checksums) || seen != 86 {
+		t.Fatalf("%d texts, %d checksums; 86 were extracted", seen, len(checksums))
 	}
 }
 
@@ -147,8 +147,8 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 5 || len(rolls[0].Previous) != 9 || len(rolls[1].Previous) != 9 || len(rolls[2].Previous) != 1 ||
-		len(rolls[3].Previous) != 14 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 1 {
+	if len(rolls) != 5 || len(rolls[0].Previous) != 10 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 1 ||
+		len(rolls[3].Previous) != 15 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 2 {
 		t.Fatal(rolls)
 	}
 	for _, r := range rolls {
@@ -164,7 +164,7 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 30 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 31 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
 	for _, r := range append(briefs, desk) {

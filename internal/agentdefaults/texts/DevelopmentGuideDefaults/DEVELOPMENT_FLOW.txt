@@ -60,7 +60,7 @@ messages, tickets and handoffs.
   repository. `create` prints the qualified id first, and `-o json` carries it
   as `qualifiedId`.
 - Anything known only by a uuid gets the full uuid, or the 8-character prefix
-  together with what it is and where: "qits-ci run `9677c59a`", not
+  together with what it is and where: "qits-workspaces wait `9677c59a`", not
   `9677c59a`.
 
 An abbreviation that is clear to you is ambiguous to the next reader, who has
@@ -129,10 +129,11 @@ this one before it finished).
 A REJECTED or CONFLICTED request comes back by itself when one of its source
 branches gets a new push. Fix the branch and push; do not open a second request.
 When a build was red through the platform's fault rather than the code's — a
-flaked container, a registry that was down — retry that run with
-`qits ci retry <run id>`, and find the runs with
-`qits ci runs --release-request <id>`. A red automation — a dependency
-bump, golden recordings — is not a run to retry: re-run it with
+flaked container, a registry that was down — find the failed step with
+`qits release-request steps --request <id>`, read it with
+`qits release-request step <step id> --logs`, and run it again with
+`qits release-request rerun-step <step id>`. A red automation — a dependency
+bump, golden recordings — is not a step to rerun: re-run it with
 `qits release-request regenerate --kind <kind>`. `withdraw` is only for
 a request that must not ship, because the change is wrong or nobody wants
 it any more: WITHDRAWN is final.
@@ -149,7 +150,7 @@ other sources while you fix it. If your own branch blocks a shared request,
 move it yourself; another agent's branch is that agent's to move, or the
 delivery desk's.
 
-## Waiting for your branch or a run: declare it and end your turn
+## Waiting for your branch or an item: declare it and end your turn
 
 A release takes minutes to hours. Do not poll for it, in a loop or by hand, and
 do not sit idle at the prompt: an agent that ends its turn with nothing declared
@@ -157,11 +158,10 @@ reads as blocked on a person. Declare what you wait on and end your turn:
 
     qits wait branch <your branch> --repository <repository> --until live   # this repository's release is live
     qits wait branch <your branch> --until live                             # live in every repository it is in
-    qits wait ci-run <run id>
     qits wait work <work id> --status VERIFIED --timeout 2h
 
 The command returns at once. While the wait is open, your work item reads
-"waiting on" its label, not blocked. When the request, run or item reaches what
+"waiting on" its label, not blocked. When the branch or item reaches what
 you named, or the timeout passes, the platform gives you a new turn that says
 which. Then carry on: a REJECTED request means fix and push, then wait again.
 `qits wait list` shows your open waits and `qits wait cancel <id>` ends one.

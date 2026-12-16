@@ -476,6 +476,11 @@ Checked, not declared yet:
   compares the published event names. The golden masters come from the Go module
   `qits-projects-golden-masters`. Interactions of other operations are skipped by design and
   counted in the log. Add an operation to `replayed` when its route is served.
+  The Java service is retired and records no more, so a shipped text this service changes after
+  the recording is replayed moved forward: `movedTexts` pairs the file under
+  `internal/agentdefaults/texts` that keeps Java's text as a previous one with the file of the text
+  shipped now, every string of the recordings holding the former holds the latter, and a guide's
+  `hash` is recomputed for its new markdown (qits-3967).
 
 The features of epic qits-3369 add the rest as their routes answer: the consumers' pacts
 (`provider: qits-projects-service`), the golden masters in `.config/qits/release.yml`,

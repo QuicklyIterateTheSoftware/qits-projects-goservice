@@ -125,8 +125,10 @@ If your session hands work to subagents:
    branch names; when a request is open for the repository, `create` joins it. An older CLI
    that still asks for `--summary` takes any text and ignores it.
 4. Follow it: `qits release-request list --project <project>`. For a red build:
-   `qits ci runs --project <project> --repository <repository> --release-request <id>`, then
-   `qits ci report show <run id> --project <project> --repository <repository>`.
+   `qits release-request steps --project <project> --request <id> --state FAILED`, then
+   `qits release-request step <step id> --project <project> --logs`. A step that was red
+   through the platform's fault runs again with
+   `qits release-request rerun-step <step id> --project <project>`.
 5. A request is done at FINALIZED: the tag is merged into `main`, and a service is deployed.
    Fix a REJECTED or CONFLICTED request with a new push to its branch; do not open a second.
 6. Check the change on the running platform before you call it done.
