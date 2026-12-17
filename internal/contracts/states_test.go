@@ -320,6 +320,11 @@ var stateSetups = map[string]stateSetup{
 	"no-project-with-the-given-id": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params("projectId", ids.New().String(), "repoName", "contract-service")}
 	},
+	// The bootstrap creates the platform's own project on a fresh platform (qits-3398): the Go
+	// service has no startup self-seed. Its dns record points the project's domain at the node.
+	"no-qits-project-exists": func(testing.TB, *backend, string) seeded {
+		return seeded{params: params("dnsDomain", "qits.example.test", "dnsValue", "node.example.test")}
+	},
 	"a-project-slug-that-names-no-project": func(testing.TB, *backend, string) seeded {
 		tok := token()
 		return seeded{params: params("slug", "contract-"+tok), tokens: []string{tok}}

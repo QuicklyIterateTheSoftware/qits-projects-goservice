@@ -6225,6 +6225,47 @@
       ]
     },
     {
+      "name": "no qits project exists",
+      "slug": "no-qits-project-exists",
+      "params": {
+        "dnsDomain": "qits.example.test",
+        "dnsValue": "node.example.test"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "createProject",
+          "method": "POST",
+          "path": "/projects/api/projects",
+          "body": {
+            "name": "qits",
+            "slug": "qits",
+            "description": "The qits repositories themselves, created by the bootstrap.",
+            "dns": {
+              "domain": "{dnsDomain}",
+              "type": "CNAME",
+              "value": "{dnsValue}"
+            }
+          },
+          "status": 200,
+          "file": "no-qits-project-exists/createProject.json",
+          "frozen": {
+            "ids": [
+              "$.project.id",
+              "$.wrapper.id",
+              "$.wrapper.projectId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "ProjectCreated"
+          ]
+        }
+      ]
+    },
+    {
       "name": "no refinement with the given id",
       "slug": "no-refinement-with-the-given-id",
       "params": {
