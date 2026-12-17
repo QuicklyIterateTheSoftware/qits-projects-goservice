@@ -37,4 +37,4 @@ contracts:
   pacts:
     qits-idp-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
-    qits-system-service: { packages: [maven] }
+    qits-system-goservice: { packages: [maven] }

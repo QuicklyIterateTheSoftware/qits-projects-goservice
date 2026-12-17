@@ -48,7 +48,7 @@ func each(prefix string, fields []string) []string {
 // masters. The requests' bodies are the ones this service sends: the
 // recordings' are the provider's fixtures.
 func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
-	system := contracts.MustReadGoldenMasters(t, systemgoldenmasters.FS, "qits-system-service")
+	system := contracts.MustReadGoldenMasters(t, systemgoldenmasters.FS, "qits-system-goservice")
 	auth := map[string]string{"Authorization": "{authorization}"}
 	create, err := json.Marshal(map[string]any{"slotType": "DESK", "ownerRef": "00000000-0000-4000-8000-000000000003",
 		"workKey": "desk-00000000-0000-4000-8000-000000000003", "priority": 0, "spec": deskSpec})
@@ -151,7 +151,7 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 				"$.targets[*].grantable", "$.targets[*].detail"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c, err := systemleases.New(base, bearer("qits_tok_contract-qits-projects")).Capacity(ctx, systemleases.WorkspaceSlot)
-				if err == nil && (c.Grantable != 2 || len(c.Targets) != 1 || c.Targets[0].Name != "lab") {
+				if err == nil && (c.Grantable != 3 || len(c.Targets) != 1 || c.Targets[0].Name != "lab") {
 					err = fmt.Errorf("the capacity read %+v", c)
 				}
 				return err

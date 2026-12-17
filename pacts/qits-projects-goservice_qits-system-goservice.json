@@ -7,7 +7,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "purgeWorkVolume"
           },
           "qits-trigger": {
@@ -82,7 +82,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "getLease"
           },
           "qits-trigger": {
@@ -267,7 +267,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "getLease"
           },
           "qits-trigger": {
@@ -454,7 +454,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "listLeases"
           },
           "qits-trigger": {
@@ -641,7 +641,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "refreshLease"
           },
           "qits-trigger": {
@@ -751,7 +751,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "replaceLeaseSpec"
           },
           "qits-trigger": {
@@ -880,7 +880,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "replaceLeaseSpec"
           },
           "qits-trigger": {
@@ -1010,7 +1010,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "getTargetCapacity"
           },
           "qits-trigger": {
@@ -1042,13 +1042,13 @@
       "response": {
         "body": {
           "content": {
-            "grantable": 2,
+            "grantable": 3,
             "held": 1,
             "queued": 0,
             "targets": [
               {
                 "detail": "target lab has no free WORKSPACE slot",
-                "grantable": 2,
+                "grantable": 3,
                 "held": 1,
                 "name": "lab"
               }
@@ -1152,7 +1152,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "createLease"
           },
           "qits-trigger": {
@@ -1341,7 +1341,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "listTargets"
           },
           "qits-trigger": {
@@ -1461,7 +1461,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "endLease"
           },
           "qits-trigger": {
@@ -1646,7 +1646,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-system-service",
+            "app": "qits-system-goservice",
             "operationId": "endLease"
           },
           "qits-trigger": {
@@ -1836,6 +1836,6 @@
     }
   },
   "provider": {
-    "name": "qits-system-service"
+    "name": "qits-system-goservice"
   }
 }
