@@ -183,7 +183,13 @@ Both run only when `QITS_PROJECTS_DESKS_OWNED` is true.
 
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented, read
-under its event prefix), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed) and
+under its event prefix), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
+(qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
+as events rather than Java's scan: a flip of whether a target is reachable, an upgrade counting as
+online, and a maintenance start or end, one line each for every project with delivery on; a
+disconnect inside a maintenance window says so and that it is not an outage, one after the window
+is an outage; what it knows of a target survives a restart in its own lines' causes; only the
+newest line about a target holds in a window) and
 `capacity-opened` (AgentObsolete, and AgentRemoved for DISCARDED or UNKNOWN_TO_DAEMON, when the
 project then has a free workspace slot and nothing waits; its lines drop once the slots are known
 and closed), `approval-needed` (qits-release's ApprovalRequirementChanged: a requirement OPEN that
@@ -196,7 +202,8 @@ request that qits-release cannot read keeps its lines. A window of a project wit
 ends with its Slots section: the items running of the slots the targets can hold, the items waiting
 for a workspace, and the running items at VERIFIED with how long. Not ported:
 
-- The scan sources (`agent-idle`, `request-stalled`, `ship-missing`, `target-connectivity`), the
+- The scan sources (`agent-idle`, `request-stalled`, `ship-missing`), the target listing's slots
+  and login on a `target-connectivity` line (the events carry neither), the
   scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), the scans of
   `approval-needed` and `request-failed`, and the re-raise of unanswered lines every 2 hours: they
   find triggers because time passed, which is a timer on the desk (owner ruling).

@@ -34,6 +34,14 @@ where e.source = $1 and e.item_ref = $2 and w.project_id = $3;
 -- How many lines of the source carry the item id, in any window.
 select count(*) from desk_trigger_event where source = $1 and item_id = $2;
 
+-- name: LatestDeskTriggerLineOfItem :one
+-- The newest line of the source carrying the item id whose cause starts as
+-- the pattern says, admitted for an event older than before, in any window.
+select * from desk_trigger_event
+where source = sqlc.arg(source) and item_id = sqlc.arg(item_id) and cause like sqlc.arg(cause)
+    and occurred_at < sqlc.arg(before)
+order by occurred_at desc, admitted_at desc limit 1;
+
 -- name: ListOpenDeskTriggerWindowIDs :many
 select id from desk_trigger_window where state = 'OPEN' order by closes_at;
 

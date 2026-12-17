@@ -280,16 +280,17 @@ func TestTheSections(t *testing.T) {
 		return store.DeskTriggerEvent{ItemRef: ref, Label: &label}
 	}
 	want := map[string]string{
-		"wait":              "Waits you declared:\nA\n\nA",
-		"work-verified":     "Moved to VERIFIED:\n- r (A)\n- r (A)\n- s",
-		"issue-answered":    "Issues a person answered (read the thread, then continue the blocked work):\n- r (A)\n- s",
-		"review-mentioned":  "Review comments to @desk (read them with qits release-request comments --request <id>):\n- r (A)\n- s",
-		"desk-mentioned":    "Comments to @desk:\n- r (A)\n- s",
-		"target-oom-killed": "Out-of-memory kills on targets running your work:\n- r: A\n- r: A\n- s",
-		"wait-broken":       "Agents' waits that broke:\n- r: A\n- r: A\n- s",
-		"capacity-opened":   "A slot opened; dispatch the next item:\n- r (A)\n- r (A)\n- s",
-		"approval-needed":   "Needs your approval:\n- r (A)\n- r (A)\n- s",
-		"request-failed":    "Release requests that failed, with no active agent told:\n- r (A)\n- r (A)\n- s",
+		"wait":                "Waits you declared:\nA\n\nA",
+		"work-verified":       "Moved to VERIFIED:\n- r (A)\n- r (A)\n- s",
+		"issue-answered":      "Issues a person answered (read the thread, then continue the blocked work):\n- r (A)\n- s",
+		"review-mentioned":    "Review comments to @desk (read them with qits release-request comments --request <id>):\n- r (A)\n- s",
+		"desk-mentioned":      "Comments to @desk:\n- r (A)\n- s",
+		"target-oom-killed":   "Out-of-memory kills on targets running your work:\n- r: A\n- r: A\n- s",
+		"wait-broken":         "Agents' waits that broke:\n- r: A\n- r: A\n- s",
+		"target-connectivity": "Targets that came online or went offline:\n- r A\n- r A\n- s",
+		"capacity-opened":     "A slot opened; dispatch the next item:\n- r (A)\n- r (A)\n- s",
+		"approval-needed":     "Needs your approval:\n- r (A)\n- r (A)\n- s",
+		"request-failed":      "Release requests that failed, with no active agent told:\n- r (A)\n- r (A)\n- s",
 	}
 	for _, src := range f.s.Sources {
 		got := src.Render("alpha", []store.DeskTriggerEvent{line("r", "A"), line("r", "A"), {ItemRef: "s"}})

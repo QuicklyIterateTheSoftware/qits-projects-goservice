@@ -134,7 +134,7 @@ func New(d *app.Deps) *Service {
 	s := &Service{D: d, Window: or(cfg.TriggerWindow, DefaultWindow), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
 		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin)}
 	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{}, reviewMentioned{}, oomKilled{},
-		waitBroken{}, capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d}})
+		waitBroken{}, newTargetConnectivity(d), capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d}})
 	return s
 }
 

@@ -186,6 +186,48 @@ func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTrig
 	return i, err
 }
 
+const latestDeskTriggerLineOfItem = `-- name: LatestDeskTriggerLineOfItem :one
+select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason from desk_trigger_event
+where source = $1 and item_id = $2 and cause like $3
+    and occurred_at < $4
+order by occurred_at desc, admitted_at desc limit 1
+`
+
+type LatestDeskTriggerLineOfItemParams struct {
+	Source string
+	ItemID *string
+	Cause  *string
+	Before time.Time
+}
+
+// The newest line of the source carrying the item id whose cause starts as
+// the pattern says, admitted for an event older than before, in any window.
+func (q *Queries) LatestDeskTriggerLineOfItem(ctx context.Context, arg LatestDeskTriggerLineOfItemParams) (DeskTriggerEvent, error) {
+	row := q.db.QueryRow(ctx, latestDeskTriggerLineOfItem,
+		arg.Source,
+		arg.ItemID,
+		arg.Cause,
+		arg.Before,
+	)
+	var i DeskTriggerEvent
+	err := row.Scan(
+		&i.ID,
+		&i.WindowID,
+		&i.Source,
+		&i.ItemRef,
+		&i.ItemID,
+		&i.Label,
+		&i.Cause,
+		&i.EventID,
+		&i.OccurredAt,
+		&i.AdmittedAt,
+		&i.CommentID,
+		&i.DroppedAt,
+		&i.DroppedReason,
+	)
+	return i, err
+}
+
 const listDueDeskTriggerWindowIDs = `-- name: ListDueDeskTriggerWindowIDs :many
 select id from desk_trigger_window where state = 'OPEN' and closes_at <= $1 order by closes_at
 `
