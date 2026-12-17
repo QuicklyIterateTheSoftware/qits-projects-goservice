@@ -682,6 +682,10 @@ func (l wrapperLedger) WrapperRow(_ context.Context, _, _, branch string) (*app.
 	return l[branch], nil
 }
 
+func (wrapperLedger) RequestState(context.Context, string, string) (*app.RequestState, error) {
+	return nil, app.ErrUnknown
+}
+
 // room is the item's refinement room, opened as the refine press opens it; its id.
 func (b *backend) room(it item) string {
 	id := b.call(seederName, "POST", "/work/"+it.qid+"/refinement", nil)["refinement"].(map[string]any)["id"].(float64)

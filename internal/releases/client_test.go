@@ -186,6 +186,53 @@ func TestWrapperRow(t *testing.T) {
 	}
 }
 
+// RequestState reads a project's request by its qualified id: its state,
+// its fold and that fold's requirements; nil for a 404.
+func TestRequestState(t *testing.T) {
+	l := &ledger{requests: map[string]string{
+		"wrap-rr-1": `{"id":"rq-1","qualifiedId":"wrap-rr-1","state":"PENDING","mergedSha":"5eed5eed0123",` +
+			`"approvalState":"WAITING","approvalRequirements":[{"id":"manual-review","reason":"a person approves",` +
+			`"admits":["person","desk"],"excludesAuthors":false,"detail":[],"satisfied":false,"satisfiedBy":null},` +
+			`{"id":"agent-review","reason":"","admits":["agent"],"excludesAuthors":true,"detail":[],"satisfied":true,` +
+			`"satisfiedBy":{"approver":"a","roles":["agent"],"at":"2026-12-08T09:00:00Z"}}]}`,
+		"wrap-rr-2": `{"id":"rq-2","qualifiedId":"wrap-rr-2","state":"QUEUED","mergedSha":null,"approvalRequirements":[]}`,
+	}}
+	failing := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failing {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		if !l.serve(w, r) {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
+	ctx := context.Background()
+
+	got, err := c.RequestState(ctx, "p1", "wrap-rr-1")
+	if err != nil || got == nil || got.ID != "rq-1" || got.QualifiedID != "wrap-rr-1" || got.State != "PENDING" ||
+		got.MergedSha != "5eed5eed0123" || !slices.Equal(got.Requirements, []app.RequirementState{{ID: "manual-review"},
+		{ID: "agent-review", Satisfied: true}}) {
+		t.Fatalf("RequestState = %+v, %v", got, err)
+	}
+	if got.Requirement("agent-review") == nil || got.Requirement("nope") != nil {
+		t.Fatal("Requirement")
+	}
+	if unfolded, err := c.RequestState(ctx, "p1", "wrap-rr-2"); err != nil || unfolded == nil || unfolded.MergedSha != "" ||
+		len(unfolded.Requirements) != 0 {
+		t.Fatalf("RequestState unfolded = %+v, %v", unfolded, err)
+	}
+	if gone, err := c.RequestState(ctx, "p1", "wrap-rr-3"); err != nil || gone != nil {
+		t.Fatalf("RequestState gone = %+v, %v", gone, err)
+	}
+	failing = true
+	if _, err := c.RequestState(ctx, "p1", "wrap-rr-1"); err == nil {
+		t.Fatal("a failing qits-release is no error")
+	}
+}
+
 func TestReleaseVerifiedOrdersWrapperLast(t *testing.T) {
 	var order []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

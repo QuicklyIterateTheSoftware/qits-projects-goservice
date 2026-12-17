@@ -143,6 +143,9 @@ func TestUnsetSeams(t *testing.T) {
 	if _, err := r.WrapperRow(ctx, "p", "r", "b"); !errors.Is(err, app.ErrUnknown) {
 		t.Fatal("unset release requests answer", err)
 	}
+	if _, err := r.RequestState(ctx, "p", "p-rr-1"); !errors.Is(err, app.ErrUnknown) {
+		t.Fatal("unset release requests answer", err)
+	}
 	w := d.Agents()
 	if len(w.AgentsFor(ctx, []string{"e"})) != 0 || w.WorkOf(ctx, "a") != "" {
 		t.Fatal("an unset workspaces knows agents")

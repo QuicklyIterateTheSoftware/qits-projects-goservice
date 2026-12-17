@@ -27,8 +27,9 @@ func TestTheDesksSwitch(t *testing.T) {
 	if s == nil || len(l) != 1 || l[0].ConsumerID != desktriggers.ConsumerID || l[0].ReplayFromEpoch || l[0].Selects != nil {
 		t.Fatalf("on: %+v", l)
 	}
-	want := []string{"DeskWaitClosed", "shadow.EntityTransitioned", "shadow.EntityCommented", "ReleaseRequestThreadCommented", "TargetOomKilled", "AgentWaitClosed",
-		"AgentObsolete", "AgentRemoved"}
+	want := []string{"DeskWaitClosed", "shadow.EntityTransitioned", "ApprovalRequirementChanged", "shadow.EntityCommented",
+		"ReleaseRequestThreadCommented", "ReleaseRequestStateChanged", "TargetOomKilled", "AgentWaitClosed", "AgentObsolete",
+		"AgentRemoved"}
 	if !slices.Equal(l[0].Names, want) {
 		t.Fatal(l[0].Names)
 	}

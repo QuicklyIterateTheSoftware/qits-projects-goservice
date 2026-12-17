@@ -1,13 +1,17 @@
 package desktriggers_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // line is "<source> <item> (<label>) <cause>" of the window's live lines.
@@ -284,6 +288,8 @@ func TestTheSections(t *testing.T) {
 		"target-oom-killed": "Out-of-memory kills on targets running your work:\n- r: A\n- r: A\n- s",
 		"wait-broken":       "Agents' waits that broke:\n- r: A\n- r: A\n- s",
 		"capacity-opened":   "A slot opened; dispatch the next item:\n- r (A)\n- r (A)\n- s",
+		"approval-needed":   "Needs your approval:\n- r (A)\n- r (A)\n- s",
+		"request-failed":    "Release requests that failed, with no active agent told:\n- r (A)\n- r (A)\n- s",
 	}
 	for _, src := range f.s.Sources {
 		got := src.Render("alpha", []store.DeskTriggerEvent{line("r", "A"), line("r", "A"), {ItemRef: "s"}})
@@ -295,6 +301,186 @@ func TestTheSections(t *testing.T) {
 		}
 		if src.Resolved(bg, "p", nil) != nil {
 			t.Error(src.ID())
+		}
+	}
+}
+
+// requests is a fake qits-release: the requests it reads, by qualified id;
+// one absent is a 404, and err fails every read.
+type requests struct {
+	app.NoReleases
+	known map[string]*app.RequestState
+	err   error
+}
+
+func (r *requests) RequestState(_ context.Context, projectID, ref string) (*app.RequestState, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	if projectID != "p1" {
+		return nil, nil
+	}
+	return r.known[ref], nil
+}
+
+func (f *fixture) source(id string) desktriggers.Source {
+	f.t.Helper()
+	for _, src := range f.s.Sources {
+		if src.ID() == id {
+			return src
+		}
+	}
+	f.t.Fatalf("no source %s", id)
+	return nil
+}
+
+func requirementChanged(projectID, state string, admits ...string) map[string]any {
+	return map[string]any{"releaseRequestId": "r-7", "releaseRequestQualifiedId": "alpha-rr-7", "projectId": projectID,
+		"repoId": "repo", "repoName": "alpha-service", "mergedSha": "5eed5eed0123", "requirementId": "manual-review",
+		"reason": "a person approves", "admits": admits, "excludesAuthors": false, "authors": []string{},
+		"state": state, "changedAt": "2026-12-08T09:58:00Z"}
+}
+
+// approval-needed: an OPEN requirement the desk may satisfy, by slug or id.
+func TestApprovalNeeded(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.on("ApprovalRequirementChanged", requirementChanged("alpha", "OPEN", "person", "desk"))
+	f.on("ApprovalRequirementChanged", requirementChanged("p1", "OPEN", "person"))
+	f.on("ApprovalRequirementChanged", requirementChanged("p1", "SATISFIED", "person", "desk"))
+	f.on("ApprovalRequirementChanged", requirementChanged("nope", "OPEN", "desk"))
+	blankReason := requirementChanged("p1", "OPEN", "desk")
+	blankReason["reason"], blankReason["mergedSha"], blankReason["requirementId"] = "", "", "agent-review"
+	f.on("ApprovalRequirementChanged", blankReason)
+	noRef := requirementChanged("p1", "OPEN", "desk")
+	noRef["releaseRequestQualifiedId"] = ""
+	f.on("ApprovalRequirementChanged", noRef)
+	got := strings.Join(f.said("p1"), "\n")
+	want := "approval-needed alpha-rr-7 (waits on agent-review) fold unknown r-7\n" +
+		"approval-needed alpha-rr-7 (waits on manual-review: a person approves) fold 5eed5eed r-7"
+	if got != want {
+		t.Fatal(got)
+	}
+	if at := f.lines(f.only("p1").ID)[0].OccurredAt; !at.Equal(time.Date(2026, 12, 8, 9, 58, 0, 0, time.UTC)) {
+		t.Fatal(at)
+	}
+}
+
+// An approval-needed line holds while its requirement is open at its fold.
+func TestApprovalNeededResolved(t *testing.T) {
+	f := setup(t)
+	rel := &requests{known: map[string]*app.RequestState{}}
+	f.env.Deps.Releases = rel
+	src := f.source("approval-needed")
+	cause, label := "fold 5eed5eed", "Release qits-1580; waits on manual-review: a person approves"
+	line := func(id, ref string) store.DeskTriggerEvent {
+		return store.DeskTriggerEvent{ID: id, ItemRef: ref, Label: &label, Cause: &cause}
+	}
+	open := []app.RequirementState{{ID: "manual-review"}, {ID: "other", Satisfied: true}}
+	rel.known["rr-open"] = &app.RequestState{State: "PENDING", MergedSha: "5eed5eedabc", Requirements: open}
+	rel.known["rr-folded"] = &app.RequestState{State: "FOLDED", MergedSha: "5eed5eedabc", Requirements: open}
+	rel.known["rr-satisfied"] = &app.RequestState{State: "PENDING", MergedSha: "5eed5eedabc",
+		Requirements: []app.RequirementState{{ID: "manual-review", Satisfied: true}}}
+	rel.known["rr-moved"] = &app.RequestState{State: "PENDING", MergedSha: "0ddba11", Requirements: open}
+	rel.known["rr-ready"] = &app.RequestState{State: "READY", MergedSha: "5eed5eedabc", Requirements: open}
+	rel.known["rr-other"] = &app.RequestState{State: "PENDING", MergedSha: "5eed5eedabc",
+		Requirements: []app.RequirementState{{ID: "other"}}}
+	lines := []store.DeskTriggerEvent{line("1", "rr-open"), line("2", "rr-folded"), line("3", "rr-satisfied"),
+		line("4", "rr-moved"), line("5", "rr-ready"), line("6", "rr-other"), line("7", "rr-gone")}
+	got := src.Resolved(bg, "p1", lines)
+	want := map[string]bool{"1": false, "2": false, "3": true, "4": true, "5": true, "6": true, "7": true}
+	for id, gone := range want {
+		if got[id] != gone {
+			t.Errorf("line %s: %v", id, got[id])
+		}
+	}
+	rel.err = errBoom
+	for id, gone := range src.Resolved(bg, "p1", lines) {
+		if gone {
+			t.Errorf("line %s resolved on a failed read", id)
+		}
+	}
+	// The section as the desk's contract state shows it.
+	if got := src.Render("alpha", []store.DeskTriggerEvent{line("1", "contract-service-rr-7")}); got != "Needs your approval:\n"+
+		"- contract-service-rr-7 (Release qits-1580; waits on manual-review: a person approves), fold 5eed5eed" {
+		t.Fatal(got)
+	}
+}
+
+func stateChanged(projectID, state string, detail any, branches ...string) map[string]any {
+	return map[string]any{"releaseRequestId": "r-9", "releaseRequestQualifiedId": "alpha-rr-9", "projectId": projectID,
+		"repoId": "repo", "repoName": "alpha-service", "backingBranch": "release/alpha-rr-9", "state": state,
+		"previousState": "FOLDED", "changedAt": "2026-12-08T09:57:00Z", "mergedSha": "c0ffee0012345", "detail": detail,
+		"branches": branches, "version": nil}
+}
+
+// request-failed: a failed request no active agent owns; one an active
+// agent owns is that agent's.
+func TestRequestFailed(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	ws := f.env.Deps.Workspaces.(*testkit.Workspaces)
+	for _, n := range []string{"3", "4", "5"} {
+		f.exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
+			values ('e-` + n + `', 'p1', 'TICKET', ` + n + `, 'T', 't` + n + `', 'p1', 'IMPLEMENTING', now(), now())`)
+	}
+	active, obsolete := "ACTIVE", "OBSOLETE"
+	e3, e4 := "e-3", "e-4"
+	ws.Agents = []workspaces.Agent{{AgentID: "a-3", WorkID: &e3, State: &active}, {AgentID: "a-4", WorkID: &e4, State: &obsolete}}
+
+	f.on("ReleaseRequestStateChanged", stateChanged("alpha", "REJECTED", "build\nred", "main"))
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "CONFLICTED", nil, "main", "maintenance/bump-1"))
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "REJECTED", "x", "main", "ticket/alpha-3"))
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "FAILED", strings.Repeat("y", 400), "main",
+		"external/alpha-4-goservice-pacts"))
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "REJECTED", "", "ticket/alpha-5", "epic/beta-1"))
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "READY", nil, "main"))
+	f.on("ReleaseRequestStateChanged", stateChanged("nope", "REJECTED", nil, "main"))
+	got := f.said("p1")
+	want := []string{
+		"request-failed alpha-rr-9 (CONFLICTED; no agent owns maintenance/bump-1) fold c0ffee00 r-9",
+		"request-failed alpha-rr-9 (FAILED: " + strings.Repeat("y", 299) + "…; its agent is gone) fold c0ffee00 r-9",
+		"request-failed alpha-rr-9 (REJECTED: build red; no agent owns it) fold c0ffee00 r-9",
+		"request-failed alpha-rr-9 (REJECTED; no agent owns ticket/alpha-5, epic/beta-1) fold c0ffee00 r-9",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatal(strings.Join(got, "\n"))
+	}
+	if !slices.ContainsFunc(ws.Asked, func(ids []string) bool { return slices.Equal(ids, []string{"e-3"}) }) ||
+		!slices.ContainsFunc(ws.Asked, func(ids []string) bool { return slices.Equal(ids, []string{"e-4"}) }) {
+		t.Fatal(ws.Asked)
+	}
+}
+
+// A request-failed line holds while the request is in the state it names,
+// at its fold.
+func TestRequestFailedResolved(t *testing.T) {
+	f := setup(t)
+	rel := &requests{known: map[string]*app.RequestState{}}
+	f.env.Deps.Releases = rel
+	src := f.source("request-failed")
+	cause := "fold c0ffee00"
+	line := func(id, ref, label string) store.DeskTriggerEvent {
+		return store.DeskTriggerEvent{ID: id, ItemRef: ref, Label: &label, Cause: &cause}
+	}
+	rel.known["rr-rejected"] = &app.RequestState{State: "REJECTED", MergedSha: "c0ffee0012345"}
+	rel.known["rr-refolded"] = &app.RequestState{State: "REJECTED", MergedSha: "beefcafe"}
+	rel.known["rr-ready"] = &app.RequestState{State: "READY", MergedSha: "c0ffee0012345"}
+	rel.known["rr-failed"] = &app.RequestState{State: "FAILED", MergedSha: "c0ffee0012345"}
+	lines := []store.DeskTriggerEvent{line("1", "rr-rejected", "REJECTED: build red; no agent owns it"),
+		line("2", "rr-refolded", "REJECTED; no agent owns it"), line("3", "rr-ready", "REJECTED; no agent owns it"),
+		line("4", "rr-failed", "REJECTED: x; its agent is gone"), line("5", "rr-gone", "FAILED; no agent owns it")}
+	got := src.Resolved(bg, "p1", lines)
+	want := map[string]bool{"1": false, "2": true, "3": true, "4": true, "5": true}
+	for id, gone := range want {
+		if got[id] != gone {
+			t.Errorf("line %s: %v", id, got[id])
+		}
+	}
+	rel.err = errBoom
+	for id, gone := range src.Resolved(bg, "p1", lines) {
+		if gone {
+			t.Errorf("line %s resolved on a failed read", id)
 		}
 	}
 }

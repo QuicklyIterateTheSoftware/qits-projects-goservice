@@ -56,6 +56,10 @@ func (r *releases) WrapperRow(_ context.Context, projectID, wrapperRepositoryID,
 	return r.rows[branch], r.err
 }
 
+func (r *releases) RequestState(context.Context, string, string) (*app.RequestState, error) {
+	return nil, app.ErrUnknown
+}
+
 // dispatching is the fixture with the dispatch wired: alpha has its wrapper
 // "alpha-alpha", beta none.
 func dispatching(t *testing.T) (*fixture, *testkit.Workspaces, *releases) {

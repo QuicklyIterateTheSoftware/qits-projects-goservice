@@ -1,0 +1,296 @@
+package desktriggers
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	eventstream "qits.wohlben.eu/qits-eventstream-golib"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+)
+
+// The release request sources read qits-release's events (qits-4031). Java
+// read its own tables and raised its lines again on a timer; here only the
+// events raise a line, and a line drops once qits-release's read of the
+// request no longer bears it out.
+
+// foldCause is "fold <first 8 of the sha>", "fold unknown" for none: a fold
+// has no actor, and the phrase can never equal a desk's subject.
+func foldCause(sha string) string {
+	if blank(sha) {
+		return "fold unknown"
+	}
+	return "fold " + id8(strings.TrimSpace(sha))
+}
+
+// foldOf is the sha8 of a "fold <sha8>" cause; "" for any other cause, or
+// an unknown fold (Java ApprovalNeededSource.foldOf).
+func foldOf(cause *string) string {
+	c := text(cause)
+	if !strings.HasPrefix(c, "fold ") {
+		return ""
+	}
+	sha8 := strings.TrimSpace(c[len("fold "):])
+	if sha8 == "unknown" {
+		return ""
+	}
+	return sha8
+}
+
+// onOtherFold: the line names a fold, and the request is on another one.
+func onOtherFold(l store.DeskTriggerEvent, r *app.RequestState) bool {
+	sha8 := foldOf(l.Cause)
+	return sha8 != "" && !strings.HasPrefix(r.MergedSha, sha8)
+}
+
+// requestStates reads, once each, the requests the lines name, by their
+// qualified id: nil for one qits-release no longer knows, absent for one
+// that could not be read.
+func requestStates(ctx context.Context, d *app.Deps, projectID string, lines []store.DeskTriggerEvent) map[string]*app.RequestState {
+	out := map[string]*app.RequestState{}
+	failed := map[string]bool{}
+	for _, l := range lines {
+		if _, read := out[l.ItemRef]; read || failed[l.ItemRef] {
+			continue
+		}
+		r, err := d.ReleasesOf().RequestState(ctx, projectID, l.ItemRef)
+		if err != nil {
+			d.Log.Warn("a desk trigger line of a release request is kept: the request could not be read",
+				"project", projectID, "request", l.ItemRef, "error", err)
+			failed[l.ItemRef] = true
+			continue
+		}
+		out[l.ItemRef] = r
+	}
+	return out
+}
+
+// approvalNeeded: a release request's fold waits on an approval requirement
+// the desk may satisfy (Java ApprovalNeededSource, its event half). admits
+// already says whether the project lets its desk approve. One line per
+// request and requirement.
+type approvalNeeded struct{ d *app.Deps }
+
+func (approvalNeeded) ID() string            { return "approval-needed" }
+func (approvalNeeded) Order() int            { return 20 }
+func (approvalNeeded) Names() []string       { return []string{events.NameApprovalRequirementChanged} }
+func (approvalNeeded) RequestedByDesk() bool { return false }
+
+func (approvalNeeded) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var c events.ApprovalRequirementChanged
+	if err := f.Decode(&c); err != nil {
+		return nil, err
+	}
+	if c.State != "OPEN" || !slices.Contains(c.Admits, "desk") || blank(c.ReleaseRequestQualifiedID) ||
+		blank(c.ReleaseRequestID) {
+		return nil, nil
+	}
+	p, err := project(ctx, q, c.ProjectID)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	label := "waits on " + strings.TrimSpace(c.RequirementID)
+	if !blank(c.Reason) {
+		label += ": " + strings.TrimSpace(c.Reason)
+	}
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.ReleaseRequestID,
+		Cause: foldCause(c.MergedSha), Label: label, EventID: id, OccurredAt: occurred(c.ChangedAt, f)}}, nil
+}
+
+// requirementOf is the requirement id of the label's last "waits on
+// <requirement>[: <reason>]" clause, at its start or after "; "; "" when
+// it carries none (Java ApprovalNeededSource.requirementOf).
+func requirementOf(label *string) string {
+	l := text(label)
+	at := strings.LastIndex(l, "waits on ")
+	if at < 0 || at > 0 && !strings.HasPrefix(l[max(0, at-2):], "; ") {
+		return ""
+	}
+	rest := l[at+len("waits on "):]
+	if colon := strings.Index(rest, ":"); colon >= 0 {
+		rest = rest[:colon]
+	}
+	return strings.TrimSpace(rest)
+}
+
+// Resolved drops a line once its request is gone, has left PENDING and
+// FOLDED, is on another fold, or no longer has the requirement the line
+// names open at its fold. A request that cannot be read keeps its lines.
+func (a approvalNeeded) Resolved(ctx context.Context, projectID string, lines []store.DeskTriggerEvent) map[string]bool {
+	if len(lines) == 0 {
+		return nil
+	}
+	read := requestStates(ctx, a.d, projectID, lines)
+	out := map[string]bool{}
+	for _, l := range lines {
+		r, ok := read[l.ItemRef]
+		if !ok {
+			continue
+		}
+		if r == nil || (r.State != "PENDING" && r.State != "FOLDED") || onOtherFold(l, r) {
+			out[l.ID] = true
+			continue
+		}
+		if id := requirementOf(l.Label); id != "" {
+			req := r.Requirement(id)
+			out[l.ID] = req == nil || req.Satisfied
+			continue
+		}
+		// No requirement named: it holds while any requirement is open.
+		out[l.ID] = len(r.Requirements) > 0 && !slices.ContainsFunc(r.Requirements,
+			func(req app.RequirementState) bool { return !req.Satisfied })
+	}
+	return out
+}
+
+func (approvalNeeded) Render(_ string, events []store.DeskTriggerEvent) string {
+	out := make([]string, len(events))
+	for i, e := range events {
+		out[i] = lines([]store.DeskTriggerEvent{e}, false)
+		if !blank(text(e.Cause)) {
+			out[i] += ", " + *e.Cause
+		}
+	}
+	return "Needs your approval:\n" + strings.Join(out, "\n")
+}
+
+// failedStates are the states a request failed in (Java
+// RequestFailedSource.FAILED_STATES, plus qits-release's SOURCE_MISSING,
+// which Java told as a REJECTED by the fold).
+var failedStates = []string{"REJECTED", "CONFLICTED", "SOURCE_MISSING", "FAILED"}
+
+// requestFailed: a release request was rejected, conflicted or failed, and
+// no active agent owns a branch it carries (Java RequestFailedSource, its
+// event half). An agent that owns one owns the failure: its branch wait
+// breaks on it (qits-4036 restores the fyi turn); the desk is the overseer
+// of what nobody else owns.
+type requestFailed struct{ d *app.Deps }
+
+func (requestFailed) ID() string            { return "request-failed" }
+func (requestFailed) Order() int            { return 40 }
+func (requestFailed) Names() []string       { return []string{events.NameReleaseRequestStateChanged} }
+func (requestFailed) RequestedByDesk() bool { return false }
+
+// workBranch is a branch named for a work item: ticket/, epic/ or
+// external/, the item's qualified id, then optionally "-<anything>".
+var workBranch = regexp.MustCompile(`^(?:ticket|epic|external)/([a-z0-9][a-z0-9-]*?-[0-9]+)(?:-.+)?$`)
+
+// branchItem is the qualified id of the work item branch is named for; ""
+// for a branch named for none (main, maintenance/…, any other).
+func branchItem(branch string) string {
+	if m := workBranch.FindStringSubmatch(branch); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var c events.ReleaseRequestStateChanged
+	if err := f.Decode(&c); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(failedStates, c.State) || blank(c.ReleaseRequestQualifiedID) || blank(c.ReleaseRequestID) {
+		return nil, nil
+	}
+	p, err := project(ctx, q, c.ProjectID)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	var branches, workIDs []string
+	for _, b := range c.Branches {
+		b = strings.TrimSpace(b)
+		if b == "" || b == "main" || slices.Contains(branches, b) {
+			continue
+		}
+		branches = append(branches, b)
+		slug, number, ok := resolve.ParseQualified(branchItem(b))
+		if !ok || slug != p.Slug {
+			continue
+		}
+		e, err := q.GetEntityByNumber(ctx, store.GetEntityByNumberParams{ProjectID: p.ID, Number: number})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(workIDs, e.ID) {
+			workIDs = append(workIDs, e.ID)
+		}
+	}
+	var agents int
+	if len(workIDs) > 0 {
+		for _, a := range r.d.Agents().AgentsFor(ctx, workIDs) {
+			if a.Active() {
+				return nil, nil
+			}
+			agents++
+		}
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	why := "its agent is gone"
+	switch {
+	case len(branches) == 0:
+		why = "no agent owns it"
+	case agents == 0:
+		why = "no agent owns " + strings.Join(branches, ", ")
+	}
+	label := c.State
+	if detail := text(c.Detail); !blank(detail) {
+		label += ": " + cut(detail)
+	}
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.ReleaseRequestID,
+		Cause: foldCause(text(c.MergedSha)), Label: label + "; " + why, EventID: id, OccurredAt: occurred(c.ChangedAt, f)}}, nil
+}
+
+// stateOf is the state the label opens with ("<STATE>: …" or "<STATE>; …");
+// "" when it opens with none (Java RequestFailedSource.stateOf).
+func stateOf(label *string) string {
+	l := text(label)
+	if end := strings.IndexAny(l, ":;"); end >= 0 {
+		l = l[:end]
+	}
+	if l = strings.TrimSpace(l); slices.Contains(failedStates, l) {
+		return l
+	}
+	return ""
+}
+
+// Resolved drops a line once its request is gone, has left the state the
+// line names (or every failed state), or is on another fold. A request that
+// cannot be read keeps its lines.
+func (r requestFailed) Resolved(ctx context.Context, projectID string, lines []store.DeskTriggerEvent) map[string]bool {
+	if len(lines) == 0 {
+		return nil
+	}
+	read := requestStates(ctx, r.d, projectID, lines)
+	out := map[string]bool{}
+	for _, l := range lines {
+		st, ok := read[l.ItemRef]
+		if !ok {
+			continue
+		}
+		state := stateOf(l.Label)
+		out[l.ID] = st == nil || !slices.Contains(failedStates, st.State) || (state != "" && st.State != state) ||
+			onOtherFold(l, st)
+	}
+	return out
+}
+
+func (requestFailed) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Release requests that failed, with no active agent told:\n" + lines(events, false)
+}

@@ -449,6 +449,37 @@ type ReleaseRequests interface {
 	// WrapperRow is the wrapper repository's ledger row for branch and the
 	// request it names; nil when there is no row. It moves nothing.
 	WrapperRow(ctx context.Context, projectID, wrapperRepositoryID, branch string) (*WrapperRow, error)
+	// RequestState is the project's release request ref names (its id or
+	// qualified id) as qits-release reads it now; nil when qits-release
+	// knows it no more. The desk reads it to drop the lines that no longer
+	// hold.
+	RequestState(ctx context.Context, projectID, ref string) (*RequestState, error)
+}
+
+// RequestState is where a release request stands now: its state, the fold
+// it is on, and the approval requirements of that fold.
+type RequestState struct {
+	ID, QualifiedID, State string
+	// MergedSha is the fold's sha; "" before the first fold.
+	MergedSha string
+	// Requirements are the fold's approval requirements.
+	Requirements []RequirementState
+}
+
+// RequirementState is one approval requirement of a fold.
+type RequirementState struct {
+	ID        string
+	Satisfied bool
+}
+
+// Requirement is the fold's requirement id; nil when the fold has none.
+func (r RequestState) Requirement(id string) *RequirementState {
+	for i := range r.Requirements {
+		if r.Requirements[i].ID == id {
+			return &r.Requirements[i]
+		}
+	}
+	return nil
 }
 
 // NoReleases knows no release request: every read answers ErrUnknown.
@@ -471,6 +502,11 @@ func (NoReleases) WrapperEnded(context.Context, string, string, string) (Wrapper
 
 // WrapperRow answers ErrUnknown.
 func (NoReleases) WrapperRow(context.Context, string, string, string) (*WrapperRow, error) {
+	return nil, ErrUnknown
+}
+
+// RequestState answers ErrUnknown.
+func (NoReleases) RequestState(context.Context, string, string) (*RequestState, error) {
 	return nil, ErrUnknown
 }
 

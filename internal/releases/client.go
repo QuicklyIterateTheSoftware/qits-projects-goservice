@@ -1,5 +1,6 @@
 // Package releases calls qits-release-service for the phase advance and
-// ticket completion flows (app.ReleaseRequests, qits-3397).
+// ticket completion flows (app.ReleaseRequests, qits-3397), and for the
+// desk triggers' read of a release request (qits-4031).
 package releases
 
 import (
@@ -301,7 +302,46 @@ func (c *Client) ledgerRow(ctx context.Context, projectID, repositoryID, branch 
 // wrapperRequest is the project's release request id; nil when qits-release
 // answers 404.
 func (c *Client) wrapperRequest(ctx context.Context, projectID, id string) (*app.WrapperRequest, error) {
-	path := "/release/api/projects/" + url.PathEscape(projectID) + "/release-requests/" + url.PathEscape(id)
+	r, err := c.projectRequest(ctx, projectID, id)
+	if err != nil || r == nil {
+		return nil, err
+	}
+	return &app.WrapperRequest{ID: r.ID, QualifiedID: r.QualifiedID, State: r.State, ApprovalState: r.ApprovalState,
+		WithdrawnEmpty: r.State == "WITHDRAWN" && withdrawnEmpty(r.Detail)}, nil
+}
+
+// RequestState is the project's release request ref names, its id or its
+// qualified id, as qits-release reads it now; nil when it answers 404.
+func (c *Client) RequestState(ctx context.Context, projectID, ref string) (*app.RequestState, error) {
+	r, err := c.projectRequest(ctx, projectID, ref)
+	if err != nil || r == nil {
+		return nil, err
+	}
+	out := &app.RequestState{ID: r.ID, QualifiedID: r.QualifiedID, State: r.State, MergedSha: r.MergedSha}
+	for _, req := range r.ApprovalRequirements {
+		out.Requirements = append(out.Requirements, app.RequirementState{ID: req.ID, Satisfied: req.Satisfied})
+	}
+	return out, nil
+}
+
+// projectRequest is the part of qits-release's ReleaseRequestDto read here.
+type projectRequest struct {
+	ID                   string `json:"id"`
+	QualifiedID          string `json:"qualifiedId"`
+	State                string `json:"state"`
+	ApprovalState        string `json:"approvalState"`
+	Detail               string `json:"detail"`
+	MergedSha            string `json:"mergedSha"`
+	ApprovalRequirements []struct {
+		ID        string `json:"id"`
+		Satisfied bool   `json:"satisfied"`
+	} `json:"approvalRequirements"`
+}
+
+// projectRequest is the project's release request ref names
+// (ProjectReleaseRequest there); nil when qits-release answers 404.
+func (c *Client) projectRequest(ctx context.Context, projectID, ref string) (*projectRequest, error) {
+	path := "/release/api/projects/" + url.PathEscape(projectID) + "/release-requests/" + url.PathEscape(ref)
 	status, body, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err
@@ -313,20 +353,12 @@ func (c *Client) wrapperRequest(ctx context.Context, projectID, id string) (*app
 		return nil, answered(status, body)
 	}
 	var answer struct {
-		Request struct {
-			ID            string `json:"id"`
-			QualifiedID   string `json:"qualifiedId"`
-			State         string `json:"state"`
-			ApprovalState string `json:"approvalState"`
-			Detail        string `json:"detail"`
-		} `json:"request"`
+		Request projectRequest `json:"request"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("release: a release request that is no JSON: %w", err)
 	}
-	r := answer.Request
-	return &app.WrapperRequest{ID: r.ID, QualifiedID: r.QualifiedID, State: r.State, ApprovalState: r.ApprovalState,
-		WithdrawnEmpty: r.State == "WITHDRAWN" && withdrawnEmpty(r.Detail)}, nil
+	return &answer.Request, nil
 }
 
 // javaEmptyWrapperWithdrawn is the detail Java's ReleaseRequests wrote on a

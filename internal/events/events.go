@@ -259,6 +259,43 @@ type ReleaseRequestThreadCommented struct {
 	Mentions                  []string `json:"mentions"`
 }
 
+// NameApprovalRequirementChanged is qits-release's event of an approval
+// requirement's state on one fold (qits-3377); NameReleaseRequestStateChanged
+// its event of a release request's state moving. This service only reads
+// them, under the bare name, as it reads NameReleaseRequestThreadCommented.
+const (
+	NameApprovalRequirementChanged = "ApprovalRequirementChanged"
+	NameReleaseRequestStateChanged = "ReleaseRequestStateChanged"
+)
+
+// ApprovalRequirementChanged is the part of it a desk reads. projectId is
+// the project's slug where the request has one.
+type ApprovalRequirementChanged struct {
+	ReleaseRequestID          string   `json:"releaseRequestId"`
+	ReleaseRequestQualifiedID string   `json:"releaseRequestQualifiedId"`
+	ProjectID                 string   `json:"projectId"`
+	MergedSha                 string   `json:"mergedSha"`
+	RequirementID             string   `json:"requirementId"`
+	Reason                    string   `json:"reason"`
+	Admits                    []string `json:"admits"`
+	State                     string   `json:"state"`
+	ChangedAt                 string   `json:"changedAt"`
+}
+
+// ReleaseRequestStateChanged is the part of it a desk reads. projectId is
+// the project's slug where the request has one; branches are the request's
+// sources, main among them.
+type ReleaseRequestStateChanged struct {
+	ReleaseRequestID          string   `json:"releaseRequestId"`
+	ReleaseRequestQualifiedID string   `json:"releaseRequestQualifiedId"`
+	ProjectID                 string   `json:"projectId"`
+	State                     string   `json:"state"`
+	ChangedAt                 string   `json:"changedAt"`
+	MergedSha                 *string  `json:"mergedSha"`
+	Detail                    *string  `json:"detail"`
+	Branches                  []string `json:"branches"`
+}
+
 // The idea events (Java bus/IdeaCreated, IdeaUpdated, IdeaArchived,
 // IdeaUnarchived): one payload, four names. projectId is the project's slug,
 // or its id when the slug cannot be read.

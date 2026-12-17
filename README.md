@@ -186,15 +186,23 @@ The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-ver
 under its event prefix), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed) and
 `capacity-opened` (AgentObsolete, and AgentRemoved for DISCARDED or UNKNOWN_TO_DAEMON, when the
 project then has a free workspace slot and nothing waits; its lines drop once the slots are known
-and closed). A window of a project with delivery on ends with its Slots section: the items running
-of the slots the targets can hold, the items waiting for a workspace, and the running items at
-VERIFIED with how long. Not ported:
+and closed), `approval-needed` (qits-release's ApprovalRequirementChanged: a requirement OPEN that
+admits `desk`; its line drops once qits-release's read of the request shows it gone, out of
+PENDING and FOLDED, on another fold, or the requirement no longer open) and `request-failed`
+(qits-release's ReleaseRequestStateChanged into REJECTED, CONFLICTED, SOURCE_MISSING or FAILED, unless an ACTIVE
+agent of qits-workspaces owns a work item a `ticket/`, `epic/` or `external/` branch of the request
+names; its line drops once the request is gone, has left that state or is on another fold). A
+request that qits-release cannot read keeps its lines. A window of a project with delivery on
+ends with its Slots section: the items running of the slots the targets can hold, the items waiting
+for a workspace, and the running items at VERIFIED with how long. Not ported:
 
 - The scan sources (`agent-idle`, `request-stalled`, `ship-missing`, `target-connectivity`), the
-  scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), and the
-  re-raise of unanswered lines every 2 hours: they find triggers because time passed, which is a
-  timer on the desk (owner ruling).
-- `approval-needed` and `request-failed`: they read release requests, which move to qits-release.
+  scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), the scans of
+  `approval-needed` and `request-failed`, and the re-raise of unanswered lines every 2 hours: they
+  find triggers because time passed, which is a timer on the desk (owner ruling).
+- The parts of `approval-needed` and `request-failed` that read qits-release's tables: the
+  request's items' text before an approval line's label, the principal of a decline, and the
+  ledger's per-attempt keying of a failed fold.
 - A `wait-broken` line is not dropped once its agent is gone: qits-workspaces' agent read answers
   no agents when it fails, so a drop would rest on no evidence.
 - A prompt that got no answer records only that, never the transport's error text.

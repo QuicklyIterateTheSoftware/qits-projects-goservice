@@ -94,7 +94,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (8 names)",
+      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (10 names)",
       "pending": false,
       "providerStates": [
         {
@@ -109,7 +109,7 @@
             "200"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,ReleaseRequestThreadCommented,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ],
           "order": [
             "stored"
@@ -457,7 +457,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (8 names)",
+      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (10 names)",
       "pending": false,
       "providerStates": [
         {
@@ -472,7 +472,7 @@
             "1"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,DeskWaitClosed,ReleaseRequestThreadCommented,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ]
         }
       },
