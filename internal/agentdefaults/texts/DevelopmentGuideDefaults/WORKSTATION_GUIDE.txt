@@ -107,10 +107,17 @@ If your session hands work to subagents:
   one across steps, neither resuming it nor sending it follow-up work: a subagent's prompt
   cache expires early, so a reused one pays for its whole context again. Start a fresh
   subagent with a complete brief for each new piece of work instead.
-- Only the main session declares waits. A subagent never runs `qits wait`: when its work has
-  to wait on something, it ends and tells the main session what to wait for. Say so in every
-  brief. When the wait closes, start a fresh subagent with a complete brief and the wait's
-  outcome.
+- Only the main session declares waits. A wait (a release request, a build, an automation, a
+  review) lasts far longer than a subagent's prompt cache, about 5 minutes. So a subagent never
+  waits idle: no `qits wait`, and no monitor or sleep loop of its own. When only a wait is left,
+  it stops its shells and watchers and ends with a handoff: what to wait for (the request ids
+  and the state), the exact next steps, the branches and clone paths, and the ticket ids. Say
+  so in every brief.
+- When a subagent has declared a wait and no longer works, ask it for that handoff and stop it.
+  Do not leave it open.
+- Watch all waits yourself, with one cheap watcher that reports only changes. Keep the handoffs
+  in one place. When a wait ends or fails, start a fresh subagent from its handoff with a
+  complete brief and the wait's outcome.
 
 ## Ship a change
 

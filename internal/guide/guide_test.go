@@ -31,8 +31,9 @@ func TestRender(t *testing.T) {
 	ws := guide.Variants[0]
 	md := render(ws, "")
 	// The Java service's answer as its golden master records it was b105ea5defd1ced6; qits-3967
-	// moved the workstation guide off the removed `qits ci` commands.
-	if h := guide.Hash(md); h != "cf33e8abcb6adf47" {
+	// moved the workstation guide off the removed `qits ci` commands; qits-4042 told the main
+	// session to stop subagents that only wait.
+	if h := guide.Hash(md); h != "fab1fdd7b28964f7" {
 		t.Fatalf("workstation hash: %s", h)
 	}
 	if strings.Contains(md, "# Development flow") {

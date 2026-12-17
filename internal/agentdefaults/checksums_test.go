@@ -89,7 +89,8 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/QITS_3967_PREVIOUS_DEVELOPMENT_FLOW.txt":    "f2705c90985a77f96f0b305b3988e3a8fa7fd0fadda9efab366f32103ef6802e",
 	"DevelopmentGuideDefaults/QITS_3967_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "ddeeaac628b4b3ef79bf81bf74d7b7439e998abffb7ae206c8509cb395462048",
 	"DevelopmentGuideDefaults/QITS_3967_PREVIOUS_WORKSTATION_GUIDE.txt":   "f6f1076219f76375504b2d0c50ef54050c83132317a062138316dbfaf365dff5",
+	"DevelopmentGuideDefaults/QITS_4042_PREVIOUS_WORKSTATION_GUIDE.txt":   "51420326b795fd017621a7b07de115d1dcc22ffea0e0a2f53a962e3fee6e9401",
 	"DevelopmentGuideDefaults/QITS_706_PREVIOUS_DEVELOPMENT_FLOW.txt":     "2088cccc883f6625eb8a7d833708787d018d119c88520aa4a0c7ff10d7bf47d3",
 	"DevelopmentGuideDefaults/REFINEMENT_GUIDE.txt":                       "0b4c1fa7de177d42ec84078b22ad6c8fb548bb119c617ef4f05948d1b4474884",
-	"DevelopmentGuideDefaults/WORKSTATION_GUIDE.txt":                      "51420326b795fd017621a7b07de115d1dcc22ffea0e0a2f53a962e3fee6e9401",
+	"DevelopmentGuideDefaults/WORKSTATION_GUIDE.txt":                      "ebabad757ec708ca08c363d078cd92e6d9e362cdf0fb65be0b1cd94385adef92",
 }

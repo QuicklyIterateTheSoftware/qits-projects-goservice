@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 86 {
-		t.Fatalf("%d texts, %d checksums; 86 were extracted", seen, len(checksums))
+	if seen != len(checksums) || seen != 87 {
+		t.Fatalf("%d texts, %d checksums; 87 were extracted", seen, len(checksums))
 	}
 }
 
@@ -147,7 +147,7 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 5 || len(rolls[0].Previous) != 10 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 1 ||
+	if len(rolls) != 5 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 1 ||
 		len(rolls[3].Previous) != 15 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 2 {
 		t.Fatal(rolls)
 	}
