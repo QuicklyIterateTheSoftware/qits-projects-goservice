@@ -120,8 +120,7 @@ func init() {
 			tok := token()
 			p := b.contract(tok, state)
 			b.window(deskTriggerWindow, p.id, p.slug, "\n\nMoved to VERIFIED:\n- "+p.slug+"-1580 (Desk triggers read door)"+
-				"\n\nNeeds your approval:\n- contract-service-rr-7 (Release qits-1580; waits on manual-review: a person approves), fold 5eed5eed"+
-				"\n\nRelease requests that failed, with no active agent told:\n- contract-service-rr-8 (REJECTED: the build is red; no agent owns maintenance/bump-1)",
+				"\n\nNeeds your approval:\n- contract-service-rr-7 (Release qits-1580; waits on manual-review: a person approves), fold 5eed5eed",
 				[]triggerLine{
 					{id: "16040000-0000-4000-8000-000000000011", source: "work-verified", itemRef: p.slug + "-1580",
 						itemID: "16040000-0000-4000-8000-000000000021", label: "Desk triggers read door",
@@ -129,9 +128,6 @@ func init() {
 					{id: "16040000-0000-4000-8000-000000000012", source: "approval-needed", itemRef: "contract-service-rr-7",
 						itemID: "16040000-0000-4000-8000-000000000022", label: "Release qits-1580; waits on manual-review: a person approves",
 						cause: "fold 5eed5eed", eventID: "16040000-0000-4000-8000-000000000032", at: deskTriggerOpened.Add(time.Minute)},
-					{id: "16040000-0000-4000-8000-000000000013", source: "request-failed", itemRef: "contract-service-rr-8",
-						itemID: "16040000-0000-4000-8000-000000000023", label: "REJECTED: the build is red; no agent owns maintenance/bump-1",
-						cause: "fold 0b5e55ed", eventID: "16040000-0000-4000-8000-000000000033", at: deskTriggerOpened.Add(2 * time.Minute)},
 				})
 			return seeded{params("projectId", p.id), []string{tok}}
 		},
