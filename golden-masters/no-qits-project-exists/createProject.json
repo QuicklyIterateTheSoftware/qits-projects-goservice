@@ -1,0 +1,30 @@
+{
+  "project": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "qits",
+    "slug": "qits",
+    "description": "The qits repositories themselves, created by the bootstrap.",
+    "dns": {
+      "domain": "qits.example.test",
+      "type": "CNAME",
+      "value": "node.example.test"
+    },
+    "frontDeskLifecycle": "ON_DEMAND",
+    "delivery": {
+      "enabled": false,
+      "startRefined": false,
+      "approves": []
+    }
+  },
+  "wrapper": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "qits-qits",
+    "backupUrl": null,
+    "mainBranch": "main",
+    "archetype": "PROJECT",
+    "component": null,
+    "projectId": "00000000-0000-4000-8000-000000000001",
+    "lastBackup": null,
+    "cloneUrl": "https://githost.example.test/git/qits/qits-qits"
+  }
+}
