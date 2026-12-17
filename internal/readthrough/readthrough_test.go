@@ -74,3 +74,34 @@ func TestReadThroughMigratesEntityCommentsAndActiveDossierOnly(t *testing.T) {
 		t.Fatalf("next_number = %d, %v; want 3", nextNum, err)
 	}
 }
+
+// An idea read through takes its project's next number (qits-3611).
+func TestReadThroughNumbersAnIdea(t *testing.T) {
+	env := testkit.Start(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/projects/api/projects/p1":
+			_, _ = w.Write([]byte(`{"project":{"id":"p1","name":"Demo","slug":"demo","frontDeskLifecycle":"ON_DEMAND","delivery":{"enabled":false,"startRefined":false,"approves":[]}}}`))
+		case "/projects/api/ideas/i1":
+			_, _ = w.Write([]byte(`{"id":"i1","projectId":"p1","title":"Faster builds","status":"PLANNED","archived":false,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	m := &Migrator{BaseURL: srv.URL, HTTP: srv.Client(), DB: env.Deps.DB, Log: env.Deps.Log}
+	ctx := context.Background()
+	q := store.New(env.Deps.DB)
+	if _, err := q.NextIdeaNumber(ctx, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.EnsureIdea(ctx, "i1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.EnsureIdea(ctx, "i1"); err != nil {
+		t.Fatal(err)
+	}
+	if id, found, err := resolve.IdeaID(ctx, q, "demo-i-2"); err != nil || !found || id != "i1" {
+		t.Fatalf("demo-i-2 = %q, %v, %v", id, found, err)
+	}
+}

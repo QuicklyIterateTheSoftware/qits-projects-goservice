@@ -1,14 +1,179 @@
 package store_test
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"io/fs"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/fstest"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/migrations"
 )
 
+// ideaNumbers keeps the numbers the seeded ideas take apart.
+var ideaNumbers atomic.Int64
+
 func idea(id, project string, created int) store.InsertIdeaParams {
-	return store.InsertIdeaParams{ID: id, ProjectID: project, Title: "idea " + id, Status: "PLANNED", CreatedAt: at(created)}
+	return store.InsertIdeaParams{ID: id, ProjectID: project, Number: ideaNumbers.Add(1), Title: "idea " + id,
+		Status: "PLANNED", CreatedAt: at(created)}
+}
+
+// An idea's number counts up per project from 1 and is never handed out
+// twice, also after the idea it named is deleted; two ideas of a project
+// never share one (qits-3611).
+func TestIdeaNumbers(t *testing.T) {
+	pool := testkit.Database(t)
+	q := store.New(pool)
+	next := func(project string) int64 {
+		t.Helper()
+		n, err := q.NextIdeaNumber(bg, project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if a, b, c := next("p"), next("p"), next("o"); a != 1 || b != 2 || c != 1 {
+		t.Fatal(a, b, c)
+	}
+	one := idea("one", "p", 0)
+	one.Number = next("p")
+	if err := q.InsertIdea(bg, one); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := q.GetIdeaIDByNumber(bg, store.GetIdeaIDByNumberParams{ProjectID: "p", Number: 3}); err != nil || id != "one" {
+		t.Fatal(id, err)
+	}
+	if _, err := q.GetIdeaIDByNumber(bg, store.GetIdeaIDByNumberParams{ProjectID: "o", Number: 3}); err == nil {
+		t.Fatal("another project's number names the idea")
+	}
+	twin := idea("twin", "p", 0)
+	twin.Number = 3
+	if err := q.InsertIdea(bg, twin); code(err) != uniqueViolation {
+		t.Fatal(err)
+	}
+	elsewhere := idea("elsewhere", "o", 0)
+	elsewhere.Number = 3
+	if err := q.InsertIdea(bg, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := q.ListIdeaNumbers(bg, []string{"one", "elsewhere", "none"}); err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	if got, _ := q.GetIdea(bg, "one"); got.Number != 3 {
+		t.Fatal(got)
+	}
+	if _, err := pool.Exec(bg, "delete from idea where id = 'one'"); err != nil {
+		t.Fatal(err)
+	}
+	if n := next("p"); n != 4 {
+		t.Fatalf("after the delete the next number is %d, not 4: a number is never reused", n)
+	}
+}
+
+// fresh is a pool on an empty schema of the package's Postgres.
+func fresh(t *testing.T) *db.Pool {
+	t.Helper()
+	url := pgtest.DSN(t)
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	schema := "m_" + hex.EncodeToString(b)
+	admin, err := pgxpool.New(bg, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(bg, "create schema "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(context.Background(), "drop schema "+schema+" cascade")
+		admin.Close()
+	})
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := db.Open(bg, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// before is the migrations older than version.
+func before(t *testing.T, version string) fs.FS {
+	t.Helper()
+	out := fstest.MapFS{}
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if strings.Compare(n, version) >= 0 {
+			continue
+		}
+		b, err := fs.ReadFile(migrations.FS, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[n] = &fstest.MapFile{Data: b}
+	}
+	return out
+}
+
+// V0010 numbers the ideas already there per project in creation order, the
+// id breaking ties, and the next number of each project follows its highest
+// (qits-3611).
+func TestTheIdeasAlreadyThereAreNumberedInCreationOrder(t *testing.T) {
+	pool := fresh(t)
+	if _, err := db.Migrate(bg, pool, before(t, "V0010"), db.MigrateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct {
+		id, project string
+		created     int
+	}{{"late", "p", 5}, {"b-tie", "p", 1}, {"a-tie", "p", 1}, {"first", "p", 0}, {"other", "o", 3}} {
+		if _, err := pool.Exec(bg, `insert into idea (id, project_id, title, status, created_at, updated_at)
+			values ($1, $2, 't', 'PLANNED', $3, $3)`, r.id, r.project, at(r.created)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Migrate(bg, pool, migrations.FS, db.MigrateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	q := store.New(pool)
+	all, err := q.ListIdeaNumbers(bg, []string{"late", "b-tie", "a-tie", "first", "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, r := range all {
+		got[r.ID] = r.Number
+	}
+	want := map[string]int64{"first": 1, "a-tie": 2, "b-tie": 3, "late": 4, "other": 1}
+	for id, n := range want {
+		if got[id] != n {
+			t.Fatalf("numbers %v, want %v", got, want)
+		}
+	}
+	if n, err := q.NextIdeaNumber(bg, "p"); err != nil || n != 5 {
+		t.Fatal(n, err)
+	}
+	if n, err := q.NextIdeaNumber(bg, "o"); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if n, err := q.NextIdeaNumber(bg, "new"); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
 }
 
 func TestIdeas(t *testing.T) {

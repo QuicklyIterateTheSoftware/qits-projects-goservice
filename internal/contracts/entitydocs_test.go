@@ -37,7 +37,9 @@ var entityDocs = entitydocs.Options{
 		"work_need":   entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
 		"audit_entry": entitydocs.Domain("getWorkAudit"),
 		// ideas and pitches
-		"idea":          entitydocs.Domain("listIdeas", "getIdea", "createIdea", "patchIdea", "archiveIdea", "unarchiveIdea"),
+		"idea": entitydocs.Domain("listIdeas", "getIdea", "createIdea", "patchIdea", "archiveIdea", "unarchiveIdea"),
+		"idea_number_sequence": entitydocs.Technical("The next number of each project's idea logical ids; " +
+			"an idea's qualifiedId shows the number it took"),
 		"pitch":         entitydocs.Domain("listPitches", "getPitch", "createPitch", "archivePitch"),
 		"pitch_version": entitydocs.Domain("getPitch", "getPitchVersion", "addPitchVersion"),
 		// dossiers

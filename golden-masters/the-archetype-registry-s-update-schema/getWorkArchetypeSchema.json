@@ -58,7 +58,7 @@
         "null"
       ],
       "pattern": "\\S",
-      "description": "The idea this work was inspired by: the id of an idea of the same project (GET /projects/api/ideas). An archived idea may be named."
+      "description": "The idea this work was inspired by: the id or the logical id (<project slug>-i-<n>) of an idea of the same project (GET /projects/api/ideas). An archived idea may be named."
     },
     "priority": {
       "type": [

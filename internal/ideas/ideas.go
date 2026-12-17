@@ -49,38 +49,94 @@ func (s Service) q() *store.Queries { return store.New(s.D.DB) }
 
 func badRequest(msg string) error { return &app.HTTPError{Status: http.StatusBadRequest, Message: msg} }
 
-// Idea is an idea on the wire (Java IdeaDto).
+// Idea is an idea on the wire (Java IdeaDto). QualifiedID is its logical
+// id, "<project slug>-i-<n>" (qits-3611), and EnabledByQualifiedID the
+// enabling idea's; each is null without a slug.
 type Idea struct {
-	ID            string  `json:"id"`
-	ProjectID     string  `json:"projectId"`
-	Title         string  `json:"title"`
-	Description   *string `json:"description"`
-	EnabledBy     *string `json:"enabledBy"`
-	Status        string  `json:"status"`
-	Archived      bool    `json:"archived"`
-	ArchiveReason *string `json:"archiveReason"`
-	ArchivedAt    *string `json:"archivedAt"`
-	Priority      *int32  `json:"priority"`
-	CreatedAt     string  `json:"createdAt"`
-	UpdatedAt     string  `json:"updatedAt"`
+	ID                   string  `json:"id"`
+	QualifiedID          *string `json:"qualifiedId"`
+	ProjectID            string  `json:"projectId"`
+	Title                string  `json:"title"`
+	Description          *string `json:"description"`
+	EnabledBy            *string `json:"enabledBy"`
+	EnabledByQualifiedID *string `json:"enabledByQualifiedId"`
+	Status               string  `json:"status"`
+	Archived             bool    `json:"archived"`
+	ArchiveReason        *string `json:"archiveReason"`
+	ArchivedAt           *string `json:"archivedAt"`
+	Priority             *int32  `json:"priority"`
+	CreatedAt            string  `json:"createdAt"`
+	UpdatedAt            string  `json:"updatedAt"`
 }
 
-func wire(i store.Idea) Idea {
-	return Idea{ID: i.ID, ProjectID: i.ProjectID, Title: i.Title, Description: i.Description, EnabledBy: i.EnabledBy,
+// numbers are idea numbers by id: what renders the logical id of an idea
+// that is named, not read (enabledBy).
+type numbers map[string]int64
+
+// qualified is the logical id of the idea id names, nil when it is not in n.
+func (n numbers) qualified(slug string, id *string) *string {
+	if id == nil {
+		return nil
+	}
+	num, ok := n[*id]
+	if !ok {
+		return nil
+	}
+	return resolve.QualifiedIdea(slug, num)
+}
+
+// numbersOf reads the numbers of the ideas ids name (nil ones skipped).
+func numbersOf(ctx context.Context, q *store.Queries, ids ...*string) (numbers, error) {
+	var named []string
+	for _, id := range ids {
+		if id != nil && !slices.Contains(named, *id) {
+			named = append(named, *id)
+		}
+	}
+	out := numbers{}
+	if len(named) == 0 {
+		return out, nil
+	}
+	rows, err := q.ListIdeaNumbers(ctx, named)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.ID] = r.Number
+	}
+	return out, nil
+}
+
+// wire is i on the wire; slug is its project's, n holds its enabler's number.
+func wire(i store.Idea, slug string, n numbers) Idea {
+	return Idea{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), ProjectID: i.ProjectID, Title: i.Title,
+		Description: i.Description, EnabledBy: i.EnabledBy, EnabledByQualifiedID: n.qualified(slug, i.EnabledBy),
 		Status: i.Status, Archived: i.Archived, ArchiveReason: i.ArchiveReason, ArchivedAt: events.InstantPtr(i.ArchivedAt),
 		Priority: i.Priority, CreatedAt: events.Instant(i.CreatedAt), UpdatedAt: events.Instant(i.UpdatedAt)}
 }
 
-// Ref is another idea in brief (Java IdeaRef).
-type Ref struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Status   string `json:"status"`
-	Archived bool   `json:"archived"`
+// wireOf is one idea on the wire with its project's slug and its enabler's
+// number read.
+func (s Service) wireOf(ctx context.Context, i store.Idea) (Idea, error) {
+	q := s.q()
+	n, err := numbersOf(ctx, q, i.EnabledBy)
+	if err != nil {
+		return Idea{}, err
+	}
+	return wire(i, resolve.SlugOf(ctx, q, i.ProjectID), n), nil
 }
 
-func ref(i store.Idea) Ref {
-	return Ref{ID: i.ID, Title: i.Title, Status: i.Status, Archived: i.Archived}
+// Ref is another idea in brief (Java IdeaRef).
+type Ref struct {
+	ID          string  `json:"id"`
+	QualifiedID *string `json:"qualifiedId"`
+	Title       string  `json:"title"`
+	Status      string  `json:"status"`
+	Archived    bool    `json:"archived"`
+}
+
+func ref(i store.Idea, slug string) Ref {
+	return Ref{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), Title: i.Title, Status: i.Status, Archived: i.Archived}
 }
 
 // InspiredWork is a work item naming the idea (Java InspiredWork).
@@ -95,27 +151,30 @@ type InspiredWork struct {
 // Detail is one idea with the work it inspired and the ideas it enables
 // (Java IdeaDetail).
 type Detail struct {
-	ID            string         `json:"id"`
-	ProjectID     string         `json:"projectId"`
-	Title         string         `json:"title"`
-	Description   *string        `json:"description"`
-	EnabledBy     *string        `json:"enabledBy"`
-	EnabledByIdea *Ref           `json:"enabledByIdea"`
-	Status        string         `json:"status"`
-	Archived      bool           `json:"archived"`
-	ArchiveReason *string        `json:"archiveReason"`
-	ArchivedAt    *string        `json:"archivedAt"`
-	Priority      *int32         `json:"priority"`
-	CreatedAt     string         `json:"createdAt"`
-	UpdatedAt     string         `json:"updatedAt"`
-	Inspired      []InspiredWork `json:"inspired"`
-	Enables       []Ref          `json:"enables"`
+	ID                   string         `json:"id"`
+	QualifiedID          *string        `json:"qualifiedId"`
+	ProjectID            string         `json:"projectId"`
+	Title                string         `json:"title"`
+	Description          *string        `json:"description"`
+	EnabledBy            *string        `json:"enabledBy"`
+	EnabledByQualifiedID *string        `json:"enabledByQualifiedId"`
+	EnabledByIdea        *Ref           `json:"enabledByIdea"`
+	Status               string         `json:"status"`
+	Archived             bool           `json:"archived"`
+	ArchiveReason        *string        `json:"archiveReason"`
+	ArchivedAt           *string        `json:"archivedAt"`
+	Priority             *int32         `json:"priority"`
+	CreatedAt            string         `json:"createdAt"`
+	UpdatedAt            string         `json:"updatedAt"`
+	Inspired             []InspiredWork `json:"inspired"`
+	Enables              []Ref          `json:"enables"`
 }
 
 // Ranked is one idea a drop renumbered (Java IdeaPriority).
 type Ranked struct {
-	ID       string `json:"id"`
-	Priority int32  `json:"priority"`
+	ID          string  `json:"id"`
+	QualifiedID *string `json:"qualifiedId"`
+	Priority    int32   `json:"priority"`
 }
 
 // Change is one thing that happened to an idea, announced after its write
@@ -205,21 +264,37 @@ func Recompute(ctx context.Context, q *store.Queries, named []*string, by *strin
 	return out, nil
 }
 
-// RequireInspirable: a work item of projectID may name ideaID only when it
-// is an idea of the same project, archived or not (Java
-// IdeaService.requireInspirable). Called inside the work write.
-func RequireInspirable(ctx context.Context, q *store.Queries, ideaID, projectID string) error {
-	idea, err := q.GetIdea(ctx, ideaID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return badRequest("inspiredBy names no idea: " + ideaID)
-	}
+// RequireInspirable: a work item of projectID may name the idea named only
+// when it is an idea of the same project, archived or not (Java
+// IdeaService.requireInspirable). named is its id or its logical id
+// (qits-3611); the answer is the idea, whose id the work stores. Called
+// inside the work write.
+func RequireInspirable(ctx context.Context, q *store.Queries, named, projectID string) (store.Idea, error) {
+	id, found, err := resolve.IdeaID(ctx, q, named)
 	if err != nil {
-		return err
+		return store.Idea{}, err
+	}
+	if !found {
+		return store.Idea{}, badRequest("inspiredBy names no idea: " + named)
+	}
+	idea, err := q.GetIdea(ctx, id)
+	if err != nil {
+		return store.Idea{}, err
 	}
 	if idea.ProjectID != projectID {
-		return badRequest("inspiredBy must name an idea of the same project: " + ideaID + " is another project's")
+		return store.Idea{}, badRequest("inspiredBy must name an idea of the same project: " + named + " is another project's")
 	}
-	return nil
+	return idea, nil
+}
+
+// Numbers are the numbers of the ideas ids name, by id: what renders the
+// logical id of the idea a work item names (qits-3611).
+func Numbers(ctx context.Context, q *store.Queries, ids []string) (map[string]int64, error) {
+	named := make([]*string, len(ids))
+	for i := range ids {
+		named[i] = &ids[i]
+	}
+	return numbersOf(ctx, q, named...)
 }
 
 func save(ctx context.Context, q *store.Queries, i store.Idea) error {
@@ -243,21 +318,31 @@ func (s Service) inTx(ctx context.Context, fn func(q *store.Queries) error) erro
 	return tx.Commit(ctx)
 }
 
-// find is the idea, or the Java 404.
-func find(ctx context.Context, q *store.Queries, id string, lock bool) (store.Idea, error) {
+// find is the idea named by its id or its logical id (qits-3611), or the
+// Java 404.
+func find(ctx context.Context, q *store.Queries, named string, lock bool) (store.Idea, error) {
 	get := q.GetIdea
 	if lock {
 		get = q.GetIdeaForUpdate
 	}
-	i, err := get(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) && !lock {
+	id, found, err := resolve.IdeaID(ctx, q, named)
+	if err != nil {
+		return store.Idea{}, err
+	}
+	if !found && !lock {
 		if rt := app.ReadThroughFrom(ctx); rt != nil {
-			_ = rt.EnsureIdea(ctx, id)
-			i, err = get(ctx, id)
+			_ = rt.EnsureIdea(ctx, named)
+			if id, found, err = resolve.IdeaID(ctx, q, named); err != nil {
+				return store.Idea{}, err
+			}
 		}
 	}
+	if !found {
+		return store.Idea{}, app.Errorf(http.StatusNotFound, "Idea not found: %s", named)
+	}
+	i, err := get(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Idea{}, app.Errorf(http.StatusNotFound, "Idea not found: %s", id)
+		return store.Idea{}, app.Errorf(http.StatusNotFound, "Idea not found: %s", named)
 	}
 	return i, err
 }
@@ -297,28 +382,42 @@ func normaliseDescription(d *string) (*string, error) {
 	return &trimmed, nil
 }
 
-// requireEnabler is the enabledBy rule, inside the write: target is an idea
-// of idea's project, not idea itself, enabled by none, and idea enables no
-// other idea (Java IdeaService.requireEnabler).
-func requireEnabler(ctx context.Context, q *store.Queries, idea store.Idea, target string) error {
+// enablerID is the id of the idea target names, by its id or its logical id
+// (qits-3611): a 400 when it is blank or names none.
+func enablerID(ctx context.Context, q *store.Queries, target string) (string, error) {
 	if wording.Strip(target) == "" {
-		return badRequest("enabledBy must not be blank; null clears it")
+		return "", badRequest("enabledBy must not be blank; null clears it")
 	}
+	id, found, err := resolve.IdeaID(ctx, q, target)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", badRequest("enabledBy names no idea: " + target)
+	}
+	return id, nil
+}
+
+// requireEnabler is the enabledBy rule, inside the write: target (an idea's
+// id, which the caller named as named) is an idea of idea's project, not
+// idea itself, enabled by none, and idea enables no other idea (Java
+// IdeaService.requireEnabler).
+func requireEnabler(ctx context.Context, q *store.Queries, idea store.Idea, target, named string) error {
 	if target == idea.ID {
 		return badRequest("an idea cannot be enabled by itself")
 	}
 	t, err := q.GetIdea(ctx, target)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return badRequest("enabledBy names no idea: " + target)
+		return badRequest("enabledBy names no idea: " + named)
 	}
 	if err != nil {
 		return err
 	}
 	if t.ProjectID != idea.ProjectID {
-		return badRequest("enabledBy must name an idea of the same project: " + target + " is another project's")
+		return badRequest("enabledBy must name an idea of the same project: " + named + " is another project's")
 	}
 	if t.EnabledBy != nil {
-		return badRequest("enabledBy is one layer deep: idea " + target + " is itself enabled by " + *t.EnabledBy)
+		return badRequest("enabledBy is one layer deep: idea " + named + " is itself enabled by " + *t.EnabledBy)
 	}
 	enables, err := q.IdeaEnablesAny(ctx, &idea.ID)
 	if err != nil {
@@ -375,9 +474,17 @@ func (s Service) list(ctx context.Context, project string, archived bool, status
 		return nil, err
 	}
 	slices.SortStableFunc(rows, order)
+	enablers := make([]*string, len(rows))
+	for i, r := range rows {
+		enablers[i] = r.EnabledBy
+	}
+	n, err := numbersOf(ctx, s.q(), enablers...)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Idea, len(rows))
 	for i, r := range rows {
-		out[i] = wire(r)
+		out[i] = wire(r, p.Slug, n)
 	}
 	return out, nil
 }
@@ -389,12 +496,13 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
+	slug := resolve.SlugOf(ctx, q, i.ProjectID)
 	var enabler *Ref
 	if i.EnabledBy != nil {
 		e, err := q.GetIdea(ctx, *i.EnabledBy)
 		switch {
 		case err == nil:
-			r := ref(e)
+			r := ref(e, slug)
 			enabler = &r
 		case !errors.Is(err, pgx.ErrNoRows):
 			return Detail{}, err
@@ -405,14 +513,8 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 		return Detail{}, err
 	}
 	inspired := make([]InspiredWork, len(work))
-	if len(work) > 0 {
-		p, err := resolve.Project(ctx, q, i.ProjectID)
-		if err != nil {
-			return Detail{}, err
-		}
-		for n, w := range work {
-			inspired[n] = InspiredWork{ID: w.ID, QualifiedID: resolve.Qualified(p.Slug, w.Number), Title: w.Title, Status: w.Status, Archetype: w.Archetype}
-		}
+	for n, w := range work {
+		inspired[n] = InspiredWork{ID: w.ID, QualifiedID: resolve.Qualified(slug, w.Number), Title: w.Title, Status: w.Status, Archetype: w.Archetype}
 	}
 	enabled, err := q.ListIdeasEnabledBy(ctx, &i.ID)
 	if err != nil {
@@ -420,11 +522,15 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 	}
 	enables := make([]Ref, len(enabled))
 	for n, e := range enabled {
-		enables[n] = ref(e)
+		enables[n] = ref(e, slug)
 	}
-	w := wire(i)
-	return Detail{ID: w.ID, ProjectID: w.ProjectID, Title: w.Title, Description: w.Description, EnabledBy: w.EnabledBy,
-		EnabledByIdea: enabler, Status: w.Status, Archived: w.Archived, ArchiveReason: w.ArchiveReason, ArchivedAt: w.ArchivedAt,
+	var enablerQID *string
+	if enabler != nil {
+		enablerQID = enabler.QualifiedID
+	}
+	w := wire(i, slug, nil)
+	return Detail{ID: w.ID, QualifiedID: w.QualifiedID, ProjectID: w.ProjectID, Title: w.Title, Description: w.Description,
+		EnabledBy: w.EnabledBy, EnabledByQualifiedID: enablerQID, EnabledByIdea: enabler, Status: w.Status, Archived: w.Archived, ArchiveReason: w.ArchiveReason, ArchivedAt: w.ArchivedAt,
 		Priority: w.Priority, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt, Inspired: inspired, Enables: enables}, nil
 }
 
@@ -437,17 +543,31 @@ func (s Service) create(ctx context.Context, projectID string, title, descriptio
 	if err != nil {
 		return store.Idea{}, err
 	}
+	var enabler *string
+	if enabledBy != nil {
+		id, err := enablerID(ctx, s.q(), *enabledBy)
+		if err != nil {
+			return store.Idea{}, err
+		}
+		enabler = &id
+	}
+	// The number is taken outside the write, so a create that fails leaves
+	// a gap rather than handing its number on (qits-3611).
+	number, err := s.q().NextIdeaNumber(ctx, projectID)
+	if err != nil {
+		return store.Idea{}, err
+	}
 	now := s.D.Clock()
-	idea := store.Idea{ID: ids.New().String(), ProjectID: projectID, Title: *title, Description: body, EnabledBy: enabledBy,
-		Status: Planned, CreatedAt: now, UpdatedAt: now}
+	idea := store.Idea{ID: ids.New().String(), ProjectID: projectID, Number: number, Title: *title, Description: body,
+		EnabledBy: enabler, Status: Planned, CreatedAt: now, UpdatedAt: now}
 	err = s.inTx(ctx, func(q *store.Queries) error {
-		if enabledBy != nil {
-			if err := requireEnabler(ctx, q, idea, *enabledBy); err != nil {
+		if enabler != nil {
+			if err := requireEnabler(ctx, q, idea, *enabler, wording.Strip(*enabledBy)); err != nil {
 				return err
 			}
 		}
-		return q.InsertIdea(ctx, store.InsertIdeaParams{ID: idea.ID, ProjectID: idea.ProjectID, Title: idea.Title,
-			Description: idea.Description, EnabledBy: idea.EnabledBy, Status: idea.Status, CreatedAt: now})
+		return q.InsertIdea(ctx, store.InsertIdeaParams{ID: idea.ID, ProjectID: idea.ProjectID, Number: idea.Number,
+			Title: idea.Title, Description: idea.Description, EnabledBy: idea.EnabledBy, Status: idea.Status, CreatedAt: now})
 	})
 	if err != nil {
 		return store.Idea{}, err
@@ -498,11 +618,18 @@ func (s Service) update(ctx context.Context, id string, e edit, by *string) (sto
 		switch {
 		case e.clearEnabledBy:
 			idea.EnabledBy = nil
-		case e.enabledBy != nil && (idea.EnabledBy == nil || *e.enabledBy != *idea.EnabledBy):
-			if err := requireEnabler(ctx, q, idea, *e.enabledBy); err != nil {
+		case e.enabledBy != nil:
+			target, err := enablerID(ctx, q, *e.enabledBy)
+			if err != nil {
 				return err
 			}
-			idea.EnabledBy = e.enabledBy
+			if idea.EnabledBy != nil && target == *idea.EnabledBy {
+				break
+			}
+			if err := requireEnabler(ctx, q, idea, target, wording.Strip(*e.enabledBy)); err != nil {
+				return err
+			}
+			idea.EnabledBy = &target
 		}
 		out = idea
 		if same(before, idea) {
@@ -592,10 +719,14 @@ func (s Service) reprioritize(ctx context.Context, id, anchorID string, below bo
 		if err := requireRankable(item); err != nil {
 			return err
 		}
-		anchor, err := q.GetIdea(ctx, anchorID)
-		if errors.Is(err, pgx.ErrNoRows) {
+		aid, found, err := resolve.IdeaID(ctx, q, anchorID)
+		if err != nil {
+			return err
+		}
+		if !found {
 			return badRequest("The anchor names no idea: " + anchorID)
 		}
+		anchor, err := q.GetIdea(ctx, aid)
 		if err != nil {
 			return err
 		}
@@ -635,10 +766,11 @@ func (s Service) reprioritize(ctx context.Context, id, anchorID string, below bo
 		if highest != nil {
 			floor = *highest
 		}
+		slug := resolve.SlugOf(ctx, q, item.ProjectID)
 		for j := 0; j <= at; j++ {
 			p := floor + int32(at+1-j)
 			idea := rows[j]
-			out = append(out, Ranked{ID: idea.ID, Priority: p})
+			out = append(out, Ranked{ID: idea.ID, QualifiedID: resolve.QualifiedIdea(slug, idea.Number), Priority: p})
 			if idea.Priority != nil && *idea.Priority == p {
 				continue
 			}

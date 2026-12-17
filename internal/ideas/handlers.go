@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
 
@@ -25,14 +26,16 @@ var patchable = []string{"title", "description", "enabledBy", "priority"}
 // notPatched are what the server writes on an idea, with the API that moves
 // each (Java IdeaController.NOT_PATCHED).
 var notPatched = map[string]string{
-	"status":        "derived from the work naming the idea, never written",
-	"archived":      "moved by POST /projects/api/ideas/{id}/archive and …/unarchive",
-	"archiveReason": "stated with POST /projects/api/ideas/{id}/archive",
-	"archivedAt":    "stamped by POST /projects/api/ideas/{id}/archive",
-	"id":            "server-owned",
-	"projectId":     "server-owned: an idea never moves between projects",
-	"createdAt":     "server-owned",
-	"updatedAt":     "server-owned",
+	"status":               "derived from the work naming the idea, never written",
+	"archived":             "moved by POST /projects/api/ideas/{id}/archive and …/unarchive",
+	"archiveReason":        "stated with POST /projects/api/ideas/{id}/archive",
+	"archivedAt":           "stamped by POST /projects/api/ideas/{id}/archive",
+	"id":                   "server-owned",
+	"qualifiedId":          "server-owned: the idea's logical id, <project slug>-i-<n>",
+	"enabledByQualifiedId": "read-only: enabledBy takes the enabling idea's id or its logical id",
+	"projectId":            "server-owned: an idea never moves between projects",
+	"createdAt":            "server-owned",
+	"updatedAt":            "server-owned",
 }
 
 // edit is what a patch changes: nil leaves a member alone, a clear flag
@@ -117,7 +120,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				fail(w, err)
 				return
 			}
-			app.JSON(w, http.StatusCreated, wire(idea))
+			s.answer(w, r, http.StatusCreated, idea)
 		},
 		"PATCH " + prefix + "/ideas/{id}": func(w http.ResponseWriter, r *http.Request) {
 			id, err := owned(r)
@@ -140,7 +143,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				fail(w, err)
 				return
 			}
-			app.JSON(w, http.StatusOK, wire(idea))
+			s.answer(w, r, http.StatusOK, idea)
 		},
 		"PUT " + prefix + "/ideas/{id}/priority": func(w http.ResponseWriter, r *http.Request) {
 			id, err := owned(r)
@@ -185,7 +188,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				fail(w, err)
 				return
 			}
-			app.JSON(w, http.StatusOK, wire(idea))
+			s.answer(w, r, http.StatusOK, idea)
 		},
 		"POST " + prefix + "/ideas/{id}/unarchive": func(w http.ResponseWriter, r *http.Request) {
 			id, err := owned(r)
@@ -198,7 +201,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				fail(w, err)
 				return
 			}
-			app.JSON(w, http.StatusOK, wire(idea))
+			s.answer(w, r, http.StatusOK, idea)
 		},
 	}
 	out := make(map[string]http.Handler, len(h))
@@ -206,6 +209,16 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		out[k] = f
 	}
 	return out
+}
+
+// answer writes the idea on the wire with its logical ids.
+func (s Service) answer(w http.ResponseWriter, r *http.Request, status int, idea store.Idea) {
+	out, err := s.wireOf(r.Context(), idea)
+	if err != nil {
+		app.WriteError(w, s.D.Log, err)
+		return
+	}
+	app.JSON(w, status, out)
 }
 
 // changedBy is the caller's principal name; nil for none.

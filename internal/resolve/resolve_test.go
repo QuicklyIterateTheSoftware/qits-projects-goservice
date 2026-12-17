@@ -68,3 +68,33 @@ func TestResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An idea is named by its id or its logical id <slug>-i-<n> (qits-3611).
+func TestIdeaID(t *testing.T) {
+	q := store.New(testkit.Database(t))
+	if err := q.InsertProject(bg, store.InsertProjectParams{ID: "p-1", Name: "Alpha", Slug: "alpha"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.InsertIdea(bg, store.InsertIdeaParams{ID: "i-1", ProjectID: "p-1", Number: 12, Title: "t", Status: "PLANNED"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range []string{"i-1", " alpha-i-12 "} {
+		if id, found, err := resolve.IdeaID(bg, q, named); err != nil || !found || id != "i-1" {
+			t.Fatal(named, id, found, err)
+		}
+	}
+	for _, named := range []string{"", "nope", "beta-i-12", "alpha-i-13", "alpha-12", "alpha-i-"} {
+		if id, found, err := resolve.IdeaID(bg, q, named); err != nil || found {
+			t.Fatal(named, id, found, err)
+		}
+	}
+	if s, n, ok := resolve.ParseQualifiedIdea("my-proj-i-3"); !ok || s != "my-proj" || n != 3 {
+		t.Fatal(s, n, ok)
+	}
+	if q := resolve.QualifiedIdea("alpha", 12); q == nil || *q != "alpha-i-12" {
+		t.Fatal(q)
+	}
+	if resolve.QualifiedIdea("", 12) != nil {
+		t.Fatal("no slug renders no logical id")
+	}
+}

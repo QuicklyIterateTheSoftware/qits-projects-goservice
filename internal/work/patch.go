@@ -418,12 +418,13 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	}
 	switch {
 	case w.clearInspiredBy:
-		r.InspiredBy = nil
+		r.InspiredBy, r.InspiredNumber = nil, nil
 	case w.inspiredBy != nil:
-		if err := ideas.RequireInspirable(ctx, q, *w.inspiredBy, r.ProjectID); err != nil {
+		idea, err := ideas.RequireInspirable(ctx, q, *w.inspiredBy, r.ProjectID)
+		if err != nil {
 			return nil, err
 		}
-		r.InspiredBy = w.inspiredBy
+		r.InspiredBy, r.InspiredNumber = &idea.ID, &idea.Number
 	}
 	if w.touchesPriority {
 		if err := requireRankable(r.Entity); err != nil {

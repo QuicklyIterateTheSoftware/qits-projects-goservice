@@ -1137,6 +1137,12 @@ components:
       properties:
         id:
           type: string
+        qualifiedId:
+          type:
+          - string
+          - "null"
+          description: "The idea's logical id: <project slug>-i-<n>, n counting up\
+            \ per project and never reused. Every idea API takes it beside the id."
         projectId:
           type: string
         title:
@@ -1153,6 +1159,12 @@ components:
           - string
           - "null"
           description: The one idea of the same project enabling this one.
+        enabledByQualifiedId:
+          type:
+          - string
+          - "null"
+          description: "The enabling idea's logical id (<project slug>-i-<n>); null\
+            \ when enabledBy is."
         status:
           type: string
           description: "PLANNED (no counted work names it), QUEUED (some does, not\
@@ -1213,8 +1225,9 @@ components:
           description: At most 3 paragraphs (blocks between blank lines) and 600 characters.
         enabledBy:
           type: string
-          description: The one idea of the same project enabling this one; it must
-            not itself be enabled by another.
+          description: "The one idea of the same project enabling this one, by its\
+            \ id or its logical id (<project slug>-i-<n>); it must not itself be enabled\
+            \ by another."
       required:
       - title
     IdeaDetail:
@@ -1224,6 +1237,12 @@ components:
       properties:
         id:
           type: string
+        qualifiedId:
+          type:
+          - string
+          - "null"
+          description: "The idea's logical id: <project slug>-i-<n>, n counting up\
+            \ per project and never reused. Every idea API takes it beside the id."
         projectId:
           type: string
         title:
@@ -1236,6 +1255,12 @@ components:
           type:
           - string
           - "null"
+        enabledByQualifiedId:
+          type:
+          - string
+          - "null"
+          description: "The enabling idea's logical id (<project slug>-i-<n>); null\
+            \ when enabledBy is."
         enabledByIdea:
           description: "The enabling idea in brief, so a client can say when it is\
             \ archived; null when enabledBy is."
@@ -1326,6 +1351,8 @@ components:
           type:
           - string
           - "null"
+          description: "The enabling idea, by its id or its logical id (<project\
+            \ slug>-i-<n>); null clears it."
         priority:
           type:
           - integer
@@ -1349,6 +1376,12 @@ components:
       properties:
         id:
           type: string
+        qualifiedId:
+          type:
+          - string
+          - "null"
+          description: "The idea's logical id: <project slug>-i-<n>, n counting up\
+            \ per project and never reused. Every idea API takes it beside the id."
         priority:
           type: integer
           format: int32
@@ -1358,6 +1391,12 @@ components:
       properties:
         id:
           type: string
+        qualifiedId:
+          type:
+          - string
+          - "null"
+          description: "The idea's logical id: <project slug>-i-<n>, n counting up\
+            \ per project and never reused. Every idea API takes it beside the id."
         title:
           type: string
         status:
@@ -1371,10 +1410,12 @@ components:
       properties:
         above:
           type: string
-          description: "The idea this one now sits directly above, by id."
+          description: "The idea this one now sits directly above, by its id or its\
+            \ logical id."
         below:
           type: string
-          description: "The idea this one now sits directly below, by id."
+          description: "The idea this one now sits directly below, by its id or its\
+            \ logical id."
     Instant:
       type: string
       format: date-time
@@ -2233,6 +2274,10 @@ components:
           type: string
         inspiredBy:
           type: string
+        inspiredByQualifiedId:
+          type: string
+          description: "The inspiring idea's logical id (<project slug>-i-<n>); absent\
+            \ when inspiredBy is."
         tags:
           type: array
           items:
@@ -2495,8 +2540,8 @@ components:
           description: "An epic's or a ticket's acceptance criteria, in order."
         inspiredBy:
           type: string
-          description: "The work's inspiration, on every archetype: the id of an idea\
-            \ of the same project (GET /projects/api/ideas)."
+          description: "The work's inspiration, on every archetype: the id or the logical\
+            \ id (<project slug>-i-<n>) of an idea of the same project (GET /projects/api/ideas)."
         tags:
           type: array
           items:
@@ -2790,8 +2835,8 @@ components:
           type:
           - string
           - "null"
-          description: "The work's inspiration, on every archetype: the id of an idea\
-            \ of the same project; null clears it. Editable at every status. Setting,\
+          description: "The work's inspiration, on every archetype: the id or the logical\
+            \ id (<project slug>-i-<n>) of an idea of the same project; null clears it. Editable at every status. Setting,\
             \ changing or clearing it re-derives the ideas' status."
         priority:
           type:
@@ -3563,6 +3608,7 @@ paths:
       parameters:
       - name: id
         in: path
+        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3613,6 +3659,7 @@ paths:
       parameters:
       - name: id
         in: path
+        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3648,6 +3695,7 @@ paths:
       parameters:
       - name: id
         in: path
+        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3695,6 +3743,7 @@ paths:
       parameters:
       - name: id
         in: path
+        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3742,6 +3791,7 @@ paths:
       parameters:
       - name: id
         in: path
+        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string

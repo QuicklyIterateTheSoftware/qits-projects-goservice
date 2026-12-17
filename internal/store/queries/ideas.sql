@@ -1,11 +1,23 @@
 -- Ideas (qits-3392).
 
+-- name: NextIdeaNumber :one
+-- Takes the project's next idea number (qits-3611). Run it in a transaction
+-- of its own, so a create that rolls back leaves a gap: a number is never
+-- reused.
+insert into idea_number_sequence (project_id, next_number) values ($1, 2)
+on conflict (project_id) do update set next_number = idea_number_sequence.next_number + 1
+returning (next_number - 1)::bigint as number;
+
 -- name: InsertIdea :exec
-insert into idea (id, project_id, title, description, enabled_by, status, archived, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $6, false, $7, $7);
+insert into idea (id, project_id, number, title, description, enabled_by, status, archived, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7, false, $8, $8);
 
 -- name: GetIdea :one
 select * from idea where id = $1;
+
+-- name: GetIdeaIDByNumber :one
+-- The id of the idea a logical id names: its project and its number.
+select id from idea where project_id = $1 and number = $2;
 
 -- name: GetIdeaForUpdate :one
 select * from idea where id = $1 for update;
@@ -42,3 +54,7 @@ select status from entity where inspired_by = $1;
 -- name: ListIdeaIDs :many
 -- Every idea's id, for the boot pass that re-derives their statuses.
 select id from idea order by id;
+
+-- name: ListIdeaNumbers :many
+-- The numbers of the named ideas, for the work rows naming them.
+select id, number from idea where id = any(@ids::text[]);

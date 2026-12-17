@@ -294,6 +294,12 @@ type Idea struct {
 	Priority      *int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Number        int64
+}
+
+type IdeaNumberSequence struct {
+	ProjectID  string
+	NextNumber int64
 }
 
 type LegacyPlacement struct {

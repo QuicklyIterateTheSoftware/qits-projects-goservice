@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -19,6 +21,9 @@ type row struct {
 	Tags     []string
 	Parent   *string
 	Position *int32
+	// InspiredNumber is the number of the idea InspiredBy names, which
+	// renders its logical id (qits-3611); nil when it names none.
+	InspiredNumber *int64
 }
 
 // load reads the rows ids name, with their criteria, tags and edges. An id
@@ -70,6 +75,26 @@ func attach(ctx context.Context, q *store.Queries, es []store.Entity) (map[strin
 	}
 	for _, r := range out {
 		r.Tags = lifecycle.OrderTags(r.Tags)
+	}
+	var inspirations []string
+	for _, r := range out {
+		if r.InspiredBy != nil {
+			inspirations = append(inspirations, *r.InspiredBy)
+		}
+	}
+	if len(inspirations) > 0 {
+		numbers, err := ideas.Numbers(ctx, q, inspirations)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range out {
+			if r.InspiredBy == nil {
+				continue
+			}
+			if n, ok := numbers[*r.InspiredBy]; ok {
+				r.InspiredNumber = &n
+			}
+		}
 	}
 	return out, nil
 }
@@ -140,44 +165,47 @@ func unmet(needs []NeedRef) int {
 // Item is a work item on the wire (Java TransitionedEntity). The fields
 // with omitempty are Java's NON_NULL ones.
 type Item struct {
-	ID                 string     `json:"id"`
-	Archetype          string     `json:"archetype"`
-	ProjectID          string     `json:"projectId"`
-	Number             int64      `json:"number"`
-	QualifiedID        *string    `json:"qualifiedId"`
-	Title              string     `json:"title"`
-	Slug               string     `json:"slug"`
-	SlugScope          string     `json:"slugScope"`
-	Description        *string    `json:"description"`
-	Status             string     `json:"status"`
-	StatusBefore       *string    `json:"statusBefore"`
-	TicketType         *string    `json:"ticketType"`
-	Impetus            *string    `json:"impetus"`
-	Assignee           *string    `json:"assignee"`
-	CreatedBy          *string    `json:"createdBy"`
-	SupersededBy       *string    `json:"supersededBy"`
-	Outcome            *string    `json:"outcome"`
-	RepositoryID       *string    `json:"repositoryId"`
-	ImplementedAt      *string    `json:"implementedAt"`
-	ImplementingAt     *string    `json:"implementingAt"`
-	Parent             *string    `json:"parent"`
-	Position           *int32     `json:"position"`
-	Priority           int32      `json:"priority"`
-	CreatedAt          string     `json:"createdAt"`
-	UpdatedAt          string     `json:"updatedAt"`
-	ChangedBy          *string    `json:"changedBy"`
-	Blocked            *bool      `json:"blocked,omitempty"`
-	AcceptanceCriteria *[]string  `json:"acceptanceCriteria,omitempty"`
-	BlockSource        *string    `json:"blockSource,omitempty"`
-	BlockReason        *string    `json:"blockReason,omitempty"`
-	BlockedBy          *string    `json:"blockedBy,omitempty"`
-	WaitingOn          *string    `json:"waitingOn,omitempty"`
-	InspiredBy         *string    `json:"inspiredBy,omitempty"`
-	Tags               []string   `json:"tags"`
-	RelatedTo          *string    `json:"relatedTo,omitempty"`
-	ErrorIssue         *string    `json:"errorIssue,omitempty"`
-	Needs              *[]NeedRef `json:"needs,omitempty"`
-	UnmetNeeds         *int       `json:"unmetNeeds,omitempty"`
+	ID                 string    `json:"id"`
+	Archetype          string    `json:"archetype"`
+	ProjectID          string    `json:"projectId"`
+	Number             int64     `json:"number"`
+	QualifiedID        *string   `json:"qualifiedId"`
+	Title              string    `json:"title"`
+	Slug               string    `json:"slug"`
+	SlugScope          string    `json:"slugScope"`
+	Description        *string   `json:"description"`
+	Status             string    `json:"status"`
+	StatusBefore       *string   `json:"statusBefore"`
+	TicketType         *string   `json:"ticketType"`
+	Impetus            *string   `json:"impetus"`
+	Assignee           *string   `json:"assignee"`
+	CreatedBy          *string   `json:"createdBy"`
+	SupersededBy       *string   `json:"supersededBy"`
+	Outcome            *string   `json:"outcome"`
+	RepositoryID       *string   `json:"repositoryId"`
+	ImplementedAt      *string   `json:"implementedAt"`
+	ImplementingAt     *string   `json:"implementingAt"`
+	Parent             *string   `json:"parent"`
+	Position           *int32    `json:"position"`
+	Priority           int32     `json:"priority"`
+	CreatedAt          string    `json:"createdAt"`
+	UpdatedAt          string    `json:"updatedAt"`
+	ChangedBy          *string   `json:"changedBy"`
+	Blocked            *bool     `json:"blocked,omitempty"`
+	AcceptanceCriteria *[]string `json:"acceptanceCriteria,omitempty"`
+	BlockSource        *string   `json:"blockSource,omitempty"`
+	BlockReason        *string   `json:"blockReason,omitempty"`
+	BlockedBy          *string   `json:"blockedBy,omitempty"`
+	WaitingOn          *string   `json:"waitingOn,omitempty"`
+	InspiredBy         *string   `json:"inspiredBy,omitempty"`
+	// InspiredByQualifiedID is the inspiring idea's logical id,
+	// "<project slug>-i-<n>" (qits-3611).
+	InspiredByQualifiedID *string    `json:"inspiredByQualifiedId,omitempty"`
+	Tags                  []string   `json:"tags"`
+	RelatedTo             *string    `json:"relatedTo,omitempty"`
+	ErrorIssue            *string    `json:"errorIssue,omitempty"`
+	Needs                 *[]NeedRef `json:"needs,omitempty"`
+	UnmetNeeds            *int       `json:"unmetNeeds,omitempty"`
 }
 
 // Summary is a list row (Java EntitySummary).
@@ -269,6 +297,9 @@ func (r *row) wire(slug string, now time.Time) Item {
 		ImplementingAt: events.InstantPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
 		Priority: e.Priority, CreatedAt: events.Instant(e.CreatedAt), UpdatedAt: events.Instant(e.UpdatedAt),
 		InspiredBy: e.InspiredBy, Tags: append([]string{}, r.Tags...), RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue,
+	}
+	if e.InspiredBy != nil && r.InspiredNumber != nil {
+		it.InspiredByQualifiedID = resolve.QualifiedIdea(slug, *r.InspiredNumber)
 	}
 	if !lifecycle.RunsNoPhase(e.Archetype) {
 		b := blockOf(e, now)

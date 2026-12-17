@@ -79,6 +79,9 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"ListBySlugScopes":  func() error { return one(q.ListBySlugScopes(gone, nil)) },
 
 		"InsertIdea":             func() error { return q.InsertIdea(gone, store.InsertIdeaParams{}) },
+		"NextIdeaNumber":         func() error { return one(q.NextIdeaNumber(gone, "p")) },
+		"GetIdeaIDByNumber":      func() error { return one(q.GetIdeaIDByNumber(gone, store.GetIdeaIDByNumberParams{})) },
+		"ListIdeaNumbers":        func() error { return one(q.ListIdeaNumbers(gone, nil)) },
 		"GetIdea":                func() error { return one(q.GetIdea(gone, "i")) },
 		"GetIdeaForUpdate":       func() error { return one(q.GetIdeaForUpdate(gone, "i")) },
 		"ListProjectIdeas":       func() error { return one(q.ListProjectIdeas(gone, store.ListProjectIdeasParams{})) },

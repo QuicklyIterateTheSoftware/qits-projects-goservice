@@ -179,8 +179,8 @@ func referenceSchema(description string) *ojson.Map {
 }
 
 func inspiredBySchema() *ojson.Map {
-	return referenceSchema("The idea this work was inspired by: the id of an idea of the same project (GET" +
-		" /projects/api/ideas). An archived idea may be named.")
+	return referenceSchema("The idea this work was inspired by: the id or the logical id (<project slug>-i-<n>)" +
+		" of an idea of the same project (GET /projects/api/ideas). An archived idea may be named.")
 }
 
 func nullable(fragment *ojson.Map) *ojson.Map {

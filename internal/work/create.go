@@ -432,10 +432,11 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		r.CreatedBy = by
 	}
 	if w.inspiredBy != nil {
-		if err := ideas.RequireInspirable(ctx, q, *w.inspiredBy, projectID); err != nil {
+		idea, err := ideas.RequireInspirable(ctx, q, *w.inspiredBy, projectID)
+		if err != nil {
 			return nil, err
 		}
-		r.InspiredBy = w.inspiredBy
+		r.InspiredBy, r.InspiredNumber = &idea.ID, &idea.Number
 	}
 	if w.relatedTo != nil {
 		rel, err := q.GetEntity(ctx, *w.relatedTo)

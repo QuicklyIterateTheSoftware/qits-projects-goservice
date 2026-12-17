@@ -152,3 +152,58 @@ func Qualified(slug string, number int64) *string {
 	s := slug + "-" + strconv.FormatInt(number, 10)
 	return &s
 }
+
+var qualifiedIdeaGrammar = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]*)-i-([0-9]{1,18})$`)
+
+// ParseQualifiedIdea splits an idea's logical id "<slug>-i-<n>" (qits-3611);
+// ok is false when s is not one.
+func ParseQualifiedIdea(s string) (slug string, number int64, ok bool) {
+	m := qualifiedIdeaGrammar.FindStringSubmatch(s)
+	if m == nil {
+		return "", 0, false
+	}
+	n, err := strconv.ParseInt(m[2], 10, 64)
+	return m[1], n, err == nil
+}
+
+// QualifiedIdea is an idea's logical id "<slug>-i-<number>", nil without a
+// slug (qits-3611).
+func QualifiedIdea(slug string, number int64) *string {
+	if slug == "" {
+		return nil
+	}
+	s := slug + "-i-" + strconv.FormatInt(number, 10)
+	return &s
+}
+
+// IdeaID is the id of the idea raw names: its id, else its logical id
+// "<slug>-i-<n>" (qits-3611). found is false when raw names no idea here.
+func IdeaID(ctx context.Context, q *store.Queries, raw string) (id string, found bool, err error) {
+	named := strings.TrimSpace(raw)
+	if named == "" {
+		return "", false, nil
+	}
+	i, err := q.GetIdea(ctx, named)
+	if err == nil {
+		return i.ID, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", false, err
+	}
+	slug, number, ok := ParseQualifiedIdea(named)
+	if !ok {
+		return "", false, nil
+	}
+	p, err := q.GetProjectBySlug(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	id, err = q.GetIdeaIDByNumber(ctx, store.GetIdeaIDByNumberParams{ProjectID: p.ID, Number: number})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return id, err == nil, err
+}

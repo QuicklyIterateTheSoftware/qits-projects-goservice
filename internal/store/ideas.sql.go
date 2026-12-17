@@ -11,7 +11,7 @@ import (
 )
 
 const getIdea = `-- name: GetIdea :one
-select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at from idea where id = $1
+select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at, number from idea where id = $1
 `
 
 func (q *Queries) GetIdea(ctx context.Context, id string) (Idea, error) {
@@ -31,12 +31,13 @@ func (q *Queries) GetIdea(ctx context.Context, id string) (Idea, error) {
 		&i.Priority,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Number,
 	)
 	return i, err
 }
 
 const getIdeaForUpdate = `-- name: GetIdeaForUpdate :one
-select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at from idea where id = $1 for update
+select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at, number from idea where id = $1 for update
 `
 
 func (q *Queries) GetIdeaForUpdate(ctx context.Context, id string) (Idea, error) {
@@ -56,8 +57,26 @@ func (q *Queries) GetIdeaForUpdate(ctx context.Context, id string) (Idea, error)
 		&i.Priority,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Number,
 	)
 	return i, err
+}
+
+const getIdeaIDByNumber = `-- name: GetIdeaIDByNumber :one
+select id from idea where project_id = $1 and number = $2
+`
+
+type GetIdeaIDByNumberParams struct {
+	ProjectID string
+	Number    int64
+}
+
+// The id of the idea a logical id names: its project and its number.
+func (q *Queries) GetIdeaIDByNumber(ctx context.Context, arg GetIdeaIDByNumberParams) (string, error) {
+	row := q.db.QueryRow(ctx, getIdeaIDByNumber, arg.ProjectID, arg.Number)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const ideaEnablesAny = `-- name: IdeaEnablesAny :one
@@ -72,14 +91,14 @@ func (q *Queries) IdeaEnablesAny(ctx context.Context, enabledBy *string) (bool, 
 }
 
 const insertIdea = `-- name: InsertIdea :exec
-
-insert into idea (id, project_id, title, description, enabled_by, status, archived, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $6, false, $7, $7)
+insert into idea (id, project_id, number, title, description, enabled_by, status, archived, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7, false, $8, $8)
 `
 
 type InsertIdeaParams struct {
 	ID          string
 	ProjectID   string
+	Number      int64
 	Title       string
 	Description *string
 	EnabledBy   *string
@@ -87,11 +106,11 @@ type InsertIdeaParams struct {
 	CreatedAt   time.Time
 }
 
-// Ideas (qits-3392).
 func (q *Queries) InsertIdea(ctx context.Context, arg InsertIdeaParams) error {
 	_, err := q.db.Exec(ctx, insertIdea,
 		arg.ID,
 		arg.ProjectID,
+		arg.Number,
 		arg.Title,
 		arg.Description,
 		arg.EnabledBy,
@@ -126,8 +145,38 @@ func (q *Queries) ListIdeaIDs(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listIdeaNumbers = `-- name: ListIdeaNumbers :many
+select id, number from idea where id = any($1::text[])
+`
+
+type ListIdeaNumbersRow struct {
+	ID     string
+	Number int64
+}
+
+// The numbers of the named ideas, for the work rows naming them.
+func (q *Queries) ListIdeaNumbers(ctx context.Context, ids []string) ([]ListIdeaNumbersRow, error) {
+	rows, err := q.db.Query(ctx, listIdeaNumbers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIdeaNumbersRow
+	for rows.Next() {
+		var i ListIdeaNumbersRow
+		if err := rows.Scan(&i.ID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIdeasEnabledBy = `-- name: ListIdeasEnabledBy :many
-select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at from idea where enabled_by = $1 order by created_at, id
+select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at, number from idea where enabled_by = $1 order by created_at, id
 `
 
 func (q *Queries) ListIdeasEnabledBy(ctx context.Context, enabledBy *string) ([]Idea, error) {
@@ -153,6 +202,7 @@ func (q *Queries) ListIdeasEnabledBy(ctx context.Context, enabledBy *string) ([]
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Number,
 		); err != nil {
 			return nil, err
 		}
@@ -226,7 +276,7 @@ func (q *Queries) ListInspiredBy(ctx context.Context, inspiredBy *string) ([]Ent
 }
 
 const listProjectIdeas = `-- name: ListProjectIdeas :many
-select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at from idea
+select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at, number from idea
 where project_id = $1
   and ($2::boolean or not archived)
   and ($3::text is null or status = $3::text)
@@ -264,6 +314,7 @@ func (q *Queries) ListProjectIdeas(ctx context.Context, arg ListProjectIdeasPara
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Number,
 		); err != nil {
 			return nil, err
 		}
@@ -273,6 +324,24 @@ func (q *Queries) ListProjectIdeas(ctx context.Context, arg ListProjectIdeasPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextIdeaNumber = `-- name: NextIdeaNumber :one
+
+insert into idea_number_sequence (project_id, next_number) values ($1, 2)
+on conflict (project_id) do update set next_number = idea_number_sequence.next_number + 1
+returning (next_number - 1)::bigint as number
+`
+
+// Ideas (qits-3392).
+// Takes the project's next idea number (qits-3611). Run it in a transaction
+// of its own, so a create that rolls back leaves a gap: a number is never
+// reused.
+func (q *Queries) NextIdeaNumber(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRow(ctx, nextIdeaNumber, projectID)
+	var number int64
+	err := row.Scan(&number)
+	return number, err
 }
 
 const saveIdea = `-- name: SaveIdea :exec

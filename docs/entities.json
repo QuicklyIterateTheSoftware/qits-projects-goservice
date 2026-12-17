@@ -801,6 +801,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.IdeaNumberSequence",
+      "table": "idea_number_sequence",
+      "marking": "technical",
+      "reason": "The next number of each project's idea logical ids; an idea's qualifiedId shows the number it took",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.LegacyPlacement",
       "table": "legacy_placement",
       "marking": "technical",

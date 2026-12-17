@@ -1556,7 +1556,10 @@
               "$.createdAt",
               "$.updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.qualifiedId",
+              "$.enabledByQualifiedId"
+            ],
             "listFilteredTo": null
           },
           "publishes": [
@@ -1617,7 +1620,9 @@
               "$.updatedAt"
             ],
             "strings": [
-              "$.inspired[*].qualifiedId"
+              "$.inspired[*].qualifiedId",
+              "$.qualifiedId",
+              "$.enables[*].qualifiedId"
             ],
             "listFilteredTo": null
           }
@@ -1640,7 +1645,8 @@
               "$.updatedAt"
             ],
             "strings": [
-              "$.qualifiedId"
+              "$.qualifiedId",
+              "$.inspiredByQualifiedId"
             ],
             "listFilteredTo": null
           }
@@ -1664,7 +1670,10 @@
               "$.ideas[*].createdAt",
               "$.ideas[*].updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.ideas[*].qualifiedId",
+              "$.ideas[*].enabledByQualifiedId"
+            ],
             "listFilteredTo": null
           }
         },
@@ -1687,7 +1696,10 @@
               "$.createdAt",
               "$.updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.qualifiedId",
+              "$.enabledByQualifiedId"
+            ],
             "listFilteredTo": null
           },
           "publishes": [
@@ -1709,7 +1721,9 @@
               "$.createdAt",
               "$.updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.qualifiedId"
+            ],
             "listFilteredTo": null
           },
           "publishes": [
@@ -1746,7 +1760,9 @@
               "$.createdAt",
               "$.updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.qualifiedId"
+            ],
             "listFilteredTo": null
           },
           "publishes": [
@@ -1857,7 +1873,9 @@
               "$.createdAt",
               "$.updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.qualifiedId"
+            ],
             "listFilteredTo": null
           }
         },
@@ -1879,7 +1897,9 @@
               "$.createdAt",
               "$.updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.qualifiedId"
+            ],
             "listFilteredTo": null
           },
           "publishes": [
@@ -1900,7 +1920,9 @@
               "$.items[*].id"
             ],
             "instants": [],
-            "strings": [],
+            "strings": [
+              "$.items[*].qualifiedId"
+            ],
             "listFilteredTo": null
           },
           "publishes": [
@@ -5328,7 +5350,11 @@
               "$.createdAt",
               "$.updatedAt"
             ],
-            "strings": [],
+            "strings": [
+              "$.qualifiedId",
+              "$.enabledByQualifiedId",
+              "$.enabledByIdea.qualifiedId"
+            ],
             "listFilteredTo": null
           }
         },

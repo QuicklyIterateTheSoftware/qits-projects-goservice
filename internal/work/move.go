@@ -703,7 +703,7 @@ func (s Service) supersede(ctx context.Context, q *store.Queries, old *row, by *
 		ID: id, ProjectID: old.ProjectID, Archetype: lifecycle.Epic, Number: number, Title: old.Title,
 		SlugScope: old.ProjectID, Description: old.Description, Status: lifecycle.Reported, DispatchContinues: true,
 		TicketType: old.TicketType, InspiredBy: old.InspiredBy, CreatedAt: now, UpdatedAt: now,
-	}, Criteria: slices.Clone(old.Criteria), Tags: slices.Clone(old.Tags)}
+	}, Criteria: slices.Clone(old.Criteria), Tags: slices.Clone(old.Tags), InspiredNumber: old.InspiredNumber}
 	if v := lifecycle.Validate(lifecycle.Epic, present(succ), succ.Status, true); len(v) > 0 {
 		return nil, badRequest(strings.Join(v, "; "))
 	}

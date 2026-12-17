@@ -210,11 +210,18 @@ func (m *Migrator) EnsureIdea(ctx context.Context, ideaID string) error {
 		t := parseTime(*i.ArchivedAt)
 		archivedAt = &t
 	}
+	// The idea takes its project's next number (qits-3611); one it already
+	// holds is kept, and the number taken is then a gap.
 	_, err = m.DB.Exec(ctx, `
+		with n as (
+			insert into idea_number_sequence (project_id, next_number) values ($2, 2)
+			on conflict (project_id) do update set next_number = idea_number_sequence.next_number + 1
+			returning next_number - 1 as number
+		)
 		insert into idea (
-			id, project_id, title, description, enabled_by, status,
+			id, project_id, number, title, description, enabled_by, status,
 			archived, archive_reason, archived_at, priority, created_at, updated_at
-		) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		) select $1, $2, n.number, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12 from n
 		on conflict (id) do nothing`,
 		i.ID, i.ProjectID, i.Title, i.Description, i.EnabledBy, st,
 		i.Archived, i.ArchiveReason, archivedAt, i.Priority, createdAt, updatedAt,
