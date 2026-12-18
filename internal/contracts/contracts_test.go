@@ -414,7 +414,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Listeners: []contracts.CatchUpListener{{ConsumerID: work.WrapperEndingsConsumer, Names: []string{"BranchDeliveryChanged"}},
 				{ConsumerID: desktriggers.ConsumerID, Names: []string{"DeskWaitClosed", "shadow.EntityTransitioned",
 					"shadow.EntityCommented", "ReleaseRequestThreadCommented", "ApprovalRequirementChanged", "ReleaseRequestStateChanged",
-					"ReleaseRequestStalled", "TargetOomKilled", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
+					"ReleaseRequestStalled", "TargetOomKilled", "ErrorIssueOpened", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
 					"TargetMaintenanceStarted", "TargetMaintenanceEnded"}},
 				{ConsumerID: desk.LeaseConsumerID, Names: []string{"TargetLeaseChanged"}}}}),
 		idpTokensPact(t),

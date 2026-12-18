@@ -28,7 +28,7 @@ func TestTheDesksSwitch(t *testing.T) {
 		t.Fatalf("on: %+v", l)
 	}
 	want := []string{"DeskWaitClosed", "shadow.EntityTransitioned", "ApprovalRequirementChanged", "shadow.EntityCommented",
-		"ReleaseRequestThreadCommented", "ReleaseRequestStateChanged", "TargetOomKilled", "ReleaseRequestStalled", "AgentWaitClosed",
+		"ReleaseRequestThreadCommented", "ReleaseRequestStateChanged", "TargetOomKilled", "ErrorIssueOpened", "ReleaseRequestStalled", "AgentWaitClosed",
 		"TargetConnectionChanged",
 		"TargetMaintenanceStarted", "TargetMaintenanceEnded", "AgentObsolete", "AgentRemoved"}
 	if !slices.Equal(l[0].Names, want) {
