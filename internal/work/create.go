@@ -446,6 +446,11 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		if err != nil || rel.ProjectID != projectID || rel.ID == id {
 			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
 		}
+		if archetype == lifecycle.Issue {
+			if err := s.requireIssueRelatedNeedsMet(ctx, q, rel); err != nil {
+				return nil, err
+			}
+		}
 		r.RelatedTo = w.relatedTo
 	}
 	if w.errorIssue != nil {
@@ -552,4 +557,24 @@ func requireShortIssue(e store.Entity) error {
 		return badRequest("An issue's description holds at most 280 characters. Put the analysis on the related work item.")
 	}
 	return nil
+}
+
+// requireIssueRelatedNeedsMet refuses an issue about an item that still waits
+// on needs: the issue belongs on what it waits on, or later.
+func (s Service) requireIssueRelatedNeedsMet(ctx context.Context, q *store.Queries, rel store.Entity) error {
+	all, err := needsOf(ctx, q, []string{rel.ID})
+	if err != nil {
+		return err
+	}
+	var unmet []NeedRef
+	for _, n := range qualifyNeeds(all[rel.ID], s.slugOf(ctx, rel.ProjectID)) {
+		if !n.Met {
+			unmet = append(unmet, n)
+		}
+	}
+	if len(unmet) == 0 {
+		return nil
+	}
+	return conflict("An issue cannot concern " + s.nameOf(ctx, rel) + " while it waits on " + describeNeeds(unmet) +
+		": file it once those needs are met, or about the item it waits on.")
 }

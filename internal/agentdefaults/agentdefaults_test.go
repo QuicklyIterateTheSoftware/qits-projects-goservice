@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 87 {
-		t.Fatalf("%d texts, %d checksums; 87 were extracted", seen, len(checksums))
+	if seen != len(checksums) || seen != 90 {
+		t.Fatalf("%d texts, %d checksums; 90 were extracted", seen, len(checksums))
 	}
 }
 
@@ -147,9 +147,16 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 5 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 1 ||
-		len(rolls[3].Previous) != 15 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 2 {
+	if len(rolls) != 5 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
+		len(rolls[3].Previous) != 16 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 2 {
 		t.Fatal(rolls)
+	}
+	// The texts qits-4018 replaced are the newest previous ones of the refinement guide and the flow.
+	if last := rolls[2].Previous; last[len(last)-1] != guideText("QITS_4018_PREVIOUS_REFINEMENT_GUIDE") {
+		t.Fatal("the refinement guide qits-4018 replaced does not roll forward")
+	}
+	if last := rolls[3].Previous; last[len(last)-1] != guideText("QITS_4018_PREVIOUS_DEVELOPMENT_FLOW") {
+		t.Fatal("the flow qits-4018 replaced does not roll forward")
 	}
 	for _, r := range rolls {
 		if r.Current == "" || slices.Contains(r.Previous, r.Current) {
@@ -164,8 +171,11 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 31 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 32 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
+	}
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_4018_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-4018 replaced does not roll forward")
 	}
 	for _, r := range append(briefs, desk) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {

@@ -290,6 +290,11 @@ endpoint, look at the page, read the event, query the logs. A passing test suite
 is not the claim being made: the claim is that the behaviour is there in the
 environment, and only the environment can answer it.
 
+A criterion or a verification never waits on passive background retention or
+GC (BuildKit keepDuration, a cache TTL). Trigger or prune it and check the
+outcome now, or leave the housekeeping to its daemon and keep it out of the
+criteria. Never block an item to wait for a timer.
+
 ## Transition when the phase is done
 
 When a phase is finished, transition the ticket or epic with the transition

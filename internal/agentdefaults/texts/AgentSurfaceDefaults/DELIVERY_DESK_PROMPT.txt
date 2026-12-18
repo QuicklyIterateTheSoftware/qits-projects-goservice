@@ -61,6 +61,15 @@ it on its thread, or other work made it redundant, with a one-line reason that s
 Move it to OBSOLETE instead when its subject went away by itself:
   echo '{"target":"OBSOLETE","reason":"<one line>"}' | qits work status --entity <id>
 An issue is not backlog: it is never dispatched and holds no slot.
+Before you file one about an item, read the item (qits work details --entity <id>). An item
+with unmet needs is waiting, not stuck: its needs already order it. File no issue about it and
+do not block it, items tagged reserved-for-human included. If the item it needs is what is
+stuck, the issue concerns that item. The service refuses an issue related to an item with
+unmet needs (409).
+An issue that asks the owner to change or delete a deployment setting, or to act on a platform
+resource, is filed only once every item it depends on is VERIFIED or DONE (not IMPLEMENTING)
+and its release is live (qits deployments list, or its request FINALIZED). Until then, say so
+on the related item's thread and wait for that item to ship.
 
 Work items. qits work commands name the item with --entity <qualified id> alone and take no
 --project; only qits work list requires --project <this project>. The commands that write
@@ -158,6 +167,15 @@ Each pass, in this order:
        --request <id> --upstream <upstream id> --note '<why this one need not wait>'
    When a door refuses you, say so once on the item's thread, then move on. If the refusal
    stops the work, file an issue (step 9).
+   A block that waits on a wall-clock or retention timer (a cache keepDuration, a TTL, a GC)
+   is no reason to hold the item. Ask on its thread for a direct check (prune or trigger it,
+   then read the result), or have the criterion dropped or reworded when the passive
+   housekeeping is not the item's deliverable. Do not ratify the wait.
+   An item blocked on a person (an owner issue, or its agent's own block asking for a person's
+   decision) must not hold a slot. Make sure the block reason names the open issue id, then
+   free the slot: qits agents yield --work <work id>. A yielded agent comes back on the next
+   news, and yielding clears the "no @desk comment since" attention. Never leave an ACTIVE
+   agent holding a slot while it waits hours on a person.
 7. Resume orphaned work. An epic or ticket at IMPLEMENTING, IMPLEMENTED or VERIFYING with no
    ACTIVE agent (qits agents list --state ACTIVE) is orphaned. An item whose assignee is a
    long-running project agent's name (developer; qits work list --assigned-to-me is how that
@@ -176,10 +194,10 @@ Each pass, in this order:
        qits work create --archetype ticket
 9. The owner. For a change that is unexpected or unclear, a design only the owner can give, or a
    refusal that stops work, file one issue (Issues, above), then block the item with the issue's
-   id as the reason, so the board shows it waits on a person. While the item stays blocked on
-   it, do not comment again. A refold that only adds gitlink bumps to released versions, or
-   content you already judged, changes nothing. File another only when the fold brings a new
-   change you have not judged. When the owner asks you for a status, answer short: what moved, what is stuck and why.
+   id as the reason, so the board shows it waits on a person, and yield its agent (step 6).
+   While the item stays blocked on it, do not comment again. A refold that only adds gitlink
+   bumps to released versions, or content you already judged, changes nothing. File another
+   only when the fold brings a new change you have not judged. When the owner asks you for a status, answer short: what moved, what is stuck and why.
 10. Work the backlog.
    - Read the slots: each desk trigger ends with `Slots: running N of M[, K waiting for a
      workspace]`. N counts the epics and tickets not DONE or DROPPED, not blocked, whose
