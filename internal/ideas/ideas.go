@@ -329,14 +329,6 @@ func find(ctx context.Context, q *store.Queries, named string, lock bool) (store
 	if err != nil {
 		return store.Idea{}, err
 	}
-	if !found && !lock {
-		if rt := app.ReadThroughFrom(ctx); rt != nil {
-			_ = rt.EnsureIdea(ctx, named)
-			if id, found, err = resolve.IdeaID(ctx, q, named); err != nil {
-				return store.Idea{}, err
-			}
-		}
-	}
 	if !found {
 		return store.Idea{}, app.Errorf(http.StatusNotFound, "Idea not found: %s", named)
 	}

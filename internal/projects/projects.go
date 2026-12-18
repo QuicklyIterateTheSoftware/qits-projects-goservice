@@ -88,10 +88,6 @@ func NotFound(id string) error {
 // Get reads a project by its id; a 404 when there is none.
 func (s Service) Get(ctx context.Context, id string) (store.Project, error) {
 	p, err := store.New(s.D.DB).GetProject(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) && s.D.ReadThrough != nil {
-		_ = s.D.ReadThrough.EnsureProject(ctx, id)
-		p, err = store.New(s.D.DB).GetProject(ctx, id)
-	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.Project{}, NotFound(id)
 	}
@@ -101,15 +97,7 @@ func (s Service) Get(ctx context.Context, id string) (store.Project, error) {
 // Resolve reads a project by its id or, failing that, its slug. ok is false
 // when neither names one.
 func (s Service) Resolve(ctx context.Context, idOrSlug string) (store.Project, bool, error) {
-	q := store.New(s.D.DB)
-	if p, ok, err := resolveLocal(ctx, q, idOrSlug); err != nil || ok {
-		return p, ok, err
-	}
-	if s.D.ReadThrough != nil {
-		_ = s.D.ReadThrough.EnsureProject(ctx, idOrSlug)
-		return resolveLocal(ctx, q, idOrSlug)
-	}
-	return store.Project{}, false, nil
+	return resolveLocal(ctx, store.New(s.D.DB), idOrSlug)
 }
 
 func resolveLocal(ctx context.Context, q *store.Queries, idOrSlug string) (store.Project, bool, error) {

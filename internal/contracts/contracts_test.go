@@ -434,8 +434,7 @@ func TestEveryCallHasAPact(t *testing.T) {
 		"internal/githost.Client.do": "the calls to the githost (a repository row, a project's repositories, a file, " +
 			"repository lifecycle writes, branch lists; qits-3390, qits-3391, qits-3397): qits-githost-goservice publishes its golden masters for maven and npm only, so no " +
 			"Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
-		"internal/releases.Client.do":      "the calls to qits-release-service (open requests carrying a branch, release requests for verified items, branch deliveries; qits-3397; the desk triggers' read of a release request, qits-4031): wired directly to qits-release-service for cutover",
-		"internal/readthrough.Migrator.do": "temporary read-through migration client calling retiring Java qits-projects-service (qits-3397, owner ruling 2026-12-09)",
+		"internal/releases.Client.do": "the calls to qits-release-service (open requests carrying a branch, release requests for verified items, branch deliveries; qits-3397; the desk triggers' read of a release request, qits-4031): wired directly to qits-release-service for cutover",
 		"internal/workspaces.Client.do": "the calls to qits-workspaces (the agents of work items, an agent's work item, " +
 			"an agent turn, a work item's new state; qits-3391; the dispatch of an agent and the turn it is handed, qits-3396): qits-workspaces publishes no golden masters for go, so " +
 			"no Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",

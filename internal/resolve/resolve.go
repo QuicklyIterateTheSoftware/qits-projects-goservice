@@ -43,15 +43,6 @@ func Entity(ctx context.Context, q *store.Queries, raw string) (store.Entity, er
 	if found {
 		return e, nil
 	}
-	if rt := app.ReadThroughFrom(ctx); rt != nil {
-		if _ = rt.EnsureEntity(ctx, strings.TrimSpace(raw)); true {
-			if e, found, err = lookupEntity(ctx, q, raw); err != nil {
-				return store.Entity{}, err
-			} else if found {
-				return e, nil
-			}
-		}
-	}
 	return store.Entity{}, entityNotFound(raw)
 }
 
@@ -98,14 +89,6 @@ func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, 
 	}
 	if found {
 		return p, nil
-	}
-	if rt := app.ReadThroughFrom(ctx); rt != nil {
-		_ = rt.EnsureProject(ctx, named)
-		if p, found, err = lookupProject(ctx, q, named); err != nil {
-			return store.Project{}, err
-		} else if found {
-			return p, nil
-		}
 	}
 	return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", named)
 }

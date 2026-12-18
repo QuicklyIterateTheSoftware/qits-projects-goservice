@@ -26,11 +26,7 @@ import (
 func New(d *app.Deps, probes *health.Registry, tables ...api.Table) http.Handler {
 	mux := http.NewServeMux()
 	Register(mux, d, probes, tables...)
-	var h http.Handler = mux
-	if d.ReadThrough != nil {
-		h = app.ReadThroughMiddleware(d.ReadThrough, h)
-	}
-	return httpx.Middleware(h)
+	return httpx.Middleware(mux)
 }
 
 // Register registers every route of the service on mux: health and the
