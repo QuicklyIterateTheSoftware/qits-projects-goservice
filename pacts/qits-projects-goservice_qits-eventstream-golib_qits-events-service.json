@@ -94,7 +94,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (14 names)",
+      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (15 names)",
       "pending": false,
       "providerStates": [
         {
@@ -109,7 +109,7 @@
             "200"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ErrorIssueOpened,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ],
           "order": [
             "stored"
@@ -182,6 +182,78 @@
           ],
           "name": [
             "BranchDeliveryChanged"
+          ],
+          "order": [
+            "stored"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "events": []
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-events-service",
+            "operationId": "listEvents"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "eventstream.Bus.CatchUp(qits-projects-goservice.certificates)"
+          },
+          "qits-via": {
+            "artifact": "qits-eventstream-golib",
+            "repository": "qits-eventstream-golib",
+            "version": "v0.20261217.223435"
+          }
+        }
+      },
+      "description": "eventstream.Bus.CatchUp(qits-projects-goservice.certificates): listEvents (2 names)",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no events"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/events/api/events",
+        "query": {
+          "limit": [
+            "200"
+          ],
+          "name": [
+            "CertificateExpiring,CertificateIssued"
           ],
           "order": [
             "stored"
@@ -457,7 +529,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (14 names)",
+      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (15 names)",
       "pending": false,
       "providerStates": [
         {
@@ -472,7 +544,7 @@
             "1"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ErrorIssueOpened,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
           ]
         }
       },
@@ -542,6 +614,75 @@
           ],
           "name": [
             "BranchDeliveryChanged"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "events": []
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-events-service",
+            "operationId": "listEvents"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "eventstream.Bus.initialize(qits-projects-goservice.certificates)"
+          },
+          "qits-via": {
+            "artifact": "qits-eventstream-golib",
+            "repository": "qits-eventstream-golib",
+            "version": "v0.20261217.223435"
+          }
+        }
+      },
+      "description": "eventstream.Bus.initialize(qits-projects-goservice.certificates): listEvents (2 names)",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no events"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/events/api/events",
+        "query": {
+          "limit": [
+            "1"
+          ],
+          "name": [
+            "CertificateExpiring,CertificateIssued"
           ]
         }
       },
