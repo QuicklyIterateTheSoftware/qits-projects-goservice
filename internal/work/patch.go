@@ -473,6 +473,11 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		if err != nil || rel.ProjectID != r.ProjectID || rel.ID == r.ID {
 			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
 		}
+		if r.Archetype == lifecycle.Issue {
+			if err := s.requireIssueRelatedNeedsMet(ctx, q, rel); err != nil {
+				return nil, err
+			}
+		}
 		r.RelatedTo = w.relatedTo
 	}
 	switch {

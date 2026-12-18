@@ -281,16 +281,20 @@ func TestBoot(t *testing.T) {
 	if err := f.env.Deps.DB.QueryRow(bg, "select count(*) from agent_surface_configuration where surface_key like 'guide.%'").Scan(&n); err != nil || n != 6 {
 		t.Fatal(n, err)
 	}
-	// Unedited prompts roll forward, edited ones stay, and a second boot writes nothing.
+	// Unedited prompts roll forward, edited ones stay, and a second boot writes nothing. The
+	// desk's brief, the flow and the refinement guide are stored as qits-4018 found them.
 	desk := agentdefaults.DeliveryDeskRollout()
-	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'project.delivery'", desk.Previous[3])
+	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'project.delivery'", desk.Previous[len(desk.Previous)-1])
 	f.sql("update agent_surface_configuration set system_prompt = '' where surface_key = 'epic.chat'")
 	f.sql("update agent_surface_configuration set system_prompt = 'mine' where surface_key = 'epic.agent'")
-	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'guide.flow'", agentdefaults.GuideRollouts()[3].Previous[0])
+	guides := agentdefaults.GuideRollouts()
+	flow, refinement := guides[3].Previous, guides[2].Previous
+	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'guide.flow'", flow[len(flow)-1])
+	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'guide.refinement'", refinement[len(refinement)-1])
 	f.s.Boot(bg)
 	for key, want := range map[string]string{
 		"project.delivery": desk.Current, "epic.chat": agentdefaults.Shipped("epic.chat").SystemPrompt, "epic.agent": "mine",
-		"guide.flow": agentdefaults.Shipped("guide.flow").SystemPrompt,
+		"guide.flow": agentdefaults.Shipped("guide.flow").SystemPrompt, "guide.refinement": agentdefaults.Shipped("guide.refinement").SystemPrompt,
 	} {
 		if c, err := f.s.Surface(bg, key); err != nil || c.SystemPrompt != want {
 			t.Errorf("%s: %q", key, c.SystemPrompt)
@@ -306,7 +310,7 @@ func TestBoot(t *testing.T) {
 	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "absent.surface", "", "x"); wrote || err != nil {
 		t.Fatal(wrote, err)
 	}
-	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=3") {
+	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=4") {
 		t.Fatal(f.logs.String())
 	}
 }
