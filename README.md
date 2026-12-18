@@ -194,15 +194,19 @@ newest line about a target holds in a window) and
 project then has a free workspace slot and nothing waits; its lines drop once the slots are known
 and closed), `approval-needed` (qits-release's ApprovalRequirementChanged: a requirement OPEN that
 admits `desk`; its line drops once qits-release's read of the request shows it gone, out of
-PENDING and FOLDED, on another fold, or the requirement no longer open) and `request-failed`
+PENDING and FOLDED, on another fold, or the requirement no longer open), `request-failed`
 (qits-release's ReleaseRequestStateChanged into REJECTED, CONFLICTED, SOURCE_MISSING or FAILED, unless an ACTIVE
 agent of qits-workspaces owns a work item a `ticket/`, `epic/` or `external/` branch of the request
-names; its line drops once the request is gone, has left that state or is on another fold). A
+names; its line drops once the request is gone, has left that state or is on another fold) and
+`request-stalled` (qits-release's ReleaseRequestStalled, which qits-release publishes once when a
+request has sat in PENDING or FOLDED for 2 hours, or in READY or RELEASED for 1 hour; the line names
+the state, how long and the detail, and drops once the request is gone, has left that state or is
+on another fold). A
 request that qits-release cannot read keeps its lines. A window of a project with delivery on
 ends with its Slots section: the items running of the slots the targets can hold, the items waiting
 for a workspace, and the running items at VERIFIED with how long. Not ported:
 
-- The scan sources (`agent-idle`, `request-stalled`, `ship-missing`), the target listing's slots
+- The scan sources (`agent-idle`, `ship-missing`), the target listing's slots
   and login on a `target-connectivity` line (the events carry neither), the
   scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), the scans of
   `approval-needed` and `request-failed`, and the re-raise of unanswered lines every 2 hours: they

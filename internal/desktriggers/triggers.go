@@ -7,8 +7,10 @@
 // Only event-driven sources are ported. The desk has no timer of its own
 // (owner ruling): nothing here finds a trigger because time passed, and no
 // trigger is raised again on a schedule. The release request sources
-// (approval-needed, request-failed) read qits-release's events, and their
-// lines drop on qits-release's read of the request.
+// (approval-needed, request-failed, request-stalled) read qits-release's
+// events, and their lines drop on qits-release's read of the request. A
+// stall is qits-release's to time: it announces a request that sat in one
+// state too long once, and the desk only hears the announcement.
 //
 // It all runs only while this service owns the desks
 // (QITS_PROJECTS_DESKS_OWNED): Own registers no listener and answers no
@@ -134,7 +136,8 @@ func New(d *app.Deps) *Service {
 	s := &Service{D: d, Window: or(cfg.TriggerWindow, DefaultWindow), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
 		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin)}
 	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{}, reviewMentioned{}, oomKilled{},
-		waitBroken{}, newTargetConnectivity(d), capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d}})
+		waitBroken{}, newTargetConnectivity(d), capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
+		requestStalled{d: d}})
 	return s
 }
 

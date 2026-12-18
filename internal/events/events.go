@@ -261,11 +261,14 @@ type ReleaseRequestThreadCommented struct {
 
 // NameApprovalRequirementChanged is qits-release's event of an approval
 // requirement's state on one fold (qits-3377); NameReleaseRequestStateChanged
-// its event of a release request's state moving. This service only reads
-// them, under the bare name, as it reads NameReleaseRequestThreadCommented.
+// its event of a release request's state moving; NameReleaseRequestStalled
+// its event, published once, of a request that sat in one state past a
+// threshold (qits-4035). This service only reads them, under the bare name,
+// as it reads NameReleaseRequestThreadCommented.
 const (
 	NameApprovalRequirementChanged = "ApprovalRequirementChanged"
 	NameReleaseRequestStateChanged = "ReleaseRequestStateChanged"
+	NameReleaseRequestStalled      = "ReleaseRequestStalled"
 )
 
 // ApprovalRequirementChanged is the part of it a desk reads. projectId is
@@ -294,6 +297,20 @@ type ReleaseRequestStateChanged struct {
 	MergedSha                 *string  `json:"mergedSha"`
 	Detail                    *string  `json:"detail"`
 	Branches                  []string `json:"branches"`
+}
+
+// ReleaseRequestStalled is the part of it a desk reads. projectId is the
+// project's slug where the request has one; since is when the request
+// entered state, stalledAt when qits-release announced the stall.
+type ReleaseRequestStalled struct {
+	ReleaseRequestID          string  `json:"releaseRequestId"`
+	ReleaseRequestQualifiedID string  `json:"releaseRequestQualifiedId"`
+	ProjectID                 string  `json:"projectId"`
+	State                     string  `json:"state"`
+	MergedSha                 *string `json:"mergedSha"`
+	Detail                    *string `json:"detail"`
+	Since                     string  `json:"since"`
+	StalledAt                 string  `json:"stalledAt"`
 }
 
 // The idea events (Java bus/IdeaCreated, IdeaUpdated, IdeaArchived,

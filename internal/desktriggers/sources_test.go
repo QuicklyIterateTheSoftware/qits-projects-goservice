@@ -291,6 +291,7 @@ func TestTheSections(t *testing.T) {
 		"capacity-opened":     "A slot opened; dispatch the next item:\n- r (A)\n- r (A)\n- s",
 		"approval-needed":     "Needs your approval:\n- r (A)\n- r (A)\n- s",
 		"request-failed":      "Release requests that failed, with no active agent told:\n- r (A)\n- r (A)\n- s",
+		"request-stalled":     "Release requests that stopped moving:\n- r (A)\n- r (A)\n- s",
 	}
 	for _, src := range f.s.Sources {
 		got := src.Render("alpha", []store.DeskTriggerEvent{line("r", "A"), line("r", "A"), {ItemRef: "s"}})
@@ -473,6 +474,79 @@ func TestRequestFailedResolved(t *testing.T) {
 		line("4", "rr-failed", "REJECTED: x; its agent is gone"), line("5", "rr-gone", "FAILED; no agent owns it")}
 	got := src.Resolved(bg, "p1", lines)
 	want := map[string]bool{"1": false, "2": true, "3": true, "4": true, "5": true}
+	for id, gone := range want {
+		if got[id] != gone {
+			t.Errorf("line %s: %v", id, got[id])
+		}
+	}
+	rel.err = errBoom
+	for id, gone := range src.Resolved(bg, "p1", lines) {
+		if gone {
+			t.Errorf("line %s resolved on a failed read", id)
+		}
+	}
+}
+
+func stalled(projectID, state string, detail any) map[string]any {
+	return map[string]any{"releaseRequestId": "r-11", "releaseRequestQualifiedId": "alpha-rr-11", "projectId": projectID,
+		"repoId": "repo", "repoName": "alpha-service", "backingBranch": "release/alpha-rr-11",
+		"branches": []string{"main", "ticket/alpha-3"}, "state": state, "mergedSha": "facade0012345", "detail": detail,
+		"version": nil, "since": "2026-12-08T07:55:00Z", "stalledAt": "2026-12-08T10:00:00Z"}
+}
+
+// request-stalled: qits-release's announcement of a request that sat in
+// one state, by slug or id, whoever owns its branches.
+func TestRequestStalled(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.on("ReleaseRequestStalled", stalled("alpha", "RELEASED", " publish\nfailed "))
+	f.on("ReleaseRequestStalled", stalled("p1", "PENDING", nil))
+	f.on("ReleaseRequestStalled", stalled("p1", "READY", strings.Repeat("z", 400)))
+	noTimes := stalled("p1", "FOLDED", "waits")
+	noTimes["since"], noTimes["mergedSha"] = "never", nil
+	f.on("ReleaseRequestStalled", noTimes)
+	noRef := stalled("p1", "PENDING", nil)
+	noRef["releaseRequestQualifiedId"] = " "
+	f.on("ReleaseRequestStalled", noRef)
+	noID := stalled("p1", "PENDING", nil)
+	noID["releaseRequestId"] = ""
+	f.on("ReleaseRequestStalled", noID)
+	f.on("ReleaseRequestStalled", stalled("nope", "PENDING", nil))
+	got := f.said("p1")
+	want := []string{
+		"request-stalled alpha-rr-11 (FOLDED: waits) fold unknown r-11",
+		"request-stalled alpha-rr-11 (PENDING for 2h 5m) fold facade00 r-11",
+		"request-stalled alpha-rr-11 (READY for 2h 5m: " + strings.Repeat("z", 299) + "…) fold facade00 r-11",
+		"request-stalled alpha-rr-11 (RELEASED for 2h 5m: publish failed) fold facade00 r-11",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatal(strings.Join(got, "\n"))
+	}
+	if at := f.lines(f.only("p1").ID)[0].OccurredAt; !at.Equal(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)) {
+		t.Fatal(at)
+	}
+}
+
+// A request-stalled line holds while the request is in the state it
+// names, at its fold.
+func TestRequestStalledResolved(t *testing.T) {
+	f := setup(t)
+	rel := &requests{known: map[string]*app.RequestState{}}
+	f.env.Deps.Releases = rel
+	src := f.source("request-stalled")
+	cause := "fold facade00"
+	line := func(id, ref, label string) store.DeskTriggerEvent {
+		return store.DeskTriggerEvent{ID: id, ItemRef: ref, Label: &label, Cause: &cause}
+	}
+	rel.known["rr-released"] = &app.RequestState{State: "RELEASED", MergedSha: "facade0012345"}
+	rel.known["rr-finalized"] = &app.RequestState{State: "FINALIZED", MergedSha: "facade0012345"}
+	rel.known["rr-refolded"] = &app.RequestState{State: "PENDING", MergedSha: "beefcafe"}
+	rel.known["rr-pending"] = &app.RequestState{State: "PENDING", MergedSha: "facade0012345"}
+	lines := []store.DeskTriggerEvent{line("1", "rr-released", "RELEASED for 1h 0m: publish failed"),
+		line("2", "rr-finalized", "RELEASED for 1h 0m"), line("3", "rr-refolded", "PENDING for 2h 0m"),
+		line("4", "rr-gone", "READY for 1h 0m"), line("5", "rr-pending", "PENDING: waits")}
+	got := src.Resolved(bg, "p1", lines)
+	want := map[string]bool{"1": false, "2": true, "3": true, "4": true, "5": false}
 	for id, gone := range want {
 		if got[id] != gone {
 			t.Errorf("line %s: %v", id, got[id])

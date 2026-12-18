@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
@@ -293,4 +294,75 @@ func (r requestFailed) Resolved(ctx context.Context, projectID string, lines []s
 
 func (requestFailed) Render(_ string, events []store.DeskTriggerEvent) string {
 	return "Release requests that failed, with no active agent told:\n" + lines(events, false)
+}
+
+// requestStalled: a release request sat in one state past qits-release's
+// threshold, which it announces once (qits-4035). The desk hears it whoever
+// owns the request's branches: a stall is nobody's failure to answer.
+type requestStalled struct{ d *app.Deps }
+
+func (requestStalled) ID() string            { return "request-stalled" }
+func (requestStalled) Order() int            { return 50 }
+func (requestStalled) Names() []string       { return []string{events.NameReleaseRequestStalled} }
+func (requestStalled) RequestedByDesk() bool { return false }
+
+func (requestStalled) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var c events.ReleaseRequestStalled
+	if err := f.Decode(&c); err != nil {
+		return nil, err
+	}
+	if blank(c.ReleaseRequestQualifiedID) || blank(c.ReleaseRequestID) {
+		return nil, nil
+	}
+	p, err := project(ctx, q, c.ProjectID)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	label := strings.TrimSpace(c.State)
+	since, errSince := time.Parse(time.RFC3339Nano, c.Since)
+	at, errAt := time.Parse(time.RFC3339Nano, c.StalledAt)
+	if errSince == nil && errAt == nil {
+		label += " for " + human(at.Sub(since))
+	}
+	if detail := text(c.Detail); !blank(detail) {
+		label += ": " + cut(detail)
+	}
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.ReleaseRequestID,
+		Cause: foldCause(text(c.MergedSha)), Label: label, EventID: id, OccurredAt: occurred(c.StalledAt, f)}}, nil
+}
+
+// leadingState is the label's first word ("<STATE> for …", "<STATE>: …");
+// "" for a blank label.
+func leadingState(label *string) string {
+	if w := strings.FieldsFunc(text(label), func(r rune) bool { return r == ' ' || r == ':' || r == ';' }); len(w) > 0 {
+		return w[0]
+	}
+	return ""
+}
+
+// Resolved drops a line once its request is gone, has left the state the
+// line names, or is on another fold. A request that cannot be read keeps
+// its lines.
+func (r requestStalled) Resolved(ctx context.Context, projectID string, lines []store.DeskTriggerEvent) map[string]bool {
+	if len(lines) == 0 {
+		return nil
+	}
+	read := requestStates(ctx, r.d, projectID, lines)
+	out := map[string]bool{}
+	for _, l := range lines {
+		st, ok := read[l.ItemRef]
+		if !ok {
+			continue
+		}
+		out[l.ID] = st == nil || st.State != leadingState(l.Label) || onOtherFold(l, st)
+	}
+	return out
+}
+
+func (requestStalled) Render(_ string, events []store.DeskTriggerEvent) string {
+	return "Release requests that stopped moving:\n" + lines(events, false)
 }
