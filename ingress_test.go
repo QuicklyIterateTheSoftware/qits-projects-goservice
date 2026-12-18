@@ -23,6 +23,7 @@ import (
 
 	"github.com/coder/websocket"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
+	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
@@ -80,6 +81,11 @@ func deployer(t *testing.T) *testkit.Idp {
 	} {
 		t.Setenv(k, v)
 	}
+	// qits-certificates is at an address that may not get the bearer, so
+	// its fetch fails before a grant at the fake idp: the counts below are
+	// the gate's.
+	t.Setenv(tlscert.EnvURL, "https://127.0.0.1:1/certificates/api/public-certificate")
+	t.Setenv(tlscert.EnvAllowedHosts, "")
 	return idp
 }
 
@@ -385,7 +391,7 @@ func TestRunRefusesABrokenCertificate(t *testing.T) {
 		{"a pair that does not load", func(t *testing.T) map[string]string {
 			crt, _ := certificate(t)
 			return map[string]string{"QITS_TLS_CERT_FILE": crt, "QITS_TLS_KEY_FILE": crt}
-		}, "tlsserve"},
+		}, "tlscert"},
 		{"a TLS address that cannot be listened on", func(*testing.T) map[string]string {
 			return map[string]string{"QITS_HTTPS_ADDR": "127.0.0.1:not-a-port"}
 		}, "not-a-port"},
@@ -425,7 +431,7 @@ func TestTheDeployersEnvironmentDecidesDirectIngress(t *testing.T) {
 		if err != nil {
 			return false, false, false, err
 		}
-		src, err := certificateFromEnv(cfg)
+		src, err := certificateFromEnv(cfg, fixedToken("t"))
 		if err != nil {
 			return false, false, false, err
 		}

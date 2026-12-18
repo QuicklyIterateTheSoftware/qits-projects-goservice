@@ -35,6 +35,7 @@ contracts:
   entities: docs/entities.json
   database: docs/database/
   pacts:
+    qits-certificates-service: { packages: [maven] }
     qits-idp-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
     qits-system-goservice: { packages: [maven] }

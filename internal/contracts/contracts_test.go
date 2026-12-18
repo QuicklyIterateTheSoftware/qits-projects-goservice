@@ -25,13 +25,16 @@ import (
 	"github.com/pact-foundation/pact-go/v2/models"
 	"github.com/pact-foundation/pact-go/v2/provider"
 	"gopkg.in/yaml.v3"
+	certificatesgoldenmasters "qits.wohlben.eu/qits-certificates-golden-masters"
 	eventsgoldenmasters "qits.wohlben.eu/qits-events-golden-masters"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	idpgoldenmasters "qits.wohlben.eu/qits-idp-golden-masters"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
+	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-projects-goservice/docs"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -416,7 +419,9 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 					"shadow.EntityCommented", "ReleaseRequestThreadCommented", "ApprovalRequirementChanged", "ReleaseRequestStateChanged",
 					"ReleaseRequestStalled", "TargetOomKilled", "ErrorIssueOpened", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
 					"TargetMaintenanceStarted", "TargetMaintenanceEnded"}},
-				{ConsumerID: desk.LeaseConsumerID, Names: []string{"TargetLeaseChanged"}}}}),
+				{ConsumerID: desk.LeaseConsumerID, Names: []string{"TargetLeaseChanged"}},
+				{ConsumerID: internalcert.ListenerID, Names: internalcert.Events}}}),
+		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		idpTokensPact(t),
 		systemLeasesPact(t),
 	}

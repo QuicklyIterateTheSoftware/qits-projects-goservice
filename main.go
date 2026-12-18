@@ -23,10 +23,12 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
+	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
@@ -90,11 +92,11 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	if err != nil {
 		return err
 	}
-	certificate, err := certificateFromEnv(cfg)
+	tokens, err := auth.FromEnv()
 	if err != nil {
 		return err
 	}
-	tokens, err := auth.FromEnv()
+	certificate, err := certificateFromEnv(cfg, tokens)
 	if err != nil {
 		return err
 	}
@@ -161,6 +163,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	if cfg.Desk.Owned {
 		listeners = append(listeners, desk.LeaseListener(func() *desk.Service { return desks }))
 	}
+	listeners = certificateListener(listeners, certificate)
 	bus, err := eventstream.New(eventstream.Options{
 		Tokens:        tokens,
 		Client:        httpx.NewClient(nil),
@@ -227,6 +230,14 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
 	probes.AddReadiness("eventstream database", esdb.Ping)
+	if certificate != nil {
+		probes.AddReadiness("public-certificate", func(context.Context) error {
+			if !certificate.Ready() {
+				return errors.New("no public certificate yet")
+			}
+			return nil
+		})
+	}
 
 	handler := ingress.Wrap(server.New(d, &probes, api.Tables...), ingressOptions(cfg, certificate, validator, tokens, log))
 	plain, err := net.Listen("tcp", cfg.Addr)
@@ -259,20 +270,31 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	return tlsserve.Serve(ctx, handler, opts)
 }
 
-// certificateFromEnv is the certificate the deployer hands over for
-// `tls: wildcard` (QITS_TLS_CERT_FILE, QITS_TLS_KEY_FILE), or nil: none set,
-// or direct ingress turned off with QITS_INGRESS_TLS_ENABLED=false. One file
-// without the other, or a pair that does not load, refuses to start.
-func certificateFromEnv(cfg config.Config) (*tlsserve.Files, error) {
+// certificateFromEnv holds the certificate in memory (qits-3258, qits-4193):
+// the one the deployer hands over for `tls: wildcard` (QITS_TLS_CERT_FILE,
+// QITS_TLS_KEY_FILE), then each new one from qits-certificates, fetched with
+// the service's bearer. Nil: no file named, or direct ingress turned off with
+// QITS_INGRESS_TLS_ENABLED=false. One file without the other, or a pair that
+// does not load, refuses to start; the files alone are enough to start.
+func certificateFromEnv(cfg config.Config, tokens tlscert.TokenSource) (*tlscert.Holder, error) {
 	if !cfg.Ingress.TLS {
 		return nil, nil
 	}
-	return tlsserve.FileSourceFromEnv()
+	return internalcert.FromEnv(tlscert.Options{Tokens: tokens})
+}
+
+// certificateListener adds the holder's listener to the durable listeners
+// when there is a certificate.
+func certificateListener(listeners []eventstream.Listener, certificate *tlscert.Holder) []eventstream.Listener {
+	if certificate == nil {
+		return listeners
+	}
+	return append(listeners, internalcert.Listener(certificate))
 }
 
 // ingressOptions: with a certificate, the gate (unless turned off) and CORS
 // (unless turned off); without one, nothing, as before qits-3260.
-func ingressOptions(cfg config.Config, certificate *tlsserve.Files, validator *auth.Validator,
+func ingressOptions(cfg config.Config, certificate *tlscert.Holder, validator *auth.Validator,
 	tokens *auth.ClientCredentials, log *slog.Logger) ingress.Options {
 	if certificate == nil {
 		return ingress.Options{}
