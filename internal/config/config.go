@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -30,11 +29,6 @@ var Required = []string{
 	"QITS_RESOURCE_IDP_CLIENT_SECRET",
 }
 
-// ShadowPrefix is the event name prefix when QITS_EVENTSTREAM_NAME_PREFIX is
-// not set: while the Java service runs, this service's events must not be
-// taken for the Java ones.
-const ShadowPrefix = "shadow."
-
 // Config is every setting the service reads. Load fills it from the
 // environment; tests build it directly.
 type Config struct {
@@ -50,10 +44,6 @@ type Config struct {
 	// is not there yet (QITS_PROJECTS_DB_RETRY_DEADLINE, default 15s;
 	// "15S" and "PT15S" too).
 	DBRetryDeadline time.Duration
-	// EventPrefix goes before the name of every event the service publishes
-	// (QITS_EVENTSTREAM_NAME_PREFIX). Unset means ShadowPrefix; set but empty
-	// means no prefix. The cutover (qits-3397) sets it empty.
-	EventPrefix string
 	// GithostURL is the githost's origin (QITS_PROJECTS_GITHOST_URL, else
 	// https://githost.qits.<QITS_DOMAIN>). Without either the start stops.
 	GithostURL string
@@ -72,14 +62,6 @@ type Config struct {
 	ReservedEnvironments []string
 	// Desk is how this service runs the projects' front desks.
 	Desk Desk
-	// DispatchOwned turns on everything that puts agents to work or acts on
-	// the platform's events (QITS_PROJECTS_DISPATCH_OWNED, default false):
-	// the dispatch press reaches qits-workspaces, the phase advance hands
-	// agents their turns, and the listeners on qits-release's events move
-	// tickets. Off, a press answers 503, a move tells no agent, and no
-	// listener is registered: the Java service owns them until the cutover
-	// (qits-3397).
-	DispatchOwned bool
 }
 
 // Ingress are the switches of direct ingress (qits-3260). They act only
@@ -101,16 +83,8 @@ type Ingress struct {
 // Desk is the front desks' settings (Java qits.projects.agent-* and
 // front-desk.*).
 type Desk struct {
-	// Owned turns on everything that acts on desk containers by itself: the
-	// lease client of qits-system and the keeper that sweeps, reconciles
-	// and rolls desks (QITS_PROJECTS_DESKS_OWNED, default false). Off, a
-	// wanted desk waits QUEUED and no lease is asked for, ended or read:
-	// the Java service owns the desks until the cutover (qits-3397). The
-	// daemon's sockets and proxy are served either way.
-	Owned bool
 	// SystemURL is qits-system's origin (QITS_PROJECTS_SYSTEM_URL, else
-	// https://system.qits.<QITS_DOMAIN>); read only when Owned or the
-	// dispatch is owned.
+	// https://system.qits.<QITS_DOMAIN>).
 	SystemURL string
 	// AgentImageRepo is the desk image's repository
 	// (QITS_PROJECTS_AGENT_IMAGE_REPO, default
@@ -168,12 +142,12 @@ type Desk struct {
 	// default 30m). Zero or less there is Never: such a desk rolls only
 	// when asked. Unset (0) here is the default.
 	QuietWindow time.Duration
-	// SweepInterval is how often the keeper runs, when Owned
+	// SweepInterval is how often the keeper runs
 	// (QITS_PROJECTS_DESK_SWEEP_INTERVAL, default 1m).
 	SweepInterval time.Duration
 	// TriggerWindow is how long a desk trigger window collects
 	// (QITS_PROJECTS_DESK_TRIGGERS_WINDOW, default 15m); TriggerSweepInterval
-	// how often the trigger sweep runs, when Owned (_SWEEP_INTERVAL, 30s);
+	// how often the trigger sweep runs (_SWEEP_INTERVAL, 30s);
 	// TriggerGiveUp how long a closed window may stay owed (_GIVE_UP, 4h);
 	// TriggerConfirmWithin how long a typed window may wait for its turn
 	// (_CONFIRM_WITHIN, 60s).
@@ -210,13 +184,6 @@ func Load() (Config, error) {
 	if c.DBRetryDeadline, err = duration("QITS_PROJECTS_DB_RETRY_DEADLINE", 15*time.Second); err != nil {
 		return Config{}, err
 	}
-	c.EventPrefix = ShadowPrefix
-	if v, set := os.LookupEnv("QITS_EVENTSTREAM_NAME_PREFIX"); set {
-		c.EventPrefix = strings.TrimSpace(v)
-	}
-	if err := CheckPrefix(c.EventPrefix); err != nil {
-		return Config{}, fmt.Errorf("QITS_EVENTSTREAM_NAME_PREFIX: %w", err)
-	}
 	if c.GithostURL, err = origin("QITS_PROJECTS_GITHOST_URL", "githost", c.Domain); err != nil {
 		return Config{}, err
 	}
@@ -231,18 +198,14 @@ func Load() (Config, error) {
 			c.ReservedEnvironments = append(c.ReservedEnvironments, name)
 		}
 	}
-	if c.DispatchOwned, err = flag("QITS_PROJECTS_DISPATCH_OWNED"); err != nil {
-		return Config{}, err
-	}
-	if c.Desk, err = loadDesk(c.Domain, c.DispatchOwned); err != nil {
+	if c.Desk, err = loadDesk(c.Domain); err != nil {
 		return Config{}, err
 	}
 	return c, nil
 }
 
-// loadDesk reads the desk's settings; qits-system's origin only when the
-// desks or the dispatch are owned (the dispatch reads its capacity).
-func loadDesk(domain string, dispatchOwned bool) (Desk, error) {
+// loadDesk reads the desk's settings.
+func loadDesk(domain string) (Desk, error) {
 	d := Desk{
 		AgentImageRepo:         get("QITS_PROJECTS_AGENT_IMAGE_REPO", "registry.qits."+domain+"/qits/project-agent"),
 		RefinementImageRepo:    get("QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "registry.qits."+domain+"/qits/workspace"),
@@ -267,9 +230,6 @@ func loadDesk(domain string, dispatchOwned bool) (Desk, error) {
 	if v := get(RetiredAgentImageVersion, ""); v != "" && v != d.AgentImageVersion {
 		slog.Warn(RetiredAgentImageVersion+" is retired and ignored: the desk image is the pin in docker/Dockerfile; delete the deployment setting",
 			"set", v, "pinned", d.AgentImageVersion)
-	}
-	if d.Owned, err = flag("QITS_PROJECTS_DESKS_OWNED"); err != nil {
-		return Desk{}, err
 	}
 	for _, n := range []struct {
 		name string
@@ -312,23 +272,10 @@ func loadDesk(domain string, dispatchOwned bool) (Desk, error) {
 			return Desk{}, err
 		}
 	}
-	if d.Owned || dispatchOwned {
-		if d.SystemURL, err = origin("QITS_PROJECTS_SYSTEM_URL", "system", domain); err != nil {
-			return Desk{}, err
-		}
+	if d.SystemURL, err = origin("QITS_PROJECTS_SYSTEM_URL", "system", domain); err != nil {
+		return Desk{}, err
 	}
 	return d, nil
-}
-
-// flag is a boolean setting: true or false, default false.
-func flag(name string) (bool, error) {
-	switch strings.ToLower(get(name, "false")) {
-	case "true":
-		return true, nil
-	case "false":
-		return false, nil
-	}
-	return false, fmt.Errorf("%s: %q is neither true nor false", name, os.Getenv(name))
 }
 
 func boolean(name string, def bool) (bool, error) {
@@ -354,17 +301,6 @@ func number(name string, def int) (int, error) {
 		return 0, fmt.Errorf("%s: %q is not a number", name, v)
 	}
 	return n, nil
-}
-
-// prefixRule is the event-name rule of the Java event selections.
-var prefixRule = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]*$`)
-
-// CheckPrefix says what is wrong with an event name prefix, or nil.
-func CheckPrefix(prefix string) error {
-	if prefix != "" && !prefixRule.MatchString(prefix) {
-		return fmt.Errorf("a name prefix is a letter, then letters, digits, '_', '-' or '.': %q", prefix)
-	}
-	return nil
 }
 
 // origin is the setting's value, else https://<app>.qits.<domain>.

@@ -22,13 +22,13 @@ func (b *bus) Publish(_ context.Context, e eventstream.Event) (string, error) {
 	return "", b.err
 }
 
-func TestPublishPrefixesTheName(t *testing.T) {
+func TestPublish(t *testing.T) {
 	b := &bus{}
-	p := &events.Publisher{Bus: b, Prefix: "shadow."}
+	p := &events.Publisher{Bus: b}
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	p.Publish(context.Background(), events.NameProjectCreated, at, events.ProjectCreated{})
 	p.Publish(context.Background(), events.NameProjectDeleted, time.Time{}, nil)
-	if len(b.got) != 2 || b.got[0].Name != "shadow.ProjectCreated" || !b.got[0].OccurredAt.Equal(at) || b.got[1].OccurredAt.IsZero() {
+	if len(b.got) != 2 || b.got[0].Name != "ProjectCreated" || !b.got[0].OccurredAt.Equal(at) || b.got[1].OccurredAt.IsZero() {
 		t.Fatalf("%+v", b.got)
 	}
 }

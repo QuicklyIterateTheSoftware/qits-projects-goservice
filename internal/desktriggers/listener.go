@@ -4,21 +4,14 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
-
-// own are the events of this service a source reads: they go out with the
-// configured prefix (shadow. until the cutover), so the listener reads them
-// under it and hands the sources the bare name.
-var own = []string{events.NameEntityTransitioned, events.NameEntityCommented}
 
 // Listener is the bus side (Java DeskTriggerListener): each event goes to
 // every source that reads it, and what they find is admitted into the
@@ -28,9 +21,6 @@ func (s *Service) Listener() eventstream.Listener {
 	var names []string
 	for _, src := range s.Sources {
 		for _, n := range src.Names() {
-			if slices.Contains(own, n) {
-				n = s.D.Config.EventPrefix + n
-			}
 			if !slices.Contains(names, n) {
 				names = append(names, n)
 			}
@@ -41,26 +31,16 @@ func (s *Service) Listener() eventstream.Listener {
 	}}
 }
 
-// bare is the event's name without this service's prefix, for its own
-// events.
-func (s *Service) bare(name string) string {
-	if p := s.D.Config.EventPrefix; p != "" && strings.HasPrefix(name, p) && slices.Contains(own, name[len(p):]) {
-		return name[len(p):]
-	}
-	return name
-}
-
 // OnFrame admits what the sources find in one event. A source that cannot
 // read it is warned about and contributes nothing; a window that cannot be
 // written fails the event, so it is offered again (a repeat is one line).
 func (s *Service) OnFrame(ctx context.Context, f eventstream.Frame) error {
-	name := s.bare(f.Name)
 	now := s.D.Clock()
 	for _, src := range s.Sources {
-		if !slices.Contains(src.Names(), name) {
+		if !slices.Contains(src.Names(), f.Name) {
 			continue
 		}
-		triggers, err := src.Qualify(ctx, s.q(), name, f)
+		triggers, err := src.Qualify(ctx, s.q(), f.Name, f)
 		if err != nil {
 			s.D.Log.Warn("a desk trigger source could not read an event", "event", f.Name, "id", f.ID, "source", src.ID(),
 				"error", err)

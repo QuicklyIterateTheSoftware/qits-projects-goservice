@@ -62,7 +62,6 @@ type fixture struct {
 func owned(f *fixture) func(*app.Deps) {
 	return func(d *app.Deps) {
 		d.Config.Domain = "example.test"
-		d.Config.Desk.Owned = true
 		d.Config.Desk.AgentImageRepo = "registry.qits.example.test/qits/project-agent"
 		d.Config.Desk.AgentImageVersion = "2026.1207.1"
 		d.Config.Desk.DaemonAPIToken = "qits-projects-daemon"
@@ -485,8 +484,8 @@ func TestTheSpecRollsWhenItsSettingsMove(t *testing.T) {
 	}
 }
 
-// The switch: with the desks not owned (QITS_PROJECTS_DESKS_OWNED off) the keeper does nothing
-// at all; owned, it runs a pass at once and then every interval, until its context ends.
+// Without a lease client wired the keeper does nothing at all; with one
+// wired, it runs a pass at once and then every interval, until its context ends.
 func TestTheKeeperRunsOnlyWhenTheDesksAreOwned(t *testing.T) {
 	off := setup(t)
 	off.sql("update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-alpha'")

@@ -29,22 +29,7 @@ type branchDeliveryChanged struct {
 	Version     string `json:"version"`
 }
 
-// Own wires the dispatch when this service owns it
-// (QITS_PROJECTS_DISPATCH_OWNED): d.Dispatch is client, and the answer the
-// listeners to register. Not owned, nothing is wired and no listener is
-// answered.
-func Own(d *app.Deps, owned bool, client app.Dispatcher) []eventstream.Listener {
-	if !owned {
-		return nil
-	}
-	d.Dispatch = client
-	return Listeners(d)
-}
-
-// Listeners are the listeners that act on the platform's events. They are
-// registered only when this service owns the dispatch
-// (QITS_PROJECTS_DISPATCH_OWNED): until the cutover the Java service owns
-// those events, and a second owner would move the same items twice.
+// Listeners are the listeners that act on the platform's events.
 //
 // The one listener: a ticket's wrapper branch going LIVE (its wrapper
 // release request finalized) moves the VERIFIED ticket to DONE (Java

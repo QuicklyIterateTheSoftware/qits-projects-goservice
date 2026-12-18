@@ -200,7 +200,7 @@ func TestOpenShowAndList(t *testing.T) {
 	want := map[string]any{"id": 1.0, "entityId": "export-invoices", "epicId": "export-invoices", "projectId": "p-alpha",
 		"repositoryId": "r-wrap", "label": "refining-export-invoices", "runtimeStatus": "STARTING", "runtimeError": nil,
 		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED",
-		// This service owns no desk here: no lease client is wired (QITS_PROJECTS_DESKS_OWNED off).
+		// No lease client is wired in this unit test.
 		"deskDetail": "no qits-system is configured to grant a desk slot",
 		"deskBase":   "/projects/container/p-alpha/"}
 	for k, v := range want {

@@ -11,10 +11,6 @@
 // events, and their lines drop on qits-release's read of the request. A
 // stall is qits-release's to time: it announces a request that sat in one
 // state too long once, and the desk only hears the announcement.
-//
-// It all runs only while this service owns the desks
-// (QITS_PROJECTS_DESKS_OWNED): Own registers no listener and answers no
-// sweep otherwise.
 package desktriggers
 
 import (
@@ -78,8 +74,7 @@ type Source interface {
 	Order() int
 	// Names are the events it reads.
 	Names() []string
-	// Qualify finds the triggers of an event; name is the event's name
-	// without this service's prefix. An error drops the event for this
+	// Qualify finds the triggers of an event. An error drops the event for this
 	// source only.
 	Qualify(ctx context.Context, q *store.Queries, name string, f eventstream.Frame) ([]Trigger, error)
 	// RequestedByDesk: its triggers answer what the desk asked for, so they
@@ -117,17 +112,6 @@ type Service struct {
 	// Window is how long a window admits; GiveUp how long a closed one may
 	// stay owed; ConfirmWithin how long a typed one may wait for its turn.
 	Window, GiveUp, ConfirmWithin time.Duration
-}
-
-// Own builds the desk triggers when this service owns the desks
-// (QITS_PROJECTS_DESKS_OWNED) and answers the listener to register. Not
-// owned, it answers nil and no listener.
-func Own(d *app.Deps, owned bool) (*Service, []eventstream.Listener) {
-	if !owned {
-		return nil, nil
-	}
-	s := New(d)
-	return s, []eventstream.Listener{s.Listener()}
 }
 
 // New builds the desk triggers with every ported source and d's settings.
