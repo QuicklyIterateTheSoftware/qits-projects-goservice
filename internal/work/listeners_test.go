@@ -7,7 +7,6 @@ import (
 
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
@@ -20,18 +19,14 @@ func frame(t *testing.T, payload any) eventstream.Frame {
 	return eventstream.Frame{ID: "e1", Name: "BranchDeliveryChanged", Payload: string(raw)}
 }
 
-// The switch: off wires nothing and registers no listener; on wires the
-// dispatcher and the one listener.
-func TestTheDispatchSwitch(t *testing.T) {
+// Listeners registers the wrapper-endings listener on BranchDeliveryChanged,
+// starting from the head of the log.
+func TestListeners(t *testing.T) {
 	f := setup(t)
-	ws := &testkit.Workspaces{}
-	if got := work.Own(f.env.Deps, false, ws); got != nil || f.env.Deps.Dispatch != nil {
-		t.Fatalf("off: %v %v", got, f.env.Deps.Dispatch)
-	}
-	got := work.Own(f.env.Deps, true, ws)
-	if f.env.Deps.Dispatch != ws || len(got) != 1 || got[0].ConsumerID != work.WrapperEndingsConsumer ||
+	got := work.Listeners(f.env.Deps)
+	if len(got) != 1 || got[0].ConsumerID != work.WrapperEndingsConsumer ||
 		len(got[0].Names) != 1 || got[0].Names[0] != "BranchDeliveryChanged" || got[0].ReplayFromEpoch {
-		t.Fatalf("on: %+v", got)
+		t.Fatalf("listeners: %+v", got)
 	}
 }
 

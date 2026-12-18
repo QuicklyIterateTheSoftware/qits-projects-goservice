@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -70,8 +69,8 @@ func TestReadJSON(t *testing.T) {
 }
 
 func TestDeps(t *testing.T) {
-	d := &app.Deps{Config: config.Config{EventPrefix: "shadow."}}
-	if p := d.Publisher(); p == nil || p.Prefix != "shadow." || d.Publisher() != p {
+	d := &app.Deps{}
+	if p := d.Publisher(); p == nil || d.Publisher() != p {
 		t.Fatal("publisher")
 	}
 	at := time.Date(2026, 1, 1, 1, 0, 0, 123456789, time.FixedZone("x", 3600))

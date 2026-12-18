@@ -95,6 +95,7 @@ func environment(t *testing.T) (*testkit.Idp, *otlp) {
 		"QITS_PROJECTS_GITHOST_URL":       "http://127.0.0.1:1",
 		"QITS_PROJECTS_WORKSPACES_URL":    "http://127.0.0.1:1",
 		"QITS_PROJECTS_RELEASE_URL":       "http://127.0.0.1:1",
+		"QITS_PROJECTS_SYSTEM_URL":        "http://127.0.0.1:1",
 	} {
 		t.Setenv(k, v)
 	}
@@ -194,25 +195,6 @@ func TestRunWithoutTelemetry(t *testing.T) {
 	}
 }
 
-// With the desks and the dispatch owned the service starts and stops; it
-// reads qits-system (here unreachable) for the leases and the capacity.
-func TestRunOwningTheDesksAndTheDispatch(t *testing.T) {
-	for _, owned := range []string{"QITS_PROJECTS_DESKS_OWNED", "QITS_PROJECTS_DISPATCH_OWNED"} {
-		t.Run(owned, func(t *testing.T) {
-			environment(t)
-			t.Setenv(owned, "true")
-			t.Setenv("QITS_PROJECTS_SYSTEM_URL", "http://127.0.0.1:1")
-			url, stop := serve(t)
-			if code, _ := call(t, "GET", url+"/projects/q/health/live", ""); code != http.StatusOK {
-				t.Fatalf("live: %d", code)
-			}
-			if err := stop(); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
 // A SIGHUP is a log line, not a stop (Java HangupImmunity).
 func TestAHangupIsIgnored(t *testing.T) {
 	var b strings.Builder
@@ -263,9 +245,7 @@ func TestRunRefusesToStart(t *testing.T) {
 		{name: "no githost address", unset: "QITS_PROJECTS_GITHOST_URL", want: "QITS_PROJECTS_GITHOST_URL"},
 		{name: "no workspaces address", unset: "QITS_PROJECTS_WORKSPACES_URL", want: "QITS_PROJECTS_WORKSPACES_URL"},
 		{name: "no release address", unset: "QITS_PROJECTS_RELEASE_URL", want: "QITS_PROJECTS_RELEASE_URL"},
-		{name: "a bad event prefix", set: func(*testing.T) map[string]string {
-			return map[string]string{"QITS_EVENTSTREAM_NAME_PREFIX": "9 bad"}
-		}, want: "QITS_EVENTSTREAM_NAME_PREFIX"},
+		{name: "no system address", unset: "QITS_PROJECTS_SYSTEM_URL", want: "QITS_PROJECTS_SYSTEM_URL"},
 		{name: "a bad retry deadline", set: func(*testing.T) map[string]string {
 			return map[string]string{"QITS_PROJECTS_DB_RETRY_DEADLINE": "soon"}
 		}, want: "QITS_PROJECTS_DB_RETRY_DEADLINE"},

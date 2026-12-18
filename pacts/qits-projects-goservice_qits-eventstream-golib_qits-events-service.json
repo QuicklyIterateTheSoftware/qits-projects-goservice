@@ -109,7 +109,7 @@
             "200"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ErrorIssueOpened,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled"
           ],
           "order": [
             "stored"
@@ -544,7 +544,7 @@
             "1"
           ],
           "name": [
-            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,ErrorIssueOpened,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled,shadow.EntityCommented,shadow.EntityTransitioned"
+            "AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled"
           ]
         }
       },

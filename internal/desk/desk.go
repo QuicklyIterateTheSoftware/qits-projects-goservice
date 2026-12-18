@@ -4,10 +4,9 @@
 // credentials, the named agents it hosts, and the APIs on all of it.
 //
 // Every effect outside this service goes through a seam: qits-idp through
-// app.IdpTokens, qits-system through systemleases.Leases (nil unless
-// QITS_PROJECTS_DESKS_OWNED is true), the daemon through the daemon.Host it
-// dialled. With no lease client a wanted desk waits QUEUED and nothing
-// starts, ends or reads a lease.
+// app.IdpTokens, qits-system through systemleases.Leases, the daemon through
+// the daemon.Host it dialled. With no lease client (unit tests) a wanted desk
+// waits QUEUED and nothing starts, ends or reads a lease.
 package desk
 
 import (

@@ -19,9 +19,9 @@ func set(t *testing.T) {
 	t.Setenv("QITS_DOMAIN", "example.test")
 	t.Setenv("QITS_PROJECTS_GITHOST_URL", "")
 	t.Setenv("QITS_PROJECTS_WORKSPACES_URL", "")
+	t.Setenv("QITS_PROJECTS_RELEASE_URL", "")
+	t.Setenv("QITS_PROJECTS_SYSTEM_URL", "")
 	t.Setenv("QITS_PROJECTS_RESERVED_SLUGS", "")
-	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "")
-	os.Unsetenv("QITS_EVENTSTREAM_NAME_PREFIX")
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -30,8 +30,10 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != ":8080" || c.DBRetryDeadline != 15*time.Second || c.EventPrefix != ShadowPrefix ||
-		c.GithostURL != "https://githost.qits.example.test" || c.WorkspacesURL != "https://workspaces.qits.example.test" || len(c.ReservedEnvironments) != 0 {
+	if c.Addr != ":8080" || c.DBRetryDeadline != 15*time.Second ||
+		c.GithostURL != "https://githost.qits.example.test" || c.WorkspacesURL != "https://workspaces.qits.example.test" ||
+		c.ReleaseURL != "https://release.qits.example.test" || c.Desk.SystemURL != "https://system.qits.example.test" ||
+		len(c.ReservedEnvironments) != 0 {
 		t.Fatalf("defaults: %+v", c)
 	}
 }
@@ -94,24 +96,6 @@ func TestLoadRefusesABadDuration(t *testing.T) {
 	}
 }
 
-// The event prefix: unset is the shadow prefix, set but empty is none, and a
-// bad one stops the start.
-func TestLoadEventPrefix(t *testing.T) {
-	set(t)
-	t.Setenv("QITS_EVENTSTREAM_NAME_PREFIX", "")
-	if c, err := Load(); err != nil || c.EventPrefix != "" {
-		t.Fatalf("empty: %+v %v", c, err)
-	}
-	t.Setenv("QITS_EVENTSTREAM_NAME_PREFIX", "trial.")
-	if c, err := Load(); err != nil || c.EventPrefix != "trial." {
-		t.Fatalf("trial: %+v %v", c, err)
-	}
-	t.Setenv("QITS_EVENTSTREAM_NAME_PREFIX", "1 bad")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_EVENTSTREAM_NAME_PREFIX") {
-		t.Fatalf("bad: %v", err)
-	}
-}
-
 // The githost: its own setting, else derived from the domain, else the start
 // stops. The reserved environment names are read lower case.
 func TestLoadGithostAndReservedSlugs(t *testing.T) {
@@ -157,7 +141,7 @@ func TestLoadWorkspaces(t *testing.T) {
 }
 
 // deskNames are every desk setting, unset by deskEnv.
-var deskNames = []string{"QITS_PROJECTS_DESKS_OWNED", "QITS_PROJECTS_SYSTEM_URL", "QITS_PROJECTS_AGENT_IMAGE_REPO",
+var deskNames = []string{"QITS_PROJECTS_SYSTEM_URL", "QITS_PROJECTS_AGENT_IMAGE_REPO",
 	"QITS_PROJECTS_AGENT_IMAGE_VERSION", "QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "QITS_PROJECTS_REFINEMENT_IMAGE_VERSION",
 	"QITS_PROJECTS_DAEMON_API_TOKEN", "QITS_PROJECTS_DAEMON_API_PORT", "QITS_PROJECTS_DAEMON_HOOKS_PORT",
 	"QITS_PROJECTS_AGENT_CONFIGURATION_PATH", "QITS_PROJECTS_AGENT_TIMEZONE", "QITS_PROJECTS_AGENT_USER",
@@ -183,7 +167,7 @@ func TestTheDeskDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := c.Desk
-	if d.Owned || d.SystemURL != "" || d.AgentImageRepo != "registry.qits.example.test/qits/project-agent" ||
+	if d.SystemURL != "https://system.qits.example.test" || d.AgentImageRepo != "registry.qits.example.test/qits/project-agent" ||
 		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != pinned(t) ||
 		d.DaemonAPIToken != "qits-projects-daemon" || d.DaemonAPIPort != 13338 || d.HooksPort != 13337 ||
 		d.ConfigurationPath != "/tmp/qits/agent-configuration.json" || d.User != "1000" || d.Memory != "2g" ||
@@ -196,7 +180,6 @@ func TestTheDeskDefaults(t *testing.T) {
 
 func TestTheDeskSettings(t *testing.T) {
 	deskEnv(t)
-	t.Setenv("QITS_PROJECTS_DESKS_OWNED", "TRUE")
 	t.Setenv("QITS_PROJECTS_AGENT_PIDS_LIMIT", "64")
 	t.Setenv("QITS_PROJECTS_AGENT_CONFIGURATION_PATH", "")
 	t.Setenv("QITS_PROJECTS_DAEMON_API_PORT", "9000")
@@ -206,7 +189,7 @@ func TestTheDeskSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := c.Desk
-	if !d.Owned || d.SystemURL != "https://system.qits.example.test" || *d.PidsLimit != 64 || d.ConfigurationPath != "" ||
+	if d.SystemURL != "https://system.qits.example.test" || *d.PidsLimit != 64 || d.ConfigurationPath != "" ||
 		d.DaemonAPIPort != 9000 || d.TrustAnchors != "pem" {
 		t.Fatalf("%+v", d)
 	}
@@ -242,7 +225,7 @@ func TestTheDeskImageIsThePinNotASetting(t *testing.T) {
 }
 
 func TestBadDeskSettings(t *testing.T) {
-	for name, value := range map[string]string{"QITS_PROJECTS_DESKS_OWNED": "yes", "QITS_PROJECTS_AGENT_PIDS_LIMIT": "0",
+	for name, value := range map[string]string{"QITS_PROJECTS_AGENT_PIDS_LIMIT": "0",
 		"QITS_PROJECTS_DAEMON_API_PORT": "x", "QITS_PROJECTS_DAEMON_HOOKS_PORT": "70000",
 		"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ": "high", "QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
 		"QITS_PROJECTS_DESK_SWEEP_INTERVAL": "-1s", "QITS_PROJECTS_SYSTEM_URL": "ftp://x",
@@ -250,29 +233,9 @@ func TestBadDeskSettings(t *testing.T) {
 		"QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW": "later"} {
 		deskEnv(t)
 		t.Setenv(name, value)
-		if name == "QITS_PROJECTS_SYSTEM_URL" {
-			t.Setenv("QITS_PROJECTS_DESKS_OWNED", "true")
-		}
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s=%s: %v", name, value, err)
 		}
-	}
-}
-
-// The dispatch switch: off unless set, on when true, and any other word
-// refuses the start.
-func TestTheDispatchSwitch(t *testing.T) {
-	set(t)
-	if c, err := Load(); err != nil || c.DispatchOwned {
-		t.Fatalf("unset: %v %v", c.DispatchOwned, err)
-	}
-	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "true")
-	if c, err := Load(); err != nil || !c.DispatchOwned || c.Desk.SystemURL == "" {
-		t.Fatalf("true: %v %v %q", c.DispatchOwned, err, c.Desk.SystemURL)
-	}
-	t.Setenv("QITS_PROJECTS_DISPATCH_OWNED", "on")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_DISPATCH_OWNED") {
-		t.Fatalf("on: %v", err)
 	}
 }
 

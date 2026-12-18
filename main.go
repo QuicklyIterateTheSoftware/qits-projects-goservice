@@ -149,20 +149,12 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		RoomHints:    &hints.Hub{},
 		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
 	}
-	// The dispatch. Only when this service owns it (QITS_PROJECTS_DISPATCH_OWNED)
-	// does a press reach qits-workspaces, a phase advance hand agents their
-	// turns, and a listener act on qits-release's events; otherwise the Java
-	// service owns them and this one answers a press 503.
-	listeners := work.Own(d, cfg.DispatchOwned, workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch")))
-	// The desk triggers: listened for and swept only when this service owns
-	// the desks (QITS_PROJECTS_DESKS_OWNED).
-	triggers, triggerListeners := desktriggers.Own(d, cfg.Desk.Owned)
-	listeners = append(listeners, triggerListeners...)
-	// qits-system's lease events, applied to the desks only when owned.
+	d.Dispatch = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch"))
+	listeners := work.Listeners(d)
+	triggers := desktriggers.New(d)
+	listeners = append(listeners, triggers.Listener())
 	var desks *desk.Service
-	if cfg.Desk.Owned {
-		listeners = append(listeners, desk.LeaseListener(func() *desk.Service { return desks }))
-	}
+	listeners = append(listeners, desk.LeaseListener(func() *desk.Service { return desks }))
 	listeners = certificateListener(listeners, certificate)
 	bus, err := eventstream.New(eventstream.Options{
 		Tokens:        tokens,
@@ -182,24 +174,11 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	go bus.Run(ctx)
 
 	refinement.Attach(d)
-	// The desks. Only when this service owns them (QITS_PROJECTS_DESKS_OWNED)
-	// does it ask qits-system for leases and run the keeper; otherwise the
-	// Java service runs them and this one only serves the daemon's wire.
-	var leases systemleases.Leases
-	if cfg.Desk.SystemURL != "" {
-		// Read only when the desks or the dispatch are owned: both check
-		// the targets' workspace capacity.
-		system := systemleases.New(cfg.Desk.SystemURL, tokens)
-		d.Capacity = system
-		if cfg.Desk.Owned {
-			leases = system
-		}
-	}
-	desks = desk.Attach(d, leases)
+	system := systemleases.New(cfg.Desk.SystemURL, tokens)
+	d.Capacity = system
+	desks = desk.Attach(d, system)
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
-	if triggers != nil {
-		triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
-	}
+	triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
 	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)
 	// The rooms' tokens and orphans, at boot and every hour.
 	go refinement.Rooms{D: d}.Upkeep(ctx)
@@ -221,11 +200,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// pre-approved runs their met needs left held, once at boot.
 	go work.Service{D: d}.KeepSweepingWaits(ctx, work.WaitingSweepInterval)
 	go work.Service{D: d}.ResumeHeld(ctx)
-	if cfg.DispatchOwned {
-		// The floor under the wrapper-endings listener: VERIFIED tickets
-		// whose wrapper release ended, every 10 minutes.
-		go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneInterval)
-	}
+	// The floor under the wrapper-endings listener: VERIFIED tickets
+	// whose wrapper release ended, every 10 minutes.
+	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneInterval)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)

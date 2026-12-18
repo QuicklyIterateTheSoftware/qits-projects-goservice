@@ -36,14 +36,9 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
 - **Shared rules have one home.** Which project a caller may write is `internal/access`; the work
   item or project a name resolves to is `internal/resolve`; Java's whitespace and one-line text
   rules are `internal/wording`. A feature package calls them and never copies them.
-- **The desks are Java's until the cutover.** Nothing acts on a real desk container, lease or
-  daemon session unless `QITS_PROJECTS_DESKS_OWNED` is true: a call to qits-system goes through
-  `systemleases.Leases`, which is nil while off, and background work that acts on desks runs only
-  with it. Never add a timer that prompts a desk (owner ruling).
-- **The dispatch is Java's until the cutover.** No agent is dispatched or handed a turn or a
-  signal, and no listener or reconcile acts on the platform's events, unless
-  `QITS_PROJECTS_DISPATCH_OWNED` is true: the calls go through `app.Deps.Dispatch`, which is nil
-  while off, and a new acting listener goes in `work.Listeners`, which only `work.Own` registers.
+- **Desks and dispatch seams.** Calls to qits-system go through `systemleases.Leases` and calls
+  to qits-workspaces go through `app.Deps.Dispatch`. Never add a timer that prompts a desk (owner
+  ruling). New acting event listeners go in `work.Listeners`.
 - **Release requests are read through `app.ReleaseRequests`.** Never add release tables; a new
   release read is a method there, answered by qits-release.
 - **A desk spec holds credentials.** Never log it, publish it or put it in an error or answer;

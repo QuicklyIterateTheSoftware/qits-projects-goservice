@@ -12,40 +12,30 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// The switch: off builds nothing and registers no listener, and its sweep
-// runs nothing; on registers the one listener, reading this service's own
-// events under its prefix and the others' bare, from the head of the log.
-func TestTheDesksSwitch(t *testing.T) {
+// The listener subscribes to every trigger source's bare event names, from
+// the head of the log.
+func TestTheListener(t *testing.T) {
 	f := setup(t)
-	s, l := desktriggers.Own(f.env.Deps, false)
-	if s != nil || l != nil {
-		t.Fatalf("off: %v %v", s, l)
+	var nilSvc *desktriggers.Service
+	nilSvc.Keep(bg, time.Millisecond) // a nil Service returns at once
+	l := f.s.Listener()
+	if l.ConsumerID != desktriggers.ConsumerID || l.ReplayFromEpoch || l.Selects != nil {
+		t.Fatalf("listener: %+v", l)
 	}
-	s.Keep(bg, time.Millisecond) // a nil Service returns at once
-	f.env.Deps.Config.EventPrefix = "shadow."
-	s, l = desktriggers.Own(f.env.Deps, true)
-	if s == nil || len(l) != 1 || l[0].ConsumerID != desktriggers.ConsumerID || l[0].ReplayFromEpoch || l[0].Selects != nil {
-		t.Fatalf("on: %+v", l)
-	}
-	want := []string{"DeskWaitClosed", "shadow.EntityTransitioned", "ApprovalRequirementChanged", "shadow.EntityCommented",
+	want := []string{"DeskWaitClosed", "EntityTransitioned", "ApprovalRequirementChanged", "EntityCommented",
 		"ReleaseRequestThreadCommented", "ReleaseRequestStateChanged", "TargetOomKilled", "ErrorIssueOpened", "ReleaseRequestStalled", "AgentWaitClosed",
 		"TargetConnectionChanged",
 		"TargetMaintenanceStarted", "TargetMaintenanceEnded", "AgentObsolete", "AgentRemoved"}
-	if !slices.Equal(l[0].Names, want) {
-		t.Fatal(l[0].Names)
+	if !slices.Equal(l.Names, want) {
+		t.Fatal(l.Names)
 	}
-	// The handler reads the prefixed name as the bare one.
 	f.project("p1", "alpha")
-	ev := f.frame("shadow.EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	if err := l[0].Handle(bg, nil, ev); err != nil {
+	ev := f.frame("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
+	if err := l.Handle(bg, nil, ev); err != nil {
 		t.Fatal(err)
 	}
 	if w := f.only("p1"); w.State != "OPEN" || len(f.lines(w.ID)) != 1 {
 		t.Fatal(w)
-	}
-	// A foreign event that only looks prefixed stays as it is.
-	if err := l[0].Handle(bg, nil, f.frame("shadow.TargetOomKilled", map[string]any{})); err != nil {
-		t.Fatal(err)
 	}
 }
 

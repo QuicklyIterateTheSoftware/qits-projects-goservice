@@ -1,8 +1,5 @@
-// Package events is the one place this service publishes events. Every name
-// goes out with the configured prefix (QITS_EVENTSTREAM_NAME_PREFIX, default
-// "shadow."), so while the Java service runs no listener of the Java flow
-// takes this service's events for its own. The cutover (qits-3397) sets the
-// prefix empty.
+// Package events is the one place this service publishes events. Every event
+// goes out under its bare name.
 //
 // The names and payloads are the Java service's: its records, serialised as
 // the Java bus does (keys sorted, nulls left out, which the eventstream
@@ -26,9 +23,7 @@ type Bus interface {
 // Publisher sends this service's events.
 type Publisher struct {
 	Bus Bus
-	// Prefix goes before every name; "" is none.
-	Prefix string
-	Log    *slog.Logger
+	Log *slog.Logger
 }
 
 // Publish sends one event, best effort: the work it reports has already been
@@ -40,7 +35,6 @@ func (p *Publisher) Publish(ctx context.Context, name string, at time.Time, payl
 	if at.IsZero() {
 		at = time.Now()
 	}
-	name = p.Prefix + name
 	if _, err := p.Bus.Publish(ctx, eventstream.Event{Name: name, OccurredAt: at, Payload: payload}); err != nil {
 		p.log().Error("an event was neither delivered nor stored", "event", name, "error", err)
 	}

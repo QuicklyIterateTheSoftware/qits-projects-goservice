@@ -52,8 +52,7 @@ type Deps struct {
 	Auth   Guard
 	Bus    Bus
 	Log    *slog.Logger
-	// Events publishes this service's events, each name with the configured
-	// prefix. Built from Bus and Config.EventPrefix when nil.
+	// Events publishes this service's events. Built from Bus when nil.
 	Events *events.Publisher
 	// Githost reads repository rows and files from the githost.
 	Githost Githost
@@ -68,11 +67,10 @@ type Deps struct {
 	Hints *hints.Hub
 	// Dispatch puts agents on work items and hands them their phases'
 	// turns. nil is none: a dispatch press answers 503 and a phase advance
-	// tells no agent, as the Java service with no workspaces context. Set
-	// only when this service owns the dispatch (QITS_PROJECTS_DISPATCH_OWNED).
+	// tells no agent.
 	Dispatch Dispatcher
 	// Capacity reads the targets' workspace capacity (qits-system); nil is
-	// unknown. Set when this service owns the desks or the dispatch.
+	// unknown.
 	Capacity systemleases.CapacityReader
 	// Releases is what the phase advance asks the release requests, which
 	// qits-release owns (epic qits-3367); nil is NoReleases, which knows
@@ -110,7 +108,7 @@ type Deps struct {
 func (d *Deps) Publisher() *events.Publisher {
 	d.once.Do(func() {
 		if d.Events == nil {
-			d.Events = &events.Publisher{Bus: d.Bus, Prefix: d.Config.EventPrefix, Log: d.Log}
+			d.Events = &events.Publisher{Bus: d.Bus, Log: d.Log}
 		}
 	})
 	return d.Events

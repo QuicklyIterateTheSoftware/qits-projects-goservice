@@ -137,18 +137,12 @@ service's control socket, and this service reaches the daemon's own API back thr
 the desk's token and the agent configuration document with its MCP credential values: it is never
 logged, never in an event, an error or an answer.
 
-**The switch: `QITS_PROJECTS_DESKS_OWNED`, default `false`.** The Java service owns the real desks
-until the cutover (qits-3397); two owners of one desk would fight. Off, this service has no lease
-client: it never asks for, ends, reads or reconciles a lease, the keeper does not run, and a wanted
-desk reads QUEUED with the detail "no qits-system is configured to grant a desk slot". On, the
-keeper runs at start and every `QITS_PROJECTS_DESK_SWEEP_INTERVAL`: it makes the desks the
+**The keeper.** Runs at start and every `QITS_PROJECTS_DESK_SWEEP_INTERVAL`: it makes the desks the
 projects want, clears a lease's failure, starts and ends leases, reads every lease and rolls a
 desk onto a spec its settings changed. The desk has no timer of its own (owner ruling): nothing
-prompts it on a schedule. The control socket listens either way, which is safe beside Java: a real
-daemon dials only the URL its spec names, and only this service's specs name this service; its
-fresh database binds no desk token, so a platform desk token is refused.
+prompts it on a schedule.
 
-**Capability relay and stale resolvers** (qits-3455), both only when the desks are owned. On a
+**Capability relay and stale resolvers** (qits-3455). On a
 daemon's hello, `agents/available` is read and recorded in the harness capability catalogue
 (`AgentCapabilityRelay`): one window per project, a daemon not ready (no answer, non-2xx other than
 404, an empty body) is asked again up to 12 times with a wait doubling from 2 s to 30 s, and a
@@ -179,11 +173,9 @@ The sweep re-checks every open window, closes the due ones into one message (OWE
 no line still holds), confirms the typed ones through `front-desk/turn`, sends one lone Enter
 (`front-desk/submit`) to a turn not taken, files an issue as `qits-projects` (qits:system) for one
 never taken, and types the oldest owed window of each project into its desk (`front-desk/prompt`).
-Both run only when `QITS_PROJECTS_DESKS_OWNED` is true.
 
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
-`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented, read
-under its event prefix), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
+`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
 as events rather than Java's scan: a flip of whether a target is reachable, an upgrade counting as
 online, and a maintenance start or end, one line each for every project with delivery on; a
@@ -307,18 +299,10 @@ idp client; the cutover must check that before it turns the switch on.
   a VERIFIED item asks for its release, and a VERIFIED ticket whose wrapper release ended moves to
   DONE. A move back to IMPLEMENTED or VERIFYING names the release request still open.
 
-**The switch: `QITS_PROJECTS_DISPATCH_OWNED`, default `false`.** The Java service owns the agents,
-the platform's real events and the work items until the cutover (qits-3397). Off, nothing of this
-leaves the service: `app.Deps.Dispatch` is nil, so a press answers 503 ("No workspaces context is
-configured…"), a move hands no agent a turn and sends no agent signal, and no listener and no
-reconcile runs. On, `Dispatch` is the qits-workspaces client, the listener below is registered and
-the wrapper-done reconcile runs every 10 minutes. The phase advance moves only this service's own
-rows either way.
-
-**The listener (on only).** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
+**The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
 project's wrapper repository (`<slug>-<slug>`) moves that VERIFIED ticket to DONE. It starts at
-the head of the log; the reconcile is the floor under it.
+the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor under it.
 
 **Seams.**
 
@@ -429,11 +413,9 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_INGRESS_TLS_ENABLED`, `QITS_INGRESS_AUTH_ENABLED`, `QITS_INGRESS_CORS_ENABLED` | Turn parts of direct ingress off. Default `true`. |
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
-| `QITS_PROJECTS_DESKS_OWNED` | `true` makes this service own the desks: it leases them, runs the keeper, and listens for and sweeps the desk triggers. Default `false` (the Java service owns them). |
-| `QITS_PROJECTS_DISPATCH_OWNED` | `true` makes this service own the dispatch: a press reaches qits-workspaces, a move hands agents their turns and signals, the wrapper-endings listener and the wrapper-done reconcile run. Default `false` (the Java service owns them). |
-| `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Read only when the desks or the dispatch are owned (the dispatch reads the targets' workspace capacity). Default `https://system.qits.<QITS_DOMAIN>`. |
+| `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Default `https://system.qits.<QITS_DOMAIN>`. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
-| `QITS_PROJECTS_DESK_TRIGGERS_WINDOW`, `_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how long a window collects, how often the sweep runs when owned, how long a closed window may stay owed, how long a typed one may wait for its turn. Defaults `15m`, `30s`, `4h`, `60s`. |
+| `QITS_PROJECTS_DESK_TRIGGERS_WINDOW`, `_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how long a window collects, how often the sweep runs, how long a closed window may stay owed, how long a typed one may wait for its turn. Defaults `15m`, `30s`, `4h`, `60s`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
 | `QITS_PROJECTS_DAEMON_API_TOKEN`, `_API_PORT`, `_HOOKS_PORT` | The daemon's bearer and ports. Defaults `qits-projects-daemon`, `13338`, `13337`. |
