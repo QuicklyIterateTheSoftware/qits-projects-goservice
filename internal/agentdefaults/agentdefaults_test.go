@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 92 {
-		t.Fatalf("%d texts, %d checksums; 92 were extracted", seen, len(checksums))
+	if seen != len(checksums) || seen != 93 {
+		t.Fatalf("%d texts, %d checksums; 93 were extracted", seen, len(checksums))
 	}
 }
 
@@ -185,11 +185,11 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 32 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 33 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_4018_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-4018 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_4237_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-4237 replaced does not roll forward")
 	}
 	for _, r := range append(briefs, desk) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {
