@@ -71,9 +71,9 @@ func TestCapacityOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(f.said("p1"), "\n")
-	want := "capacity-opened alpha-4 (its agent is done; running 1 of 2) agent agent-01 agent-0123456789\n" +
-		"capacity-opened alpha-4 (its agent was removed (DISCARDED); running 1 of 2) frank agent-c\n" +
-		"capacity-opened alpha-6 (its agent is done; running 1 of 2) erin agent-b"
+	want := "capacity-opened alpha-4 (its agent is done; running 1, free 1 of 2) agent agent-01 agent-0123456789\n" +
+		"capacity-opened alpha-4 (its agent was removed (DISCARDED); running 1, free 1 of 2) frank agent-c\n" +
+		"capacity-opened alpha-6 (its agent is done; running 1, free 1 of 2) erin agent-b"
 	if got != want || !strings.Contains(f.log.String(), `not by qits-workspaces`) {
 		t.Fatal(got)
 	}
@@ -113,8 +113,8 @@ func TestASlotThatClosesAgain(t *testing.T) {
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 503}
 	f.pass(14 * time.Minute)
 	got := text(f.window(w.ID).Message)
-	if !strings.HasSuffix(got, "A slot opened; dispatch the next item:\n- alpha-4 (its agent is done; running 1 of 2)\n\n"+
-		"Slots: running 1 of 2, 1 VERIFIED waiting to ship\n- alpha-5 (VERIFIED 1h 20m)") {
+	if !strings.HasSuffix(got, "A slot opened; dispatch the next item:\n- alpha-4 (its agent is done; running 1, free 1 of 2)\n\n"+
+		"Slots: running 1, free 1 of 2, 1 VERIFIED waiting to ship\n- alpha-5 (VERIFIED 1h 20m)") {
 		t.Fatal(got)
 	}
 	room.Room.Grantable = 0
@@ -175,11 +175,33 @@ func TestASlotsReadingThatFails(t *testing.T) {
 	f.exec(`insert into desk_trigger_window (id, project_id, state, opened_at, closes_at) values ($1, 'p1', 'OPEN', now(), now())`, wy)
 	f.exec(`update audit_entry set snapshot = 'not json'`)
 	f.env.Deps.Workspaces.(*testkit.Workspaces).Agents = nil
-	if got := f.s.Slots(wy); got != "Slots: running 0 of 1" {
+	if got := f.s.Slots(wy); got != "Slots: running 0, free 1 of 1" {
 		t.Fatal(got)
 	}
 	f.env.Deps.Capacity = &testkit.Leases{Err: errors.New("down")}
 	if got := f.s.Slots(wy); got != "Slots: running 0 (the targets' workspace capacity could not be read)" {
+		t.Fatal(got)
+	}
+}
+
+// The section breaks the targets' WORKSPACE leases down as the dispatch
+// refusal does (qits-4235): an item-less agent and a lease nobody here
+// knows are other, a yielded agent on a blocked item is yielded.
+func TestTheSlotsSectionBreaksTheLeasesDown(t *testing.T) {
+	f, ws, room := slotted(t)
+	wy := ids.New().String()
+	f.exec(`insert into desk_trigger_window (id, project_id, state, opened_at, closes_at) values ($1, 'p1', 'OPEN', now(), now())`, wy)
+	f.exec(`update entity set status = 'IMPLEMENTING' where id = 'e-run'`)
+	room.Room = &systemleases.Capacity{Held: 3}
+	held := "HELD"
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-loose", Slot: &held})
+	if got := f.s.Slots(wy); got != "Slots: running 1, other 2, free 0 of 3" {
+		t.Fatal(got)
+	}
+	f.item("e-ask", 6, "IMPLEMENTING", true)
+	ask, yielded := "e-ask", "YIELDED"
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-ask", WorkID: &ask, Slot: &held, RunState: &yielded})
+	if got := f.s.Slots(wy); got != "Slots: running 1, yielded 1, other 1, free 0 of 3" {
 		t.Fatal(got)
 	}
 }

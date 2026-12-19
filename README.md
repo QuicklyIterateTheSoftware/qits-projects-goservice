@@ -195,7 +195,10 @@ request has sat in PENDING or FOLDED for 2 hours, or in READY or RELEASED for 1 
 the state, how long and the detail, and drops once the request is gone, has left that state or is
 on another fold). A
 request that qits-release cannot read keeps its lines. A window of a project with delivery on
-ends with its Slots section: the items running of the slots the targets can hold, the items waiting
+ends with its Slots section: the targets' WORKSPACE leases broken down as
+`running R, yielded Y, other O, free F of T` (a bucket at 0 left out, running and free always said;
+other is every held lease that is not the project's running or yielded agents, T the held plus
+grantable leases; the dispatch's no-slot 409 says the same), the items waiting
 for a workspace, and the running items at VERIFIED with how long. Not ported:
 
 - The scan sources (`agent-idle`, `ship-missing`), the target listing's slots

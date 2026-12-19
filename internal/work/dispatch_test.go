@@ -460,10 +460,10 @@ func TestTheDesksPress(t *testing.T) {
 		{Name: "quiet"}, {Name: "big", Grantable: 1, Detail: "fine"}}}}
 	f.env.Deps.Capacity = room
 	t.Cleanup(func() { f.env.Deps.Capacity = nil })
-	f.refused(409, "No target can grant a workspace lease now (running 1 of 1): lab has no free WORKSPACE slot; offline.",
+	f.refused(409, "No target can grant a workspace lease now (running 1, free 0 of 1): lab has no free WORKSPACE slot; offline.",
 		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
 	room.Room = &systemleases.Capacity{}
-	f.refused(409, "No target can grant a workspace lease now (running 1 of 1).",
+	f.refused(409, "No target can grant a workspace lease now (running 1, free 0 of 1).",
 		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
 	room.Room = &systemleases.Capacity{Grantable: 1}
 	f.must(200, "POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
@@ -540,4 +540,43 @@ func TestTheDispatchAuthorization(t *testing.T) {
 	if code, _ := f.call("POST", "/work/"+q+"/agent-waiting", f.admin, map[string]any{"waiting": true}); code != 403 {
 		t.Fatalf("an admin reported a wait: %d", code)
 	}
+}
+
+// The no-slot refusal breaks the targets' WORKSPACE leases down into
+// running, yielded, other and free, of their held plus grantable
+// (qits-4235); a bucket at 0 is left out.
+func TestTheNoSlotRefusalBreaksTheLeasesDown(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_enabled = true where id = $1", f.alpha); err != nil {
+		t.Fatal(err)
+	}
+	run := str(f.ticket("alpha", "Running"), "id")
+	f.set(run, "assignee", "bot")
+	asking := str(f.ticket("alpha", "Asking"), "id")
+	f.set(asking, "assignee", "bot")
+	f.set(asking, "blocked", true)
+	next := f.ticket("alpha", "Next")
+	f.ready(str(next, "qualifiedId"))
+	path := "/work/" + str(next, "qualifiedId") + "/dispatch"
+	rule := map[string]any{"mode": "FLOW", "rule": "ready-tickets"}
+	held, yielded := "HELD", "YIELDED"
+	room := &testkit.Leases{Room: &systemleases.Capacity{Held: 3}}
+	f.env.Deps.Capacity = room
+	t.Cleanup(func() { f.env.Deps.Capacity = nil })
+
+	// One delivery agent, an item-less one, a lease nobody here knows.
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-run", WorkID: &run, Slot: &held},
+		{AgentID: "agent-loose", Slot: &held}}
+	f.refused(409, "No target can grant a workspace lease now (running 1, other 2, free 0 of 3).", "POST", path, desk, rule)
+
+	// A yielded agent on a blocked item still holds its lease.
+	asker := workspaces.Agent{AgentID: "agent-ask", WorkID: &asking, Slot: &held, RunState: &yielded}
+	ws.Agents = append(ws.Agents, asker)
+	f.refused(409, "No target can grant a workspace lease now (running 1, yielded 1, other 1, free 0 of 3).", "POST", path, desk, rule)
+
+	// A blocked item's agent that still runs counts as running, never
+	// shrinking the total.
+	ws.Agents[2].RunState = nil
+	f.refused(409, "No target can grant a workspace lease now (running 2, other 1, free 0 of 3).", "POST", path, desk, rule)
 }

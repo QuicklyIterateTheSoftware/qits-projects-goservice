@@ -520,14 +520,21 @@ func (s Service) refuseNoSlot(ctx context.Context, r *row) error {
 // SlotReading is how a project's items stand against the targets' room
 // for workspaces (Java DeskSlots.Reading).
 type SlotReading struct {
-	// Running are the items whose agent holds a workspace, RunningAgentIDs
-	// those agents; Waiting the items whose agent waits for one.
+	// Running are the items whose agent holds a workspace, blocked or not,
+	// RunningAgentIDs those agents; Waiting the unblocked items whose
+	// agent waits for one.
 	Running         []store.Entity
 	RunningAgentIDs []string
 	Waiting         []store.Entity
+	// Yielded is how many of the project's items have a yielded agent
+	// that still holds its workspace (qits-4237 removes yield, and this
+	// with it).
+	Yielded int
 	// Free is how many more workspace leases the targets can grant; nil
-	// when it could not be read.
+	// when it could not be read. Held is every WORKSPACE lease the
+	// targets hold, whoever holds it; read with Free.
 	Free    *int
+	Held    int
 	Targets []systemleases.TargetCapacity
 }
 
@@ -537,13 +544,36 @@ func (r SlotReading) Known() bool { return r.Free != nil }
 // Open is a free slot and no item waiting.
 func (r SlotReading) Open() bool { return r.Free != nil && *r.Free > 0 && len(r.Waiting) == 0 }
 
-// RunningText is "running N", "of N+F" when the capacity is known.
-func (r SlotReading) RunningText() string {
-	t := fmt.Sprintf("running %d", len(r.Running))
-	if r.Free != nil {
-		t += fmt.Sprintf(" of %d", len(r.Running)+*r.Free)
+// Other is how many of the targets' held leases are not the project's
+// running or yielded agents: item-less agents, other projects,
+// workspaces started by hand. Never below 0.
+func (r SlotReading) Other() int { return max(0, r.Held-len(r.Running)-r.Yielded) }
+
+// Total is running, yielded, other and free together: the targets' held
+// plus grantable WORKSPACE leases, or more when the project's own agents
+// outnumber a held count read a moment apart.
+func (r SlotReading) Total() int {
+	if r.Free == nil {
+		return len(r.Running) + r.Yielded
 	}
-	return t
+	return len(r.Running) + r.Yielded + r.Other() + *r.Free
+}
+
+// RunningText is "running R, yielded Y, other O, free F of T", a bucket
+// that is 0 left out but running and free always said; "running R" when
+// the capacity is unknown (qits-4235).
+func (r SlotReading) RunningText() string {
+	if r.Free == nil {
+		return fmt.Sprintf("running %d", len(r.Running))
+	}
+	t := fmt.Sprintf("running %d", len(r.Running))
+	if r.Yielded > 0 {
+		t += fmt.Sprintf(", yielded %d", r.Yielded)
+	}
+	if o := r.Other(); o > 0 {
+		t += fmt.Sprintf(", other %d", o)
+	}
+	return t + fmt.Sprintf(", free %d of %d", *r.Free, r.Total())
 }
 
 // Refusals are the reasons of the targets that can grant none.
@@ -564,27 +594,32 @@ func (s Service) Slots(ctx context.Context, projectID, exceptID string) (SlotRea
 	if err != nil {
 		return r, err
 	}
-	r.Free, r.Targets = s.capacity(ctx)
+	if c := s.capacity(ctx); c != nil {
+		free := max(0, c.Grantable)
+		r.Free, r.Held, r.Targets = &free, max(0, c.Held), c.Targets
+	}
 	return r, nil
 }
 
-// capacity is the targets' free workspace leases and their parts; nil
-// when there is no reader or it fails.
-func (s Service) capacity(ctx context.Context) (*int, []systemleases.TargetCapacity) {
+// capacity is the targets' workspace capacity; nil when there is no
+// reader or it fails.
+func (s Service) capacity(ctx context.Context) *systemleases.Capacity {
 	if s.D.Capacity == nil {
-		return nil, nil
+		return nil
 	}
 	c, err := s.D.Capacity.Capacity(ctx, systemleases.WorkspaceSlot)
 	if err != nil {
 		s.D.Log.Warn("the targets' workspace capacity is unknown", "error", err.Error())
-		return nil, nil
+		return nil
 	}
-	free := max(0, c.Grantable)
-	return &free, c.Targets
+	return c
 }
 
 // slotsOf are the project's running epics and tickets whose agent holds
-// or waits for a workspace lease (Java RunningItems.read).
+// or waits for a workspace lease (Java RunningItems.read). A blocked
+// item's agent that holds one counts too, as running or yielded: its
+// lease is the project's either way (qits-4235). Only unblocked items
+// wait.
 func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotReading, error) {
 	var r SlotReading
 	if s.D.Dispatch == nil {
@@ -603,7 +638,7 @@ func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotR
 	for _, e := range rows {
 		held := (e.Status == lifecycle.Refined || e.Status == lifecycle.ReadyForDev) && unmet(needs[e.ID]) > 0
 		if lifecycle.RunsPhases(e.Archetype) && e.ID != exceptID && e.Status != lifecycle.Done &&
-			e.Status != lifecycle.Dropped && !e.Blocked && e.Assignee != nil && strings.TrimSpace(*e.Assignee) != "" && !held {
+			e.Status != lifecycle.Dropped && e.Assignee != nil && strings.TrimSpace(*e.Assignee) != "" && !held {
 			candidates = append(candidates, e)
 			ids = append(ids, e.ID)
 		}
@@ -624,14 +659,24 @@ func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotR
 		}
 		switch a.SlotOrFallback() {
 		case workspaces.SlotHeld:
+			if yielded(a) {
+				r.Yielded++
+				continue
+			}
 			r.Running = append(r.Running, e)
 			r.RunningAgentIDs = append(r.RunningAgentIDs, a.AgentID)
 		case workspaces.SlotQueued:
-			r.Waiting = append(r.Waiting, e)
+			if !e.Blocked {
+				r.Waiting = append(r.Waiting, e)
+			}
 		}
 	}
 	return r, nil
 }
+
+// yielded is an agent whose run state is YIELDED: qits-workspaces still
+// says ACTIVE and HELD for it (qits-4237 removes yield, and this with it).
+func yielded(a workspaces.Agent) bool { return a.RunState != nil && *a.RunState == "YIELDED" }
 
 // recordPreApproval is Java EntityDispatch.recordPreApproval.
 func (s Service) recordPreApproval(ctx context.Context, e store.Entity, mode string, m mover, scheduled bool) (store.Entity, error) {

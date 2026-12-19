@@ -117,7 +117,7 @@ func verifiedSince(ctx context.Context, q *store.Queries, e store.Entity) (time.
 
 // section is the Slots section (Java VerifiedSlotHolders.section):
 //
-//	Slots: running 3 of 3, 1 waiting for a workspace, 1 VERIFIED waiting to ship
+//	Slots: running 2, other 1, free 0 of 3, 1 waiting for a workspace, 1 VERIFIED waiting to ship
 //	- qits-7 (VERIFIED 2h 5m)
 func section(r work.SlotReading, held []holder, now time.Time) string {
 	b := strings.Builder{}
