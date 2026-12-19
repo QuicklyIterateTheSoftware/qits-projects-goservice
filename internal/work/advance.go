@@ -124,7 +124,7 @@ func turnComment(e store.Entity, phase, branch string, turn workspaces.Turn) str
 		return "Started the " + phase + " phase: no agent was running in the workspace on `" + branch +
 			"`, so one was launched to take it."
 	case workspaces.Resumed:
-		return "Started the " + phase + " phase: the agent on `" + branch + "` had yielded its workspace, so it was resumed to take it."
+		return "Started the " + phase + " phase: the agent on `" + branch + "` had stopped, so it was resumed to take it."
 	}
 	detail := ""
 	if strings.TrimSpace(turn.Detail) != "" {

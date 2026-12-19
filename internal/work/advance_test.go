@@ -32,7 +32,7 @@ func TestTheNextPhaseIsHandedOn(t *testing.T) {
 	}{
 		{workspaces.Delivered, "", "Started the verify phase: the agent working in the workspace on " + branch + " was told.", "VERIFYING"},
 		{workspaces.Launched, "", "Started the verify phase: no agent was running in the workspace on " + branch + ", so one was launched to take it.", "VERIFYING"},
-		{workspaces.Resumed, "", "Started the verify phase: the agent on " + branch + " had yielded its workspace, so it was resumed to take it.", "VERIFYING"},
+		{workspaces.Resumed, "", "Started the verify phase: the agent on " + branch + " had stopped, so it was resumed to take it.", "VERIFYING"},
 		{workspaces.CouldNot, "socket closed", "Could not start the verify phase: socket closed. The ticket is IMPLEMENTED and nothing is running on it.", "IMPLEMENTED"},
 		{workspaces.CouldNot, "", "Could not start the verify phase. The ticket is IMPLEMENTED and nothing is running on it.", "IMPLEMENTED"},
 	} {
