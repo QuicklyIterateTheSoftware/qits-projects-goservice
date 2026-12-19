@@ -5041,6 +5041,7 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+        - qits:system
         - qits:agent
   /projects/api/projects/{project}/work/briefs:
     get:

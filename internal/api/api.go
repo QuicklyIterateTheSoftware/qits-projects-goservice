@@ -234,7 +234,7 @@ var workWorkspacesController = Table{"WorkWorkspacesController", []Route{
 
 // ProjectWorkController (qits-3391).
 var projectWorkController = Table{"ProjectWorkController", []Route{
-	{Method: "GET", Path: prefix + "/projects/{project}/work", Roles: []string{Admin, AdminAgent, DeskAdmin, Agent}, Task: taskWork},
+	{Method: "GET", Path: prefix + "/projects/{project}/work", Roles: []string{Admin, AdminAgent, DeskAdmin, System, Agent}, Task: taskWork},
 	{Method: "GET", Path: prefix + "/projects/{project}/work/briefs", Roles: []string{Admin, AdminAgent, DeskAdmin, Agent}, Task: taskWork},
 }}
 
