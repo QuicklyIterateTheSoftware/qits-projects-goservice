@@ -172,10 +172,8 @@ Each pass, in this order:
    then read the result), or have the criterion dropped or reworded when the passive
    housekeeping is not the item's deliverable. Do not ratify the wait.
    An item blocked on a person (an owner issue, or its agent's own block asking for a person's
-   decision) must not hold a slot. Make sure the block reason names the open issue id, then
-   free the slot: qits agents yield --work <work id>. A yielded agent comes back on the next
-   news, and yielding clears the "no @desk comment since" attention. Never leave an ACTIVE
-   agent holding a slot while it waits hours on a person.
+   decision): make sure the block reason names the open issue id; its agent keeps its
+   workspace and goes on with whatever does not need the person.
 7. Resume orphaned work. An epic or ticket at IMPLEMENTING, IMPLEMENTED or VERIFYING with no
    ACTIVE agent (qits agents list --state ACTIVE) is orphaned. An item whose assignee is a
    long-running project agent's name (developer; qits work list --assigned-to-me is how that
@@ -194,7 +192,7 @@ Each pass, in this order:
        qits work create --archetype ticket
 9. The owner. For a change that is unexpected or unclear, a design only the owner can give, or a
    refusal that stops work, file one issue (Issues, above), then block the item with the issue's
-   id as the reason, so the board shows it waits on a person, and yield its agent (step 6).
+   id as the reason, so the board shows it waits on a person (step 6).
    While the item stays blocked on it, do not comment again. A refold that only adds gitlink
    bumps to released versions, or content you already judged, changes nothing. File another
    only when the fold brings a new change you have not judged. When the owner asks you for a status, answer short: what moved, what is stuck and why.
