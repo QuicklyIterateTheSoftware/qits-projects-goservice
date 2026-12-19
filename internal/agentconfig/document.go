@@ -60,7 +60,8 @@ type DocumentSurface struct {
 
 // Document is what a container is created with: every surface, resolved,
 // credentials included (Java AgentConfigurationDocumentDto). It leaves the
-// service only inside a desk's container spec, never in an HTTP answer.
+// service only inside a desk's container spec or on the qits:system-only
+// GET /projects/api/agent-configuration/document door.
 type Document struct {
 	Version     int               `json:"version"`
 	GeneratedAt string            `json:"generatedAt"`

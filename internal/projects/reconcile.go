@@ -2,8 +2,10 @@ package projects
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -25,7 +27,12 @@ type Config struct {
 	DeliveryStartRefined bool
 	DeliveryApproves     []string
 	FeatureFreeze        *int32
+	StandingAgents       []StandingAgent
 }
+
+const defaultStandingAgentSurface = "project.agent"
+
+var standingAgentNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // DefaultConfig is an absent or empty project.yml.
 var DefaultConfig = Config{SupportsEnvironments: true, FrontDeskLifecycle: lifecycleOnDem}
@@ -102,7 +109,58 @@ func ParseConfig(content string) (Config, error) {
 			c.FeatureFreeze = &f
 		}
 	}
+	if a, ok := m["agents"]; ok && a != nil {
+		agents, err := standingAgentsOf(a)
+		if err != nil {
+			return Config{}, err
+		}
+		c.StandingAgents = agents
+	}
 	return c, nil
+}
+
+func standingAgentsOf(v any) ([]StandingAgent, error) {
+	list, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("Expected a list at 'agents' in %s, got: %T", ConfigPath, v)
+	}
+	out := make([]StandingAgent, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	for i, item := range list {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("Expected a mapping at 'agents[%d]' in %s, got: %T", i, ConfigPath, item)
+		}
+		rawName, ok := entry["name"].(string)
+		if !ok || !standingAgentNamePattern.MatchString(rawName) {
+			return nil, fmt.Errorf("Expected a name matching %s at 'agents[%d].name' in %s, got: %v",
+				standingAgentNamePattern.String(), i, ConfigPath, entry["name"])
+		}
+		if seen[rawName] {
+			return nil, fmt.Errorf("Duplicate standing agent name '%s' at 'agents[%d].name' in %s", rawName, i, ConfigPath)
+		}
+		seen[rawName] = true
+		desc := ""
+		if d, ok := entry["description"]; ok && d != nil {
+			s, ok := d.(string)
+			if !ok {
+				return nil, fmt.Errorf("Expected a string at 'agents[%d].description' in %s, got: %T", i, ConfigPath, d)
+			}
+			desc = s
+		}
+		surface := defaultStandingAgentSurface
+		if sf, ok := entry["surface"]; ok && sf != nil {
+			s, ok := sf.(string)
+			if !ok {
+				return nil, fmt.Errorf("Expected a string at 'agents[%d].surface' in %s, got: %T", i, ConfigPath, sf)
+			}
+			if t := strings.TrimSpace(s); t != "" {
+				surface = t
+			}
+		}
+		out = append(out, StandingAgent{Name: rawName, Description: desc, Surface: surface})
+	}
+	return out, nil
 }
 
 func boolAt(loop map[string]any, key string) (bool, error) {
@@ -235,10 +293,15 @@ func (s Service) reassertConfig(ctx context.Context, p store.Project) error {
 		if approves == nil {
 			approves = []string{}
 		}
+		agents := nonNilAgents(cfg.StandingAgents)
+		agentsJSON, err := json.Marshal(agents)
+		if err != nil {
+			return err
+		}
 		if err := store.New(s.D.DB).SetProjectConfig(ctx, store.SetProjectConfigParams{
 			ID: p.ID, SupportsEnvironments: cfg.SupportsEnvironments, FrontDeskLifecycle: cfg.FrontDeskLifecycle,
 			DeliveryEnabled: cfg.DeliveryEnabled, DeliveryEnabledAt: enabledAt, DeliveryStartRefined: cfg.DeliveryStartRefined,
-			DeliveryApproves: approves, ReleaseFeatureFreeze: cfg.FeatureFreeze,
+			DeliveryApproves: approves, ReleaseFeatureFreeze: cfg.FeatureFreeze, StandingAgents: agentsJSON,
 		}); err != nil {
 			return err
 		}
@@ -257,12 +320,20 @@ func (s Service) reassertConfig(ctx context.Context, p store.Project) error {
 	return nil
 }
 
+func nonNilAgents(in []StandingAgent) []StandingAgent {
+	if in == nil {
+		return []StandingAgent{}
+	}
+	return in
+}
+
 func moved(p store.Project, c Config) bool {
 	freezeMoved := (p.ReleaseFeatureFreeze == nil) != (c.FeatureFreeze == nil) ||
 		(p.ReleaseFeatureFreeze != nil && *p.ReleaseFeatureFreeze != *c.FeatureFreeze)
 	return p.SupportsEnvironments != c.SupportsEnvironments || p.FrontDeskLifecycle != c.FrontDeskLifecycle ||
 		p.DeliveryEnabled != c.DeliveryEnabled || p.DeliveryStartRefined != c.DeliveryStartRefined ||
-		!slices.Equal(sortedCopy(p.DeliveryApproves), sortedCopy(c.DeliveryApproves)) || freezeMoved
+		!slices.Equal(sortedCopy(p.DeliveryApproves), sortedCopy(c.DeliveryApproves)) || freezeMoved ||
+		!slices.Equal(decodeStandingAgents(p.StandingAgents), nonNilAgents(c.StandingAgents))
 }
 
 // wrapper is the project's wrapper repository as the githost knows it: the

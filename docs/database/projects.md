@@ -50,6 +50,7 @@ erDiagram
     boolean activity_tracking "not null"
     uuid causation_id
     timestamptz created_at "not null"
+    text[] disabled_plugins "not null"
     text effort "not null"
     text harness "not null"
     text initial_prompt "not null"
@@ -367,6 +368,7 @@ erDiagram
     text name "not null"
     integer release_feature_freeze
     text slug UK "not null"
+    jsonb standing_agents "not null"
     boolean supports_environments "not null"
   }
   %% refinement: qits.wohlben.eu/qits-projects-goservice/internal/store.Refinement (service)

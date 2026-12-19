@@ -19,5 +19,6 @@
     }
   ],
   "externalMcpServers": [],
+  "disabledPlugins": [],
   "shipped": false
 }

@@ -124,7 +124,7 @@ func (b *backend) sql(query string, args ...any) {
 
 // bootSurfaces seeds every shipped surface, as the Java boot does.
 func (b *backend) bootSurfaces() {
-	if n := (agentconfig.Service{D: b.env.Deps}).SeedSurfaces(context.Background()); n != 9 {
+	if n := (agentconfig.Service{D: b.env.Deps}).SeedSurfaces(context.Background()); n != 10 {
 		b.t.Fatalf("seeding: %d surfaces seeded, not 9", n)
 	}
 }

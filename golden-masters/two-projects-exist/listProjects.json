@@ -16,7 +16,8 @@
           "enabled": false,
           "startRefined": false,
           "approves": []
-        }
+        },
+        "standingAgents": []
       }
     },
     {
@@ -35,7 +36,8 @@
           "enabled": false,
           "startRefined": false,
           "approves": []
-        }
+        },
+        "standingAgents": []
       }
     }
   ]

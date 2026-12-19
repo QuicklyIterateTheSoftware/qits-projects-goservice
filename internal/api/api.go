@@ -374,6 +374,7 @@ var agentCapabilityController = Table{"AgentCapabilityController", []Route{
 // AgentConfigurationController (qits-3394).
 var agentConfigurationController = Table{"AgentConfigurationController", []Route{
 	{Method: "GET", Path: prefix + "/agent-configuration", Roles: []string{Admin, AdminAgent, DeskAdmin, System, Agent}, Task: taskAgentConfig},
+	{Method: "GET", Path: prefix + "/agent-configuration/document", Roles: []string{System}, Task: taskAgentConfig},
 }}
 
 // AgentMcpCatalogController (qits-3394).

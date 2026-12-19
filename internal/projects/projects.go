@@ -11,6 +11,7 @@ package projects
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -30,13 +31,21 @@ import (
 
 // Project is a project on the wire (Java ProjectDto).
 type Project struct {
-	ID                 string    `json:"id"`
-	Name               string    `json:"name"`
-	Slug               string    `json:"slug"`
-	Description        *string   `json:"description"`
-	DNS                *DNS      `json:"dns"`
-	FrontDeskLifecycle string    `json:"frontDeskLifecycle"`
-	Delivery           *Delivery `json:"delivery"`
+	ID                 string          `json:"id"`
+	Name               string          `json:"name"`
+	Slug               string          `json:"slug"`
+	Description        *string         `json:"description"`
+	DNS                *DNS            `json:"dns"`
+	FrontDeskLifecycle string          `json:"frontDeskLifecycle"`
+	Delivery           *Delivery       `json:"delivery"`
+	StandingAgents     []StandingAgent `json:"standingAgents"`
+}
+
+// StandingAgent is a long-running agent declared in project.yml.
+type StandingAgent struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Surface     string `json:"surface"`
 }
 
 // DNS is a project's dns record (Java ProjectDnsRecordDto).
@@ -62,9 +71,21 @@ func Wire(p store.Project) Project {
 			Enabled: p.DeliveryEnabled, StartRefined: p.DeliveryStartRefined,
 			Approves: sortedCopy(p.DeliveryApproves),
 		},
+		StandingAgents: decodeStandingAgents(p.StandingAgents),
 	}
 	if p.DnsDomain != nil && p.DnsType != nil && p.DnsValue != nil {
 		out.DNS = &DNS{Domain: *p.DnsDomain, Type: *p.DnsType, Value: *p.DnsValue}
+	}
+	return out
+}
+
+func decodeStandingAgents(raw []byte) []StandingAgent {
+	if len(raw) == 0 {
+		return []StandingAgent{}
+	}
+	var out []StandingAgent
+	if err := json.Unmarshal(raw, &out); err != nil || out == nil {
+		return []StandingAgent{}
 	}
 	return out
 }

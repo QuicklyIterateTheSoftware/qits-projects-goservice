@@ -38,8 +38,9 @@ func TestAProjectRoundTrips(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	if !p.SupportsEnvironments || p.FrontDeskLifecycle != "ON_DEMAND" || p.DeliveryEnabled || p.DeliveryEnabledAt != nil ||
-		p.DeliveryStartRefined || len(p.DeliveryApproves) != 0 || p.ReleaseFeatureFreeze != nil || p.CausationID != nil {
-		t.Fatalf("defaults: %+v", p)
+		p.DeliveryStartRefined || len(p.DeliveryApproves) != 0 || p.ReleaseFeatureFreeze != nil || p.CausationID != nil ||
+		string(p.StandingAgents) != "[]" {
+		t.Fatalf("defaults: %+v %s", p, p.StandingAgents)
 	}
 	bySlug, err := q.GetProjectBySlug(bg, "qits")
 	if err != nil || bySlug.ID != "p1" {
@@ -134,15 +135,16 @@ func TestProjectConfig(t *testing.T) {
 	cfg := store.SetProjectConfigParams{
 		ID: "p1", SupportsEnvironments: false, FrontDeskLifecycle: "ALWAYS_ON", DeliveryEnabled: true,
 		DeliveryEnabledAt: ptr(at(3)), DeliveryStartRefined: true, DeliveryApproves: []string{"IMPLEMENTED", "VERIFIED"},
-		ReleaseFeatureFreeze: ptr(int32(4)),
+		ReleaseFeatureFreeze: ptr(int32(4)), StandingAgents: []byte(`[{"name":"dev","description":"d","surface":"project.agent"}]`),
 	}
 	if err := q.SetProjectConfig(bg, cfg); err != nil {
 		t.Fatal(err)
 	}
 	p, _ := q.GetProject(bg, "p1")
 	if p.SupportsEnvironments || p.FrontDeskLifecycle != "ALWAYS_ON" || !p.DeliveryEnabled || !p.DeliveryEnabledAt.Equal(at(3)) ||
-		!p.DeliveryStartRefined || !slices.Equal(p.DeliveryApproves, []string{"IMPLEMENTED", "VERIFIED"}) || *p.ReleaseFeatureFreeze != 4 {
-		t.Fatalf("%+v", p)
+		!p.DeliveryStartRefined || !slices.Equal(p.DeliveryApproves, []string{"IMPLEMENTED", "VERIFIED"}) || *p.ReleaseFeatureFreeze != 4 ||
+		string(p.StandingAgents) == "[]" {
+		t.Fatalf("%+v %s", p, p.StandingAgents)
 	}
 	cfg.FrontDeskLifecycle = "SOMETIMES"
 	if err := q.SetProjectConfig(bg, cfg); code(err) != checkViolation {

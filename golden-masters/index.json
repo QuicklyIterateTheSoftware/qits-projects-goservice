@@ -6102,6 +6102,21 @@
           }
         },
         {
+          "operationId": "getAgentConfigurationDocument",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration/document",
+          "status": 200,
+          "file": "every-agent-surface-at-its-shipped-default/getAgentConfigurationDocument.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.generatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "getAgentSurface",
           "method": "GET",
           "path": "/projects/api/agent-surfaces/{surface}",

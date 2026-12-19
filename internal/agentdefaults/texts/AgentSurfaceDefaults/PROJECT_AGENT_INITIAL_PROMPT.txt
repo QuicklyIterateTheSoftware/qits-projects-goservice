@@ -1,0 +1,1 @@
+Run `qits help guide` to pick up the platform's current guide, then `qits work list --assigned-to-me` to see the items you hold. Your subagents did not survive a restart: for each item, read its thread and its branch, and hand it to a new subagent where it left off.

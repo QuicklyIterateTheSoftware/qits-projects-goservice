@@ -14,6 +14,7 @@
       "enabled": false,
       "startRefined": false,
       "approves": []
-    }
+    },
+    "standingAgents": []
   }
 }

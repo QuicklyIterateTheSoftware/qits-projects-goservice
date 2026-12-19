@@ -11,15 +11,15 @@ select * from agent_surface_configuration where surface_key = $1;
 -- one keeps its created_at. The update locks the row until the transaction
 -- ends, so two writes of one surface run one after the other.
 insert into agent_surface_configuration (surface_key, harness, model, effort, remote_control, permission_mode,
-                                         activity_tracking, system_prompt, initial_prompt, updated_by, created_at,
-                                         updated_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+                                         activity_tracking, system_prompt, initial_prompt, disabled_plugins,
+                                         updated_by, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
 on conflict (surface_key) do update
     set harness = excluded.harness, model = excluded.model, effort = excluded.effort,
         remote_control = excluded.remote_control, permission_mode = excluded.permission_mode,
         activity_tracking = excluded.activity_tracking, system_prompt = excluded.system_prompt,
-        initial_prompt = excluded.initial_prompt, updated_by = excluded.updated_by,
-        updated_at = excluded.updated_at;
+        initial_prompt = excluded.initial_prompt, disabled_plugins = excluded.disabled_plugins,
+        updated_by = excluded.updated_by, updated_at = excluded.updated_at;
 
 -- name: ListMcpAttachments :many
 select * from agent_surface_mcp_attachment order by surface_key, position;

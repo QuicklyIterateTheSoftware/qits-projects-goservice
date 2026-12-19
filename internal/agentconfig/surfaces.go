@@ -99,6 +99,18 @@ func (s Service) surface(ctx context.Context, q *store.Queries, key string) (Con
 	return toConfiguration(row, attachments, external), nil
 }
 
+// normalizePlugins copies, deduplicates and sorts plugin ids, never nil.
+func normalizePlugins(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, p := range in {
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // toConfiguration is a stored surface with its attachments.
 func toConfiguration(row store.AgentSurfaceConfiguration, attachments []store.AgentSurfaceMcpAttachment,
 	external []agentdefaults.CatalogEntry) Configuration {
@@ -110,7 +122,8 @@ func toConfiguration(row store.AgentSurfaceConfiguration, attachments []store.Ag
 	}
 	return Configuration{Surface: row.SurfaceKey, Harness: row.Harness, Model: row.Model, Effort: row.Effort,
 		RemoteControl: row.RemoteControl, PermissionMode: row.PermissionMode, ActivityTracking: row.ActivityTracking,
-		SystemPrompt: row.SystemPrompt, InitialPrompt: row.InitialPrompt, McpServers: servers, ExternalMcpServers: external}
+		SystemPrompt: row.SystemPrompt, InitialPrompt: row.InitialPrompt, McpServers: servers,
+		ExternalMcpServers: external, DisabledPlugins: normalizePlugins(row.DisabledPlugins)}
 }
 
 // Revision is one write of a surface (Java RevisionDto). Snapshot is the
@@ -164,7 +177,7 @@ func (s Service) save(ctx context.Context, q *store.Queries, key string, wanted 
 	row := store.UpsertSurfaceConfigurationParams{SurfaceKey: key, Harness: wanted.Harness, Model: wanted.Model,
 		Effort: wanted.Effort, RemoteControl: wanted.RemoteControl, PermissionMode: wanted.PermissionMode,
 		ActivityTracking: wanted.ActivityTracking, SystemPrompt: wanted.SystemPrompt, InitialPrompt: wanted.InitialPrompt,
-		UpdatedBy: by, CreatedAt: now}
+		DisabledPlugins: normalizePlugins(wanted.DisabledPlugins), UpdatedBy: by, CreatedAt: now}
 	if err := q.UpsertSurfaceConfiguration(ctx, row); err != nil {
 		return Configuration{}, err
 	}
@@ -282,6 +295,7 @@ type SurfaceRequest struct {
 	InitialPrompt      *string             `json:"initialPrompt"`
 	McpServers         []AttachmentRequest `json:"mcpServers"`
 	ExternalMcpServers []*string           `json:"externalMcpServers"`
+	DisabledPlugins    []*string           `json:"disabledPlugins"`
 }
 
 // parseEnum is v trimmed when it is one of known, as Java's Enum.valueOf.
@@ -347,6 +361,17 @@ func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (C
 		}
 		external = append(external, entry)
 	}
+	disabled := make([]string, 0, len(r.DisabledPlugins))
+	for _, candidate := range r.DisabledPlugins {
+		if candidate == nil || wording.Strip(*candidate) == "" {
+			return Configuration{}, badRequest("Disabled plugin must not be blank")
+		}
+		plugin := wording.Trim(*candidate)
+		if !slices.Contains(disabled, plugin) {
+			disabled = append(disabled, plugin)
+		}
+	}
+	slices.Sort(disabled)
 	key, err = requireSurfaceKey(key)
 	if err != nil {
 		return Configuration{}, err
@@ -354,5 +379,5 @@ func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (C
 	return Configuration{Surface: key, Harness: harness, Model: valueOr(r.Model), Effort: valueOr(r.Effort),
 		RemoteControl: r.RemoteControl, PermissionMode: mode, ActivityTracking: r.ActivityTracking,
 		SystemPrompt: valueOr(r.SystemPrompt), InitialPrompt: valueOr(r.InitialPrompt), McpServers: servers,
-		ExternalMcpServers: external}, nil
+		ExternalMcpServers: external, DisabledPlugins: disabled}, nil
 }

@@ -20,6 +20,18 @@ components:
           type: string
         reportedAt:
           type: string
+    AgentConfigurationDocumentDto:
+      type: object
+      properties:
+        version:
+          type: integer
+          format: int32
+        generatedAt:
+          type: string
+        surfaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentSurfaceDocumentDto"
     AgentConfigurationReadoutDto:
       type: object
       properties:
@@ -32,6 +44,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentSurfaceReadoutDto"
+    AgentResolvedMcpServerDto:
+      type: object
+      properties:
+        key:
+          type: string
+        url:
+          type: string
+        headerName:
+          type: string
+        headerValue:
+          type: string
+        allowedTools:
+          type: array
+          items:
+            type: string
     AgentContainerResponse:
       type: object
       properties:
@@ -189,8 +216,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentMcpCatalogEntryDto"
+        disabledPlugins:
+          type: array
+          items:
+            type: string
         shipped:
           type: boolean
+    AgentSurfaceDocumentDto:
+      type: object
+      properties:
+        configuration:
+          $ref: "#/components/schemas/AgentSurfaceConfigurationDto"
+        externalMcpServers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentResolvedMcpServerDto"
     AgentSurfaceReadoutDto:
       type: object
       properties:
@@ -1985,6 +2025,19 @@ components:
           $ref: "#/components/schemas/FrontDeskLifecycle"
         delivery:
           $ref: "#/components/schemas/ProjectDeliveryDto"
+        standingAgents:
+          type: array
+          items:
+            $ref: "#/components/schemas/StandingAgentDto"
+    StandingAgentDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        surface:
+          type: string
     ProjectWorkWorkspaces:
       description: "The workspaces a dispatch stood on each of a project's tickets\
         \ and epics: one entry per entity that has any, in the project listing's tree\
@@ -2177,6 +2230,10 @@ components:
           items:
             $ref: "#/components/schemas/McpAttachmentRequest"
         externalMcpServers:
+          type: array
+          items:
+            type: string
+        disabledPlugins:
           type: array
           items:
             type: string
@@ -3140,6 +3197,28 @@ paths:
         - qits:desk-admin
         - qits:system
         - qits:agent
+  /projects/api/agent-configuration/document:
+    get:
+      operationId: getAgentConfigurationDocument
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentConfigurationDocumentDto"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "500":
+          description: Credential Not Set
+      summary: Resolved document
+      tags:
+      - Agent Configuration Controller
+      security:
+      - SecurityScheme:
+        - qits:system
   /projects/api/agent-mcp-catalog:
     get:
       operationId: listAgentMcpCatalog

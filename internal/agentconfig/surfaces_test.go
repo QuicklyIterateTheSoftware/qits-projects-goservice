@@ -76,7 +76,8 @@ func TestTheListLeadsWithTheShippedSurfaces(t *testing.T) {
 	f := setup(t)
 	code, out := f.call("GET", "/agent-surfaces", f.admin, nil)
 	list := surfaces(t, out)
-	if code != 200 || len(list) != 9 || list[0]["surface"] != "project.work" || list[0]["shipped"] != true ||
+	if code != 200 || len(list) != 10 || list[0]["surface"] != "project.work" || list[0]["shipped"] != true ||
+		list[9]["surface"] != "project.agent" || list[9]["shipped"] != true ||
 		out["builtInServers"].([]any)[0] != "qits" {
 		t.Fatal(code, out)
 	}
@@ -92,7 +93,7 @@ func TestTheListLeadsWithTheShippedSurfaces(t *testing.T) {
 	}
 	_, out = f.call("GET", "/agent-surfaces", f.env.Idp.Mint(t, "qits:agent"), nil)
 	list = surfaces(t, out)
-	if len(list) != 10 || list[9]["surface"] != "zz.new" || list[9]["shipped"] != false || list[1]["systemPrompt"] != "chat" ||
+	if len(list) != 11 || list[10]["surface"] != "zz.new" || list[10]["shipped"] != false || list[1]["systemPrompt"] != "chat" ||
 		list[1]["shipped"] != false || list[0]["shipped"] != true {
 		t.Fatal(list)
 	}
@@ -133,17 +134,31 @@ func TestAWriteReplacesTheSurfaceAndLeavesARevision(t *testing.T) {
 	}
 	// Absent members are empty, never null.
 	code, out = f.call("PUT", "/agent-surfaces/epic.chat", f.admin, map[string]any{"harness": " KIMI ", "permissionMode": "SKIP_PERMISSIONS"})
-	if code != 200 || out["harness"] != "KIMI" || out["model"] != "" || out["systemPrompt"] != "" || len(out["mcpServers"].([]any)) != 0 {
+	if code != 200 || out["harness"] != "KIMI" || out["model"] != "" || out["systemPrompt"] != "" ||
+		len(out["mcpServers"].([]any)) != 0 || out["disabledPlugins"] == nil || len(out["disabledPlugins"].([]any)) != 0 {
 		t.Fatal(code, out)
+	}
+	// Disabled plugins are trimmed, deduplicated, sorted, persisted, and included in revision snapshots.
+	withPlugins := work("with plugins")
+	withPlugins["disabledPlugins"] = []any{" beta ", "alpha", "beta", " alpha "}
+	code, out = f.call("PUT", "/agent-surfaces/epic.chat", f.admin, withPlugins)
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	plugins := out["disabledPlugins"].([]any)
+	if len(plugins) != 2 || plugins[0] != "alpha" || plugins[1] != "beta" {
+		t.Fatal(plugins)
 	}
 	code, out = f.call("GET", "/agent-surfaces/epic.chat/revisions", f.admin, nil)
 	revs := out["revisions"].([]any)
-	if code != 200 || len(revs) != 2 {
+	if code != 200 || len(revs) != 3 {
 		t.Fatal(code, out)
 	}
 	newest := revs[0].(map[string]any)
-	if newest["changedBy"] != "dev" || newest["surface"] != "epic.chat" || !strings.Contains(newest["snapshot"].(string), `"harness":"KIMI"`) ||
-		!strings.Contains(revs[1].(map[string]any)["snapshot"].(string), `"systemPrompt":"first"`) {
+	if newest["changedBy"] != "dev" || newest["surface"] != "epic.chat" ||
+		!strings.Contains(newest["snapshot"].(string), `"disabledPlugins":["alpha","beta"]`) ||
+		!strings.Contains(revs[1].(map[string]any)["snapshot"].(string), `"harness":"KIMI"`) ||
+		!strings.Contains(revs[2].(map[string]any)["snapshot"].(string), `"systemPrompt":"first"`) {
 		t.Fatal(revs)
 	}
 	if _, out := f.call("GET", "/agent-surfaces/nobody/revisions", f.admin, nil); len(out["revisions"].([]any)) != 0 {
@@ -185,6 +200,9 @@ func TestAWriteRefusesWhatNoLaunchCarries(t *testing.T) {
 		{with("mcpServers", []any{map[string]any{"server": "qits"}, map[string]any{"server": "qits"}}), "MCP server attached twice: qits"},
 		{with("externalMcpServers", []any{"weather"}), "No MCP catalog entry `weather`. The catalog is empty — define the server first."},
 		{with("externalMcpServers", []any{nil}), "No MCP catalog entry ``. The catalog is empty — define the server first."},
+		{with("disabledPlugins", []any{"valid", ""}), "Disabled plugin must not be blank"},
+		{with("disabledPlugins", []any{"   "}), "Disabled plugin must not be blank"},
+		{with("disabledPlugins", []any{nil}), "Disabled plugin must not be blank"},
 		{`{"harness": 5}`, ""},
 		{`{`, ""},
 	} {

@@ -51,7 +51,7 @@ var served = []string{
 	// qits-3394: the harness capabilities.
 	"getAgentCapabilities", "reportAgentCapabilities",
 	// qits-3394: the agent configuration document.
-	"getAgentConfiguration",
+	"getAgentConfiguration", "getAgentConfigurationDocument",
 	// qits-3394: a project's agent configuration repository, behind the repository stub.
 	"ensureAgentConfigRepository",
 	// qits-3393: refinement rooms.

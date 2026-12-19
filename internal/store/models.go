@@ -61,6 +61,7 @@ type AgentSurfaceConfiguration struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	CausationID      *string
+	DisabledPlugins  []string
 }
 
 type AgentSurfaceConfigurationRevision struct {
@@ -370,6 +371,7 @@ type Project struct {
 	DeliveryApproves     []string
 	ReleaseFeatureFreeze *int32
 	CausationID          *string
+	StandingAgents       []byte
 }
 
 type Refinement struct {

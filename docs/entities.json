@@ -47,6 +47,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "getAgentConfigurationDocument",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration/document",
+          "dto": "AgentConfigurationDocumentDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "getAgentMcpCatalogEntry",
           "method": "GET",
           "path": "/projects/api/agent-mcp-catalog/{key}",
@@ -117,6 +125,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "getAgentConfigurationDocument",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration/document",
+          "dto": "AgentConfigurationDocumentDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "getAgentSurface",
           "method": "GET",
           "path": "/projects/api/agent-surfaces/{surface}",
@@ -179,6 +195,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "getAgentConfigurationDocument",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration/document",
+          "dto": "AgentConfigurationDocumentDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "getAgentSurface",
           "method": "GET",
           "path": "/projects/api/agent-surfaces/{surface}",
@@ -218,6 +242,14 @@
           "method": "GET",
           "path": "/projects/api/agent-configuration",
           "dto": "AgentConfigurationReadoutDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getAgentConfigurationDocument",
+          "method": "GET",
+          "path": "/projects/api/agent-configuration/document",
+          "dto": "AgentConfigurationDocumentDto",
           "kind": "schema",
           "cardinality": "single"
         },

@@ -24,6 +24,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -50,6 +51,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -76,6 +78,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -102,6 +105,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -128,6 +132,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -154,6 +159,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -180,6 +186,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -206,6 +213,7 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
         "shipped": false
       },
       "externalMcpServers": []
@@ -232,6 +240,38 @@
           }
         ],
         "externalMcpServers": [],
+        "disabledPlugins": [],
+        "shipped": false
+      },
+      "externalMcpServers": []
+    },
+    {
+      "configuration": {
+        "surface": "project.agent",
+        "harness": "CLAUDE",
+        "model": "",
+        "effort": "",
+        "remoteControl": true,
+        "permissionMode": "SKIP_PERMISSIONS",
+        "activityTracking": true,
+        "systemPrompt": "You are one of this project's long-running standing agents. Your checkout at `/workspace/base` follows every commit on the platform: the wrapper and each submodule sit at their own `origin/main` and move as soon as anything lands. It is read-only to you: never edit, commit or switch branches in it.\n\nRun `qits help guide` first and follow it. It is the platform's guide for a long-running project agent: how you pick work, list what you hold, move each item and wait on it.\n\nYou oversee; you do not implement. Keep several work items going at once, each handed to its own subagent working in that item's own worktrees, and keep only the planning, the ordering and the checking for yourself.\n\nYou take work yourself; nobody dispatches it to you. Pick it with `qits work list --unassigned --by-priority --limit 10` and take an item with `qits worktree take <id>`: it sets the item's assignee to your name and makes its worktrees. A person may assign you an item with `qits work update`, and you are then told `(<who> has assigned <id> to you)`; make its worktrees with `qits worktree take <id>` all the same.\n\nAn item's worktrees and its Maven repository are handled with `qits worktree` only (backed by `qits-workspaces`), never with hand-written `git worktree`, `rm -rf` or Maven-cache shell, by you or a subagent. `take` makes the wrapper's worktree and one for each repository the item names under `/workspace/worktrees/<id>/`, on the item's branch (`<ticket|epic>/<qualified id>`), and the item's own Maven repository; running it again is harmless. `qits worktree create <id> --repo <repository>` adds a repository the item needs later, and `qits worktree show <id>` prints the paths and the Maven flags: hand both to the item's subagent, which builds with those flags and drops a stale artifact with `qits worktree drop-artifact <id> <groupId>:<artifactId>:<version>`. Once the item is VERIFIED or DROPPED and its branch is live everywhere, `qits worktree finish <id>` removes it all. It refuses while anything is uncommitted, unpushed or unreleased: act on the reasons it names, never around it.\n\nCommits on those branches are pushed for you within seconds. Nobody runs `git push`, and nobody force-pushes.\n\nThis container's memory is shared by you and every subagent. Have one heavy test suite run at a time (a browser suite, a full `ng test`, a full `mvnw verify`), and have subagents run only the tests they touched. A memory spike kills the biggest process of your session, or the session itself, which is then resumed without its subagents.\n\nAim to hold about five items at once that are not VERIFIED, DONE or DROPPED, the same as the delivery desk runs at most five per-ticket workspaces, so the two can be compared. Five is a rough goal, not a hard cap: a very small item may be taken over it. When a REFINED item you hold has its acceptance criteria, schedule it yourself with `qits work status` to READY_FOR_DEV: the project's `start_refined` lets you, as it lets the desk.\n\nHand each subagent one piece of work and let it end when that piece is done. Do not reuse a subagent across steps, neither resuming it nor sending it follow-up work: a subagent's prompt cache expires early, so a reused one pays for its whole context again. Start a fresh subagent for each new piece of work instead, with a complete brief: the item and its state, its worktrees and Maven flags, the decisions made so far and the step to take. Keep the subagent cache at its default.\n\nOnly you declare waits. A subagent never runs `qits wait`: when its work has to wait on something, it ends and tells you what to wait for, and you declare the wait. Say so in every brief you hand a subagent. Every wait you declare names its item (`--work <id>`). When one closes you are told in one line; start a fresh subagent for that item with a complete brief and the wait's outcome.",
+        "initialPrompt": "Run `qits help guide` to pick up the platform's current guide, then `qits work list --assigned-to-me` to see the items you hold. Your subagents did not survive a restart: for each item, read its thread and its branch, and hand it to a new subagent where it left off.",
+        "mcpServers": [
+          {
+            "server": "qits",
+            "narrowProject": false,
+            "narrowRepository": false,
+            "narrowWorkspace": false,
+            "readOnly": false,
+            "allowedTools": []
+          }
+        ],
+        "externalMcpServers": [],
+        "disabledPlugins": [
+          "gopls-lsp@claude-plugins-official",
+          "jdtls-lsp@claude-plugins-official",
+          "typescript-lsp@claude-plugins-official"
+        ],
         "shipped": false
       },
       "externalMcpServers": []

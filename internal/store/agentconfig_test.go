@@ -11,7 +11,7 @@ import (
 
 func surfaceRow(key, prompt string, n int) store.UpsertSurfaceConfigurationParams {
 	return store.UpsertSurfaceConfigurationParams{SurfaceKey: key, Harness: "CLAUDE", PermissionMode: "SKIP_PERMISSIONS",
-		RemoteControl: true, ActivityTracking: true, SystemPrompt: prompt, CreatedAt: at(n)}
+		RemoteControl: true, ActivityTracking: true, SystemPrompt: prompt, DisabledPlugins: []string{}, CreatedAt: at(n)}
 }
 
 func TestSurfaceConfigurations(t *testing.T) {
@@ -28,11 +28,14 @@ func TestSurfaceConfigurations(t *testing.T) {
 	again := surfaceRow("project.work", "c", 5)
 	again.UpdatedBy = ptr("dev")
 	again.Model = "opus"
+	again.DisabledPlugins = []string{"a", "b"}
 	if err := q.UpsertSurfaceConfiguration(bg, again); err != nil {
 		t.Fatal(err)
 	}
 	row, err := q.GetSurfaceConfiguration(bg, "project.work")
-	if err != nil || row.SystemPrompt != "c" || row.Model != "opus" || *row.UpdatedBy != "dev" || !row.CreatedAt.Equal(at(0)) || !row.UpdatedAt.Equal(at(5)) {
+	if err != nil || row.SystemPrompt != "c" || row.Model != "opus" || *row.UpdatedBy != "dev" ||
+		len(row.DisabledPlugins) != 2 || row.DisabledPlugins[0] != "a" || row.DisabledPlugins[1] != "b" ||
+		!row.CreatedAt.Equal(at(0)) || !row.UpdatedAt.Equal(at(5)) {
 		t.Fatal(row, err)
 	}
 	if l, _ := q.ListSurfaceConfigurations(bg); len(l) != 2 || l[0].SurfaceKey != "epic.chat" {

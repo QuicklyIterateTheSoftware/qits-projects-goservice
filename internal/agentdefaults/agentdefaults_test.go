@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 90 {
-		t.Fatalf("%d texts, %d checksums; 90 were extracted", seen, len(checksums))
+	if seen != len(checksums) || seen != 92 {
+		t.Fatalf("%d texts, %d checksums; 92 were extracted", seen, len(checksums))
 	}
 }
 
@@ -83,16 +83,22 @@ func TestShipped(t *testing.T) {
 		key             string
 		remote, ro      bool
 		prompt, initial string
+		disabled        []string
 	}{
-		{ProjectWork, true, false, "", ""},
-		{EpicChat, true, false, agentDeskBrief, ""},
-		{EpicAgent, false, false, agentDeskBrief, ""},
-		{WorkspaceChat, true, false, agentDeskBrief, ""},
-		{WorkspaceAgent, false, false, agentDeskBrief, ""},
-		{EpicAutonomous, true, true, composedRunBrief, "Read the work item for this project with the qits MCP server's work_details tool, then implement what it describes."},
-		{TicketDispatch, true, true, composedRunBrief, "Read the work item this workspace is for with the qits MCP server's work_details tool, then implement what it describes."},
-		{ProjectDelivery, true, false, deliveryDesk, "Run one pass of the delivery loop."},
-		{ProjectUIBuilder, true, false, uiBuilder, ""},
+		{ProjectWork, true, false, "", "", nil},
+		{EpicChat, true, false, agentDeskBrief, "", nil},
+		{EpicAgent, false, false, agentDeskBrief, "", nil},
+		{WorkspaceChat, true, false, agentDeskBrief, "", nil},
+		{WorkspaceAgent, false, false, agentDeskBrief, "", nil},
+		{EpicAutonomous, true, true, composedRunBrief, "Read the work item for this project with the qits MCP server's work_details tool, then implement what it describes.", nil},
+		{TicketDispatch, true, true, composedRunBrief, "Read the work item this workspace is for with the qits MCP server's work_details tool, then implement what it describes.", nil},
+		{ProjectDelivery, true, false, deliveryDesk, "Run one pass of the delivery loop.", nil},
+		{ProjectUIBuilder, true, false, uiBuilder, "", nil},
+		{ProjectAgent, true, false, projectAgentPrompt, projectAgentInitialPrompt, []string{
+			"gopls-lsp@claude-plugins-official",
+			"jdtls-lsp@claude-plugins-official",
+			"typescript-lsp@claude-plugins-official",
+		}},
 	}
 	if len(want) != len(Surfaces()) {
 		t.Fatal(Surfaces())
@@ -101,14 +107,15 @@ func TestShipped(t *testing.T) {
 		c := Shipped(w.key)
 		if Surfaces()[i] != w.key || c.Surface != w.key || c.RemoteControl != w.remote || c.SystemPrompt != w.prompt ||
 			c.InitialPrompt != w.initial || !c.Shipped || c.Harness != HarnessClaude || c.PermissionMode != SkipPermissions ||
-			!c.ActivityTracking || c.Model != "" || c.Effort != "" || len(c.ExternalMcpServers) != 0 || c.ExternalMcpServers == nil {
+			!c.ActivityTracking || c.Model != "" || c.Effort != "" || len(c.ExternalMcpServers) != 0 || c.ExternalMcpServers == nil ||
+			c.DisabledPlugins == nil || !slices.Equal(c.DisabledPlugins, w.disabled) {
 			t.Errorf("%s: %+v", w.key, c)
 		}
 		if len(c.McpServers) != 1 || c.McpServers[0].Server != ServerQits || c.McpServers[0].ReadOnly != w.ro || c.McpServers[0].AllowedTools == nil {
 			t.Errorf("%s: servers %+v", w.key, c.McpServers)
 		}
 	}
-	if deliveryDesk == "" || uiBuilder == "" || !strings.HasPrefix(composedRunBrief, composedRunPrompt+"\n\n") {
+	if deliveryDesk == "" || uiBuilder == "" || projectAgentPrompt == "" || projectAgentInitialPrompt == "" || !strings.HasPrefix(composedRunBrief, composedRunPrompt+"\n\n") {
 		t.Fatal("a shipped text is empty")
 	}
 	// Each call is a fresh value: a caller may change what it gets.
@@ -117,13 +124,19 @@ func TestShipped(t *testing.T) {
 	if Shipped(ProjectWork).McpServers[0].ReadOnly {
 		t.Fatal("the shipped default is shared")
 	}
+	pa := Shipped(ProjectAgent)
+	pa.DisabledPlugins[0] = "changed"
+	if Shipped(ProjectAgent).DisabledPlugins[0] == "changed" {
+		t.Fatal("the shipped disabledPlugins slice is shared")
+	}
 }
 
 func TestNeutral(t *testing.T) {
 	for _, key := range []string{"project.epics", "nobody.knows"} {
 		c := Shipped(key)
 		if c.Surface != key || !c.Shipped || c.RemoteControl || !c.ActivityTracking || c.SystemPrompt != "" ||
-			len(c.McpServers) != 0 || c.McpServers == nil || c.ExternalMcpServers == nil {
+			len(c.McpServers) != 0 || c.McpServers == nil || c.ExternalMcpServers == nil ||
+			len(c.DisabledPlugins) != 0 || c.DisabledPlugins == nil {
 			t.Errorf("%s: %+v", key, c)
 		}
 	}
@@ -139,7 +152,8 @@ func TestGuide(t *testing.T) {
 	}
 	for _, k := range keys {
 		c := Shipped(k)
-		if c.SystemPrompt == "" || c.ActivityTracking || c.RemoteControl || !c.Shipped || c.Surface != k || len(c.McpServers) != 0 {
+		if c.SystemPrompt == "" || c.ActivityTracking || c.RemoteControl || !c.Shipped || c.Surface != k || len(c.McpServers) != 0 ||
+			c.DisabledPlugins == nil || len(c.DisabledPlugins) != 0 {
 			t.Errorf("%s: %+v", k, c)
 		}
 	}

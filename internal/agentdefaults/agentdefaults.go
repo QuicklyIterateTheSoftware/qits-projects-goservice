@@ -43,13 +43,14 @@ const (
 	TicketDispatch   = "ticket.dispatch"
 	ProjectDelivery  = "project.delivery"
 	ProjectUIBuilder = "project.ui-builder"
+	ProjectAgent     = "project.agent"
 )
 
 // Surfaces are the shipped surfaces in the editor's order: what the boot
 // seeds and what the listing leads with.
 func Surfaces() []string {
 	return []string{ProjectWork, EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent, EpicAutonomous, TicketDispatch,
-		ProjectDelivery, ProjectUIBuilder}
+		ProjectDelivery, ProjectUIBuilder, ProjectAgent}
 }
 
 // ServerQits is the one built-in MCP server: the qits CLI over MCP.
@@ -115,6 +116,7 @@ type Configuration struct {
 	InitialPrompt      string         `json:"initialPrompt"`
 	McpServers         []Attachment   `json:"mcpServers"`
 	ExternalMcpServers []CatalogEntry `json:"externalMcpServers"`
+	DisabledPlugins    []string       `json:"disabledPlugins"`
 	// Shipped is true when no row holds the surface: the answer is what ships.
 	Shipped bool `json:"shipped"`
 }
@@ -125,9 +127,11 @@ var (
 	agentDeskBrief    = surfaceText("AGENT_DESK_BRIEF")
 	// ComposedRunBrief is what the two composed runs ship since qits-1679:
 	// the orchestration prompt, then the brief on asking the desk.
-	composedRunBrief = composedRunPrompt + "\n\n" + agentDeskBrief
-	deliveryDesk     = surfaceText("DELIVERY_DESK_PROMPT")
-	uiBuilder        = surfaceText("UI_BUILDER_PROMPT")
+	composedRunBrief          = composedRunPrompt + "\n\n" + agentDeskBrief
+	deliveryDesk              = surfaceText("DELIVERY_DESK_PROMPT")
+	uiBuilder                 = surfaceText("UI_BUILDER_PROMPT")
+	projectAgentPrompt        = surfaceText("PROJECT_AGENT_PROMPT")
+	projectAgentInitialPrompt = surfaceText("PROJECT_AGENT_INITIAL_PROMPT")
 )
 
 // qits is the built-in server as every shipped surface attaches it.
@@ -136,11 +140,11 @@ func qits(readOnly bool) []Attachment {
 }
 
 // surface is a shipped configuration: Claude, no model, no effort, skip
-// permissions, activity tracking on, no external servers.
+// permissions, activity tracking on, no external servers, no disabled plugins.
 func surface(key string, remoteControl bool, systemPrompt, initialPrompt string, servers []Attachment) Configuration {
 	return Configuration{Surface: key, Harness: HarnessClaude, RemoteControl: remoteControl, PermissionMode: SkipPermissions,
 		ActivityTracking: true, SystemPrompt: systemPrompt, InitialPrompt: initialPrompt, McpServers: servers,
-		ExternalMcpServers: []CatalogEntry{}, Shipped: true}
+		ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true}
 }
 
 // shipped is a surface's shipped configuration; ok is false for a key that
@@ -161,6 +165,14 @@ func shipped(key string) (Configuration, bool) {
 		return surface(key, true, deliveryDesk, surfaceText("DELIVERY_DESK_INITIAL_PROMPT"), qits(false)), true
 	case ProjectUIBuilder:
 		return surface(key, true, uiBuilder, "", qits(false)), true
+	case ProjectAgent:
+		c := surface(key, true, projectAgentPrompt, projectAgentInitialPrompt, qits(false))
+		c.DisabledPlugins = []string{
+			"gopls-lsp@claude-plugins-official",
+			"jdtls-lsp@claude-plugins-official",
+			"typescript-lsp@claude-plugins-official",
+		}
+		return c, true
 	}
 	return Configuration{}, false
 }
@@ -182,7 +194,7 @@ func Shipped(key string) Configuration {
 // everything, no prompts and no servers.
 func Neutral(key string) Configuration {
 	return Configuration{Surface: key, Harness: HarnessClaude, PermissionMode: SkipPermissions, ActivityTracking: true,
-		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, Shipped: true}
+		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true}
 }
 
 // Rollout is one surface's previous shipped system prompts, oldest first,
@@ -269,7 +281,7 @@ func GuideKeys() []string {
 // prompt, nothing else set (Java DevelopmentGuideDefaults.asSurface).
 func GuideSurface(key string) Configuration {
 	return Configuration{Surface: key, Harness: HarnessClaude, PermissionMode: SkipPermissions, SystemPrompt: guideShipped[key],
-		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, Shipped: true}
+		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true}
 }
 
 // GuideRollouts are the guide parts' previous texts (Java

@@ -41,7 +41,7 @@ var wantCounts = map[string]int{
 	"RefinementPromptDraftController":                            3,
 	"WorkRefinementController":                                   2,
 	"AgentCapabilityController":                                  2,
-	"AgentConfigurationController":                               1,
+	"AgentConfigurationController":                               2,
 	"AgentMcpCatalogController":                                  7,
 	"AgentSurfaceConfigurationController":                        4,
 	"AgentContainerController":                                   4,
@@ -55,7 +55,7 @@ var wantCounts = map[string]int{
 	"AgentControlSocket, DaemonStreamRoute, ContainerProxyRoute": 3,
 }
 
-const wantTotal = 109
+const wantTotal = 110
 
 // known are every role the Java service names; other is one it never
 // admits.

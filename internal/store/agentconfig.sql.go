@@ -84,7 +84,7 @@ func (q *Queries) GetCredentialValue(ctx context.Context, credentialKey string) 
 }
 
 const getSurfaceConfiguration = `-- name: GetSurfaceConfiguration :one
-select surface_key, harness, model, effort, remote_control, permission_mode, activity_tracking, system_prompt, initial_prompt, updated_by, created_at, updated_at, causation_id from agent_surface_configuration where surface_key = $1
+select surface_key, harness, model, effort, remote_control, permission_mode, activity_tracking, system_prompt, initial_prompt, updated_by, created_at, updated_at, causation_id, disabled_plugins from agent_surface_configuration where surface_key = $1
 `
 
 func (q *Queries) GetSurfaceConfiguration(ctx context.Context, surfaceKey string) (AgentSurfaceConfiguration, error) {
@@ -104,6 +104,7 @@ func (q *Queries) GetSurfaceConfiguration(ctx context.Context, surfaceKey string
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CausationID,
+		&i.DisabledPlugins,
 	)
 	return i, err
 }
@@ -430,7 +431,7 @@ func (q *Queries) ListMcpAttachments(ctx context.Context) ([]AgentSurfaceMcpAtta
 
 const listSurfaceConfigurations = `-- name: ListSurfaceConfigurations :many
 
-select surface_key, harness, model, effort, remote_control, permission_mode, activity_tracking, system_prompt, initial_prompt, updated_by, created_at, updated_at, causation_id from agent_surface_configuration order by surface_key
+select surface_key, harness, model, effort, remote_control, permission_mode, activity_tracking, system_prompt, initial_prompt, updated_by, created_at, updated_at, causation_id, disabled_plugins from agent_surface_configuration order by surface_key
 `
 
 // Agent configuration (qits-3394).
@@ -457,6 +458,7 @@ func (q *Queries) ListSurfaceConfigurations(ctx context.Context) ([]AgentSurface
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CausationID,
+			&i.DisabledPlugins,
 		); err != nil {
 			return nil, err
 		}
@@ -681,15 +683,15 @@ func (q *Queries) UpsertCredential(ctx context.Context, arg UpsertCredentialPara
 
 const upsertSurfaceConfiguration = `-- name: UpsertSurfaceConfiguration :exec
 insert into agent_surface_configuration (surface_key, harness, model, effort, remote_control, permission_mode,
-                                         activity_tracking, system_prompt, initial_prompt, updated_by, created_at,
-                                         updated_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+                                         activity_tracking, system_prompt, initial_prompt, disabled_plugins,
+                                         updated_by, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
 on conflict (surface_key) do update
     set harness = excluded.harness, model = excluded.model, effort = excluded.effort,
         remote_control = excluded.remote_control, permission_mode = excluded.permission_mode,
         activity_tracking = excluded.activity_tracking, system_prompt = excluded.system_prompt,
-        initial_prompt = excluded.initial_prompt, updated_by = excluded.updated_by,
-        updated_at = excluded.updated_at
+        initial_prompt = excluded.initial_prompt, disabled_plugins = excluded.disabled_plugins,
+        updated_by = excluded.updated_by, updated_at = excluded.updated_at
 `
 
 type UpsertSurfaceConfigurationParams struct {
@@ -702,6 +704,7 @@ type UpsertSurfaceConfigurationParams struct {
 	ActivityTracking bool
 	SystemPrompt     string
 	InitialPrompt    string
+	DisabledPlugins  []string
 	UpdatedBy        *string
 	CreatedAt        time.Time
 }
@@ -720,6 +723,7 @@ func (q *Queries) UpsertSurfaceConfiguration(ctx context.Context, arg UpsertSurf
 		arg.ActivityTracking,
 		arg.SystemPrompt,
 		arg.InitialPrompt,
+		arg.DisabledPlugins,
 		arg.UpdatedBy,
 		arg.CreatedAt,
 	)

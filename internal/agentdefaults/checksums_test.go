@@ -11,6 +11,8 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/DELIVERY_DESK_INITIAL_PROMPT.txt":               "fa1793d86f7fc30746439afbd027861d9ce5c3ff6c2a979cfa60f2f95368524b",
 	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "48eec54ac6c79f89480e153220539e87c4a8dea3b04783493af388a1660722a1",
 	"AgentSurfaceDefaults/PREVIOUS_DELIVERY_DESK_PROMPT.txt":              "7ff87ae20db25c122aab8e3410c22eb52e43d4ef68e6480a820337b8e45f0a3c",
+	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":               "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
+	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":                       "2ca76f1144c45ec66f07535279fa4efae71f427e68a4d437fbe7ef8f66e40ec3",
 	"AgentSurfaceDefaults/PROJECT_TASK_PROMPT_BOOTSTRAP.txt":              "669aa8577879f162276e0989c8b733dd269dccdb18abe38162bcadaca18a8f7a",
 	"AgentSurfaceDefaults/QITS_1517_DELIVERY_DESK_PROMPT.txt":             "ae3b5f6734138f15544dab9bd4a6578154e1112a694280ea4f658e640e813b82",
 	"AgentSurfaceDefaults/QITS_1560_DELIVERY_DESK_PROMPT.txt":             "312504d9a0193ceca5fe2237a48dc36128511257b0c239a04cc7a4571520ca6d",

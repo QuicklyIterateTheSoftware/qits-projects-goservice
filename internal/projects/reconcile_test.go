@@ -41,6 +41,21 @@ release_requests:
 		{"nulls", "supports_environments: ~\nfront_desk:\n  lifecycle: ~\n  delivery: ~\nrelease_requests:\n  feature_freeze: ~\n",
 			func(c projects.Config) bool { return c.SupportsEnvironments && c.FeatureFreeze == nil }},
 		{"empty delivery", "front_desk:\n  delivery:\n    approves: ~\n", func(c projects.Config) bool { return !c.DeliveryEnabled }},
+		{"standing agents", `
+agents:
+  - name: developer
+    description: Develops work items end to end.
+  - name: reviewer-2
+    surface: custom.reviewer
+`, func(c projects.Config) bool {
+			return len(c.StandingAgents) == 2 &&
+				c.StandingAgents[0] == (projects.StandingAgent{Name: "developer", Description: "Develops work items end to end.", Surface: "project.agent"}) &&
+				c.StandingAgents[1] == (projects.StandingAgent{Name: "reviewer-2", Description: "", Surface: "custom.reviewer"})
+		}},
+		{"empty agents", "agents: ~\n", func(c projects.Config) bool { return len(c.StandingAgents) == 0 }},
+		{"blank surface defaults", "agents:\n  - name: dev\n    surface: '  '\n", func(c projects.Config) bool {
+			return len(c.StandingAgents) == 1 && c.StandingAgents[0].Surface == "project.agent"
+		}},
 	}
 	for _, c := range ok {
 		got, err := projects.ParseConfig(c.in)
@@ -62,6 +77,14 @@ release_requests:
 		{"release_requests: 1", "Expected a mapping at 'release_requests'"},
 		{"release_requests:\n  feature_freeze: 21", "Expected an integer from 0 to 20"},
 		{"release_requests:\n  feature_freeze: x", "Expected an integer from 0 to 20"},
+		{"agents: nope", "Expected a list at 'agents'"},
+		{"agents: [nope]", "Expected a mapping at 'agents[0]'"},
+		{"agents:\n  - description: no name", "at 'agents[0].name'"},
+		{"agents:\n  - name: BadName", "at 'agents[0].name'"},
+		{"agents:\n  - name: -leading", "at 'agents[0].name'"},
+		{"agents:\n  - name: dup\n  - name: dup", "Duplicate standing agent name 'dup'"},
+		{"agents:\n  - name: dev\n    description: 42", "Expected a string at 'agents[0].description'"},
+		{"agents:\n  - name: dev\n    surface: true", "Expected a string at 'agents[0].surface'"},
 	} {
 		if _, err := projects.ParseConfig(c.in); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: %v", c.in, err)
@@ -124,13 +147,25 @@ func TestReconcileConfig(t *testing.T) {
 	gh := &testkit.Githost{}
 	env := testkit.StartWith(t, func(d *app.Deps) { d.Githost = gh })
 	p := create(t, env, "Cfg", "cfg")
-	gh.AddWrapper(p.ID, "cfg", "supports_environments: false\nfront_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\n")
+	gh.AddWrapper(p.ID, "cfg", "supports_environments: false\nfront_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\nagents:\n  - name: developer\n    description: Builds things\n")
 	env.Bus.Reset()
 	reconcile(t, env, p.ID)
 	row, _ := store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
 	if row.SupportsEnvironments || row.FrontDeskLifecycle != "ALWAYS_ON" || !row.DeliveryEnabled || row.DeliveryEnabledAt == nil ||
-		strings.Join(row.DeliveryApproves, ",") != "contract" {
-		t.Fatalf("stored: %+v", row)
+		strings.Join(row.DeliveryApproves, ",") != "contract" ||
+		len(projects.Wire(row).StandingAgents) != 1 ||
+		projects.Wire(row).StandingAgents[0] != (projects.StandingAgent{Name: "developer", Description: "Builds things", Surface: "project.agent"}) {
+		t.Fatalf("stored: %+v %s", row, row.StandingAgents)
+	}
+	// GET /projects/{id} and GET /projects expose standingAgents.
+	tok := env.Idp.Person(t, "qits:admin")
+	if code, raw := env.Call(t, "GET", base+"/"+p.ID, tok, nil); code != 200 ||
+		!strings.Contains(string(raw), `"standingAgents":[{"name":"developer","description":"Builds things","surface":"project.agent"}]`) {
+		t.Fatalf("get project: %d %s", code, raw)
+	}
+	if code, raw := env.Call(t, "GET", base, tok, nil); code != 200 ||
+		!strings.Contains(string(raw), `"standingAgents":[{"name":"developer","description":"Builds things","surface":"project.agent"}]`) {
+		t.Fatalf("list projects: %d %s", code, raw)
 	}
 	if got := env.Bus.Names(); len(got) != 1 || got[0] != "ProjectChanged" {
 		t.Fatalf("events: %v", got)
@@ -157,8 +192,12 @@ func TestReconcileConfig(t *testing.T) {
 	delete(gh.Files, "wrapper-"+p.ID+" .config/qits/project.yml")
 	reconcile(t, env, p.ID)
 	row, _ = store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
-	if !row.SupportsEnvironments || row.DeliveryEnabled || len(row.DeliveryApproves) != 0 {
-		t.Fatalf("defaults: %+v", row)
+	if !row.SupportsEnvironments || row.DeliveryEnabled || len(row.DeliveryApproves) != 0 || string(row.StandingAgents) != "[]" {
+		t.Fatalf("defaults: %+v %s", row, row.StandingAgents)
+	}
+	if code, raw := env.Call(t, "GET", base+"/"+p.ID, tok, nil); code != 200 ||
+		!strings.Contains(string(raw), `"standingAgents":[]`) {
+		t.Fatalf("empty standingAgents must be []: %d %s", code, raw)
 	}
 	// The githost failing: the answer stands, nothing announced.
 	gh.Err = errors.New("githost down")

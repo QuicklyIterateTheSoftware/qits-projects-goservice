@@ -48,11 +48,11 @@ var entityDocs = entitydocs.Options{
 		"dossier_asset":      entitydocs.Domain("listWorkDossierAssets", "getWorkDossierAssetContent", "inlineWorkDossierAsset"),
 		"dossier_page_asset": entitydocs.Domain("listWorkDossierAssets"),
 		// agent configuration
-		"agent_surface_configuration":           entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration"),
+		"agent_surface_configuration":           entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration", "getAgentConfigurationDocument"),
 		"agent_surface_configuration_revision":  entitydocs.Domain("listAgentSurfaceRevisions"),
-		"agent_surface_mcp_attachment":          entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration"),
-		"agent_surface_external_mcp_attachment": entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration"),
-		"agent_mcp_catalog_entry":               entitydocs.Domain("listAgentMcpCatalog", "getAgentMcpCatalogEntry", "saveAgentMcpCatalogEntry", "getAgentConfiguration"),
+		"agent_surface_mcp_attachment":          entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration", "getAgentConfigurationDocument"),
+		"agent_surface_external_mcp_attachment": entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration", "getAgentConfigurationDocument"),
+		"agent_mcp_catalog_entry":               entitydocs.Domain("listAgentMcpCatalog", "getAgentMcpCatalogEntry", "saveAgentMcpCatalogEntry", "getAgentConfiguration", "getAgentConfigurationDocument"),
 		"agent_mcp_credential":                  entitydocs.Domain("listAgentMcpCredentials", "setAgentMcpCredential"),
 		"agent_harness_capability":              entitydocs.Domain("getAgentCapabilities", "reportAgentCapabilities"),
 		// refinement rooms

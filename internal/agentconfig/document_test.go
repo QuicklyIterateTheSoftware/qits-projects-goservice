@@ -19,7 +19,7 @@ func TestTheDocumentCarriesTheCredentials(t *testing.T) {
 	b["externalMcpServers"] = []any{"maps", "weather"}
 	f.call("PUT", "/agent-surfaces/epic.chat", f.admin, b)
 	doc, err := f.s.Document(bg)
-	if err != nil || doc.Version != 2 || doc.GeneratedAt == "" || len(doc.Surfaces) != 9 {
+	if err != nil || doc.Version != 2 || doc.GeneratedAt == "" || len(doc.Surfaces) != 10 {
 		t.Fatal(doc, err)
 	}
 	chat := doc.Surfaces[1]
@@ -68,7 +68,7 @@ func TestTheDoorAnswersNoCredential(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	list := out["surfaces"].([]any)
-	if len(list) != 9 {
+	if len(list) != 10 {
 		t.Fatal(len(list))
 	}
 	chat := list[1].(map[string]any)
@@ -130,6 +130,63 @@ func TestWhoReadsTheSecret(t *testing.T) {
 	}
 	if code, raw := f.env.Call(t, "GET", api+"/agent-configuration", "", nil); code != 401 || strings.Contains(string(raw), secret) {
 		t.Errorf("no token: %d", code)
+	}
+}
+
+// TestTheDocumentDoorIsSystemOnly pins that GET /agent-configuration/document
+// resolves MCP credentials strictly for qits:system, returns disabledPlugins,
+// and refuses every other caller without leaking the secret.
+func TestTheDocumentDoorIsSystemOnly(t *testing.T) {
+	f := setup(t)
+	const secret = "Bearer doc-door-system-only"
+	f.call("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, map[string]any{"value": secret})
+	f.call("PUT", "/agent-mcp-catalog/weather", f.admin, weather())
+	b := work("")
+	b["externalMcpServers"] = []any{"weather"}
+	b["disabledPlugins"] = []any{"z-plugin", "a-plugin", "z-plugin"}
+	f.call("PUT", "/agent-surfaces/project.work", f.admin, b)
+
+	for _, c := range []struct {
+		roles  []string
+		status int
+		secret bool
+	}{
+		{[]string{"qits:system"}, 200, true},
+		{[]string{"qits:admin"}, 403, false},
+		{[]string{"qits:admin-agent"}, 403, false},
+		{[]string{"qits:desk-admin"}, 403, false},
+		{[]string{"qits:agent"}, 403, false},
+		{[]string{"qits:desk"}, 403, false},
+		{nil, 403, false},
+	} {
+		code, raw := f.env.Call(t, "GET", api+"/agent-configuration/document", f.env.Idp.Mint(t, c.roles...), nil)
+		if code != c.status || strings.Contains(string(raw), secret) != c.secret {
+			t.Errorf("%v: %d, secret present %v", c.roles, code, strings.Contains(string(raw), secret))
+		}
+	}
+	if code, raw := f.env.Call(t, "GET", api+"/agent-configuration/document", "", nil); code != 401 || strings.Contains(string(raw), secret) {
+		t.Errorf("no token: %d", code)
+	}
+	code, out := f.call("GET", "/agent-configuration/document", f.env.Idp.Mint(t, "qits:system"), nil)
+	if code != 200 || out["version"] != float64(2) || out["generatedAt"] == "" {
+		t.Fatal(code, out)
+	}
+	list := out["surfaces"].([]any)
+	if len(list) != 10 {
+		t.Fatal(len(list))
+	}
+	pwCfg := list[0].(map[string]any)["configuration"].(map[string]any)
+	if got := strings.Join(asStrings(pwCfg["disabledPlugins"]), ","); got != "a-plugin,z-plugin" {
+		t.Fatalf("project.work disabledPlugins: %q", got)
+	}
+	paCfg := list[9].(map[string]any)["configuration"].(map[string]any)
+	if paCfg["surface"] != "project.agent" ||
+		strings.Join(asStrings(paCfg["disabledPlugins"]), ",") != "gopls-lsp@claude-plugins-official,jdtls-lsp@claude-plugins-official,typescript-lsp@claude-plugins-official" {
+		t.Fatalf("project.agent: %+v", paCfg)
+	}
+	// GET /agent-configuration still never leaks the secret to qits:system.
+	if code, raw := f.env.Call(t, "GET", api+"/agent-configuration", f.env.Idp.Mint(t, "qits:system"), nil); code != 200 || strings.Contains(string(raw), secret) {
+		t.Fatalf("readout leaked secret to qits:system: %d", code)
 	}
 }
 

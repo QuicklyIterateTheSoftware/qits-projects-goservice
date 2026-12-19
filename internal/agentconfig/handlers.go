@@ -122,6 +122,12 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			doc, err := s.Readout(r.Context())
 			answer(w, http.StatusOK, doc, err)
 		},
+		// AgentConfigurationController: the resolved document carrying MCP
+		// credentials, strictly for qits:system.
+		"GET " + prefix + "/agent-configuration/document": func(w http.ResponseWriter, r *http.Request) {
+			doc, err := s.DocumentForSpec(r.Context())
+			answer(w, http.StatusOK, doc, err)
+		},
 	}
 	out := make(map[string]http.Handler, len(h))
 	for k, f := range h {
