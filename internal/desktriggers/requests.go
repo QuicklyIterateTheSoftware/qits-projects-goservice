@@ -111,7 +111,9 @@ func (approvalNeeded) Qualify(ctx context.Context, q *store.Queries, _ string, f
 
 // requirementOf is the requirement id of the label's last "waits on
 // <requirement>[: <reason>]" clause, at its start or after "; "; "" when
-// it carries none (Java ApprovalNeededSource.requirementOf).
+// it carries none (Java ApprovalNeededSource.requirementOf). The id ends at
+// the ": " separator Qualify writes, so an id containing colons, such as
+// "automation:cli-tapes", comes back whole.
 func requirementOf(label *string) string {
 	l := text(label)
 	at := strings.LastIndex(l, "waits on ")
@@ -119,7 +121,7 @@ func requirementOf(label *string) string {
 		return ""
 	}
 	rest := l[at+len("waits on "):]
-	if colon := strings.Index(rest, ":"); colon >= 0 {
+	if colon := strings.Index(rest, ": "); colon >= 0 {
 		rest = rest[:colon]
 	}
 	return strings.TrimSpace(rest)

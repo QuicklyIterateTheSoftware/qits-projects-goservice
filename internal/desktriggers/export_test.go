@@ -8,10 +8,11 @@ import (
 )
 
 var (
-	NameUUID    = nameUUID
-	IsoDuration = isoDuration
-	Cut         = cut
-	Human       = human
+	NameUUID      = nameUUID
+	IsoDuration   = isoDuration
+	Cut           = cut
+	Human         = human
+	RequirementOf = requirementOf
 )
 
 // Slots is slots now.

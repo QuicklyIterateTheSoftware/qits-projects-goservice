@@ -410,6 +410,55 @@ func TestApprovalNeededResolved(t *testing.T) {
 	}
 }
 
+// A requirement id that itself holds colons is read whole from the line.
+func TestApprovalNeededResolvedColonID(t *testing.T) {
+	f := setup(t)
+	rel := &requests{known: map[string]*app.RequestState{}}
+	f.env.Deps.Releases = rel
+	src := f.source("approval-needed")
+	cause, label := "fold 5eed5eed", "Release qits-1580; waits on automation:cli-tapes: recordings are stale"
+	line := func(id, ref string) store.DeskTriggerEvent {
+		return store.DeskTriggerEvent{ID: id, ItemRef: ref, Label: &label, Cause: &cause}
+	}
+	open := []app.RequirementState{{ID: "automation:cli-tapes"}}
+	rel.known["rr-open"] = &app.RequestState{State: "PENDING", MergedSha: "5eed5eedabc", Requirements: open}
+	rel.known["rr-satisfied"] = &app.RequestState{State: "PENDING", MergedSha: "5eed5eedabc",
+		Requirements: []app.RequirementState{{ID: "automation:cli-tapes", Satisfied: true}}}
+	rel.known["rr-ready"] = &app.RequestState{State: "READY", MergedSha: "5eed5eedabc", Requirements: open}
+	rel.known["rr-moved"] = &app.RequestState{State: "PENDING", MergedSha: "0ddba11", Requirements: open}
+	lines := []store.DeskTriggerEvent{line("1", "rr-open"), line("2", "rr-satisfied"), line("3", "rr-ready"),
+		line("4", "rr-moved")}
+	got := src.Resolved(bg, "p1", lines)
+	want := map[string]bool{"1": false, "2": true, "3": true, "4": true}
+	for id, gone := range want {
+		if got[id] != gone {
+			t.Errorf("line %s: %v", id, got[id])
+		}
+	}
+}
+
+func TestRequirementOf(t *testing.T) {
+	str := func(s string) *string { return &s }
+	for _, c := range []struct {
+		name  string
+		label *string
+		want  string
+	}{
+		{"plain id", str("waits on manual-review: a person approves"), "manual-review"},
+		{"id with colon", str("waits on automation:cli-tapes: tapes are stale"), "automation:cli-tapes"},
+		{"id with colon, no reason", str("waits on automation:cli-tapes"), "automation:cli-tapes"},
+		{"after prefix, colon in reason", str("Release qits-1580; waits on automation:entity-diagram: diagram: stale"), "automation:entity-diagram"},
+		{"no clause", str("Release qits-1580"), ""},
+		{"nil", nil, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := desktriggers.RequirementOf(c.label); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func stateChanged(projectID, state string, detail any, branches ...string) map[string]any {
 	return map[string]any{"releaseRequestId": "r-9", "releaseRequestQualifiedId": "alpha-rr-9", "projectId": projectID,
 		"repoId": "repo", "repoName": "alpha-service", "backingBranch": "release/alpha-rr-9", "state": state,
