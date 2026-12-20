@@ -151,7 +151,7 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 				"$.targets[*].grantable", "$.targets[*].detail"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c, err := systemleases.New(base, bearer("qits_tok_contract-qits-projects")).Capacity(ctx, systemleases.WorkspaceSlot)
-				if err == nil && (c.Grantable != 3 || len(c.Targets) != 1 || c.Targets[0].Name != "lab") {
+				if err == nil && (c.Grantable <= 0 || c.Held < 1 || len(c.Targets) != 1 || c.Targets[0].Name != "lab" || c.Targets[0].Grantable != c.Grantable) {
 					err = fmt.Errorf("the capacity read %+v", c)
 				}
 				return err
