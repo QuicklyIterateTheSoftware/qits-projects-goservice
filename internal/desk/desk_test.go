@@ -639,7 +639,7 @@ func TestADeskLaunchesThePinnedImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?m)^ARG PROJECT_AGENT_IMAGE=\S+/qits/workspace:(\S+)$`).FindSubmatch(raw)
+	m := regexp.MustCompile(`(?m)^ARG WORKSPACE_IMAGE=\S+/qits/workspace:(\S+)$`).FindSubmatch(raw)
 	if m == nil {
 		t.Fatal("docker/Dockerfile pins no qits/workspace")
 	}

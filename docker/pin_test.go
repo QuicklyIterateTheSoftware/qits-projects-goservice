@@ -32,9 +32,9 @@ func TestTheDockerfilePinsTheProjectAgent(t *testing.T) {
 
 func TestThePinsShape(t *testing.T) {
 	for file, want := range map[string]string{
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1213.233815\n": "2026.1213.233815",
-		"ARG A=1 PROJECT_AGENT_IMAGE=localhost:5000/qits/workspace:v1":                           "v1",
-		"arg PROJECT_AGENT_IMAGE=qits/workspace:v2\r\n":                                          "v2",
+		"ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1213.233815\n": "2026.1213.233815",
+		"ARG A=1 WORKSPACE_IMAGE=localhost:5000/qits/workspace:v1":                           "v1",
+		"arg WORKSPACE_IMAGE=qits/workspace:v2\r\n":                                          "v2",
 	} {
 		if got, err := projectAgentVersion(file); err != nil || got != want {
 			t.Errorf("%q: %q %v", file, got, err)
@@ -42,12 +42,12 @@ func TestThePinsShape(t *testing.T) {
 	}
 	for _, file := range []string{
 		"",
-		"ARG PROJECT_AGENT_IMAGE",
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/workspace",
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/project-agent:1",
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/workspace:${V}",
-		"ARG PROJECT_AGENT_IMAGE=qits/workspace:1\nARG PROJECT_AGENT_IMAGE=qits/workspace:2",
-		"# ARG PROJECT_AGENT_IMAGE=qits/workspace:1",
+		"ARG WORKSPACE_IMAGE",
+		"ARG WORKSPACE_IMAGE=registry.qits.x/qits/workspace",
+		"ARG WORKSPACE_IMAGE=registry.qits.x/qits/project-agent:1",
+		"ARG WORKSPACE_IMAGE=registry.qits.x/qits/workspace:${V}",
+		"ARG WORKSPACE_IMAGE=qits/workspace:1\nARG WORKSPACE_IMAGE=qits/workspace:2",
+		"# ARG WORKSPACE_IMAGE=qits/workspace:1",
 	} {
 		if got, err := projectAgentVersion(file); err == nil {
 			t.Errorf("%q: read %q", file, got)

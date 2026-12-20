@@ -19,7 +19,7 @@ import (
 var dockerfile string
 
 // ProjectAgentArg is the build argument that holds the pin.
-const ProjectAgentArg = "PROJECT_AGENT_IMAGE"
+const ProjectAgentArg = "WORKSPACE_IMAGE"
 
 // ProjectAgentImage is the pinned image's name without its registry host.
 const ProjectAgentImage = "qits/workspace"
