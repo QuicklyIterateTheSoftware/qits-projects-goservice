@@ -88,7 +88,7 @@ type Desk struct {
 	SystemURL string
 	// AgentImageRepo is the desk image's repository
 	// (QITS_PROJECTS_AGENT_IMAGE_REPO, default
-	// registry.qits.<QITS_DOMAIN>/qits/project-agent).
+	// registry.qits.<QITS_DOMAIN>/qits/workspace).
 	AgentImageRepo string
 	// AgentImageVersion is the desk image's pinned version: the
 	// PROJECT_AGENT_IMAGE build argument of docker/Dockerfile, which
@@ -207,7 +207,7 @@ func Load() (Config, error) {
 // loadDesk reads the desk's settings.
 func loadDesk(domain string) (Desk, error) {
 	d := Desk{
-		AgentImageRepo:         get("QITS_PROJECTS_AGENT_IMAGE_REPO", "registry.qits."+domain+"/qits/project-agent"),
+		AgentImageRepo:         get("QITS_PROJECTS_AGENT_IMAGE_REPO", "registry.qits."+domain+"/qits/workspace"),
 		RefinementImageRepo:    get("QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "registry.qits."+domain+"/qits/workspace"),
 		RefinementImageVersion: get("QITS_PROJECTS_REFINEMENT_IMAGE_VERSION", ""),
 		DaemonAPIToken:         get("QITS_PROJECTS_DAEMON_API_TOKEN", "qits-projects-daemon"),

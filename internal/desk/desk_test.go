@@ -62,7 +62,7 @@ type fixture struct {
 func owned(f *fixture) func(*app.Deps) {
 	return func(d *app.Deps) {
 		d.Config.Domain = "example.test"
-		d.Config.Desk.AgentImageRepo = "registry.qits.example.test/qits/project-agent"
+		d.Config.Desk.AgentImageRepo = "registry.qits.example.test/qits/workspace"
 		d.Config.Desk.AgentImageVersion = "2026.1207.1"
 		d.Config.Desk.DaemonAPIToken = "qits-projects-daemon"
 		d.Config.Desk.DaemonAPIPort = 13338
@@ -284,7 +284,7 @@ func TestAnOwnedDeskIsLeased(t *testing.T) {
 	}
 	id := f.lease()
 	spec := f.leases.Spec(id)
-	if spec.Image != "registry.qits.example.test/qits/project-agent:2026.1207.1" || spec.User != "1000" ||
+	if spec.Image != "registry.qits.example.test/qits/workspace:2026.1207.1" || spec.User != "1000" ||
 		spec.Limits == nil || spec.Limits.Memory != "2g" || *spec.Limits.OomScoreAdj != 800 {
 		t.Fatalf("the spec: %v %+v", spec, spec.Limits)
 	}
@@ -639,9 +639,9 @@ func TestADeskLaunchesThePinnedImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?m)^ARG PROJECT_AGENT_IMAGE=\S+/qits/project-agent:(\S+)$`).FindSubmatch(raw)
+	m := regexp.MustCompile(`(?m)^ARG PROJECT_AGENT_IMAGE=\S+/qits/workspace:(\S+)$`).FindSubmatch(raw)
 	if m == nil {
-		t.Fatal("docker/Dockerfile pins no qits/project-agent")
+		t.Fatal("docker/Dockerfile pins no qits/workspace")
 	}
 	pin := string(m[1])
 	for _, n := range config.Required {
@@ -663,7 +663,7 @@ func TestADeskLaunchesThePinnedImage(t *testing.T) {
 	if ensured := f.container("POST", "/ensure"); ensured["pinnedDaemonVersion"] != pin {
 		t.Fatal(ensured)
 	}
-	if spec := f.leases.Spec(f.lease()); spec.Image != "registry.qits.example.test/qits/project-agent:"+pin {
+	if spec := f.leases.Spec(f.lease()); spec.Image != "registry.qits.example.test/qits/workspace:"+pin {
 		t.Fatalf("the desk is launched from %q, the pin is %q", spec.Image, pin)
 	}
 	if got := fmt.Sprint(f.must(200, "GET", "/pins", f.admin, nil)["pins"]); !strings.Contains(got, "version:"+pin) {

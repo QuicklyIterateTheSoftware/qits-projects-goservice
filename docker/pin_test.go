@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The build's own Dockerfile pins a calver of qits/project-agent, and the
+// The build's own Dockerfile pins a calver of qits/workspace, and the
 // embedded copy is the file on disk.
 func TestTheDockerfilePinsTheProjectAgent(t *testing.T) {
 	raw, err := os.ReadFile("Dockerfile")
@@ -32,9 +32,9 @@ func TestTheDockerfilePinsTheProjectAgent(t *testing.T) {
 
 func TestThePinsShape(t *testing.T) {
 	for file, want := range map[string]string{
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.${QITS_DOMAIN}/qits/project-agent:2026.1213.233815\n": "2026.1213.233815",
-		"ARG A=1 PROJECT_AGENT_IMAGE=localhost:5000/qits/project-agent:v1":                           "v1",
-		"arg PROJECT_AGENT_IMAGE=qits/project-agent:v2\r\n":                                          "v2",
+		"ARG PROJECT_AGENT_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1213.233815\n": "2026.1213.233815",
+		"ARG A=1 PROJECT_AGENT_IMAGE=localhost:5000/qits/workspace:v1":                           "v1",
+		"arg PROJECT_AGENT_IMAGE=qits/workspace:v2\r\n":                                          "v2",
 	} {
 		if got, err := projectAgentVersion(file); err != nil || got != want {
 			t.Errorf("%q: %q %v", file, got, err)
@@ -43,11 +43,11 @@ func TestThePinsShape(t *testing.T) {
 	for _, file := range []string{
 		"",
 		"ARG PROJECT_AGENT_IMAGE",
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/project-agent",
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/workspace:1",
-		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/project-agent:${V}",
-		"ARG PROJECT_AGENT_IMAGE=qits/project-agent:1\nARG PROJECT_AGENT_IMAGE=qits/project-agent:2",
-		"# ARG PROJECT_AGENT_IMAGE=qits/project-agent:1",
+		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/workspace",
+		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/project-agent:1",
+		"ARG PROJECT_AGENT_IMAGE=registry.qits.x/qits/workspace:${V}",
+		"ARG PROJECT_AGENT_IMAGE=qits/workspace:1\nARG PROJECT_AGENT_IMAGE=qits/workspace:2",
+		"# ARG PROJECT_AGENT_IMAGE=qits/workspace:1",
 	} {
 		if got, err := projectAgentVersion(file); err == nil {
 			t.Errorf("%q: read %q", file, got)

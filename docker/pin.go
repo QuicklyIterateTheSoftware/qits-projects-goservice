@@ -1,6 +1,6 @@
 // Package docker carries the service's build file into the binary for the
-// one pin it declares for the code: the qits/project-agent image every desk
-// and project agent is started from (qits-3926).
+// one pin it declares for the code: the qits/workspace image every desk
+// and project agent is started from (qits-3926, qits-4214).
 //
 // The pin is the Dockerfile's PROJECT_AGENT_IMAGE build argument, because an
 // ARG image default in docker/ is a line qits-maintenance's bump train
@@ -22,15 +22,15 @@ var dockerfile string
 const ProjectAgentArg = "PROJECT_AGENT_IMAGE"
 
 // ProjectAgentImage is the pinned image's name without its registry host.
-const ProjectAgentImage = "qits/project-agent"
+const ProjectAgentImage = "qits/workspace"
 
-// ProjectAgentVersion is the qits/project-agent version this build pins.
+// ProjectAgentVersion is the qits/workspace version this build pins.
 func ProjectAgentVersion() (string, error) {
 	return projectAgentVersion(dockerfile)
 }
 
 // projectAgentVersion reads the pin out of a Dockerfile: the default of
-// ARG PROJECT_AGENT_IMAGE, which must name qits/project-agent at a tag.
+// ARG PROJECT_AGENT_IMAGE, which must name qits/workspace at a tag.
 func projectAgentVersion(file string) (string, error) {
 	found := ""
 	for _, line := range strings.Split(file, "\n") {

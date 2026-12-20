@@ -26,9 +26,9 @@ func leasesOf(base string, op contracts.Operation) *systemleases.Client {
 
 // deskSpec is the spec of the desk lease the pact's requests carry: the
 // shape a desk's spec has, its values fixed. The image sits under
-// registry.qits.wohlben.eu/qits/project-agent because qits-system admits a
+// registry.qits.wohlben.eu/qits/workspace because qits-system admits a
 // DESK lease only for an image under that prefix, and refuses any other.
-var deskSpec = systemleases.Spec{Image: "registry.qits.wohlben.eu/qits/project-agent:2026.1",
+var deskSpec = systemleases.Spec{Image: "registry.qits.wohlben.eu/qits/workspace:2026.1",
 	Env: map[string]string{"QITS_TOKEN": "qits_tok_lease"}, User: "1000", Limits: &systemleases.Limits{Memory: "2g", MemorySwap: "2g"}}
 
 // leaseFields are the parts of a lease answer a desk reads.

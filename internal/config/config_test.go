@@ -167,7 +167,7 @@ func TestTheDeskDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := c.Desk
-	if d.SystemURL != "https://system.qits.example.test" || d.AgentImageRepo != "registry.qits.example.test/qits/project-agent" ||
+	if d.SystemURL != "https://system.qits.example.test" || d.AgentImageRepo != "registry.qits.example.test/qits/workspace" ||
 		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != pinned(t) ||
 		d.DaemonAPIToken != "qits-projects-daemon" || d.DaemonAPIPort != 13338 || d.HooksPort != 13337 ||
 		d.ConfigurationPath != "/tmp/qits/agent-configuration.json" || d.User != "1000" || d.Memory != "2g" ||
@@ -195,7 +195,7 @@ func TestTheDeskSettings(t *testing.T) {
 	}
 }
 
-// pinned is the qits/project-agent version docker/Dockerfile pins, read
+// pinned is the qits/workspace version docker/Dockerfile pins, read
 // from the file itself.
 func pinned(t *testing.T) string {
 	t.Helper()
@@ -203,9 +203,9 @@ func pinned(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?m)^ARG PROJECT_AGENT_IMAGE=\S+/qits/project-agent:(\S+)$`).FindSubmatch(raw)
+	m := regexp.MustCompile(`(?m)^ARG PROJECT_AGENT_IMAGE=\S+/qits/workspace:(\S+)$`).FindSubmatch(raw)
 	if m == nil {
-		t.Fatal("docker/Dockerfile pins no qits/project-agent")
+		t.Fatal("docker/Dockerfile pins no qits/workspace")
 	}
 	return string(m[1])
 }
