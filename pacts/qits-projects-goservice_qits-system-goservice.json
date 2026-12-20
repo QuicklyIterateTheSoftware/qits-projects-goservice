@@ -1042,13 +1042,13 @@
       "response": {
         "body": {
           "content": {
-            "grantable": 3,
+            "grantable": 4,
             "held": 1,
             "queued": 0,
             "targets": [
               {
                 "detail": "target lab has no free WORKSPACE slot",
-                "grantable": 3,
+                "grantable": 4,
                 "held": 1,
                 "name": "lab"
               }
