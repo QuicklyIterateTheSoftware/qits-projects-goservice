@@ -142,10 +142,14 @@ func (s *Service) start(ctx context.Context, projectID string) {
 		return
 	}
 	now := s.D.Clock()
-	_, recorded, err := s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
+	// mutate's ok says only that the row is there: recorded is whether the
+	// lease was written onto it (Java DeskLeases.start's recorded).
+	recorded := false
+	_, _, err = s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
 		if r.LeaseID != nil || text(r.TokenID) != id {
 			return false
 		}
+		recorded = true
 		state := lease.State
 		if state == "" || state == systemleases.Unknown {
 			state = systemleases.Queued
