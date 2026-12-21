@@ -1,0 +1,369 @@
+package releases
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"qits.wohlben.eu/qits-integrations-golib/httpx"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// branchesErr is a githost whose branch list answers err for a repository.
+type branchesErr struct {
+	rows map[string][]githost.Branch
+	errs map[string]error
+}
+
+func (b branchesErr) ListBranches(_ context.Context, id string) ([]githost.Branch, error) {
+	if err := b.errs[id]; err != nil {
+		return nil, err
+	}
+	return b.rows[id], nil
+}
+
+// recorder is a qits-release stand-in that answers by "METHOD path" and keeps
+// every request it was sent.
+type recorder struct {
+	mu     sync.Mutex
+	routes map[string]func(http.ResponseWriter, *http.Request)
+	seen   []string
+	ctype  []string
+}
+
+func newRecorder(routes map[string]func(http.ResponseWriter, *http.Request)) (*recorder, *Client) {
+	rec := &recorder{routes: routes}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.mu.Lock()
+		rec.seen = append(rec.seen, r.Method+" "+r.URL.RequestURI())
+		rec.ctype = append(rec.ctype, r.Header.Get("Content-Type"))
+		rec.mu.Unlock()
+		if h, ok := rec.routes[r.Method+" "+r.URL.Path]; ok {
+			h(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	return rec, &Client{BaseURL: srv.URL, HTTP: srv.Client()}
+}
+
+func say(status int, body string) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+type tokenSource struct{}
+
+func (tokenSource) Token(context.Context) (string, error) { return "t", nil }
+
+func TestNewTrimsTheBase(t *testing.T) {
+	c := New("https://release.example.test///", httpx.TokenSource(tokenSource{}), nil)
+	if c.BaseURL != "https://release.example.test" || c.HTTP == nil || c.HTTP.Timeout == 0 {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestOpenCarryingSkipsEndedRequests(t *testing.T) {
+	var states []string
+	for _, s := range []string{"FINALIZED", "WITHDRAWN", "DECLINED", "OBSOLETE", "SUPERSEDED"} {
+		states = append(states, `{"qualifiedId":"r-`+s+`","state":"`+s+`","sources":[{"name":"b"}]}`)
+	}
+	states = append(states, `{"qualifiedId":"r-open","state":"PENDING","sources":[{"name":"x"},{"name":"b"}]}`)
+	rec, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"GET /release/api/repositories/r/1/release-requests": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"requests":[` + strings.Join(states, ",") + `]}`))
+		},
+	})
+	got, err := c.OpenCarrying(context.Background(), "r/1", "b")
+	if err != nil || got != "r-open" {
+		t.Fatalf("OpenCarrying = %q, %v", got, err)
+	}
+	// With no state filter: every request is read and the ended ones skipped.
+	if len(rec.seen) != 1 || rec.seen[0] != "GET /release/api/repositories/r%2F1/release-requests" {
+		t.Fatalf("asked %v", rec.seen)
+	}
+}
+
+func TestReadsSurfaceRefusalsAndMalformedAnswers(t *testing.T) {
+	ctx := context.Background()
+	for name, status := range map[string]int{"a 500": 500, "a 403": 403} {
+		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+			"GET /release/api/repositories/r/release-requests": say(status, "nope"),
+		})
+		if _, err := c.OpenCarrying(ctx, "r", "b"); err == nil || !strings.Contains(err.Error(), "release answered") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	long := strings.Repeat("x", 400)
+	_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"GET /release/api/repositories/r/release-requests": say(500, long),
+		"GET /release/api/repositories/j/release-requests": say(200, `{`),
+		"GET /release/api/branch-deliveries":               say(200, `[`),
+		"GET /release/api/projects/p/release-requests/bad": say(200, `<html>`),
+		"GET /release/api/projects/p/release-requests/err": say(503, "down"),
+	})
+	if _, err := c.OpenCarrying(ctx, "r", "b"); err == nil || !strings.HasSuffix(err.Error(), "…") || len(err.Error()) > 340 {
+		t.Errorf("a long refusal is not cut: %v", err)
+	}
+	if _, err := c.OpenCarrying(ctx, "j", "b"); err == nil || !strings.Contains(err.Error(), "no JSON") {
+		t.Errorf("malformed list: %v", err)
+	}
+	if _, err := c.WrapperRow(ctx, "p", "w", "b"); err == nil || !strings.Contains(err.Error(), "no JSON") {
+		t.Errorf("malformed deliveries: %v", err)
+	}
+	if _, err := c.RequestState(ctx, "p", "bad"); err == nil || !strings.Contains(err.Error(), "no JSON") {
+		t.Errorf("malformed request: %v", err)
+	}
+	if _, err := c.RequestState(ctx, "p", "err"); err == nil || !strings.Contains(err.Error(), "503") {
+		t.Errorf("a 503 request read: %v", err)
+	}
+}
+
+func TestAnUnreachableOrMalformedBaseIsAnError(t *testing.T) {
+	ctx := context.Background()
+	for _, base := range []string{"http://127.0.0.1:1", "http://bad host"} {
+		c := &Client{BaseURL: base, HTTP: http.DefaultClient}
+		if _, err := c.OpenCarrying(ctx, "r", "b"); err == nil {
+			t.Errorf("%s: OpenCarrying passed", base)
+		}
+		if _, err := c.RequestState(ctx, "p", "x"); err == nil {
+			t.Errorf("%s: RequestState passed", base)
+		}
+		if _, err := c.WrapperEnded(ctx, "p", "w", "b"); err == nil {
+			t.Errorf("%s: WrapperEnded passed", base)
+		}
+		if _, _, _, err := c.openOrJoin(ctx, "r", "b"); err == nil {
+			t.Errorf("%s: openOrJoin passed", base)
+		}
+	}
+}
+
+func TestADeliveryReadWithoutAProjectDoesNotNameOne(t *testing.T) {
+	rec, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"GET /release/api/branch-deliveries": say(200, `{"deliveries":[{"repoId":"other","step":"LIVE"}]}`),
+	})
+	row, err := c.WrapperRow(context.Background(), "", "w", "b")
+	if err != nil || row != nil {
+		t.Fatalf("a row of another repository answered: %+v, %v", row, err)
+	}
+	if rec.seen[0] != "GET /release/api/branch-deliveries?branch=b&repository=w" {
+		t.Fatalf("asked %q", rec.seen[0])
+	}
+}
+
+func TestWrapperEndedOfAWithdrawnRowNeedsItsRequest(t *testing.T) {
+	_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"GET /release/api/branch-deliveries":              say(200, `{"deliveries":[{"repoId":"w","step":"WITHDRAWN","requestId":"rq","qualifiedId":"w-rr-1"}]}`),
+		"GET /release/api/projects/p/release-requests/rq": say(502, "bad gateway"),
+	})
+	if _, err := c.WrapperEnded(context.Background(), "p", "w", "b"); err == nil || !strings.Contains(err.Error(), "502") {
+		t.Fatalf("a request that cannot be read ended the wrapper: %v", err)
+	}
+}
+
+// Without a ledger row the repository's requests naming the branch decide,
+// then the githost's branches.
+func TestWrapperEndedWithoutARow(t *testing.T) {
+	requests := ""
+	_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"GET /release/api/branch-deliveries": say(200, `{"deliveries":[]}`),
+		"GET /release/api/repositories/w/release-requests": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("state") != "all" {
+				w.WriteHeader(400)
+				return
+			}
+			_, _ = w.Write([]byte(`{"requests":[` + requests + `]}`))
+		},
+	})
+	req := func(qid, state, detail, source string) string {
+		return `{"qualifiedId":"` + qid + `","state":"` + state + `","version":"v1","detail":"` + detail + `","sources":[{"name":"` + source + `"}]}`
+	}
+	ctx := context.Background()
+	gh := branchesErr{rows: map[string][]githost.Branch{"w": {{Name: "b"}}}}
+	cases := []struct {
+		name     string
+		requests string
+		githost  BranchLister
+		want     app.WrapperEnding
+	}{
+		{"finalized", req("w-rr-1", "FINALIZED", "", "b"), nil, app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "w-rr-1", Version: "v1"}},
+		{"withdrawn empty", req("w-rr-2", "WITHDRAWN", "Withdrawn: no changes", "b"), nil, app.WrapperEnding{Ending: "EMPTY", QualifiedID: "w-rr-2"}},
+		{"withdrawn by a person falls to the githost", req("w-rr-3", "WITHDRAWN", "by dana", "b"), gh, app.WrapperEnding{}},
+		{"a request for another branch is ignored", req("w-rr-4", "FINALIZED", "", "other"), gh, app.WrapperEnding{}},
+		{"declined ones are passed over", req("w-rr-5", "DECLINED", "", "b") + "," + req("w-rr-6", "SUPERSEDED", "", "b") + "," + req("w-rr-7", "OBSOLETE", "", "b"), nil, app.WrapperEnding{}},
+		{"an open request has not ended", req("w-rr-8", "PENDING", "", "b"), branchesErr{}, app.WrapperEnding{}},
+		{"no request, the branch is there", "", gh, app.WrapperEnding{}},
+		{"no request, the branch is gone", "", branchesErr{rows: map[string][]githost.Branch{"w": {{Name: "main"}}}}, app.WrapperEnding{Ending: "NO_BRANCH"}},
+		{"no request, the repository is gone", "", branchesErr{errs: map[string]error{"w": githost.ErrNotFound}}, app.WrapperEnding{Ending: "NO_BRANCH"}},
+		{"no request, the githost fails", "", branchesErr{errs: map[string]error{"w": errors.New("down")}}, app.WrapperEnding{}},
+	}
+	for _, tc := range cases {
+		requests = tc.requests
+		c.Githost = tc.githost
+		got, err := c.WrapperEnded(ctx, "p", "w", "b")
+		if err != nil || got != tc.want {
+			t.Errorf("%s: %+v, %v; want %+v", tc.name, got, err, tc.want)
+		}
+	}
+	// The repository's request list failing is an error, not an ending.
+	c.BaseURL += "/nowhere"
+	if _, err := c.WrapperEnded(ctx, "p", "w", "b"); err == nil {
+		t.Error("an unreadable ledger ended the wrapper")
+	}
+}
+
+func TestWithdrawnEmpty(t *testing.T) {
+	for detail, want := range map[string]bool{
+		javaEmptyWrapperWithdrawn:   true,
+		"Withdrawn: Empty wrapper":  true,
+		"There were NO CHANGES":     true,
+		"Withdrawn by dana":         false,
+		"":                          false,
+		"the fold adds some things": false,
+	} {
+		if got := withdrawnEmpty(detail); got != want {
+			t.Errorf("%q: %v", detail, got)
+		}
+	}
+}
+
+func TestReleaseVerifiedAsksOncePerExistingBranch(t *testing.T) {
+	var bodies []string
+	rec, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"POST /release/api/repositories/sub/release-requests": func(w http.ResponseWriter, r *http.Request) {
+			b := make([]byte, 200)
+			n, _ := r.Body.Read(b)
+			bodies = append(bodies, string(b[:n]))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"request":{"qualifiedId":"sub-rr-1"}}`))
+		},
+		"POST /release/api/repositories/wrap/release-requests": say(201, `{"request":{"qualifiedId":"wrap-rr-1"}}`),
+	})
+	c.Githost = branchesErr{rows: map[string][]githost.Branch{
+		"sub":  {{Name: "ticket/qits-1"}},
+		"wrap": {{Name: "ticket/qits-1"}, {Name: "ticket/qits-1-fix"}, {Name: "ticket/qits-10"}, {Name: "main"}},
+	}}
+	got, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{
+		Archetype:           "TICKET",
+		WrapperRepositoryID: "wrap",
+		WrapperBranch:       "ticket/qits-1",
+		Branches: []workspaces.Branch{
+			{RepositoryID: "sub", Branch: "ticket/qits-1"},
+			{RepositoryID: "sub", Branch: "ticket/qits-1"}, // twice: asked once
+			{RepositoryID: "sub", Branch: "ticket/qits-gone"},
+			{RepositoryID: "", Branch: "x"},
+			{RepositoryID: "sub", Branch: ""},
+		},
+		OutOfScope: []string{"ticket/qits-2", "ticket/qits-3"},
+	})
+	if err != nil || got.NothingToRelease {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, want := range []string{"`sub-rr-1` (`ticket/qits-1`)", "`wrap-rr-1` (`ticket/qits-1`)",
+		"Branches outside this item's scope were not released: ticket/qits-2, ticket/qits-3."} {
+		if !strings.Contains(got.Sentence, want) {
+			t.Errorf("sentence %q lacks %q", got.Sentence, want)
+		}
+	}
+	// wrapper: ticket/qits-1 and the -fix sibling; sub: one; the prefix does not take ticket/qits-10.
+	posts := 0
+	for _, s := range rec.seen {
+		if strings.HasPrefix(s, "POST") {
+			posts++
+		}
+	}
+	if posts != 3 {
+		t.Fatalf("asked %d times: %v", posts, rec.seen)
+	}
+	if len(bodies) != 1 || !strings.Contains(bodies[0], `"branch":"ticket/qits-1"`) || !strings.Contains(bodies[0], `"priority":"MEDIUM"`) {
+		t.Fatalf("body %v", bodies)
+	}
+	for i, s := range rec.seen {
+		if strings.HasPrefix(s, "POST") && rec.ctype[i] != "application/json" {
+			t.Errorf("a POST without JSON content type: %q", rec.ctype[i])
+		}
+	}
+}
+
+func TestReleaseVerifiedAnswersWhatQitsReleaseRefuses(t *testing.T) {
+	open := `{"requests":[{"qualifiedId":"c-rr-9","state":"PENDING","sources":[{"name":"ticket/qits-1"}]}]}`
+	_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"POST /release/api/repositories/conflict/release-requests": say(409, `{"message":"already open"}`),
+		"GET /release/api/repositories/conflict/release-requests":  say(200, open),
+		"POST /release/api/repositories/refused/release-requests":  say(400, `{"message":"  nothing to fold "}`),
+		"GET /release/api/repositories/refused/release-requests":   say(200, `{"requests":[]}`),
+		"POST /release/api/repositories/mute/release-requests":     say(409, `not json`),
+		"GET /release/api/repositories/mute/release-requests":      say(500, ``),
+		"POST /release/api/repositories/broken/release-requests":   say(500, `boom`),
+		"POST /release/api/repositories/garbled/release-requests":  say(201, `<html>`),
+	})
+	ctx := context.Background()
+	item := func(repo string) app.VerifiedItem {
+		return app.VerifiedItem{Archetype: "EPIC", Branches: []workspaces.Branch{{RepositoryID: repo, Branch: "ticket/qits-1"}}}
+	}
+	// 409 and the branch already rides an open request: that request is the answer.
+	got, err := c.ReleaseVerified(ctx, item("conflict"))
+	if err != nil || got.NothingToRelease || !strings.Contains(got.Sentence, "`c-rr-9` (`ticket/qits-1`)") {
+		t.Errorf("conflict: %+v %v", got, err)
+	}
+	// 400 with a message and no open request: the message, trimmed, is the note.
+	got, _ = c.ReleaseVerified(ctx, item("refused"))
+	if !got.NothingToRelease || got.Sentence != "`ticket/qits-1`: nothing to fold." {
+		t.Errorf("refused: %+v", got)
+	}
+	// 409 with no message: the status is the note.
+	got, _ = c.ReleaseVerified(ctx, item("mute"))
+	if !got.NothingToRelease || !strings.Contains(got.Sentence, "refused (409)") {
+		t.Errorf("mute: %+v", got)
+	}
+	// 500: the error is noted, nothing opened, nothing active.
+	got, err = c.ReleaseVerified(ctx, item("broken"))
+	if err != nil || !got.NothingToRelease || !strings.Contains(got.Sentence, "release answered 500: boom") {
+		t.Errorf("broken: %+v %v", got, err)
+	}
+	// A created request whose answer is no JSON is only noted.
+	got, _ = c.ReleaseVerified(ctx, item("garbled"))
+	if !got.NothingToRelease || !strings.Contains(got.Sentence, "answered non-JSON") {
+		t.Errorf("garbled: %+v", got)
+	}
+	// Nothing to ask: say so, in the archetype's word.
+	got, _ = c.ReleaseVerified(ctx, app.VerifiedItem{Archetype: "EPIC"})
+	if !got.NothingToRelease || got.Sentence != "Nothing was left to release for this epic." {
+		t.Errorf("empty: %+v", got)
+	}
+}
+
+// With no githost to check, every named branch is asked for.
+func TestReleaseVerifiedWithoutAGithostAsksEveryBranch(t *testing.T) {
+	rec, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"POST /release/api/repositories/a/release-requests": say(201, `{"request":{"qualifiedId":"a-rr-1"}}`),
+	})
+	got, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{
+		WrapperRepositoryID: "w", WrapperBranch: "ticket/qits-1",
+		Branches: []workspaces.Branch{{RepositoryID: "a", Branch: "b"}},
+	})
+	if err != nil || got.NothingToRelease || len(rec.seen) != 1 {
+		t.Fatalf("%+v %v %v", got, err, rec.seen)
+	}
+}
+
+// A githost that cannot list a repository's branches releases none of them.
+func TestReleaseVerifiedWhenTheGithostCannotListBranches(t *testing.T) {
+	rec, c := newRecorder(nil)
+	c.Githost = branchesErr{errs: map[string]error{"a": errors.New("down"), "w": errors.New("down")}}
+	got, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{
+		Archetype: "TICKET", WrapperRepositoryID: "w", WrapperBranch: "t",
+		Branches: []workspaces.Branch{{RepositoryID: "a", Branch: "b"}},
+	})
+	if err != nil || !got.NothingToRelease || len(rec.seen) != 0 {
+		t.Fatalf("%+v %v %v", got, err, rec.seen)
+	}
+}
