@@ -21,7 +21,7 @@ const prefix = "/projects/api"
 // names them.
 func Handlers(d *app.Deps) map[string]http.Handler {
 	rooms := Rooms{D: d}
-	fail := func(w http.ResponseWriter, err error) {
+	fail := func(w http.ResponseWriter, r *http.Request, err error) {
 		var stale staleWrite
 		if errors.As(err, &stale) {
 			app.JSON(w, http.StatusConflict, struct {
@@ -30,11 +30,11 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}{stale.msg, stale.current})
 			return
 		}
-		app.WriteError(w, d.Log, err)
+		app.WriteError(w, r, d.Log, err)
 	}
-	answer := func(w http.ResponseWriter, status int, out any, err error) {
+	answer := func(w http.ResponseWriter, r *http.Request, status int, out any, err error) {
 		if err != nil {
-			fail(w, err)
+			fail(w, r, err)
 			return
 		}
 		if out == nil {
@@ -52,7 +52,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}
 			found, err := reach(r.Context(), caller.From(r.Context()), r.PathValue("id"))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			do(w, r, found)
@@ -63,7 +63,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 	project := func(do func(w http.ResponseWriter, r *http.Request, room store.Refinement)) http.HandlerFunc {
 		return room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			if err := access.RequireProject(caller.From(r.Context()), found.ProjectID); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			do(w, r, found)
@@ -71,7 +71,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 	}
 	viewed := func(w http.ResponseWriter, r *http.Request, found store.Refinement, err error) {
 		if err != nil {
-			fail(w, err)
+			fail(w, r, err)
 			return
 		}
 		app.JSON(w, http.StatusOK, map[string]Dto{"refinement": rooms.view(r.Context(), found)})
@@ -80,7 +80,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 	// the project's front desk, so the technical process is a settled one.
 	ensured := func(w http.ResponseWriter, r *http.Request, found store.Refinement, err error) {
 		if err != nil {
-			fail(w, err)
+			fail(w, r, err)
 			return
 		}
 		app.JSON(w, http.StatusOK, struct {
@@ -105,12 +105,12 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 	h := map[string]http.HandlerFunc{
 		"GET " + prefix + "/projects/{projectId}/refinements": func(w http.ResponseWriter, r *http.Request) {
 			list, err := rooms.list(r.Context(), caller.From(r.Context()), r.PathValue("projectId"))
-			answer(w, http.StatusOK, map[string][]Dto{"refinements": list}, err)
+			answer(w, r, http.StatusOK, map[string][]Dto{"refinements": list}, err)
 		},
 		"POST " + prefix + "/work/{qualifiedId}/refinement": func(w http.ResponseWriter, r *http.Request) {
 			e, err := item(r)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			found, err := rooms.open(r.Context(), e)
@@ -124,7 +124,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"GET " + prefix + "/work/{qualifiedId}/refinement": func(w http.ResponseWriter, r *http.Request) {
 			e, err := item(r)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			found, err := rooms.q().GetRefinementByEntity(r.Context(), e.ID)
@@ -151,7 +151,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			ensured(w, r, found, err)
 		}),
 		"POST " + prefix + "/refinements/{id}/discard": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, http.StatusOK, map[string]bool{"success": true}, rooms.discard(r.Context(), found))
+			answer(w, r, http.StatusOK, map[string]bool{"success": true}, rooms.discard(r.Context(), found))
 		}),
 		"GET " + prefix + "/refinements/{id}/events": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			d.RoomHints.Stream(w, r, strconv.FormatInt(found.ID, 10))
@@ -159,77 +159,77 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 
 		"GET " + prefix + "/refinements/{id}/designs": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			list, err := rooms.designs(r.Context(), found)
-			answer(w, http.StatusOK, map[string][]Design{"designs": list}, err)
+			answer(w, r, http.StatusOK, map[string][]Design{"designs": list}, err)
 		}),
 		"POST " + prefix + "/refinements/{id}/designs": project(func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			var req newDesign
 			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			out, err := rooms.addDesign(r.Context(), found, req, createdBy(caller.From(r.Context())))
-			answer(w, http.StatusCreated, out, err)
+			answer(w, r, http.StatusCreated, out, err)
 		}),
 		"GET " + prefix + "/refinements/{id}/designs/{designId}": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			row, err := rooms.design(r.Context(), found, r.PathValue("designId"))
-			answer(w, http.StatusOK, designOf(row, true, false), err)
+			answer(w, r, http.StatusOK, designOf(row, true, false), err)
 		}),
 		"PUT " + prefix + "/refinements/{id}/designs/{designId}": project(func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			var req designUpdate
 			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			out, err := rooms.updateDesign(r.Context(), found, r.PathValue("designId"), req)
-			answer(w, http.StatusOK, out, err)
+			answer(w, r, http.StatusOK, out, err)
 		}),
 		"DELETE " + prefix + "/refinements/{id}/designs/{designId}": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, http.StatusNoContent, nil, rooms.deleteDesign(r.Context(), found, r.PathValue("designId")))
+			answer(w, r, http.StatusNoContent, nil, rooms.deleteDesign(r.Context(), found, r.PathValue("designId")))
 		}),
 
 		"GET " + prefix + "/refinements/{id}/prompt-draft": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			out, err := rooms.draft(r.Context(), found)
-			answer(w, http.StatusOK, map[string]Draft{"draft": out}, err)
+			answer(w, r, http.StatusOK, map[string]Draft{"draft": out}, err)
 		}),
 		"PUT " + prefix + "/refinements/{id}/prompt-draft": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			var req draftWrite
 			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			out, err := rooms.saveDraft(r.Context(), found, req)
-			answer(w, http.StatusOK, map[string]Draft{"draft": out}, err)
+			answer(w, r, http.StatusOK, map[string]Draft{"draft": out}, err)
 		}),
 		"DELETE " + prefix + "/refinements/{id}/prompt-draft": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, http.StatusNoContent, nil, rooms.deleteDraft(r.Context(), found))
+			answer(w, r, http.StatusNoContent, nil, rooms.deleteDraft(r.Context(), found))
 		}),
 
 		"GET " + prefix + "/refinements/{id}/prompt-attachments": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			list, err := rooms.attachments(r.Context(), found)
-			answer(w, http.StatusOK, map[string][]Attachment{"attachments": list}, err)
+			answer(w, r, http.StatusOK, map[string][]Attachment{"attachments": list}, err)
 		}),
 		"POST " + prefix + "/refinements/{id}/prompt-attachments": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			var req image
 			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			out, err := rooms.addAttachment(r.Context(), found, req)
-			answer(w, http.StatusCreated, out, err)
+			answer(w, r, http.StatusCreated, out, err)
 		}),
 		"PUT " + prefix + "/refinements/{id}/prompt-attachments/{attachmentId}": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			var req image
 			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			out, err := rooms.replaceAttachment(r.Context(), found, r.PathValue("attachmentId"), req)
-			answer(w, http.StatusOK, out, err)
+			answer(w, r, http.StatusOK, out, err)
 		}),
 		"GET " + prefix + "/refinements/{id}/prompt-attachments/{attachmentId}/content": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			a, err := rooms.attachment(r.Context(), found, r.PathValue("attachmentId"))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			w.Header().Set("Content-Type", a.MimeType)
@@ -238,7 +238,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			_, _ = w.Write(a.Bytes)
 		}),
 		"DELETE " + prefix + "/refinements/{id}/prompt-attachments/{attachmentId}": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, http.StatusNoContent, nil, rooms.deleteAttachment(r.Context(), found, r.PathValue("attachmentId")))
+			answer(w, r, http.StatusNoContent, nil, rooms.deleteAttachment(r.Context(), found, r.PathValue("attachmentId")))
 		}),
 	}
 	out := make(map[string]http.Handler, len(h))

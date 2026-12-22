@@ -707,12 +707,12 @@ func (s Service) supersede(ctx context.Context, q *store.Queries, old *row, by *
 	if v := lifecycle.Validate(lifecycle.Epic, present(succ), succ.Status, true); len(v) > 0 {
 		return nil, badRequest(strings.Join(v, "; "))
 	}
-	taken, err := q.SlugsInScope(ctx, old.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	succ.Slug = uniqueSlug(slugify(succ.Title, id, lifecycle.Epic), taken)
-	if err := insertRow(ctx, q, succ); err != nil {
+	if succ.Slug, err = insertWithFreeSlug(ctx, q, slugify(succ.Title, id, lifecycle.Epic), old.ProjectID, entitySlugKey,
+		slugsInScope(ctx, old.ProjectID), func(q *store.Queries, slug string) error {
+			r := *succ
+			r.Slug = slug
+			return insertRow(ctx, q, &r)
+		}); err != nil {
 		return nil, err
 	}
 	t, err := loadTree(ctx, q, old.ID)

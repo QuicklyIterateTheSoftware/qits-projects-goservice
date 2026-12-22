@@ -53,7 +53,7 @@ func (e edit) writesPriority() bool { return e.priority != nil || e.clearPriorit
 // them.
 func Handlers(d *app.Deps) map[string]http.Handler {
 	s := Service{D: d}
-	fail := func(w http.ResponseWriter, err error) { app.WriteError(w, d.Log, err) }
+	fail := func(w http.ResponseWriter, r *http.Request, err error) { app.WriteError(w, r, d.Log, err) }
 	// owned is the idea of the path, its project the caller's to write.
 	owned := func(r *http.Request) (string, error) {
 		i, err := find(r.Context(), s.q(), r.PathValue("id"), false)
@@ -67,18 +67,18 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			q := r.URL.Query()
 			project := q.Get("project")
 			if strings.TrimSpace(project) == "" {
-				fail(w, badRequest("project is required: its id or its slug"))
+				fail(w, r, badRequest("project is required: its id or its slug"))
 				return
 			}
 			status, err := statusOf(q.Get("status"))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			archived, _ := strconv.ParseBool(strings.ToLower(q.Get("archived")))
 			list, err := s.list(r.Context(), project, archived, status)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, map[string]any{"ideas": list})
@@ -86,7 +86,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"GET " + prefix + "/ideas/{id}": func(w http.ResponseWriter, r *http.Request) {
 			out, err := s.get(r.Context(), r.PathValue("id"))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, out)
@@ -94,7 +94,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"POST " + prefix + "/ideas": func(w http.ResponseWriter, r *http.Request) {
 			body, err := readObject(r, "an idea create must be a JSON object")
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			named := body["project"]
@@ -102,22 +102,22 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				named = body["projectId"]
 			}
 			if wording.Blank(named) {
-				fail(w, badRequest("project is required: its id or its slug"))
+				fail(w, r, badRequest("project is required: its id or its slug"))
 				return
 			}
 			p, err := resolve.Project(r.Context(), s.q(), *named)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			c := caller.From(r.Context())
 			if err := access.RequireProject(c, p.ID); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			idea, err := s.create(r.Context(), p.ID, body["title"], body["description"], body["enabledBy"], changedBy(c))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			s.answer(w, r, http.StatusCreated, idea)
@@ -125,22 +125,22 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"PATCH " + prefix + "/ideas/{id}": func(w http.ResponseWriter, r *http.Request) {
 			id, err := owned(r)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			raw, err := app.ReadBody(r)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			e, err := readPatch(raw)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			idea, err := s.update(r.Context(), id, e, changedBy(caller.From(r.Context())))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			s.answer(w, r, http.StatusOK, idea)
@@ -148,17 +148,17 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"PUT " + prefix + "/ideas/{id}/priority": func(w http.ResponseWriter, r *http.Request) {
 			id, err := owned(r)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			body, err := readObject(r, "a reprioritize must be a JSON object")
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			above, below := body["above"], body["below"]
 			if wording.Blank(above) == wording.Blank(below) {
-				fail(w, badRequest(`a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`))
+				fail(w, r, badRequest(`a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`))
 				return
 			}
 			anchor := above
@@ -167,7 +167,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}
 			items, err := s.reprioritize(r.Context(), id, wording.Strip(*anchor), anchor == below, changedBy(caller.From(r.Context())))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, map[string]any{"items": items})
@@ -175,17 +175,17 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"POST " + prefix + "/ideas/{id}/archive": func(w http.ResponseWriter, r *http.Request) {
 			id, err := owned(r)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			body, err := readObject(r, "an archive must be a JSON object")
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			idea, err := s.archive(r.Context(), id, body["reason"], changedBy(caller.From(r.Context())))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			s.answer(w, r, http.StatusOK, idea)
@@ -193,12 +193,12 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		"POST " + prefix + "/ideas/{id}/unarchive": func(w http.ResponseWriter, r *http.Request) {
 			id, err := owned(r)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			idea, err := s.unarchive(r.Context(), id, changedBy(caller.From(r.Context())))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			s.answer(w, r, http.StatusOK, idea)
@@ -215,7 +215,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 func (s Service) answer(w http.ResponseWriter, r *http.Request, status int, idea store.Idea) {
 	out, err := s.wireOf(r.Context(), idea)
 	if err != nil {
-		app.WriteError(w, s.D.Log, err)
+		app.WriteError(w, r, s.D.Log, err)
 		return
 	}
 	app.JSON(w, status, out)

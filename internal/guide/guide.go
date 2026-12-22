@@ -162,7 +162,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}
 			md, err := Render(r.Context(), agentconfig.Service{D: d}, v, d.Config.Domain)
 			if err != nil {
-				app.WriteError(w, d.Log, err)
+				app.WriteError(w, r, d.Log, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, answer{Variant: v.Name, Detected: detected, Markdown: md, Hash: Hash(md)})

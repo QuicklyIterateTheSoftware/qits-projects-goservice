@@ -495,20 +495,20 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	}
 	var ideaChanges []ideas.Change
 	err = s.inTx(ctx, func(q *store.Queries) error {
-		taken, err := q.SlugsInScope(ctx, under)
+		slug, err := insertWithFreeSlug(ctx, q, slugify(r.Title, id, archetype), under, entitySlugKey, slugsInScope(ctx, under),
+			func(q *store.Queries, slug string) error {
+				return q.InsertEntity(ctx, store.InsertEntityParams{
+					ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: slug,
+					SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
+					Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, CreatedBy: r.CreatedBy,
+					RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
+					Priority: 0, CreatedAt: now, UpdatedAt: now,
+				})
+			})
 		if err != nil {
 			return err
 		}
-		r.Slug = uniqueSlug(slugify(r.Title, id, archetype), taken)
-		if err := q.InsertEntity(ctx, store.InsertEntityParams{
-			ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: r.Slug,
-			SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
-			Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, CreatedBy: r.CreatedBy,
-			RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
-			Priority: 0, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			return err
-		}
+		r.Slug = slug
 		if err := writeCriteria(ctx, q, id, r.Criteria); err != nil {
 			return err
 		}

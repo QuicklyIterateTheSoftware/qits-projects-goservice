@@ -16,9 +16,9 @@ const prefix = "/projects/api"
 func Handlers(d *app.Deps) map[string]http.Handler {
 	s := Service{D: d}
 	// answer writes out, or the error.
-	answer := func(w http.ResponseWriter, status int, out any, err error) {
+	answer := func(w http.ResponseWriter, r *http.Request, status int, out any, err error) {
 		if err != nil {
-			app.WriteError(w, d.Log, err)
+			app.WriteError(w, r, d.Log, err)
 			return
 		}
 		app.JSON(w, status, out)
@@ -29,43 +29,43 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			f := Filter{Agent: trimmed(q.Get("agent")), Repository: trimmed(q.Get("repository")), Route: trimmed(q.Get("route")),
 				Screenshot: trimmed(q.Get("screenshot")), Archived: strings.EqualFold(q.Get("archived"), "true")}
 			list, err := s.list(r.Context(), caller.From(r.Context()), q.Get("project"), f)
-			answer(w, http.StatusOK, map[string]any{"pitches": list}, err)
+			answer(w, r, http.StatusOK, map[string]any{"pitches": list}, err)
 		},
 		"GET " + prefix + "/pitches/{id}": func(w http.ResponseWriter, r *http.Request) {
 			c := caller.From(r.Context())
 			p, err := s.readable(r.Context(), c, r.PathValue("id"))
 			if err != nil {
-				answer(w, 0, nil, err)
+				answer(w, r, 0, nil, err)
 				return
 			}
 			out, err := s.detail(r.Context(), p)
-			answer(w, http.StatusOK, out, err)
+			answer(w, r, http.StatusOK, out, err)
 		},
 		"GET " + prefix + "/pitches/{id}/versions/{number}": func(w http.ResponseWriter, r *http.Request) {
 			out, err := s.version(r.Context(), caller.From(r.Context()), r.PathValue("id"), r.PathValue("number"))
-			answer(w, http.StatusOK, out, err)
+			answer(w, r, http.StatusOK, out, err)
 		},
 		"POST " + prefix + "/pitches": func(w http.ResponseWriter, r *http.Request) {
 			body, err := readBody(r)
 			if err != nil {
-				answer(w, 0, nil, err)
+				answer(w, r, 0, nil, err)
 				return
 			}
 			out, err := s.create(r.Context(), caller.From(r.Context()), body)
-			answer(w, http.StatusCreated, out, err)
+			answer(w, r, http.StatusCreated, out, err)
 		},
 		"POST " + prefix + "/pitches/{id}/versions": func(w http.ResponseWriter, r *http.Request) {
 			body, err := readBody(r)
 			if err != nil {
-				answer(w, 0, nil, err)
+				answer(w, r, 0, nil, err)
 				return
 			}
 			out, err := s.addVersion(r.Context(), caller.From(r.Context()), r.PathValue("id"), body)
-			answer(w, http.StatusCreated, out, err)
+			answer(w, r, http.StatusCreated, out, err)
 		},
 		"POST " + prefix + "/pitches/{id}/archive": func(w http.ResponseWriter, r *http.Request) {
 			out, err := s.archive(r.Context(), caller.From(r.Context()), r.PathValue("id"))
-			answer(w, http.StatusOK, out, err)
+			answer(w, r, http.StatusOK, out, err)
 		},
 	}
 	out := make(map[string]http.Handler, len(h))
