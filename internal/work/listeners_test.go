@@ -7,6 +7,7 @@ import (
 
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
@@ -33,7 +34,8 @@ func TestListeners(t *testing.T) {
 // A ticket's wrapper branch going LIVE closes the VERIFIED ticket (Java
 // TicketWrapperDone.ended); any other event closes nothing.
 func TestAWrapperGoingLiveClosesItsTicket(t *testing.T) {
-	f, _, _ := dispatching(t)
+	f, _, rel := dispatching(t)
+	rel.released = app.Released{NothingToRelease: true}
 	l := work.Listeners(f.env.Deps)[0]
 	tk := f.ticket("alpha", "Fix it")
 	id, q := str(tk, "id"), str(tk, "qualifiedId")

@@ -1194,14 +1194,18 @@ func (q *Queries) ListTags(ctx context.Context, ids []string) ([]EntityTag, erro
 	return items, nil
 }
 
-const listVerifiedTickets = `-- name: ListVerifiedTickets :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where archetype = 'TICKET' and status = 'VERIFIED' order by project_id, number
+const listVerifiedToReconcile = `-- name: ListVerifiedToReconcile :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' or e.archetype = 'EPIC' and exists (
+    select 1 from entity_comment c where c.entity_id = e.id and strpos(c.body, $1::text) > 0))
+order by e.project_id, e.number
 `
 
-// The VERIFIED tickets, for the wrapper-done reconcile (Java
-// TicketWrapperDone.reconcile).
-func (q *Queries) ListVerifiedTickets(ctx context.Context) ([]Entity, error) {
-	rows, err := q.db.Query(ctx, listVerifiedTickets)
+// What the wrapper-done reconcile looks at: every VERIFIED ticket (Java
+// TicketWrapperDone.reconcile), and a VERIFIED epic only when its thread says
+// the platform asks again for its release (@asks_again, qits-4666). An epic
+// stays VERIFIED until a person closes it, so the others are old ones.
+func (q *Queries) ListVerifiedToReconcile(ctx context.Context, asksAgain string) ([]Entity, error) {
+	rows, err := q.db.Query(ctx, listVerifiedToReconcile, asksAgain)
 	if err != nil {
 		return nil, err
 	}

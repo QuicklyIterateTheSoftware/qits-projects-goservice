@@ -441,6 +441,8 @@ type Workspaces struct {
 	// Agents are every agent; AgentsFor answers those of the asked work
 	// items, and a nil WorkID always.
 	Agents []workspaces.Agent
+	// AgentsErr fails ReadAgents.
+	AgentsErr error
 	// Works maps an agent id to its work item.
 	Works map[string]string
 	// Asked are the work ids of each AgentsFor call.
@@ -507,6 +509,14 @@ func (w *Workspaces) AgentsFor(_ context.Context, workIDs []string) []workspaces
 		}
 	}
 	return out
+}
+
+// ReadAgents is AgentsFor, or AgentsErr.
+func (w *Workspaces) ReadAgents(ctx context.Context, workIDs []string) ([]workspaces.Agent, error) {
+	if w.AgentsErr != nil {
+		return nil, w.AgentsErr
+	}
+	return w.AgentsFor(ctx, workIDs), nil
 }
 
 // WorkOf answers the agent's work item from Works.

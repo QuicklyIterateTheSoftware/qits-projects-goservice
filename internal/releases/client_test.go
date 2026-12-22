@@ -245,7 +245,7 @@ func TestReleaseVerifiedOrdersWrapperLast(t *testing.T) {
 			_, _ = w.Write([]byte(`{"request":{"qualifiedId":"rr-1","state":"OPEN"}}`))
 			return
 		}
-		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"deliveries":[],"requests":[]}`))
 	}))
 	defer srv.Close()
 

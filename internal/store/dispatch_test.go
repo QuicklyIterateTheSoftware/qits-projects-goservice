@@ -3,6 +3,7 @@ package store_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -93,12 +94,13 @@ func TestListPreApprovedAtRefinedWithNeeds(t *testing.T) {
 }
 
 // The reconcile reads the VERIFIED tickets, by project and number.
-func TestListVerifiedTickets(t *testing.T) {
+// It reads an epic only when its thread holds the words it is asked with.
+func TestListVerifiedToReconcile(t *testing.T) {
 	pool := testkit.Database(t)
 	q := store.New(pool)
-	for i, id := range []string{"b", "a", "epic", "open"} {
+	for i, id := range []string{"b", "a", "epic", "marked", "open"} {
 		p := item(id, int64(5-i), 0)
-		if id == "epic" {
+		if id == "epic" || id == "marked" {
 			p.Archetype = "EPIC"
 		}
 		put(t, q, p)
@@ -106,8 +108,13 @@ func TestListVerifiedTickets(t *testing.T) {
 	if _, err := pool.Exec(bg, `update entity set status = 'VERIFIED' where id <> 'open'`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := q.ListVerifiedTickets(bg)
-	if err != nil || !slices.Equal(entityIDs(got), []string{"a", "b"}) {
+	for id, body := range map[string]string{"epic": "It failed.", "marked": "It failed. 100% again_soon."} {
+		if err := q.InsertComment(bg, store.InsertCommentParams{ID: "c-" + id, EntityID: id, Body: body, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := q.ListVerifiedToReconcile(bg, "100% again_soon")
+	if err != nil || !slices.Equal(entityIDs(got), []string{"marked", "a", "b"}) {
 		t.Fatalf("%v %v", entityIDs(got), err)
 	}
 }

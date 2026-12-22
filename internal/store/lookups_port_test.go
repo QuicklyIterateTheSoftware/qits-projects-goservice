@@ -120,7 +120,7 @@ func TestAgentConfigurationAndDispatchReadsWithoutADatabase(t *testing.T) {
 			return one(q.ListAgentWaitingBetween(gone, store.ListAgentWaitingBetweenParams{}))
 		},
 		"ListPreApprovedAtRefinedWithNeeds": func() error { return one(q.ListPreApprovedAtRefinedWithNeeds(gone)) },
-		"ListVerifiedTickets":               func() error { return one(q.ListVerifiedTickets(gone)) },
+		"ListVerifiedToReconcile":           func() error { return one(q.ListVerifiedToReconcile(gone, "x")) },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil || errors.Is(err, pgx.ErrNoRows) {
@@ -203,7 +203,7 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 			return one(q.ListAgentWaitingBetween(bg, store.ListAgentWaitingBetweenParams{After: ptr(at(0)), UpTo: ptr(at(1))}))
 		},
 		"ListPreApprovedAtRefinedWithNeeds": func() error { return one(q.ListPreApprovedAtRefinedWithNeeds(bg)) },
-		"ListVerifiedTickets":               func() error { return one(q.ListVerifiedTickets(bg)) },
+		"ListVerifiedToReconcile":           func() error { return one(q.ListVerifiedToReconcile(bg, "x")) },
 	}
 	// Each list runs once first, so its statement is prepared and the lock
 	// stops it while it runs, not while it is prepared.

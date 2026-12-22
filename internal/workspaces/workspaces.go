@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -113,6 +114,33 @@ func New(base string, tokens httpx.TokenSource, log *slog.Logger) *Client {
 // chunks of LookupChunk one after another. A chunk that fails is logged and
 // adds nothing.
 func (c *Client) AgentsFor(ctx context.Context, workIDs []string) []Agent {
+	var out []Agent
+	for _, chunk := range chunksOf(workIDs) {
+		agents, err := c.lookup(ctx, chunk)
+		if err != nil {
+			c.Log.Warn("could not read the agents of work items, so none are reported for them", "count", len(chunk), "error", err)
+		}
+		out = append(out, agents...)
+	}
+	return out
+}
+
+// ReadAgents is AgentsFor, but a lookup that fails is an error and no empty
+// answer.
+func (c *Client) ReadAgents(ctx context.Context, workIDs []string) ([]Agent, error) {
+	var out []Agent
+	for _, chunk := range chunksOf(workIDs) {
+		agents, err := c.lookup(ctx, chunk)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, agents...)
+	}
+	return out, nil
+}
+
+// chunksOf are the ids, each once and none blank, by LookupChunk.
+func chunksOf(workIDs []string) [][]string {
 	var ids []string
 	seen := map[string]bool{}
 	for _, id := range workIDs {
@@ -121,26 +149,20 @@ func (c *Client) AgentsFor(ctx context.Context, workIDs []string) []Agent {
 			ids = append(ids, id)
 		}
 	}
-	var out []Agent
-	for from := 0; from < len(ids); from += LookupChunk {
-		out = append(out, c.lookup(ctx, ids[from:min(from+LookupChunk, len(ids))])...)
-	}
-	return out
+	return slices.Collect(slices.Chunk(ids, LookupChunk))
 }
 
-func (c *Client) lookup(ctx context.Context, chunk []string) []Agent {
+func (c *Client) lookup(ctx context.Context, chunk []string) ([]Agent, error) {
 	q := make([]string, len(chunk))
 	for i, id := range chunk {
 		q[i] = "workId=" + url.QueryEscape(id)
 	}
 	status, body, err := c.do(ctx, referencesTimeout, http.MethodGet, "/workspaces/api/agent-dispatches/references?"+strings.Join(q, "&"), nil)
 	if err != nil {
-		c.Log.Warn("could not read the agents of work items, so none are reported for them", "count", len(chunk), "error", err)
-		return nil
+		return nil, err
 	}
 	if status != http.StatusOK {
-		c.Log.Warn("qits-workspaces refused an agent lookup; reporting none", "count", len(chunk), "status", status, "body", clip(body))
-		return nil
+		return nil, fmt.Errorf("qits-workspaces refused an agent lookup with %d: %s", status, clip(body))
 	}
 	var answer struct {
 		Entries []struct {
@@ -148,8 +170,7 @@ func (c *Client) lookup(ctx context.Context, chunk []string) []Agent {
 		} `json:"entries"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
-		c.Log.Warn("qits-workspaces answered an agent lookup that is no JSON; reporting none", "count", len(chunk), "error", err)
-		return nil
+		return nil, fmt.Errorf("qits-workspaces answered an agent lookup that is no JSON: %w", err)
 	}
 	var out []Agent
 	for _, e := range answer.Entries {
@@ -157,7 +178,7 @@ func (c *Client) lookup(ctx context.Context, chunk []string) []Agent {
 			out = append(out, a)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // agentOf reads one agent row; false without an agentId or a repositoryId.

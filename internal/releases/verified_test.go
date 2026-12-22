@@ -1,0 +1,243 @@
+package releases
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// platform is qits-release as far as a VERIFIED item's branches go: its
+// ledger rows and requests by "<repository> <branch>", and what it answers
+// to a new request instead of taking it. A request it takes is JOINED.
+type platform struct {
+	steps    map[string]string
+	requests map[string]string // the row's request, or the list's when there is no row
+	answers  map[string]func(http.ResponseWriter)
+	down     bool // the ledger answers 502
+	posts    []string
+}
+
+func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/release/api/")
+	switch {
+	case path == "branch-deliveries" && p.down:
+		w.WriteHeader(http.StatusBadGateway)
+	case path == "branch-deliveries":
+		rows := []string{}
+		for key, step := range p.steps {
+			repo, branch, _ := strings.Cut(key, " ")
+			if branch != r.URL.Query().Get("branch") || r.URL.Query().Get("project") != "p1" {
+				continue
+			}
+			id, qid := "null", "null"
+			if step != "PUSHED" {
+				id, qid = `"`+key+`"`, `"`+repo+`-rr-1"`
+			}
+			rows = append(rows, `{"repoId":"`+repo+`","repository":"`+repo+`-name","step":"`+step+`","requestId":`+id+`,"qualifiedId":`+qid+`}`)
+		}
+		_, _ = w.Write([]byte(`{"deliveries":[` + strings.Join(rows, ",") + `]}`))
+	case strings.HasPrefix(path, "projects/p1/release-requests/"):
+		_, _ = w.Write([]byte(`{"request":` + p.requests[strings.TrimPrefix(path, "projects/p1/release-requests/")] + `}`))
+	default:
+		repo := strings.TrimSuffix(strings.TrimPrefix(path, "repositories/"), "/release-requests")
+		if r.Method == http.MethodGet {
+			var out []string
+			for key, req := range p.requests {
+				if strings.HasPrefix(key, repo+" ") {
+					out = append(out, req)
+				}
+			}
+			_, _ = w.Write([]byte(`{"requests":[` + strings.Join(out, ",") + `]}`))
+			return
+		}
+		var body struct {
+			Branch string `json:"branch"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		key := repo + " " + body.Branch
+		p.posts = append(p.posts, key)
+		if say := p.answers[repo]; say != nil {
+			say(w)
+			return
+		}
+		p.steps[key] = "JOINED"
+		_, _ = w.Write([]byte(`{"request":{"qualifiedId":"` + repo + `-rr-1","state":"PENDING"},"placement":{"outcome":"CREATED"}}`))
+	}
+}
+
+const b1 = "ticket/qits-1"
+
+// verified is a ticket with the branch b1 at commit c1 in each of repos, the
+// last one its wrapper, and the platform that answers about it.
+func verified(t *testing.T, repos ...string) (*platform, *Client, app.VerifiedItem) {
+	t.Helper()
+	p := &platform{steps: map[string]string{}, requests: map[string]string{}, answers: map[string]func(http.ResponseWriter){}}
+	srv := httptest.NewServer(p)
+	t.Cleanup(srv.Close)
+	branches := fakeBranches{}
+	item := app.VerifiedItem{Archetype: "TICKET", ProjectID: "p1", WrapperRepositoryID: "wrap", WrapperBranch: b1}
+	for _, r := range repos {
+		branches[r] = []githost.Branch{{Name: "main", Sha: "m"}, {Name: b1, Sha: "c1"}}
+		item.Branches = append(item.Branches, workspaces.Branch{RepositoryID: r, Branch: b1})
+	}
+	return p, &Client{BaseURL: srv.URL, HTTP: srv.Client(), Githost: branches}, item
+}
+
+func request(state, detail, head string) string {
+	return fmt.Sprintf(`{"id":"x","qualifiedId":"sub-rr-1","state":%q,"detail":%q,"sources":[{"name":"main","headSha":"m"},{"name":%q,"headSha":%q}]}`,
+		state, detail, b1, head)
+}
+
+func answers(status int, body string) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) { w.WriteHeader(status); _, _ = w.Write([]byte(body)) }
+}
+
+// Asking for a release that fails, whatever way, leaves something to
+// release; the reason reads the same on every attempt; and asking again asks
+// for the branches that are on no request only (qits-4666).
+func TestAFailedAskIsAskedAgain(t *testing.T) {
+	for name, fail := range map[string]func(http.ResponseWriter){
+		"a 500":                     answers(500, `{"message":"The request failed; see the service's log."}`),
+		"a 503":                     answers(503, `{"message":"The githost could not be read","code":"GITHOST_UNAVAILABLE"}`),
+		"a gateway's 404":           answers(404, `<html>404 Not Found</html>`),
+		"a gateway's 409":           answers(409, `<html>409</html>`),
+		"a 403":                     answers(403, `{"message":"no"}`),
+		"an answer that is no JSON": answers(200, `<html>`),
+		"no answer":                 func(http.ResponseWriter) { panic(http.ErrAbortHandler) },
+	} {
+		p, c, item := verified(t, "sub", "other", "wrap")
+		p.answers["other"] = fail
+		ask := func() app.Released {
+			t.Helper()
+			got, err := c.ReleaseVerified(context.Background(), item)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			return got
+		}
+		got := ask()
+		if got.NothingToRelease || !got.Failed || len(got.Held) != 1 || !strings.Contains(got.Held[0], b1) ||
+			!strings.Contains(got.Sentence, "`sub-rr-1`") || !strings.Contains(got.Sentence, "`wrap-rr-1`") {
+			t.Fatalf("%s: %+v", name, got)
+		}
+		item.Again = true
+		if again := ask(); again.NothingToRelease || !again.Failed || !slices.Equal(again.Held, got.Held) || again.Sentence != "" {
+			t.Errorf("%s, again: %+v", name, again)
+		}
+		p.answers["other"] = nil
+		if fixed := ask(); fixed.NothingToRelease || fixed.Failed || len(fixed.Held) != 0 || !strings.Contains(fixed.Sentence, "`other-rr-1`") {
+			t.Errorf("%s, fixed: %+v", name, fixed)
+		}
+		if quiet := ask(); quiet.NothingToRelease || quiet.Sentence != "" || len(quiet.Held) != 0 {
+			t.Errorf("%s, on its way: %+v", name, quiet)
+		}
+		if want := []string{"sub " + b1, "other " + b1, "wrap " + b1, "other " + b1, "other " + b1}; !slices.Equal(p.posts, want) {
+			t.Errorf("%s: asked for %v, want %v", name, p.posts, want)
+		}
+	}
+}
+
+// What qits-release already knows of a branch decides whether it is asked
+// for: never twice for one commit, and never against a withdrawal when only
+// the pass asks.
+func TestWhereABranchStandsDecides(t *testing.T) {
+	const emptyFold = "Withdrawn: the fold adds nothing to main once its source automations ran; nothing to build or release (publish only if changed)"
+	for name, tc := range map[string]struct {
+		step, request         string
+		gone, again, readOnly bool
+		asked, held, nothing  bool
+	}{
+		"never asked for":                       {step: "PUSHED", asked: true},
+		"never asked for, no row":               {asked: true},
+		"never asked for, the branch gone":      {step: "PUSHED", gone: true, nothing: true},
+		"no row, the branch gone":               {gone: true, nothing: true},
+		"on an open request":                    {step: "JOINED"},
+		"on an open request, no row":            {request: request("PENDING", "", "c1")},
+		"on a failed request":                   {step: "FAILED"},
+		"tagged, not live":                      {step: "RELEASED"},
+		"tagged, not live, the branch gone":     {step: "RELEASED", gone: true},
+		"released":                              {step: "LIVE", request: request("FINALIZED", "", "c1"), nothing: true},
+		"released, the branch gone":             {step: "LIVE", gone: true, nothing: true},
+		"released, no row":                      {request: request("FINALIZED", "", "c1"), nothing: true},
+		"an older commit released":              {step: "LIVE", request: request("FINALIZED", "", "c0"), asked: true},
+		"an older commit released, the pass":    {step: "LIVE", request: request("FINALIZED", "", "c0"), again: true, asked: true},
+		"an older commit released, no row":      {request: request("FINALIZED", "", "c0"), asked: true},
+		"nothing to release":                    {step: "WITHDRAWN", request: request("WITHDRAWN", emptyFold, "c1"), nothing: true},
+		"withdrawn, then VERIFIED again":        {step: "WITHDRAWN", request: request("WITHDRAWN", "by dana", "c1"), asked: true},
+		"withdrawn, the pass":                   {step: "WITHDRAWN", request: request("WITHDRAWN", "by dana", "c1"), again: true, held: true},
+		"withdrawn, no row, the pass":           {request: request("WITHDRAWN", "by dana", "c1"), again: true, held: true},
+		"withdrawn, the branch gone, the pass":  {step: "WITHDRAWN", request: request("WITHDRAWN", "by dana", "c1"), again: true, gone: true, nothing: true},
+		"nobody's to ask for":                   {step: "PUSHED", readOnly: true, held: true},
+		"nobody's to ask for, on its way":       {step: "JOINED", readOnly: true},
+		"nobody's to ask for, released already": {step: "LIVE", request: request("FINALIZED", "", "c1"), readOnly: true, nothing: true},
+	} {
+		p, c, item := verified(t, "sub")
+		if tc.step != "" {
+			p.steps["sub "+b1] = tc.step
+		}
+		if tc.request != "" {
+			p.requests["sub "+b1] = tc.request
+		}
+		if tc.gone {
+			c.Githost = fakeBranches{"sub": {{Name: "main", Sha: "m"}}}
+		}
+		item.Again, item.ReadOnly = tc.again, tc.readOnly
+		if tc.readOnly {
+			item.Branches = nil // the ledger alone names it
+		}
+		got, err := c.ReleaseVerified(context.Background(), item)
+		if err != nil || got.NothingToRelease != tc.nothing || (len(p.posts) == 1) != tc.asked || (len(got.Held) == 1) != tc.held || got.Failed {
+			t.Errorf("%s: %+v %v, asked for %v", name, got, err, p.posts)
+		}
+	}
+}
+
+// The wrapper's branch that is gone after its request was withdrawn proves
+// nothing to the pass (the UNPROVEN closing): it is named, not closed.
+func TestAWithdrawnWrapperWhoseBranchIsGoneIsNamed(t *testing.T) {
+	p, c, item := verified(t)
+	p.steps["wrap "+b1], p.requests["wrap "+b1] = "WITHDRAWN", request("WITHDRAWN", "by dana", "c1")
+	item.Again = true
+	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || got.NothingToRelease || got.Failed || len(got.Held) != 1 ||
+		!strings.Contains(got.Held[0], "`wrap-rr-1`") {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+// A refusal of qits-release's own is no failure: it is named with its words.
+// It is still asked again, so the ticket goes on once a person has resolved
+// it.
+func TestARefusalIsNamed(t *testing.T) {
+	p, c, item := verified(t, "sub")
+	item.Repositories = map[string]string{"sub": "qits-sub"}
+	p.answers["sub"] = answers(409, `{"message":"Repository qits-sub is archived; it cannot open or accept release requests.","code":"REPOSITORY_ARCHIVED"}`)
+	got, err := c.ReleaseVerified(context.Background(), item)
+	if err != nil || got.NothingToRelease || got.Failed || len(got.Held) != 1 || !strings.Contains(got.Held[0], "is archived") ||
+		!strings.Contains(got.Held[0], "`qits-sub`") {
+		t.Fatalf("%+v %v", got, err)
+	}
+	p.answers["sub"], item.Again = nil, true
+	if got, _ := c.ReleaseVerified(context.Background(), item); len(got.Held) != 0 || !strings.Contains(got.Sentence, "`sub-rr-1`") {
+		t.Fatalf("resolved: %+v", got)
+	}
+}
+
+// Where the branches stand is not known: nothing is asked for, and nothing is
+// taken as released.
+func TestAnUnreadableLedgerHoldsTheItem(t *testing.T) {
+	p, c, item := verified(t, "sub", "wrap")
+	p.down = true
+	got, err := c.ReleaseVerified(context.Background(), item)
+	if err != nil || got.NothingToRelease || !got.Failed || len(got.Held) == 0 || len(p.posts) != 0 {
+		t.Fatalf("%+v %v %v", got, err, p.posts)
+	}
+}

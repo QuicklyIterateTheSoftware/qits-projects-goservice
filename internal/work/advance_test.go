@@ -270,7 +270,7 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 		t.Fatalf("said %q", f.said(q))
 	}
 	// The wrapper release already ended: DONE at once.
-	rel.released = app.Released{}
+	rel.released = app.Released{NothingToRelease: true}
 	rel.ending = app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "qits-release-7", Version: "2026.1207.1"}
 	verify("DONE")
 	if got := last(f.said(q)); got != "The wrapper release request `qits-release-7` carrying `ticket/"+q+"` is **FINALIZED**: `2026.1207.1`"+
@@ -367,6 +367,7 @@ func TestTheWrapperDoneReconcile(t *testing.T) {
 		t.Fatalf("not ended: %d", n)
 	}
 	rel.ending = app.WrapperEnding{Ending: "NO_BRANCH"}
+	rel.released = app.Released{NothingToRelease: true}
 	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(str(a, "qualifiedId")) != "DONE" ||
 		f.status(str(b, "qualifiedId")) != "VERIFIED" {
 		t.Fatalf("ended: %d", n)

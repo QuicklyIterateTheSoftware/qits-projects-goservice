@@ -191,3 +191,26 @@ func TestUnreachable(t *testing.T) {
 		t.Fatal("a bad address answered")
 	}
 }
+
+// ReadAgents tells a lookup that failed from an item without agents.
+func TestReadAgents(t *testing.T) {
+	c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /workspaces/api/agent-dispatches/references": func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Query().Get("workId") {
+			case "bad":
+				answer(404, "<html>")(w, r)
+			case "junk":
+				answer(200, "nope")(w, r)
+			case "none":
+				answer(200, `{"entries":[]}`)(w, r)
+			default:
+				answer(200, `{"entries":[{"agent":{"agentId":"a","repositoryId":"r"}}]}`)(w, r)
+			}
+		},
+	})
+	for id, want := range map[string]int{"bad": -1, "junk": -1, "none": 0, "w": 1} {
+		if got, err := c.ReadAgents(context.Background(), []string{id}); (err != nil) != (want < 0) || len(got) != max(want, 0) {
+			t.Errorf("%s: %v %v", id, got, err)
+		}
+	}
+}

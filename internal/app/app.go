@@ -131,11 +131,14 @@ func (d *Deps) Agents() Workspaces {
 }
 
 // Workspaces is what this service asks and tells qits-workspaces.
-// *workspaces.Client is one. No method fails: each logs what goes wrong
-// and answers empty.
+// *workspaces.Client is one. No method but ReadAgents fails: each logs what
+// goes wrong and answers empty.
 type Workspaces interface {
 	// AgentsFor are the agents of the work items, removed ones too.
 	AgentsFor(ctx context.Context, workIDs []string) []workspaces.Agent
+	// ReadAgents is AgentsFor for a caller that must tell no agent from an
+	// answer it did not get.
+	ReadAgents(ctx context.Context, workIDs []string) ([]workspaces.Agent, error)
 	// WorkOf is the work item an agent works on; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
 	// Deliver hands the agent of a work item one turn.
@@ -300,6 +303,11 @@ type NoWorkspaces struct{}
 // AgentsFor answers none.
 func (NoWorkspaces) AgentsFor(context.Context, []string) []workspaces.Agent { return nil }
 
+// ReadAgents answers none.
+func (NoWorkspaces) ReadAgents(context.Context, []string) ([]workspaces.Agent, error) {
+	return nil, nil
+}
+
 // WorkOf answers none.
 func (NoWorkspaces) WorkOf(context.Context, string) string { return "" }
 
@@ -328,8 +336,16 @@ var ErrUnknown = errors.New("the release requests are not known")
 type Released struct {
 	// Sentence is said on the item's thread; "" says nothing.
 	Sentence string
-	// NothingToRelease: no release will end for the item, so a ticket is
-	// DONE now.
+	// Held is why branches of the item are not on their way, a sentence per
+	// branch and kind of reason. It names no detail that differs from one
+	// attempt to the next, so the thread hears each once (qits-4666).
+	Held []string
+	// Failed: a sentence of Held is a failure, so asking again may help.
+	Failed bool
+	// Cause is what the failures were, for the log.
+	Cause error
+	// NothingToRelease: every branch of the item is released, or is known not
+	// to need it, so a ticket is DONE now.
 	NothingToRelease bool
 }
 
@@ -346,8 +362,15 @@ type VerifiedItem struct {
 	// OutOfScope are the branches its agents pushed outside that scope:
 	// not released, only named on the thread.
 	OutOfScope []string
+	// Repositories are the names of the repositories by id, as far as known.
+	Repositories map[string]string
 	// Requester asks for the releases: who moved the item.
 	Requester string
+	// ReadOnly: nothing is asked for, the branches are only read.
+	ReadOnly bool
+	// Again: nobody moved the item now, the periodic pass asks. A request
+	// that was withdrawn is not opened again then.
+	Again bool
 }
 
 // WrapperEnding is how the wrapper release request carrying a ticket's
@@ -432,7 +455,9 @@ func deref(s *string) string {
 // until it is connected, NoReleases answers ErrUnknown to each.
 type ReleaseRequests interface {
 	// ReleaseVerified asks for the release of a VERIFIED item's branches,
-	// the wrapper branch last (Java PhaseAdvance.releaseAgentBranches).
+	// the wrapper branch last (Java PhaseAdvance.releaseAgentBranches). A
+	// branch a release request carries, or whose commit is released, is not
+	// asked for again.
 	ReleaseVerified(ctx context.Context, item VerifiedItem) (Released, error)
 	// OpenCarrying is the qualified id of the open release request (any
 	// state but FINALIZED) of repositoryID that names branch as a source;

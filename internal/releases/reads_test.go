@@ -36,6 +36,19 @@ type recorder struct {
 	routes map[string]func(http.ResponseWriter, *http.Request)
 	seen   []string
 	ctype  []string
+	// unasked answers a read no route names with no ledger row and no request.
+	unasked bool
+}
+
+// posts is how many requests were asked for.
+func (r *recorder) posts() int {
+	n := 0
+	for _, s := range r.seen {
+		if strings.HasPrefix(s, "POST") {
+			n++
+		}
+	}
+	return n
 }
 
 func newRecorder(routes map[string]func(http.ResponseWriter, *http.Request)) (*recorder, *Client) {
@@ -47,6 +60,10 @@ func newRecorder(routes map[string]func(http.ResponseWriter, *http.Request)) (*r
 		rec.mu.Unlock()
 		if h, ok := rec.routes[r.Method+" "+r.URL.Path]; ok {
 			h(w, r)
+			return
+		}
+		if r.Method == http.MethodGet && rec.unasked {
+			_, _ = w.Write([]byte(`{"deliveries":[],"requests":[]}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -141,7 +158,7 @@ func TestAnUnreachableOrMalformedBaseIsAnError(t *testing.T) {
 		if _, err := c.WrapperEnded(ctx, "p", "w", "b"); err == nil {
 			t.Errorf("%s: WrapperEnded passed", base)
 		}
-		if _, _, _, err := c.openOrJoin(ctx, "r", "b"); err == nil {
+		if _, _, err := c.openOrJoin(ctx, "r", "b"); err == nil {
 			t.Errorf("%s: openOrJoin passed", base)
 		}
 	}
@@ -252,6 +269,7 @@ func TestReleaseVerifiedAsksOncePerExistingBranch(t *testing.T) {
 		},
 		"POST /release/api/repositories/wrap/release-requests": say(201, `{"request":{"qualifiedId":"wrap-rr-1"}}`),
 	})
+	rec.unasked = true
 	c.Githost = branchesErr{rows: map[string][]githost.Branch{
 		"sub":  {{Name: "ticket/qits-1"}},
 		"wrap": {{Name: "ticket/qits-1"}, {Name: "ticket/qits-1-fix"}, {Name: "ticket/qits-10"}, {Name: "main"}},
@@ -279,14 +297,8 @@ func TestReleaseVerifiedAsksOncePerExistingBranch(t *testing.T) {
 		}
 	}
 	// wrapper: ticket/qits-1 and the -fix sibling; sub: one; the prefix does not take ticket/qits-10.
-	posts := 0
-	for _, s := range rec.seen {
-		if strings.HasPrefix(s, "POST") {
-			posts++
-		}
-	}
-	if posts != 3 {
-		t.Fatalf("asked %d times: %v", posts, rec.seen)
+	if rec.posts() != 3 {
+		t.Fatalf("asked %d times: %v", rec.posts(), rec.seen)
 	}
 	if len(bodies) != 1 || !strings.Contains(bodies[0], `"branch":"ticket/qits-1"`) || !strings.Contains(bodies[0], `"priority":"MEDIUM"`) {
 		t.Fatalf("body %v", bodies)
@@ -300,16 +312,17 @@ func TestReleaseVerifiedAsksOncePerExistingBranch(t *testing.T) {
 
 func TestReleaseVerifiedAnswersWhatQitsReleaseRefuses(t *testing.T) {
 	open := `{"requests":[{"qualifiedId":"c-rr-9","state":"PENDING","sources":[{"name":"ticket/qits-1"}]}]}`
-	_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+	rec, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
 		"POST /release/api/repositories/conflict/release-requests": say(409, `{"message":"already open"}`),
 		"GET /release/api/repositories/conflict/release-requests":  say(200, open),
 		"POST /release/api/repositories/refused/release-requests":  say(400, `{"message":"  nothing to fold "}`),
 		"GET /release/api/repositories/refused/release-requests":   say(200, `{"requests":[]}`),
 		"POST /release/api/repositories/mute/release-requests":     say(409, `not json`),
-		"GET /release/api/repositories/mute/release-requests":      say(500, ``),
+		"GET /release/api/repositories/mute/release-requests":      say(200, `{"requests":[]}`),
 		"POST /release/api/repositories/broken/release-requests":   say(500, `boom`),
 		"POST /release/api/repositories/garbled/release-requests":  say(201, `<html>`),
 	})
+	rec.unasked = true
 	ctx := context.Background()
 	item := func(repo string) app.VerifiedItem {
 		return app.VerifiedItem{Archetype: "EPIC", Branches: []workspaces.Branch{{RepositoryID: repo, Branch: "ticket/qits-1"}}}
@@ -319,25 +332,18 @@ func TestReleaseVerifiedAnswersWhatQitsReleaseRefuses(t *testing.T) {
 	if err != nil || got.NothingToRelease || !strings.Contains(got.Sentence, "`c-rr-9` (`ticket/qits-1`)") {
 		t.Errorf("conflict: %+v %v", got, err)
 	}
-	// 400 with a message and no open request: the message, trimmed, is the note.
+	// 400 with a message and no open request: the message, trimmed, is why it is held.
 	got, _ = c.ReleaseVerified(ctx, item("refused"))
-	if !got.NothingToRelease || got.Sentence != "`ticket/qits-1`: nothing to fold." {
+	if got.NothingToRelease || got.Failed || len(got.Held) != 1 || !strings.HasSuffix(got.Held[0], ": nothing to fold") {
 		t.Errorf("refused: %+v", got)
 	}
-	// 409 with no message: the status is the note.
-	got, _ = c.ReleaseVerified(ctx, item("mute"))
-	if !got.NothingToRelease || !strings.Contains(got.Sentence, "refused (409)") {
-		t.Errorf("mute: %+v", got)
-	}
-	// 500: the error is noted, nothing opened, nothing active.
-	got, err = c.ReleaseVerified(ctx, item("broken"))
-	if err != nil || !got.NothingToRelease || !strings.Contains(got.Sentence, "release answered 500: boom") {
-		t.Errorf("broken: %+v %v", got, err)
-	}
-	// A created request whose answer is no JSON is only noted.
-	got, _ = c.ReleaseVerified(ctx, item("garbled"))
-	if !got.NothingToRelease || !strings.Contains(got.Sentence, "answered non-JSON") {
-		t.Errorf("garbled: %+v", got)
+	// No words of qits-release's, a 500, and a request whose answer is no JSON: failures, and the
+	// ticket is not finished on them (qits-4666).
+	for repo, cause := range map[string]string{"mute": "answered 409", "broken": "release answered 500: boom", "garbled": "answered non-JSON"} {
+		got, err = c.ReleaseVerified(ctx, item(repo))
+		if err != nil || got.NothingToRelease || !got.Failed || len(got.Held) != 1 || !strings.Contains(got.Cause.Error(), cause) {
+			t.Errorf("%s: %+v %v", repo, got, err)
+		}
 	}
 	// Nothing to ask: say so, in the archetype's word.
 	got, _ = c.ReleaseVerified(ctx, app.VerifiedItem{Archetype: "EPIC"})
@@ -351,11 +357,12 @@ func TestReleaseVerifiedWithoutAGithostAsksEveryBranch(t *testing.T) {
 	rec, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
 		"POST /release/api/repositories/a/release-requests": say(201, `{"request":{"qualifiedId":"a-rr-1"}}`),
 	})
+	rec.unasked = true
 	got, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{
 		WrapperRepositoryID: "w", WrapperBranch: "ticket/qits-1",
 		Branches: []workspaces.Branch{{RepositoryID: "a", Branch: "b"}},
 	})
-	if err != nil || got.NothingToRelease || len(rec.seen) != 1 {
+	if err != nil || got.NothingToRelease || rec.posts() != 1 {
 		t.Fatalf("%+v %v %v", got, err, rec.seen)
 	}
 }
@@ -373,22 +380,25 @@ func TestReleaseVerifiedWhenTheGithostCannotListBranches(t *testing.T) {
 		"the other":   {"a": errors.New("down")},
 	} {
 		rec, c := newRecorder(nil)
+		rec.unasked = true
 		c.Githost = branchesErr{errs: errs, rows: map[string][]githost.Branch{"a": {{Name: "b"}}, "w": {{Name: "t"}}}}
 		got, err := c.ReleaseVerified(context.Background(), item)
-		if err != nil || got.NothingToRelease || !strings.Contains(got.Sentence, "no release was asked for") || len(rec.seen) != 0 {
+		if err != nil || got.NothingToRelease || !got.Failed || !strings.Contains(strings.Join(got.Held, ""), "no release was asked for") || rec.posts() != 0 {
 			t.Errorf("%s: %+v %v %v", name, got, err, rec.seen)
 		}
 	}
 	// A repository the githost names as missing holds no branch.
 	rec, c := newRecorder(nil)
+	rec.unasked = true
 	c.Githost = branchesErr{errs: map[string]error{"a": githost.ErrNotFound, "w": githost.ErrNotFound}}
-	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || !got.NothingToRelease || len(rec.seen) != 0 {
+	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || !got.NothingToRelease || rec.posts() != 0 {
 		t.Errorf("missing: %+v %v %v", got, err, rec.seen)
 	}
 	// One failure is asked again.
-	_, c = newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+	rec, c = newRecorder(map[string]func(http.ResponseWriter, *http.Request){
 		"POST /release/api/repositories/a/release-requests": say(201, `{"request":{"qualifiedId":"a-rr-1"}}`),
 	})
+	rec.unasked = true
 	c.Githost = &onceDown{rows: map[string][]githost.Branch{"a": {{Name: "b"}}}}
 	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || got.NothingToRelease || !strings.Contains(got.Sentence, "a-rr-1") {
 		t.Errorf("once down: %+v %v", got, err)

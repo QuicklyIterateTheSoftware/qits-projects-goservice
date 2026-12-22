@@ -196,7 +196,11 @@ where e.archetype in ('EPIC', 'TICKET') and e.status = 'REFINED' and e.dispatch_
   and exists (select 1 from work_need n where n.entity_id = e.id)
 order by e.project_id, e.number;
 
--- name: ListVerifiedTickets :many
--- The VERIFIED tickets, for the wrapper-done reconcile (Java
--- TicketWrapperDone.reconcile).
-select * from entity where archetype = 'TICKET' and status = 'VERIFIED' order by project_id, number;
+-- name: ListVerifiedToReconcile :many
+-- What the wrapper-done reconcile looks at: every VERIFIED ticket (Java
+-- TicketWrapperDone.reconcile), and a VERIFIED epic only when its thread says
+-- the platform asks again for its release (@asks_again, qits-4666). An epic
+-- stays VERIFIED until a person closes it, so the others are old ones.
+select * from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' or e.archetype = 'EPIC' and exists (
+    select 1 from entity_comment c where c.entity_id = e.id and strpos(c.body, @asks_again::text) > 0))
+order by e.project_id, e.number;

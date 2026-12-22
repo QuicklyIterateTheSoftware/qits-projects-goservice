@@ -11,6 +11,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // WrapperEndingsConsumer keys the wrapper-endings listener's claims and
@@ -55,7 +56,8 @@ func Listeners(d *app.Deps) []eventstream.Listener {
 	}}
 }
 
-// wrapperLive closes the ticket a LIVE wrapper branch names. A branch that
+// wrapperLive closes the ticket a LIVE wrapper branch names, unless another
+// branch of it is left to release (qits-4666). A branch that
 // names no ticket of its project, or a repository that is not the
 // project's wrapper, closes nothing; only a database that cannot be read
 // fails, so the event is offered again.
@@ -78,12 +80,34 @@ func (s Service) wrapperLive(ctx context.Context, ev branchDeliveryChanged) erro
 	if e.Archetype != lifecycle.Ticket || e.ProjectID != p.ID || s.qualifiedIDOf(ctx, e) != qualified {
 		return nil
 	}
+	if e.Status != lifecycle.Verified || !s.nothingLeft(ctx, e) {
+		return nil
+	}
 	request := ev.QualifiedID
 	if request == "" {
 		request = ev.RequestID
 	}
 	s.done(ctx, e, endedSentence(ev.Branch, app.WrapperEnding{Ending: "FINALIZED", QualifiedID: request, Version: ev.Version}))
 	return nil
+}
+
+// nothingLeft tells whether no branch of the VERIFIED ticket e is left to
+// release. It asks for nothing: the reconcile does, and it closes the ticket
+// when the others have followed or could not be read now.
+func (s Service) nothingLeft(ctx context.Context, e store.Entity) bool {
+	item, answer, ok := s.verifiedItem(ctx, e)
+	if ok {
+		item.ReadOnly = true
+		var err error
+		if answer, err = s.D.ReleasesOf().ReleaseVerified(ctx, item); err != nil {
+			answer = app.Released{Cause: err}
+		}
+	}
+	if !answer.NothingToRelease {
+		s.D.Log.Info("a ticket's wrapper release is live, but another branch of it is not known to be; the reconcile looks again",
+			"ticket", e.ID, "held", answer.Held, "error", answer.Cause)
+	}
+	return answer.NothingToRelease
 }
 
 // transient is err when the event should be offered again: anything but a

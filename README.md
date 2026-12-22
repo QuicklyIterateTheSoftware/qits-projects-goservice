@@ -301,12 +301,16 @@ idp client; the cutover must check that before it turns the switch on.
   handed its next phase, and the item moves on once it was told; a dropped item's agent is told to
   stop; a FLOW run that has just refined is scheduled on its pre-approval; a run its needs held at
   REFINED resumes when they are met (on the needs write, the met need's move, and once at start);
-  a VERIFIED item asks for its release, and a VERIFIED ticket whose wrapper release ended moves to
-  DONE. A move back to IMPLEMENTED or VERIFYING names the release request still open.
+  a VERIFIED item asks for its release, and a VERIFIED ticket with nothing left to release moves to
+  DONE (qits-4666). A failure to ask keeps it VERIFIED and is named on its thread once; the
+  wrapper-done reconcile (every 10 minutes) asks again, for an epic only when its thread says so. A
+  refusal of qits-release's, a withdrawn request and a branch no agent reported are named once too:
+  they wait for a person. A move back to IMPLEMENTED or VERIFYING names the release request still open.
 
 **The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
-project's wrapper repository (`<slug>-<slug>`) moves that VERIFIED ticket to DONE. It starts at
+project's wrapper repository (`<slug>-<slug>`) moves that VERIFIED ticket to DONE, unless another
+branch of it is left to release (the reconcile closes it then, once they are released). It starts at
 the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor under it.
 
 **Seams.**
@@ -319,10 +323,12 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
   - `ReleaseVerified(item)`: ask for the release of a VERIFIED item's branches (Java
     `PhaseAdvance.releaseAgentBranches` from the scope on). The item carries its id, qualified id,
     archetype, project, wrapper repository and branch, the in-scope branches its agents pushed, the
-    out-of-scope ones, and the requester (the mover, else `ticket-lifecycle`). qits-release adds the
-    in-scope branches the githost lists, skips those already released or gone, asks for each
-    repository's request and the wrapper's last, hands the workspace to cleanup when nothing is
-    left, and answers the sentence for the thread and whether nothing is left to release.
+    out-of-scope ones, and the requester (the mover, else `ticket-lifecycle`). `internal/releases`
+    adds the wrapper's in-scope branches the githost lists and the branches of the item's name in
+    the delivery ledger, which it only looks at. It asks for the branches that no request carries
+    and whose commit is not released (`headSha` of the request that ended), the wrapper's last; the
+    periodic pass (`Again`) does not open a withdrawn request again. It answers the sentence for the
+    thread, why branches are held, and whether nothing is left to release.
   - `OpenCarrying(repository, branch)`: the qualified id of the open (not FINALIZED) request of the
     repository naming the branch as a source; "" for none.
   - `WrapperEnded(project, wrapper repository, branch)`: how the wrapper request carrying the

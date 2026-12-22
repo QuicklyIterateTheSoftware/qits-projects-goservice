@@ -1,6 +1,7 @@
 package work
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -23,6 +24,11 @@ const platform = "qits-projects"
 // PhaseAdvance.PLATFORM_REQUESTER).
 const platformRequester = "ticket-lifecycle"
 
+// asksAgain ends a note on a failure to ask for a release. It is also how the
+// reconcile finds the epics it asks again for, so a new wording leaves the
+// epics out that wait on the old one.
+const asksAgain = "The platform asks again every 10 minutes."
+
 // waitingForSchedule is Java PhaseAdvance.WAITING_FOR_SCHEDULE.
 const waitingForSchedule = "Refined; waiting for a person to schedule it (READY_FOR_DEV)."
 
@@ -41,8 +47,7 @@ func (s Service) afterTransition(ctx context.Context, moved store.Entity, before
 		return
 	}
 	if e.Status == lifecycle.Verified {
-		nothing := s.releaseAgentBranches(ctx, e, by)
-		s.closeIfDelivered(ctx, e, nothing)
+		s.deliver(ctx, e, by, false)
 		return
 	}
 	if e.Blocked || hasTag(r.Tags, lifecycle.ReservedForHuman) || hasTag(r.Tags, lifecycle.Condition) {
@@ -296,18 +301,19 @@ func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
 // branches (<wrapper branch>-<at least one character>), in a repository
 // of the item's project (Java PhaseAdvance.inScope over
 // WorkBranches.isAgentBranch). An error is a repository row the githost could
-// not read, asked for again a few times: whose it is is not known then.
-func (s Service) inScope(ctx context.Context, e store.Entity, wrapperBranch string, b workspaces.Branch) (bool, error) {
+// not read, asked for again a few times: whose it is is not known then. name
+// is the repository's, when it is in scope.
+func (s Service) inScope(ctx context.Context, e store.Entity, wrapperBranch string, b workspaces.Branch) (ok bool, name string, err error) {
 	prefix := wrapperBranch + "-"
 	if wrapperBranch == "" || (b.Branch != wrapperBranch && (!strings.HasPrefix(b.Branch, prefix) || len(b.Branch) == len(prefix))) {
-		return false, nil
+		return false, "", nil
 	}
 	var repo githost.Repository
-	err := githost.Insist(ctx, func() (err error) { repo, err = s.D.Githost.Repository(ctx, b.RepositoryID); return err })
+	err = githost.Insist(ctx, func() (err error) { repo, err = s.D.Githost.Repository(ctx, b.RepositoryID); return err })
 	if errors.Is(err, githost.ErrNotFound) {
-		return false, nil
+		return false, "", nil
 	}
-	return err == nil && repo.ProjectID == e.ProjectID, err
+	return err == nil && repo.ProjectID == e.ProjectID, deref(repo.Name), err
 }
 
 // noteTheReleaseThatStandsOpen says which release request still names the
@@ -320,7 +326,7 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 		return
 	}
 	for _, b := range agent.Branches {
-		if ok, err := s.inScope(ctx, e, t.branch, b); err != nil {
+		if ok, _, err := s.inScope(ctx, e, t.branch, b); err != nil {
 			s.D.Log.Warn("a branch's repository could not be read, so no release request is looked for", "item", e.ID,
 				"branch", b.Branch, "repository", b.RepositoryID, "error", err)
 			continue
@@ -340,109 +346,165 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 	}
 }
 
-// releaseAgentBranches is the item's side of Java
-// PhaseAdvance.releaseAgentBranches: the agents and their branches are read
-// here, the releases are asked of the release requests. It answers whether
-// nothing is left to release.
+// deliver asks for the release of a VERIFIED item's branches (Java
+// PhaseAdvance.releaseAgentBranches) and moves a ticket to DONE once nothing
+// of it is left to release (qits-4666). again is the periodic pass: it asks
+// for what no request carries yet, and says only what the thread does not
+// say. It answers whether the item was closed.
 //
-// With no dispatch or no release requests wired, it says nothing, as Java
+// With no dispatch or no release requests wired, it does nothing, as Java
 // says nothing when it has no agent lookup (PhaseAdvance.java line 1125):
 // there is nobody to ask.
-func (s Service) releaseAgentBranches(ctx context.Context, e store.Entity, by string) bool {
+func (s Service) deliver(ctx context.Context, e store.Entity, by string, again bool) bool {
 	if s.D.Dispatch == nil || s.D.Releases == nil {
 		return false
 	}
-	agents := s.agentsOf(ctx, e)
-	if len(agents) == 0 {
+	author := by
+	if again {
+		author = platform
+	}
+	item, answer, ok := s.verifiedItem(ctx, e)
+	if item.ReadOnly && !again {
 		text := "No agent is working on this " + strings.ToLower(e.Archetype) + ", so no release was asked for."
 		if e.Archetype == lifecycle.Ticket {
 			text = "No agent is working on this ticket, so no release was asked for. With no wrapper branch, the platform" +
 				" moves it to DONE about 15 minutes from now."
 		}
-		s.say(ctx, e, text, &by)
-		return false
+		s.say(ctx, e, text, &author)
+		if e.Archetype != lifecycle.Ticket {
+			return false
+		}
 	}
-	t, ok, err := s.findTarget(ctx, e)
-	if err != nil || !ok {
-		s.say(ctx, e, "The "+strings.ToLower(e.Archetype)+"'s branch cannot be named, so no release was asked for.", &by)
-		return false
+	if ok {
+		item.Again = again
+		item.Requester = cmp.Or(strings.TrimSpace(by), platformRequester)
+		var err error
+		if answer, err = s.D.ReleasesOf().ReleaseVerified(ctx, item); err != nil {
+			s.D.Log.Info("an item is VERIFIED, but the release requests could not be asked for its release", "item", e.ID,
+				"error", err)
+			return false
+		}
+	}
+	if answer.Failed {
+		s.D.Log.Warn("the release of a VERIFIED item could not be asked for; the next interval asks again", "item", e.ID,
+			"held", answer.Held, "error", answer.Cause)
+	}
+	s.sayReleased(ctx, e, answer, author, again)
+	return answer.NothingToRelease && s.closeDelivered(ctx, e)
+}
+
+// sayReleased says on e's thread what became of its release. The pass says a
+// sentence only when the thread does not hold it: the thread is what remembers
+// a failure that was named, across restarts too.
+func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Released, author string, again bool) {
+	held := answer.Held
+	parts := []string{}
+	if answer.Sentence != "" {
+		parts = append(parts, answer.Sentence)
+	}
+	if again && len(held)+len(parts) > 0 {
+		thread, err := s.q().ListCommentsOf(ctx, []string{e.ID})
+		if err != nil {
+			s.D.Log.Warn("a thread could not be read, so nothing is said of the release", "item", e.ID, "error", err)
+			return
+		}
+		said := func(line string) bool {
+			return slices.ContainsFunc(thread, func(c store.EntityComment) bool { return strings.Contains(c.Body, line) })
+		}
+		parts = slices.DeleteFunc(parts, said)
+		held = slices.DeleteFunc(slices.Clone(held), said)
+	}
+	parts = append(parts, held...)
+	if len(parts) == 0 {
+		return
+	}
+	if answer.Failed && len(held) > 0 {
+		parts = append(parts, asksAgain)
+	}
+	s.say(ctx, e, strings.Join(parts, " "), &author)
+}
+
+// verifiedItem is the item's side of Java PhaseAdvance.releaseAgentBranches:
+// e's agents and their branches. ReadOnly is an item with no agent. When ok is
+// false they are not known, and held says why.
+func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.VerifiedItem, held app.Released, ok bool) {
+	failed := func(err error, sentence string) (app.VerifiedItem, app.Released, bool) {
+		return app.VerifiedItem{}, app.Released{Held: []string{sentence}, Failed: true, Cause: err}, false
+	}
+	noun := strings.ToLower(e.Archetype)
+	read, err := s.D.Agents().ReadAgents(ctx, []string{e.ID})
+	if err != nil {
+		return failed(err, "The agents of this "+noun+" could not be read from qits-workspaces, so no release was asked for.")
+	}
+	agents := slices.DeleteFunc(read, func(a workspaces.Agent) bool { return a.WorkID == nil || *a.WorkID != e.ID })
+	t, found, err := s.findTarget(ctx, e)
+	if err != nil {
+		return failed(err, "The project's repositories could not be read from the git host, so no release was asked for.")
+	}
+	if !found && len(agents) > 0 {
+		return item, app.Released{Held: []string{"The " + noun + "'s branch cannot be named, so no release was asked for."}}, false
+	}
+	slug := s.slugOf(ctx, e.ProjectID)
+	item = app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e), Archetype: e.Archetype, ProjectID: e.ProjectID,
+		WrapperRepositoryID: t.repositoryID, WrapperBranch: t.branch, ReadOnly: len(agents) == 0,
+		Repositories: map[string]string{t.repositoryID: slug + "-" + slug}}
+	if len(agents) == 0 {
+		return item, held, found
 	}
 	newest := agents[0]
 	if live := theLiveOne(agents); live != nil {
 		newest = *live
 	}
-	wrapper := t.repositoryID
 	if strings.TrimSpace(newest.RepositoryID) != "" {
-		wrapper = newest.RepositoryID
+		item.WrapperRepositoryID = newest.RepositoryID
 	}
-	var branches []workspaces.Branch
-	var outOfScope []string
 	for _, a := range agents {
 		for _, b := range a.Branches {
-			ok, err := s.inScope(ctx, e, t.branch, b)
+			in, name, err := s.inScope(ctx, e, t.branch, b)
 			if err != nil {
 				// Not out of scope: with every branch left out, the ticket would be DONE unreleased (qits-4626).
-				s.D.Log.Warn("a branch's repository could not be read, so no release is asked for", "item", e.ID,
-					"branch", b.Branch, "repository", b.RepositoryID, "error", err)
-				s.say(ctx, e, "The repository of `"+b.Branch+"` could not be read from the git host, so no release was asked for."+
-					" Ask for it with a release request.", &by)
-				return false
+				return failed(err, "The repository of `"+b.Branch+"` could not be read from the git host, so no release was asked for.")
 			}
 			switch {
-			case !ok:
+			case !in:
 				s.D.Log.Warn("an agent reported a branch outside its scope; not released", "item", e.ID, "agent", a.AgentID,
 					"branch", b.Branch, "repository", b.RepositoryID)
-				if !slices.Contains(outOfScope, b.Branch) {
-					outOfScope = append(outOfScope, b.Branch)
+				if !slices.Contains(item.OutOfScope, b.Branch) {
+					item.OutOfScope = append(item.OutOfScope, b.Branch)
 				}
-			case !slices.Contains(branches, b):
-				branches = append(branches, b)
+			case !slices.Contains(item.Branches, b):
+				item.Branches = append(item.Branches, b)
+				item.Repositories[b.RepositoryID] = name
 			}
 		}
 	}
-	requester := by
-	if strings.TrimSpace(requester) == "" {
-		requester = platformRequester
-	}
-	answer, err := s.D.ReleasesOf().ReleaseVerified(ctx, app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e),
-		Archetype: e.Archetype, ProjectID: e.ProjectID, WrapperRepositoryID: wrapper, WrapperBranch: t.branch,
-		Branches: branches, OutOfScope: outOfScope, Requester: requester})
-	if err != nil {
-		s.D.Log.Info("an item is VERIFIED, but the release requests could not be asked for its release", "item", e.ID,
-			"error", err)
-		return false
-	}
-	if answer.Sentence != "" {
-		s.say(ctx, e, answer.Sentence, &by)
-	}
-	return answer.NothingToRelease
+	return item, held, true
 }
 
-// closeIfDelivered moves a VERIFIED ticket to DONE when nothing is left to
-// release, or when the wrapper release request carrying its branch ended
-// (Java TicketWrapperDone.verified).
-func (s Service) closeIfDelivered(ctx context.Context, e store.Entity, nothingToRelease bool) {
+// closeDelivered moves a VERIFIED ticket that has nothing left to release to
+// DONE, and says how its wrapper release request ended when one did (Java
+// TicketWrapperDone.verified). It answers whether it was tried: an unread
+// ending leaves the ticket to the next interval.
+func (s Service) closeDelivered(ctx context.Context, e store.Entity) bool {
 	if e.Archetype != lifecycle.Ticket {
-		return
-	}
-	if nothingToRelease {
-		s.done(ctx, e, "Nothing was left to release for this ticket, so no wrapper release request will end for it:"+
-			" the platform moves it to **DONE**.")
-		return
+		return false
 	}
 	t, ok, err := s.findTarget(ctx, e)
 	if err != nil || !ok {
-		return
+		return false
 	}
 	ended, err := s.D.ReleasesOf().WrapperEnded(ctx, e.ProjectID, t.repositoryID, t.branch)
 	if err != nil {
-		s.D.Log.Warn("could not read whether a ticket's wrapper release ended; the reconcile asks again", "ticket", e.ID, "error", err)
-		return
+		s.D.Log.Warn("could not read how a ticket's wrapper release ended; the next interval asks again", "ticket", e.ID, "error", err)
+		return false
 	}
 	if ended.Ending == "" {
-		return
+		s.done(ctx, e, "Nothing was left to release for this ticket, so no wrapper release request will end for it:"+
+			" the platform moves it to **DONE**.")
+	} else {
+		s.done(ctx, e, endedSentence(t.branch, ended))
 	}
-	s.done(ctx, e, endedSentence(t.branch, ended))
+	return true
 }
 
 // done moves a VERIFIED ticket to DONE as the platform and says why (Java
@@ -534,30 +596,26 @@ func (s Service) ResumeHeld(ctx context.Context) int {
 const WrapperDoneInterval = 10 * time.Minute
 
 // ReconcileVerified is Java TicketWrapperDone.reconcile: every VERIFIED
-// ticket whose wrapper release ended, by qits-release's account, is moved
-// to DONE. It answers how many were.
+// ticket is asked for the release of what no request carries yet, and moved
+// to DONE when nothing of it is left to release. An epic is asked for only
+// when its thread says so, and never moved. It answers how many were closed.
 func (s Service) ReconcileVerified(ctx context.Context) int {
-	rows, err := s.q().ListVerifiedTickets(ctx)
+	rows, err := s.q().ListVerifiedToReconcile(ctx, asksAgain)
 	if err != nil {
-		s.D.Log.Warn("could not list the VERIFIED tickets to reconcile; retried on the next interval", "error", err)
+		s.D.Log.Warn("could not list the VERIFIED items to reconcile; retried on the next interval", "error", err)
 		return 0
 	}
 	closed := 0
-	for _, e := range rows {
-		t, ok, err := s.findTarget(ctx, e)
-		if err != nil || !ok {
+	for _, listed := range rows {
+		// Read again: the ones before took their time, and nothing is asked
+		// for an item somebody has moved back since.
+		e, err := s.q().GetEntity(ctx, listed.ID)
+		if err != nil || e.Status != lifecycle.Verified {
 			continue
 		}
-		ended, err := s.D.ReleasesOf().WrapperEnded(ctx, e.ProjectID, t.repositoryID, t.branch)
-		if err != nil {
-			s.D.Log.Warn("could not read whether a ticket's wrapper release ended; the next interval asks again", "ticket", e.ID, "error", err)
-			continue
+		if s.deliver(ctx, e, "", true) {
+			closed++
 		}
-		if ended.Ending == "" {
-			continue
-		}
-		s.done(ctx, e, endedSentence(t.branch, ended))
-		closed++
 	}
 	return closed
 }

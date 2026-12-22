@@ -26,12 +26,16 @@ type releases struct {
 	rows     map[string]*app.WrapperRow // by branch
 	err      error
 	asked    []string
+	onAsk    func() // runs in each ReleaseVerified
 }
 
 func (r *releases) ReleaseVerified(_ context.Context, item app.VerifiedItem) (app.Released, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.verified = append(r.verified, item)
+	if r.onAsk != nil {
+		r.onAsk()
+	}
 	return r.released, r.err
 }
 
