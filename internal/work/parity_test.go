@@ -1,8 +1,10 @@
 package work_test
 
 import (
+	"fmt"
 	"testing"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
@@ -141,4 +143,37 @@ func TestARepositoryByItsName(t *testing.T) {
 	holds(f.must(200, "PUT", "/work/alpha-3", f.admin, task))
 	holds(f.must(200, "POST", "/work/transition", f.admin, map[string]any{"alpha-3": task})["alpha-3"].(map[string]any))
 	f.refused(404, "Repository not found: "+other, "PATCH", "/work/alpha-3", f.admin, map[string]any{"repositoryId": other})
+
+	// What cannot be a repository's name never reaches the githost.
+	gh.Asked = nil
+	for _, odd := range []string{"..", "../../idp", "a/b", "a?b"} {
+		f.refused(404, "Repository not found: "+odd, "PATCH", "/work/alpha-3", f.admin, map[string]any{"repositoryId": odd})
+	}
+	if len(gh.Asked) != 0 {
+		t.Fatal(gh.Asked)
+	}
+	// Tasks that name the same repository ask for it once.
+	f.child("alpha-2", "Second", map[string]any{"repositoryId": own}) // alpha-4
+	second := "alpha-second"
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "r-second", ProjectID: gh.Repos[0].ProjectID, Name: &second})
+	task["repositoryId"] = second
+	gh.Asked = nil
+	f.must(200, "POST", "/work/transition", f.admin, map[string]any{"alpha-3": task, "alpha-4": state("TASK", "Second", "REPORTED",
+		map[string]any{"repositoryId": second, "membership": map[string]any{"parent": "alpha-2"}})})
+	if len(gh.Asked) != 2 { // by id, then the project's by name
+		t.Fatal(gh.Asked)
+	}
+}
+
+func TestARequestNamesAtMost200Items(t *testing.T) {
+	f := setup(t)
+	f.epic("alpha", "Epic") // alpha-1
+	entries, needs := map[string]any{}, []any{}
+	for i := range 201 {
+		id := fmt.Sprintf("alpha-%d", i+1)
+		entries[id] = state("EPIC", "Epic", "REPORTED", nil)
+		needs = append(needs, map[string]any{"item": id, "status": "DONE"})
+	}
+	f.refused(400, "Too many entries: 201 — at most 200 per request", "POST", "/work/transition", f.admin, entries)
+	f.refused(400, "Too many needs: 201 — at most 200 per request", "PATCH", "/work/alpha-1", f.admin, map[string]any{"needs": needs})
 }

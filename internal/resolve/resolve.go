@@ -18,6 +18,16 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
+// token is what an id, a slug, a qualified id and a repository's name look
+// like. Nothing else is looked up by one or put into the path of a request.
+var token = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$`)
+
+// IsToken tells whether s can be an id, a slug or a repository's name.
+func IsToken(s string) bool { return token.MatchString(s) }
+
+// title is what a project's name looks like: free text on one line.
+var title = regexp.MustCompile(`^[^\pC\x{2028}\x{2029}\x{FFFD}]{1,255}$`)
+
 var qualifiedGrammar = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]*)-([0-9]{1,18})$`)
 
 // ParseQualified splits "<slug>-<n>"; ok is false when s is not one.
@@ -50,7 +60,7 @@ func Entity(ctx context.Context, q *store.Queries, raw string) (store.Entity, er
 
 func lookupEntity(ctx context.Context, q *store.Queries, raw string) (store.Entity, bool, error) {
 	named := strings.TrimSpace(raw)
-	if named == "" {
+	if !IsToken(named) {
 		return store.Entity{}, false, nil
 	}
 	e, err := q.GetEntity(ctx, named)
@@ -83,9 +93,6 @@ func lookupEntity(ctx context.Context, q *store.Queries, raw string) (store.Enti
 // more than one a 409.
 func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, error) {
 	named := strings.TrimSpace(raw)
-	if named == "" {
-		return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", raw)
-	}
 	p, found, err := lookupProject(ctx, q, named)
 	if err != nil {
 		return store.Project{}, err
@@ -97,10 +104,15 @@ func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, 
 }
 
 func lookupProject(ctx context.Context, q *store.Queries, named string) (store.Project, bool, error) {
-	for _, read := range []func(context.Context, string) (store.Project, error){q.GetProject, q.GetProjectBySlug} {
-		if p, err := read(ctx, named); !errors.Is(err, pgx.ErrNoRows) {
-			return p, err == nil, err
+	if IsToken(named) {
+		for _, read := range []func(context.Context, string) (store.Project, error){q.GetProject, q.GetProjectBySlug} {
+			if p, err := read(ctx, named); !errors.Is(err, pgx.ErrNoRows) {
+				return p, err == nil, err
+			}
 		}
+	}
+	if !title.MatchString(named) {
+		return store.Project{}, false, nil
 	}
 	list, err := q.ListProjectsByName(ctx, named)
 	switch {
@@ -122,8 +134,8 @@ const projectPaths = "/projects/api/projects/{"
 
 // ProjectPaths puts the project's id into the path of every route below
 // /projects/{projectId}, so its handler and its checks see the id, whatever
-// the caller wrote. A name that names none stays: what the route answers for
-// an unknown id is its own.
+// the caller wrote. A name that names none stays when it could be an id: what
+// the route answers for an unknown id is its own. Any other is a 404 here.
 func ProjectPaths(d *app.Deps, routes map[string]http.Handler) {
 	for key, next := range routes {
 		_, path, _ := strings.Cut(key, " ")
@@ -133,7 +145,11 @@ func ProjectPaths(d *app.Deps, routes map[string]http.Handler) {
 			continue
 		}
 		routes[key] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p, found, err := lookupProject(r.Context(), store.New(d.DB), strings.TrimSpace(r.PathValue(param)))
+			named := strings.TrimSpace(r.PathValue(param))
+			p, found, err := lookupProject(r.Context(), store.New(d.DB), named)
+			if err == nil && !found && !IsToken(named) {
+				err = app.Errorf(http.StatusNotFound, "Project not found: %s", named)
+			}
 			if err != nil {
 				app.WriteError(w, d.Log, err)
 				return
@@ -150,6 +166,10 @@ func ProjectPaths(d *app.Deps, routes map[string]http.Handler) {
 // githost, which owns the rows.
 func Repository(ctx context.Context, repositories app.Githost, projectID, raw string) (githost.Repository, error) {
 	named := strings.TrimSpace(raw)
+	unknown := app.Errorf(http.StatusNotFound, "The project has no repository %s.", named)
+	if !IsToken(named) || !IsToken(projectID) {
+		return githost.Repository{}, unknown
+	}
 	rows, err := repositories.ProjectRepositories(ctx, projectID)
 	if err != nil {
 		return githost.Repository{}, err
@@ -162,7 +182,7 @@ func Repository(ctx context.Context, repositories app.Githost, projectID, raw st
 			return rows[i], nil
 		}
 	}
-	return githost.Repository{}, app.Errorf(http.StatusNotFound, "The project has no repository %s.", named)
+	return githost.Repository{}, unknown
 }
 
 // SlugOf is the project's slug; "" when it cannot be read.
@@ -220,7 +240,7 @@ func QualifiedIdea(slug string, number int64) *string {
 // "<slug>-i-<n>" (qits-3611). found is false when raw names no idea here.
 func IdeaID(ctx context.Context, q *store.Queries, raw string) (id string, found bool, err error) {
 	named := strings.TrimSpace(raw)
-	if named == "" {
+	if !IsToken(named) {
 		return "", false, nil
 	}
 	i, err := q.GetIdea(ctx, named)

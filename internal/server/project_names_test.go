@@ -62,6 +62,11 @@ func TestAProjectNamedBySlugOrName(t *testing.T) {
 			if code, body := ask("Twin", callers["admin"]); code != http.StatusConflict || !strings.Contains(body, "beta, gamma") {
 				t.Errorf("%s %s of an ambiguous name: %d %s", route.Method, route.Path, code, body)
 			}
+			for _, odd := range []string{"..%2Fp-1", "%2E%2E", "a%00b", "a%0Ab", "%FF"} {
+				if code, _ := ask(odd, callers["admin"]); code != http.StatusNotFound {
+					t.Errorf("%s %s of %s: %d", route.Method, route.Path, odd, code)
+				}
+			}
 			if code, body := ask("nobody", callers["admin"]); !strings.Contains(route.Path, "/agent-container") &&
 				(code != http.StatusNotFound || !strings.Contains(body, "nobody")) {
 				t.Errorf("%s %s of nobody's name: %d %s", route.Method, route.Path, code, body)

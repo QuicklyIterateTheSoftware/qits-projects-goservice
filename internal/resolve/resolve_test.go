@@ -3,6 +3,7 @@ package resolve_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
@@ -131,5 +132,37 @@ func TestRepository(t *testing.T) {
 	gh.Err = errors.New("down")
 	if _, err := resolve.Repository(bg, gh, "p-1", "r-1"); !errors.Is(err, gh.Err) {
 		t.Fatal(err)
+	}
+}
+
+// What cannot be a name is a 404 without a read: the canceled context would
+// fail any query, and the githost is never asked.
+func TestWhatCannotBeAName(t *testing.T) {
+	q := store.New(testkit.Database(t))
+	gone, cancel := context.WithCancel(bg)
+	cancel()
+	gh := &testkit.Githost{}
+	for _, raw := range []string{"", ".", "..", "../p-1", "a/b", "a%2Fb", "a?b", "a#b", "a\x00b", "a\nb", "\xff", "-a", "é", strings.Repeat("a", 256)} {
+		if _, err := resolve.Entity(gone, q, raw); status(err) != 404 {
+			t.Errorf("item %q: %v", raw, err)
+		}
+		if _, found, err := resolve.IdeaID(gone, q, raw); found || err != nil {
+			t.Errorf("idea %q: %v", raw, err)
+		}
+		if _, err := resolve.Repository(bg, gh, "p-1", raw); status(err) != 404 {
+			t.Errorf("repository %q: %v", raw, err)
+		}
+		if _, err := resolve.Repository(bg, gh, raw, "r-1"); status(err) != 404 {
+			t.Errorf("repositories of %q: %v", raw, err)
+		}
+	}
+	if len(gh.Asked) != 0 {
+		t.Error("asked the githost", gh.Asked)
+	}
+	// A project's name is free text, on one line.
+	for _, raw := range []string{"", "a\x00b", "a\nb", "\xff", strings.Repeat("a", 256)} {
+		if _, err := resolve.Project(gone, q, raw); status(err) != 404 {
+			t.Errorf("project %q: %v", raw, err)
+		}
 	}
 }

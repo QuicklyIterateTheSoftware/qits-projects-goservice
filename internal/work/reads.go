@@ -362,9 +362,11 @@ const maxBriefIDs = 200
 // project, in the order named; the rest are left out.
 func (s Service) briefs(ctx context.Context, project string, requested []string) ([]Brief, error) {
 	var named []string
+	seen := map[string]bool{}
 	for _, v := range requested {
 		for _, part := range strings.Split(v, ",") {
-			if t := strings.ToLower(strings.TrimSpace(part)); t != "" && !slices.Contains(named, t) {
+			if t := strings.ToLower(strings.TrimSpace(part)); t != "" && !seen[t] {
+				seen[t] = true
 				named = append(named, t)
 			}
 		}

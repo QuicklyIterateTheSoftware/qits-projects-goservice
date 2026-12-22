@@ -62,10 +62,21 @@ func namesIdea(v json.RawMessage, present bool) bool {
 	return !isText || strings.TrimSpace(s) != ""
 }
 
+// maxNamed is how many items one request may name: a transition's entries,
+// or an item's needs.
+const maxNamed = 200
+
+func tooMany(what string, n int) error {
+	return badRequest("Too many " + what + ": " + strconv.Itoa(n) + " — at most " + strconv.Itoa(maxNamed) + " per request")
+}
+
 // statedNeeds resolves each need's item.
 func (s Service) statedNeeds(ctx context.Context, entries []needEntry) ([]stated, error) {
 	if entries == nil {
 		return nil, nil
+	}
+	if len(entries) > maxNamed {
+		return nil, tooMany("needs", len(entries))
 	}
 	out := make([]stated, 0, len(entries))
 	for _, e := range entries {
@@ -241,6 +252,9 @@ func (s Service) cycle(ctx context.Context, projectID, selfID string, stated []s
 func (s Service) repositoryIn(ctx context.Context, named *string, projectID string) (*string, error) {
 	if named == nil {
 		return nil, nil
+	}
+	if !resolve.IsToken(*named) {
+		return nil, app.Errorf(http.StatusNotFound, "Repository not found: %s", *named)
 	}
 	repo, err := s.D.Githost.Repository(ctx, *named)
 	if err != nil && !errors.Is(err, githost.ErrNotFound) {
