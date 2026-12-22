@@ -41,7 +41,10 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
-func TestMain(m *testing.M) { testkit.Main(m) }
+func TestMain(m *testing.M) {
+	contracts.RoleFindingsFail = true
+	testkit.Main(m)
+}
 
 // TestConsumerPacts verifies the pacts the consumers PUBLISHED for this service: every deployed
 // and rollback version, the interactions of the served operations only. A consumer names this

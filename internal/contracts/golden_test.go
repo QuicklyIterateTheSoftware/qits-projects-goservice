@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 )
 
 // served are the operations this service serves, all of docs/openapi.yml: the golden masters
@@ -110,6 +111,57 @@ func TestGoldenMasters(t *testing.T) {
 		},
 	})
 }
+
+// TestRoles holds the roles docs/openapi.yml names to the running service: every operation refuses a
+// caller without them, and each named role alone sends the recorded request. The states are the golden
+// masters', in an environment of their own. A caller's token names the state's project, because an
+// agent, the desk and a desk-admin act only in their own.
+func TestRoles(t *testing.T) {
+	probed := newBackend(t)
+	current, project := probed, ""
+	contracts.CheckRoles(t, contracts.RolesOptions{
+		Golden: contracts.GoldenOptions{
+			BaseURL:    probed.env.URL,
+			Operations: served,
+			State: func(t *testing.T, state string) contracts.GoldenState {
+				setup := setupOf(t, state)
+				current = newBackend(t)
+				t.Cleanup(func() { current, project = probed, "" }) // the next operation's refusals ask probed again
+				s := setup(t, current, state)
+				project = s.params["projectId"]
+				return contracts.GoldenState{Params: anyParams(s.params), Tokens: s.tokens, BaseURL: current.env.URL}
+			},
+		},
+		Authorization: func(t *testing.T, roles ...string) string {
+			return "Bearer " + current.env.Idp.MintClaims(t, map[string]any{caller.ClaimProject: project}, roles...)
+		},
+		Exceptions: finerRules,
+	})
+}
+
+// finerRules are the rules the handlers hold beside the roles, by operation and caller; the
+// document's 403s state them. The golden masters record the callers these operations accept.
+var finerRules = func() map[string]string {
+	out := map[string]string{
+		"deleteWork qits:agent":        "an agent deletes only a feature or a task; the recorded item is a ticket",
+		"dispatchWork qits:desk-admin": "qits:desk-admin dispatches only beside qits:desk",
+		"setWorkStatus qits:system":    "a platform service moves no epic; the recorded item is one",
+	}
+	for _, rule := range []struct {
+		operation, why string
+		callers        []string
+	}{
+		{"createPitch", "only a named agent pitches", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
+		{"addPitchVersion", "only the pitch's agent adds a version", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
+		{"archivePitch", "only the pitch's agent archives it without an admin's role", []string{caller.Desk, caller.Agent, caller.System}},
+		{"editWorkComment", "only the comment's author edits it", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Agent}},
+	} {
+		for _, role := range rule.callers {
+			out[rule.operation+" "+role] = rule.why
+		}
+	}
+	return out
+}()
 
 // setupOf is the set-up of the provider state named state, as the golden-masters index and the
 // pacts name it; the set-ups are keyed by the index's slug.

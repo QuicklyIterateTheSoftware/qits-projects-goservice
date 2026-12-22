@@ -32,7 +32,8 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
   exception until the library can do it: `TestConsumerPacts` also verifies the pacts published for
   `contracts.former-providers`. A new outbound call needs a pact row or a library kit
   (`TestEveryCallHasAPact`); a new route needs its operation in the OpenAPI document
-  (`TestOpenAPI`).
+  (`TestOpenAPI`), with the roles it enforces (`TestRoles`). A rule finer than a role goes into the
+  operation's 403.
 - **Shared rules have one home.** Which project a caller may write is `internal/access`; the work
   item or project a name resolves to is `internal/resolve`; Java's whitespace and one-line text
   rules are `internal/wording`. A feature package calls them and never copies them.
