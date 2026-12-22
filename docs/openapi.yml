@@ -6863,8 +6863,31 @@ paths:
         \ comment is authored by its agent (the bearer's agent claim), and authorAgentOf\
         \ names that agent's work item."
       operationId: addWorkComment
+      x-qits-action:
+        version: 1
+        command: work comment create
+        summary: "Add a comment to a work entity's thread."
+        notes:
+        - "Reads the payload, a JSON object such as {\"body\":\"...\"}, on stdin and sends it
+          unchanged. The body is Markdown. You are its author. The command prints the comment's id,
+          author and time once filed."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
+          schema with the required fields named, and exits with 0."
+        - "Refusals: 400 a payload it does not take, 403 your roles or another project's entity, 404
+          an entity it does not know."
+        examples:
+        - "echo '{\"body\":\"I can reproduce it.\"}' | qits work --entity qits-100 comment create"
+        - "jq -n --rawfile b note.md '{body: $b}' | qits work comment create --entity qits-100 -o
+          json"
+        - "qits work --entity qits-100 comment create </dev/null"
+        args:
+          qualifiedId: { option: --entity }
+        stdin: body
+        output:
+          columns: [comment.id, comment.author, comment.authorAgentOf, comment.createdAt]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -6906,13 +6929,39 @@ paths:
         \ body is written; the author stays who wrote it, and updatedAt moves. Only\
         \ the comment's author may edit it."
       operationId: editWorkComment
+      x-qits-action:
+        version: 1
+        command: work comment update
+        summary: "Edit a comment on a work entity's thread."
+        notes:
+        - "Reads a JSON merge patch, such as {\"body\":\"...\"}, on stdin and sends it unchanged.
+          The author stays who it was. Only the comment's author may edit it; anybody else gets HTTP
+          403."
+        - "--comment is the comment's full id, as `qits work comment create` printed it. A comment
+          that is not on the entity's thread is HTTP 404."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
+          schema with the required fields named, and exits with 0."
+        - "Refusals: 400 a patch it does not take, 403 a comment of somebody else, 404 an entity it
+          does not know or a comment that is not on its thread."
+        examples:
+        - "echo '{\"body\":\"Fixed in 2026.929.1.\"}' | qits work --entity qits-100 comment update
+          --comment 8de195f1-631d-420a-893e-7baca2229be4"
+        - "qits work --entity qits-100 comment update </dev/null"
+        args:
+          qualifiedId: { option: --entity }
+          commentId: { option: --comment }
+        stdin: body
+        output:
+          columns: [comment.id, comment.author, comment.authorAgentOf, comment.updatedAt]
       parameters:
       - name: commentId
+        description: "The comment to edit: its id."
         in: path
         required: true
         schema:
           type: string
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -6959,13 +7008,32 @@ paths:
         \ qits:admin-agent, or the project's delivery desk (qits:desk) on an entity\
         \ of its own project; never a plain agent."
       operationId: deleteWorkComment
+      x-qits-action:
+        version: 1
+        command: work comment delete
+        summary: "Delete a comment from a work entity's thread, as the comment's Delete button does."
+        notes:
+        - "Takes qits:admin, qits:admin-agent, qits:desk-admin or the project's delivery desk; a
+          plain agent gets HTTP 403."
+        - "Refusals: 403 your roles, 404 an entity it does not know or a comment that is not on its
+          thread."
+        examples:
+        - "qits work --entity qits-100 comment delete --comment
+          8de195f1-631d-420a-893e-7baca2229be4"
+        args:
+          qualifiedId: { option: --entity }
+          commentId: { option: --comment }
+        output:
+          columns: [success]
       parameters:
       - name: commentId
+        description: "The comment to delete: its id."
         in: path
         required: true
         schema:
           type: string
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7813,6 +7881,16 @@ x-qits-action-groups:
     - "An issue is one thing the delivery desk cannot resolve. Only the desk creates one; a person
       resolves it (see create and status). Open ones: `qits work list --project <project>
       --archetype ISSUE --status OPEN`. Comment with `qits work comment create`."
+  work comment:
+    summary: "The comment thread of a work entity: create adds a comment, update edits one, delete removes
+      one."
+    notes:
+    - "create and update read a JSON document on stdin and send it as it is. With nothing on stdin
+      they send nothing and print the payload's JSON schema, with its required fields named."
+    - "The author is the signed-in caller (an agent's comment is its agent's), and an edit leaves it
+      as it is. Only a comment's author may edit it (HTTP 403 otherwise)."
+    - "Deleting a comment takes qits:admin, qits:admin-agent, qits:desk-admin or the project's
+      delivery desk."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

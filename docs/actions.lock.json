@@ -228,6 +228,55 @@
         }
       ]
     },
+    "work comment create": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "work comment delete": {
+      "args": [
+        {
+          "names": [
+            "--comment"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work comment update": {
+      "args": [
+        {
+          "names": [
+            "--comment"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
     "work delete": {
       "args": [
         {
