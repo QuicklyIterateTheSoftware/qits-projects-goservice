@@ -108,6 +108,7 @@ func (s *Service) reconcileLeases(ctx context.Context) {
 		if !ok {
 			read, err := s.Leases.Get(ctx, id)
 			if err != nil {
+				s.D.Log.Warn("could not read a desk's lease; the next pass asks again", "project", row.ProjectID, "lease", id, "error", err)
 				continue
 			}
 			if read == nil {

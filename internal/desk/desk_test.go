@@ -437,6 +437,7 @@ func TestAnUnconfiguredEdge(t *testing.T) {
 
 func TestRemovingRetiresTheLease(t *testing.T) {
 	f := setup(t, owned)
+	f.svc.SetPoll(time.Millisecond)
 	f.container("POST", "/ensure")
 	id := f.lease()
 	f.must(204, "DELETE", "/projects/p-alpha/agent-container", f.admin, nil)

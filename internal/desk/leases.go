@@ -166,7 +166,10 @@ func (s *Service) start(ctx context.Context, projectID string) {
 	})
 	if err != nil || !recorded {
 		s.D.Log.Info("the desk changed while its lease was asked for; ending it", "project", projectID, "lease", lease.ID)
-		_, _ = s.Leases.End(ctx, lease.ID)
+		if err := s.insist(func() error { _, err := s.Leases.End(ctx, lease.ID); return err }); err != nil {
+			s.D.Log.Warn("could not end a desk lease no desk holds; it stays until somebody ends it", "project", projectID,
+				"lease", lease.ID, "error", err)
+		}
 		s.giveBackToken(ctx, projectID, id)
 		return
 	}
@@ -264,27 +267,50 @@ func (s *Service) observe(ctx context.Context, lease systemleases.Lease) bool {
 	return changed
 }
 
+// insistTimes is how often insist asks before it gives up.
+const insistTimes = 3
+
+func (s *Service) pollEvery() time.Duration {
+	if s.poll > 0 {
+		return s.poll
+	}
+	return time.Second
+}
+
+// insist makes a call no later pass repeats, since no row names the lease
+// any more: up to insistTimes, a poll apart, until it succeeds.
+func (s *Service) insist(call func() error) error {
+	for i := 1; ; i++ {
+		err := call()
+		if err == nil || i == insistTimes {
+			return err
+		}
+		time.Sleep(s.pollEvery())
+	}
+}
+
 // retire ends a removed desk's lease and purges its work volume once the
 // lease is gone (Java DeskLeases.retire).
 func (s *Service) retire(ctx context.Context, gone store.FrontDesk) {
 	if s.Leases == nil || gone.LeaseID == nil {
 		return
 	}
-	lease, err := s.Leases.End(ctx, *gone.LeaseID)
-	poll := s.poll
-	if poll <= 0 {
-		poll = time.Second
-	}
+	var lease *systemleases.Lease
+	err := s.insist(func() (err error) { lease, err = s.Leases.End(ctx, *gone.LeaseID); return err })
 	deadline := time.Now().Add(endingDeadline)
 	for err == nil && lease != nil && lease.State != systemleases.Ended && time.Now().Before(deadline) {
-		time.Sleep(poll)
-		lease, err = s.Leases.Get(ctx, *gone.LeaseID)
+		time.Sleep(s.pollEvery())
+		err = s.insist(func() (err error) { lease, err = s.Leases.Get(ctx, *gone.LeaseID); return err })
 	}
 	if err != nil || (lease != nil && lease.State != systemleases.Ended) {
-		s.D.Log.Warn("the removed desk's lease did not end in time; its work volume stays", "project", gone.ProjectID)
+		s.D.Log.Warn("the removed desk's lease did not end in time; its work volume stays", "project", gone.ProjectID,
+			"lease", *gone.LeaseID, "error", err)
 		return
 	}
-	if _, err := s.Leases.PurgeWorkVolume(ctx, systemleases.WorkKey(gone.ProjectID)); err != nil {
+	if err := s.insist(func() error {
+		_, err := s.Leases.PurgeWorkVolume(ctx, systemleases.WorkKey(gone.ProjectID))
+		return err
+	}); err != nil {
 		s.D.Log.Warn("could not purge the removed desk's work volume", "project", gone.ProjectID, "error", err)
 	}
 }

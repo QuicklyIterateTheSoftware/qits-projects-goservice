@@ -3,6 +3,7 @@ package systemleases_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,7 +20,10 @@ type static string
 
 func (s static) Token(context.Context) (string, error) { return string(s), nil }
 
-const leaseID = "00000000-0000-4000-8000-000000000002"
+const (
+	leaseID      = "00000000-0000-4000-8000-000000000002"
+	unknownLease = "00000000-0000-4000-8000-000000000009"
+)
 
 // seen is one request the fake qits-system took.
 type seen struct {
@@ -145,6 +149,8 @@ func TestReadsAndEnds(t *testing.T) {
 		"DELETE /system/api/leases/" + leaseID:            answer(200, `{"id":"`+leaseID+`","state":"bogus"}`),
 		"DELETE /system/api/work-volumes/desk-p":          answer(202, ``),
 		"DELETE /system/api/work-volumes/desk-q":          answer(500, ``),
+		"DELETE /system/api/work-volumes/desk-none":       answer(404, `{"code":"NO_SUCH_WORK_VOLUME","message":"No work volume desk-none"}`),
+		"GET /system/api/leases/" + unknownLease:          answer(404, `{"code":"NO_SUCH_LEASE","message":"No lease `+unknownLease+`"}`),
 		"GET /system/api/targets": answer(200, `[{"id":"`+leaseID+`","name":"lab","engineId":" e ","hostname":"h",`+
 			`"reservations":{"desk":2}},{"id":"no"}]`),
 	})
@@ -154,7 +160,7 @@ func TestReadsAndEnds(t *testing.T) {
 	if l, err := c.Get(bg, leaseID); err != nil || l.State != systemleases.Running {
 		t.Fatal(l, err)
 	}
-	if l, err := c.Get(bg, "00000000-0000-4000-8000-000000000009"); err != nil || l != nil {
+	if l, err := c.Get(bg, unknownLease); err != nil || l != nil {
 		t.Fatal("a lease qits-system does not know is none", l, err)
 	}
 	if l, err := c.End(bg, leaseID); err != nil || l.State != systemleases.Unknown {
@@ -181,6 +187,57 @@ func TestReadsAndEnds(t *testing.T) {
 	targets, err := c.Targets(bg)
 	if err != nil || len(targets) != 2 || targets[0].EngineID != "e" || targets[0].DeskReservation != 2 || targets[1].ID != "" {
 		t.Fatal(targets, err)
+	}
+}
+
+// A lease or a work volume is gone only by its code, or, from a qits-system
+// that sends none, by the exact sentence. A desk's lease is dropped on it, so
+// any other 404 is a failure (qits-4388).
+func TestOnlyA404ThatNamesTheThingIsGone(t *testing.T) {
+	const key = "desk-p"
+	calls := map[string]struct {
+		request, code, sentence string
+		call                    func(c *systemleases.Client) (gone bool, err error)
+	}{
+		"read": {"GET /system/api/leases/" + leaseID, "NO_SUCH_LEASE", "No lease " + leaseID,
+			func(c *systemleases.Client) (bool, error) {
+				l, err := c.Get(bg, leaseID)
+				return l == nil && err == nil, err
+			}},
+		"end": {"DELETE /system/api/leases/" + leaseID, "NO_SUCH_LEASE", "No lease " + leaseID,
+			func(c *systemleases.Client) (bool, error) {
+				l, err := c.End(bg, leaseID)
+				return l == nil && err == nil, err
+			}},
+		"purge": {"DELETE /system/api/work-volumes/" + key, "NO_SUCH_WORK_VOLUME", "No work volume " + key,
+			func(c *systemleases.Client) (bool, error) {
+				ok, err := c.PurgeWorkVolume(bg, key)
+				return !ok && err == nil, err
+			}},
+	}
+	for name, k := range calls {
+		for what, a := range map[string]struct {
+			status int
+			body   string
+			gone   bool
+		}{
+			"the code":                        {404, `{"code":"` + k.code + `","message":"reworded"}`, true},
+			"the sentence and no code":        {404, `{"message":"` + k.sentence + `"}`, true},
+			"another code with the sentence":  {404, `{"code":"NO_SUCH_ROUTE","message":"` + k.sentence + `"}`, false},
+			"another sentence":                {404, `{"message":"` + k.sentence + ` that waits or runs"}`, false},
+			"another thing's code":            {404, `{"code":"NO_SUCH_EXEC","message":"No exec x"}`, false},
+			"no body":                         {404, ``, false},
+			"a proxy's page":                  {404, `<html>404 page not found</html>`, false},
+			"the code with another status":    {500, `{"code":"` + k.code + `","message":"` + k.sentence + `"}`, false},
+			"the sentence of another service": {404, `{"error":"` + k.sentence + `"}`, false},
+		} {
+			c, _ := fake(t, map[string]func() (int, string){k.request: answer(a.status, a.body)})
+			gone, err := k.call(c)
+			var refused *systemleases.Refused
+			if gone != a.gone || !a.gone && (!errors.As(err, &refused) || refused.Status != a.status) {
+				t.Errorf("%s, %s: gone %v, error %v; want gone %v", name, what, gone, err, a.gone)
+			}
+		}
 	}
 }
 
