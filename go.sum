@@ -141,7 +141,7 @@ qits.wohlben.eu/qits-integrations-golib v0.20261222.153858 h1:MoW72t5qTt80EpxmNb
 qits.wohlben.eu/qits-integrations-golib v0.20261222.153858/go.mod h1:CiStfu4z1L5qd0bX8GjnmAMLw02/eXVjGk9Mw6HN9X4=
 qits.wohlben.eu/qits-release-golden-masters v0.20261222.90904 h1:b6//3Rxz9kiolKhqfmoRCFRMcfQpPM/FDUMbsKazcyA=
 qits.wohlben.eu/qits-release-golden-masters v0.20261222.90904/go.mod h1:JMMGWRRDEzylo8OPoTt4WH3gcuG+eOiZZTXpGRVDBYw=
-qits.wohlben.eu/qits-system-golden-masters v0.20261222.122528 h1:SKsOXUfAW1XV4F738JuQii/XOjkzCuVkPC4TfNziZQ8=
-qits.wohlben.eu/qits-system-golden-masters v0.20261222.122528/go.mod h1:OwHtCpguTY0POF1QxZp+uCFvVXN5nEK4BBrxcI0YY20=
+qits.wohlben.eu/qits-system-golden-masters v0.20261222.182103 h1:Q6U60qgYwKjoBFevG+atJGDqbdEWhZdX9usYuW2CFck=
+qits.wohlben.eu/qits-system-golden-masters v0.20261222.182103/go.mod h1:OwHtCpguTY0POF1QxZp+uCFvVXN5nEK4BBrxcI0YY20=
 qits.wohlben.eu/qits-workspace-daemon-golden-masters v0.20261222.174946 h1:beR79qpDC2FtQVITDV9s6iH8mFGVKQQHbTb78m6Ohcw=
 qits.wohlben.eu/qits-workspace-daemon-golden-masters v0.20261222.174946/go.mod h1:3zkZuSlSBoj4LBT4FnubOh0Y18hWfF5F1DOL2mq8rgU=
