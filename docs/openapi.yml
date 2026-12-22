@@ -2642,6 +2642,7 @@ components:
       properties:
         mode:
           type: string
+          enum: [FLOW, PHASE]
           description: "FLOW (every phase from here on) or PHASE (the next one only), in any case."
         rule:
           type: string
@@ -2698,6 +2699,7 @@ components:
           description: "The sketch's or the design's id."
         kind:
           type: string
+          enum: [IMAGE, DESIGN]
           pattern: \S
           description: "IMAGE for a sketch, DESIGN for a design, in any case."
     WorkDossierAssetInlined:
