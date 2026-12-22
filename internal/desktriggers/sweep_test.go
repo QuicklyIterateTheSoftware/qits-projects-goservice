@@ -439,3 +439,59 @@ func TestKeep(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// sentWindow inserts a window typed into p1's desk at the fixture's time.
+func (f *fixture) sentWindow(id string) {
+	f.t.Helper()
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at, command_id)
+		values ($1, 'p1', $2, $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)
+}
+
+// A typed prompt held in Claude Code's own input queue behind a running turn
+// is waiting, not lost: no nudge, no UNDELIVERED, no issue; the turn that
+// takes it confirms it delivered.
+func TestASentWindowStillQueuedIsWaiting(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	iss := &issues{}
+	f.s.Issues = iss
+	w := "00000000-0000-4000-8000-0000000000c1"
+	f.sentWindow(w)
+	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: "cmd-1"}
+	f.pass(61 * time.Second)
+	f.pass(61 * time.Second)
+	f.pass(10 * time.Minute)
+	got := f.window(w)
+	if got.State != desktriggers.Sent || got.NudgedAt != nil || f.p.submits != 0 || iss.filed != 0 || got.Issue != nil ||
+		text(got.LastDetail) != "Typed; waiting in the desk's input queue behind a running turn." {
+		t.Fatalf("%+v", got)
+	}
+	taken := f.now.Add(-time.Minute)
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
+	f.pass(time.Second)
+	got = f.window(w)
+	if got.State != desktriggers.Delivered || got.ConfirmedAt == nil || got.Issue != nil || iss.filed != 0 || f.p.submits != 0 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A typed prompt neither taken nor queued keeps today's path: one lone
+// Enter, then UNDELIVERED with an issue.
+func TestASentWindowNeitherTakenNorQueuedIsUndelivered(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	iss := &issues{}
+	f.s.Issues = iss
+	w := "00000000-0000-4000-8000-0000000000c2"
+	f.sentWindow(w)
+	f.p.reading = desktriggers.Reading{KeptCommandID: "cmd-1"}
+	f.pass(61 * time.Second)
+	if got := f.window(w); got.State != desktriggers.Sent || got.NudgedAt == nil || f.p.submits != 1 {
+		t.Fatalf("%+v", got)
+	}
+	f.pass(61 * time.Second)
+	got := f.window(w)
+	if got.State != desktriggers.Undelivered || got.Issue == nil || iss.filed != 1 {
+		t.Fatalf("%+v", got)
+	}
+}

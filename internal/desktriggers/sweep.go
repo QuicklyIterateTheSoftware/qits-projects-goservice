@@ -73,7 +73,9 @@ type Reading struct {
 	Kind ReadingKind
 	// TakenAt is when the transcript shows the turn; nil if it does not.
 	TakenAt *time.Time
-	// Queued: a turn carrying it still waits untyped in the daemon.
+	// Queued: a turn carrying it still waits, either untyped in the daemon's
+	// inbox queue or typed and held in Claude Code's own input queue behind a
+	// running turn.
 	Queued bool
 	// LastPromptAt is the kept command's latest user turn.
 	LastPromptAt *time.Time
@@ -445,6 +447,9 @@ const (
 	settle
 )
 
+// waitingInQueue is the detail of a typed window whose prompt still waits.
+const waitingInQueue = "Typed; waiting in the desk's input queue behind a running turn."
+
 func awaits(w store.DeskTriggerWindow) bool {
 	return w.State == Sent || w.State == Queued || (w.State == Undelivered && w.IssueResolvedAt == nil)
 }
@@ -560,6 +565,17 @@ func (s *Service) read(w *store.DeskTriggerWindow, now time.Time, r Reading) (fo
 	case Sent:
 		if sent == nil {
 			w.SentAt = &now
+			return nothing, "", true
+		}
+		if r.Queued {
+			// Claude Code holds the typed prompt in its own input queue until
+			// the running turn takes it: waiting, not lost. No nudge, no
+			// UNDELIVERED; a later reading with TakenAt confirms it.
+			if w.LastDetail != nil && *w.LastDetail == waitingInQueue {
+				return nothing, "", false
+			}
+			detail := waitingInQueue
+			w.LastDetail = &detail
 			return nothing, "", true
 		}
 		if w.NudgedAt == nil {
