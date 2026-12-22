@@ -573,8 +573,17 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "epicId", epic.id, "qualifiedId", epic.qid, "refinementId", room,
 			"sketchId", sketch), []string{tok}}
 	},
-	"a-ticket-with-a-design":                   ticketWithADesign,
-	"a-refinement-room-named-by-its-work-item": ticketWithADesign,
+	"a-ticket-with-a-design": ticketWithADesign,
+	"a-refinement-room-named-by-its-work-item": func(t testing.TB, b *backend, state string) seeded {
+		s := ticketWithADesign(t, b, state)
+		room := "/refinements/" + s.params["refinementId"]
+		b.call(seederName, "PUT", room+"/prompt-draft", map[string]any{
+			"content": `{"type":"doc","content":[{"type":"paragraph","text":"Add the CSV export."}]}`})
+		s.params["sketchId"] = b.call(seederName, "POST", room+"/prompt-attachments", map[string]any{
+			"label": "Export data flow", "source": "SKETCH", "dataBase64": base64.StdEncoding.EncodeToString(figurePNG)})["id"].(string)
+		s.params["slug"] = "contract-" + s.tokens[0]
+		return s
+	},
 	"a-refinement-room-with-a-prompt-draft": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
