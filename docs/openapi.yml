@@ -1246,6 +1246,7 @@ components:
       properties:
         reason:
           type: string
+          description: "Why the idea is archived."
     IdeaCreate:
       description: A new idea.
       type: object
@@ -1450,12 +1451,10 @@ components:
       properties:
         above:
           type: string
-          description: "The idea this one now sits directly above, by its id or its\
-            \ logical id."
+          description: "The idea this one then sits directly above: its logical id or its UUID."
         below:
           type: string
-          description: "The idea this one now sits directly below, by its id or its\
-            \ logical id."
+          description: "The idea this one then sits directly below: its logical id or its UUID."
     Instant:
       type: string
       format: date-time
@@ -3599,9 +3598,30 @@ paths:
         \ which INCLUDES them beside the rest (it does not narrow to them); status\
         \ narrows to one derived status. The project is its id or its slug."
       operationId: listIdeas
+      x-qits-action:
+        version: 1
+        command: ideas list
+        summary: "A project's ideas in rank order: the highest priority first, the unranked after them, and
+          oldest first among equals."
+        notes:
+        - "Each row is the logical id (such as qits-i-12), status, whether archived, priority (empty
+          when unranked), title and when it last changed."
+        - "The archived ones are left out unless --archived is given, which adds them beside the
+          rest."
+        - "Refusals: 400 a status it does not know, 404 a project it does not know."
+        examples:
+        - "qits ideas list --project qits"
+        - "qits ideas list --project qits --archived --status planned -o json"
+        args:
+          project: { completes: projects list }
+          archived: {}
+          status: {}
+        output:
+          rows: ideas
+          columns: [qualifiedId, status, archived, priority, title, updatedAt]
       parameters:
-      - description: true includes the archived ideas beside the others.
-        name: archived
+      - name: archived
+        description: "Show the archived ideas too, beside the others."
         in: query
         schema:
           type: boolean
@@ -3611,14 +3631,14 @@ paths:
         in: query
         schema:
           type: string
-      - description: Only the ideas at this status.
+      - name: status
+        description: "Only ideas at this status: PLANNED, QUEUED or DONE, in any case."
         schema:
           type: string
           enum:
           - PLANNED
           - QUEUED
           - DONE
-        name: status
         in: query
       responses:
         "200":
@@ -3652,6 +3672,30 @@ paths:
         \ characters; enabledBy one idea of the same project that is not itself enabled\
         \ by another."
       operationId: createIdea
+      x-qits-action:
+        version: 1
+        command: ideas create
+        summary: "Write a new idea of a project."
+        notes:
+        - "Reads the payload, a JSON object such as {\"project\":\"qits\",\"title\":\"...\"}, on
+          stdin and sends it unchanged. \"project\" is the project's id or slug."
+        - "The title is one line (no line break, at most one '.', fewer than 20 whitespace
+          characters); the description at most 3 paragraphs and 600 characters; \"enabledBy\" names
+          one idea of the same project that is not itself enabled by another. The idea starts
+          PLANNED."
+        - "The command prints the idea, its logical id first."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
+          schema with the required fields named, and exits with 0."
+        - "Refusals: 400 a title, description or enabledBy breaking its rule, 403 an agent, or the
+          desk in another project, 404 a project it does not know."
+        examples:
+        - "qits ideas create </dev/null"
+        - "echo '{\"project\":\"qits\",\"title\":\"Faster builds\"}' | qits ideas create"
+        - "jq -n --rawfile d idea.md '{project:\"qits\",title:\"Share the build
+          cache\",description:$d}' | qits ideas create -o json"
+        stdin: body
+        output:
+          columns: [qualifiedId, status, archived, priority, title, updatedAt]
       requestBody:
         content:
           application/json:
@@ -3693,10 +3737,35 @@ paths:
         \ already enables others is refused, and a priority is written only on an\
         \ idea neither archived nor DONE."
       operationId: patchIdea
+      x-qits-action:
+        version: 1
+        command: ideas update
+        summary: "Edit an idea's title, description, enabledBy or priority."
+        notes:
+        - "Reads a JSON merge patch on stdin and sends it unchanged: a property left out stays as it
+          is, null clears description, enabledBy or priority."
+        - "The rules are the create's; a priority is an integer, and an archived or DONE idea takes
+          none (HTTP 409). To move an idea among the others, `qits ideas rank` is simpler. The
+          status is derived and the archive has its own commands."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
+          schema with the required fields named, and exits with 0."
+        - "Refusals: 400 a patch it does not take, 403 an agent, or the desk in another project, 404
+          an idea it does not know."
+        examples:
+        - "qits ideas update </dev/null"
+        - "echo '{\"title\":\"Share the build cache across runners\"}' | qits ideas --entity
+          qits-i-12 update"
+        - "echo '{\"enabledBy\":null}' | qits ideas update --entity qits-i-12"
+        args:
+          id: { option: --entity }
+        stdin: body
+        output:
+          columns: [qualifiedId, status, archived, priority, title, updatedAt]
       parameters:
       - name: id
+        description: "The idea: its logical id (such as qits-i-12) or its UUID, passed to the service as it
+          is."
         in: path
-        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3744,10 +3813,29 @@ paths:
         \ included, with their status), the ideas it enables, and the idea enabling\
         \ it in brief."
       operationId: getIdea
+      x-qits-action:
+        version: 1
+        command: ideas details
+        summary: "One idea: its title, status, whether it is archived and why, the idea enabling it, its
+          description, the ideas it enables, and the work it inspired."
+        notes:
+        - "The work it inspired is every work item naming it as inspiredBy, DROPPED ones included,
+          with their status."
+        - "-o json prints the service's answer: the idea with inspired, enables and enabledByIdea.
+          The table shows how many there are."
+        - "Refusals: 404 an idea it does not know."
+        examples:
+        - "qits ideas details --entity qits-i-12"
+        - "qits ideas --entity qits-i-12 details -o json"
+        args:
+          id: { option: --entity }
+        output:
+          columns: [qualifiedId, status, archived, priority, title, archiveReason, enabledByQualifiedId, description, enables, inspired, createdAt, updatedAt]
       parameters:
       - name: id
+        description: "The idea: its logical id (such as qits-i-12) or its UUID, passed to the service as it
+          is."
         in: path
-        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3780,10 +3868,26 @@ paths:
         \ clears its priority. Allowed at every status, and the status does not change.\
         \ Archiving an archived idea restates the reason."
       operationId: archiveIdea
+      x-qits-action:
+        version: 1
+        command: ideas archive
+        summary: "Archive an idea: hide it from the list, and say why. Ideas are never deleted."
+        notes:
+        - "Allowed at every status, and the status does not change. Archiving an archived idea
+          states the reason again."
+        - "Refusals: 403 an agent, or the desk in another project, 404 an idea it does not know."
+        examples:
+        - "qits ideas --entity qits-i-12 archive --reason 'Folded into the cache epic.'"
+        args:
+          id: { option: --entity }
+          body.reason: {}
+        output:
+          columns: [qualifiedId, status, archived, priority, title, updatedAt]
       parameters:
       - name: id
+        description: "The idea: its logical id (such as qits-i-12) or its UUID, passed to the service as it
+          is."
         in: path
-        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3828,10 +3932,36 @@ paths:
         \ nothing below the drop is written. Every idea whose priority moved is announced\
         \ as IdeaUpdated. Answers the renumbered ideas in order."
       operationId: reprioritizeIdea
+      x-qits-action:
+        version: 1
+        command: ideas rank
+        summary: "Move an idea in its project's rank order: directly above or directly below another."
+        notes:
+        - "Give exactly one of --above and --below."
+        - "It prints each idea whose priority the move wrote, highest first: its logical id and its
+          new priority. `qits ideas list` then answers in the new order."
+        - "Only rankable ideas move or anchor a move: not archived and not DONE."
+        - "-o json prints the service's answer:
+          {\"items\":[{\"id\",\"qualifiedId\",\"priority\"},...]}."
+        - "Refusals: 400 an anchor that is the idea itself, unknown, of another project, archived or
+          DONE, 403 an agent, or the desk in another project, 404 an idea it does not know, 409 an
+          idea that is archived or DONE."
+        examples:
+        - "qits ideas --entity qits-i-12 rank --above qits-i-7"
+        - "qits ideas rank --entity qits-i-12 --below qits-i-7 -o json"
+        args:
+          id: { option: --entity }
+          body.above: {}
+          body.below: {}
+        exactlyOne: [body.above, body.below]
+        output:
+          rows: items
+          columns: [qualifiedId, priority]
       parameters:
       - name: id
+        description: "The idea: its logical id (such as qits-i-12) or its UUID, passed to the service as it
+          is."
         in: path
-        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -3876,10 +4006,24 @@ paths:
       description: "Clears archived, archiveReason and archivedAt. An idea that is\
         \ not archived is answered as it is."
       operationId: unarchiveIdea
+      x-qits-action:
+        version: 1
+        command: ideas unarchive
+        summary: "Take an idea out of the archive, so the list shows it again."
+        notes:
+        - "It clears the archive and its reason. An idea that is not archived is answered as it is."
+        - "Refusals: 403 an agent, or the desk in another project, 404 an idea it does not know."
+        examples:
+        - "qits ideas --entity qits-i-12 unarchive"
+        args:
+          id: { option: --entity }
+        output:
+          columns: [qualifiedId, status, archived, priority, title, updatedAt]
       parameters:
       - name: id
+        description: "The idea: its logical id (such as qits-i-12) or its UUID, passed to the service as it
+          is."
         in: path
-        description: "The idea: its id or its logical id (<project slug>-i-<n>)."
         required: true
         schema:
           type: string
@@ -7307,6 +7451,26 @@ x-qits-action-groups:
       rooms, wrapper-closings shows where its VERIFIED tickets' wrapper closings stand, reconcile
       reads one's project.yml again and re-asserts its domain, agent-capabilities shows what the
       agent harnesses can do, agent-sessions lists the agent sessions one's desk container ran."
+  ideas:
+    summary: "A project's ideas: short, titled notes that an epic or a ticket names as its inspiration
+      (\"inspiredBy\")."
+    notes:
+    - "list shows a project's ideas, details shows one with the work it inspired and the ideas it
+      enables, create writes one, update edits it, archive and unarchive hide it from the list and
+      bring it back, rank moves it above or below another, and spawn files an epic or a ticket from
+      it."
+    - "An idea is not a work item: it has no lifecycle you move, no comment thread, no children and
+      no delete. Its status is derived from the work naming it: PLANNED (no counted work names it),
+      QUEUED (some does, not all DONE) or DONE (every counted item DONE); DROPPED work is not
+      counted. One idea may name another of its project as \"enabledBy\"."
+    - "A write reads its payload, a JSON document, on stdin. With nothing on stdin (a terminal, or
+      empty) it sends nothing and prints the payload's JSON schema instead."
+    - "--entity is the idea's logical id (<project slug>-i-<n>, such as qits-i-12), as list and
+      create print it, or its UUID."
+    - "Reading takes qits:admin or qits:agent. Writing (create, update, archive, unarchive, rank,
+      spawn) takes the project's delivery desk, in its own project, or an admin."
+    - "An agent does not write ideas: it files a ticket or an epic with `qits work create`, and asks
+      the desk with an @desk comment to file or link an idea."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

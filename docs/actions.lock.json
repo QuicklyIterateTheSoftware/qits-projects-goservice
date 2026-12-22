@@ -1,6 +1,111 @@
 {
   "version": 1,
   "commands": {
+    "ideas archive": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--reason"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "ideas create": {
+      "stdin": "json"
+    },
+    "ideas details": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "ideas list": {
+      "args": [
+        {
+          "names": [
+            "--archived"
+          ],
+          "type": "boolean"
+        },
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--status"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "ideas rank": {
+      "args": [
+        {
+          "names": [
+            "--above"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--below"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "exactlyOne": [
+        "--above",
+        "--below"
+      ]
+    },
+    "ideas unarchive": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "ideas update": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
     "projects agent-capabilities": {},
     "projects list": {},
     "projects wrapper-closings": {
