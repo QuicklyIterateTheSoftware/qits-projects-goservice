@@ -72,11 +72,11 @@ func TestTheTriggerTurn(t *testing.T) {
 	if r := p.Turn(bg, "p-alpha", "m", nil); r.Kind != desktriggers.TurnAnswered || r.TakenAt != nil {
 		t.Fatalf("%+v", r)
 	}
-	routes.Set("POST front-desk/turn", 200, `{"takenAt":"2026-12-08T10:00:00Z","queued":true,"lastPromptAt":"bad","keptCommandId":"c2"}`)
+	routes.Set("POST front-desk/turn", 200, `{"takenAt":"2026-12-08T10:00:00Z","queued":true,"idleSince":"2026-12-08T09:55:00Z","lastPromptAt":"bad","keptCommandId":"c2"}`)
 	cmd := "c1"
 	r := p.Turn(bg, "p-alpha", "desk trigger w", &cmd)
 	if r.Kind != desktriggers.TurnAnswered || !r.TakenAt.Equal(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)) || !r.Queued ||
-		r.LastPromptAt != nil || r.KeptCommandID != "c2" {
+		r.LastPromptAt != nil || r.KeptCommandID != "c2" || r.IdleSince == nil || !r.IdleSince.Equal(time.Date(2026, 12, 8, 9, 55, 0, 0, time.UTC)) {
 		t.Fatalf("%+v", r)
 	}
 	took := routes.Requests()

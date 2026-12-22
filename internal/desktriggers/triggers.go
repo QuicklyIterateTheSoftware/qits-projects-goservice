@@ -40,6 +40,7 @@ const (
 	DefaultSweepInterval = 30 * time.Second
 	DefaultGiveUp        = 4 * time.Hour
 	DefaultConfirmWithin = 60 * time.Second
+	DefaultIdleWithin    = 3 * time.Minute
 )
 
 // Trigger is one thing a project's desk should hear about, as a source read
@@ -110,15 +111,16 @@ type Service struct {
 	// files none.
 	Issues Issues
 	// Window is how long a window admits; GiveUp how long a closed one may
-	// stay owed; ConfirmWithin how long a typed one may wait for its turn.
-	Window, GiveUp, ConfirmWithin time.Duration
+	// stay owed; ConfirmWithin how long a typed one may wait for its turn;
+	// IdleWithin how long an idle desk may hold a prompt before it counts as lost.
+	Window, GiveUp, ConfirmWithin, IdleWithin time.Duration
 }
 
 // New builds the desk triggers with every ported source and d's settings.
 func New(d *app.Deps) *Service {
 	cfg := d.Config.Desk
 	s := &Service{D: d, Window: or(cfg.TriggerWindow, DefaultWindow), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
-		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin)}
+		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin)}
 	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{}, reviewMentioned{}, oomKilled{},
 		errorOpened{}, waitBroken{}, newTargetConnectivity(d), capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
 		requestStalled{d: d}})

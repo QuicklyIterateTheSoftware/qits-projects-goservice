@@ -150,11 +150,13 @@ type Desk struct {
 	// how often the trigger sweep runs (_SWEEP_INTERVAL, 30s);
 	// TriggerGiveUp how long a closed window may stay owed (_GIVE_UP, 4h);
 	// TriggerConfirmWithin how long a typed window may wait for its turn
-	// (_CONFIRM_WITHIN, 60s).
+	// (_CONFIRM_WITHIN, 60s); TriggerIdleWithin how long a desk that sits idle
+	// may hold a prompt untyped before it counts as lost (_IDLE_WITHIN, 3m).
 	TriggerWindow        time.Duration
 	TriggerSweepInterval time.Duration
 	TriggerGiveUp        time.Duration
 	TriggerConfirmWithin time.Duration
+	TriggerIdleWithin    time.Duration
 }
 
 // Load reads the configuration from the environment. It refuses when a
@@ -267,7 +269,8 @@ func loadDesk(domain string) (Desk, error) {
 	}{{"QITS_PROJECTS_DESK_TRIGGERS_WINDOW", &d.TriggerWindow, 15 * time.Minute},
 		{"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", &d.TriggerSweepInterval, 30 * time.Second},
 		{"QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", &d.TriggerGiveUp, 4 * time.Hour},
-		{"QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN", &d.TriggerConfirmWithin, 60 * time.Second}} {
+		{"QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN", &d.TriggerConfirmWithin, 60 * time.Second},
+		{"QITS_PROJECTS_DESK_TRIGGERS_IDLE_WITHIN", &d.TriggerIdleWithin, 3 * time.Minute}} {
 		if *n.into, err = duration(n.name, n.def); err != nil {
 			return Desk{}, err
 		}

@@ -495,3 +495,100 @@ func TestASentWindowNeitherTakenNorQueuedIsUndelivered(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// A prompt the daemon holds while the desk has sat idle past IdleWithin is
+// lost, not waiting (qits-4738).
+func TestAQueuedWindowHeldWhileTheDeskIsIdleIsUndelivered(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	iss := &issues{}
+	f.s.Issues = iss
+	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
+	w := f.only("p1")
+	pos := int32(1)
+	cmd := "cmd-1"
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptQueued, CommandID: &cmd, Position: &pos}
+	idle := f.now.Add(15*time.Minute - 10*time.Minute)
+	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle}
+	f.pass(15 * time.Minute)
+	got := f.window(w.ID)
+	if got.State != desktriggers.Undelivered || got.Issue == nil || iss.filed != 1 || got.QueueSeenAt == nil ||
+		!strings.HasPrefix(text(got.LastDetail), "Held in the desk daemon's queue since ") ||
+		!strings.Contains(text(got.LastDetail), "while the desk was idle since 2026-12-08T10:05:00Z; never typed.") || f.p.submits != 0 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A typed prompt held in Claude Code's queue while the desk is idle gets the
+// lone Enter, then is raised.
+func TestASentWindowHeldWhileTheDeskIsIdleIsNudgedThenUndelivered(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	iss := &issues{}
+	f.s.Issues = iss
+	w := "00000000-0000-4000-8000-0000000000d1"
+	f.sentWindow(w)
+	idle := f.now.Add(-time.Hour)
+	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle, KeptCommandID: "cmd-1"}
+	f.pass(30 * time.Second)
+	if got := f.window(w); got.NudgedAt != nil || f.p.submits != 0 {
+		t.Fatalf("%+v", got)
+	}
+	f.pass(31 * time.Second)
+	if got := f.window(w); got.State != desktriggers.Sent || got.NudgedAt == nil || f.p.submits != 1 {
+		t.Fatalf("%+v", got)
+	}
+	f.pass(61 * time.Second)
+	got := f.window(w)
+	if got.State != desktriggers.Undelivered || got.Issue == nil || iss.filed != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// Without idleSince (a turn running, or an older daemon) a held prompt waits
+// however long it takes (qits-4370), and is delivered once taken.
+func TestAHeldWindowWithoutIdleSinceKeepsWaiting(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	iss := &issues{}
+	f.s.Issues = iss
+	sent := "00000000-0000-4000-8000-0000000000d2"
+	f.sentWindow(sent)
+	queued := "00000000-0000-4000-8000-0000000000d3"
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, accepted_at, command_id)
+		values ($1, 'p1', $2, $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
+	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: "cmd-1"}
+	for range 20 {
+		f.pass(10 * time.Minute)
+	}
+	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Sent || b.State != desktriggers.Queued ||
+		f.p.submits != 0 || iss.filed != 0 || a.Issue != nil || b.Issue != nil {
+		t.Fatalf("%+v %+v", a, b)
+	}
+	taken := f.now.Add(-time.Minute)
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
+	f.pass(time.Second)
+	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Delivered || b.State != desktriggers.Delivered {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+// An idle stretch shorter than IdleWithin is not yet a loss.
+func TestAHeldWindowIdleForLessThanTheBoundKeepsWaiting(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	iss := &issues{}
+	f.s.Issues = iss
+	sent := "00000000-0000-4000-8000-0000000000d4"
+	f.sentWindow(sent)
+	queued := "00000000-0000-4000-8000-0000000000d5"
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, accepted_at, command_id)
+		values ($1, 'p1', $2, $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
+	idle := f.now.Add(30*time.Second - f.s.IdleWithin + time.Minute)
+	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle, KeptCommandID: "cmd-1"}
+	f.pass(30 * time.Second)
+	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Sent || b.State != desktriggers.Queued ||
+		f.p.submits != 0 || iss.filed != 0 || a.Issue != nil || b.Issue != nil {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
