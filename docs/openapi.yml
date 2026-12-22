@@ -4080,29 +4080,63 @@ paths:
       description: "Narrowed by agent, repository (id or name), route and screenshot;\
         \ archived pitches only with archived=true."
       operationId: listPitches
+      x-qits-action:
+        version: 1
+        command: pitches list
+        summary: "A project's pitches, the most recently changed first, without their HTML."
+        notes:
+        - "Each row is the id, the agent, the repository, the route, the screenshot, the latest
+          version, when it was archived, the title and when it last changed."
+        - "The archived ones are left out unless --archived is given, which adds them beside the
+          rest."
+        - "Refusals: 403 an agent or the desk in another project, 404 a project or repository it
+          does not know."
+        examples:
+        - "qits pitches list --project qits"
+        - "qits pitches list --project qits --agent ui-builder --repository qits-landing-app --route
+          /work"
+        - "qits pitches list --project qits --screenshot work/board-desktop-dark.html --archived -o
+          json"
+        args:
+          project: { completes: projects list }
+          agent: {}
+          repository: {}
+          route: {}
+          screenshot: {}
+          archived: {}
+        output:
+          rows: pitches
+          columns: [id, agent, repositoryName, route, screenshot, latestVersion, archivedAt, title, updatedAt]
       parameters:
       - name: agent
+        description: "Only this named agent's pitches, such as ui-builder."
         in: query
         schema:
           type: string
       - name: archived
+        description: "Show the archived pitches too, beside the others."
         in: query
         schema:
           type: boolean
           default: false
       - name: project
+        required: true
+        description: "The project: its id or its slug."
         in: query
         schema:
           type: string
       - name: repository
+        description: "Only the pitches over this repository's screenshots: its id or its name."
         in: query
         schema:
           type: string
       - name: route
+        description: "Only the pitches over this route, as the freeze names it (for example /work)."
         in: query
         schema:
           type: string
       - name: screenshot
+        description: "Only the pitches over this screenshot: its file in the freeze's manifest."
         in: query
         schema:
           type: string
@@ -4137,6 +4171,33 @@ paths:
         \ agent's; anyone else is a 403. The HTML is at most qits.projects.pitch-max-bytes\
         \ (413), and not empty (400)."
       operationId: createPitch
+      x-qits-action:
+        version: 1
+        command: pitches create
+        summary: "Pitch a new mock of one of the UI builder's screenshots, as its first version."
+        notes:
+        - "Reads the payload, a JSON object, on stdin and sends it unchanged: {\"project\",
+          \"repository\", \"route\", \"screenshot\", \"kind\", \"viewport\", \"colorScheme\"?,
+          \"manifestVersion\", \"title\", \"note\"?, \"html\", \"versionNote\"?}."
+        - "\"project\" is the project's id or slug and \"repository\" the repository's id or name;
+          \"route\", \"screenshot\" (the file in the freeze's manifest), \"kind\", \"viewport\",
+          \"colorScheme\" and \"manifestVersion\" are the freeze's. \"html\" is a complete HTML
+          document with inline styles and no scripts; \"versionNote\" says what version 1 is."
+        - "The command prints the pitch, its id first."
+        - "Only a named agent may create a pitch, in its own project; it becomes the pitch's owner."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
+          schema with the required fields named, and exits with 0."
+        - "Refusals: 400 a field it does not take or an empty html, 403 a caller that is not a named
+          agent of the project, 404 a project or repository it does not know, 413 html too large."
+        examples:
+        - "qits pitches create </dev/null"
+        - "jq -n --rawfile h board.html '{project:\"qits\", repository:\"qits-landing-app\",
+          route:\"/work\", screenshot:\"work/board-desktop-dark.html\", kind:\"DATA\",
+          viewport:\"DESKTOP\", colorScheme:\"DARK\", manifestVersion:\"2026.1113.1\", title:\"A
+          darker board header\", html:$h}' | qits pitches create"
+        stdin: body
+        output:
+          columns: [id, title, agent, repositoryName, repositoryId, route, screenshot, kind, viewport, colorScheme, manifestVersion, latestVersion, archivedAt, createdAt, updatedAt, note]
       requestBody:
         content:
           application/json:
@@ -4206,8 +4267,24 @@ paths:
       summary: "Archive a pitch: hidden from the default listing, nothing deleted"
       description: "The pitch's agent, qits:admin or qits:desk-admin. Idempotent."
       operationId: archivePitch
+      x-qits-action:
+        version: 1
+        command: pitches archive
+        summary: "Archive a pitch: hide it from the list. Nothing is deleted, and archiving an archived
+          pitch changes nothing."
+        notes:
+        - "The pitch's agent, qits:admin, qits:admin-agent or qits:desk-admin may archive it."
+        - "Refusals: 403 a caller that is neither the pitch's agent nor an admin, 404 a pitch it
+          does not know."
+        examples:
+        - "qits pitches archive --pitch 6f1c0e2a-..."
+        args:
+          id: { option: --pitch }
+        output:
+          columns: [id, title, agent, repositoryName, repositoryId, route, screenshot, kind, viewport, colorScheme, manifestVersion, latestVersion, archivedAt, createdAt, updatedAt, note]
       parameters:
       - name: id
+        description: "The pitch: its id, passed to the service as it is."
         in: path
         required: true
         schema:
@@ -4242,8 +4319,32 @@ paths:
       description: Only the pitch's agent; an archived pitch is a 409. Answers the
         new version without its HTML.
       operationId: addPitchVersion
+      x-qits-action:
+        version: 1
+        command: pitches add-version
+        summary: "Add a version to a pitch: the next number after its latest. Earlier versions stay as they
+          are."
+        notes:
+        - "Reads the payload, {\"html\":\"...\",\"note\"?:\"...\"}, on stdin and sends it unchanged.
+          \"html\" is a complete HTML document with inline styles and no scripts; \"note\" says what
+          changed. The command prints the new version without its HTML."
+        - "Only the pitch's own agent may add a version, and an archived pitch takes none."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
+          schema with the required fields named, and exits with 0."
+        - "Refusals: 400 an empty html, 403 a caller that is not the pitch's agent, 404 a pitch it
+          does not know, 409 an archived pitch, 413 html too large."
+        examples:
+        - "qits pitches add-version --pitch 6f1c0e2a-... </dev/null"
+        - "jq -n --rawfile h board.html '{html:$h, note:\"Saved views under the filters\"}' | qits
+          pitches add-version --pitch 6f1c0e2a-..."
+        args:
+          id: { option: --pitch }
+        stdin: body
+        output:
+          columns: [number, htmlBytes, note, createdAt]
       parameters:
       - name: id
+        description: "The pitch: its id, passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7471,6 +7572,25 @@ x-qits-action-groups:
       spawn) takes the project's delivery desk, in its own project, or an admin."
     - "An agent does not write ideas: it files a ticket or an epic with `qits work create`, and asks
       the desk with an @desk comment to file or link an idea."
+  pitches:
+    summary: "A project's pitches: mock HTML snapshots a named agent (such as ui-builder) draws over one of
+      the UI builder's screenshots, kept per agent with every version."
+    notes:
+    - "list shows a project's pitches, show one with its versions or one version's HTML, create
+      pitches a new one, add-version adds a version to one, and archive hides one from the list."
+    - "A pitch names the repository, route and screenshot of the freeze it was drawn over, its kind
+      (DATA, NO_DATA, PENDING or ERROR), viewport (PHONE, TABLET or DESKTOP), color scheme (LIGHT,
+      DARK, or none) and the freeze's manifest version. Versions are never rewritten: each change is
+      a new one."
+    - "A write reads its payload, a JSON document, on stdin. With nothing on stdin (a terminal, or
+      empty) it sends nothing and prints the payload's JSON schema instead."
+    - "--pitch is the pitch's id, as list and create print it."
+    - "Reading takes qits:admin, qits:admin-agent, qits:desk-admin, qits:desk, qits:agent or
+      qits:system. An agent or the desk reads only in its own project."
+    - "Only a named agent creates a pitch, in its own project, and only the pitch's agent adds a
+      version; everybody else is refused (HTTP 403), an admin included. The pitch's agent,
+      qits:admin, qits:admin-agent or qits:desk-admin may archive it."
+    - "The HTML is not cleaned by the service: show it only in a sandboxed frame with no scripts."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

@@ -106,6 +106,73 @@
       ],
       "stdin": "json"
     },
+    "pitches add-version": {
+      "args": [
+        {
+          "names": [
+            "--pitch"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "pitches archive": {
+      "args": [
+        {
+          "names": [
+            "--pitch"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "pitches create": {
+      "stdin": "json"
+    },
+    "pitches list": {
+      "args": [
+        {
+          "names": [
+            "--agent"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--archived"
+          ],
+          "type": "boolean"
+        },
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--repository"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--route"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--screenshot"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "projects agent-capabilities": {},
     "projects list": {},
     "projects wrapper-closings": {
