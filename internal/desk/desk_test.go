@@ -91,6 +91,7 @@ func setup(t *testing.T, configure ...func(f *fixture) func(*app.Deps)) *fixture
 	})
 	f.svc = f.env.Deps.Desk.(*desk.Service)
 	f.svc.SetPoll(time.Millisecond)
+	f.svc.SetStarted(time.Time{}) // a process long up; a new one is its own test's
 	f.q = store.New(f.env.Deps.DB)
 	if err := f.q.InsertProject(bg, store.InsertProjectParams{ID: "p-alpha", Name: "alpha", Slug: "alpha"}); err != nil {
 		t.Fatal(err)

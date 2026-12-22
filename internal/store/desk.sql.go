@@ -985,38 +985,41 @@ func (q *Queries) SetRefinementSession(ctx context.Context, arg SetRefinementSes
 }
 
 const stampFrontDeskEvidence = `-- name: StampFrontDeskEvidence :exec
-update front_desk set last_demand_at = $2 where project_id = $1 and desired = 'RUNNING'
+update front_desk set last_demand_at = greatest(last_demand_at, $2::timestamptz)
+where project_id = $1 and desired = 'RUNNING'
 `
 
 type StampFrontDeskEvidenceParams struct {
-	ProjectID    string
-	LastDemandAt *time.Time
+	ProjectID string
+	UsedAt    time.Time
 }
 
-// Daemon frames count as use, on a wanted desk only.
+// Daemon frames count as use, on a wanted desk only. A frame a daemon sends
+// again after a reconnect tells of an older use: it never moves the stamp back.
 func (q *Queries) StampFrontDeskEvidence(ctx context.Context, arg StampFrontDeskEvidenceParams) error {
-	_, err := q.db.Exec(ctx, stampFrontDeskEvidence, arg.ProjectID, arg.LastDemandAt)
+	_, err := q.db.Exec(ctx, stampFrontDeskEvidence, arg.ProjectID, arg.UsedAt)
 	return err
 }
 
 const stampNamedAgentEvidence = `-- name: StampNamedAgentEvidence :exec
-update named_agent set last_demand_at = $3
+update named_agent set last_demand_at = greatest(last_demand_at, $3::timestamptz)
 where project_id = $1 and name = $2 and last_demand_at > $4::timestamptz
 `
 
 type StampNamedAgentEvidenceParams struct {
-	ProjectID    string
-	Name         string
-	LastDemandAt *time.Time
-	Floor        time.Time
+	ProjectID string
+	Name      string
+	UsedAt    time.Time
+	Floor     time.Time
 }
 
-// An agent's activity counts as use, only inside its idle window.
+// An agent's activity counts as use, only inside its idle window. It never
+// moves the stamp back.
 func (q *Queries) StampNamedAgentEvidence(ctx context.Context, arg StampNamedAgentEvidenceParams) error {
 	_, err := q.db.Exec(ctx, stampNamedAgentEvidence,
 		arg.ProjectID,
 		arg.Name,
-		arg.LastDemandAt,
+		arg.UsedAt,
 		arg.Floor,
 	)
 	return err

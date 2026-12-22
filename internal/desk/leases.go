@@ -317,8 +317,8 @@ func (s *Service) retire(ctx context.Context, gone store.FrontDesk) {
 }
 
 // roll replaces a leased desk's spec with the one its settings compose now,
-// when that differs (Java FrontDeskSpecRoll, simplified: it rolls at once
-// rather than between turns).
+// when that differs (Java FrontDeskSpecRoll.rollOne): a RUNNING desk between
+// turns when its settings changed, else once it is quiet; any other at once.
 func (s *Service) roll(ctx context.Context, projectID string) {
 	row, ok, err := s.deskOf(ctx, projectID)
 	if err != nil || !ok || row.LeaseID == nil || s.Leases == nil {
@@ -347,17 +347,33 @@ func (s *Service) roll(ctx context.Context, projectID string) {
 		s.refreshIfStale(ctx, row, now)
 		return
 	}
-	if row.SpecJson != nil && text(row.ReportedState) == systemleases.Running {
+	why, detail := "it is not running", []any{"state", text(row.ReportedState)}
+	if row.SpecJson == nil {
+		why, detail = "no spec is recorded for it", nil
+	} else if text(row.ReportedState) == systemleases.Running {
 		// A running desk rolls between turns when its settings changed,
 		// else once it is quiet (Java FrontDeskSpecRoll.rollOne).
 		requested := row.RollRequestedAt != nil
+		if s.unheard(projectID, now) {
+			s.D.Log.Info("the desk has a new spec and its daemon has not reported to this new process yet; it rolls later",
+				"project", projectID)
+			return
+		}
 		if requested && s.turnRunning(projectID) {
 			s.D.Log.Info("the desk has new settings and is busy; it rolls when the current turn ends", "project", projectID)
 			return
 		}
-		if !requested && !s.quiet(projectID, now) {
-			s.D.Log.Info("the desk has a new spec and is in use; it rolls once it is quiet", "project", projectID)
+		if !requested && !s.quiet(row, now) {
+			s.D.Log.Info("the desk has a new spec and is in use; it rolls once it is quiet", "project", projectID,
+				"lastUse", s.lastUse(row))
 			return
+		}
+		if requested {
+			why, detail = "its settings changed", []any{"requestedAt", *row.RollRequestedAt}
+		} else if last := s.lastUse(row); last.IsZero() {
+			why, detail = "it is quiet, no use of it is known", nil
+		} else {
+			why, detail = "it is quiet since "+last.UTC().Format(time.RFC3339), nil
 		}
 	}
 	rolled, err := s.Leases.ReplaceSpec(ctx, *row.LeaseID, spec.spec)
@@ -365,6 +381,7 @@ func (s *Service) roll(ctx context.Context, projectID string) {
 		s.D.Log.Warn("could not roll the desk onto its new spec; the keeper asks again", "project", projectID, "error", err)
 		return
 	}
+	s.D.Log.Info("rolled the desk onto its new spec: "+why, append([]any{"project", projectID, "lease", *row.LeaseID}, detail...)...)
 	s.rolled(*row.LeaseID, s.D.Clock())
 	_, _, _ = s.mutate(ctx, projectID, func(r *store.FrontDesk) bool {
 		if text(r.LeaseID) != *row.LeaseID {

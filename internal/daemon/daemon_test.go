@@ -776,3 +776,22 @@ func TestTheProxySendsItsOwnBearerAndDropsCookies(t *testing.T) {
 		t.Fatal("the caller's bearer was logged")
 	}
 }
+
+// A daemon tells its sessions' activity again when it reconnects: the use is
+// as old as the frame says, never later than now.
+func TestUsedAt(t *testing.T) {
+	now := time.Now().Truncate(time.Millisecond)
+	for name, c := range map[string]struct {
+		frame daemon.Frame
+		want  time.Time
+	}{
+		"told again":         {daemon.Frame{Type: "agentActivity", At: now.Add(-time.Hour).UnixMilli()}, now.Add(-time.Hour)},
+		"a clock ahead":      {daemon.Frame{Type: "agentActivity", At: now.Add(time.Hour).UnixMilli()}, now},
+		"no time":            {daemon.Frame{Type: "agentActivity"}, now},
+		"another's own time": {daemon.Frame{Type: "commandChunk", At: 1}, now},
+	} {
+		if got := daemon.UsedAt(c.frame, now); !got.Equal(c.want) {
+			t.Fatal(name, got, c.want)
+		}
+	}
+}

@@ -89,13 +89,17 @@ func TestFrontDesks(t *testing.T) {
 
 	// Demand: stamped, cleared, and stamped by evidence only on a wanted desk.
 	_ = q.SetFrontDeskDemand(bg, store.SetFrontDeskDemandParams{ProjectID: "q", LastDemandAt: ptr(at(4))})
-	_ = q.StampFrontDeskEvidence(bg, store.StampFrontDeskEvidenceParams{ProjectID: "q", LastDemandAt: ptr(at(9))})
+	_ = q.StampFrontDeskEvidence(bg, store.StampFrontDeskEvidenceParams{ProjectID: "q", UsedAt: at(9)})
 	if got, _ := q.GetFrontDesk(bg, "q"); !got.LastDemandAt.Equal(at(4)) {
 		t.Fatal("evidence does not stamp a STOPPED desk", got.LastDemandAt)
 	}
-	_ = q.StampFrontDeskEvidence(bg, store.StampFrontDeskEvidenceParams{ProjectID: "p", LastDemandAt: ptr(at(9))})
+	_ = q.StampFrontDeskEvidence(bg, store.StampFrontDeskEvidenceParams{ProjectID: "p", UsedAt: at(9)})
 	if got, _ := q.GetFrontDesk(bg, "p"); !got.LastDemandAt.Equal(at(9)) {
 		t.Fatal("evidence stamps a wanted desk", got.LastDemandAt)
+	}
+	_ = q.StampFrontDeskEvidence(bg, store.StampFrontDeskEvidenceParams{ProjectID: "p", UsedAt: at(8)})
+	if got, _ := q.GetFrontDesk(bg, "p"); !got.LastDemandAt.Equal(at(9)) {
+		t.Fatal("an older use does not move the stamp back", got.LastDemandAt)
 	}
 	_ = q.SetFrontDeskDemand(bg, store.SetFrontDeskDemandParams{ProjectID: "q"})
 	if got, _ := q.GetFrontDesk(bg, "q"); got.LastDemandAt != nil {
@@ -231,11 +235,11 @@ func TestNamedAgents(t *testing.T) {
 
 	key := store.GetNamedAgentParams{ProjectID: "p", Name: "ui-builder"}
 	_ = q.SetNamedAgentDemand(bg, store.SetNamedAgentDemandParams{ProjectID: "p", Name: "ui-builder", LastDemandAt: ptr(at(5))})
-	_ = q.StampNamedAgentEvidence(bg, store.StampNamedAgentEvidenceParams{ProjectID: "p", Name: "ui-builder", LastDemandAt: ptr(at(9)), Floor: at(6)})
+	_ = q.StampNamedAgentEvidence(bg, store.StampNamedAgentEvidenceParams{ProjectID: "p", Name: "ui-builder", UsedAt: at(9), Floor: at(6)})
 	if got, _ := q.GetNamedAgent(bg, key); !got.LastDemandAt.Equal(at(5)) {
 		t.Fatal("evidence outside the window stamps nothing", got.LastDemandAt)
 	}
-	_ = q.StampNamedAgentEvidence(bg, store.StampNamedAgentEvidenceParams{ProjectID: "p", Name: "ui-builder", LastDemandAt: ptr(at(9)), Floor: at(4)})
+	_ = q.StampNamedAgentEvidence(bg, store.StampNamedAgentEvidenceParams{ProjectID: "p", Name: "ui-builder", UsedAt: at(9), Floor: at(4)})
 	if got, _ := q.GetNamedAgent(bg, key); !got.LastDemandAt.Equal(at(9)) {
 		t.Fatal(got.LastDemandAt)
 	}

@@ -165,8 +165,16 @@ rolls only once it is quiet: nothing happened in its container (heartbeats aside
 `QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW` and no agent is busy or waiting. A change of the project's
 lifecycle or delivery asks for a roll instead (`roll_requested_at`): that roll waits only for the
 running turn to end, and is dropped when the composed spec is already the applied one. A desk not
-yet RUNNING rolls at once. Java logs the waits as warnings; here they are information, because the
-keeper looks every minute where Java's sweep looked every 15.
+yet RUNNING rolls at once. The log says why each desk was rolled. Java logs the waits as warnings;
+here they are information, because the keeper looks every minute where Java's sweep looked every 15.
+
+The quiet window counts across a replacement of the service (qits-4794). The last use is the later of
+what this process heard and `front_desk.last_demand_at`, which daemon frames stamp at most once a
+minute, so after a replacement the window can end up to a minute early. A daemon tells its sessions'
+last activity again when it reconnects; that counts at the time the frame names, not as a new use. A
+new process that has heard of no use from a RUNNING desk's daemon neither rolls the desk nor refreshes
+its lease for its first 2 minutes, since it cannot know whether a turn runs. After that it goes by the
+stamp, so a desk whose daemon never connects still rolls.
 
 **Named agents** (`NamedAgents`, `NamedAgentHost`): `desk` (surface `project.work`, the desk's own
 session) and `ui-builder` (surface `project.ui-builder`). Each has its own idp token (kind

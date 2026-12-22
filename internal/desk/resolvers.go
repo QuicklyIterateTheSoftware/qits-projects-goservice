@@ -125,18 +125,39 @@ func (s *Service) turnRunning(projectID string) bool {
 	return s.Host.Registry.Activity(projectID) == daemon.ActivityBusy
 }
 
-// quiet: nothing happened in the desk's container within the quiet window
-// and no agent is busy or waiting (Java FrontDeskSpecRoll.quiet). A quiet
-// window of zero or less is never quiet.
-func (s *Service) quiet(projectID string, now time.Time) bool {
+// daemonSettle is how long after its start this process waits to hear from a
+// RUNNING desk's daemon. A daemon reconnects within 30 seconds of losing the
+// process before this one, and then tells its sessions' activity.
+const daemonSettle = 2 * time.Minute
+
+// unheard is true while this process is new and does not know yet whether
+// the desk is in use: that is not a desk between turns, nor a quiet one. It
+// ends with daemonSettle, so a desk whose daemon never connects still rolls.
+func (s *Service) unheard(projectID string, now time.Time) bool {
+	_, heard := s.Host.Registry.LastUse(projectID)
+	return !heard && now.Before(s.started.Add(daemonSettle))
+}
+
+// lastUse is when the desk was last used: what this process heard, or the
+// row's stamp when that is later. The stamp, at most evidenceInterval behind,
+// is what is left of the uses a process before this one heard. Zero for none.
+func (s *Service) lastUse(row store.FrontDesk) time.Time {
+	last, _ := s.Host.Registry.LastUse(row.ProjectID)
+	if row.LastDemandAt != nil && row.LastDemandAt.After(last) {
+		last = *row.LastDemandAt
+	}
+	return last
+}
+
+// quiet: the desk was not used within the quiet window and no agent is busy
+// or waiting (Java FrontDeskSpecRoll.quiet). A quiet window of zero or less
+// is never quiet.
+func (s *Service) quiet(row store.FrontDesk, now time.Time) bool {
 	window := s.D.Config.Desk.Quiet()
-	if window == 0 {
+	if window == 0 || s.lastUse(row).After(now.Add(-window)) {
 		return false
 	}
-	if last, ok := s.Host.Registry.LastUse(projectID); ok && last.After(now.Add(-window)) {
-		return false
-	}
-	a := s.Host.Registry.Activity(projectID)
+	a := s.Host.Registry.Activity(row.ProjectID)
 	return a != daemon.ActivityBusy && a != daemon.ActivityWaiting
 }
 
@@ -145,6 +166,11 @@ func (s *Service) quiet(projectID string, now time.Time) bool {
 // recreates its container on the same work volume.
 func (s *Service) refreshIfStale(ctx context.Context, row store.FrontDesk, now time.Time) bool {
 	if !s.resolversStale(row, now) {
+		return false
+	}
+	if s.unheard(row.ProjectID, now) {
+		s.D.Log.Info("the desk has stale resolvers and its daemon has not reported to this new process yet; its lease is"+
+			" refreshed later", "project", row.ProjectID)
 		return false
 	}
 	if s.turnRunning(row.ProjectID) {

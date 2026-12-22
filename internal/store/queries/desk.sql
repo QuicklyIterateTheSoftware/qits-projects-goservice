@@ -44,8 +44,10 @@ select * from front_desk where lease_id is not null order by project_id;
 update front_desk set last_demand_at = $2 where project_id = $1;
 
 -- name: StampFrontDeskEvidence :exec
--- Daemon frames count as use, on a wanted desk only.
-update front_desk set last_demand_at = $2 where project_id = $1 and desired = 'RUNNING';
+-- Daemon frames count as use, on a wanted desk only. A frame a daemon sends
+-- again after a reconnect tells of an older use: it never moves the stamp back.
+update front_desk set last_demand_at = greatest(last_demand_at, sqlc.arg(used_at)::timestamptz)
+where project_id = $1 and desired = 'RUNNING';
 
 -- name: StoreFrontDeskSessionToken :execrows
 update front_desk set session_token_id = $2, session_token_value = $3, session_token_subject = $4
@@ -115,8 +117,9 @@ where project_id = $1 and name = $2 and token_id is null;
 update named_agent set last_demand_at = $3 where project_id = $1 and name = $2;
 
 -- name: StampNamedAgentEvidence :exec
--- An agent's activity counts as use, only inside its idle window.
-update named_agent set last_demand_at = $3
+-- An agent's activity counts as use, only inside its idle window. It never
+-- moves the stamp back.
+update named_agent set last_demand_at = greatest(last_demand_at, sqlc.arg(used_at)::timestamptz)
 where project_id = $1 and name = $2 and last_demand_at > sqlc.arg(floor)::timestamptz;
 
 -- name: HoldNamedAgentPrompt :execrows

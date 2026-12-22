@@ -61,6 +61,9 @@ type Service struct {
 	// Leases is qits-system's leases API; nil unless the desks are owned.
 	Leases systemleases.Leases
 
+	// started is when this process took up the desks (unheard).
+	started time.Time
+
 	mu       sync.Mutex
 	evidence map[string]time.Time
 	named    *namedStates
@@ -81,7 +84,7 @@ type Service struct {
 // d (the desk seam and the named agents). leases is nil unless the desks
 // are owned.
 func Attach(d *app.Deps, leases systemleases.Leases) *Service {
-	s := &Service{D: d, Leases: leases, evidence: map[string]time.Time{}}
+	s := &Service{D: d, Leases: leases, started: d.Clock(), evidence: map[string]time.Time{}}
 	cfg := d.Config.Desk
 	if cfg.DaemonAPIToken == "" {
 		cfg.DaemonAPIToken = "qits-projects-daemon"

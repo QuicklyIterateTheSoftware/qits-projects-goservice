@@ -194,8 +194,9 @@ func (r *Registry) LastActivity(projectID string) (time.Time, bool) {
 }
 
 // LastUse is when a frame last showed somebody using the project's desk
-// (EvidencesUse; Java AgentDaemonRegistry.lastAgentActivityAt). None is the
-// quietest a desk gets.
+// (EvidencesUse, UsedAt; Java AgentDaemonRegistry.lastAgentActivityAt). None
+// means only that this process has heard of no use: a desk's daemon tells a
+// new process its sessions' activity when it reconnects.
 func (r *Registry) LastUse(projectID string) (time.Time, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -284,9 +285,10 @@ func (c *conn) send(ctx context.Context, frame any) error {
 func (r *Registry) onFrame(ctx context.Context, c *conn, f Frame) {
 	id := c.info.ProjectID
 	r.mu.Lock()
-	r.lastActive[id] = r.now()
-	if EvidencesUse(f) {
-		r.lastUse[id] = r.now()
+	now := r.now()
+	r.lastActive[id] = now
+	if at := UsedAt(f, now); EvidencesUse(f) && at.After(r.lastUse[id]) {
+		r.lastUse[id] = at
 	}
 	listeners := append([]Listener(nil), r.listeners...)
 	r.mu.Unlock()
@@ -351,4 +353,16 @@ func EvidencesUse(f Frame) bool {
 		return true
 	}
 	return false
+}
+
+// UsedAt is when the use a frame evidences happened: an activity frame's own
+// time, since a daemon sends its sessions' last activity again whenever it
+// reconnects; now for any other frame, and never later than now.
+func UsedAt(f Frame, now time.Time) time.Time {
+	if f.Type == TypeAgentActivity && f.At > 0 {
+		if at := time.UnixMilli(f.At); at.Before(now) {
+			return at
+		}
+	}
+	return now
 }

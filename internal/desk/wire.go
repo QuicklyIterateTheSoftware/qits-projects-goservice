@@ -43,7 +43,7 @@ func (w wire) Hello(projectID string) {
 func (w wire) Frame(projectID string, f daemon.Frame) {
 	s := w.s
 	if daemon.EvidencesUse(f) {
-		s.evidenced(projectID, f.CommandID)
+		s.evidenced(projectID, f.CommandID, daemon.UsedAt(f, s.D.Clock()))
 	}
 	switch f.Type {
 	case daemon.TypeSessionReport:
@@ -67,23 +67,22 @@ func (w wire) Gone(projectID string) {
 	go w.s.named.observe(context.Background(), projectID)
 }
 
-// evidenced stamps use on a running desk and on the named agent whose
-// command it is, at most once a minute each (Java FrontDeskDemand.evidenced
-// and NamedAgentHost.evidenced).
-func (s *Service) evidenced(projectID, commandID string) {
-	now := s.D.Clock()
-	if !s.due(projectID, now) {
+// evidenced stamps use at a time on a running desk and on the named agent
+// whose command it is, at most once a minute each (Java
+// FrontDeskDemand.evidenced and NamedAgentHost.evidenced).
+func (s *Service) evidenced(projectID, commandID string, at time.Time) {
+	if !s.due(projectID, at) {
 		return
 	}
 	go func() {
 		ctx := context.Background()
-		if err := s.q().StampFrontDeskEvidence(ctx, store.StampFrontDeskEvidenceParams{ProjectID: projectID, LastDemandAt: &now}); err != nil {
+		if err := s.q().StampFrontDeskEvidence(ctx, store.StampFrontDeskEvidenceParams{ProjectID: projectID, UsedAt: at}); err != nil {
 			s.D.Log.Debug("could not stamp demand on the desk", "project", projectID, "error", err)
 		}
 		if name := s.named.commandAgent(projectID, commandID); name != "" {
-			floor := s.D.Config.Desk.IdleFloor(now)
+			floor := s.D.Config.Desk.IdleFloor(s.D.Clock())
 			_ = s.q().StampNamedAgentEvidence(ctx, store.StampNamedAgentEvidenceParams{ProjectID: projectID, Name: name,
-				LastDemandAt: &now, Floor: floor})
+				UsedAt: at, Floor: floor})
 		}
 	}()
 }

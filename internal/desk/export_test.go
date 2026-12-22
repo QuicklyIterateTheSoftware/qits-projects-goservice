@@ -38,7 +38,12 @@ func (s *Service) Observe(l systemleases.Lease) bool { return s.observe(bg, l) }
 
 func (s *Service) Roll(projectID string) { s.roll(bg, projectID) }
 
-func (s *Service) Evidenced(projectID, commandID string) { s.evidenced(projectID, commandID) }
+func (s *Service) Evidenced(projectID, commandID string) {
+	s.evidenced(projectID, commandID, s.D.Clock())
+}
+
+// SetStarted sets when the process took up the desks.
+func (s *Service) SetStarted(t time.Time) { s.started = t }
 
 func (s *Service) CommandAgent(projectID, commandID string) string {
 	return s.named.commandAgent(projectID, commandID)
