@@ -2426,8 +2426,8 @@ components:
           description: "true to block, false to unblock"
         reason:
           type: string
-          description: what is in the way — required when blocking; lands on the entity's
-            thread
+          description: "What is in the way, required to block; or why it can go on again, optional. It lands on
+            the item's thread."
     WorkBrief:
       type: object
       description: "One work item, in brief."
@@ -2642,13 +2642,12 @@ components:
       properties:
         mode:
           type: string
-          description: "FLOW (Dispatch: run the whole flow) or PHASE (Run the next\
-            \ phase: one, then stop)"
+          description: "FLOW (every phase from here on) or PHASE (the next one only), in any case."
         rule:
           type: string
-          description: "The delivery desk's rule id this press is made under (backlog-order,\
-            \ start-refined, resume-orphaned; the older backlog-newest-first is still\
-            \ accepted). Required for a qits:desk caller, ignored for anyone else."
+          description: "The delivery desk's rule the press is made under (backlog-order, start-refined,
+            resume-orphaned; the older backlog-newest-first is still accepted). Required for the
+            desk; the service ignores it for anyone else."
     WorkDispatchState:
       description: What a press would start now.
       type: object
@@ -2966,12 +2965,10 @@ components:
       properties:
         above:
           type: string
-          description: "The sibling the item now sits directly above, by qualified\
-            \ id or UUID."
+          description: "The sibling this item then sits directly above: its qualified id or its id."
         below:
           type: string
-          description: "The sibling the item now sits directly below, by qualified\
-            \ id or UUID."
+          description: "The sibling this item then sits directly below: its qualified id or its id."
     WorkStatusMove:
       description: "A lifecycle move: the status to move to, and — for a move into\
         \ DROPPED — why the work is closed and what answers for it."
@@ -6363,8 +6360,32 @@ paths:
         \ Every entity id in the body (membership.parent, supersededBy) is a qualified\
         \ id or a UUID. Answers the entity as written, in the merged shape."
       operationId: putWork
+      x-qits-action:
+        version: 1
+        command: work replace
+        summary: "Write a work item's whole state, as the work item page's Reshape does."
+        notes:
+        - "Reads the item's full state, a JSON object with its archetype, on stdin and sends it
+          unchanged. A property left out is cleared, so read the item with `qits work details -o
+          json` first and send it back changed. The archetype in the body may differ from the
+          item's: that reshapes it."
+        - "For a few fields, use `qits work update`."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
+          schema with the required fields named, and exits with 0."
+        - "Refusals: 400 a state it does not take, 403 your roles or another project, 404 an item it
+          does not know, 409 a status move that belongs to `qits work status`."
+        examples:
+        - "qits work --entity qits-100 replace </dev/null"
+        - "jq '.title = \"The log view stops at 64 KiB\"' item.json | qits work --entity qits-100
+          replace"
+        args:
+          qualifiedId: { option: --entity }
+        stdin: body
+        output:
+          columns: [qualifiedId, archetype, status, outcome, blocked, unmetNeeds, tags, assignee, title, updatedAt]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -6510,8 +6531,26 @@ paths:
         \ An issue is not deleted but moved to OBSOLETE. The path names the entity\
         \ by qualified id (<projectSlug>-<n>) or UUID."
       operationId: deleteWork
+      x-qits-action:
+        version: 1
+        command: work delete
+        summary: "Delete a work item, its children and their comment threads. The audit log keeps them."
+        notes:
+        - "An agent may delete a feature or a task of its own project while the epic is REPORTED;
+          deleting an epic or a ticket takes qits:admin, qits:admin-agent, qits:desk-admin or the
+          project's delivery desk."
+        - "Refusals: 403 an epic or a ticket for an agent, or another project, 404 an item it does
+          not know, 409 a feature or a task of an epic past REPORTED, or an issue (move it to
+          OBSOLETE instead)."
+        examples:
+        - "qits work --entity qits-104 delete"
+        args:
+          qualifiedId: { option: --entity }
+        output:
+          columns: [success]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -6624,8 +6663,47 @@ paths:
         — and the next transition clears the block. The reason is required to block
         and lands on the entity's thread.
       operationId: setWorkBlocked
+      x-qits-action:
+      - version: 1
+        command: work block
+        summary: "Block a ticket or an epic: say that the phase its status started cannot go on, and why.
+          Use it when you stop and cannot take the work further."
+        notes:
+        - "The status does not move: it is the phase to resume, and the next status move clears the
+          block. The reason lands on the item's comment thread, so write what is in the way
+          concretely enough for somebody else to act on it."
+        - "A feature or a task runs no phase of its own: block its epic. An item that is VERIFIED,
+          DONE or DROPPED cannot be blocked (HTTP 409)."
+        - "Refusals: 403 your roles or another project, 404 an item it does not know, 409 a feature,
+          a task or a status that starts no phase."
+        examples:
+        - "qits work --entity qits-100 block --reason 'The database team must confirm the new
+          limit.'"
+        args:
+          qualifiedId: { option: --entity }
+          body.blocked: { fixed: true }
+          body.reason: { required: true }
+        output:
+          columns: [block.archetype, block.status, block.blocked, block.blockSource, block.blockReason]
+      - version: 1
+        command: work unblock
+        summary: "Unblock a ticket or an epic: say that what was in the way is gone and its phase can go
+          on. Do it as soon as you know, whoever blocked it."
+        notes:
+        - "No status moves. --reason is optional and says why it can go on again."
+        - "Refusals: 403 your roles or another project, 404 an item it does not know."
+        examples:
+        - "qits work --entity qits-100 unblock"
+        - "qits work --entity qits-100 unblock --reason 'The limit is confirmed.' -o json"
+        args:
+          qualifiedId: { option: --entity }
+          body.blocked: { fixed: false }
+          body.reason: {}
+        output:
+          columns: [block.archetype, block.status, block.blocked, block.blockSource, block.blockReason]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -6954,8 +7032,37 @@ paths:
         FLOW runs that phase and the ones after it until a status starts none. The
         path names the entity by qualified id (<projectSlug>-<n>) or UUID.
       operationId: dispatchWork
+      x-qits-action:
+        version: 1
+        command: work dispatch
+        summary: "Put an agent on an epic or a ticket: the Dispatch and Run the next phase buttons of the
+          item's page."
+        notes:
+        - "--mode FLOW runs the phase the item's status starts and every phase after it, until a
+          status starts none. --mode PHASE runs that one phase, then stops. A machine at REFINED
+          waits for a person to move it to READY_FOR_DEV, unless the project's delivery desk may
+          start refined items (`qits projects delivery` shows whether it may)."
+        - "It prints the item, the mode, the phase started, the agent's branch and the assignee."
+        - "Pressing takes qits:admin, or the project's delivery desk, which names the rule it
+          presses under; a plain agent is answered HTTP 403."
+        - "The service refuses a status that starts no phase, a feature or a task, a blocked item,
+          an item at REFINED or READY_FOR_DEV whose needs are not all met, or a project with no
+          wrapper (HTTP 409), and says why."
+        - "Refusals: 400 a mode it does not know, 403 your roles, 404 an item it does not know, 409
+          an item no phase can start from."
+        examples:
+        - "qits work --entity qits-100 dispatch --mode flow"
+        - "qits work dispatch --entity qits-100 --mode PHASE -o json"
+        - "qits work --entity qits-100 dispatch --mode FLOW --rule backlog-order"
+        args:
+          qualifiedId: { option: --entity }
+          body.mode: {}
+          body.rule: {}
+        output:
+          columns: [dispatch.entityId, dispatch.mode, dispatch.phase, dispatch.branch, dispatch.assignee]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7369,8 +7476,35 @@ paths:
         \ sibling below, so the order reads as dropped; nothing below the drop is\
         \ written. Answers the renumbered siblings in order."
       operationId: reprioritizeWork
+      x-qits-action:
+        version: 1
+        command: work rank
+        summary: "Move a work item in the order of its siblings: directly above or directly below one of
+          them."
+        notes:
+        - "Give exactly one of --above and --below."
+        - "The siblings are the children of the same parent. For an item without a parent they are
+          the project's other items without one, issues left out."
+        - "It prints each item whose priority the move wrote, highest first: its qualified id and
+          its new priority."
+        - "Only open items move or anchor a move: not DONE and not DROPPED."
+        - "Refusals: 400 an anchor that is the item itself, unknown, no sibling, DONE or DROPPED,
+          403 an agent in another project, 404 an item it does not know, 409 an item that is DONE or
+          DROPPED."
+        examples:
+        - "qits work --entity qits-100 rank --above qits-90"
+        - "qits work rank --entity qits-100 --below qits-90 -o json"
+        args:
+          qualifiedId: { option: --entity }
+          body.above: {}
+          body.below: {}
+        exactlyOne: [body.above, body.below]
+        output:
+          rows: items
+          columns: [qualifiedId, priority]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7645,6 +7779,40 @@ x-qits-action-groups:
     notes:
     - "list takes the catalog's read roles: qits:admin, qits:admin-agent, qits:desk-admin or
       qits:agent. set and delete take qits:admin or qits:admin-agent."
+  work:
+    summary: "Work items of every archetype - epics, tickets, features, tasks and issues - and their
+      comment threads."
+    notes:
+    - "list shows a project's items, details shows one with its comments and children, create files
+      one, update edits its fields, replace writes its whole state, transition reshapes it into
+      another archetype, status moves it along its lifecycle, block and unblock flag that its phase
+      cannot go on, rank moves it above or below a sibling, delete removes it, dispatch puts an
+      agent on it, and comment writes to its thread."
+    - "An epic's or a ticket's dossier (dossier), its refinement room itself (refinement: open,
+      show, discard) and the HTML designs of a refinement (design) are here too."
+    - "An item can need other items: \"needs\" names each one and the status it must reach, such as
+      qits-1897 at VERIFIED. An item whose needs are not all met is not dispatched from REFINED or
+      READY_FOR_DEV. create and update write the whole list, like tags."
+    - "A write reads its payload, a JSON document, on stdin. With nothing on stdin (a terminal, or
+      empty) it sends nothing and prints the payload's JSON schema instead."
+    - "Every archetype has a lifecycle: REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED,
+      VERIFYING, VERIFIED, DONE, and DROPPED for work a decision was taken not to do, with an
+      outcome saying why (status names them). Features and tasks walk the same nine words as epics
+      and tickets. A SKIP transition lets READY_FOR_DEV move straight to IMPLEMENTED, bypassing
+      IMPLEMENTING, and IMPLEMENTED move straight to VERIFIED, bypassing VERIFYING. IMPLEMENTING
+      only moves forward or drops; it never moves back. `status` names the moves open from where an
+      item stands."
+    - "--entity is the item's qualified id (qits-100) or its id, sent to the service as it is; the
+      service resolves either. So is every id inside a payload (parent, membership.parent,
+      supersededBy, and needs[].item, as in
+      {\"needs\":[{\"item\":\"qits-90\",\"status\":\"VERIFIED\"}]})."
+    - "Reading takes qits:admin or qits:agent; so does writing. An agent writes only in its own
+      project."
+    - "REFINED to READY_FOR_DEV takes a person signed in with their own `qits` CLI or the browser;
+      an agent credential is refused (HTTP 409)."
+    - "An issue is one thing the delivery desk cannot resolve. Only the desk creates one; a person
+      resolves it (see create and status). Open ones: `qits work list --project <project>
+      --archetype ISSUE --status OPEN`. Comment with `qits work comment create`."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

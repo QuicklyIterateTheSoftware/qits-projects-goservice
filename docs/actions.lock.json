@@ -209,6 +209,115 @@
           "required": true
         }
       ]
+    },
+    "work block": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--reason"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work delete": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work dispatch": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--mode"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--rule"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "work rank": {
+      "args": [
+        {
+          "names": [
+            "--above"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--below"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "exactlyOne": [
+        "--above",
+        "--below"
+      ]
+    },
+    "work replace": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "work unblock": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--reason"
+          ],
+          "type": "string"
+        }
+      ]
     }
   }
 }
