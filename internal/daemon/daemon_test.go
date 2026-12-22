@@ -308,6 +308,38 @@ func TestTheClientCallsThroughTheTunnel(t *testing.T) {
 	}
 }
 
+// An answer of exactly the limit is read whole; one byte more is an error that
+// names the limit, never a cut answer (qits-4372).
+func TestAnAnswerOverTheLimitIsAnError(t *testing.T) {
+	const limit = 4 << 20
+	e := start(t)
+	e.host.Timeout = 20 * time.Second
+	api := &daemontest.Routes{}
+	at := `"` + strings.Repeat("x", limit-2) + `"`
+	api.Set("GET at", 200, at)
+	api.Set("GET over", 200, at+"\n")
+	d := e.daemon(t, e.system(t), 1, api)
+	d.Connect(t)
+	d.Next(t)
+	ctx := context.Background()
+	if a, err := e.host.Get(ctx, project, "at"); err != nil || a.Status != 200 || string(a.Body) != at {
+		t.Fatal("at the limit", a.Status, len(a.Body), err)
+	}
+	a, err := e.host.Get(ctx, project, "over")
+	if err == nil || a.Body != nil || err.Error() != "the desk daemon's answer to GET over is over the limit of 4194304 bytes" {
+		t.Fatal("over the limit", a.Status, len(a.Body), err)
+	}
+	e.mu.Lock()
+	logs := e.logs.String()
+	e.mu.Unlock()
+	if !strings.Contains(logs, "over the limit of 4194304 bytes") {
+		t.Fatal("not logged")
+	}
+	if a, err := e.host.Get(ctx, project, "at"); err != nil || len(a.Body) != limit {
+		t.Fatal("the call after it", a.Status, len(a.Body), err)
+	}
+}
+
 func TestADaemonTooOldForATunnelIsUnreachable(t *testing.T) {
 	e := start(t)
 	d := e.daemon(t, e.system(t), 0, nil)

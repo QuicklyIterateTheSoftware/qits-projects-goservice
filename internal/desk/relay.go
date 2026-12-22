@@ -9,6 +9,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 )
 
 // The daemon route the relay reads.
@@ -85,6 +86,10 @@ func (s *Service) relayCapabilities(ctx context.Context, projectID string) {
 // non-2xx or no answer is not ready.
 func (s *Service) readCapabilities(ctx context.Context, projectID string) (relayKind, string) {
 	a, err := s.Host.Get(ctx, projectID, agentsAvailable)
+	var big *daemon.TooLarge
+	if errors.As(err, &big) {
+		return relayBroken, err.Error() // the client warned about it
+	}
 	if err != nil {
 		return relayNotReady, "could not reach the daemon: " + unreachable(projectID, err).Message
 	}

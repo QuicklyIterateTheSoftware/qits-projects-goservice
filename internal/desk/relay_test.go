@@ -86,6 +86,7 @@ func TestTheCapabilityRelayAnswers(t *testing.T) {
 		{503, `{}`, "answered 503", 3, " "},
 		{200, ``, "an empty body", 3, " "},
 		{200, `nope`, "not a capability report", 1, " "},
+		{200, strings.Repeat(" ", 4<<20) + claudeReport, "", 1, " "}, // over the client's limit
 		{200, `{"agents":["CLAUDE"]}`, "", 1, " "},
 		{200, `{"capabilities":[{"harness":"OTHER"}]}`, "was refused", 1, " "},
 		{200, `{"reportedBy":"d-1","imageVersion":"v9","capabilities":[{"harness":"CLAUDE"}]}`, "", 1, "d-1 v9"},
@@ -95,7 +96,7 @@ func TestTheCapabilityRelayAnswers(t *testing.T) {
 		f.svc.Relay(bg, "p-alpha")
 		if got := f.asked(routes, "/agents/available") - before; got != c.attempts || !strings.Contains(f.log.String(), c.want) ||
 			f.reportedBy() != c.reportedAfter {
-			t.Errorf("%d %s: %d attempts, %q", c.status, c.body, got, f.reportedBy())
+			t.Errorf("%d %.60s: %d attempts, %q", c.status, c.body, got, f.reportedBy())
 		}
 	}
 	// A database that does not answer is broken, and said so.

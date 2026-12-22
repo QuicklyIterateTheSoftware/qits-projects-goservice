@@ -216,6 +216,23 @@ func TestTheAgentsWithARunningDaemon(t *testing.T) {
 	}
 }
 
+// A last answer over the client's limit is refused with the limit, never
+// passed on cut (qits-4372).
+func TestALastAnswerOverTheLimit(t *testing.T) {
+	f := setup(t)
+	routes := &daemontest.Routes{}
+	big := `{"state":"IDLE","text":"` + strings.Repeat("x", 4<<20) + `"}`
+	routes.Set("GET front-desk/last-answer", 200, big)
+	routes.Set("GET named-agents/ui-builder/last-answer", 200, big)
+	f.connect(daemon.NamedAgentsCapability, routes)
+	for _, path := range []string{"/agents/ui-builder/last-answer", "/agents/desk/last-answer", "/front-desk/last-answer"} {
+		code, raw := f.env.Call(t, "GET", api+"/projects/p-alpha"+path, f.admin, nil)
+		if code != 503 || !strings.Contains(string(raw), "over the limit of 4194304 bytes") {
+			t.Errorf("%s: %d, %d bytes", path, code, len(raw))
+		}
+	}
+}
+
 func TestADaemonTooOldForNamedAgents(t *testing.T) {
 	f := setup(t)
 	routes := &daemontest.Routes{}

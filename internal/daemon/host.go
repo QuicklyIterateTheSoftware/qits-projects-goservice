@@ -29,7 +29,8 @@ const controlReadLimit = 16 << 20
 // qits.projects.front-desk.relay-timeout-ms).
 const DefaultTimeout = 10 * time.Second
 
-// maxAnswer bounds the body of a daemon's answer the client reads.
+// maxAnswer bounds the body of a daemon's answer the client reads; a longer
+// one is TooLarge. The largest is a last answer: the text of one turn.
 const maxAnswer = 4 << 20
 
 // tokenSubjectPrefix starts the subject of a platform-minted token.
@@ -276,6 +277,16 @@ func (u *Unreachable) Error() string {
 
 func (u *Unreachable) Unwrap() error { return u.Err }
 
+// TooLarge is an answer longer than the client reads. None of it is passed on.
+type TooLarge struct {
+	Method, Route string
+	Limit         int
+}
+
+func (e *TooLarge) Error() string {
+	return "the desk daemon's answer to " + e.Method + " " + e.Route + " is over the limit of " + strconv.Itoa(e.Limit) + " bytes"
+}
+
 // Get calls GET <route> of the project's daemon (Java DaemonApiClient).
 func (h *Host) Get(ctx context.Context, projectID, route string) (Answer, error) {
 	return h.call(ctx, projectID, http.MethodGet, route, nil)
@@ -314,9 +325,14 @@ func (h *Host) call(ctx context.Context, projectID, method, route string, body [
 		return Answer{}, &Unreachable{NoTunnel: errors.Is(err, ErrNoTunnel), Err: err}
 	}
 	defer res.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	if err != nil {
 		return Answer{}, &Unreachable{Err: err}
+	}
+	if len(raw) > maxAnswer {
+		err := &TooLarge{Method: method, Route: route, Limit: maxAnswer}
+		h.log.Warn("a desk daemon's answer was dropped", "project", projectID, "status", res.StatusCode, "error", err)
+		return Answer{}, err
 	}
 	return Answer{Status: res.StatusCode, Body: raw}, nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -117,6 +118,11 @@ func unreachable(projectID string, err error) Reply {
 	var u *daemon.Unreachable
 	if errors.As(err, &u) && u.NoTunnel {
 		return Reply{Status: http.StatusServiceUnavailable, Message: "No front desk daemon is connected for project " + projectID + "."}
+	}
+	var big *daemon.TooLarge
+	if errors.As(err, &big) {
+		return Reply{Status: http.StatusServiceUnavailable, Message: "The project's front desk gave an answer over the limit of " +
+			strconv.Itoa(big.Limit) + " bytes."}
 	}
 	return Reply{Status: http.StatusServiceUnavailable, Message: "The project's front desk could not be reached."}
 }
