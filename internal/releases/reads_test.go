@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
@@ -203,7 +204,6 @@ func TestWrapperEndedWithoutARow(t *testing.T) {
 		{"no request, the branch is there", "", gh, app.WrapperEnding{}},
 		{"no request, the branch is gone", "", branchesErr{rows: map[string][]githost.Branch{"w": {{Name: "main"}}}}, app.WrapperEnding{Ending: "NO_BRANCH"}},
 		{"no request, the repository is gone", "", branchesErr{errs: map[string]error{"w": githost.ErrNotFound}}, app.WrapperEnding{Ending: "NO_BRANCH"}},
-		{"no request, the githost fails", "", branchesErr{errs: map[string]error{"w": errors.New("down")}}, app.WrapperEnding{}},
 	}
 	for _, tc := range cases {
 		requests = tc.requests
@@ -212,6 +212,11 @@ func TestWrapperEndedWithoutARow(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("%s: %+v, %v; want %+v", tc.name, got, err, tc.want)
 		}
+	}
+	// A githost that fails is an error, not an ending.
+	requests, c.Githost = "", branchesErr{errs: map[string]error{"w": errors.New("down")}}
+	if got, err := c.WrapperEnded(ctx, "p", "w", "b"); err == nil || got.Ending != "" {
+		t.Errorf("the githost fails: %+v, %v", got, err)
 	}
 	// The repository's request list failing is an error, not an ending.
 	c.BaseURL += "/nowhere"
@@ -355,15 +360,123 @@ func TestReleaseVerifiedWithoutAGithostAsksEveryBranch(t *testing.T) {
 	}
 }
 
-// A githost that cannot list a repository's branches releases none of them.
+// A githost that cannot list a repository's branches, and still cannot when
+// asked again, is not a repository without the branch: nothing is asked for,
+// the thread hears why, and the ticket is not finished (qits-4626).
 func TestReleaseVerifiedWhenTheGithostCannotListBranches(t *testing.T) {
+	quick(t)
+	item := app.VerifiedItem{Archetype: "TICKET", WrapperRepositoryID: "w", WrapperBranch: "t",
+		Branches: []workspaces.Branch{{RepositoryID: "a", Branch: "b"}}}
+	for name, errs := range map[string]map[string]error{
+		"both":        {"a": errors.New("down"), "w": errors.New("down")},
+		"the wrapper": {"w": errors.New("down")},
+		"the other":   {"a": errors.New("down")},
+	} {
+		rec, c := newRecorder(nil)
+		c.Githost = branchesErr{errs: errs, rows: map[string][]githost.Branch{"a": {{Name: "b"}}, "w": {{Name: "t"}}}}
+		got, err := c.ReleaseVerified(context.Background(), item)
+		if err != nil || got.NothingToRelease || !strings.Contains(got.Sentence, "no release was asked for") || len(rec.seen) != 0 {
+			t.Errorf("%s: %+v %v %v", name, got, err, rec.seen)
+		}
+	}
+	// A repository the githost names as missing holds no branch.
 	rec, c := newRecorder(nil)
-	c.Githost = branchesErr{errs: map[string]error{"a": errors.New("down"), "w": errors.New("down")}}
-	got, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{
-		Archetype: "TICKET", WrapperRepositoryID: "w", WrapperBranch: "t",
-		Branches: []workspaces.Branch{{RepositoryID: "a", Branch: "b"}},
+	c.Githost = branchesErr{errs: map[string]error{"a": githost.ErrNotFound, "w": githost.ErrNotFound}}
+	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || !got.NothingToRelease || len(rec.seen) != 0 {
+		t.Errorf("missing: %+v %v %v", got, err, rec.seen)
+	}
+	// One failure is asked again.
+	_, c = newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+		"POST /release/api/repositories/a/release-requests": say(201, `{"request":{"qualifiedId":"a-rr-1"}}`),
 	})
-	if err != nil || !got.NothingToRelease || len(rec.seen) != 0 {
-		t.Fatalf("%+v %v %v", got, err, rec.seen)
+	c.Githost = &onceDown{rows: map[string][]githost.Branch{"a": {{Name: "b"}}}}
+	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || got.NothingToRelease || !strings.Contains(got.Sentence, "a-rr-1") {
+		t.Errorf("once down: %+v %v", got, err)
+	}
+}
+
+// onceDown is a githost whose first answer is a failure.
+type onceDown struct {
+	asked bool
+	rows  map[string][]githost.Branch
+}
+
+func (o *onceDown) ListBranches(_ context.Context, id string) ([]githost.Branch, error) {
+	if !o.asked {
+		o.asked = true
+		return nil, errors.New("a gateway's 404")
+	}
+	return o.rows[id], nil
+}
+
+func quick(t *testing.T) {
+	pause := githost.InsistPause
+	githost.InsistPause = time.Millisecond
+	t.Cleanup(func() { githost.InsistPause = pause })
+}
+
+// A wrapper has no branch only when the real githost client reads the
+// repository as named missing, or its list lacks the branch: a gateway's 404
+// ends no ticket (qits-4626).
+func TestAGateways404EndsNoWrapper(t *testing.T) {
+	for name, a := range map[string]struct {
+		status int
+		body   string
+		ending string
+		fails  bool
+	}{
+		"the repository is named missing": {404, `{"error":"no-such-repository"}`, "NO_BRANCH", false},
+		"the branch is not listed":        {200, `{"branches":[{"name":"main"}]}`, "NO_BRANCH", false},
+		"the repository is empty":         {200, `{"branches":[]}`, "NO_BRANCH", false},
+		"the branch is listed":            {200, `{"branches":[{"name":"b"}]}`, "", false},
+		"an empty 404":                    {404, ``, "", true},
+		"a gateway's page":                {404, `<html>404 Not Found</html>`, "", true},
+		"a 503":                           {503, ``, "", true},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(say(a.status, a.body)))
+		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+			"GET /release/api/branch-deliveries":               say(200, `{"deliveries":[]}`),
+			"GET /release/api/repositories/w/release-requests": say(200, `{"requests":[]}`),
+		})
+		c.Githost = &githost.Client{BaseURL: srv.URL, HTTP: srv.Client()}
+		got, err := c.WrapperEnded(context.Background(), "p", "w", "b")
+		srv.Close()
+		if got.Ending != a.ending || (err != nil) != a.fails {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}
+
+// A release request is unknown only by its code, or, from a qits-release
+// that sends none, by its exact sentence (qits-4626).
+func TestOnlyA404ThatNamesTheRequestIsUnknown(t *testing.T) {
+	ctx := context.Background()
+	const sentence = "No release request rq in project p."
+	for name, a := range map[string]struct {
+		status int
+		body   string
+		gone   bool
+	}{
+		"the code":                       {404, `{"code":"NO_SUCH_RELEASE_REQUEST","message":"reworded"}`, true},
+		"the sentence and no code":       {404, `{"message":"` + sentence + `"}`, true},
+		"another code with the sentence": {404, `{"code":"NO_SUCH_ROUTE","message":"` + sentence + `"}`, false},
+		"another request's sentence":     {404, `{"message":"No release request rx in project p."}`, false},
+		"an empty 404":                   {404, ``, false},
+		"a gateway's page":               {404, `<html>404 Not Found</html>`, false},
+		"the code with a 500":            {500, `{"code":"NO_SUCH_RELEASE_REQUEST"}`, false},
+	} {
+		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+			"GET /release/api/branch-deliveries":              say(200, `{"deliveries":[{"repoId":"w","step":"WITHDRAWN","requestId":"rq"}]}`),
+			"GET /release/api/projects/p/release-requests/rq": say(a.status, a.body),
+		})
+		if got, err := c.RequestState(ctx, "p", "rq"); got != nil || (err == nil) != a.gone {
+			t.Errorf("RequestState, %s: %+v, %v", name, got, err)
+		}
+		if row, err := c.WrapperRow(ctx, "p", "w", "b"); (err == nil) != a.gone || a.gone && (row == nil || row.Request != nil) {
+			t.Errorf("WrapperRow, %s: %+v, %v", name, row, err)
+		}
+		if got, err := c.WrapperEnded(ctx, "p", "w", "b"); got.Ending != "" || (err == nil) != a.gone {
+			t.Errorf("WrapperEnded, %s: %+v, %v", name, got, err)
+		}
 	}
 }

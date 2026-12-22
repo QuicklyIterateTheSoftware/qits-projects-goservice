@@ -243,7 +243,9 @@ Where it is stricter than Java, on purpose:
   publisher. Its reconcile half is the keeper's listing.
 - **Project config and reserved slugs at boot** (Java `ProjectConfigBootPass`, `ReservedSlugAudit`):
   each project's `project.yml` is re-asserted and its `ProjectChanged` restated, then each project
-  holding a reserved slug is named in a warning. Both run at every boot, beside serving.
+  holding a reserved slug is named in a warning. Both run at every boot, beside serving. A
+  `project.yml` that could not be read keeps the stored configuration and is asked for again, after
+  10 s and then ever later, up to an hour apart (qits-4626).
 - **Idea statuses at boot** (Java `IdeaStatusReconcile`): every idea's status is re-derived; one
   that moved is fixed, named in a warning and announced.
 - **Horizon check** (Java `AgentActivityHorizonAudit`): a quiet window no shorter than the activity
@@ -338,6 +340,11 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
   qits-release reads work-item status through `GET /work/{qualifiedId}` (admits `qits:system`), and
   writes comments, tickets and status moves through the work APIs.
 - The githost reads (the wrapper's id, a branch's repository) through `app.Deps.Githost`.
+- A thing is missing only when its service's 404 names it by a code (qits-4626): the githost's
+  `no-such-repository`, `no-such-rev`, `no-such-path` and `no-such-project`, qits-release's
+  `NO_SUCH_RELEASE_REQUEST`, qits-idp's `not_found`. Any other 404 is a failure and changes nothing.
+  When a VERIFIED item's branches or their repositories cannot be read, they are asked for three
+  times, then the thread says that no release was asked for; no later pass asks for it.
 
 **Not ported, by choice:**
 
@@ -483,9 +490,10 @@ This service publishes its own contracts (qits-3398). They are declared in
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
   libraries'. The tokens API of qits-idp (`internal/idptokens`) has its own pact, written from
   qits-idp's Go golden masters, and qits-system's leases API (`internal/systemleases`) from
-  qits-system's. The githost and workspaces reads, and the calls to a desk's daemon, have no Go
-  golden masters yet (qits-projects-daemon publishes for maven and npm only), so they stay behind
-  their seams with no pact. `TestOwnPacts` writes `pacts/`;
+  qits-system's. Of the githost's and qits-release's answers only the codes of a missing file and
+  an unknown release request are bound (`missing_pact_test.go`). The workspaces reads, and the
+  calls to a desk's daemon, have no Go golden masters yet (qits-projects-daemon publishes for maven
+  and npm only), so they stay behind their seams with no pact. `TestOwnPacts` writes `pacts/`;
   `TestEveryCallHasAPact` fails on a call no pact covers.
 
 Write the golden masters, the entity docs and the pacts again with

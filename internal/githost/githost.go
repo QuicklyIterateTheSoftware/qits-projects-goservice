@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,8 +38,50 @@ func (r Repository) Main() string {
 	return *r.MainBranch
 }
 
-// ErrNotFound means the githost answered that the thing asked for is not there.
+// ErrNotFound means the githost named the thing asked for as missing, by its
+// code. A 404 without it (a gateway, a service that is starting) is a failure
+// like any other.
 var ErrNotFound = errors.New("githost: not found")
+
+// The codes of the githost's 404s, in the field error.
+const (
+	noSuchRepository = "no-such-repository"
+	noSuchRev        = "no-such-rev"
+	noSuchPath       = "no-such-path"
+	noSuchProject    = "no-such-project"
+)
+
+// missing tells whether the answer is the githost's 404 with one of codes.
+// Its callers reset a configuration, close a ticket or drop a project on it,
+// so the status alone is not enough (qits-4626).
+func missing(status int, body []byte, codes ...string) bool {
+	var answer struct {
+		Error string `json:"error"`
+	}
+	return status == http.StatusNotFound && json.Unmarshal(body, &answer) == nil && slices.Contains(codes, answer.Error)
+}
+
+// InsistPause is how long Insist waits before it asks again.
+var InsistPause = time.Second
+
+// insistTimes is how often Insist asks before it gives up.
+const insistTimes = 3
+
+// Insist makes a read no later pass repeats: again after a failure, a pause
+// apart, up to insistTimes. ErrNotFound is an answer, not a failure.
+func Insist(ctx context.Context, read func() error) error {
+	for i := 1; ; i++ {
+		err := read()
+		if err == nil || errors.Is(err, ErrNotFound) || i == insistTimes {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(InsistPause):
+		}
+	}
+}
 
 // Client calls the githost. Every call carries the service's own bearer.
 type Client struct {
@@ -64,7 +107,7 @@ func (c *Client) Repository(ctx context.Context, repoID string) (Repository, err
 	switch {
 	case err != nil:
 		return Repository{}, err
-	case status == http.StatusNotFound:
+	case missing(status, body, noSuchRepository):
 		return Repository{}, ErrNotFound
 	case status != http.StatusOK:
 		return Repository{}, answered(status, body)
@@ -93,15 +136,15 @@ func (c *Client) ProjectRepositories(ctx context.Context, project string) ([]Rep
 	return answer.Repositories, nil
 }
 
-// File reads one text file at rev; ErrNotFound when the repository, the
-// revision or the path is not there.
+// File reads one text file at rev; ErrNotFound when the githost names the
+// repository, the revision (an empty repository has none) or the path as missing.
 func (c *Client) File(ctx context.Context, repoID, rev, path string) (string, error) {
 	q := url.Values{"rev": {rev}, "path": {path}}
 	status, body, err := c.do(ctx, http.MethodGet, "/githost/api/repositories/"+url.PathEscape(repoID)+"/file?"+q.Encode(), nil)
 	switch {
 	case err != nil:
 		return "", err
-	case status == http.StatusNotFound:
+	case missing(status, body, noSuchRepository, noSuchRev, noSuchPath):
 		return "", ErrNotFound
 	case status != http.StatusOK:
 		return "", answered(status, body)

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -101,35 +102,44 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	for _, b := range item.Branches {
 		add(b.RepositoryID, b.Branch)
 	}
-	if item.WrapperRepositoryID != "" && item.WrapperBranch != "" && c.Githost != nil {
-		if branches, err := c.Githost.ListBranches(ctx, item.WrapperRepositoryID); err == nil {
-			prefix := item.WrapperBranch + "-"
-			for _, b := range branches {
-				if b.Name == item.WrapperBranch || strings.HasPrefix(b.Name, prefix) {
-					add(item.WrapperRepositoryID, b.Name)
-				}
+	// The branches are read before anything is asked for: a repository whose
+	// branches cannot be read is not one without them, and "nothing to release"
+	// would close the ticket (qits-4626).
+	held := map[string]map[string]bool{}
+	read := func(repoID string) error {
+		if _, ok := held[repoID]; ok || c.Githost == nil {
+			return nil
+		}
+		var branches []githost.Branch
+		err := githost.Insist(ctx, func() (err error) { branches, err = c.Githost.ListBranches(ctx, repoID); return err })
+		if err != nil && !errors.Is(err, githost.ErrNotFound) {
+			return err
+		}
+		held[repoID] = map[string]bool{}
+		for _, b := range branches {
+			held[repoID][b.Name] = true
+			if repoID == item.WrapperRepositoryID && item.WrapperBranch != "" &&
+				(b.Name == item.WrapperBranch || strings.HasPrefix(b.Name, item.WrapperBranch+"-")) {
+				add(repoID, b.Name)
 			}
+		}
+		return nil
+	}
+	repos := []string{}
+	if item.WrapperRepositoryID != "" && item.WrapperBranch != "" {
+		repos = append(repos, item.WrapperRepositoryID)
+	}
+	for _, t := range append(slices.Clone(nonWrapper), wrapper...) {
+		repos = append(repos, t.repoID)
+	}
+	for _, repoID := range repos {
+		if err := read(repoID); err != nil {
+			return app.Released{Sentence: fmt.Sprintf("The branches of repository `%s` could not be read from the git host, so no"+
+				" release was asked for. Ask for it with a release request. (%v)", repoID, err)}, nil
 		}
 	}
 	ordered := append(nonWrapper, wrapper...)
-
-	branchCache := map[string]map[string]bool{}
-	exists := func(repoID, branch string) bool {
-		if c.Githost == nil {
-			return true
-		}
-		set, ok := branchCache[repoID]
-		if !ok {
-			set = map[string]bool{}
-			if branches, err := c.Githost.ListBranches(ctx, repoID); err == nil {
-				for _, b := range branches {
-					set[b.Name] = true
-				}
-			}
-			branchCache[repoID] = set
-		}
-		return set[branch]
-	}
+	exists := func(repoID, branch string) bool { return c.Githost == nil || held[repoID][branch] }
 
 	var opened []string
 	var notes []string
@@ -223,15 +233,12 @@ func (c *Client) WrapperEnded(ctx context.Context, projectID, wrapperRepositoryI
 		}
 	}
 	if c.Githost != nil {
+		// A ticket is closed on NO_BRANCH: only the githost's own word is one.
 		branches, err := c.Githost.ListBranches(ctx, wrapperRepositoryID)
-		if err == nil {
-			for _, b := range branches {
-				if b.Name == branch {
-					return app.WrapperEnding{}, nil
-				}
-			}
-			return app.WrapperEnding{Ending: "NO_BRANCH"}, nil
-		} else if errors.Is(err, githost.ErrNotFound) {
+		if err != nil && !errors.Is(err, githost.ErrNotFound) {
+			return app.WrapperEnding{}, err
+		}
+		if !slices.ContainsFunc(branches, func(b githost.Branch) bool { return b.Name == branch }) {
 			return app.WrapperEnding{Ending: "NO_BRANCH"}, nil
 		}
 	}
@@ -300,7 +307,7 @@ func (c *Client) ledgerRow(ctx context.Context, projectID, repositoryID, branch 
 }
 
 // wrapperRequest is the project's release request id; nil when qits-release
-// answers 404.
+// knows none.
 func (c *Client) wrapperRequest(ctx context.Context, projectID, id string) (*app.WrapperRequest, error) {
 	r, err := c.projectRequest(ctx, projectID, id)
 	if err != nil || r == nil {
@@ -311,7 +318,7 @@ func (c *Client) wrapperRequest(ctx context.Context, projectID, id string) (*app
 }
 
 // RequestState is the project's release request ref names, its id or its
-// qualified id, as qits-release reads it now; nil when it answers 404.
+// qualified id, as qits-release reads it now; nil when it knows none.
 func (c *Client) RequestState(ctx context.Context, projectID, ref string) (*app.RequestState, error) {
 	r, err := c.projectRequest(ctx, projectID, ref)
 	if err != nil || r == nil {
@@ -338,15 +345,32 @@ type projectRequest struct {
 	} `json:"approvalRequirements"`
 }
 
+// noSuchReleaseRequest is the code of qits-release's 404 for a request it does
+// not know (qits-4385).
+const noSuchReleaseRequest = "NO_SUCH_RELEASE_REQUEST"
+
+// unknownRequest tells whether the answer is the 404 that names the request
+// ref of projectID as unknown: by its code, or, when it has none (a
+// qits-release before qits-4385), by its exact sentence. The desk's lines about
+// the request are dropped on it, so any other 404 is a failure (qits-4626).
+func unknownRequest(status int, body []byte, projectID, ref string) bool {
+	var answer struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	return status == http.StatusNotFound && json.Unmarshal(body, &answer) == nil && (answer.Code == noSuchReleaseRequest ||
+		answer.Code == "" && answer.Message == "No release request "+ref+" in project "+projectID+".")
+}
+
 // projectRequest is the project's release request ref names
-// (ProjectReleaseRequest there); nil when qits-release answers 404.
+// (ProjectReleaseRequest there); nil when qits-release knows none.
 func (c *Client) projectRequest(ctx context.Context, projectID, ref string) (*projectRequest, error) {
 	path := "/release/api/projects/" + url.PathEscape(projectID) + "/release-requests/" + url.PathEscape(ref)
 	status, body, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err
 	}
-	if status == http.StatusNotFound {
+	if unknownRequest(status, body, projectID, ref) {
 		return nil, nil
 	}
 	if status != http.StatusOK {

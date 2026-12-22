@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -294,14 +295,19 @@ func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
 // inScope: the branch is the item's wrapper branch, or one of its agent
 // branches (<wrapper branch>-<at least one character>), in a repository
 // of the item's project (Java PhaseAdvance.inScope over
-// WorkBranches.isAgentBranch).
-func (s Service) inScope(ctx context.Context, e store.Entity, wrapperBranch string, b workspaces.Branch) bool {
+// WorkBranches.isAgentBranch). An error is a repository row the githost could
+// not read, asked for again a few times: whose it is is not known then.
+func (s Service) inScope(ctx context.Context, e store.Entity, wrapperBranch string, b workspaces.Branch) (bool, error) {
 	prefix := wrapperBranch + "-"
 	if wrapperBranch == "" || (b.Branch != wrapperBranch && (!strings.HasPrefix(b.Branch, prefix) || len(b.Branch) == len(prefix))) {
-		return false
+		return false, nil
 	}
-	repo, err := s.D.Githost.Repository(ctx, b.RepositoryID)
-	return err == nil && repo.ProjectID == e.ProjectID
+	var repo githost.Repository
+	err := githost.Insist(ctx, func() (err error) { repo, err = s.D.Githost.Repository(ctx, b.RepositoryID); return err })
+	if errors.Is(err, githost.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && repo.ProjectID == e.ProjectID, err
 }
 
 // noteTheReleaseThatStandsOpen says which release request still names the
@@ -314,7 +320,11 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 		return
 	}
 	for _, b := range agent.Branches {
-		if !s.inScope(ctx, e, t.branch, b) {
+		if ok, err := s.inScope(ctx, e, t.branch, b); err != nil {
+			s.D.Log.Warn("a branch's repository could not be read, so no release request is looked for", "item", e.ID,
+				"branch", b.Branch, "repository", b.RepositoryID, "error", err)
+			continue
+		} else if !ok {
 			continue
 		}
 		open, err := s.D.ReleasesOf().OpenCarrying(ctx, b.RepositoryID, b.Branch)
@@ -369,8 +379,17 @@ func (s Service) releaseAgentBranches(ctx context.Context, e store.Entity, by st
 	var outOfScope []string
 	for _, a := range agents {
 		for _, b := range a.Branches {
+			ok, err := s.inScope(ctx, e, t.branch, b)
+			if err != nil {
+				// Not out of scope: with every branch left out, the ticket would be DONE unreleased (qits-4626).
+				s.D.Log.Warn("a branch's repository could not be read, so no release is asked for", "item", e.ID,
+					"branch", b.Branch, "repository", b.RepositoryID, "error", err)
+				s.say(ctx, e, "The repository of `"+b.Branch+"` could not be read from the git host, so no release was asked for."+
+					" Ask for it with a release request.", &by)
+				return false
+			}
 			switch {
-			case !s.inScope(ctx, e, t.branch, b):
+			case !ok:
 				s.D.Log.Warn("an agent reported a branch outside its scope; not released", "item", e.ID, "agent", a.AgentID,
 					"branch", b.Branch, "repository", b.RepositoryID)
 				if !slices.Contains(outOfScope, b.Branch) {
@@ -416,7 +435,11 @@ func (s Service) closeIfDelivered(ctx context.Context, e store.Entity, nothingTo
 		return
 	}
 	ended, err := s.D.ReleasesOf().WrapperEnded(ctx, e.ProjectID, t.repositoryID, t.branch)
-	if err != nil || ended.Ending == "" {
+	if err != nil {
+		s.D.Log.Warn("could not read whether a ticket's wrapper release ended; the reconcile asks again", "ticket", e.ID, "error", err)
+		return
+	}
+	if ended.Ending == "" {
 		return
 	}
 	s.done(ctx, e, endedSentence(t.branch, ended))
@@ -526,7 +549,11 @@ func (s Service) ReconcileVerified(ctx context.Context) int {
 			continue
 		}
 		ended, err := s.D.ReleasesOf().WrapperEnded(ctx, e.ProjectID, t.repositoryID, t.branch)
-		if err != nil || ended.Ending == "" {
+		if err != nil {
+			s.D.Log.Warn("could not read whether a ticket's wrapper release ended; the next interval asks again", "ticket", e.ID, "error", err)
+			continue
+		}
+		if ended.Ending == "" {
 			continue
 		}
 		s.done(ctx, e, endedSentence(t.branch, ended))

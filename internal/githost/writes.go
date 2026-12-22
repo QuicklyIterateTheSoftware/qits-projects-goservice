@@ -55,7 +55,7 @@ func (c *Client) ListBranches(ctx context.Context, repoID string) ([]Branch, err
 	switch {
 	case err != nil:
 		return nil, err
-	case status == http.StatusNotFound:
+	case missing(status, body, noSuchRepository):
 		return nil, ErrNotFound
 	case status != http.StatusOK:
 		return nil, answered(status, body)
@@ -110,6 +110,10 @@ func (c *Client) EnsureAgentConfig(ctx context.Context, projectID string) (Repos
 }
 
 // DeleteProjectRepositories calls DELETE /githost/api/projects/{project}/repositories.
+// Nil means they are gone, and the caller removes the project: deleted now, or
+// the githost knows no such project and lists no repository of it (a row can
+// outlive its project there). Any other 404 is a failure, and no refusal of the
+// githost's.
 func (c *Client) DeleteProjectRepositories(ctx context.Context, projectID, slug string) error {
 	raw, err := json.Marshal(map[string]string{"confirm": slug})
 	if err != nil {
@@ -119,8 +123,17 @@ func (c *Client) DeleteProjectRepositories(ctx context.Context, projectID, slug 
 	if err != nil {
 		return err
 	}
-	if status == http.StatusNotFound || status == http.StatusOK || status == http.StatusNoContent {
+	switch {
+	case status == http.StatusOK || status == http.StatusNoContent:
 		return nil
+	case missing(status, body, noSuchProject):
+		left, err := c.ProjectRepositories(ctx, projectID)
+		if err == nil && len(left) > 0 {
+			err = fmt.Errorf("githost: it knows no project %s, but holds %d repositories of it", projectID, len(left))
+		}
+		return err
+	case status == http.StatusNotFound:
+		return answered(status, body)
 	}
 	return statusOrAnswered(status, body)
 }
