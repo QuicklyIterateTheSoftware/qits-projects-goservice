@@ -2694,12 +2694,12 @@ components:
       properties:
         sourceId:
           type: string
-          description: The sketch's or the design's id.
           pattern: \S
+          description: "The sketch's or the design's id."
         kind:
           type: string
-          description: IMAGE (a sketch) or DESIGN
           pattern: \S
+          description: "IMAGE for a sketch, DESIGN for a design, in any case."
     WorkDossierAssetInlined:
       description: "What was inlined, and the markdown line that renders it."
       type: object
@@ -2752,7 +2752,7 @@ components:
         position:
           type: integer
           format: int32
-          description: "The new position, 0-based."
+          description: "Where it goes, counted from 0."
     WorkDossierPageWrite:
       description: "A retitle, a rewrite, or both — with the version the writer read."
       type: object
@@ -7178,8 +7178,26 @@ paths:
         \ included; empty, never 404, for an entity that has a dossier. The path names\
         \ the entity by qualified id (<projectSlug>-<n>) or UUID."
       operationId: listWorkDossier
+      x-qits-action:
+        version: 1
+        command: work dossier list
+        summary: "List the pages of an epic's or a ticket's dossier in reading order: position, slug,
+          title, version and when it last changed."
+        notes:
+        - "Read this before you add a page, so the new page does not repeat one that is there."
+        - "-o json includes each page's Markdown body."
+        - "Refusals: 404 an item it does not know or one with no dossier."
+        examples:
+        - "qits work --entity qits-100 dossier list"
+        - "qits work dossier list --entity qits-100 -o json"
+        args:
+          qualifiedId: { option: --entity }
+        output:
+          rows: pages
+          columns: [position, slug, title, version, updatedAt]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7255,8 +7273,26 @@ paths:
         \ and the pages that name it, by label. No bytes: getWorkDossierAssetContent\
         \ serves those."
       operationId: listWorkDossierAssets
+      x-qits-action:
+        version: 1
+        command: work dossier assets
+        summary: "List the figures an epic's dossier shows, by label: id, kind, label, how many pages name
+          it, when it was inlined and its Markdown line."
+        notes:
+        - "`qits work dossier inline` adds one. -o json adds its type, its URL and the ids of the
+          pages that name it."
+        - "Refusals: 404 an item that is not an epic."
+        examples:
+        - "qits work --entity qits-100 dossier assets"
+        - "qits work dossier assets --entity qits-100 -o json"
+        args:
+          qualifiedId: { option: --entity }
+        output:
+          rows: assets
+          columns: [id, kind, label, pageIds, createdAt, markdown]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7289,8 +7325,33 @@ paths:
         \ again answers the same line. The path names the epic by qualified id (<projectSlug>-<n>)\
         \ or UUID."
       operationId: inlineWorkDossierAsset
+      x-qits-action:
+        version: 1
+        command: work dossier inline
+        summary: "Copy a sketch or a design of an epic's refinement into the epic's dossier, and print the
+          exact Markdown line to paste into a page."
+        notes:
+        - "IMAGE is a sketch from the refinement's Sketch tab, DESIGN a design (`qits work design
+          list`). The line renders as a picture or as a framed document. The copy keeps rendering
+          after the refinement is gone, and inlining the same figure again gives the same line, not
+          a second copy."
+        - "Never write a figure URL by hand: it ends up naming something that does not exist or
+          belongs to another epic, and the page shows it broken."
+        - "The table prints the Markdown line alone; -o json prints the figure's id, kind, label and
+          URL too."
+        - "Refusals: 403 another project, 404 an item that is not an epic or no such figure in its
+          refinement."
+        examples:
+        - "qits work --entity qits-100 dossier inline --source 6f1c0e2a-... --kind design"
+        args:
+          qualifiedId: { option: --entity }
+          body.sourceId: { option: --source }
+          body.kind: {}
+        output:
+          text: markdown
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7416,13 +7477,32 @@ paths:
       summary: Read one page of a work entity's dossier
       description: "The page named by its slug (or, as a fallback, its id)."
       operationId: getWorkDossierPage
+      x-qits-action:
+        version: 1
+        command: work dossier get
+        summary: "Read one dossier page in full: its title, its Markdown body and its version."
+        notes:
+        - "Read a page before you rewrite it: `qits work dossier put` needs the version this
+          answers, and a page is somebody's prose."
+        - "Refusals: 404 no such item or no such page."
+        examples:
+        - "qits work --entity qits-100 dossier get --page data-flow"
+        - "qits work dossier get --entity qits-100 --page data-flow -o json"
+        args:
+          qualifiedId: { option: --entity }
+          page: {}
+        output:
+          columns: [slug, id, title, position, version, updatedAt]
+          text: body
       parameters:
       - name: page
+        description: "The page: its slug or its id."
         in: path
         required: true
         schema:
           type: string
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7452,13 +7532,31 @@ paths:
       summary: Remove a page from its dossier
       description: The pages after it close the gap.
       operationId: deleteWorkDossierPage
+      x-qits-action:
+        version: 1
+        command: work dossier delete
+        summary: "Delete a dossier page. The pages after it close the gap."
+        notes:
+        - "Deleting somebody's page is not a way to disagree with it: rewrite the part that is
+          wrong, and delete only what you added and no longer mean. On an epic, a figure no other
+          page shows goes with it."
+        - "Refusals: 403 another project, 404 no such item or page, 409 an epic past REPORTED."
+        examples:
+        - "qits work --entity qits-100 dossier delete --page old-notes"
+        args:
+          qualifiedId: { option: --entity }
+          page: {}
+        output:
+          columns: [success]
       parameters:
       - name: page
+        description: "The page to delete: its slug or its id."
         in: path
         required: true
         schema:
           type: string
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7491,13 +7589,32 @@ paths:
       summary: Move a page within its dossier
       description: Positions stay dense and 0-based.
       operationId: moveWorkDossierPage
+      x-qits-action:
+        version: 1
+        command: work dossier move
+        summary: "Move a dossier page to a position in the reading order, counted from 0."
+        notes:
+        - "The pages between its old and new place shift to close the gap."
+        - "Reading order is the only structure a dossier has: there is no nesting, and a page's own
+          headings are its second level."
+        - "Refusals: 403 another project, 404 no such item or page, 409 an epic past REPORTED."
+        examples:
+        - "qits work --entity qits-100 dossier move --page data-flow --position 0"
+        args:
+          qualifiedId: { option: --entity }
+          page: {}
+          body.position: {}
+        output:
+          columns: [slug, id, title, position, version, updatedAt]
       parameters:
       - name: page
+        description: "The page to move: its slug or its id."
         in: path
         required: true
         schema:
           type: string
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7658,8 +7775,24 @@ paths:
       description: "The entity's room, or null when it has none; never creates one.\
         \ The path names the entity by qualified id or UUID."
       operationId: getWorkRefinement
+      x-qits-action:
+        version: 1
+        command: work refinement show
+        summary: "Show an epic's or a ticket's refinement room: its id, its item, its label and its status,
+          such as PROVISIONING, RUNNING or STOPPED."
+        notes:
+        - "It never opens a room. An item with no room answers no room and exits with 0."
+        - "Refusals: 403 an agent in another project, 404 an item it does not know."
+        examples:
+        - "qits work --entity qits-100 refinement show"
+        - "qits work --entity qits-100 refinement show -o json"
+        args:
+          qualifiedId: { option: --entity }
+        output:
+          columns: [refinement.id, refinement.entityId, refinement.label, refinement.runtimeStatus]
       parameters:
       - name: qualifiedId
+        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
         in: path
         required: true
         schema:
@@ -7891,6 +8024,34 @@ x-qits-action-groups:
       as it is. Only a comment's author may edit it (HTTP 403 otherwise)."
     - "Deleting a comment takes qits:admin, qits:admin-agent, qits:desk-admin or the project's
       delivery desk."
+  work dossier:
+    summary: "The dossier of an epic or a ticket: Markdown pages in reading order, for what the item's own
+      description cannot hold."
+    notes:
+    - "list shows the pages, get reads one, put adds or rewrites one, move reorders, delete removes
+      one, inline puts a sketch or a design into an epic's dossier, and assets lists those figures."
+    - "The item's description is the short form: an epic's is the pitch, a ticket's is what
+      refinement concluded. The dossier is what the implementer builds from, a page per part: what
+      changes and how it works, with paths, names, exact values, examples and figures."
+    - "--page is a page's slug (as list shows it) or its id."
+    - "Nobody accepts a write: a page is live the moment it lands. An epic's dossier is writable
+      while the epic is REPORTED; a ticket's at every status."
+    - "Reading and writing take qits:admin or qits:agent; an agent writes only in its own project."
+  work refinement:
+    summary: "An epic's or a ticket's refinement room: the workspace with its own container and its own
+      refining/<slug> branch where the item's scope is worked out, and where its designs live."
+    notes:
+    - "open opens the room and brings its container up, show shows it, discard tears it down. start
+      and stop start and stop the agent session in the room. prompt is the room's unsent prompt
+      (show, save, discard), images the images it carries (list, add, replace, delete)."
+    - "An item has at most one room, opened only while the item is at REPORTED and never for a
+      feature or a task. The move from REPORTED to REFINED is the gate on the plan; the room stays
+      until it is discarded or the item reaches a final status."
+    - "--entity is the epic or the ticket, not the room. The room's own id is in show's first
+      column."
+    - "show takes qits:admin, qits:admin-agent, qits:desk-admin or qits:agent. open and discard take
+      qits:admin, qits:admin-agent, qits:desk-admin or the project's delivery desk; an agent with
+      qits:agent alone is refused (HTTP 403)."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

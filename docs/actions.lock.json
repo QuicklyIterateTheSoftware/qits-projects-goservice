@@ -312,6 +312,114 @@
         }
       ]
     },
+    "work dossier assets": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work dossier delete": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--page"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work dossier get": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--page"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work dossier inline": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--kind"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--source"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work dossier list": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work dossier move": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--page"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--position"
+          ],
+          "type": "integer",
+          "required": true
+        }
+      ]
+    },
     "work rank": {
       "args": [
         {
@@ -337,6 +445,17 @@
       "exactlyOne": [
         "--above",
         "--below"
+      ]
+    },
+    "work refinement show": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
       ]
     },
     "work replace": {
