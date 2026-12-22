@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 93 {
-		t.Fatalf("%d texts, %d checksums; 93 were extracted", seen, len(checksums))
+	if seen != len(checksums) || seen != 94 {
+		t.Fatalf("%d texts, %d checksums; 94 ship", seen, len(checksums))
 	}
 }
 
@@ -147,7 +147,7 @@ func TestGuide(t *testing.T) {
 		t.Fatal("guide keys")
 	}
 	keys := GuideKeys()
-	if len(keys) != 6 || keys[0] != "guide.workstation" || keys[5] != FlowKey {
+	if len(keys) != 7 || keys[0] != "guide.workstation" || keys[6] != FlowKey {
 		t.Fatal(keys)
 	}
 	for _, k := range keys {

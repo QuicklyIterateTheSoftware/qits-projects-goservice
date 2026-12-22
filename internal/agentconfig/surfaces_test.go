@@ -296,7 +296,7 @@ func TestBoot(t *testing.T) {
 		}
 	}
 	var n int
-	if err := f.env.Deps.DB.QueryRow(bg, "select count(*) from agent_surface_configuration where surface_key like 'guide.%'").Scan(&n); err != nil || n != 6 {
+	if err := f.env.Deps.DB.QueryRow(bg, "select count(*) from agent_surface_configuration where surface_key like 'guide.%'").Scan(&n); err != nil || n != 7 {
 		t.Fatal(n, err)
 	}
 	// Unedited prompts roll forward, edited ones stay, and a second boot writes nothing. The

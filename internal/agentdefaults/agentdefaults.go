@@ -269,13 +269,14 @@ var guideShipped = map[string]string{
 	GuideKey("desk"):          guideText("DESK_GUIDE"),
 	GuideKey("refinement"):    guideText("REFINEMENT_GUIDE"),
 	GuideKey("project-agent"): guideText("PROJECT_AGENT_GUIDE"),
+	GuideKey("adhoc"):         guideText("ADHOC_GUIDE"),
 	FlowKey:                   guideText("DEVELOPMENT_FLOW"),
 }
 
 // GuideKeys are the stored guide parts: one per variant, then the flow.
 func GuideKeys() []string {
 	return []string{GuideKey("workstation"), GuideKey("agent"), GuideKey("desk"), GuideKey("refinement"),
-		GuideKey("project-agent"), FlowKey}
+		GuideKey("project-agent"), GuideKey("adhoc"), FlowKey}
 }
 
 // GuideSurface is a guide part as a surface row: its text as the system

@@ -35,6 +35,9 @@ var Variants = []Variant{
 	{Name: "desk", Description: "The delivery desk: its brief and the development flow.", holder: agentdefaults.ProjectDelivery},
 	{Name: "refinement", Description: "A refinement room: its brief and the development flow.", holder: agentdefaults.ProjectWork},
 	{Name: "project-agent", Description: "A long-running project agent: picking, holding and waiting on work, then the development flow."},
+	// No token says that its agent is ad-hoc, so Detect never picks this one: the CLI of an ad-hoc
+	// workspace asks for it (qits-4753).
+	{Name: "adhoc", Description: "An ad-hoc agent that a person leads from a terminal: it takes work only when asked, then the development flow."},
 }
 
 func find(name string) (Variant, bool) {

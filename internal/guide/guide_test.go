@@ -120,6 +120,7 @@ func TestHandlers(t *testing.T) {
 		{"project agent", idp.MintClaims(t, map[string]any{"context_kind": "project-agent"}, "qits:agent"), "", "project-agent", true},
 		{"agent", idp.Mint(t, "qits:agent"), "", "agent", true},
 		{"admin agent", idp.Mint(t, "qits:admin-agent"), "", "agent", true},
+		{"ad-hoc agent", idp.Mint(t, "qits:agent"), "?for=adhoc", "adhoc", false},
 		{"named", idp.Mint(t, "qits:agent"), "?for=%20Desk%20", "desk", false},
 	} {
 		code, out := get("/projects/api/guide"+c.path, c.bearer)
@@ -128,11 +129,11 @@ func TestHandlers(t *testing.T) {
 		}
 	}
 	code, out := get("/projects/api/guide?for=robot", idp.Mint(t, auth.RoleSystem))
-	if code != 400 || out["message"] != "Unknown guide variant: robot (known: workstation, agent, desk, refinement, project-agent)" {
+	if code != 400 || out["message"] != "Unknown guide variant: robot (known: workstation, agent, desk, refinement, project-agent, adhoc)" {
 		t.Fatalf("unknown: %d %v", code, out)
 	}
 	code, out = get("/projects/api/guide/variants", idp.Mint(t, "qits:agent"))
-	if vs, _ := out["variants"].([]any); code != 200 || len(vs) != 5 {
+	if vs, _ := out["variants"].([]any); code != 200 || len(vs) != 6 {
 		t.Fatalf("variants: %d %v", code, out)
 	}
 }
