@@ -240,6 +240,12 @@ func (h *Host) Container() http.Handler {
 				respond(w, http.StatusBadGateway, msgUnreachable)
 			},
 		}
+		// Without full duplex the server closes the request body when the
+		// answer starts. The transport may still be reading that body's end;
+		// the failed read makes it close the tunnel under the answer
+		// (qits-4371). Only HTTP/1 does this, so a writer that cannot switch
+		// does not need to.
+		_ = http.NewResponseController(w).EnableFullDuplex()
 		proxy.ServeHTTP(w, r)
 	})
 }
