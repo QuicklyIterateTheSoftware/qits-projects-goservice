@@ -231,7 +231,7 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 	if w.relatedTo, err = s.entityID(ctx, w.relatedTo); err != nil {
 		return Item{}, err
 	}
-	if err := s.requireRepositoryIn(ctx, w.repositoryID, cur.ProjectID); err != nil {
+	if w.repositoryID, err = s.repositoryIn(ctx, w.repositoryID, cur.ProjectID); err != nil {
 		return Item{}, err
 	}
 	by := changedBy(c)
@@ -265,6 +265,7 @@ func (s Service) answer(ctx context.Context, written, before *row) (Item, error)
 	written.Parent, written.Position = before.Parent, before.Position
 	slug := s.slugOf(ctx, written.ProjectID)
 	it := written.wire(slug, s.D.Clock())
+	s.named(ctx, &it)
 	needs, err := needsOf(ctx, s.q(), []string{written.ID})
 	if err != nil {
 		return Item{}, err

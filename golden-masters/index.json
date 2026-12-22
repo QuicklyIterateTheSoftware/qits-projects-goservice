@@ -994,6 +994,88 @@
       ]
     },
     {
+      "name": "a project named by its name",
+      "slug": "a-project-named-by-its-name",
+      "params": {
+        "name": "Contract-00000001",
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getProject",
+          "method": "GET",
+          "path": "/projects/api/projects/{name}",
+          "status": 200,
+          "file": "a-project-named-by-its-name/getProject.json",
+          "frozen": {
+            "ids": [
+              "$.project.id"
+            ],
+            "instants": [],
+            "strings": [
+              "$.project.slug"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getProjectDelivery",
+          "method": "GET",
+          "path": "/projects/api/projects/{name}/delivery",
+          "status": 200,
+          "file": "a-project-named-by-its-name/getProjectDelivery.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a project named by its slug",
+      "slug": "a-project-named-by-its-slug",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "slug": "contract-00000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getProject",
+          "method": "GET",
+          "path": "/projects/api/projects/{slug}",
+          "status": 200,
+          "file": "a-project-named-by-its-slug/getProject.json",
+          "frozen": {
+            "ids": [
+              "$.project.id"
+            ],
+            "instants": [],
+            "strings": [
+              "$.project.slug"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getProjectDelivery",
+          "method": "GET",
+          "path": "/projects/api/projects/{slug}/delivery",
+          "status": 200,
+          "file": "a-project-named-by-its-slug/getProjectDelivery.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a project slug that names no project",
       "slug": "a-project-slug-that-names-no-project",
       "params": {
@@ -2677,6 +2759,64 @@
             "instants": [],
             "strings": [
               "$.message"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a refinement room named by its work item",
+      "slug": "a-refinement-room-named-by-its-work-item",
+      "params": {
+        "designId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "00000000-0000-4000-8000-000000000002",
+        "qualifiedId": "contract-00000001-1",
+        "refinementId": "1",
+        "ticketId": "00000000-0000-4000-8000-000000000003"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listRefinementDesigns",
+          "method": "GET",
+          "path": "/projects/api/refinements/{qualifiedId}/designs",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/listRefinementDesigns.json",
+          "frozen": {
+            "ids": [
+              "$.designs[*].id"
+            ],
+            "instants": [
+              "$.designs[*].createdAt",
+              "$.designs[*].updatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "startWorkRefinement",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/refinement?ensureSession=true",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/startWorkRefinement.json",
+          "frozen": {
+            "ids": [
+              "$.refinement.entityId",
+              "$.refinement.epicId",
+              "$.refinement.projectId",
+              "$.refinement.repositoryId",
+              "$.technicalProcessId"
+            ],
+            "instants": [
+              "$.refinement.createdAt"
+            ],
+            "strings": [
+              "$.refinement.deskBase"
+            ],
+            "numbers": [
+              "$.refinement.id"
             ],
             "listFilteredTo": null
           }

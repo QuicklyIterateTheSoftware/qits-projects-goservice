@@ -29,3 +29,7 @@ where id = $1;
 
 -- name: ProjectSlugs :many
 select id, slug from project where id = any(@ids::text[]);
+
+-- name: ListProjectsByName :many
+-- A name is not unique: two rows are an ambiguous name.
+select * from project where name = $1 order by slug;

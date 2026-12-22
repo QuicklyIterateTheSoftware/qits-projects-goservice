@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -47,13 +48,29 @@ func TestResolve(t *testing.T) {
 			t.Fatal(named, err)
 		}
 	}
+	// A name that is not one project's: the slugs tell which there are. An id
+	// and a slug win over a name.
+	for id, name := range map[string]string{"p-2": "Twin", "p-3": "Twin", "p-4": "alpha", "p-5": "Only one"} {
+		if err := q.InsertProject(bg, store.InsertProjectParams{ID: id, Name: name, Slug: "s-" + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, err := resolve.Project(bg, q, " Only one "); err != nil || p.ID != "p-5" {
+		t.Fatal(p, err)
+	}
+	if p, err := resolve.Project(bg, q, "alpha"); err != nil || p.ID != "p-1" {
+		t.Fatal(p, err)
+	}
+	if _, err := resolve.Project(bg, q, "Twin"); status(err) != 409 || err.Error() != "'Twin' names more than one project: s-p-2, s-p-3. Use the slug." {
+		t.Fatal(err)
+	}
 	if _, err := resolve.Project(bg, q, " "); status(err) != 404 {
 		t.Fatal(err)
 	}
 	if _, err := resolve.Project(bg, q, "gamma"); err.Error() != "Project not found: gamma" {
 		t.Fatal(err)
 	}
-	if resolve.SlugOrID(bg, q, "p-1") != "alpha" || resolve.SlugOrID(bg, q, "p-2") != "p-2" {
+	if resolve.SlugOrID(bg, q, "p-1") != "alpha" || resolve.SlugOrID(bg, q, "p-9") != "p-9" {
 		t.Fatal("slug")
 	}
 	if *resolve.Qualified("alpha", 7) != "alpha-7" || resolve.Qualified("", 7) != nil {
@@ -96,5 +113,23 @@ func TestIdeaID(t *testing.T) {
 	}
 	if resolve.QualifiedIdea("", 12) != nil {
 		t.Fatal("no slug renders no logical id")
+	}
+}
+
+func TestRepository(t *testing.T) {
+	name, blank := "alpha-service", "r-1"
+	gh := &testkit.Githost{Repos: []githost.Repository{{ID: "r-2", ProjectID: "p-1", Name: &blank},
+		{ID: "r-1", ProjectID: "p-1", Name: &name}, {ID: "r-3", ProjectID: "p-2"}}}
+	for _, named := range []string{"r-1", " alpha-service "} {
+		if r, err := resolve.Repository(bg, gh, "p-1", named); err != nil || r.ID != "r-1" {
+			t.Fatal(named, r, err)
+		}
+	}
+	if _, err := resolve.Repository(bg, gh, "p-1", "r-3"); status(err) != 404 || err.Error() != "The project has no repository r-3." {
+		t.Fatal(err)
+	}
+	gh.Err = errors.New("down")
+	if _, err := resolve.Repository(bg, gh, "p-1", "r-1"); !errors.Is(err, gh.Err) {
+		t.Fatal(err)
 	}
 }

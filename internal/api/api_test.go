@@ -19,7 +19,7 @@ import (
 // route added or lost in a table fails here first.
 var wantCounts = map[string]int{
 	"DevelopmentGuideController":                                 2,
-	"ProjectController":                                          7,
+	"ProjectController":                                          8,
 	"ProjectEventsController":                                    1,
 	"ProjectWorkWorkspacesController":                            1,
 	"WorkWorkspacesController":                                   1,
@@ -55,7 +55,7 @@ var wantCounts = map[string]int{
 	"AgentControlSocket, DaemonStreamRoute, ContainerProxyRoute": 3,
 }
 
-const wantTotal = 110
+const wantTotal = 111
 
 // known are every role the Java service names; other is one it never
 // admits.

@@ -36,6 +36,14 @@ func Handlers(d *app.Deps, hub *hints.Hub) map[string]http.Handler {
 			}
 			app.JSON(w, http.StatusOK, map[string]any{"project": Wire(p)})
 		},
+		"GET " + prefix + "/projects/{projectId}/delivery": func(w http.ResponseWriter, r *http.Request) {
+			p, err := s.Get(r.Context(), r.PathValue("projectId"))
+			if err != nil {
+				app.WriteError(w, d.Log, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, Wire(p).Delivery)
+		},
 		"GET " + prefix + "/projects": func(w http.ResponseWriter, r *http.Request) {
 			s.list(w, r)
 		},

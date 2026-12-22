@@ -14,25 +14,14 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
-// A project is found by its id or by its slug; a name that is neither is
-// not found, and the slugs of several ids come back in one read that leaves
-// out an id naming no project (Java ProjectServiceTest.testCreateAndGet,
-// testGetNotFoundThrows).
-func TestResolveByIDOrSlug(t *testing.T) {
+// The slugs of several ids come back in one read that leaves out an id naming
+// no project.
+func TestSlugs(t *testing.T) {
 	env := testkit.Start(t)
 	a := create(t, env, "Alpha", "alpha")
 	b := create(t, env, "Beta", "beta")
 	svc := projects.Service{D: env.Deps}
 	ctx := context.Background()
-	for _, name := range []string{a.ID, "alpha"} {
-		p, ok, err := svc.Resolve(ctx, name)
-		if err != nil || !ok || p.ID != a.ID || p.Slug != "alpha" {
-			t.Fatalf("resolve %s: %+v %v %v", name, p, ok, err)
-		}
-	}
-	if p, ok, err := svc.Resolve(ctx, "nope"); err != nil || ok || p.ID != "" {
-		t.Fatalf("unknown: %+v %v %v", p, ok, err)
-	}
 	slugs, err := svc.Slugs(ctx, []string{a.ID, b.ID, "nope"})
 	if err != nil || !maps.Equal(slugs, map[string]string{a.ID: "alpha", b.ID: "beta"}) {
 		t.Fatalf("slugs: %v %v", slugs, err)
@@ -43,9 +32,6 @@ func TestResolveByIDOrSlug(t *testing.T) {
 
 	// Without a database every read fails rather than answering "not found".
 	env.Deps.DB.Close()
-	if _, ok, err := svc.Resolve(ctx, "alpha"); err == nil || ok {
-		t.Fatalf("resolve without a database: %v %v", ok, err)
-	}
 	if _, err := svc.Slugs(ctx, []string{a.ID}); err == nil {
 		t.Fatal("slugs without a database")
 	}

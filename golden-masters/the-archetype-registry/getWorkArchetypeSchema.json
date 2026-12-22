@@ -43,7 +43,7 @@
     "project": {
       "type": "string",
       "pattern": "\\S",
-      "description": "The project the new TICKET goes in: its id or its slug."
+      "description": "The project the new TICKET goes in: its slug, its name or its id."
     },
     "inspiredBy": {
       "type": "string",

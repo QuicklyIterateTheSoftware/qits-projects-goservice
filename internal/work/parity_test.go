@@ -2,6 +2,8 @@ package work_test
 
 import (
 	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
 // The repository and holder rules, per operation and caller, as Java
@@ -112,4 +114,31 @@ func TestHolderRuleParity(t *testing.T) {
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "ada"})
 	f.must(200, "PATCH", "/work/alpha-1", pa, map[string]any{"assignee": nil})
 	f.must(200, "PATCH", "/work/alpha-1", pa, map[string]any{"assignee": "ada"})
+}
+
+// TestARepositoryByItsName: every write that names a task's repository takes
+// its name too, and stores the id. The name is one of the item's project.
+func TestARepositoryByItsName(t *testing.T) {
+	f := setup(t)
+	f.epic("alpha", "Epic")            // alpha-1
+	f.child("alpha-1", "Feature", nil) // alpha-2
+	own, other := "alpha-service", "beta-service"
+	gh := f.env.Deps.Githost.(*testkit.Githost)
+	gh.Repos[0].Name, gh.Repos[1].Name = &own, &other
+	holds := func(got map[string]any) {
+		t.Helper()
+		if got["repositoryId"] != f.repoA {
+			t.Fatal(got)
+		}
+	}
+	task := state("TASK", "Task", "REPORTED", map[string]any{"repositoryId": own, "membership": map[string]any{"parent": "alpha-2"}})
+	made := f.must(201, "POST", "/work/alpha-2/children", f.admin, map[string]any{"title": "Task", "repositoryId": own}) // alpha-3
+	holds(made)
+	if made["parentQualifiedId"] != "alpha-2" || made["projectSlug"] != "alpha" {
+		t.Fatal(made)
+	}
+	holds(f.must(200, "PATCH", "/work/alpha-3", f.admin, map[string]any{"repositoryId": own}))
+	holds(f.must(200, "PUT", "/work/alpha-3", f.admin, task))
+	holds(f.must(200, "POST", "/work/transition", f.admin, map[string]any{"alpha-3": task})["alpha-3"].(map[string]any))
+	f.refused(404, "Repository not found: "+other, "PATCH", "/work/alpha-3", f.admin, map[string]any{"repositoryId": other})
 }

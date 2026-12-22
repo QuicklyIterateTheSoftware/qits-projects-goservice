@@ -198,7 +198,140 @@
       ]
     },
     "projects agent-capabilities": {},
+    "projects agents answer": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "projects agents list": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "projects agents prompt": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "\u003c1\u003e"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "projects delivery": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "projects desk answer": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "projects desk prompt": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "\u003c1\u003e"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "projects desk triggers": {
+      "args": [
+        {
+          "names": [
+            "--limit"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "projects list": {},
+    "projects reconcile": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "projects refinements": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "projects wrapper-closings": {
       "args": [
         {
@@ -278,6 +411,53 @@
       "stdin": "json"
     },
     "work delete": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work design delete": {
+      "args": [
+        {
+          "names": [
+            "--design"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work design get": {
+      "args": [
+        {
+          "names": [
+            "--design"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work design list": {
       "args": [
         {
           "names": [
@@ -447,7 +627,145 @@
         "--below"
       ]
     },
+    "work refinement discard": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work refinement images add": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "work refinement images delete": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--image"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work refinement images list": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work refinement images replace": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--image"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "work refinement open": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work refinement prompt discard": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work refinement prompt save": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "work refinement prompt show": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "work refinement show": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work refinement start": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work refinement stop": {
       "args": [
         {
           "names": [

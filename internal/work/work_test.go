@@ -183,7 +183,7 @@ func TestCreateAndGet(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	want := "id archetype projectId number qualifiedId title slug slugScope description status statusBefore ticketType impetus assignee createdBy supersededBy outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
+	want := "id archetype projectId projectSlug number qualifiedId title slug slugScope description status statusBefore ticketType impetus assignee createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
 	if got := strings.Join(keys(body), " "); got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}
@@ -556,7 +556,7 @@ func TestList(t *testing.T) {
 	code, raw := f.env.Call(t, "GET", api+"/projects/p-alpha/work", f.admin, nil)
 	var env struct{ Entities []json.RawMessage }
 	_ = json.Unmarshal(raw, &env)
-	want := "id archetype projectId number qualifiedId title excerpt slug slugScope status statusBefore ticketType impetus assignee createdBy supersededBy outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
+	want := "id archetype projectId projectSlug number qualifiedId title excerpt slug slugScope status statusBefore ticketType impetus assignee createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
 	if got := strings.Join(keys(env.Entities[0]), " "); code != 200 || got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}

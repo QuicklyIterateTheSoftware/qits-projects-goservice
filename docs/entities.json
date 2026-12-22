@@ -999,6 +999,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "getProjectDelivery",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/delivery",
+          "dto": "ProjectDeliveryDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "listProjects",
           "method": "GET",
           "path": "/projects/api/projects",

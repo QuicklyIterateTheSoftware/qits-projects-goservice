@@ -295,6 +295,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	now := s.D.Clock()
 	for _, w := range done.written {
 		it := w.r.wire(s.slugOf(ctx, w.r.ProjectID), now)
+		s.named(ctx, &it)
 		before := w.before
 		it.StatusBefore, it.ChangedBy = &before, by
 		key := w.r.ID
@@ -376,9 +377,11 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 		if repo == "" || repo == deref(cur.RepositoryID) {
 			continue
 		}
-		if err := s.requireRepositoryIn(ctx, &repo, cur.ProjectID); err != nil {
+		id, err := s.repositoryIn(ctx, &repo, cur.ProjectID)
+		if err != nil {
 			return err
 		}
+		k.e.repoID = id
 	}
 	return nil
 }

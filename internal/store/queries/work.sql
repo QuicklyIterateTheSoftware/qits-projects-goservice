@@ -204,3 +204,7 @@ order by e.project_id, e.number;
 select * from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' or e.archetype = 'EPIC' and exists (
     select 1 from entity_comment c where c.entity_id = e.id and strpos(c.body, @asks_again::text) > 0))
 order by e.project_id, e.number;
+
+-- name: EntityNames :many
+-- What the qualified ids of ids are made of.
+select e.id, p.slug, e.number from entity e join project p on p.id = e.project_id where e.id = any(@ids::text[]);

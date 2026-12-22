@@ -23,7 +23,7 @@ var entityDocs = entitydocs.Options{
 	Units: []entitydocs.Unit{{Name: "projects", Schema: "migrations"}},
 	Tables: map[string]entitydocs.Marking{
 		// projects
-		"project": entitydocs.Domain("listProjects", "getProject", "createProject", "updateProject"),
+		"project": entitydocs.Domain("listProjects", "getProject", "getProjectDelivery", "createProject", "updateProject"),
 		// work
 		"entity": entitydocs.Domain("getWork", "listProjectWork", "listProjectWorkBriefs", "listWorkChildren",
 			"createWork", "createWorkChild", "putWork", "patchWork", "transitionWork", "setWorkStatus", "setWorkBlocked",

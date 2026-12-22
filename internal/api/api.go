@@ -211,6 +211,7 @@ var projectController = Table{"ProjectController", []Route{
 	{Method: "POST", Path: prefix + "/projects", Roles: []string{Admin, AdminAgent}, Task: taskProjects},
 	{Method: "GET", Path: prefix + "/projects/{id}", Roles: []string{Admin, AdminAgent, DeskAdmin, Agent}, Task: taskProjects},
 	{Method: "GET", Path: prefix + "/projects", Roles: []string{Admin, AdminAgent, DeskAdmin, System, Agent}, Task: taskProjects},
+	{Method: "GET", Path: prefix + "/projects/{projectId}/delivery", Roles: []string{Admin, AdminAgent, DeskAdmin, System, Agent}, Task: taskProjects},
 	{Method: "PUT", Path: prefix + "/projects/{id}", Roles: []string{Admin, AdminAgent, DeskAdmin, Desk}, Task: taskProjects},
 	{Method: "POST", Path: prefix + "/projects/{projectId}/reconcile", Roles: []string{Admin, AdminAgent, DeskAdmin, Desk}, Task: taskProjects},
 	{Method: "DELETE", Path: prefix + "/projects/{id}", Roles: []string{Admin, AdminAgent}, Task: taskProjects},

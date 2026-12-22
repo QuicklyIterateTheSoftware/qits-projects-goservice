@@ -1,4 +1,4 @@
-// Package resolve finds the work item or the project a path names (Java
+// Package resolve finds the work item, the project or the repository a caller names (Java
 // EntityIdResolver), and the slug the events name a project by (Java
 // ProjectSlugs). Every API that takes such a name reads it here.
 package resolve
@@ -8,11 +8,13 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -76,8 +78,9 @@ func lookupEntity(ctx context.Context, q *store.Queries, raw string) (store.Enti
 	return e, err == nil, err
 }
 
-// Project finds a project by its slug, then its id (Java
-// EntityIdResolver.resolveProject). A name that names none is a 404.
+// Project finds a project by its id, its slug or its name, in this order: an
+// id always means the same project. A name that names none is a 404, a name of
+// more than one a 409.
 func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, error) {
 	named := strings.TrimSpace(raw)
 	if named == "" {
@@ -94,18 +97,72 @@ func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, 
 }
 
 func lookupProject(ctx context.Context, q *store.Queries, named string) (store.Project, bool, error) {
-	p, err := q.GetProjectBySlug(ctx, named)
-	if err == nil {
-		return p, true, nil
+	for _, read := range []func(context.Context, string) (store.Project, error){q.GetProject, q.GetProjectBySlug} {
+		if p, err := read(ctx, named); !errors.Is(err, pgx.ErrNoRows) {
+			return p, err == nil, err
+		}
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	list, err := q.ListProjectsByName(ctx, named)
+	switch {
+	case err != nil || len(list) == 0:
 		return store.Project{}, false, err
+	case len(list) == 1:
+		return list[0], true, nil
 	}
-	p, err = q.GetProject(ctx, named)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, false, nil
+	slugs := make([]string, len(list))
+	for i, p := range list {
+		slugs[i] = p.Slug
 	}
-	return p, err == nil, err
+	return store.Project{}, false, app.Errorf(http.StatusConflict, "'%s' names more than one project: %s. Use the slug.",
+		named, strings.Join(slugs, ", "))
+}
+
+// projectPaths is where the keys of the route tables name a project.
+const projectPaths = "/projects/api/projects/{"
+
+// ProjectPaths puts the project's id into the path of every route below
+// /projects/{projectId}, so its handler and its checks see the id, whatever
+// the caller wrote. A name that names none stays: what the route answers for
+// an unknown id is its own.
+func ProjectPaths(d *app.Deps, routes map[string]http.Handler) {
+	for key, next := range routes {
+		_, path, _ := strings.Cut(key, " ")
+		rest, ok := strings.CutPrefix(path, projectPaths)
+		param, _, _ := strings.Cut(rest, "}")
+		if !ok || param == "project" { // those routes call Project themselves
+			continue
+		}
+		routes[key] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p, found, err := lookupProject(r.Context(), store.New(d.DB), strings.TrimSpace(r.PathValue(param)))
+			if err != nil {
+				app.WriteError(w, d.Log, err)
+				return
+			}
+			if found {
+				r.SetPathValue(param, p.ID)
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// Repository finds a repository of the project by its id or its name in the
+// githost, which owns the rows.
+func Repository(ctx context.Context, repositories app.Githost, projectID, raw string) (githost.Repository, error) {
+	named := strings.TrimSpace(raw)
+	rows, err := repositories.ProjectRepositories(ctx, projectID)
+	if err != nil {
+		return githost.Repository{}, err
+	}
+	for _, names := range []func(githost.Repository) bool{
+		func(r githost.Repository) bool { return r.ID == named },
+		func(r githost.Repository) bool { return r.Name != nil && *r.Name == named },
+	} {
+		if i := slices.IndexFunc(rows, names); i >= 0 {
+			return rows[i], nil
+		}
+	}
+	return githost.Repository{}, app.Errorf(http.StatusNotFound, "The project has no repository %s.", named)
 }
 
 // SlugOf is the project's slug; "" when it cannot be read.

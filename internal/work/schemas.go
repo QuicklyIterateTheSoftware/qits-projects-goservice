@@ -88,7 +88,7 @@ var slots = []slot{
 		" repeats, the item whose change resolved it, or the successor that replaced it." +
 		" Required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED, refused with" +
 		" the other three; an item of the same project, never the entity itself.")},
-	{lifecycle.PropRepositoryID, "", false, nonBlankSchema("The id of the one repository a task works in; it must be in the task's project.")},
+	{lifecycle.PropRepositoryID, "", false, nonBlankSchema("The one repository a task works in, by its name or its id; it must be in the task's project.")},
 	{lifecycle.PropImplementedAt, "", true, dateTimeSchema("The implemented marker, an ISO-8601 instant. Moves only while the owning epic is" +
 		" READY_FOR_DEV or IMPLEMENTING.")},
 	{lifecycle.PropImplementingAt, "", false, dateTimeSchema("The implementing marker, an ISO-8601 instant: when the implementation was started." +
@@ -264,7 +264,7 @@ func createSchema(archetype string) *ojson.Map {
 		}
 	}
 	if spec.MayBeRoot {
-		props.Set(wireProject, referenceSchema("The project the new "+archetype+" goes in: its id or its slug."))
+		props.Set(wireProject, referenceSchema("The project the new "+archetype+" goes in: its slug, its name or its id."))
 		required = append(required, wireProject)
 	}
 	if spec.Depth > 0 {

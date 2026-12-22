@@ -165,39 +165,43 @@ func unmet(needs []NeedRef) int {
 // Item is a work item on the wire (Java TransitionedEntity). The fields
 // with omitempty are Java's NON_NULL ones.
 type Item struct {
-	ID                 string    `json:"id"`
-	Archetype          string    `json:"archetype"`
-	ProjectID          string    `json:"projectId"`
-	Number             int64     `json:"number"`
-	QualifiedID        *string   `json:"qualifiedId"`
-	Title              string    `json:"title"`
-	Slug               string    `json:"slug"`
-	SlugScope          string    `json:"slugScope"`
-	Description        *string   `json:"description"`
-	Status             string    `json:"status"`
-	StatusBefore       *string   `json:"statusBefore"`
-	TicketType         *string   `json:"ticketType"`
-	Impetus            *string   `json:"impetus"`
-	Assignee           *string   `json:"assignee"`
-	CreatedBy          *string   `json:"createdBy"`
-	SupersededBy       *string   `json:"supersededBy"`
-	Outcome            *string   `json:"outcome"`
-	RepositoryID       *string   `json:"repositoryId"`
-	ImplementedAt      *string   `json:"implementedAt"`
-	ImplementingAt     *string   `json:"implementingAt"`
-	Parent             *string   `json:"parent"`
-	Position           *int32    `json:"position"`
-	Priority           int32     `json:"priority"`
-	CreatedAt          string    `json:"createdAt"`
-	UpdatedAt          string    `json:"updatedAt"`
-	ChangedBy          *string   `json:"changedBy"`
-	Blocked            *bool     `json:"blocked,omitempty"`
-	AcceptanceCriteria *[]string `json:"acceptanceCriteria,omitempty"`
-	BlockSource        *string   `json:"blockSource,omitempty"`
-	BlockReason        *string   `json:"blockReason,omitempty"`
-	BlockedBy          *string   `json:"blockedBy,omitempty"`
-	WaitingOn          *string   `json:"waitingOn,omitempty"`
-	InspiredBy         *string   `json:"inspiredBy,omitempty"`
+	ID           string  `json:"id"`
+	Archetype    string  `json:"archetype"`
+	ProjectID    string  `json:"projectId"`
+	ProjectSlug  *string `json:"projectSlug"`
+	Number       int64   `json:"number"`
+	QualifiedID  *string `json:"qualifiedId"`
+	Title        string  `json:"title"`
+	Slug         string  `json:"slug"`
+	SlugScope    string  `json:"slugScope"`
+	Description  *string `json:"description"`
+	Status       string  `json:"status"`
+	StatusBefore *string `json:"statusBefore"`
+	TicketType   *string `json:"ticketType"`
+	Impetus      *string `json:"impetus"`
+	Assignee     *string `json:"assignee"`
+	CreatedBy    *string `json:"createdBy"`
+	SupersededBy *string `json:"supersededBy"`
+	// The qualified ids of the item SupersededBy names and of the parent.
+	SupersededByQualifiedID *string   `json:"supersededByQualifiedId"`
+	ParentQualifiedID       *string   `json:"parentQualifiedId"`
+	Outcome                 *string   `json:"outcome"`
+	RepositoryID            *string   `json:"repositoryId"`
+	ImplementedAt           *string   `json:"implementedAt"`
+	ImplementingAt          *string   `json:"implementingAt"`
+	Parent                  *string   `json:"parent"`
+	Position                *int32    `json:"position"`
+	Priority                int32     `json:"priority"`
+	CreatedAt               string    `json:"createdAt"`
+	UpdatedAt               string    `json:"updatedAt"`
+	ChangedBy               *string   `json:"changedBy"`
+	Blocked                 *bool     `json:"blocked,omitempty"`
+	AcceptanceCriteria      *[]string `json:"acceptanceCriteria,omitempty"`
+	BlockSource             *string   `json:"blockSource,omitempty"`
+	BlockReason             *string   `json:"blockReason,omitempty"`
+	BlockedBy               *string   `json:"blockedBy,omitempty"`
+	WaitingOn               *string   `json:"waitingOn,omitempty"`
+	InspiredBy              *string   `json:"inspiredBy,omitempty"`
 	// InspiredByQualifiedID is the inspiring idea's logical id,
 	// "<project slug>-i-<n>" (qits-3611).
 	InspiredByQualifiedID *string    `json:"inspiredByQualifiedId,omitempty"`
@@ -210,40 +214,43 @@ type Item struct {
 
 // Summary is a list row (Java EntitySummary).
 type Summary struct {
-	ID             string     `json:"id"`
-	Archetype      string     `json:"archetype"`
-	ProjectID      string     `json:"projectId"`
-	Number         int64      `json:"number"`
-	QualifiedID    *string    `json:"qualifiedId"`
-	Title          string     `json:"title"`
-	Excerpt        *string    `json:"excerpt"`
-	Slug           string     `json:"slug"`
-	SlugScope      string     `json:"slugScope"`
-	Status         string     `json:"status"`
-	StatusBefore   *string    `json:"statusBefore"`
-	TicketType     *string    `json:"ticketType"`
-	Impetus        *string    `json:"impetus"`
-	Assignee       *string    `json:"assignee"`
-	CreatedBy      *string    `json:"createdBy"`
-	SupersededBy   *string    `json:"supersededBy"`
-	Outcome        *string    `json:"outcome"`
-	RepositoryID   *string    `json:"repositoryId"`
-	ImplementedAt  *string    `json:"implementedAt"`
-	ImplementingAt *string    `json:"implementingAt"`
-	Parent         *string    `json:"parent"`
-	Position       *int32     `json:"position"`
-	Priority       int32      `json:"priority"`
-	CreatedAt      string     `json:"createdAt"`
-	UpdatedAt      string     `json:"updatedAt"`
-	ChangedBy      *string    `json:"changedBy"`
-	Blocked        *bool      `json:"blocked,omitempty"`
-	BlockSource    *string    `json:"blockSource,omitempty"`
-	BlockReason    *string    `json:"blockReason,omitempty"`
-	BlockedBy      *string    `json:"blockedBy,omitempty"`
-	WaitingOn      *string    `json:"waitingOn,omitempty"`
-	Tags           []string   `json:"tags"`
-	Needs          *[]NeedRef `json:"needs,omitempty"`
-	UnmetNeeds     *int       `json:"unmetNeeds,omitempty"`
+	ID                      string     `json:"id"`
+	Archetype               string     `json:"archetype"`
+	ProjectID               string     `json:"projectId"`
+	ProjectSlug             *string    `json:"projectSlug"`
+	Number                  int64      `json:"number"`
+	QualifiedID             *string    `json:"qualifiedId"`
+	Title                   string     `json:"title"`
+	Excerpt                 *string    `json:"excerpt"`
+	Slug                    string     `json:"slug"`
+	SlugScope               string     `json:"slugScope"`
+	Status                  string     `json:"status"`
+	StatusBefore            *string    `json:"statusBefore"`
+	TicketType              *string    `json:"ticketType"`
+	Impetus                 *string    `json:"impetus"`
+	Assignee                *string    `json:"assignee"`
+	CreatedBy               *string    `json:"createdBy"`
+	SupersededBy            *string    `json:"supersededBy"`
+	SupersededByQualifiedID *string    `json:"supersededByQualifiedId"`
+	ParentQualifiedID       *string    `json:"parentQualifiedId"`
+	Outcome                 *string    `json:"outcome"`
+	RepositoryID            *string    `json:"repositoryId"`
+	ImplementedAt           *string    `json:"implementedAt"`
+	ImplementingAt          *string    `json:"implementingAt"`
+	Parent                  *string    `json:"parent"`
+	Position                *int32     `json:"position"`
+	Priority                int32      `json:"priority"`
+	CreatedAt               string     `json:"createdAt"`
+	UpdatedAt               string     `json:"updatedAt"`
+	ChangedBy               *string    `json:"changedBy"`
+	Blocked                 *bool      `json:"blocked,omitempty"`
+	BlockSource             *string    `json:"blockSource,omitempty"`
+	BlockReason             *string    `json:"blockReason,omitempty"`
+	BlockedBy               *string    `json:"blockedBy,omitempty"`
+	WaitingOn               *string    `json:"waitingOn,omitempty"`
+	Tags                    []string   `json:"tags"`
+	Needs                   *[]NeedRef `json:"needs,omitempty"`
+	UnmetNeeds              *int       `json:"unmetNeeds,omitempty"`
 
 	createdAt  time.Time
 	ticketType string
@@ -298,6 +305,9 @@ func (r *row) wire(slug string, now time.Time) Item {
 		Priority: e.Priority, CreatedAt: events.Instant(e.CreatedAt), UpdatedAt: events.Instant(e.UpdatedAt),
 		InspiredBy: e.InspiredBy, Tags: append([]string{}, r.Tags...), RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue,
 	}
+	if slug != "" {
+		it.ProjectSlug = &slug
+	}
 	if e.InspiredBy != nil && r.InspiredNumber != nil {
 		it.InspiredByQualifiedID = resolve.QualifiedIdea(slug, *r.InspiredNumber)
 	}
@@ -310,6 +320,48 @@ func (r *row) wire(slug string, now time.Time) Item {
 		it.AcceptanceCriteria = &c
 	}
 	return it
+}
+
+// named reads the qualified ids of the items the answer names by id: a parent
+// and a successor. One that cannot be read stays null, as without a slug.
+func (s Service) named(ctx context.Context, answered ...*Item) {
+	refs := make([]itemRef, 0, 2*len(answered))
+	for _, it := range answered {
+		refs = append(refs, itemRef{it.Parent, &it.ParentQualifiedID}, itemRef{it.SupersededBy, &it.SupersededByQualifiedID})
+	}
+	s.qualifyAll(ctx, refs)
+}
+
+// itemRef is an item's id in an answer, and where its qualified id goes.
+type itemRef struct {
+	id *string
+	to **string
+}
+
+func (s Service) qualifyAll(ctx context.Context, refs []itemRef) {
+	var ids []string
+	for _, ref := range refs {
+		if ref.id != nil {
+			ids = append(ids, *ref.id)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := s.q().EntityNames(ctx, ids)
+	if err != nil {
+		s.D.Log.Warn("could not read the qualified ids an answer names", "error", err)
+		return
+	}
+	names := make(map[string]*string, len(rows))
+	for _, r := range rows {
+		names[r.ID] = qualify(r.Slug, r.Number)
+	}
+	for _, ref := range refs {
+		if ref.id != nil {
+			*ref.to = names[*ref.id]
+		}
+	}
 }
 
 // withNeeds sets the needs and their unmet count, qualified with slug.
@@ -332,7 +384,7 @@ func qualifyNeeds(needs []NeedRef, slug string) []NeedRef {
 func (r *row) summary(slug string, now time.Time, needs []NeedRef) Summary {
 	it := r.wire(slug, now)
 	s := Summary{
-		ID: it.ID, Archetype: it.Archetype, ProjectID: it.ProjectID, Number: it.Number, QualifiedID: it.QualifiedID,
+		ID: it.ID, Archetype: it.Archetype, ProjectID: it.ProjectID, ProjectSlug: it.ProjectSlug, Number: it.Number, QualifiedID: it.QualifiedID,
 		Title: it.Title, Slug: it.Slug, SlugScope: it.SlugScope, Status: it.Status, TicketType: it.TicketType,
 		Impetus: it.Impetus, Assignee: it.Assignee, CreatedBy: it.CreatedBy, SupersededBy: it.SupersededBy,
 		Outcome: it.Outcome, RepositoryID: it.RepositoryID, ImplementedAt: it.ImplementedAt,

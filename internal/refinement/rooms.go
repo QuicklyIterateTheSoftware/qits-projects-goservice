@@ -104,15 +104,27 @@ func (r Rooms) get(ctx context.Context, id int64) (store.Refinement, error) {
 	return room, err
 }
 
+// find is the room raw names: by its own id, or by its work item, as every
+// route of a work item names one.
+func (r Rooms) find(ctx context.Context, raw string) (store.Refinement, error) {
+	if id, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		return r.get(ctx, id)
+	}
+	e, err := resolve.Entity(ctx, r.q(), raw)
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	room, err := r.q().GetRefinementByEntity(ctx, e.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Refinement{}, app.Errorf(http.StatusNotFound, "No refinement is open for %s", raw)
+	}
+	return room, err
+}
+
 // reach is the room raw names, the caller bound to its entity (Java
 // RefinementAccess.reach): 404 before 403, so an unknown id answers 404.
-// raw that is no number names no room.
 func (r Rooms) reach(ctx context.Context, c caller.Caller, raw string) (store.Refinement, error) {
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return store.Refinement{}, noRoom(raw)
-	}
-	room, err := r.get(ctx, id)
+	room, err := r.find(ctx, raw)
 	if err != nil {
 		return store.Refinement{}, err
 	}
@@ -303,10 +315,13 @@ func text(s *string) string {
 	return *s
 }
 
+// wrapperName is the name of the wrapper repository of the project with slug.
+func wrapperName(slug string) string { return slug + "-" + slug }
+
 // wrapper is the id of the project's wrapper repository, <slug>-<slug>,
 // read from the githost; a project without one is refused.
 func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
-	name := p.Slug + "-" + p.Slug
+	name := wrapperName(p.Slug)
 	repos, err := r.D.Githost.ProjectRepositories(ctx, p.ID)
 	if err != nil {
 		return "", err
@@ -420,21 +435,25 @@ func (r Rooms) mint(ctx context.Context, room store.Refinement) store.Refinement
 
 // Dto is a room as the APIs answer it (Java RefinementDto).
 type Dto struct {
-	ID            int64   `json:"id"`
-	EntityID      string  `json:"entityId"`
-	EpicID        string  `json:"epicId"`
-	ProjectID     string  `json:"projectId"`
-	RepositoryID  string  `json:"repositoryId"`
-	Label         string  `json:"label"`
-	RuntimeStatus string  `json:"runtimeStatus"`
-	RuntimeError  *string `json:"runtimeError"`
-	AgentActivity *string `json:"agentActivity"`
-	CreatedAt     string  `json:"createdAt"`
-	SessionID     *string `json:"sessionId"`
-	CommandID     *string `json:"commandId"`
-	DeskStatus    *string `json:"deskStatus"`
-	DeskDetail    *string `json:"deskDetail"`
-	DeskBase      string  `json:"deskBase"`
+	ID           int64   `json:"id"`
+	EntityID     string  `json:"entityId"`
+	QualifiedID  *string `json:"qualifiedId"`
+	EpicID       string  `json:"epicId"`
+	ProjectID    string  `json:"projectId"`
+	ProjectSlug  *string `json:"projectSlug"`
+	RepositoryID string  `json:"repositoryId"`
+	// RepositoryName is the project's wrapper's: a room has no other.
+	RepositoryName *string `json:"repositoryName"`
+	Label          string  `json:"label"`
+	RuntimeStatus  string  `json:"runtimeStatus"`
+	RuntimeError   *string `json:"runtimeError"`
+	AgentActivity  *string `json:"agentActivity"`
+	CreatedAt      string  `json:"createdAt"`
+	SessionID      *string `json:"sessionId"`
+	CommandID      *string `json:"commandId"`
+	DeskStatus     *string `json:"deskStatus"`
+	DeskDetail     *string `json:"deskDetail"`
+	DeskBase       string  `json:"deskBase"`
 }
 
 // view is the room as the APIs answer it (Java RefinementService.view).
@@ -448,15 +467,24 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 		status = "STARTING"
 	}
 	desk, detail, _ := r.D.Desks().Status(ctx, room.ProjectID)
-	return Dto{ID: room.ID, EntityID: room.EntityID, EpicID: room.EntityID, ProjectID: room.ProjectID,
-		RepositoryID: room.RepositoryID, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
+	var project, repository *string
+	slug := resolve.SlugOf(ctx, r.q(), room.ProjectID)
+	if slug != "" {
+		wrapper := wrapperName(slug)
+		project, repository = &slug, &wrapper
+	}
+	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: r.qualified(ctx, room.EntityID, slug), EpicID: room.EntityID,
+		ProjectID: room.ProjectID, ProjectSlug: project, RepositoryID: room.RepositoryID, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Instant(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
 		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/"}
 }
 
 // list is the project's rooms the caller sees, oldest first (Java
-// ProjectRefinementsController). An unknown project has none.
+// ProjectRefinementsController). An unknown project is a 404.
 func (r Rooms) list(ctx context.Context, c caller.Caller, projectID string) ([]Dto, error) {
+	if _, err := r.project(ctx, projectID); err != nil {
+		return nil, err
+	}
 	rooms, err := r.q().ListProjectRefinements(ctx, projectID)
 	if err != nil {
 		return nil, err

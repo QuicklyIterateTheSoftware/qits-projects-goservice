@@ -23,7 +23,7 @@ var served = []string{
 	"promptFrontDesk", "getFrontDeskLastAnswer", "listAgents", "promptAgent",
 	"startAgent", "getAgentLastAnswer", "listLaunchPins", "listDeskTriggerMessages",
 	// qits-3390: projects, the reconcile, the guide.
-	"createProject", "getProject", "listProjects", "updateProject",
+	"createProject", "getProject", "getProjectDelivery", "listProjects", "updateProject",
 	"reconcileProject", "deleteProject", "streamProjectEvents",
 	"getDevelopmentGuide", "listDevelopmentGuideVariants",
 	// qits-3391: work.
