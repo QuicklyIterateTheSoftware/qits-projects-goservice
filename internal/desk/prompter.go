@@ -85,7 +85,7 @@ func (p Prompter) Turn(ctx context.Context, projectID, marker string, commandID 
 	queued, _ := node["queued"].(bool)
 	kept, _ := node["keptCommandId"].(string)
 	return desktriggers.Reading{Kind: desktriggers.TurnAnswered, TakenAt: instant(node["takenAt"]), Queued: queued,
-		LastPromptAt: instant(node["lastPromptAt"]), KeptCommandID: kept}
+		LastPromptAt: instant(node["lastPromptAt"]), IdleSince: instant(node["idleSince"]), KeptCommandID: kept}
 }
 
 // Submit sends the desk one lone Enter; "" when it was written, else why

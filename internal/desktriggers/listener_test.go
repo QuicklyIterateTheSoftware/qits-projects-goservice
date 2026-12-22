@@ -43,7 +43,7 @@ func TestTheListener(t *testing.T) {
 func TestTheSettings(t *testing.T) {
 	f := setup(t)
 	if f.s.Window != desktriggers.DefaultWindow || f.s.GiveUp != desktriggers.DefaultGiveUp ||
-		f.s.ConfirmWithin != desktriggers.DefaultConfirmWithin {
+		f.s.ConfirmWithin != desktriggers.DefaultConfirmWithin || f.s.IdleWithin != desktriggers.DefaultIdleWithin {
 		t.Fatalf("%+v", f.s)
 	}
 	f.env.Deps.Config.Desk.TriggerWindow = time.Minute

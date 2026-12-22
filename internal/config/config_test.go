@@ -173,7 +173,7 @@ func TestTheDeskDefaults(t *testing.T) {
 		d.ConfigurationPath != "/tmp/qits/agent-configuration.json" || d.User != "1000" || d.Memory != "2g" ||
 		d.PidsLimit != nil || d.OomScoreAdj != 800 || d.GitName != "qits" || d.GitEmail != "qits@local" ||
 		d.IdleTimeout != 4*time.Hour || d.SweepInterval != time.Minute || d.TriggerWindow != 15*time.Minute ||
-		d.TriggerSweepInterval != 30*time.Second || d.TriggerGiveUp != 4*time.Hour || d.TriggerConfirmWithin != time.Minute {
+		d.TriggerSweepInterval != 30*time.Second || d.TriggerGiveUp != 4*time.Hour || d.TriggerConfirmWithin != time.Minute || d.TriggerIdleWithin != 3*time.Minute {
 		t.Fatalf("%+v", d)
 	}
 }
