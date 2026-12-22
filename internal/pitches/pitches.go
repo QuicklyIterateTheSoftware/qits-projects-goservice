@@ -142,23 +142,6 @@ func (s Service) owns(ctx context.Context, c caller.Caller, p store.Pitch) bool 
 	return ok && name == p.AgentName
 }
 
-// repository is the project's repository named by its name, else its id
-// (Java PitchController.repository).
-func (s Service) repository(ctx context.Context, projectID, named string) (githost.Repository, error) {
-	named = strings.TrimSpace(named)
-	rows, err := s.D.Githost.ProjectRepositories(ctx, projectID)
-	if err != nil {
-		return githost.Repository{}, err
-	}
-	if i := slices.IndexFunc(rows, func(r githost.Repository) bool { return r.Name != nil && *r.Name == named }); i >= 0 {
-		return rows[i], nil
-	}
-	if i := slices.IndexFunc(rows, func(r githost.Repository) bool { return r.ID == named }); i >= 0 {
-		return rows[i], nil
-	}
-	return githost.Repository{}, app.Errorf(http.StatusNotFound, "The project has no repository %s.", named)
-}
-
 // repositoryName is the repository's name; nil when it answers to none.
 func (s Service) repositoryName(ctx context.Context, id string) (*string, error) {
 	r, err := s.D.Githost.Repository(ctx, id)
@@ -192,7 +175,7 @@ func (s Service) list(ctx context.Context, c caller.Caller, project string, f Fi
 	}
 	var repoID *string
 	if f.Repository != nil {
-		r, err := s.repository(ctx, p.ID, *f.Repository)
+		r, err := resolve.Repository(ctx, s.D.Githost, p.ID, *f.Repository)
 		if err != nil {
 			return nil, err
 		}
@@ -358,7 +341,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body map[string]*s
 	if wording.Blank(body["repository"]) {
 		return Detail{}, badRequest("repository is required.")
 	}
-	repo, err := s.repository(ctx, p.ID, *body["repository"])
+	repo, err := resolve.Repository(ctx, s.D.Githost, p.ID, *body["repository"])
 	if err != nil {
 		return Detail{}, err
 	}

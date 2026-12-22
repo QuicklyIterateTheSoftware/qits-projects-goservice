@@ -929,6 +929,9 @@ components:
           $ref: "#/components/schemas/Archetype"
         projectId:
           type: string
+        projectSlug:
+          type: string
+          description: "The project's slug."
         number:
           type: integer
           format: int64
@@ -956,6 +959,12 @@ components:
           type: string
         supersededBy:
           type: string
+        supersededByQualifiedId:
+          type: string
+          description: "The qualified id of the item supersededBy names."
+        parentQualifiedId:
+          type: string
+          description: "The qualified id of the parent."
         outcome:
           $ref: "#/components/schemas/WorkOutcome"
         repositoryId:
@@ -1069,7 +1078,7 @@ components:
       properties:
         text:
           type: string
-          description: The prompt; must not be blank
+          description: "The turn's text. It must not be blank."
     FrontDeskPromptResponse:
       type: object
       properties:
@@ -1184,6 +1193,11 @@ components:
             \ per project and never reused. Every idea API takes it beside the id."
         projectId:
           type: string
+        projectSlug:
+          type:
+          - string
+          - "null"
+          description: "The project's slug."
         title:
           type: string
           description: "One line: no line break, at most one '.', fewer than 20 whitespace\
@@ -1252,7 +1266,7 @@ components:
       properties:
         project:
           type: string
-          description: "The project: its id or its slug. Or name it as projectId."
+          description: "The project: its slug, its name or its id. Or name it as projectId."
         projectId:
           type: string
           description: "The project's id, when project is not given."
@@ -1285,6 +1299,11 @@ components:
             \ per project and never reused. Every idea API takes it beside the id."
         projectId:
           type: string
+        projectSlug:
+          type:
+          - string
+          - "null"
+          description: "The project's slug."
         title:
           type: string
         description:
@@ -1622,7 +1641,7 @@ components:
       properties:
         text:
           type: string
-          description: The prompt; must not be blank
+          description: "The turn's text. It must not be blank."
     NamedAgentPromptResponse:
       type: object
       properties:
@@ -1730,7 +1749,7 @@ components:
       properties:
         project:
           type: string
-          description: The project's id or slug
+          description: The project's slug, name or id
         repository:
           type: string
           description: "A repository of the project, by id or name"
@@ -2054,12 +2073,21 @@ components:
           format: int64
         entityId:
           type: string
+        qualifiedId:
+          type: string
+          description: "The qualified id of the room's work item (qits-100)."
         epicId:
           type: string
         projectId:
           type: string
+        projectSlug:
+          type: string
+          description: "The project's slug."
         repositoryId:
           type: string
+        repositoryName:
+          type: string
+          description: "The name of the project's wrapper repository."
         label:
           type: string
         runtimeStatus:
@@ -2264,6 +2292,9 @@ components:
           $ref: "#/components/schemas/Archetype"
         projectId:
           type: string
+        projectSlug:
+          type: string
+          description: "The project's slug."
         number:
           type: integer
           format: int64
@@ -2291,6 +2322,12 @@ components:
           type: string
         supersededBy:
           type: string
+        supersededByQualifiedId:
+          type: string
+          description: "The qualified id of the item supersededBy names."
+        parentQualifiedId:
+          type: string
+          description: "The qualified id of the parent."
         outcome:
           $ref: "#/components/schemas/WorkOutcome"
         repositoryId:
@@ -2485,8 +2522,7 @@ components:
           description: The long-form Markdown body.
         repositoryId:
           type: string
-          description: "A task's repository, in the parent's project. Required for\
-            \ a task."
+          description: "A task's repository, by name or id, in the parent's project. Required for a task."
         needs:
           type: array
           items:
@@ -2563,7 +2599,7 @@ components:
           type: string
         project:
           type: string
-          description: "A root's project: its id or its slug."
+          description: "A root's project: its slug, its name or its id."
         parent:
           type: string
           description: "A node's parent — an EPIC for a FEATURE, a FEATURE for a TASK\
@@ -2587,7 +2623,7 @@ components:
           description: An epic's or a ticket's assignee.
         repositoryId:
           type: string
-          description: "A task's repository, in the task's project."
+          description: "A task's repository, by name or id, in the task's project."
         acceptanceCriteria:
           type: array
           items:
@@ -2853,7 +2889,7 @@ components:
           description: An epic's or a ticket's assignee; null clears it.
         repositoryId:
           type: string
-          description: "A task's repository, in the task's project. Cannot be cleared."
+          description: "A task's repository, by name or id, in the task's project. Cannot be cleared."
         implementedAt:
           description: A feature's or task's implemented marker (ISO-8601 instant);
             null clears it. Moves only while the owning epic is READY_FOR_DEV or IMPLEMENTING.
@@ -2960,6 +2996,9 @@ components:
       properties:
         refinement:
           $ref: "#/components/schemas/RefinementDto"
+        technicalProcessId:
+          type: string
+          description: "Only when an open asked for the session too: a process that is already settled."
     WorkReprioritize:
       description: "Where a dropped work item now sits among its siblings: directly\
         \ above or directly below one of them. Exactly one of above and below."
@@ -3639,7 +3678,7 @@ paths:
       description: "The project's ideas in rank order: priority descending, null after\
         \ every number, then oldest first. The archived ones are left out unless archived=true,\
         \ which INCLUDES them beside the rest (it does not narrow to them); status\
-        \ narrows to one derived status. The project is its id or its slug."
+        \ narrows to one derived status. The project is its slug, its name or its id."
       operationId: listIdeas
       x-qits-action:
         version: 1
@@ -3668,7 +3707,7 @@ paths:
         in: query
         schema:
           type: boolean
-      - description: "The project: its id or its slug."
+      - description: "The project: its slug, its name or its id."
         required: true
         name: project
         in: query
@@ -3709,7 +3748,7 @@ paths:
         - qits:system
     post:
       summary: Create an idea
-      description: "A new idea of the project (id or slug, as project or projectId),\
+      description: "A new idea of the project (slug, name or id, as project or projectId),\
         \ PLANNED. The title is one line (no line break, at most one '.', fewer than\
         \ 20 whitespace characters); the description at most 3 paragraphs and 600\
         \ characters; enabledBy one idea of the same project that is not itself enabled\
@@ -3721,7 +3760,7 @@ paths:
         summary: "Write a new idea of a project."
         notes:
         - "Reads the payload, a JSON object such as {\"project\":\"qits\",\"title\":\"...\"}, on
-          stdin and sends it unchanged. \"project\" is the project's id or slug."
+          stdin and sends it unchanged. \"project\" is the project's slug, name or id."
         - "The title is one line (no line break, at most one '.', fewer than 20 whitespace
           characters); the description at most 3 paragraphs and 600 characters; \"enabledBy\" names
           one idea of the same project that is not itself enabled by another. The idea starts
@@ -4164,7 +4203,7 @@ paths:
           default: false
       - name: project
         required: true
-        description: "The project: its id or its slug."
+        description: "The project: its slug, its name or its id."
         in: query
         schema:
           type: string
@@ -4222,7 +4261,7 @@ paths:
         - "Reads the payload, a JSON object, on stdin and sends it unchanged: {\"project\",
           \"repository\", \"route\", \"screenshot\", \"kind\", \"viewport\", \"colorScheme\"?,
           \"manifestVersion\", \"title\", \"note\"?, \"html\", \"versionNote\"?}."
-        - "\"project\" is the project's id or slug and \"repository\" the repository's id or name;
+        - "\"project\" is the project's slug, name or id and \"repository\" the repository's id or name;
           \"route\", \"screenshot\" (the file in the freeze's manifest), \"kind\", \"viewport\",
           \"colorScheme\" and \"manifestVersion\" are the freeze's. \"html\" is a complete HTML
           document with inline styles and no scripts; \"versionNote\" says what version 1 is."
@@ -4535,6 +4574,7 @@ paths:
       operationId: updateProject
       parameters:
       - name: id
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4571,6 +4611,7 @@ paths:
       operationId: getProject
       parameters:
       - name: id
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4601,6 +4642,7 @@ paths:
       operationId: deleteProject
       parameters:
       - name: id
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4633,6 +4675,7 @@ paths:
       operationId: ensureAgentConfigRepository
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4669,6 +4712,7 @@ paths:
       operationId: getFrontDesk
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4699,6 +4743,7 @@ paths:
         \ token"
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4722,6 +4767,7 @@ paths:
       operationId: ensureFrontDesk
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4750,6 +4796,7 @@ paths:
       operationId: stopFrontDesk
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4778,8 +4825,23 @@ paths:
       summary: "The project's named agents: the desk, then every other, prompted or\
         \ not"
       operationId: listAgents
+      x-qits-action:
+        version: 1
+        command: projects agents list
+        summary: "List the project's named agents: their surface, state, session and terminal command id."
+        notes:
+        - "The state is one of STOPPED, STARTING, IDLE, BUSY or FAILED; the desk is listed first."
+        examples:
+        - "qits projects agents list --project qits"
+        - "qits projects agents list --project qits -o json"
+        args:
+          projectId: { option: --project, completes: projects list }
+        output:
+          rows: agents
+          columns: [name, surface, state, sessionId, commandId]
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4812,13 +4874,36 @@ paths:
     get:
       summary: The last answer a named agent gave
       operationId: getAgentLastAnswer
+      x-qits-action:
+        version: 1
+        command: projects agents answer
+        summary: "Show a named agent's last answer: its text, when it was given, the command and session it
+          came from, and the session's state."
+        notes:
+        - "An agent that has not answered yet shows no text and exits with 0."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "The last answer is that agent's own session's, whatever turn it answered: a prompt of yours
+          or somebody else's."
+        - "-o json prints the service's answer: commandId, sessionId, state, text, at."
+        examples:
+        - "qits projects agents answer --project qits --name ui-builder"
+        - "qits projects agents answer --project qits --name ui-builder -o json"
+        args:
+          projectId: { option: --project, completes: projects list }
+          name: { completes: projects agents list }
+        output:
+          columns: [at, state, commandId, sessionId]
+          text: text
       parameters:
       - name: name
+        description: "The named agent: desk, ui-builder, or another the project declares."
         in: path
         required: true
         schema:
           type: string
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4870,13 +4955,42 @@ paths:
         \ that cannot reach the agent's session yet (the container stopped or starting)\
         \ is held and answered 202 STARTING, and delivered once the session is up."
       operationId: promptAgent
+      x-qits-action:
+        version: 1
+        command: projects agents prompt
+        summary: "Type a turn into a named agent's kept session. The words after the options are joined with
+          spaces into the turn's text."
+        notes:
+        - "When the agent's session is idle the turn is typed at once (delivered). While it is busy, the
+          turn waits in the agent's own queue and is typed once it is idle (queued, with its position).
+          When the desk container is stopped, prompting it starts the container; the turn then waits and
+          is delivered once the agent's session first comes up. Either way it prints the command id;
+          `qits projects agents answer` shows what the agent answered."
+        - "A named agent is a kept Claude session in the project's desk container: `desk` is the front
+          desk, `ui-builder` the UI builder's agent."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "The turn goes to the named agent's own session, beside the desk's; prompting it never
+          disturbs the front desk's session or queue."
+        - "-o json prints the service's answer: commandId, state, delivered, queued, position."
+        examples:
+        - "qits projects agents prompt --project qits --name ui-builder Pitch a calmer header."
+        - "qits projects agents prompt --project qits --name ui-builder -o json Mock the empty state."
+        args:
+          body.text: { position: 1, words: true }
+          projectId: { option: --project, completes: projects list }
+          name: { completes: projects agents list }
+        output:
+          columns: [delivered, queued, position, state, commandId]
       parameters:
       - name: name
+        description: "The named agent: desk, ui-builder, or another the project declares."
         in: path
         required: true
         schema:
           type: string
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4956,11 +5070,13 @@ paths:
       operationId: startAgent
       parameters:
       - name: name
+        description: "The named agent: desk, ui-builder, or another the project declares."
         in: path
         required: true
         schema:
           type: string
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -4989,6 +5105,57 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+  /projects/api/projects/{projectId}/delivery:
+    get:
+      summary: "What a project's delivery desk may do"
+      description: "The settings of front_desk.delivery in the wrapper's project.yml, each with its default
+        when the wrapper declares none."
+      operationId: getProjectDelivery
+      x-qits-action:
+        version: 1
+        command: projects delivery
+        summary: "A project's delivery desk: whether its front desk holds the delivery rights, whether it may
+          move a REFINED item to READY_FOR_DEV itself, and the approvals it may give. The desk runs only
+          when a person prompts it."
+        notes:
+        - "The project's wrapper declares it in .config/qits/project.yml under front_desk.delivery. A
+          setting it does not declare has its default: false, or no approvals."
+        examples:
+        - "qits projects delivery --project qits"
+        - "qits projects delivery --project qits -o json"
+        args:
+          projectId: { option: --project, completes: projects list }
+        output:
+          columns: [enabled, startRefined, approves]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDeliveryDto"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: "No such project"
+      tags:
+      - Project Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
   /projects/api/projects/{projectId}/desk-triggers:
     get:
       summary: The messages the project's delivery desk was sent by its desk triggers
@@ -5002,13 +5169,38 @@ paths:
         \ and droppedReason. limit defaults to 20 and may be 1 to 100. An unknown\
         \ project is a 404."
       operationId: listDeskTriggerMessages
+      x-qits-action:
+        version: 1
+        command: projects desk triggers
+        summary: "The messages the project's desk triggers sent its front desk: one row per window, newest
+          first by when it opened."
+        notes:
+        - "A window is OPEN (still collecting), OWED (closed, not yet delivered), SENT (typed into the
+          desk, its turn not yet in the desk's transcript), QUEUED (behind a running turn), DELIVERED
+          (the transcript shows its turn, at CONFIRMED), UNDELIVERED (typed and given a lone Enter,
+          never taken: ISSUE names the issue filed for it), FAILED (never to be delivered) or REDUNDANT
+          (nothing left to say)."
+        - "Open to qits:agent as well as a person or admin agent: it reads but does not write."
+        - "The table shows how many lines a message collected; -o json has each one."
+        examples:
+        - "qits projects desk triggers --project qits"
+        - "qits projects desk triggers --project qits --limit 50"
+        - "qits projects desk triggers --project qits -o json"
+        args:
+          projectId: { option: --project, completes: projects list }
+          limit: {}
+        output:
+          rows: messages
+          columns: [openedAt, state, events, attempts, acceptedAt, confirmedAt, issue]
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
           type: string
       - name: limit
+        description: "At most this many messages, the newest. 1 to 100. Default: 20."
         in: query
         schema:
           type: integer
@@ -5038,6 +5230,7 @@ paths:
       operationId: streamProjectEvents
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5068,8 +5261,29 @@ paths:
     get:
       summary: The last answer the project's front desk gave
       operationId: getFrontDeskLastAnswer
+      x-qits-action:
+        version: 1
+        command: projects desk answer
+        summary: "Show the last answer of the project's front desk session: its text, when it was given, the
+          command and session it came from, and the session's state."
+        notes:
+        - "A desk that has not answered yet shows no text and exits with 0."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "The last answer is the session's, whatever turn it answered: a prompt of yours or somebody
+          else's."
+        - "-o json prints the service's answer: commandId, sessionId, state, text, at."
+        examples:
+        - "qits projects desk answer --project qits"
+        - "qits projects desk answer --project qits -o json"
+        args:
+          projectId: { option: --project, completes: projects list }
+        output:
+          columns: [at, state, commandId, sessionId]
+          text: text
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5119,8 +5333,35 @@ paths:
         \ `qits help guide` and follow the brief, with the desk guide's current hash\
         \ — and a blank line, so it re-reads its guide only when that hash moved."
       operationId: promptFrontDesk
+      x-qits-action:
+        version: 1
+        command: projects desk prompt
+        summary: "Type a turn into the project's front desk session. The words after the options are joined
+          with spaces into the turn's text."
+        notes:
+        - "When the session is idle the turn is typed at once (delivered). While it is busy or waiting
+          on a permission prompt, the turn waits in the desk's queue and is typed in order once the
+          session is idle (queued, with its position). Either way it prints the command id; `qits
+          projects desk answer` shows what the desk answered."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "The turn goes to the session the front desk keeps. While the turn runs the session is busy,
+          and a later turn waits in the queue until it is idle again."
+        - "A delivery pass runs only when prompted, as in the last example; nothing starts one on a
+          schedule."
+        - "-o json prints the service's answer: commandId, state, delivered, queued, position."
+        examples:
+        - "qits projects desk prompt --project qits What is in flight right now?"
+        - "qits projects desk prompt --project qits -o json Summarise the open release requests"
+        - "qits projects desk prompt --project qits Run one pass of the delivery loop."
+        args:
+          body.text: { position: 1, words: true }
+          projectId: { option: --project, completes: projects list }
+        output:
+          columns: [delivered, queued, position, state, commandId]
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5184,6 +5425,27 @@ paths:
   /projects/api/projects/{projectId}/reconcile:
     post:
       operationId: reconcileProject
+      x-qits-action:
+        version: 1
+        command: projects reconcile
+        summary: "Reconcile a project's own configuration: read its wrapper's .config/qits/project.yml again
+          and store any value that moved, and assert its dns record again through the registrar. Prints
+          the dns outcome and its detail."
+        notes:
+        - "Reading project.yml is best effort and is not in the answer. A failed dns assertion is still
+          exit 0: the outcome says FAILED and why."
+        - "The repository rows are not touched here: `qits repositories reconcile` brings them in line
+          with the wrapper, and asks the githost."
+        - "-o json prints the service's answer: {domain, domainDetail}, domain one of REGISTERED,
+          NOT_CONFIGURED (the project stores no dns record) or FAILED."
+        - "A plain agent may not run it: the service answers 403."
+        examples:
+        - "qits projects reconcile --project qits"
+        - "qits projects reconcile --project qits -o json"
+        args:
+          projectId: { option: --project, completes: projects list }
+        output:
+          columns: [domain, domainDetail]
       summary: Re-assert a project's domain through the dns registrar
       description: "Project creation registers the dns record fire-and-forget, so\
         \ a receiver that was down when a project was created leaves the record missing\
@@ -5197,6 +5459,7 @@ paths:
         \ as stored, best effort and absent from the answer."
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5226,8 +5489,24 @@ paths:
   /projects/api/projects/{projectId}/refinements:
     get:
       operationId: listProjectRefinements
+      x-qits-action:
+        version: 1
+        command: projects refinements
+        summary: "List a project's open refinement rooms, as the Refinement page does: the work item, its
+          label, the room's status and its desk session's status."
+        notes:
+        - "`qits work --entity <item> refinement` acts on one room."
+        examples:
+        - "qits projects refinements --project qits"
+        - "qits projects refinements --project qits -o json"
+        args:
+          projectId: { option: --project, completes: projects list }
+        output:
+          rows: refinements
+          columns: [qualifiedId, label, runtimeStatus, deskStatus, runtimeError]
       parameters:
       - name: projectId
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5264,12 +5543,13 @@ paths:
         \ agent, the items assigned to one name, the work it may take (unassigned=true)\
         \ or the unfinished ones (active=true), and the tickets made from one error\
         \ issue (errorIssue). order=priority answers in the backlog order instead,\
-        \ and limit keeps the first rows. The project is its id or its slug. No entry\
+        \ and limit keeps the first rows. The project is its slug, its name or its id. No entry\
         \ carries its description: a ticket or an epic answers an excerpt instead,\
         \ a short plain-text lead of it, and every other archetype answers null."
       operationId: listProjectWork
       parameters:
       - name: project
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5382,10 +5662,11 @@ paths:
         \ or several comma-separated in one. An id that names nothing in the project\
         \ — unknown, another project's, or malformed — is left out rather than refused;\
         \ duplicates collapse, and the answer keeps the order the ids were first named.\
-        \ No ids answers an empty list. The project is its id or its slug."
+        \ No ids answers an empty list. The project is its slug, its name or its id."
       operationId: listProjectWorkBriefs
       parameters:
       - name: project
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5429,10 +5710,11 @@ paths:
         \ each with its status: one entry per entity that has any, naming it by id\
         \ and qualified id, in the project listing's tree order. An entity with no\
         \ workspaces has no entry; the list is empty when qits-workspaces cannot be\
-        \ asked. The project is its id or its slug."
+        \ asked. The project is its slug, its name or its id."
       operationId: listProjectWorkWorkspaces
       parameters:
       - name: project
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5493,7 +5775,7 @@ paths:
           columns: [ticket, verdict, step, requestQualifiedId, requestState, approval, version]
       parameters:
       - name: project
-        description: "The project: its id or its slug."
+        description: "The project: its slug, its name or its id."
         in: path
         required: true
         schema:
@@ -5527,11 +5809,15 @@ paths:
       operationId: getRefinement
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: OK
@@ -5556,13 +5842,33 @@ paths:
     get:
       summary: "A refinement's designs, oldest first, without their documents"
       operationId: listRefinementDesigns
+      x-qits-action:
+        version: 1
+        command: work design list
+        summary: "List the designs of an epic's or a ticket's refinement, oldest first, without their
+          documents: id, title, version, size, whether a dossier page shows it, and when it changed."
+        notes:
+        - "Read a design with get before you rewrite it."
+        - "An item with no open refinement room has no designs: HTTP 404."
+        examples:
+        - "qits work --entity qits-100 design list"
+        - "qits work --entity qits-100 design list -o json"
+        args:
+          id: { option: --entity }
+        output:
+          rows: designs
+          columns: [id, title, version, htmlBytes, inUse, updatedAt]
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: OK
@@ -5587,11 +5893,15 @@ paths:
       operationId: addRefinementDesign
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       requestBody:
         content:
           application/json:
@@ -5625,16 +5935,21 @@ paths:
       operationId: updateRefinementDesign
       parameters:
       - name: designId
+        description: "The design: its id."
         in: path
         required: true
         schema:
           type: string
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       requestBody:
         content:
           application/json:
@@ -5665,18 +5980,37 @@ paths:
     get:
       summary: One design with its whole document
       operationId: getRefinementDesign
+      x-qits-action:
+        version: 1
+        command: work design get
+        summary: "Read one design in full: its title, its version and the whole HTML document, styles inline
+          and no scripts. Send the same shape back when you rewrite it, with this version."
+        examples:
+        - "qits work --entity qits-100 design get --design 6f1c0e2a-..."
+        - "qits work --entity qits-100 design get --design 6f1c0e2a-... -o json | jq -r .html"
+        args:
+          id: { option: --entity }
+          designId: { option: --design, completes: work design list }
+        output:
+          columns: [id, title, version, htmlBytes, updatedAt]
+          text: html
       parameters:
       - name: designId
+        description: "The design: its id."
         in: path
         required: true
         schema:
           type: string
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: OK
@@ -5699,18 +6033,33 @@ paths:
     delete:
       summary: Delete a design
       operationId: deleteRefinementDesign
+      x-qits-action:
+        version: 1
+        command: work design delete
+        summary: "Delete one design of an epic's or a ticket's refinement, as the Design tab's Delete does. It
+          cannot be brought back."
+        examples:
+        - "qits work --entity qits-100 design delete --design 6f1c0e2a-..."
+        args:
+          id: { option: --entity }
+          designId: { option: --design, completes: work design list }
       parameters:
       - name: designId
+        description: "The design: its id."
         in: path
         required: true
         schema:
           type: string
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "204":
           description: No Content
@@ -5732,16 +6081,34 @@ paths:
       summary: Discard a refinement room
       description: "Tears the room down: its session is stopped, its row (draft, sketches\
         \ and designs with it) deleted and its token revoked. The work entity stays\
-        \ where it is, and a later open starts a fresh room. The path names the room\
-        \ by its row id."
+        \ where it is, and a later open starts a fresh room."
       operationId: discardRefinement
+      x-qits-action:
+        version: 1
+        command: work refinement discard
+        summary: "Discard an epic's or a ticket's refinement room. This deletes its designs, prompt draft and
+          prompt images with it; none of it can be brought back. The work item itself is untouched, and
+          a later open starts a fresh room."
+        notes:
+        - "An item with no open room is HTTP 404."
+        examples:
+        - "qits work --entity qits-100 refinement discard"
+        - "qits work --entity qits-100 refinement discard -o json"
+        args:
+          id: { option: --entity }
+        output:
+          columns: [success]
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: The room is gone
@@ -5769,16 +6136,33 @@ paths:
       summary: Ask for a refinement room's session
       description: "Stamps the room's demand, so its session is wanted for the idle\
         \ window, tells the project's front desk (an ON_DEMAND desk is started for\
-        \ it) and sends the desk's daemon its sessions list; answers the room. The\
-        \ path names the room by its row id."
+        \ it) and sends the desk's daemon its sessions list; answers the room."
       operationId: ensureRefinementSession
+      x-qits-action:
+        version: 1
+        command: work refinement start
+        summary: "Start the agent session in an epic's or a ticket's refinement room, as the room's Start
+          button does. A session that already runs is kept."
+        notes:
+        - "Shows the room with its status and its desk status. An item with no open room is HTTP 404."
+        examples:
+        - "qits work --entity qits-100 refinement start"
+        - "qits work --entity qits-100 refinement start -o json"
+        args:
+          id: { option: --entity }
+        output:
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: The room
@@ -5809,16 +6193,19 @@ paths:
     post:
       summary: "Ask for a refinement room's session, under the door's old name"
       description: "The alias of ensure, kept while a consumer still calls it: the\
-        \ session is asked for and the technical process answered is already settled.\
-        \ The path names the room by its row id."
+        \ session is asked for and the technical process answered is already settled."
       operationId: ensureRefinementContainer
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: The room and a settled technical process id
@@ -5848,11 +6235,15 @@ paths:
       operationId: streamRefinementEvents
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: OK
@@ -5878,13 +6269,30 @@ paths:
   /projects/api/refinements/{id}/prompt-attachments:
     get:
       operationId: listRefinementPromptAttachments
+      x-qits-action:
+        version: 1
+        command: work refinement images list
+        summary: "List the room's prompt images: id, label, source (PASTE or SKETCH), type, whether the prompt
+          uses it, and when it was added. -o json carries each image's bytes as base64."
+        examples:
+        - "qits work --entity qits-100 refinement images list"
+        - "qits work --entity qits-100 refinement images list -o json"
+        args:
+          id: { option: --entity }
+        output:
+          rows: attachments
+          columns: [id, label, source, mimeType, inUse, createdAt]
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: OK
@@ -5907,13 +6315,35 @@ paths:
         - qits:agent
     post:
       operationId: addRefinementPromptAttachment
+      x-qits-action:
+        version: 1
+        command: work refinement images add
+        summary: "Add an image to the room's prompt."
+        notes:
+        - "Reads the payload, {\"label\":\"...\",\"source\":\"PASTE\",\"dataBase64\":\"...\"}, on stdin
+          and sends it unchanged. source is PASTE or SKETCH; dataBase64 is the image's bytes."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing and prints the payload's JSON
+          schema."
+        examples:
+        - "jq -n --arg d \"$(base64 -w0 shot.png)\" '{label:\"Screenshot\", source:\"PASTE\",
+          dataBase64:$d}' | qits work --entity qits-100 refinement images add"
+        - "qits work --entity qits-100 refinement images add </dev/null"
+        args:
+          id: { option: --entity }
+        stdin: body
+        output:
+          columns: [id, label, source, mimeType, inUse, createdAt]
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       requestBody:
         content:
           application/json:
@@ -5946,18 +6376,42 @@ paths:
   /projects/api/refinements/{id}/prompt-attachments/{attachmentId}:
     put:
       operationId: replaceRefinementPromptAttachment
+      x-qits-action:
+        version: 1
+        command: work refinement images replace
+        summary: "Replace one image of the room's prompt, as a sketch's Save does."
+        notes:
+        - "Reads the payload, {\"label\":\"...\",\"source\":\"SKETCH\",\"dataBase64\":\"...\"}, on stdin
+          and sends it unchanged."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing and prints the payload's JSON
+          schema."
+        examples:
+        - "jq -n --arg d \"$(base64 -w0 flow.png)\" '{label:\"Data flow\", source:\"SKETCH\",
+          dataBase64:$d}' | qits work --entity qits-100 refinement images replace --image 3f0c..."
+        - "qits work --entity qits-100 refinement images replace </dev/null"
+        args:
+          id: { option: --entity }
+          attachmentId: { option: --image, completes: work refinement images list }
+        stdin: body
+        output:
+          columns: [id, label, source, mimeType, inUse, createdAt]
       parameters:
       - name: attachmentId
+        description: "The image: its id."
         in: path
         required: true
         schema:
           type: string
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       requestBody:
         content:
           application/json:
@@ -5989,18 +6443,32 @@ paths:
         - qits:desk
     delete:
       operationId: deleteRefinementPromptAttachment
+      x-qits-action:
+        version: 1
+        command: work refinement images delete
+        summary: "Delete one image of the room's prompt."
+        examples:
+        - "qits work --entity qits-100 refinement images delete --image 3f0c..."
+        args:
+          id: { option: --entity }
+          attachmentId: { option: --image, completes: work refinement images list }
       parameters:
       - name: attachmentId
+        description: "The image: its id."
         in: path
         required: true
         schema:
           type: string
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "204":
           description: No Content
@@ -6023,16 +6491,21 @@ paths:
       operationId: getRefinementPromptAttachmentContent
       parameters:
       - name: attachmentId
+        description: "The image: its id."
         in: path
         required: true
         schema:
           type: string
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: OK
@@ -6055,13 +6528,36 @@ paths:
   /projects/api/refinements/{id}/prompt-draft:
     put:
       operationId: saveRefinementPromptDraft
+      x-qits-action:
+        version: 1
+        command: work refinement prompt save
+        summary: "Save the room's unsent prompt."
+        notes:
+        - "Reads the payload, {\"content\":\"...\"} with the editor's document as JSON text, on stdin
+          and sends it unchanged."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing and prints the payload's JSON
+          schema."
+        examples:
+        - "echo '{\"content\":\"{\\\"type\\\":\\\"doc\\\",\\\"content\\\":[]}\"}' | qits work --entity
+          qits-100 refinement prompt save"
+        - "qits work --entity qits-100 refinement prompt save </dev/null"
+        args:
+          id: { option: --entity }
+        stdin: body
+        output:
+          columns: [draft.promptVersion, draft.updatedAt]
+          text: draft.content
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       requestBody:
         content:
           application/json:
@@ -6093,13 +6589,32 @@ paths:
         - qits:desk
     get:
       operationId: getRefinementPromptDraft
+      x-qits-action:
+        version: 1
+        command: work refinement prompt show
+        summary: "Show the room's unsent prompt: its version, when it changed, and its content, the editor's
+          document as JSON text."
+        notes:
+        - "An item with no open room is HTTP 404."
+        examples:
+        - "qits work --entity qits-100 refinement prompt show"
+        - "qits work --entity qits-100 refinement prompt show -o json"
+        args:
+          id: { option: --entity }
+        output:
+          columns: [draft.promptVersion, draft.updatedAt]
+          text: draft.content
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: OK
@@ -6122,13 +6637,25 @@ paths:
         - qits:agent
     delete:
       operationId: deleteRefinementPromptDraft
+      x-qits-action:
+        version: 1
+        command: work refinement prompt discard
+        summary: "Discard the room's unsent prompt."
+        examples:
+        - "qits work --entity qits-100 refinement prompt discard"
+        args:
+          id: { option: --entity }
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "204":
           description: No Content
@@ -6151,16 +6678,32 @@ paths:
       summary: Stop a refinement room's session
       description: "Clears the room's demand, so its session is no longer wanted,\
         \ and sends the project's desk daemon its sessions list, which stops it; idempotent.\
-        \ The room, its draft and its designs stay. The path names the room by its\
-        \ row id."
+        \ The room, its draft and its designs stay."
       operationId: stopRefinementSession
+      x-qits-action:
+        version: 1
+        command: work refinement stop
+        summary: "Stop the agent session in an epic's or a ticket's refinement room, as the room's Stop button
+          does. The room and its designs stay."
+        notes:
+        - "Shows the room with its status and its desk status. An item with no open room is HTTP 404."
+        examples:
+        - "qits work --entity qits-100 refinement stop"
+        args:
+          id: { option: --entity }
+        output:
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
       parameters:
       - name: id
+        description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
+          id."
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          oneOf:
+          - type: string
+          - type: integer
+            format: int64
       responses:
         "200":
           description: The room
@@ -6188,7 +6731,7 @@ paths:
       summary: Create a work entity of any archetype
       description: "Files a new epic, ticket, issue, feature or task from one body\
         \ shape: the archetype plus the archetype's create schema (GET /projects/api/work/archetypes/{archetype}/schemas/create).\
-        \ A root names its project (id or slug), a node its parent (qualified id or\
+        \ A root names its project (slug, name or id), a node its parent (qualified id or\
         \ UUID): a feature's parent is an EPIC, a task's a FEATURE. A need's item\
         \ is a qualified id or a UUID. The status starts REPORTED. Answers the entity\
         \ in the merged shape, with its qualified id."
@@ -6387,7 +6930,7 @@ paths:
           columns: [qualifiedId, archetype, status, outcome, blocked, unmetNeeds, tags, assignee, title, updatedAt]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6442,6 +6985,7 @@ paths:
       operationId: patchWork
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6497,6 +7041,7 @@ paths:
       operationId: getWork
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6552,7 +7097,7 @@ paths:
           columns: [success]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6595,6 +7140,7 @@ paths:
       operationId: reportWorkAgentWaiting
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6632,6 +7178,7 @@ paths:
       operationId: getWorkAudit
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6705,7 +7252,7 @@ paths:
           columns: [block.archetype, block.status, block.blocked, block.blockSource, block.blockReason]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6753,6 +7300,7 @@ paths:
       operationId: listWorkChildren
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6787,6 +7335,7 @@ paths:
       operationId: createWorkChild
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6832,6 +7381,7 @@ paths:
       operationId: listWorkComments
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6889,7 +7439,7 @@ paths:
           columns: [comment.id, comment.author, comment.authorAgentOf, comment.createdAt]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -6963,7 +7513,7 @@ paths:
         schema:
           type: string
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7035,7 +7585,7 @@ paths:
         schema:
           type: string
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7071,6 +7621,7 @@ paths:
       operationId: getWorkDispatch
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7132,7 +7683,7 @@ paths:
           columns: [dispatch.entityId, dispatch.mode, dispatch.phase, dispatch.branch, dispatch.assignee]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7199,7 +7750,7 @@ paths:
           columns: [position, slug, title, version, updatedAt]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7233,6 +7784,7 @@ paths:
       operationId: createWorkDossierPage
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7294,7 +7846,7 @@ paths:
           columns: [id, kind, label, pageIds, createdAt, markdown]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7353,7 +7905,7 @@ paths:
           text: markdown
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7401,6 +7953,7 @@ paths:
         schema:
           type: string
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7439,6 +7992,7 @@ paths:
         schema:
           type: string
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7504,7 +8058,7 @@ paths:
         schema:
           type: string
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7558,7 +8112,7 @@ paths:
         schema:
           type: string
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7616,7 +8170,7 @@ paths:
         schema:
           type: string
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7691,7 +8245,7 @@ paths:
           columns: [qualifiedId, priority]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7740,12 +8294,36 @@ paths:
         \ project's refinement-sessions cap. The path names the entity (an epic or\
         \ a ticket) by qualified id (<projectSlug>-<n>) or UUID."
       operationId: startWorkRefinement
+      x-qits-action:
+        version: 1
+        command: work refinement open
+        summary: "Open an epic's or a ticket's refinement room and start its agent session, as the Refine
+          button does. An item that already has a room gets that room back, and its session is asked for
+          again."
+        notes:
+        - "The session comes up in the background: the status is STARTING until it is there."
+        examples:
+        - "qits work --entity qits-100 refinement open"
+        - "qits work --entity qits-100 refinement open -o json"
+        args:
+          qualifiedId: { option: --entity }
+          ensureSession: { fixed: true }
+        output:
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
           type: string
+      - name: ensureSession
+        description: "Also ask for the room's session, as its ensure does, and answer the settled technical
+          process beside the room."
+        in: query
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           description: The room
@@ -7791,10 +8369,10 @@ paths:
         args:
           qualifiedId: { option: --entity }
         output:
-          columns: [refinement.id, refinement.entityId, refinement.label, refinement.runtimeStatus]
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
       parameters:
       - name: qualifiedId
-        description: "The work entity: its id or its qualified id (qits-100), passed to the service as it is."
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7840,6 +8418,7 @@ paths:
       operationId: setWorkStatus
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -7901,6 +8480,7 @@ paths:
       operationId: listWorkWorkspaces
       parameters:
       - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
         in: path
         required: true
         schema:
@@ -8049,11 +8629,45 @@ x-qits-action-groups:
     - "An item has at most one room, opened only while the item is at REPORTED and never for a
       feature or a task. The move from REPORTED to REFINED is the gate on the plan; the room stays
       until it is discarded or the item reaches a final status."
-    - "--entity is the epic or the ticket, not the room. The room's own id is in show's first
-      column."
+    - "--entity is the epic or the ticket, not the room."
     - "show takes qits:admin, qits:admin-agent, qits:desk-admin or qits:agent. open and discard take
       qits:admin, qits:admin-agent, qits:desk-admin or the project's delivery desk; an agent with
       qits:agent alone is refused (HTTP 403)."
+  projects desk:
+    summary: "A project's front desk: prompt types a turn into its kept front desk session, answer shows that
+      session's last answer, triggers shows the messages its desk triggers sent it."
+    notes:
+    - "The session is the one the project's front desk keeps running in its agent container. It runs
+      only when a person prompts it; nothing prompts it on a schedule. It is not a session a person
+      started from the desk panel."
+    - "prompt and answer take qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent
+      alone is refused (HTTP 403). triggers is a plain read, open to qits:agent too."
+  projects agents:
+    summary: "A project's named agents: list shows them, prompt types a turn into one's kept session, answer
+      shows that session's last answer."
+    notes:
+    - "A named agent is a kept Claude session in the project's desk container: `desk` is the
+      front desk, `ui-builder` the UI builder's agent. Each runs only when prompted and stops when idle;
+      prompting one starts the desk container when it is stopped."
+    - "Every subcommand takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent
+      alone is refused (HTTP 403), list and answer included, although neither writes."
+  work refinement prompt:
+    summary: "The unsent prompt of an epic's or a ticket's refinement room, kept between visits: show reads it,
+      save writes it, discard removes it."
+  work refinement images:
+    summary: "The images the unsent prompt of an epic's or a ticket's refinement room carries, pasted or
+      sketched: list shows them, add adds one, replace rewrites one, delete removes one."
+  work design:
+    summary: "The HTML designs of an epic's or a ticket's refinement: the documents a person sees in the Design
+      tab. list shows them, get reads one with its document, put adds or rewrites one, delete removes
+      one."
+    notes:
+    - "There is no draft: a design is live the moment it is written, and a person may rename or delete
+      it. The gate on the plan is the item's move from REPORTED to REFINED."
+    - "--entity is the epic or the ticket, not the refinement. An item with no open refinement has no
+      designs."
+    - "Reading takes qits:admin or qits:agent. Writing takes qits:admin, qits:admin-agent or
+      qits:desk-admin; an agent with qits:agent alone is refused (HTTP 403)."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

@@ -547,6 +547,7 @@ also touch repositories.
 | ProjectAgentsController | GET | `/projects/api/projects/{projectId}/agents/{name}/last-answer` | getAgentLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectController | POST | `/projects/api/projects` | createProject | admin, admin-agent | here, qits-3390, mixed |
 | ProjectController | GET | `/projects/api/projects/{id}` | getProject | admin, admin-agent, desk-admin, agent | here, qits-3390 |
+| ProjectController | GET | `/projects/api/projects/{projectId}/delivery` | getProjectDelivery | admin, admin-agent, desk-admin, system, agent | here, qits-3390 |
 | ProjectController | GET | `/projects/api/projects` | listProjects | admin, admin-agent, desk-admin, system, agent | here, qits-3390 |
 | ProjectController | PUT | `/projects/api/projects/{id}` | updateProject | admin, admin-agent, desk-admin, desk | here, qits-3390 |
 | ProjectController | POST | `/projects/api/projects/{projectId}/reconcile` | reconcileProject | admin, admin-agent, desk-admin, desk | here, qits-3390 |

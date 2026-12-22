@@ -370,12 +370,14 @@ type Githost struct {
 	Repos []githost.Repository
 	Files map[string]string // "<repoID> <path>"
 	Err   error
+	Asked []string // what the row reads named, in order
 }
 
 // Repository answers the repository with id, or githost.ErrNotFound.
 func (g *Githost) Repository(_ context.Context, id string) (githost.Repository, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.Asked = append(g.Asked, id)
 	if g.Err != nil {
 		return githost.Repository{}, g.Err
 	}
@@ -391,6 +393,7 @@ func (g *Githost) Repository(_ context.Context, id string) (githost.Repository, 
 func (g *Githost) ProjectRepositories(_ context.Context, project string) ([]githost.Repository, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.Asked = append(g.Asked, project)
 	if g.Err != nil {
 		return nil, g.Err
 	}

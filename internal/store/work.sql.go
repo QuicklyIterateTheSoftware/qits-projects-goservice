@@ -146,6 +146,37 @@ func (q *Queries) EntityBriefs(ctx context.Context, arg EntityBriefsParams) ([]E
 	return items, nil
 }
 
+const entityNames = `-- name: EntityNames :many
+select e.id, p.slug, e.number from entity e join project p on p.id = e.project_id where e.id = any($1::text[])
+`
+
+type EntityNamesRow struct {
+	ID     string
+	Slug   string
+	Number int64
+}
+
+// What the qualified ids of ids are made of.
+func (q *Queries) EntityNames(ctx context.Context, ids []string) ([]EntityNamesRow, error) {
+	rows, err := q.db.Query(ctx, entityNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntityNamesRow
+	for rows.Next() {
+		var i EntityNamesRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getComment = `-- name: GetComment :one
 select id, causation_id, entity_id, author, author_work_id, body, created_at, updated_at from entity_comment where id = $1
 `

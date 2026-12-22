@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
@@ -75,6 +76,18 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 		}
 		app.JSON(w, http.StatusOK, map[string]Dto{"refinement": rooms.view(r.Context(), found)})
 	}
+	// ensured answers a room whose session was asked for. The session runs in
+	// the project's front desk, so the technical process is a settled one.
+	ensured := func(w http.ResponseWriter, r *http.Request, found store.Refinement, err error) {
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		app.JSON(w, http.StatusOK, struct {
+			Refinement         Dto    `json:"refinement"`
+			TechnicalProcessID string `json:"technicalProcessId"`
+		}{rooms.view(r.Context(), found), ids.New().String()})
+	}
 	// item is the work item the path names, the caller bound to it and its
 	// project (Java WorkRefinementController).
 	item := func(r *http.Request) (store.Entity, error) {
@@ -101,7 +114,12 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				return
 			}
 			found, err := rooms.open(r.Context(), e)
-			viewed(w, r, found, err)
+			if err != nil || !strings.EqualFold(r.URL.Query().Get("ensureSession"), "true") {
+				viewed(w, r, found, err)
+				return
+			}
+			found, err = rooms.ensure(r.Context(), found)
+			ensured(w, r, found, err)
 		},
 		"GET " + prefix + "/work/{qualifiedId}/refinement": func(w http.ResponseWriter, r *http.Request) {
 			e, err := item(r)
@@ -128,18 +146,9 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			found, err := rooms.stop(r.Context(), found)
 			viewed(w, r, found, err)
 		}),
-		// The retired per-room container's API: the room's session runs in the
-		// project's front desk, so the technical process answered is settled.
 		"POST " + prefix + "/refinements/{id}/ensure-container": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			found, err := rooms.ensure(r.Context(), found)
-			if err != nil {
-				fail(w, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, struct {
-				Refinement         Dto    `json:"refinement"`
-				TechnicalProcessID string `json:"technicalProcessId"`
-			}{rooms.view(r.Context(), found), ids.New().String()})
+			ensured(w, r, found, err)
 		}),
 		"POST " + prefix + "/refinements/{id}/discard": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
 			answer(w, http.StatusOK, map[string]bool{"success": true}, rooms.discard(r.Context(), found))

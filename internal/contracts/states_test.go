@@ -377,7 +377,17 @@ var stateSetups = map[string]stateSetup{
 	},
 	"a-project-exists":       projectOnly,
 	"a-project-with-no-work": projectOnly,
-	"two-projects-exist":     twoProjectsExist,
+	"a-project-named-by-its-slug": func(t testing.TB, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		return seeded{params("projectId", p.id, "slug", p.slug), []string{tok}}
+	},
+	"a-project-named-by-its-name": func(t testing.TB, b *backend, state string) seeded {
+		tok := token()
+		p := b.project("Contract-"+tok, "contract-"+tok, state)
+		return seeded{params("name", "Contract-"+tok, "projectId", p.id), []string{tok}}
+	},
+	"two-projects-exist": twoProjectsExist,
 
 	"a-project-with-refined-work": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
@@ -563,15 +573,16 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "epicId", epic.id, "qualifiedId", epic.qid, "refinementId", room,
 			"sketchId", sketch), []string{tok}}
 	},
-	"a-ticket-with-a-design": func(t testing.TB, b *backend, state string) seeded {
-		tok := token()
-		p := b.contract(tok, state)
-		ticket := b.invoiceTicket(p)
-		room := b.room(ticket)
-		design := b.call(seederName, "POST", "/refinements/"+room+"/designs", map[string]any{"title": "Export button",
-			"html": `<!doctype html><html><body><button style="padding:8px">Export CSV</button></body></html>`})["id"].(string)
-		return seeded{params("designId", design, "projectId", p.id, "qualifiedId", ticket.qid, "refinementId", room,
-			"ticketId", ticket.id), []string{tok}}
+	"a-ticket-with-a-design": ticketWithADesign,
+	"a-refinement-room-named-by-its-work-item": func(t testing.TB, b *backend, state string) seeded {
+		s := ticketWithADesign(t, b, state)
+		room := "/refinements/" + s.params["refinementId"]
+		b.call(seederName, "PUT", room+"/prompt-draft", map[string]any{
+			"content": `{"type":"doc","content":[{"type":"paragraph","text":"Add the CSV export."}]}`})
+		s.params["sketchId"] = b.call(seederName, "POST", room+"/prompt-attachments", map[string]any{
+			"label": "Export data flow", "source": "SKETCH", "dataBase64": base64.StdEncoding.EncodeToString(figurePNG)})["id"].(string)
+		s.params["slug"] = "contract-" + s.tokens[0]
+		return s
 	},
 	"a-refinement-room-with-a-prompt-draft": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
@@ -710,6 +721,17 @@ func projectOnly(t testing.TB, b *backend, state string) seeded {
 	tok := token()
 	p := b.contract(tok, state)
 	return seeded{params("projectId", p.id), []string{tok}}
+}
+
+func ticketWithADesign(t testing.TB, b *backend, state string) seeded {
+	tok := token()
+	p := b.contract(tok, state)
+	ticket := b.invoiceTicket(p)
+	room := b.room(ticket)
+	design := b.call(seederName, "POST", "/refinements/"+room+"/designs", map[string]any{"title": "Export button",
+		"html": `<!doctype html><html><body><button style="padding:8px">Export CSV</button></body></html>`})["id"].(string)
+	return seeded{params("designId", design, "projectId", p.id, "qualifiedId", ticket.qid, "refinementId", room,
+		"ticketId", ticket.id), []string{tok}}
 }
 
 func twoProjectsExist(t testing.TB, b *backend, state string) seeded {

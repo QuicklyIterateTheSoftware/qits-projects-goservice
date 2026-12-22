@@ -214,12 +214,26 @@ func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw
 func (s Service) transition(ctx context.Context, c caller.Caller, request []keyed) (*ojson.Map, error) {
 	var stated []keyed
 	asSent := map[string]string{}
+	if len(request) > maxNamed {
+		return nil, tooMany("entries", len(request))
+	}
 	if request != nil {
 		var refused []string
+		known := map[string]*string{} // each name is looked up once
+		idOf := func(name *string) (*string, error) {
+			if id, ok := known[*name]; ok {
+				return id, nil
+			}
+			id, err := s.entityID(ctx, name)
+			if err == nil {
+				known[*name] = id
+			}
+			return id, err
+		}
 		for _, k := range request {
 			id := k.key
 			if strings.TrimSpace(id) != "" {
-				resolved, err := s.entityID(ctx, &k.key)
+				resolved, err := idOf(&k.key)
 				if err != nil {
 					return nil, err
 				}
@@ -233,7 +247,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 			if k.e != nil {
 				for _, p := range []**string{&k.e.parent, &k.e.supersededBy} {
 					if *p != nil && strings.TrimSpace(**p) != "" {
-						r, err := s.entityID(ctx, *p)
+						r, err := idOf(*p)
 						if err != nil {
 							return nil, err
 						}
@@ -295,6 +309,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	now := s.D.Clock()
 	for _, w := range done.written {
 		it := w.r.wire(s.slugOf(ctx, w.r.ProjectID), now)
+		s.named(ctx, &it)
 		before := w.before
 		it.StatusBefore, it.ChangedBy = &before, by
 		key := w.r.ID
@@ -366,6 +381,8 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 			return err
 		}
 	}
+	type named struct{ project, repository string }
+	known := map[named]*string{} // each repository is looked up once
 	for _, k := range stated {
 		cur := current[k.key]
 		if cur == nil || k.e == nil || k.e.archetype == nil || !lifecycle.SpecOf(*k.e.archetype).Permits(lifecycle.PropRepositoryID) {
@@ -376,9 +393,15 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 		if repo == "" || repo == deref(cur.RepositoryID) {
 			continue
 		}
-		if err := s.requireRepositoryIn(ctx, &repo, cur.ProjectID); err != nil {
-			return err
+		at := named{cur.ProjectID, repo}
+		id, ok := known[at]
+		if !ok {
+			if id, err = s.repositoryIn(ctx, &repo, cur.ProjectID); err != nil {
+				return err
+			}
+			known[at] = id
 		}
+		k.e.repoID = id
 	}
 	return nil
 }

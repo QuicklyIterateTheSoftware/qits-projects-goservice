@@ -115,27 +115,6 @@ func (s Service) Get(ctx context.Context, id string) (store.Project, error) {
 	return p, err
 }
 
-// Resolve reads a project by its id or, failing that, its slug. ok is false
-// when neither names one.
-func (s Service) Resolve(ctx context.Context, idOrSlug string) (store.Project, bool, error) {
-	return resolveLocal(ctx, store.New(s.D.DB), idOrSlug)
-}
-
-func resolveLocal(ctx context.Context, q *store.Queries, idOrSlug string) (store.Project, bool, error) {
-	p, err := q.GetProject(ctx, idOrSlug)
-	if err == nil {
-		return p, true, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, false, err
-	}
-	p, err = q.GetProjectBySlug(ctx, idOrSlug)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, false, nil
-	}
-	return p, err == nil, err
-}
-
 // EnsureAgentConfig makes the project's agent configuration repository, or
 // answers the one it has; created says which. The githost owns the rows,
 // so the seam decides (app.Repositories.EnsureAgentConfig).

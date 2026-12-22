@@ -70,6 +70,11 @@ func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, err
 		it.withNeeds(needs[id], slug)
 		out = append(out, it)
 	}
+	answered := make([]*Item, len(out))
+	for i := range out {
+		answered[i] = &out[i]
+	}
+	s.named(ctx, answered...)
 	return out, nil
 }
 
@@ -258,6 +263,11 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
+	refs := make([]itemRef, 0, 2*len(out))
+	for i := range out {
+		refs = append(refs, itemRef{out[i].Parent, &out[i].ParentQualifiedID}, itemRef{out[i].SupersededBy, &out[i].SupersededByQualifiedID})
+	}
+	s.qualifyAll(ctx, refs)
 	return out, nil
 }
 
@@ -352,9 +362,11 @@ const maxBriefIDs = 200
 // project, in the order named; the rest are left out.
 func (s Service) briefs(ctx context.Context, project string, requested []string) ([]Brief, error) {
 	var named []string
+	seen := map[string]bool{}
 	for _, v := range requested {
 		for _, part := range strings.Split(v, ",") {
-			if t := strings.ToLower(strings.TrimSpace(part)); t != "" && !slices.Contains(named, t) {
+			if t := strings.ToLower(strings.TrimSpace(part)); t != "" && !seen[t] {
+				seen[t] = true
 				named = append(named, t)
 			}
 		}

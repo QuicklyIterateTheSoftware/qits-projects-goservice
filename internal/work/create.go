@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -61,10 +62,21 @@ func namesIdea(v json.RawMessage, present bool) bool {
 	return !isText || strings.TrimSpace(s) != ""
 }
 
+// maxNamed is how many items one request may name: a transition's entries,
+// or an item's needs.
+const maxNamed = 200
+
+func tooMany(what string, n int) error {
+	return badRequest("Too many " + what + ": " + strconv.Itoa(n) + " — at most " + strconv.Itoa(maxNamed) + " per request")
+}
+
 // statedNeeds resolves each need's item.
 func (s Service) statedNeeds(ctx context.Context, entries []needEntry) ([]stated, error) {
 	if entries == nil {
 		return nil, nil
+	}
+	if len(entries) > maxNamed {
+		return nil, tooMany("needs", len(entries))
 	}
 	out := make([]stated, 0, len(entries))
 	for _, e := range entries {
@@ -234,23 +246,34 @@ func (s Service) cycle(ctx context.Context, projectID, selfID string, stated []s
 	return "", nil
 }
 
-// requireRepositoryIn: a repository named must be the githost's and in the
-// project.
-func (s Service) requireRepositoryIn(ctx context.Context, repoID *string, projectID string) error {
-	if repoID == nil {
-		return nil
+// repositoryIn is the id of the repository named, by its id or its name: it
+// must be the githost's and in the item's project (Java
+// WorkEntityDoors.requireRepositoryIn). nil names none.
+func (s Service) repositoryIn(ctx context.Context, named *string, projectID string) (*string, error) {
+	if named == nil {
+		return nil, nil
 	}
-	repo, err := s.D.Githost.Repository(ctx, *repoID)
-	if errors.Is(err, githost.ErrNotFound) {
-		return app.Errorf(http.StatusNotFound, "Repository not found: %s", *repoID)
+	if !resolve.IsToken(*named) {
+		return nil, app.Errorf(http.StatusNotFound, "Repository not found: %s", *named)
 	}
-	if err != nil {
-		return err
+	repo, err := s.D.Githost.Repository(ctx, *named)
+	if err != nil && !errors.Is(err, githost.ErrNotFound) {
+		return nil, err
 	}
-	if repo.ProjectID == "" || repo.ProjectID != projectID {
-		return badRequest("Repository " + *repoID + " is not in this entity's project")
+	if err == nil && repo.ProjectID != "" && repo.ProjectID == projectID {
+		return &repo.ID, nil
 	}
-	return nil
+	own, missing := resolve.Repository(ctx, s.D.Githost, projectID, *named)
+	var refused *app.HTTPError
+	switch {
+	case missing == nil:
+		return &own.ID, nil
+	case !errors.As(missing, &refused):
+		return nil, missing
+	case err != nil:
+		return nil, app.Errorf(http.StatusNotFound, "Repository not found: %s", *named)
+	}
+	return nil, badRequest("Repository " + *named + " is not in this entity's project")
 }
 
 // create is POST /work (Java WorkEntityDoors.create): 201 and the item.
@@ -331,7 +354,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 	}
 	tv, tpresent := body.Get(wireTags)
 	w.tags = tagsOf(tv, tpresent)
-	if err := s.requireRepositoryIn(ctx, w.repositoryID, projectID); err != nil {
+	if w.repositoryID, err = s.repositoryIn(ctx, w.repositoryID, projectID); err != nil {
 		return Item{}, err
 	}
 	made, err := s.insert(ctx, c, archetype, under, w, needs)
@@ -339,7 +362,9 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		return Item{}, err
 	}
 	s.hint(made.ProjectID, hints.TopicOf(archetype))
-	return made.wire(s.slugOf(ctx, made.ProjectID), s.D.Clock()), nil
+	it := made.wire(s.slugOf(ctx, made.ProjectID), s.D.Clock())
+	s.named(ctx, &it)
+	return it, nil
 }
 
 // newRow is what a create writes.

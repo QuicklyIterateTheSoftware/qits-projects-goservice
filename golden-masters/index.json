@@ -994,6 +994,104 @@
       ]
     },
     {
+      "name": "a project named by its name",
+      "slug": "a-project-named-by-its-name",
+      "params": {
+        "name": "Contract-00000001",
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getProject",
+          "method": "GET",
+          "path": "/projects/api/projects/{name}",
+          "status": 200,
+          "file": "a-project-named-by-its-name/getProject.json",
+          "frozen": {
+            "ids": [
+              "$.project.id"
+            ],
+            "instants": [],
+            "strings": [
+              "$.project.slug"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getProjectDelivery",
+          "method": "GET",
+          "path": "/projects/api/projects/{name}/delivery",
+          "status": 200,
+          "file": "a-project-named-by-its-name/getProjectDelivery.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a project named by its slug",
+      "slug": "a-project-named-by-its-slug",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "slug": "contract-00000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getProject",
+          "method": "GET",
+          "path": "/projects/api/projects/{slug}",
+          "status": 200,
+          "file": "a-project-named-by-its-slug/getProject.json",
+          "frozen": {
+            "ids": [
+              "$.project.id"
+            ],
+            "instants": [],
+            "strings": [
+              "$.project.slug"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getProjectDelivery",
+          "method": "GET",
+          "path": "/projects/api/projects/{slug}/delivery",
+          "status": 200,
+          "file": "a-project-named-by-its-slug/getProjectDelivery.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "reconcileProject",
+          "method": "POST",
+          "path": "/projects/api/projects/{slug}/reconcile",
+          "status": 200,
+          "file": "a-project-named-by-its-slug/reconcileProject.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "ProjectChanged"
+          ]
+        }
+      ]
+    },
+    {
       "name": "a project slug that names no project",
       "slug": "a-project-slug-that-names-no-project",
       "params": {
@@ -2678,6 +2776,375 @@
             "strings": [
               "$.message"
             ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a refinement room named by its work item",
+      "slug": "a-refinement-room-named-by-its-work-item",
+      "params": {
+        "designId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "00000000-0000-4000-8000-000000000002",
+        "qualifiedId": "contract-00000001-1",
+        "refinementId": "1",
+        "sketchId": "00000000-0000-4000-8000-000000000003",
+        "slug": "contract-00000001",
+        "ticketId": "00000000-0000-4000-8000-000000000004"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "addRefinementDesign",
+          "method": "POST",
+          "path": "/projects/api/refinements/{qualifiedId}/designs",
+          "body": {
+            "title": "Export dialog",
+            "html": "<!doctype html><html><body><p>Export CSV</p></body></html>"
+          },
+          "status": 201,
+          "file": "a-refinement-room-named-by-its-work-item/addRefinementDesign.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "addRefinementPromptAttachment",
+          "method": "POST",
+          "path": "/projects/api/refinements/{qualifiedId}/prompt-attachments",
+          "body": {
+            "label": "Pasted screenshot",
+            "source": "PASTE",
+            "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+          },
+          "status": 201,
+          "file": "a-refinement-room-named-by-its-work-item/addRefinementPromptAttachment.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "deleteRefinementDesign",
+          "method": "DELETE",
+          "path": "/projects/api/refinements/{qualifiedId}/designs/{designId}",
+          "status": 204,
+          "file": "a-refinement-room-named-by-its-work-item/deleteRefinementDesign.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "deleteRefinementPromptAttachment",
+          "method": "DELETE",
+          "path": "/projects/api/refinements/{qualifiedId}/prompt-attachments/{sketchId}",
+          "status": 204,
+          "file": "a-refinement-room-named-by-its-work-item/deleteRefinementPromptAttachment.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "deleteRefinementPromptDraft",
+          "method": "DELETE",
+          "path": "/projects/api/refinements/{qualifiedId}/prompt-draft",
+          "status": 204,
+          "file": "a-refinement-room-named-by-its-work-item/deleteRefinementPromptDraft.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "discardRefinement",
+          "method": "POST",
+          "path": "/projects/api/refinements/{qualifiedId}/discard",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/discardRefinement.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "ensureRefinementSession",
+          "method": "POST",
+          "path": "/projects/api/refinements/{qualifiedId}/ensure",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/ensureRefinementSession.json",
+          "frozen": {
+            "ids": [
+              "$.refinement.entityId",
+              "$.refinement.epicId",
+              "$.refinement.projectId",
+              "$.refinement.repositoryId"
+            ],
+            "instants": [
+              "$.refinement.createdAt"
+            ],
+            "strings": [
+              "$.refinement.deskBase"
+            ],
+            "numbers": [
+              "$.refinement.id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRefinement",
+          "method": "GET",
+          "path": "/projects/api/refinements/{qualifiedId}",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/getRefinement.json",
+          "frozen": {
+            "ids": [
+              "$.refinement.entityId",
+              "$.refinement.epicId",
+              "$.refinement.projectId",
+              "$.refinement.repositoryId"
+            ],
+            "instants": [
+              "$.refinement.createdAt"
+            ],
+            "strings": [
+              "$.refinement.deskBase"
+            ],
+            "numbers": [
+              "$.refinement.id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRefinementDesign",
+          "method": "GET",
+          "path": "/projects/api/refinements/{qualifiedId}/designs/{designId}",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/getRefinementDesign.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRefinementPromptDraft",
+          "method": "GET",
+          "path": "/projects/api/refinements/{qualifiedId}/prompt-draft",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/getRefinementPromptDraft.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.draft.updatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listProjectRefinements",
+          "method": "GET",
+          "path": "/projects/api/projects/{slug}/refinements",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/listProjectRefinements.json",
+          "frozen": {
+            "ids": [
+              "$.refinements[*].entityId",
+              "$.refinements[*].epicId",
+              "$.refinements[*].projectId",
+              "$.refinements[*].repositoryId"
+            ],
+            "instants": [
+              "$.refinements[*].createdAt"
+            ],
+            "strings": [
+              "$.refinements[*].deskBase"
+            ],
+            "numbers": [
+              "$.refinements[*].id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRefinementDesigns",
+          "method": "GET",
+          "path": "/projects/api/refinements/{qualifiedId}/designs",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/listRefinementDesigns.json",
+          "frozen": {
+            "ids": [
+              "$.designs[*].id"
+            ],
+            "instants": [
+              "$.designs[*].createdAt",
+              "$.designs[*].updatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRefinementPromptAttachments",
+          "method": "GET",
+          "path": "/projects/api/refinements/{qualifiedId}/prompt-attachments",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/listRefinementPromptAttachments.json",
+          "frozen": {
+            "ids": [
+              "$.attachments[*].id"
+            ],
+            "instants": [
+              "$.attachments[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "replaceRefinementPromptAttachment",
+          "method": "PUT",
+          "path": "/projects/api/refinements/{qualifiedId}/prompt-attachments/{sketchId}",
+          "body": {
+            "label": "Export data flow, revised",
+            "source": "SKETCH",
+            "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+          },
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/replaceRefinementPromptAttachment.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "saveRefinementPromptDraft",
+          "method": "PUT",
+          "path": "/projects/api/refinements/{qualifiedId}/prompt-draft",
+          "body": {
+            "content": "{\"type\":\"doc\",\"content\":[]}"
+          },
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/saveRefinementPromptDraft.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.draft.updatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "startWorkRefinement",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/refinement?ensureSession=true",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/startWorkRefinement.json",
+          "frozen": {
+            "ids": [
+              "$.refinement.entityId",
+              "$.refinement.epicId",
+              "$.refinement.projectId",
+              "$.refinement.repositoryId",
+              "$.technicalProcessId"
+            ],
+            "instants": [
+              "$.refinement.createdAt"
+            ],
+            "strings": [
+              "$.refinement.deskBase"
+            ],
+            "numbers": [
+              "$.refinement.id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "stopRefinementSession",
+          "method": "POST",
+          "path": "/projects/api/refinements/{qualifiedId}/stop",
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/stopRefinementSession.json",
+          "frozen": {
+            "ids": [
+              "$.refinement.entityId",
+              "$.refinement.epicId",
+              "$.refinement.projectId",
+              "$.refinement.repositoryId"
+            ],
+            "instants": [
+              "$.refinement.createdAt"
+            ],
+            "strings": [
+              "$.refinement.deskBase"
+            ],
+            "numbers": [
+              "$.refinement.id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "updateRefinementDesign",
+          "method": "PUT",
+          "path": "/projects/api/refinements/{qualifiedId}/designs/{designId}",
+          "body": {
+            "title": "Export button, primary",
+            "html": "<!doctype html><html><body><button>Export CSV</button></body></html>",
+            "version": 0
+          },
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/updateRefinementDesign.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [],
             "listFilteredTo": null
           }
         }

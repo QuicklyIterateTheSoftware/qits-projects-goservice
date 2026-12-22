@@ -152,6 +152,49 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 	return items, nil
 }
 
+const listProjectsByName = `-- name: ListProjectsByName :many
+select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents from project where name = $1 order by slug
+`
+
+// A name is not unique: two rows are an ambiguous name.
+func (q *Queries) ListProjectsByName(ctx context.Context, name string) ([]Project, error) {
+	rows, err := q.db.Query(ctx, listProjectsByName, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Project
+	for rows.Next() {
+		var i Project
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Description,
+			&i.DnsDomain,
+			&i.DnsType,
+			&i.DnsValue,
+			&i.AnnouncedAt,
+			&i.SupportsEnvironments,
+			&i.FrontDeskLifecycle,
+			&i.DeliveryEnabled,
+			&i.DeliveryEnabledAt,
+			&i.DeliveryStartRefined,
+			&i.DeliveryApproves,
+			&i.ReleaseFeatureFreeze,
+			&i.CausationID,
+			&i.StandingAgents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const projectSlugTaken = `-- name: ProjectSlugTaken :one
 select exists (select 1 from project where slug = $1)
 `

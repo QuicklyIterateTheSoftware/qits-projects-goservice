@@ -248,16 +248,59 @@ func TestOpenShowAndList(t *testing.T) {
 		t.Fatal(got)
 	}
 	f.refused(404, "No refinement 99", "GET", "/refinements/99", f.admin, nil)
-	f.refused(404, "No refinement r-1", "GET", "/refinements/r-1", f.admin, nil)
+	f.refused(404, "Entity not found: r-1", "GET", "/refinements/r-1", f.admin, nil)
 	f.refused(404, "No refinement 99", "GET", "/refinements/99/events", f.admin, nil)
 
 	list := f.must(200, "GET", "/projects/p-alpha/refinements", f.admin, nil)["refinements"].([]any)
 	if len(list) != 1 || list[0].(map[string]any)["id"] != 1.0 {
 		t.Fatal(list)
 	}
-	if list := f.must(200, "GET", "/projects/nowhere/refinements", f.admin, nil)["refinements"].([]any); len(list) != 0 {
-		t.Fatal("an unknown project has no rooms", list)
+	f.refused(404, "Project not found: nowhere", "GET", "/projects/nowhere/refinements", f.admin, nil)
+}
+
+// A room's routes take its work item as well as the room's own id, and check
+// the caller the same way.
+func TestARoomNamedByItsItem(t *testing.T) {
+	f := setup(t)
+	qid := f.item("alpha", "TICKET", "export-invoices", "REPORTED")
+	empty := f.item("alpha", "TICKET", "no-room", "REPORTED")
+	f.must(200, "POST", "/work/"+qid+"/refinement", f.admin, nil)
+	named := []string{"1", qid, "export-invoices"}
+	for _, room := range named {
+		got := f.must(200, "GET", "/refinements/"+room, f.admin, nil)["refinement"].(map[string]any)
+		if got["id"] != 1.0 || got["qualifiedId"] != qid || got["projectSlug"] != "alpha" || got["repositoryName"] != "alpha-alpha" {
+			t.Fatal(room, got)
+		}
+		f.must(200, "PUT", "/refinements/"+room+"/prompt-draft", f.admin, map[string]any{"content": "{}"})
+		f.must(200, "GET", "/refinements/"+room+"/designs", f.admin, nil)
 	}
+	f.refused(404, "Entity not found: alpha-9", "GET", "/refinements/alpha-9", f.admin, nil)
+	f.refused(404, "No refinement is open for "+empty, "GET", "/refinements/"+empty+"/designs", f.admin, nil)
+
+	bound := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha", "entity": "no-room"}, "qits:agent")
+	stranger := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-desk", "project": "p-beta"}, "qits:desk")
+	for _, room := range named {
+		f.refused(403, "This credential is bound to entity no-room and may not reach the refinement of entity export-invoices.",
+			"GET", "/refinements/"+room, bound, nil)
+		f.refused(403, "The delivery desk may write only the entities of its own project.",
+			"POST", "/refinements/"+room+"/discard", stranger, nil)
+	}
+	f.must(200, "POST", "/refinements/"+qid+"/discard", f.admin, nil)
+	f.refused(404, "No refinement is open for "+qid, "GET", "/refinements/"+qid, f.admin, nil)
+}
+
+// One call opens a room and asks for its session, as open and ensure-container do.
+func TestOpenWithItsSession(t *testing.T) {
+	f := setup(t)
+	qid := f.item("alpha", "TICKET", "export-invoices", "REPORTED")
+	got := f.must(200, "POST", "/work/"+qid+"/refinement?ensureSession=true", f.admin, nil)
+	if room, _ := got["refinement"].(map[string]any); room["id"] != 1.0 || room["runtimeStatus"] != "STARTING" || got["technicalProcessId"] == nil {
+		t.Fatal(got)
+	}
+	if got := f.must(200, "POST", "/work/"+qid+"/refinement", f.admin, nil); len(got) != 1 {
+		t.Fatal("only the room", got)
+	}
+	f.refused(404, "Entity not found: alpha-9", "POST", "/work/alpha-9/refinement?ensureSession=true", f.admin, nil)
 }
 
 func TestOpenRefusals(t *testing.T) {

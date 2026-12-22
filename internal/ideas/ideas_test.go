@@ -103,7 +103,7 @@ func TestCreateAndRead(t *testing.T) {
 	f := setup(t)
 	raw := f.raw(201, "POST", "/ideas", f.desk, map[string]any{"projectId": "p-alpha", "title": "Faster builds",
 		"description": "  Cache the dependencies.\n\n\nShare it.  "})
-	if keys(raw) != "id,qualifiedId,projectId,title,description,enabledBy,enabledByQualifiedId,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt" {
+	if keys(raw) != "id,qualifiedId,projectId,projectSlug,title,description,enabledBy,enabledByQualifiedId,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt" {
 		t.Fatal(keys(raw))
 	}
 	var made map[string]any
@@ -117,7 +117,7 @@ func TestCreateAndRead(t *testing.T) {
 	}
 	enabled := f.idea("Share the cache", "enabledBy", id, "description", " ")
 	raw = f.raw(200, "GET", "/ideas/"+id, f.agent, nil)
-	if keys(raw) != "id,qualifiedId,projectId,title,description,enabledBy,enabledByQualifiedId,enabledByIdea,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt,inspired,enables" {
+	if keys(raw) != "id,qualifiedId,projectId,projectSlug,title,description,enabledBy,enabledByQualifiedId,enabledByIdea,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt,inspired,enables" {
 		t.Fatal(keys(raw))
 	}
 	d := f.must(200, "GET", "/ideas/"+id, f.agent, nil)
