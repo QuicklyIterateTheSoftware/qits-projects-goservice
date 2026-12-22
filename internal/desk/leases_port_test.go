@@ -3,9 +3,11 @@ package desk_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
@@ -195,6 +197,88 @@ func TestARemovedDeskWhoseVolumeWillNotPurge(t *testing.T) {
 	}
 	if code, _ := f.call("GET", "/projects/p-alpha/agent-container", f.admin, nil); code != 200 || f.leases.Purged != nil {
 		t.Fatal(code)
+	}
+}
+
+// A removed desk has no row the keeper could ask again for, so its lease and
+// volume are asked for again at once when qits-system fails (qits-4388).
+func TestARemovedDeskAsksAgainWhenQitsSystemFails(t *testing.T) {
+	f := setup(t, owned)
+	f.svc.SetPoll(time.Millisecond)
+	f.container("POST", "/ensure")
+	fl := &flaky{Leases: f.leases, fail: 2}
+	f.leases.Linger = true
+	fl.onGet = func(id string) { f.leases.Set(id, systemleases.Ended, "") }
+	f.svc.Leases = fl
+	f.must(204, "DELETE", "/projects/p-alpha/agent-container", f.admin, nil)
+	if len(f.leases.Ended) != 1 || !slices.Equal(f.leases.Purged, []string{"desk-p-alpha"}) {
+		t.Fatal("the lease ends and its volume goes", f.leases.Ended, f.leases.Purged, f.log.String())
+	}
+	if fl.calls["end"] != 3 || fl.calls["get"] != 3 || fl.calls["purge"] != 3 {
+		t.Fatal(fl.calls)
+	}
+}
+
+// flaky fails each kind of call its first times with a 404 that names no
+// lease, then answers.
+type flaky struct {
+	*testkit.Leases
+	fail  int
+	calls map[string]int
+	onGet func(id string)
+}
+
+func (l *flaky) refuse(what string) error {
+	if l.calls == nil {
+		l.calls = map[string]int{}
+	}
+	if l.calls[what]++; l.calls[what] <= l.fail {
+		return &systemleases.Refused{Status: 404, Message: "a wrong path"}
+	}
+	return nil
+}
+
+func (l *flaky) End(ctx context.Context, id string) (*systemleases.Lease, error) {
+	if err := l.refuse("end"); err != nil {
+		return nil, err
+	}
+	return l.Leases.End(ctx, id)
+}
+
+func (l *flaky) Get(ctx context.Context, id string) (*systemleases.Lease, error) {
+	if err := l.refuse("get"); err != nil {
+		return nil, err
+	}
+	l.onGet(id)
+	return l.Leases.Get(ctx, id)
+}
+
+func (l *flaky) PurgeWorkVolume(ctx context.Context, key string) (bool, error) {
+	if err := l.refuse("purge"); err != nil {
+		return false, err
+	}
+	return l.Leases.PurgeWorkVolume(ctx, key)
+}
+
+// A lease missing from the listing whose read fails keeps its desk, says so,
+// and is read again on the next pass (qits-4388).
+func TestAnUnreadLeaseKeepsItsDesk(t *testing.T) {
+	f := setup(t, owned)
+	f.leases.State = systemleases.Running
+	f.container("POST", "/ensure")
+	id, token := f.lease(), *f.row().TokenID
+	delete(f.leases.Leases, id)
+	f.svc.Leases = &flaky{Leases: f.leases, fail: 1, onGet: func(string) {}}
+	f.svc.Pass(bg)
+	if f.lease() != id || slices.Contains(f.tokens.Deleted, token) || f.leases.Created != 1 {
+		t.Fatal("the desk keeps its lease and token", f.lease(), f.tokens.Deleted, f.leases.Created)
+	}
+	if !strings.Contains(f.log.String(), "could not read a desk's lease") {
+		t.Fatal(f.log.String())
+	}
+	f.svc.Pass(bg)
+	if f.leases.Created != 2 || !slices.Contains(f.tokens.Deleted, token) || f.lease() == id {
+		t.Fatal("a lease that is gone ends, and the wanted desk is leased again", f.leases.Created)
 	}
 }
 

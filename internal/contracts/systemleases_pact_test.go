@@ -91,6 +91,19 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}}
 	}
+	// A desk's lease and work volume are gone on the 404's code (qits-4388), so
+	// the pact binds the code itself; the message is not read beside it.
+	gone := func(trigger contracts.Trigger, state, operation string, call func(ctx context.Context, c *systemleases.Client, op contracts.Operation) (gone bool, err error)) contracts.GoldenRow {
+		return contracts.GoldenRow{Trigger: trigger, State: state, OperationID: operation, Variant: state,
+			Client: systemLeasesClient, RequestHeaders: auth, Consumes: []string{"code"}, Exact: []string{"code"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				ok, err := call(ctx, leasesOf(base, op), op)
+				if err == nil && !ok {
+					err = fmt.Errorf("%s does not read as gone", operation)
+				}
+				return err
+			}}
+	}
 	return system.Pact(t, "qits-projects-goservice", nil,
 		contracts.GoldenRow{Trigger: contracts.OnOperation("ensureFrontDesk"), State: "a queued desk lease",
 			OperationID: "createLease", Client: systemLeasesClient, RequestHeaders: auth, Body: create,
@@ -132,6 +145,21 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
+		gone(keeper, "no such lease", "getLease",
+			func(ctx context.Context, c *systemleases.Client, op contracts.Operation) (bool, error) {
+				l, err := c.Get(ctx, op.Params["leaseId"])
+				return l == nil, err
+			}),
+		gone(contracts.OnOperation("stopFrontDesk"), "no such lease", "endLease",
+			func(ctx context.Context, c *systemleases.Client, op contracts.Operation) (bool, error) {
+				l, err := c.End(ctx, op.Params["leaseId"])
+				return l == nil, err
+			}),
+		gone(contracts.OnOperation("deleteFrontDesk"), "no such work volume", "purgeWorkVolume",
+			func(ctx context.Context, c *systemleases.Client, op contracts.Operation) (bool, error) {
+				ok, err := c.PurgeWorkVolume(ctx, op.Params["workKey"])
+				return !ok, err
+			}),
 		contracts.GoldenRow{Trigger: contracts.OnOperation("ensureFrontDesk"), State: "a connected target with leases",
 			// The request names no Authorization: the state grants no bearer, and
 			// the provider's verifier supplies the operator's. The call still sends one.

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -115,9 +116,27 @@ type Refused struct {
 	Status  int
 	Code    string
 	Message string
+	// said is the message of qits-system's own answer, "" when it had none.
+	said string
 }
 
 func (r *Refused) Error() string { return r.Message }
+
+// The codes of the 404s that name a thing as missing (qits-4385).
+const (
+	codeNoSuchLease      = "NO_SUCH_LEASE"
+	codeNoSuchWorkVolume = "NO_SUCH_WORK_VOLUME"
+)
+
+// missing tells whether err is the 404 that names the thing asked for as
+// missing: by code, or, when the answer has no code (a qits-system before
+// qits-4385), by its exact sentence. A desk drops its lease on it, so a 404
+// for any other reason (a wrong path, a proxy) is a failure (qits-4388).
+func missing(err error, code, sentence string) bool {
+	var r *Refused
+	return errors.As(err, &r) && r.Status == http.StatusNotFound &&
+		(r.Code == code || r.Code == "" && r.said == sentence)
+}
 
 // Permanent is a refusal asking again will not change: a 4xx other than
 // 409.
@@ -204,7 +223,7 @@ func (c *Client) Create(ctx context.Context, r Request) (*Lease, error) {
 
 // Get reads a lease.
 func (c *Client) Get(ctx context.Context, leaseID string) (*Lease, error) {
-	return c.optional(ctx, http.MethodGet, "/leases/"+url.PathEscape(leaseID), "read lease "+leaseID)
+	return c.optional(ctx, http.MethodGet, leaseID, "read lease "+leaseID)
 }
 
 // List lists this service's leases.
@@ -253,13 +272,13 @@ func (c *Client) Refresh(ctx context.Context, leaseID string) (*Lease, error) {
 
 // End ends a lease.
 func (c *Client) End(ctx context.Context, leaseID string) (*Lease, error) {
-	return c.optional(ctx, http.MethodDelete, "/leases/"+url.PathEscape(leaseID), "end lease "+leaseID)
+	return c.optional(ctx, http.MethodDelete, leaseID, "end lease "+leaseID)
 }
 
 // PurgeWorkVolume removes a work volume this service owns.
 func (c *Client) PurgeWorkVolume(ctx context.Context, workKey string) (bool, error) {
 	_, err := c.do(ctx, http.MethodDelete, "/work-volumes/"+url.PathEscape(workKey), nil, "purge work volume "+workKey)
-	if r, ok := err.(*Refused); ok && r.Status == http.StatusNotFound {
+	if missing(err, codeNoSuchWorkVolume, "No work volume "+workKey) {
 		return false, nil
 	}
 	return err == nil, err
@@ -340,9 +359,10 @@ func (c *Client) Targets(ctx context.Context) ([]Target, error) {
 	return out, nil
 }
 
-func (c *Client) optional(ctx context.Context, method, path, what string) (*Lease, error) {
-	answer, err := c.do(ctx, method, path, nil, what)
-	if r, ok := err.(*Refused); ok && r.Status == http.StatusNotFound {
+// optional calls the lease's own path; nil when there is no such lease.
+func (c *Client) optional(ctx context.Context, method, leaseID, what string) (*Lease, error) {
+	answer, err := c.do(ctx, method, "/leases/"+url.PathEscape(leaseID), nil, what)
+	if missing(err, codeNoSuchLease, "No lease "+leaseID) {
 		return nil, nil
 	}
 	if err != nil {
@@ -388,7 +408,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, what str
 		if e.Message != "" {
 			msg += ": " + e.Message
 		}
-		return nil, &Refused{Status: res.StatusCode, Code: e.Code, Message: msg}
+		return nil, &Refused{Status: res.StatusCode, Code: e.Code, Message: msg, said: e.Message}
 	}
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil
