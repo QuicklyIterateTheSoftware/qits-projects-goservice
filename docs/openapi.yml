@@ -3292,7 +3292,7 @@ paths:
         "403":
           description: Not Allowed
         "400":
-          description: Bad Request
+          description: "The key is not env.<VAR>, or the value is blank or larger than 16 KiB"
       summary: Set Credential
       tags:
       - Agent Mcp Catalog Controller
@@ -3309,15 +3309,16 @@ paths:
         schema:
           type: string
       responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: {}
+        "204":
+          description: "The credential is gone"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The key is not env.<VAR>, or a catalog entry still names it"
+        "404":
+          description: "No credential is stored under the key"
       summary: Delete Credential
       tags:
       - Agent Mcp Catalog Controller
@@ -3397,11 +3398,8 @@ paths:
         schema:
           type: string
       responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: {}
+        "204":
+          description: "The entry is gone"
         "401":
           description: Not Authorized
         "403":
@@ -3964,6 +3962,10 @@ paths:
           description: Not Authorized
         "403":
           description: "An agent or the delivery desk outside its own project"
+        "400":
+          description: "No project named"
+        "404":
+          description: "No such project, or no such repository in it"
       tags:
       - Pitch Controller
       security:
@@ -3987,17 +3989,22 @@ paths:
               $ref: "#/components/schemas/NewPitch"
         required: true
       responses:
-        "200":
-          description: OK
+        "201":
+          description: "The pitch with its version 1"
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: "#/components/schemas/PitchDetail"
         "401":
           description: Not Authorized
         "403":
           description: "A caller that is not a named agent of the project, whatever its roles"
         "400":
-          description: Bad Request
+          description: "A field that is missing or not one of its values, or an empty html"
+        "404":
+          description: "No such project, or no such repository in it"
+        "413":
+          description: "The html is too large"
       tags:
       - Pitch Controller
       security:
@@ -4062,6 +4069,8 @@ paths:
         "403":
           description: "A caller that is neither the pitch's agent nor holds qits:admin, qits:admin-agent or
             qits:desk-admin; or an agent or the delivery desk outside its own project"
+        "404":
+          description: "No such pitch"
       tags:
       - Pitch Controller
       security:
@@ -4091,17 +4100,24 @@ paths:
               $ref: "#/components/schemas/NewPitchVersion"
         required: true
       responses:
-        "200":
-          description: OK
+        "201":
+          description: "The new version, without its HTML"
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: "#/components/schemas/PitchVersionSummary"
         "401":
           description: Not Authorized
         "403":
           description: "A caller that is not the pitch's agent, whatever its roles"
         "400":
-          description: Bad Request
+          description: "An empty html"
+        "404":
+          description: "No such pitch"
+        "409":
+          description: "The pitch is archived"
+        "413":
+          description: "The html is too large"
       tags:
       - Pitch Controller
       security:
@@ -4261,6 +4277,8 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "404":
+          description: "No such project"
       summary: Get
       tags:
       - Project Controller
@@ -4726,6 +4744,8 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "404":
+          description: "No such project"
       summary: Events
       tags:
       - Project Events Controller
@@ -5249,11 +5269,12 @@ paths:
               $ref: "#/components/schemas/NewDesign"
         required: true
       responses:
-        "200":
-          description: OK
+        "201":
+          description: "The design as written"
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: "#/components/schemas/DesignDto"
         "401":
           description: Not Authorized
         "403":
@@ -5513,6 +5534,8 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+        "404":
+          description: "No such refinement room"
       summary: Events
       tags:
       - Refinement Events Controller
@@ -5568,11 +5591,12 @@ paths:
               $ref: "#/components/schemas/NewAttachment"
         required: true
       responses:
-        "200":
-          description: OK
+        "201":
+          description: "The image as stored"
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: "#/components/schemas/AttachmentDto"
         "401":
           description: Not Authorized
         "403":
