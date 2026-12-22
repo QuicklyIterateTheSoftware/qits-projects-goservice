@@ -303,10 +303,14 @@ func (s *Service) deliverPending(ctx context.Context, projectID string) {
 			continue
 		}
 		answer, err := s.Host.Post(ctx, projectID, promptRoute(a.Name), textBody(*a.PendingPrompt))
-		if err != nil {
+		status := answer.Status
+		var cut *daemon.Unread
+		if errors.As(err, &cut) {
+			status = cut.Status // all that is read below; held on, the prompt would be said twice
+		} else if err != nil {
 			continue
 		}
-		switch answer.Status {
+		switch status {
 		case http.StatusOK:
 			_ = s.q().ClearNamedAgentPrompt(ctx, store.ClearNamedAgentPromptParams{ProjectID: projectID, Name: a.Name, PendingPrompt: a.PendingPrompt})
 			s.D.Log.Info("delivered a held prompt to its named agent", "project", projectID, "agent", a.Name)

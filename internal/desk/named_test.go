@@ -152,6 +152,17 @@ func TestAHeldPromptTheDaemonRefuses(t *testing.T) {
 	if f.named("ui-builder").PendingPrompt == nil {
 		t.Fatal("a prompt the daemon could not take stays held")
 	}
+	// An answer that breaks off counts by its status: a 5xx took nothing, a 200 took it (qits-4770).
+	routes.SetCut("POST named-agents/ui-builder/prompt", 503, `{"reason":`)
+	f.svc.DeliverPending("p-alpha")
+	if f.named("ui-builder").PendingPrompt == nil {
+		t.Fatal("a prompt the daemon could not take stays held")
+	}
+	routes.SetCut("POST named-agents/ui-builder/prompt", 200, `{"commandId":`)
+	f.svc.DeliverPending("p-alpha")
+	if f.named("ui-builder").PendingPrompt != nil {
+		t.Fatal("a prompt the daemon took is not held for a second delivery")
+	}
 }
 
 // A held prompt whose demand lapsed is replaced, not refused.
