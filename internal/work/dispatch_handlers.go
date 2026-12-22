@@ -14,12 +14,12 @@ import (
 // names them.
 func DispatchHandlers(d *app.Deps) map[string]http.Handler {
 	s := Service{D: d}
-	fail := func(w http.ResponseWriter, err error) { app.WriteError(w, d.Log, err) }
+	fail := func(w http.ResponseWriter, r *http.Request, err error) { app.WriteError(w, r, d.Log, err) }
 	path := prefix + "/work/{qualifiedId}/"
 	h := map[string]http.HandlerFunc{
 		"POST " + path + "dispatch": func(w http.ResponseWriter, r *http.Request) {
 			if err := refuseDeskAdminAlone(caller.From(r.Context())); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			var req struct {
@@ -27,23 +27,23 @@ func DispatchHandlers(d *app.Deps) map[string]http.Handler {
 				Rule *string `json:"rule"`
 			}
 			if err := readOptional(r, &req, "a dispatch must be a JSON object: {\"mode\": \"FLOW\"} or {\"mode\": \"PHASE\"}"); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			// The 400 first, before the item is looked up (Java WorkDispatchController.dispatch).
 			mode, err := parseMode(req.Mode)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			out, err := s.press(r.Context(), caller.From(r.Context()), e, mode, req.Rule)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, map[string]Dispatch{"dispatch": out})
@@ -51,16 +51,16 @@ func DispatchHandlers(d *app.Deps) map[string]http.Handler {
 		"GET " + path + "dispatch": func(w http.ResponseWriter, r *http.Request) {
 			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			if err := requireDispatchReader(caller.From(r.Context()), e.ProjectID); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			out, err := s.dispatchState(r.Context(), e)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, map[string]DispatchState{"state": out})
@@ -68,20 +68,20 @@ func DispatchHandlers(d *app.Deps) map[string]http.Handler {
 		"POST " + path + "agent-waiting": func(w http.ResponseWriter, r *http.Request) {
 			var f waitingFrame
 			if err := readOptional(r, &f, "an agent-waiting report must be a JSON object"); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			if f.Waiting == nil {
-				fail(w, badRequest("waiting is required: true or false."))
+				fail(w, r, badRequest("waiting is required: true or false."))
 				return
 			}
 			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			if err := s.reportWaiting(r.Context(), e.ID, f); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)

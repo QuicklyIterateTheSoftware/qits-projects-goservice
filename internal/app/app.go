@@ -642,8 +642,9 @@ func Errorf(status int, format string, args ...any) *HTTPError {
 }
 
 // WriteError answers err: an *HTTPError with its status and body, anything
-// else as a 500 that names no detail (the detail goes to the log).
-func WriteError(w http.ResponseWriter, log *slog.Logger, err error) {
+// else as a 500 that names no detail (the detail goes to the log, with the
+// method and path of r).
+func WriteError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
 	var he *HTTPError
 	if errors.As(err, &he) {
 		if he.Code != "" {
@@ -658,7 +659,11 @@ func WriteError(w http.ResponseWriter, log *slog.Logger, err error) {
 		return
 	}
 	if log != nil {
-		log.Error("a request failed", "error", err)
+		method, path := "", ""
+		if r != nil {
+			method, path = r.Method, r.URL.Path
+		}
+		log.Error("a request failed", "method", method, "path", path, "error", err)
 	}
 	Fail(w, http.StatusInternalServerError, "Internal Server Error")
 }

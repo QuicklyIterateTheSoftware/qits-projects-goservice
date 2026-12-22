@@ -2,12 +2,17 @@ package work
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
@@ -22,9 +27,88 @@ func (s Service) inTx(ctx context.Context, fn func(q *store.Queries) error) erro
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if err := fn(store.New(s.D.DB).WithTx(tx)); err != nil {
-		return err
+		return slugConflict(err)
 	}
-	return tx.Commit(ctx)
+	return slugConflict(tx.Commit(ctx))
+}
+
+// The unique keys of a slug in its scope: a work item's under its parent or project, a dossier
+// page's under its epic or ticket.
+const (
+	entitySlugKey       = "uq_entity_slug_scope_slug"
+	epicPageSlugKey     = "ux_dossier_page_epic_slug"
+	ticketPageSlugKey   = "ux_dossier_page_ticket_slug"
+	slugAttempts        = 10
+	uniqueViolationCode = "23505"
+)
+
+// slugKeyViolated is the Postgres error of err when err is a unique violation of key.
+func slugKeyViolated(err error, key string) (pg *pgconn.PgError, ok bool) {
+	if errors.As(err, &pg) && pg.Code == uniqueViolationCode && pg.ConstraintName == key {
+		return pg, true
+	}
+	return nil, false
+}
+
+// slugDetail reads scope and slug from a unique violation's detail,
+// "Key (slug_scope, slug)=(<scope>, <slug>) already exists.".
+var slugDetail = regexp.MustCompile(`^Key \([^)]*\)=\((.*), (.*)\) already exists\.$`)
+
+// slugTaken is the 409 of a slug already taken under scope.
+func slugTaken(slug, scope string) error {
+	return app.Errorf(http.StatusConflict, "the slug %s is already taken under %s", slug, scope)
+}
+
+// slugConflict answers a write that still ran into a slug key (a racing move, or retries spent)
+// with a 409 naming the slug and its scope, never a 500. Any other error is returned as it is.
+func slugConflict(err error) error {
+	for _, key := range []string{entitySlugKey, epicPageSlugKey, ticketPageSlugKey} {
+		if pg, ok := slugKeyViolated(err, key); ok {
+			if m := slugDetail.FindStringSubmatch(pg.Detail); m != nil {
+				return slugTaken(m[2], m[1])
+			}
+			return app.Errorf(http.StatusConflict, "the slug is already taken in its scope (%s)", key)
+		}
+	}
+	return err
+}
+
+// insertWithFreeSlug inserts with the first slug of base that taken does not list, in a savepoint
+// so that a failed insert leaves the transaction usable, and returns the slug the row got. A
+// concurrent write may take that slug between the read and the insert (READ COMMITTED, no lock):
+// on a violation of key, and only of key, the slug is picked again from a fresh read plus every
+// slug that collided, slugAttempts times in all; spent attempts are a 409 (qits-4711). Each round
+// of n racers lets exactly one through (the others wait on its row and then collide), so the
+// last of n needs n attempts.
+func insertWithFreeSlug(ctx context.Context, q *store.Queries, base, scope, key string,
+	taken func(q *store.Queries) ([]string, error), insert func(q *store.Queries, slug string) error) (string, error) {
+	held, err := taken(q)
+	if err != nil {
+		return "", err
+	}
+	var collided []string
+	for attempt := 1; ; attempt++ {
+		slug := uniqueSlug(base, append(held, collided...))
+		err := q.InSavepoint(ctx, func(q *store.Queries) error { return insert(q, slug) })
+		if _, ok := slugKeyViolated(err, key); !ok {
+			if err != nil {
+				return "", err
+			}
+			return slug, nil
+		}
+		if attempt == slugAttempts {
+			return "", slugTaken(slug, scope)
+		}
+		collided = append(collided, slug)
+		if held, err = taken(q); err != nil {
+			return "", err
+		}
+	}
+}
+
+// slugsInScope is the taken of a work item's slug under scope.
+func slugsInScope(ctx context.Context, scope string) func(q *store.Queries) ([]string, error) {
+	return func(q *store.Queries) ([]string, error) { return q.SlugsInScope(ctx, scope) }
 }
 
 // save writes every changeable column of r.

@@ -29,15 +29,25 @@ func TestWriteError(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		var log bytes.Buffer
-		app.WriteError(w, slog.New(slog.NewTextHandler(&log, nil)), c.err)
+		r := httptest.NewRequest("POST", "/projects/api/work?x=1", nil)
+		app.WriteError(w, r, slog.New(slog.NewTextHandler(&log, nil)), c.err)
 		if w.Code != c.code || strings.TrimSpace(w.Body.String()) != c.body {
 			t.Errorf("%v: %d %s", c.err, w.Code, w.Body)
 		}
+		if c.code == 500 && !strings.Contains(log.String(), "method=POST path=/projects/api/work error=") {
+			t.Errorf("the log of a 500 names no method and path: %s", log.String())
+		}
 	}
 	w := httptest.NewRecorder()
-	app.WriteError(w, nil, errors.New("x"))
+	app.WriteError(w, nil, nil, errors.New("x"))
 	if w.Code != 500 {
 		t.Fatal(w.Code)
+	}
+	w = httptest.NewRecorder()
+	var log bytes.Buffer
+	app.WriteError(w, nil, slog.New(slog.NewTextHandler(&log, nil)), errors.New("x"))
+	if w.Code != 500 || !strings.Contains(log.String(), "a request failed") {
+		t.Fatal(w.Code, log.String())
 	}
 	if (&app.HTTPError{Message: "m"}).Error() != "m" {
 		t.Fatal("Error")

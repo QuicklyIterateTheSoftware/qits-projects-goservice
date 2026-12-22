@@ -159,14 +159,6 @@ func (s Service) createPage(ctx context.Context, owner store.Entity, title strin
 		if err := requireWritable(ctx, q, owner); err != nil {
 			return err
 		}
-		existing, err := q.ListDossierPages(ctx, owner.ID)
-		if err != nil {
-			return err
-		}
-		taken := make([]string, len(existing))
-		for i, p := range existing {
-			taken[i] = p.Slug
-		}
 		last, err := q.MaxDossierPosition(ctx, owner.ID)
 		if err != nil {
 			return err
@@ -174,10 +166,28 @@ func (s Service) createPage(ctx context.Context, owner store.Entity, title strin
 		now := s.D.Clock()
 		id := newID()
 		epic, ticket := ownerKeys(owner)
-		out = store.DossierPage{ID: id, EpicID: epic, TicketID: ticket, Slug: uniqueSlug(slugify(title, id, "page"), taken),
+		out = store.DossierPage{ID: id, EpicID: epic, TicketID: ticket,
 			Title: title, Position: last + 1, Body: deref(body), CreatedAt: now, UpdatedAt: now}
-		if err := q.InsertDossierPage(ctx, store.InsertDossierPageParams{ID: id, EpicID: epic, TicketID: ticket, Slug: out.Slug,
-			Title: title, Position: out.Position, Body: out.Body, CreatedAt: now}); err != nil {
+		key := ticketPageSlugKey
+		if epic != nil {
+			key = epicPageSlugKey
+		}
+		taken := func(q *store.Queries) ([]string, error) {
+			existing, err := q.ListDossierPages(ctx, owner.ID)
+			if err != nil {
+				return nil, err
+			}
+			slugs := make([]string, len(existing))
+			for i, p := range existing {
+				slugs[i] = p.Slug
+			}
+			return slugs, nil
+		}
+		if out.Slug, err = insertWithFreeSlug(ctx, q, slugify(title, id, "page"), owner.ID, key, taken,
+			func(q *store.Queries, slug string) error {
+				return q.InsertDossierPage(ctx, store.InsertDossierPageParams{ID: id, EpicID: epic, TicketID: ticket, Slug: slug,
+					Title: title, Position: out.Position, Body: out.Body, CreatedAt: now})
+			}); err != nil {
 			return err
 		}
 		if err := syncAssets(ctx, q, owner, id, out.Body); err != nil {

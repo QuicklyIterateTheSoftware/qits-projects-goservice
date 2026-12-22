@@ -48,10 +48,10 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 
 // promptText reads a prompt's text; "" for none. A body over the cap is
 // refused.
-func promptText(w http.ResponseWriter, r *http.Request, log func(http.ResponseWriter, error)) (string, bool) {
+func promptText(w http.ResponseWriter, r *http.Request, log func(http.ResponseWriter, *http.Request, error)) (string, bool) {
 	raw, err := app.ReadBody(r)
 	if err != nil {
-		log(w, err)
+		log(w, r, err)
 		return "", false
 	}
 	var body struct {
@@ -65,10 +65,10 @@ func promptText(w http.ResponseWriter, r *http.Request, log func(http.ResponseWr
 }
 
 func (s *Service) handlers() map[string]http.Handler {
-	fail := func(w http.ResponseWriter, err error) { app.WriteError(w, s.D.Log, err) }
-	container := func(w http.ResponseWriter, st State, err error) {
+	fail := func(w http.ResponseWriter, r *http.Request, err error) { app.WriteError(w, r, s.D.Log, err) }
+	container := func(w http.ResponseWriter, r *http.Request, st State, err error) {
 		if err != nil {
-			fail(w, err)
+			fail(w, r, err)
 			return
 		}
 		app.JSON(w, http.StatusOK, map[string]State{"container": st})
@@ -100,11 +100,11 @@ func (s *Service) handlers() map[string]http.Handler {
 			writeMessage(w, http.StatusNotFound, "No project "+id+".")
 			return false
 		} else if err != nil {
-			fail(w, err)
+			fail(w, r, err)
 			return false
 		}
 		if err := access.RequireCallerProject(caller.From(r.Context()), id); err != nil {
-			fail(w, err)
+			fail(w, r, err)
 			return false
 		}
 		return true
@@ -128,37 +128,37 @@ func (s *Service) handlers() map[string]http.Handler {
 	return map[string]http.Handler{
 		"POST " + base + "/agent-container/ensure": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if err := bound(r); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			st, err := s.Ensure(r.Context(), r.PathValue("projectId"))
-			container(w, st, err)
+			container(w, r, st, err)
 		}),
 		"POST " + base + "/agent-container/stop": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if err := bound(r); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			st, err := s.Stop(r.Context(), r.PathValue("projectId"))
-			container(w, st, err)
+			container(w, r, st, err)
 		}),
 		// The read binds an agent and the desk to their project too
 		// (qits-3454).
 		"GET " + base + "/agent-container": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if err := bound(r); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			st, err := s.Get(r.Context(), r.PathValue("projectId"))
-			container(w, st, err)
+			container(w, r, st, err)
 		}),
 		"DELETE " + base + "/agent-container": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if err := bound(r); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			if err := s.Remove(r.Context(), r.PathValue("projectId")); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -186,12 +186,12 @@ func (s *Service) handlers() map[string]http.Handler {
 		"GET " + base + "/agents": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("projectId")
 			if err := desk(r); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			list, err := s.ListAgents(r.Context(), id)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, map[string][]AgentView{"agents": list})
@@ -216,14 +216,14 @@ func (s *Service) handlers() map[string]http.Handler {
 			if a != DeskAgent {
 				reply, err := s.PromptAgent(r.Context(), id, a, text)
 				if err != nil {
-					fail(w, err)
+					fail(w, r, err)
 					return
 				}
 				reply.write(w)
 				return
 			}
 			if _, err := s.Ensure(r.Context(), id); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			promptDesk(r.Context(), id, text).write(w)
@@ -244,12 +244,12 @@ func (s *Service) handlers() map[string]http.Handler {
 				err = s.StartAgent(r.Context(), id, a)
 			}
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			list, err := s.ListAgents(r.Context(), id)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			for _, v := range list {
@@ -281,19 +281,19 @@ func (s *Service) handlers() map[string]http.Handler {
 			if raw, set := r.URL.Query()["limit"]; set {
 				n, err := strconv.Atoi(raw[0])
 				if err != nil || n < 1 || n > 100 {
-					fail(w, app.Errorf(http.StatusBadRequest, "limit must be between 1 and 100, was %s", raw[0]))
+					fail(w, r, app.Errorf(http.StatusBadRequest, "limit must be between 1 and 100, was %s", raw[0]))
 					return
 				}
 				limit = n
 			}
 			id := r.PathValue("projectId")
 			if err := desk(r); err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			list, err := s.triggerMessages(r.Context(), id, limit)
 			if err != nil {
-				fail(w, err)
+				fail(w, r, err)
 				return
 			}
 			app.JSON(w, http.StatusOK, map[string][]triggerMessage{"messages": list})

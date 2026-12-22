@@ -151,7 +151,7 @@ func ProjectPaths(d *app.Deps, routes map[string]http.Handler) {
 				err = app.Errorf(http.StatusNotFound, "Project not found: %s", named)
 			}
 			if err != nil {
-				app.WriteError(w, d.Log, err)
+				app.WriteError(w, r, d.Log, err)
 				return
 			}
 			if found {
