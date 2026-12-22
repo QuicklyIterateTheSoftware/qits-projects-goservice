@@ -6178,6 +6178,31 @@
       ]
     },
     {
+      "name": "no entity with the given id",
+      "slug": "no-entity-with-the-given-id",
+      "params": {
+        "entityId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{entityId}",
+          "status": 404,
+          "file": "no-entity-with-the-given-id/getWork.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$.message"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "no project with the given id",
       "slug": "no-project-with-the-given-id",
       "params": {

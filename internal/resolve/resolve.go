@@ -28,9 +28,9 @@ func ParseQualified(s string) (slug string, number int64, ok bool) {
 	return m[1], n, err == nil
 }
 
-// entityNotFound is the Java answer for a name that names no work item.
-func entityNotFound(raw string) error {
-	return app.Errorf(http.StatusNotFound, "Entity not found: %s", raw)
+// EntityNotFound is the answer for a name that names no work item: the Java message, and a code.
+func EntityNotFound(raw string) error {
+	return &app.HTTPError{Status: http.StatusNotFound, Message: "Entity not found: " + raw, Missing: app.NoSuchEntity}
 }
 
 // Entity finds the work item raw names: its id, else its qualified id (Java
@@ -43,7 +43,7 @@ func Entity(ctx context.Context, q *store.Queries, raw string) (store.Entity, er
 	if found {
 		return e, nil
 	}
-	return store.Entity{}, entityNotFound(raw)
+	return store.Entity{}, EntityNotFound(raw)
 }
 
 func lookupEntity(ctx context.Context, q *store.Queries, raw string) (store.Entity, bool, error) {

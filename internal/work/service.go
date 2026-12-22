@@ -34,8 +34,8 @@ type Service struct {
 
 func (s Service) q() *store.Queries { return store.New(s.D.DB) }
 
-// notFound is the Java answer for an id that names no work item.
-func notFound(raw string) error { return app.Errorf(http.StatusNotFound, "Entity not found: %s", raw) }
+// notFound is the answer for an id that names no work item.
+func notFound(raw string) error { return resolve.EntityNotFound(raw) }
 
 // resolve finds the work item raw names (resolve.Entity).
 func (s Service) resolve(ctx context.Context, raw string) (store.Entity, error) {

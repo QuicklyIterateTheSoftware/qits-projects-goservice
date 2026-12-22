@@ -317,6 +317,9 @@ var stateSetups = map[string]stateSetup{
 	"the-archetype-registry-s-transition-schema": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params()}
 	},
+	"no-entity-with-the-given-id": func(testing.TB, *backend, string) seeded {
+		return seeded{params: params("entityId", ids.New().String())}
+	},
 	"no-project-with-the-given-id": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params("projectId", ids.New().String(), "repoName", "contract-service")}
 	},

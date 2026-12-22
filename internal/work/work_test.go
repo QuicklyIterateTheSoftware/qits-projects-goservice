@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -630,4 +631,28 @@ func TestArchetypes(t *testing.T) {
 	}
 	f.refused(404, "No such archetype: saga", "GET", "/work/archetypes/saga/schemas/create", f.admin, nil)
 	f.refused(404, "No schema for door read: it is create, update or transition", "GET", "/work/archetypes/EPIC/schemas/read", f.admin, nil)
+}
+
+// A 404 that says the work item is not there has a code beside its message (qits-4385); a 404 of
+// anything else, such as its comment or a path that is no route, does not have that code.
+func TestAMissingEntityIsNamedByItsCode(t *testing.T) {
+	f := setup(t)
+	f.ticket("alpha", "A ticket")
+	gone := ids.New().String()
+	for _, tc := range []struct{ method, path, named string }{
+		{"GET", "/work/alpha-99", "alpha-99"},
+		{"GET", "/work/" + gone, gone},
+		{"GET", "/work/alpha-99/children", "alpha-99"},
+		{"DELETE", "/work/alpha-99", "alpha-99"},
+	} {
+		code, raw := f.env.Call(t, tc.method, api+tc.path, f.admin, nil)
+		if want := `{"message":"Entity not found: ` + tc.named + `","code":"NO_SUCH_ENTITY"}`; code != 404 || strings.TrimSpace(string(raw)) != want {
+			t.Errorf("%s %s = %d %s, want 404 %s", tc.method, tc.path, code, raw, want)
+		}
+	}
+	for _, path := range []string{"/work/alpha-1/comments/" + gone, "/work/alpha-1/no/such/route"} {
+		if code, raw := f.env.Call(t, "DELETE", api+path, f.admin, nil); code/100 != 4 || strings.Contains(string(raw), "NO_SUCH_ENTITY") {
+			t.Errorf("DELETE %s = %d %s, want no NO_SUCH_ENTITY", path, code, raw)
+		}
+	}
 }

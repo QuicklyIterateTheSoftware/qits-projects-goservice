@@ -601,7 +601,13 @@ type HTTPError struct {
 	Message string
 	// Code, when set, is the refusal's name ({"error": Code}).
 	Code string
+	// Missing, when set, names the thing a 404 says is not there ({"code": Missing}): callers end
+	// what they hold for it on that code, so a 404 for any other reason leaves it out (qits-4385).
+	Missing string
 }
+
+// NoSuchEntity is the Missing of a work item's 404.
+const NoSuchEntity = "NO_SUCH_ENTITY"
 
 func (e *HTTPError) Error() string { return e.Message }
 
@@ -617,6 +623,10 @@ func WriteError(w http.ResponseWriter, log *slog.Logger, err error) {
 	if errors.As(err, &he) {
 		if he.Code != "" {
 			JSON(w, he.Status, CodedMessage{Message: he.Message, Error: he.Code})
+			return
+		}
+		if he.Missing != "" {
+			JSON(w, he.Status, Problem{Message: he.Message, Code: he.Missing})
 			return
 		}
 		Fail(w, he.Status, he.Message)

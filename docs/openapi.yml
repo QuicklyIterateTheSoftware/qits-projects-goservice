@@ -6025,7 +6025,7 @@ paths:
         "403":
           description: An agent writing outside its own project; nothing is written
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: "A status this door may not state (a change to or from READY_FOR_DEV,\
             \ a jump into started work, a gated move — those go through POST /work/{qualifiedId}/status),\
@@ -6088,7 +6088,7 @@ paths:
             \ — only the delivery desk and admins link work to an idea; nothing is\
             \ written"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: "The owning epic's status freezes what the patch touches, the\
             \ acceptance criteria are changed from READY_FOR_DEV on, or a priority\
@@ -6124,7 +6124,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/TransitionedEntity"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
         "403":
@@ -6165,7 +6165,7 @@ paths:
           description: "An agent deleting an epic or a ticket, or an agent or the\
             \ delivery desk deleting outside its own project"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: "An issue, or a feature or a task whose epic is no longer REPORTED"
         "401":
@@ -6208,7 +6208,7 @@ paths:
         "400":
           description: No waiting value
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
         "403":
@@ -6286,7 +6286,7 @@ paths:
         "403":
           description: An agent blocking outside its own project; nothing is written
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: "A feature or a task (which runs no phase of its own), or a\
             \ status that starts no phase (VERIFIED, DONE, DROPPED)"
@@ -6323,7 +6323,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkChildren"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
         "403":
@@ -6402,7 +6402,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkCommentList"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
         "403":
@@ -6447,7 +6447,7 @@ paths:
         "403":
           description: An agent commenting outside its own project; nothing is written
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
       tags:
@@ -6501,7 +6501,7 @@ paths:
           description: "An agent editing a comment outside its own project, or a caller\
             \ who is not the comment's author; nothing is written"
         "404":
-          description: "No entity with this id, or no comment with this id on its\
+          description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, no comment with this id on its\
             \ thread"
         "401":
           description: Not Authorized
@@ -6540,7 +6540,7 @@ paths:
         "403":
           description: "A plain agent, or the delivery desk on another project's entity"
         "404":
-          description: "No entity with this id, or no comment with this id on its\
+          description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, no comment with this id on its\
             \ thread"
         "401":
           description: Not Authorized
@@ -6575,7 +6575,7 @@ paths:
         "403":
           description: An agent or desk reading another project's item
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
       tags:
@@ -6617,7 +6617,7 @@ paths:
           description: "A delivery desk reaching for another project's item, or a\
             \ qits:desk-admin token without qits:desk"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: "A status that starts no phase, a feature or a task, a blocked\
             \ entity, a refine press on an item with an open refinement room, a project\
@@ -6655,7 +6655,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkDossier"
         "404":
-          description: "No entity with this id, or one with no dossier"
+          description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one with no dossier"
         "401":
           description: Not Authorized
         "403":
@@ -6698,7 +6698,7 @@ paths:
         "403":
           description: An agent outside its own project
         "404":
-          description: "No entity with this id, or one with no dossier"
+          description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one with no dossier"
         "409":
           description: "An epic past REPORTED: its plan is frozen"
         "401":
@@ -6732,7 +6732,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkDossierAssetList"
         "404":
-          description: "No entity with this id, or one whose dossier inlines nothing"
+          description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one whose dossier inlines nothing"
         "401":
           description: Not Authorized
         "403":
@@ -6774,7 +6774,7 @@ paths:
         "403":
           description: An agent outside its own project
         "404":
-          description: "No entity with this id, one whose dossier inlines nothing,\
+          description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one whose dossier inlines nothing,\
             \ or no such figure in its refinement"
         "401":
           description: Not Authorized
@@ -6812,7 +6812,7 @@ paths:
             application/json:
               schema: {}
         "404":
-          description: "No such entity, or no such figure in its dossier"
+          description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such figure in its dossier"
         "401":
           description: Not Authorized
         "403":
@@ -6861,7 +6861,7 @@ paths:
         "403":
           description: An agent outside its own project
         "404":
-          description: "No such entity, or no such page in its dossier"
+          description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
         "409":
           description: "A stale version (the current page is in the body), or a frozen\
             \ epic"
@@ -6898,7 +6898,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DossierPageDto"
         "404":
-          description: "No such entity, or no such page in its dossier"
+          description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
         "401":
           description: Not Authorized
         "403":
@@ -6936,7 +6936,7 @@ paths:
         "403":
           description: An agent outside its own project
         "404":
-          description: "No such entity, or no such page in its dossier"
+          description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
         "409":
           description: A frozen epic
         "401":
@@ -6981,7 +6981,7 @@ paths:
         "403":
           description: An agent outside its own project
         "404":
-          description: "No such entity, or no such page in its dossier"
+          description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
         "409":
           description: A frozen epic
         "401":
@@ -7033,7 +7033,7 @@ paths:
         "403":
           description: An agent ranking outside its own project; nothing is written
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: The item is DONE or DROPPED
         "401":
@@ -7074,7 +7074,7 @@ paths:
           description: "Not Allowed, the credential is bound to another entity, or\
             \ the delivery desk reaches another project's entity"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: "The entity cannot be refined now, or REFINEMENT_SESSIONS_FULL:\
             \ the project already runs as many refinement sessions as qits.projects.refinement-sessions-max\
@@ -7110,7 +7110,7 @@ paths:
         "403":
           description: "Not Allowed, or the credential is bound to another entity"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
       tags:
@@ -7167,7 +7167,7 @@ paths:
           description: "A platform service moving an epic, or an agent or the delivery\
             \ desk moving an entity outside its own project; nothing is written"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "409":
           description: "A move the lifecycle does not allow, a target naming no status,\
             \ an agent superseding an epic, a feature or a task whose epic is still\
@@ -7213,7 +7213,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkWorkspaces"
         "404":
-          description: No entity with this id
+          description: "NO_SUCH_ENTITY: no entity with this id"
         "401":
           description: Not Authorized
         "403":
