@@ -28,6 +28,7 @@ type env struct {
 	host *daemon.Host
 	idp  *testkit.Idp
 	url  string
+	mux  http.Handler
 	logs *bytes.Buffer
 	mu   *sync.Mutex
 	// bound is the subject the desk of project holds.
@@ -52,7 +53,7 @@ func start(t *testing.T) *env {
 	api.Register(mux, e.idp.Validator(), e.host.Handlers(), api.Tables...)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	e.url = srv.URL
+	e.url, e.mux = srv.URL, mux
 	return e
 }
 
@@ -421,7 +422,10 @@ func TestTheContainerProxy(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer res.Body.Close()
-		raw, _ := io.ReadAll(res.Body)
+		raw, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(method, path, res.StatusCode, len(raw), err)
+		}
 		return res.StatusCode, string(raw)
 	}
 	admin := e.idp.Person(t, "qits:admin")
@@ -468,6 +472,140 @@ func TestTheContainerProxy(t *testing.T) {
 	e.mu.Unlock()
 	if !strings.Contains(logged, "refused the project daemon proxy") || strings.Contains(logged, "daemon-token") {
 		t.Fatal(logged)
+	}
+}
+
+// lateEnd is a request body whose end is read late: every read after the
+// first waits for release. The transport asks for the end once it has sent
+// the declared length, so the daemon can answer before that read.
+type lateEnd struct {
+	io.ReadCloser
+	first   bool
+	release chan struct{} // closed once the caller has the answer's head
+	ended   chan struct{} // closed once the end was read
+	once    *sync.Once
+}
+
+func (b *lateEnd) Read(p []byte) (int, error) {
+	if !b.first {
+		b.first = true
+		return b.ReadCloser.Read(p)
+	}
+	select {
+	case <-b.release:
+	case <-time.After(5 * time.Second):
+	}
+	n, err := b.ReadCloser.Read(p)
+	b.once.Do(func() { close(b.ended) })
+	return n, err
+}
+
+// The server must not close the request body when the answer starts: the
+// transport may still be reading its end, and a failed read closes the
+// tunnel under the answer (qits-4371).
+func TestAnAnswerOutlivesTheRequestBody(t *testing.T) {
+	e := start(t)
+	half := strings.Repeat("x", 100_000)
+	release, ended := make(chan struct{}), make(chan struct{})
+	d := e.daemon(t, e.system(t), 1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.WriteString(w, half)
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case <-ended:
+		case <-time.After(5 * time.Second):
+		}
+		time.Sleep(50 * time.Millisecond) // time for a failed read to close the tunnel
+		_, _ = io.WriteString(w, half)
+	}))
+	d.Connect(t)
+	d.Next(t)
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = &lateEnd{ReadCloser: r.Body, release: release, ended: ended, once: &sync.Once{}}
+		e.mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	req, _ := http.NewRequest("POST", front.URL+"/projects/container/p1/echo", strings.NewReader("body"))
+	req.Header.Set("Authorization", "Bearer "+e.system(t))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	close(release)
+	raw, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 200 || len(raw) != 2*len(half) {
+		t.Fatal(res.StatusCode, len(raw), err)
+	}
+}
+
+// A large answer arrives whole every time, also when the daemon hangs up
+// right after its last byte and the caller reads slowly.
+func TestALargeAnswerManyTimes(t *testing.T) {
+	e := start(t)
+	big := strings.Repeat("0123456789", 30_000)
+	d := e.daemon(t, e.system(t), 1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if r.URL.Query().Has("close") {
+			w.Header().Set("Connection", "close")
+		}
+		if r.URL.Query().Has("length") {
+			w.Header().Set("Content-Length", fmt.Sprint(len(big)))
+		}
+		_, _ = io.WriteString(w, big)
+	}))
+	d.Connect(t)
+	d.Next(t)
+	bearer := e.system(t)
+	for i := range 200 {
+		query := []string{"", "?close", "?length", "?close&length"}[i%4]
+		req, _ := http.NewRequest("POST", e.url+"/projects/container/p1/echo"+query, strings.NewReader("body"))
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(i, query, err)
+		}
+		if i%20 < 4 {
+			time.Sleep(20 * time.Millisecond) // the daemon is done, or stands on a full buffer
+		}
+		raw, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != 200 || string(raw) != big {
+			t.Fatal(i, query, res.StatusCode, len(raw), err)
+		}
+	}
+}
+
+// A daemon that dies inside its answer gives the caller an error, never a
+// clean end.
+func TestACutAnswerIsAnError(t *testing.T) {
+	e := start(t)
+	part := strings.Repeat("x", 100_000)
+	d := e.daemon(t, e.system(t), 1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("length") {
+			w.Header().Set("Content-Length", fmt.Sprint(2*len(part)))
+		}
+		_, _ = io.WriteString(w, part)
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	d.Connect(t)
+	d.Next(t)
+	for _, query := range []string{"", "?length"} {
+		req, _ := http.NewRequest("GET", e.url+"/projects/container/p1/x"+query, nil)
+		req.Header.Set("Authorization", "Bearer "+e.system(t))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(query, err)
+		}
+		raw, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err == nil || len(raw) != len(part) {
+			t.Error("the proxy: ", query, res.StatusCode, len(raw), err)
+		}
+		if a, err := e.host.Get(t.Context(), project, "x"+query); err == nil {
+			t.Error("the client: ", query, a.Status, len(a.Body))
+		}
 	}
 }
 
