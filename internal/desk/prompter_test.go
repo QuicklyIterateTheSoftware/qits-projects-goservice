@@ -53,6 +53,46 @@ func TestTheTriggerPrompt(t *testing.T) {
 	if got := routes.Requests(); !strings.Contains(got[len(got)-1].Body, `"text":"hello"`) {
 		t.Fatal(got)
 	}
+	// Broken off after a 2xx the desk may have it; after a 5xx it does not.
+	routes.SetCut("POST front-desk/prompt", 200, `{"commandId":`)
+	if o := p.Prompt(bg, "p-alpha", "hello"); o.Kind != desktriggers.PromptUnread || o.Status != 200 {
+		t.Fatalf("%+v", o)
+	}
+	routes.SetCut("POST front-desk/prompt", 503, `{"reason":`)
+	if o := p.Prompt(bg, "p-alpha", "hello"); o.Kind != desktriggers.PromptUnreachable ||
+		o.Detail != "The project's front desk could not be reached." {
+		t.Fatalf("%+v", o)
+	}
+}
+
+// The sweep over the wire: a prompt whose answer broke off is looked for in
+// the transcript and not typed a second time (qits-4770).
+func TestATriggerWhoseAnswerBreaksOffIsTypedOnce(t *testing.T) {
+	f := setup(t)
+	routes := &daemontest.Routes{}
+	routes.SetCut("POST front-desk/prompt", 200, `{"commandId":`)
+	f.connect(daemon.SessionsCapability, routes)
+	const w = "00000000-0000-4000-8000-0000000000e1"
+	f.sql(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, closed_at)
+		values ('` + w + `', 'p-alpha', now(), now(), 'OWED', now())`)
+	f.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, label, event_id, occurred_at, admitted_at)
+		values (gen_random_uuid(), '` + w + `', 'wait', 'w-1', 'Go on.', gen_random_uuid(), now(), now())`)
+	s := desktriggers.New(f.env.Deps)
+	s.Prompter = desk.Prompter{S: f.svc}
+	s.Pass(bg)
+	routes.Set("POST front-desk/turn", 200, `{"takenAt":"2026-12-08T10:00:00Z","queued":false,"keptCommandId":"c2"}`)
+	s.Pass(bg)
+	s.Pass(bg)
+	var asked []string
+	for _, r := range routes.Requests() {
+		if _, route, ok := strings.Cut(r.Path, "/front-desk/"); ok && r.Method == "POST" {
+			asked = append(asked, route)
+		}
+	}
+	got, err := f.q.GetDeskTriggerWindow(bg, w)
+	if err != nil || got.State != desktriggers.Delivered || strings.Join(asked, " ") != "prompt turn" {
+		t.Fatalf("%v %+v %v", asked, got, err)
+	}
 }
 
 // Turn (Java FrontDeskPrompter.turn): the reading, a daemon too old, a 404

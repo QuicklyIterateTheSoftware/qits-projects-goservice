@@ -30,7 +30,7 @@ const controlReadLimit = 16 << 20
 const DefaultTimeout = 10 * time.Second
 
 // maxAnswer bounds the body of a daemon's answer the client reads; a longer
-// one is TooLarge. The largest is a last answer: the text of one turn.
+// one is Unread, as TooLarge. The largest is a last answer: the text of one turn.
 const maxAnswer = 4 << 20
 
 // tokenSubjectPrefix starts the subject of a platform-minted token.
@@ -277,7 +277,23 @@ func (u *Unreachable) Error() string {
 
 func (u *Unreachable) Unwrap() error { return u.Err }
 
-// TooLarge is an answer longer than the client reads. None of it is passed on.
+// Unread is an answer whose status arrived and whose body could not be read
+// whole. None of the body is passed on; the status is what the daemon did.
+type Unread struct {
+	Status int
+	Err    error
+}
+
+func (e *Unread) Error() string {
+	return "the desk daemon's answer " + strconv.Itoa(e.Status) + " could not be read: " + e.Err.Error()
+}
+
+func (e *Unread) Unwrap() error { return e.Err }
+
+// Done tells whether the daemon said it did what was asked.
+func (e *Unread) Done() bool { return e.Status >= 200 && e.Status < 300 }
+
+// TooLarge is why an answer longer than the client reads is Unread.
 type TooLarge struct {
 	Method, Route string
 	Limit         int
@@ -327,12 +343,12 @@ func (h *Host) call(ctx context.Context, projectID, method, route string, body [
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	if err != nil {
-		return Answer{}, &Unreachable{Err: err}
+		return Answer{}, &Unread{Status: res.StatusCode, Err: err}
 	}
 	if len(raw) > maxAnswer {
 		err := &TooLarge{Method: method, Route: route, Limit: maxAnswer}
 		h.log.Warn("a desk daemon's answer was dropped", "project", projectID, "status", res.StatusCode, "error", err)
-		return Answer{}, err
+		return Answer{}, &Unread{Status: res.StatusCode, Err: err}
 	}
 	return Answer{Status: res.StatusCode, Body: raw}, nil
 }

@@ -25,7 +25,8 @@ import (
 
 // Every answer keeps its status and body, call after call over one tunnel,
 // on a host built with the defaults (no logger, no timeout, no nonce TTL);
-// an answer whose body breaks off is no answer (Java DaemonApiClientBodyTest).
+// an answer whose body breaks off keeps its status and is Unread, not no
+// answer as in Java (DaemonApiClientBodyTest; qits-4770).
 func TestEveryAnswerKeepsItsStatusAndBody(t *testing.T) {
 	e := start(t)
 	host := daemon.New("daemon-token", 13338, func(context.Context, string) string { return "" }, nil)
@@ -36,9 +37,10 @@ func TestEveryAnswerKeepsItsStatusAndBody(t *testing.T) {
 	body := func(status int) string { return fmt.Sprintf(`{"answered":%d}`, status) }
 	echo := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		last := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-		if last == "cut" {
+		if cut, ok := strings.CutPrefix(last, "cut-"); ok {
+			status, _ := strconv.Atoi(cut)
 			w.Header().Set("Content-Length", "100")
-			w.WriteHeader(200)
+			w.WriteHeader(status)
 			_, _ = io.WriteString(w, `{"half`)
 			w.(http.Flusher).Flush()
 			panic(http.ErrAbortHandler)
@@ -63,10 +65,14 @@ func TestEveryAnswerKeepsItsStatusAndBody(t *testing.T) {
 			t.Fatalf("call %d: %v %s %v", i, a.Status, a.Body, err)
 		}
 	}
-	_, err := host.Get(ctx, project, "echo/cut")
-	var u *daemon.Unreachable
-	if !errors.As(err, &u) || u.NoTunnel {
-		t.Fatal("a broken body", err)
+	for _, status := range []int{200, 503} {
+		a, err := host.Post(ctx, project, "echo/cut-"+strconv.Itoa(status), []byte(`{}`))
+		var cut *daemon.Unread
+		var u *daemon.Unreachable
+		if !errors.As(err, &cut) || cut.Status != status || cut.Done() != (status == 200) || errors.As(err, &u) ||
+			!errors.Is(err, io.ErrUnexpectedEOF) || a.Body != nil {
+			t.Fatal("a broken body", status, a, err)
+		}
 	}
 }
 

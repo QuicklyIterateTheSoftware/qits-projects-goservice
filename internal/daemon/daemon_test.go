@@ -326,7 +326,10 @@ func TestAnAnswerOverTheLimitIsAnError(t *testing.T) {
 		t.Fatal("at the limit", a.Status, len(a.Body), err)
 	}
 	a, err := e.host.Get(ctx, project, "over")
-	if err == nil || a.Body != nil || err.Error() != "the desk daemon's answer to GET over is over the limit of 4194304 bytes" {
+	var cut *daemon.Unread
+	var big *daemon.TooLarge
+	if !errors.As(err, &cut) || cut.Status != 200 || a.Body != nil || !errors.As(err, &big) ||
+		big.Error() != "the desk daemon's answer to GET over is over the limit of 4194304 bytes" {
 		t.Fatal("over the limit", a.Status, len(a.Body), err)
 	}
 	e.mu.Lock()

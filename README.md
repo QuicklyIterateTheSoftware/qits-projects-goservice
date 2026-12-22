@@ -189,6 +189,9 @@ The sweep re-checks every open window, closes the due ones into one message (OWE
 no line still holds), confirms the typed ones through `front-desk/turn`, sends one lone Enter
 (`front-desk/submit`) to a turn not taken, files an issue as `qits-projects` (qits:system) for one
 never taken, and types the oldest owed window of each project into its desk (`front-desk/prompt`).
+A prompt answered 2xx whose body could not be read leaves its window OWED with `acceptedAt` set: the
+sweep then asks `front-desk/turn` first, and types it again only when the desk does not show it
+within `_CONFIRM_WITHIN` or cannot say.
 
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`

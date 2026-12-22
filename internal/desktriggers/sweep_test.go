@@ -592,3 +592,106 @@ func TestAHeldWindowIdleForLessThanTheBoundKeepsWaiting(t *testing.T) {
 		t.Fatalf("%+v %+v", a, b)
 	}
 }
+
+// unread has p1's one window typed once, with an answer that was 200 and
+// broke off (qits-4770).
+func (f *fixture) unread() string {
+	f.t.Helper()
+	f.project("p1", "alpha")
+	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptUnread, Status: 200, Detail: "broke off"}
+	f.pass(15 * time.Minute)
+	w := f.only("p1")
+	if w.State != desktriggers.Owed || w.Attempts != 1 || *w.LastStatus != 200 || text(w.LastDetail) != "broke off" || w.AcceptedAt == nil {
+		f.t.Fatalf("%+v", w)
+	}
+	cmd := "cmd-2"
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
+	return w.ID
+}
+
+// The desk took it, and its transcript shows it a little later: it is not
+// typed again, also by a service started in between.
+func TestAnUnreadPromptTheDeskTookIsNotTypedAgain(t *testing.T) {
+	f := setup(t)
+	w := f.unread()
+	fresh := desktriggers.New(f.env.Deps)
+	fresh.Prompter = f.p
+	f.s = fresh
+	f.pass(30 * time.Second)
+	if got := f.window(w); got.State != desktriggers.Owed || len(f.p.prompts) != 1 || f.p.turns[0] != desktriggers.Marker(w) {
+		t.Fatalf("not shown yet: %+v", got)
+	}
+	taken := f.now.Add(-20 * time.Second)
+	f.p.reading = desktriggers.Reading{TakenAt: &taken, KeptCommandID: "cmd-1"}
+	f.pass(20 * time.Second)
+	f.pass(time.Hour)
+	if got := f.window(w); got.State != desktriggers.Delivered || !got.ConfirmedAt.Equal(taken) || text(got.CommandID) != "cmd-1" ||
+		got.LastDetail != nil || got.Attempts != 1 || len(f.p.prompts) != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// The desk holds it behind a running turn: it is followed as a queued one.
+func TestAnUnreadPromptTheDeskHoldsIsFollowed(t *testing.T) {
+	f := setup(t)
+	w := f.unread()
+	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: "cmd-1"}
+	f.pass(30 * time.Second)
+	f.pass(time.Hour)
+	if got := f.window(w); got.State != desktriggers.Queued || got.QueueSeenAt == nil || len(f.p.prompts) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	taken := f.now
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
+	f.pass(30 * time.Second)
+	if got := f.window(w); got.State != desktriggers.Delivered || len(f.p.prompts) != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// The desk did not take it: typed again once the transcript had its time,
+// and looked for again when that attempt gets no answer.
+func TestAnUnreadPromptTheDeskDidNotTakeIsTypedAgain(t *testing.T) {
+	f := setup(t)
+	w := f.unread()
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptUnreachable, Detail: "no daemon"}
+	f.pass(59 * time.Second)
+	if len(f.p.prompts) != 1 {
+		t.Fatal("too early")
+	}
+	f.pass(time.Second)
+	if got := f.window(w); got.State != desktriggers.Owed || got.Attempts != 2 || len(f.p.prompts) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	taken := f.now
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
+	f.pass(30 * time.Second)
+	if got := f.window(w); got.State != desktriggers.Delivered || len(f.p.prompts) != 2 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A transcript that cannot be read proves nothing: the window waits its
+// time, then is typed again rather than lost or called delivered. A daemon
+// too old to say is not waited for.
+func TestAnUnreadPromptWithoutATranscriptIsTypedAgain(t *testing.T) {
+	f := setup(t)
+	w := f.unread()
+	f.p.reading = desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: "down"}
+	f.pass(30 * time.Second)
+	if got := f.window(w); got.State != desktriggers.Owed || len(f.p.prompts) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	f.pass(30 * time.Second)
+	if got := f.window(w); got.State != desktriggers.Sent || len(f.p.prompts) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	f.exec("update desk_trigger_window set state = 'OWED', accepted_at = $2 where id = $1", w, f.now)
+	f.p.reading = desktriggers.Reading{Kind: desktriggers.TurnTooOld}
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 409, Detail: "busy"}
+	f.pass(time.Second)
+	if got := f.window(w); got.State != desktriggers.Owed || len(f.p.prompts) != 3 {
+		t.Fatalf("%+v", got)
+	}
+}

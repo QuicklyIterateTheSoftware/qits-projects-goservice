@@ -44,6 +44,9 @@ const (
 	PromptUnreachable
 	// PromptInvalid: the daemon called the prompt malformed (400).
 	PromptInvalid
+	// PromptUnread: the daemon answered 2xx and the rest could not be read, so
+	// the desk may have the prompt.
+	PromptUnread
 )
 
 // Outcome is what became of a prompt.
@@ -337,10 +340,50 @@ func isoDuration(d time.Duration) string {
 	return out
 }
 
+// held looks for an OWED window in the desk's transcript when its last prompt
+// was answered 2xx but unread, and answers whether it must not be typed now.
+// Such a window is known by its accepted_at, which survives a restart; no
+// other OWED window has one. It is typed again only once the transcript had
+// ConfirmWithin to show it, and also when the desk cannot say: a lost trigger
+// is worse than a doubled one.
+func (s *Service) held(ctx context.Context, id string, now time.Time) (bool, error) {
+	w, err := s.q().GetDeskTriggerWindow(ctx, id)
+	if err != nil || w.State != Owed || w.AcceptedAt == nil {
+		return false, err
+	}
+	r := s.Prompter.Turn(ctx, w.ProjectID, Marker(id), nil)
+	hold := false
+	err = s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+		if w.State != Owed || w.AcceptedAt == nil {
+			return false, nil
+		}
+		if r.Kind == TurnAnswered && (r.TakenAt != nil || r.Queued) {
+			hold = true
+			w.State, w.LastDetail = Queued, nil
+			if r.KeptCommandID != "" {
+				w.CommandID = &r.KeptCommandID
+			}
+			s.read(w, now, r) // an issue it asks for is filed by the next pass
+			return true, nil
+		}
+		hold = r.Kind != TurnTooOld && now.Before(w.AcceptedAt.Add(s.ConfirmWithin))
+		if !hold {
+			s.D.Log.Info("the desk does not show a desk trigger window it may have taken; typed again", "window", w.ID,
+				"project", w.ProjectID, "detail", r.Detail)
+		}
+		return false, nil
+	})
+	return hold, err
+}
+
 // deliver posts an OWED window to the desk (Java DeskTriggerSweep.deliver):
-// given up past GiveUp, re-checked and re-rendered, typed outside any
-// transaction, and what came back recorded.
+// looked for first when the desk may have it, given up past GiveUp,
+// re-checked and re-rendered, typed outside any transaction, and what came
+// back recorded.
 func (s *Service) deliver(ctx context.Context, id string, now time.Time) error {
+	if hold, err := s.held(ctx, id, now); err != nil || hold {
+		return err
+	}
 	owed := false
 	err := s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
 		if w.State != Owed {
@@ -415,6 +458,8 @@ func (s *Service) record(ctx context.Context, id string, now time.Time, out Outc
 		case PromptInvalid:
 			status = 400
 			w.State, w.LastStatus, w.LastDetail = Failed, &status, &detail
+		case PromptUnread:
+			w.LastStatus, w.LastDetail, w.AcceptedAt = &status, &detail, &now
 		case PromptUnreachable:
 			status = 503
 			fallthrough

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -215,6 +216,8 @@ type Routes struct {
 type Reply struct {
 	Status int
 	Body   string
+	// Cut breaks the answer off after its status and Body.
+	Cut bool
 }
 
 // Took is one request the API took.
@@ -236,18 +239,35 @@ func (r *Routes) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if a.Cut {
+		w.Header().Set("Content-Length", strconv.Itoa(len(a.Body)+1))
+	}
 	w.WriteHeader(a.Status)
 	_, _ = io.WriteString(w, a.Body)
+	if a.Cut {
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}
 }
 
 // Set answers "METHOD route" with status and body.
 func (r *Routes) Set(key string, status int, body string) {
+	r.set(key, Reply{Status: status, Body: body})
+}
+
+// SetCut answers "METHOD route" with status and a body that breaks off after
+// body.
+func (r *Routes) SetCut(key string, status int, body string) {
+	r.set(key, Reply{Status: status, Body: body, Cut: true})
+}
+
+func (r *Routes) set(key string, a Reply) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.Answers == nil {
 		r.Answers = map[string]Reply{}
 	}
-	r.Answers[key] = Reply{Status: status, Body: body}
+	r.Answers[key] = a
 }
 
 // Requests is a copy of what the API took.

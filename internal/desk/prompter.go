@@ -3,10 +3,12 @@ package desk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 )
 
@@ -26,6 +28,11 @@ var _ desktriggers.Prompter = Prompter{}
 // answer says only that: the transport's error is not passed on.
 func (p Prompter) Prompt(ctx context.Context, projectID, text string) desktriggers.Outcome {
 	a, err := p.S.Host.Post(ctx, projectID, deskPrompt, textBody(text))
+	var cut *daemon.Unread
+	if errors.As(err, &cut) && cut.Done() {
+		return desktriggers.Outcome{Kind: desktriggers.PromptUnread, Status: int32(cut.Status), Detail: "The project's front desk answered " +
+			itoa(cut.Status) + ", but its answer could not be read; its transcript is asked before this is typed again."}
+	}
 	if err != nil {
 		return desktriggers.Outcome{Kind: desktriggers.PromptUnreachable, Detail: unreachable(projectID, err).Message}
 	}
