@@ -453,8 +453,7 @@ components:
       properties:
         value:
           type: string
-          description: "The header value, verbatim. Write-only: no door answers it\
-            \ back."
+          description: "The header value, verbatim. Write-only: no API answers it back."
     DeclaredArchetype:
       type: object
       properties:
@@ -3255,6 +3254,18 @@ paths:
   /projects/api/agent-mcp-catalog/credentials:
     get:
       operationId: listAgentMcpCredentials
+      x-qits-action:
+        version: 1
+        command: agent-mcp credentials list
+        summary: "List the stored credentials' keys, with when and by whom each was last set. Never a
+          value."
+        notes:
+        - "Takes qits:admin, qits:admin-agent, qits:desk-admin or qits:agent."
+        examples:
+        - "qits agent-mcp credentials list"
+        output:
+          rows: credentials
+          columns: [key, updatedAt, updatedBy]
       responses:
         "200":
           description: OK
@@ -3278,8 +3289,28 @@ paths:
   /projects/api/agent-mcp-catalog/credentials/{key}:
     put:
       operationId: setAgentMcpCredential
+      x-qits-action:
+        version: 1
+        command: agent-mcp credentials set
+        summary: "Store one credential under a key, replacing any stored before."
+        notes:
+        - "The value is read on stdin, never from a flag, so it stays out of the shell's history;
+          one trailing line break is taken off. It is never printed or sent back."
+        - "A terminal on stdin, or nothing on it, is refused with exit 2 and nothing is sent."
+        - "400 (exit 1) means the key is not env.<VAR>, or the value is blank or larger than 16
+          KiB."
+        - "Takes qits:admin or qits:admin-agent."
+        examples:
+        - "qits agent-mcp credentials set --key env.GITHUB_TOKEN < token.txt"
+        - "printf '%s' \"$TOKEN\" | qits agent-mcp credentials set --key env.GITHUB_TOKEN"
+        args:
+          key: { completes: agent-mcp credentials list }
+        stdin: body.value
+        output:
+          columns: [key, updatedAt, updatedBy]
       parameters:
       - name: key
+        description: "The credential's key, as catalog entries name it: env.<VAR>, such as env.GITHUB_TOKEN."
         in: path
         required: true
         schema:
@@ -3312,8 +3343,21 @@ paths:
         - qits:admin-agent
     delete:
       operationId: deleteAgentMcpCredential
+      x-qits-action:
+        version: 1
+        command: agent-mcp credentials delete
+        summary: "Delete the credential stored under a key."
+        notes:
+        - "404 (exit 1) means no credential is stored under the key; 400 that the key is not
+          env.<VAR>, or that a catalog entry still names it."
+        - "Takes qits:admin or qits:admin-agent."
+        examples:
+        - "qits agent-mcp credentials delete --key env.GITHUB_TOKEN"
+        args:
+          key: { completes: agent-mcp credentials list }
       parameters:
       - name: key
+        description: "The credential's key, such as env.GITHUB_TOKEN."
         in: path
         required: true
         schema:
@@ -7591,6 +7635,16 @@ x-qits-action-groups:
       version; everybody else is refused (HTTP 403), an admin included. The pitch's agent,
       qits:admin, qits:admin-agent or qits:desk-admin may archive it."
     - "The HTML is not cleaned by the service: show it only in a sandboxed frame with no scripts."
+  agent-mcp:
+    summary: "The catalog of MCP servers the platform gives its agents, in qits-projects."
+    notes:
+    - "`credentials` stores the secrets those servers are reached with."
+  agent-mcp credentials:
+    summary: "The credentials of the agent MCP catalog: secrets a catalog entry names by key, stored once
+      in qits-projects and handed to the MCP servers that need them. Only the keys are ever shown."
+    notes:
+    - "list takes the catalog's read roles: qits:admin, qits:admin-agent, qits:desk-admin or
+      qits:agent. set and delete take qits:admin or qits:admin-agent."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

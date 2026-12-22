@@ -1,6 +1,30 @@
 {
   "version": 1,
   "commands": {
+    "agent-mcp credentials delete": {
+      "args": [
+        {
+          "names": [
+            "--key"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "agent-mcp credentials list": {},
+    "agent-mcp credentials set": {
+      "args": [
+        {
+          "names": [
+            "--key"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "text"
+    },
     "ideas archive": {
       "args": [
         {
