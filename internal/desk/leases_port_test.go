@@ -46,11 +46,11 @@ func (h *hooked) ReplaceSpec(ctx context.Context, id string, spec systemleases.S
 	return h.Leases.ReplaceSpec(ctx, id, spec)
 }
 
-func (h *hooked) End(ctx context.Context, id string) (*systemleases.Lease, error) {
+func (h *hooked) End(ctx context.Context, id, reason string) (*systemleases.Lease, error) {
 	if h.endErr != nil {
 		return nil, h.endErr
 	}
-	return h.Leases.End(ctx, id)
+	return h.Leases.End(ctx, id, reason)
 }
 
 func (h *hooked) PurgeWorkVolume(ctx context.Context, key string) (bool, error) {
@@ -238,11 +238,11 @@ func (l *flaky) refuse(what string) error {
 	return nil
 }
 
-func (l *flaky) End(ctx context.Context, id string) (*systemleases.Lease, error) {
+func (l *flaky) End(ctx context.Context, id, reason string) (*systemleases.Lease, error) {
 	if err := l.refuse("end"); err != nil {
 		return nil, err
 	}
-	return l.Leases.End(ctx, id)
+	return l.Leases.End(ctx, id, reason)
 }
 
 func (l *flaky) Get(ctx context.Context, id string) (*systemleases.Lease, error) {

@@ -23,6 +23,7 @@ type Leases struct {
 	Leases  map[string]*systemleases.Lease
 	Specs   map[string]systemleases.Spec
 	Ended   []string
+	Reasons map[string]string // the reason each lease was ended with
 	Purged  []string
 	Created int
 	// Refreshed are the leases refreshed; RefreshErr is a refresh's answer.
@@ -54,8 +55,9 @@ func (l *Leases) Create(_ context.Context, r systemleases.Request) (*systemlease
 	if state == "" {
 		state = systemleases.Queued
 	}
-	lease := &systemleases.Lease{ID: fmt.Sprintf("1ea5e000-0000-4000-8000-%012d", l.n), OwnerRef: r.ProjectID, SlotType: systemleases.SlotType,
-		State: state, Detail: l.Detail, SpecHash: fmt.Sprintf("hash-%d", l.n), RequestedAt: time.Now().UTC()}
+	lease := &systemleases.Lease{ID: fmt.Sprintf("1ea5e000-0000-4000-8000-%012d", l.n), OwnerApp: systemleases.OwnerApp,
+		OwnerRef: r.ProjectID, WorkKey: systemleases.WorkKey(r.ProjectID), SlotType: systemleases.SlotType, State: state,
+		Detail: l.Detail, SpecHash: fmt.Sprintf("hash-%d", l.n), RequestedAt: time.Now().UTC()}
 	l.Leases[lease.ID] = lease
 	l.Specs[lease.ID] = r.Spec
 	c := *lease
@@ -136,7 +138,7 @@ func (l *Leases) Resolvers(id string, stale bool) {
 }
 
 // End ends the lease at once.
-func (l *Leases) End(_ context.Context, id string) (*systemleases.Lease, error) {
+func (l *Leases) End(_ context.Context, id, reason string) (*systemleases.Lease, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.Err != nil {
@@ -147,6 +149,10 @@ func (l *Leases) End(_ context.Context, id string) (*systemleases.Lease, error) 
 	if !ok {
 		return nil, nil
 	}
+	if l.Reasons == nil {
+		l.Reasons = map[string]string{}
+	}
+	l.Reasons[id] = reason
 	lease.State = systemleases.Ended
 	if l.Linger {
 		lease.State = systemleases.Ending

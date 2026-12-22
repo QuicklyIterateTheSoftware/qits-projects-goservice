@@ -73,6 +73,8 @@ type Service struct {
 	reapedAt time.Time
 	// res is what this process knows of the leases' resolvers.
 	res *resolvers
+	// orphans are the leases the keeper's last pass found without a desk.
+	orphans map[string]bool
 }
 
 // Attach builds the desks and the daemon's host on d, and wires them into

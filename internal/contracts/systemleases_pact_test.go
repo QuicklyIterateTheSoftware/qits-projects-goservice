@@ -75,7 +75,7 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 		return contracts.GoldenRow{Trigger: contracts.OnOperation("stopFrontDesk"), State: state, OperationID: "endLease",
 			Variant: state, Client: systemLeasesClient, RequestHeaders: auth, Consumes: leaseFields,
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				l, err := leasesOf(base, op).End(ctx, op.Params["leaseId"])
+				l, err := leasesOf(base, op).End(ctx, op.Params["leaseId"], "")
 				if err == nil && l == nil {
 					err = fmt.Errorf("no lease answered")
 				}
@@ -118,16 +118,28 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 		read("a queued desk lease"),
 		read("a running desk lease"),
 		contracts.GoldenRow{Trigger: keeper, State: "a running desk lease", OperationID: "listLeases",
-			Client: systemLeasesClient, RequestHeaders: auth, Consumes: each("$[*].", leaseFields),
+			Client: systemLeasesClient, RequestHeaders: auth, Consumes: each("$[*].", append([]string{"ownerApp", "workKey"}, leaseFields...)),
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				l, err := leasesOf(base, op).List(ctx)
-				if err == nil && (len(l) != 1 || l[0].State != systemleases.Running) {
+				if err == nil && (len(l) != 1 || l[0].State != systemleases.Running || l[0].OwnerApp == "" || l[0].WorkKey != systemleases.WorkKey(l[0].OwnerRef)) {
 					err = fmt.Errorf("the leases read %+v", l)
 				}
 				return err
 			}},
 		ended("a queued desk lease"),
 		ended("a running desk lease"),
+		// The keeper ends a lease no desk holds, and says why (qits-4627). The
+		// detail is not bound: the recording was ended without a reason.
+		contracts.GoldenRow{Trigger: keeper, State: "a running desk lease", OperationID: "endLease",
+			Variant: "no desk holds it", Client: systemLeasesClient, RequestHeaders: auth,
+			Query: map[string]string{"reason": "no desk holds it"}, Consumes: []string{"id", "state"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				l, err := leasesOf(base, op).End(ctx, op.Params["leaseId"], "no desk holds it")
+				if err == nil && (l == nil || l.State != systemleases.Ending) {
+					err = fmt.Errorf("the lease reads %+v", l)
+				}
+				return err
+			}},
 		rolled("a queued desk lease"),
 		rolled("a running desk lease"),
 		contracts.GoldenRow{Trigger: keeper, State: "a running desk lease", OperationID: "refreshLease",
@@ -152,7 +164,7 @@ func systemLeasesPact(t *testing.T) contracts.ConsumerPact {
 			}),
 		gone(contracts.OnOperation("stopFrontDesk"), "no such lease", "endLease",
 			func(ctx context.Context, c *systemleases.Client, op contracts.Operation) (bool, error) {
-				l, err := c.End(ctx, op.Params["leaseId"])
+				l, err := c.End(ctx, op.Params["leaseId"], "")
 				return l == nil, err
 			}),
 		gone(contracts.OnOperation("deleteFrontDesk"), "no such work volume", "purgeWorkVolume",

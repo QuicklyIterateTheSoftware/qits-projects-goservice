@@ -101,6 +101,23 @@ func TestCreateLeavesUnsetPartsOut(t *testing.T) {
 	}
 }
 
+// A lease names its owner and its volume, and an end says why.
+func TestAnEndSaysWhy(t *testing.T) {
+	c, got := fake(t, map[string]func() (int, string){
+		"DELETE /system/api/leases/" + leaseID: answer(200, `{"id":"`+leaseID+`","ownerApp":"qits-projects-goservice","ownerRef":"p",`+
+			`"workKey":"desk-p","slotType":"DESK","state":"ENDING"}`)})
+	l, err := c.End(bg, leaseID, "no desk & no row")
+	if err != nil || l.OwnerApp != systemleases.OwnerApp || l.WorkKey != systemleases.WorkKey("p") {
+		t.Fatal(l, err)
+	}
+	if want := "/system/api/leases/" + leaseID + "?reason=no+desk+%26+no+row"; (*got)[0].path != want {
+		t.Fatal((*got)[0].path)
+	}
+	if _, err := c.End(bg, leaseID, ""); err != nil || (*got)[1].path != "/system/api/leases/"+leaseID {
+		t.Fatal((*got)[1].path, err)
+	}
+}
+
 func TestRefusals(t *testing.T) {
 	c, _ := fake(t, map[string]func() (int, string){
 		"POST /system/api/leases":              answer(400, `{"code":"BAD_SPEC","message":"no image"}`),
@@ -119,7 +136,7 @@ func TestRefusals(t *testing.T) {
 		err.Error() != "qits-system answered 409 when asked to read lease "+leaseID {
 		t.Fatal("a 409 asks again", err)
 	}
-	if _, err := c.End(bg, leaseID); err == nil || err.(*systemleases.Refused).Status != 500 {
+	if _, err := c.End(bg, leaseID, ""); err == nil || err.(*systemleases.Refused).Status != 500 {
 		t.Fatal(err)
 	}
 	if _, err := c.List(bg); err == nil || !strings.Contains(err.Error(), "is not JSON") {
@@ -163,7 +180,7 @@ func TestReadsAndEnds(t *testing.T) {
 	if l, err := c.Get(bg, unknownLease); err != nil || l != nil {
 		t.Fatal("a lease qits-system does not know is none", l, err)
 	}
-	if l, err := c.End(bg, leaseID); err != nil || l.State != systemleases.Unknown {
+	if l, err := c.End(bg, leaseID, ""); err != nil || l.State != systemleases.Unknown {
 		t.Fatal(l, err)
 	}
 	if _, err := c.ReplaceSpec(bg, leaseID, systemleases.Spec{Image: "j"}); err != nil {
@@ -206,7 +223,7 @@ func TestOnlyA404ThatNamesTheThingIsGone(t *testing.T) {
 			}},
 		"end": {"DELETE /system/api/leases/" + leaseID, "NO_SUCH_LEASE", "No lease " + leaseID,
 			func(c *systemleases.Client) (bool, error) {
-				l, err := c.End(bg, leaseID)
+				l, err := c.End(bg, leaseID, "")
 				return l == nil && err == nil, err
 			}},
 		"purge": {"DELETE /system/api/work-volumes/" + key, "NO_SUCH_WORK_VOLUME", "No work volume " + key,

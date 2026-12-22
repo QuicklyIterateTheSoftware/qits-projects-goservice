@@ -76,8 +76,11 @@ func (s *Service) sweep(ctx context.Context) {
 }
 
 // reconcileLeases reads every desk lease and applies its state to its desk;
-// a lease qits-system no longer knows is ENDED.
+// a lease qits-system no longer knows is ENDED. Then it ends the leases no
+// desk holds.
 func (s *Service) reconcileLeases(ctx context.Context) {
+	orphans := s.orphans
+	s.orphans = nil
 	rows, err := s.q().ListFrontDesksWithLease(ctx)
 	if err != nil {
 		return
@@ -118,4 +121,5 @@ func (s *Service) reconcileLeases(ctx context.Context) {
 		}
 		s.observe(ctx, lease)
 	}
+	s.orphans = s.endOrphans(ctx, listed, orphans)
 }

@@ -58,14 +58,14 @@ func TestTheFakeLeases(t *testing.T) {
 		t.Fatal("no such lease")
 	}
 	l.Linger = true
-	if got, _ := l.End(ctx, a.ID); got.State != systemleases.Ending {
+	if got, _ := l.End(ctx, a.ID, ""); got.State != systemleases.Ending {
 		t.Fatal(got)
 	}
 	l.Linger = false
-	if got, _ := l.End(ctx, a.ID); got.State != systemleases.Ended {
+	if got, _ := l.End(ctx, a.ID, ""); got.State != systemleases.Ended {
 		t.Fatal(got)
 	}
-	if got, _ := l.End(ctx, "none"); got != nil {
+	if got, _ := l.End(ctx, "none", ""); got != nil {
 		t.Fatal(got)
 	}
 	if ok, _ := l.PurgeWorkVolume(ctx, "desk-p"); !ok || l.Purged[0] != "desk-p" {
@@ -90,7 +90,7 @@ func TestTheFakeLeases(t *testing.T) {
 	if _, err := l.ReplaceSpec(ctx, a.ID, systemleases.Spec{}); err == nil {
 		t.Fatal("down")
 	}
-	if _, err := l.End(ctx, a.ID); err == nil {
+	if _, err := l.End(ctx, a.ID, ""); err == nil {
 		t.Fatal("down")
 	}
 	if _, err := l.PurgeWorkVolume(ctx, "k"); err == nil {

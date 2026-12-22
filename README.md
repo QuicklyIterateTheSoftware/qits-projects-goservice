@@ -142,6 +142,14 @@ projects want, clears a lease's failure, starts and ends leases, reads every lea
 desk onto a spec its settings changed. The desk has no timer of its own (owner ruling): nothing
 prompts it on a schedule.
 
+Last it ends the desk leases no desk holds (qits-4627): what a removal whose end failed, or a start
+that died before it recorded its lease, leaves behind, and what would refuse the project's next desk
+for good. Only a lease that is surely this service's is ended: `ownerApp` this application, slot
+`DESK`, work volume `desk-<ownerRef>`, live and not yet ENDING. It must be older than 10 minutes by
+qits-system's own `requestedAt`, and found without a desk in two passes in a row; the leases are read
+before the desks, and a pass that fails to read either ends nothing. The work volume stays, because
+the lease does not say whether its desk was removed.
+
 **Capability relay and stale resolvers** (qits-3455). On a
 daemon's hello, `agents/available` is read and recorded in the harness capability catalogue
 (`AgentCapabilityRelay`): one window per project, a daemon not ready (no answer, non-2xx other than

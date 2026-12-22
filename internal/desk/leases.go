@@ -166,8 +166,8 @@ func (s *Service) start(ctx context.Context, projectID string) {
 	})
 	if err != nil || !recorded {
 		s.D.Log.Info("the desk changed while its lease was asked for; ending it", "project", projectID, "lease", lease.ID)
-		if err := s.insist(func() error { _, err := s.Leases.End(ctx, lease.ID); return err }); err != nil {
-			s.D.Log.Warn("could not end a desk lease no desk holds; it stays until somebody ends it", "project", projectID,
+		if err := s.insist(func() error { _, err := s.Leases.End(ctx, lease.ID, ""); return err }); err != nil {
+			s.D.Log.Warn("could not end a desk lease no desk holds; the keeper ends it later", "project", projectID,
 				"lease", lease.ID, "error", err)
 		}
 		s.giveBackToken(ctx, projectID, id)
@@ -185,7 +185,7 @@ func (s *Service) endLease(ctx context.Context, projectID string) {
 	if err != nil || !ok || row.LeaseID == nil || text(row.ReportedState) == systemleases.Ending || s.Leases == nil {
 		return
 	}
-	answer, err := s.Leases.End(ctx, *row.LeaseID)
+	answer, err := s.Leases.End(ctx, *row.LeaseID, "")
 	if err != nil {
 		s.D.Log.Warn("could not end the desk's lease; the reconcile asks again", "project", projectID, "error", err)
 		return
@@ -257,7 +257,7 @@ func (s *Service) observe(ctx context.Context, lease systemleases.Lease) bool {
 		s.revoke(ctx, KindDesk, row.ProjectID, token)
 	}
 	if end && s.Leases != nil {
-		if _, err := s.Leases.End(ctx, lease.ID); err != nil {
+		if _, err := s.Leases.End(ctx, lease.ID, ""); err != nil {
 			s.D.Log.Warn("could not end a finished desk lease", "project", row.ProjectID, "error", err)
 		}
 	}
@@ -277,8 +277,9 @@ func (s *Service) pollEvery() time.Duration {
 	return time.Second
 }
 
-// insist makes a call no later pass repeats, since no row names the lease
-// any more: up to insistTimes, a poll apart, until it succeeds.
+// insist makes a call no later pass repeats at once, since no row names the
+// lease any more: up to insistTimes, a poll apart, until it succeeds. The
+// keeper ends a lease left over (endOrphans), never its volume.
 func (s *Service) insist(call func() error) error {
 	for i := 1; ; i++ {
 		err := call()
@@ -296,7 +297,7 @@ func (s *Service) retire(ctx context.Context, gone store.FrontDesk) {
 		return
 	}
 	var lease *systemleases.Lease
-	err := s.insist(func() (err error) { lease, err = s.Leases.End(ctx, *gone.LeaseID); return err })
+	err := s.insist(func() (err error) { lease, err = s.Leases.End(ctx, *gone.LeaseID, ""); return err })
 	deadline := time.Now().Add(endingDeadline)
 	for err == nil && lease != nil && lease.State != systemleases.Ended && time.Now().Before(deadline) {
 		time.Sleep(s.pollEvery())

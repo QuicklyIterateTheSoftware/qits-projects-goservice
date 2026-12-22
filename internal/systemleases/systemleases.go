@@ -23,6 +23,11 @@ import (
 // SlotType is the slot every desk lease asks for.
 const SlotType = "DESK"
 
+// OwnerApp is this service as qits-system names a lease's owner: the subject
+// of its idp client without the environment. It is the application name the
+// deployer derives (.config/qits/deployments.yml).
+const OwnerApp = "qits-projects-goservice"
+
 // WorkKey is the work volume key of a project's desk: the volume every lease
 // of the desk mounts, kept between leases.
 func WorkKey(projectID string) string { return "desk-" + projectID }
@@ -90,7 +95,9 @@ type Request struct {
 // Lease is a lease as qits-system answers it, as far as this service reads it.
 type Lease struct {
 	ID             string
+	OwnerApp       string
 	OwnerRef       string
+	WorkKey        string
 	SlotType       string
 	State          string
 	TargetID       string
@@ -153,8 +160,9 @@ type Leases interface {
 	List(ctx context.Context) ([]Lease, error)
 	ReplaceSpec(ctx context.Context, leaseID string, spec Spec) (*Lease, error)
 	Refresh(ctx context.Context, leaseID string) (*Lease, error)
-	// End is nil when there is no such lease.
-	End(ctx context.Context, leaseID string) (*Lease, error)
+	// End is nil when there is no such lease. qits-system keeps reason, when
+	// not "", as the lease's detail.
+	End(ctx context.Context, leaseID, reason string) (*Lease, error)
 	// PurgeWorkVolume is false when there was no such volume.
 	PurgeWorkVolume(ctx context.Context, workKey string) (bool, error)
 	Targets(ctx context.Context) ([]Target, error)
@@ -223,7 +231,7 @@ func (c *Client) Create(ctx context.Context, r Request) (*Lease, error) {
 
 // Get reads a lease.
 func (c *Client) Get(ctx context.Context, leaseID string) (*Lease, error) {
-	return c.optional(ctx, http.MethodGet, leaseID, "read lease "+leaseID)
+	return c.optional(ctx, http.MethodGet, leaseID, "", "read lease "+leaseID)
 }
 
 // List lists this service's leases.
@@ -271,8 +279,12 @@ func (c *Client) Refresh(ctx context.Context, leaseID string) (*Lease, error) {
 }
 
 // End ends a lease.
-func (c *Client) End(ctx context.Context, leaseID string) (*Lease, error) {
-	return c.optional(ctx, http.MethodDelete, leaseID, "end lease "+leaseID)
+func (c *Client) End(ctx context.Context, leaseID, reason string) (*Lease, error) {
+	query := ""
+	if reason != "" {
+		query = "?reason=" + url.QueryEscape(reason)
+	}
+	return c.optional(ctx, http.MethodDelete, leaseID, query, "end lease "+leaseID)
 }
 
 // PurgeWorkVolume removes a work volume this service owns.
@@ -360,8 +372,8 @@ func (c *Client) Targets(ctx context.Context) ([]Target, error) {
 }
 
 // optional calls the lease's own path; nil when there is no such lease.
-func (c *Client) optional(ctx context.Context, method, leaseID, what string) (*Lease, error) {
-	answer, err := c.do(ctx, method, "/leases/"+url.PathEscape(leaseID), nil, what)
+func (c *Client) optional(ctx context.Context, method, leaseID, query, what string) (*Lease, error) {
+	answer, err := c.do(ctx, method, "/leases/"+url.PathEscape(leaseID)+query, nil, what)
 	if missing(err, codeNoSuchLease, "No lease "+leaseID) {
 		return nil, nil
 	}
@@ -430,7 +442,9 @@ func lease(raw []byte) (*Lease, error) {
 	}
 	var w struct {
 		ID             any `json:"id"`
+		OwnerApp       any `json:"ownerApp"`
 		OwnerRef       any `json:"ownerRef"`
+		WorkKey        any `json:"workKey"`
 		SlotType       any `json:"slotType"`
 		State          any `json:"state"`
 		TargetID       any `json:"targetId"`
@@ -443,7 +457,8 @@ func lease(raw []byte) (*Lease, error) {
 	if err := json.Unmarshal(raw, &w); err != nil {
 		return nil, unreadable("read a lease")
 	}
-	l := &Lease{ID: uuid(text(w.ID)), OwnerRef: text(w.OwnerRef), SlotType: text(w.SlotType), State: State(text(w.State)),
+	l := &Lease{ID: uuid(text(w.ID)), OwnerApp: text(w.OwnerApp), OwnerRef: text(w.OwnerRef), WorkKey: text(w.WorkKey),
+		SlotType: text(w.SlotType), State: State(text(w.State)),
 		TargetID: uuid(text(w.TargetID)), Detail: text(w.Detail), SpecHash: text(w.SpecHash)}
 	if t, err := time.Parse(time.RFC3339Nano, text(w.RequestedAt)); err == nil {
 		l.RequestedAt = t
