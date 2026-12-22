@@ -52,6 +52,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/QITS_634_DELIVERY_DESK_PROMPT.txt":              "4d8b459e8007df2b5ad91cba184901c906620ba67076a6c149adfd0fad9b1673",
 	"AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt":                          "2c40887150de8fa5d30c54a03bd012a305ab8e8945d8814331ec702e8ff47a40",
 	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
+	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                            "d2e12d79740f6e848d5fa37271a91477ddcc41f968327c4b4d09b0fb29e77182",
 	"DevelopmentGuideDefaults/AGENT_GUIDE.txt":                            "da2b11c0b2bbc6d5890aba600daf02850e2e6b94139246dc4b84374f103e3191",
 	"DevelopmentGuideDefaults/DESK_GUIDE.txt":                             "ae70ff38063de11f85f349f6b9aca6dd8a82901ab2c3b7e49ef495235282f920",
 	"DevelopmentGuideDefaults/DEVELOPMENT_FLOW.txt":                       "58dd500effbf8edc32dac17f58072cb4c5e8a1a4c2d28c71e31d5379ee91bf1a",

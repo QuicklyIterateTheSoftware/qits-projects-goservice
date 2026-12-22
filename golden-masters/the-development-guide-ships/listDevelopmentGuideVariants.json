@@ -19,6 +19,10 @@
     {
       "name": "project-agent",
       "description": "A long-running project agent: picking, holding and waiting on work, then the development flow."
+    },
+    {
+      "name": "adhoc",
+      "description": "An ad-hoc agent that a person leads from a terminal: it takes work only when asked, then the development flow."
     }
   ]
 }
