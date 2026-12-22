@@ -3152,6 +3152,17 @@ paths:
         - qits:system
     get:
       operationId: getAgentCapabilities
+      x-qits-action:
+        version: 1
+        command: projects agent-capabilities
+        summary: "Show what each agent harness can do, as the agent containers last reported it: its
+          version, its models, whether it is signed in, and who reported it when."
+        examples:
+        - "qits projects agent-capabilities"
+        - "qits projects agent-capabilities -o json"
+        output:
+          rows: harnesses
+          columns: [harness, harnessVersion, models, authenticated, reportedBy, reportedAt]
       responses:
         "200":
           description: OK
@@ -4169,6 +4180,16 @@ paths:
   /projects/api/projects:
     get:
       operationId: listProjects
+      x-qits-action:
+        version: 1
+        command: projects list
+        summary: "List the projects: slug, name and id."
+        examples:
+        - "qits projects list"
+        - "qits projects list -o json"
+        output:
+          rows: entries
+          columns: [project.slug, project.name, project.id]
       responses:
         "200":
           description: OK
@@ -5162,8 +5183,29 @@ paths:
         \ qits-release cannot be read the whole answer is a 502. An unknown project\
         \ is a 404."
       operationId: listWrapperClosings
+      x-qits-action:
+        version: 1
+        command: projects wrapper-closings
+        summary: "Show where each VERIFIED ticket's wrapper closing stands, by ticket number: what the
+          platform's close rules say of its wrapper branch, and the release request that carries
+          it."
+        notes:
+        - "The verdict is NO_REQUEST (no request carries the wrapper branch), IN_FLIGHT (its request
+          is still under way), CLOSING (the platform moves the ticket to DONE) or UNPROVEN (the
+          request ended without proof of a delivery; only the git host can still close it)."
+        - "-o json adds each ticket's wrapper branch and its request's id."
+        - "Refusals: 404 a project it does not know, 502 qits-release cannot be read."
+        examples:
+        - "qits projects wrapper-closings --project qits"
+        - "qits projects wrapper-closings --project qits -o json"
+        args:
+          project: { completes: projects list }
+        output:
+          rows: closings
+          columns: [ticket, verdict, step, requestQualifiedId, requestState, approval, version]
       parameters:
       - name: project
+        description: "The project: its id or its slug."
         in: path
         required: true
         schema:
@@ -7258,6 +7300,13 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
+x-qits-action-groups:
+  projects:
+    summary: "The platform's projects: list shows them, delivery shows one's delivery desk, desk talks to
+      one's front desk, agents talks to one's named agents, refinements lists one's refinement
+      rooms, wrapper-closings shows where its VERIFIED tickets' wrapper closings stand, reconcile
+      reads one's project.yml again and re-asserts its domain, agent-capabilities shows what the
+      agent harnesses can do, agent-sessions lists the agent sessions one's desk container ran."
 x-qits-subtrees:
   /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
     get:

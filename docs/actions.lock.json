@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "commands": {
+    "projects agent-capabilities": {},
+    "projects list": {},
+    "projects wrapper-closings": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    }
+  }
+}

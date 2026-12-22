@@ -34,6 +34,10 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
   (`TestEveryCallHasAPact`); a new route needs its operation in the OpenAPI document
   (`TestOpenAPI`), with the roles it enforces (`TestRoles`). A rule finer than a role goes into the
   operation's 403.
+- **A CLI command is `x-qits-action` on its operation** (qits-integrations-golib README, "actions").
+  Write `docs/actions.lock.json` with `QITS_GOLDEN_UPDATE=true go test ./internal/contracts/ -run
+  TestOpenAPI`; a release refuses a break of a command. `work create`, `update`, `transition` and
+  `status` are written by hand in the CLI.
 - **Shared rules have one home.** Which project a caller may write is `internal/access`; the work
   item or project a name resolves to is `internal/resolve`; Java's whitespace and one-line text
   rules are `internal/wording`. A feature package calls them and never copies them.
