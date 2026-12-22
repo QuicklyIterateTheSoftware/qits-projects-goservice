@@ -39,9 +39,10 @@ func idpTokensPact(t *testing.T) contracts.ConsumerPact {
 		t.Fatal(err)
 	}
 	reconcile := contracts.OnSchedule("refinement.Service.Reconcile")
-	deleted := func(trigger contracts.Trigger, state, variant string) contracts.GoldenRow {
+	// consumes: a token that is gone is so by the 404's code (qits-4626).
+	deleted := func(trigger contracts.Trigger, state, variant string, consumes ...string) contracts.GoldenRow {
 		return contracts.GoldenRow{Trigger: trigger, State: state, OperationID: "deleteToken", Variant: variant,
-			Client: idpTokensClient, RequestHeaders: auth,
+			Client: idpTokensClient, RequestHeaders: auth, Consumes: consumes, Exact: consumes,
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c, err := tokensOf(base, op)
 				if err == nil && !c.Delete(ctx, op.Params["tokenId"]) {
@@ -63,7 +64,7 @@ func idpTokensPact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}},
 		deleted(contracts.OnOperation("discardRefinement"), "a commissioned token", ""),
-		deleted(contracts.OnOperation("discardRefinement"), "no commissioned token with the given id", "(gone)"),
+		deleted(contracts.OnOperation("discardRefinement"), "no commissioned token with the given id", "(gone)", "error"),
 		contracts.GoldenRow{Trigger: reconcile, State: "a commissioned token", OperationID: "listTokens",
 			Client: idpTokensClient, RequestHeaders: auth,
 			Consumes: []string{"$[*].tokenId", "$[*].contextKind", "$[*].contextId", "$[*].createdAt"},

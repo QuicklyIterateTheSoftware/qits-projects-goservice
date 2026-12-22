@@ -41,10 +41,11 @@ func answer(status int, body string) func(http.ResponseWriter, *http.Request) {
 
 func TestRepository(t *testing.T) {
 	c := fake(t, map[string]func(http.ResponseWriter, *http.Request){
-		"GET /githost/api/repository-records/r1":  answer(200, `{"repository":{"id":"r1","projectId":"p","name":"a","mainBranch":"trunk"}}`),
-		"GET /githost/api/repository-records/r2":  answer(200, `{"repository":{"id":"r2"}}`),
-		"GET /githost/api/repository-records/bad": answer(200, `nope`),
-		"GET /githost/api/repository-records/err": answer(500, `{"message":"broken"}`),
+		"GET /githost/api/repository-records/r1":      answer(200, `{"repository":{"id":"r1","projectId":"p","name":"a","mainBranch":"trunk"}}`),
+		"GET /githost/api/repository-records/r2":      answer(200, `{"repository":{"id":"r2"}}`),
+		"GET /githost/api/repository-records/bad":     answer(200, `nope`),
+		"GET /githost/api/repository-records/missing": answer(404, `{"error":"no-such-repository"}`),
+		"GET /githost/api/repository-records/err":     answer(500, `{"message":"broken"}`),
 	})
 	ctx := context.Background()
 	r, err := c.Repository(ctx, "r1")
@@ -82,6 +83,7 @@ func TestProjectRepositoriesAndFiles(t *testing.T) {
 				w.WriteHeader(500)
 			default:
 				w.WriteHeader(404)
+				_, _ = w.Write([]byte(`{"error":"no-such-path"}`))
 			}
 		},
 	})

@@ -87,10 +87,21 @@ func TestCommission(t *testing.T) {
 func TestDelete(t *testing.T) {
 	f := &idp{}
 	c := f.start(t)
-	for status, gone := range map[int]bool{204: true, 200: true, 404: true, 500: false, 403: false} {
-		f.status = status
-		if got := c.Delete(bg, "a b"); got != gone {
-			t.Fatal(status, got)
+	for _, a := range []struct {
+		status int
+		body   string
+		gone   bool
+	}{
+		{204, ``, true}, {200, ``, true}, {500, ``, false}, {403, ``, false},
+		{404, `{"error":"not_found","error_description":"no such token"}`, true},
+		// Any other 404 is not qits-idp's word on the token (qits-4626).
+		{404, ``, false}, {404, `<html>404 Not Found</html>`, false}, {404, "404 page not found\n", false},
+		{404, `{"error":"no_route"}`, false}, {404, `{"message":"not_found"}`, false},
+		{500, `{"error":"not_found"}`, false},
+	} {
+		f.status, f.body = a.status, a.body
+		if got := c.Delete(bg, "a b"); got != a.gone {
+			t.Fatal(a, got)
 		}
 	}
 	if f.method != http.MethodDelete || f.path != "/idp/api/tokens/a b" {

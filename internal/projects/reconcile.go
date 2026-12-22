@@ -273,6 +273,8 @@ func (s Service) reassertConfig(ctx context.Context, p store.Project) error {
 	if err != nil || !ok {
 		return err
 	}
+	// Only a file the githost names as missing is the default configuration; a
+	// failed read keeps the stored one, and the caller asks again.
 	content, err := s.D.Githost.File(ctx, wrapper.ID, wrapper.Main(), ConfigPath)
 	if errors.Is(err, githost.ErrNotFound) {
 		content, err = "", nil

@@ -186,7 +186,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// The boot passes: every project's project.yml re-asserted and its
 	// reserved slug named, every idea's status re-derived.
 	go func() {
-		projects.Service{D: d}.Boot(ctx)
+		unread := projects.Service{D: d}.Boot(ctx)
+		go projects.Service{D: d}.AskAgain(ctx, unread, projects.AskAgainAfter)
 		if _, err := (ideas.Service{D: d}).ReconcileAll(ctx); err != nil {
 			log.Warn("the idea status reconcile failed; the next boot tries again", "error", err)
 		}

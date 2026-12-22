@@ -78,12 +78,6 @@ func TestWritesSendWhatTheGithostExpects(t *testing.T) {
 	if err != nil || !created || rec.ID != "r" {
 		t.Fatalf("201 is created: %+v %v %v", rec, created, err)
 	}
-	for _, status := range []int{204, 404} {
-		c, _ := server(t, status, ``)
-		if err := c.DeleteProjectRepositories(ctx, "p", "s"); err != nil {
-			t.Errorf("delete %d: %v", status, err)
-		}
-	}
 }
 
 func TestMalformedAnswersAreErrors(t *testing.T) {
@@ -97,10 +91,6 @@ func TestMalformedAnswersAreErrors(t *testing.T) {
 	}
 	if _, err := c.ListBranches(ctx, "r"); err == nil || !strings.Contains(err.Error(), "no JSON") {
 		t.Errorf("branches: %v", err)
-	}
-	c, _ = server(t, 404, ``)
-	if _, err := c.ListBranches(ctx, "r"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("a missing repository: %v", err)
 	}
 	c, _ = server(t, 500, `x`)
 	if _, err := c.ListBranches(ctx, "r"); err == nil || errors.Is(err, ErrNotFound) {

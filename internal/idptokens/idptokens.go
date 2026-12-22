@@ -90,14 +90,28 @@ func (c *Client) Commission(ctx context.Context, kind, contextID string, claims 
 	return Issued{TokenID: out.TokenID, Token: out.Token, Subject: out.Subject}, nil
 }
 
-// Delete deletes a token; true when it is gone (404 counts). One attempt: a
-// failure is left for the reconcile.
+// notFound is the code, in the field error, of qits-idp's 404 for a token it
+// does not hold.
+const notFound = "not_found"
+
+// Delete deletes a token; true when it is gone: deleted, or not held any more
+// by qits-idp's own code. Any other 404 is a failure (qits-4626). One attempt:
+// a failure is left for the reconcile.
 func (c *Client) Delete(ctx context.Context, tokenID string) bool {
 	if !c.enabled() || blank(tokenID) {
 		return false
 	}
-	status, _, err := c.do(ctx, http.MethodDelete, "/"+url.PathEscape(tokenID), nil)
-	return err == nil && (status == http.StatusNoContent || status == http.StatusOK || status == http.StatusNotFound)
+	status, answer, err := c.do(ctx, http.MethodDelete, "/"+url.PathEscape(tokenID), nil)
+	if err != nil {
+		return false
+	}
+	if status == http.StatusNotFound {
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		return json.Unmarshal(answer, &refusal) == nil && refusal.Error == notFound
+	}
+	return status == http.StatusNoContent || status == http.StatusOK
 }
 
 // List answers every live token this service owns; ok is false when it could

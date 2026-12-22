@@ -49,6 +49,7 @@ func (l *ledger) serve(w http.ResponseWriter, r *http.Request) bool {
 		req, ok := l.requests[id]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"No release request ` + id + ` in project p1.","code":"NO_SUCH_RELEASE_REQUEST"}`))
 			return true
 		}
 		_, _ = w.Write([]byte(`{"request":` + req + `,"checkout":null}`))
@@ -187,7 +188,7 @@ func TestWrapperRow(t *testing.T) {
 }
 
 // RequestState reads a project's request by its qualified id: its state,
-// its fold and that fold's requirements; nil for a 404.
+// its fold and that fold's requirements; nil for one qits-release does not know.
 func TestRequestState(t *testing.T) {
 	l := &ledger{requests: map[string]string{
 		"wrap-rr-1": `{"id":"rq-1","qualifiedId":"wrap-rr-1","state":"PENDING","mergedSha":"5eed5eed0123",` +
