@@ -77,6 +77,9 @@ type Reading struct {
 	// inbox queue or typed and held in Claude Code's own input queue behind a
 	// running turn.
 	Queued bool
+	// IdleSince is when the desk's transcript shows its last turn ended; nil
+	// while a turn runs or from an older daemon.
+	IdleSince *time.Time
 	// LastPromptAt is the kept command's latest user turn.
 	LastPromptAt *time.Time
 	// KeptCommandID is the desk's command now; "" for none.
@@ -536,9 +539,24 @@ func (s *Service) read(w *store.DeskTriggerWindow, now time.Time, r Reading) (fo
 	if sent == nil {
 		sent = w.AcceptedAt
 	}
+	// held: the desk daemon reports the prompt as not yet typed or taken.
+	held := r.Queued && r.TakenAt == nil
+	idle := held && r.IdleSince != nil && !now.Before(r.IdleSince.Add(s.IdleWithin))
 	switch w.State {
 	case Queued:
 		if r.Queued {
+			if idle {
+				seen := w.QueueSeenAt == nil
+				if seen {
+					w.QueueSeenAt = &now
+				}
+				detail := "Held in the desk daemon's queue since " + instantOrNull(w.AcceptedAt) + " while the desk was idle since " +
+					events.Instant(*r.IdleSince) + "; never typed."
+				w.State, w.LastDetail = Undelivered, &detail
+				s.D.Log.Warn("a desk trigger window is undelivered: the daemon holds it while the desk is idle", "window", w.ID,
+					"project", w.ProjectID)
+				return file, "", true
+			}
 			if w.QueueSeenAt == nil {
 				w.QueueSeenAt = &now
 				return nothing, "", true
@@ -567,7 +585,7 @@ func (s *Service) read(w *store.DeskTriggerWindow, now time.Time, r Reading) (fo
 			w.SentAt = &now
 			return nothing, "", true
 		}
-		if r.Queued {
+		if r.Queued && !idle {
 			// Claude Code holds the typed prompt in its own input queue until
 			// the running turn takes it: waiting, not lost. No nudge, no
 			// UNDELIVERED; a later reading with TakenAt confirms it.
