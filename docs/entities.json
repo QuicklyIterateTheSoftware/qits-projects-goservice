@@ -916,8 +916,8 @@
           "operationId": "createPitch",
           "method": "POST",
           "path": "/projects/api/pitches",
-          "dto": null,
-          "kind": null,
+          "dto": "PitchDetail",
+          "kind": "schema",
           "cardinality": "single"
         },
         {
@@ -951,8 +951,8 @@
           "operationId": "addPitchVersion",
           "method": "POST",
           "path": "/projects/api/pitches/{id}/versions",
-          "dto": null,
-          "kind": null,
+          "dto": "PitchVersionSummary",
+          "kind": "schema",
           "cardinality": "single"
         },
         {
@@ -1080,8 +1080,8 @@
           "operationId": "addRefinementDesign",
           "method": "POST",
           "path": "/projects/api/refinements/{id}/designs",
-          "dto": null,
-          "kind": null,
+          "dto": "DesignDto",
+          "kind": "schema",
           "cardinality": "single"
         },
         {
@@ -1123,8 +1123,8 @@
           "operationId": "addRefinementPromptAttachment",
           "method": "POST",
           "path": "/projects/api/refinements/{id}/prompt-attachments",
-          "dto": null,
-          "kind": null,
+          "dto": "AttachmentDto",
+          "kind": "schema",
           "cardinality": "single"
         },
         {
