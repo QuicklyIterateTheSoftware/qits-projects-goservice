@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
@@ -41,7 +42,12 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 			Consumes: []string{"[].agentId", "[].name", "[].runState"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				var want workspaces.ProjectAgents
-				if err := json.Unmarshal(op.Body, &want); err != nil {
+				// The kit hands the recorded body over with its state params still as {name}.
+				body := string(op.Body)
+				for name, value := range op.Params {
+					body = strings.ReplaceAll(body, "{"+name+"}", value)
+				}
+				if err := json.Unmarshal([]byte(body), &want); err != nil {
 					return err
 				}
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
