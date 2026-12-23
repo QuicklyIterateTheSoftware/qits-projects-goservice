@@ -2,8 +2,8 @@ package desk
 
 import (
 	"context"
-	"slices"
 	"strings"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
@@ -11,10 +11,9 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// The project agents in qits-workspaces (qits-4854). For a project in
-// Config.Desk.OnWorkspaces this service leases no desk: it says which agents
-// the project wants, and qits-workspaces runs them. What wants them, their
-// surfaces, rights and sessions stay decided here.
+// The project agents in qits-workspaces (qits-4854). This service leases no
+// desk: it says which agents a project wants, and qits-workspaces runs them.
+// What wants them, their surfaces, rights and sessions stay decided here.
 
 // Runner runs a project's agents. *workspaces.Client is one.
 type Runner interface {
@@ -30,30 +29,19 @@ const roomAgentPrefix = "refinement-"
 
 func roomAgent(qualifiedID string) string { return roomAgentPrefix + strings.ToLower(qualifiedID) }
 
-// onWorkspaces: the project's agents are to run in qits-workspaces.
-func (s *Service) onWorkspaces(ctx context.Context, projectID string) (bool, error) {
-	if s.Runner == nil || len(s.D.Config.Desk.OnWorkspaces) == 0 {
-		return false, nil
-	}
-	p, err := s.q().GetProject(ctx, projectID)
-	return err == nil && slices.Contains(s.D.Config.Desk.OnWorkspaces, p.Slug), err
-}
+// settle is how long a new process leaves a desk that has not moved yet where
+// it is. During a deploy the version before still runs beside this one, and it
+// takes back a desk that moved.
+const settle = 3 * time.Minute
 
-// applyOnWorkspaces brings the project's agents in line when they run in
-// qits-workspaces, or are to; false leaves the desk to its own lease. There
-// is never a desk on both sides: the one side starts only once the other has
-// let go.
+// applyOnWorkspaces brings the project's agents in line in qits-workspaces;
+// false leaves the desk to its own lease. There is never a desk on both sides:
+// the new one starts only once the old lease is over.
 func (s *Service) applyOnWorkspaces(ctx context.Context, projectID string, row store.FrontDesk) bool {
-	on, err := s.onWorkspaces(ctx, projectID)
-	if err != nil {
-		return true // not known which side: leave both as they are
+	if s.Runner == nil || (!row.OnWorkspaces && s.D.Clock().Sub(s.started) < settle) {
+		return false
 	}
-	if !on {
-		if !row.OnWorkspaces {
-			return false
-		}
-		return !s.letGo(ctx, projectID)
-	}
+	var err error
 	if row.LeaseID != nil {
 		s.endLease(ctx, projectID)
 		if row, _, err = s.deskOf(ctx, projectID); err != nil || row.LeaseID != nil {
@@ -84,8 +72,7 @@ func (s *Service) applyOnWorkspaces(ctx context.Context, projectID string, row s
 
 // reportOf is what qits-workspaces said of the agents, as the desk's daemon
 // reports its sessions: by the key each session has there. So the sessions
-// and the rooms' states are kept here on either side, and a project that is
-// switched back resumes where it was.
+// and the rooms' states are kept here on either side.
 func reportOf(want workspaces.ProjectAgents, running []workspaces.RunningAgent) []daemon.ReportedState {
 	keys := map[string]string{}
 	for _, a := range want.Agents {

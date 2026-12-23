@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
@@ -63,15 +64,15 @@ func (r *runner) last() (map[string]workspaces.ProjectAgent, int) {
 	return out, len(r.wanted)
 }
 
-// elsewhere runs the project's agents on r when switched on.
+// elsewhere runs the project's agents on r; off, the project has the desk this service leased until
+// now, and f.svc.Runner = r moves it.
 func elsewhere(r *runner, on bool) func(*fixture) func(*app.Deps) {
 	return func(*fixture) func(*app.Deps) {
 		return func(d *app.Deps) {
 			name := "alpha-alpha"
 			d.Githost = &testkit.Githost{Repos: []githost.Repository{{ID: "repo-1", ProjectID: "p-alpha", Name: &name}}}
-			d.Desk.(*desk.Service).Runner = r
 			if on {
-				d.Config.Desk.OnWorkspaces = []string{"alpha"}
+				d.Desk.(*desk.Service).Runner = r
 			}
 		}
 	}
@@ -82,7 +83,7 @@ func (f *fixture) alwaysOn(delivery bool) {
 	f.sql("update project set front_desk_lifecycle = 'ALWAYS_ON', delivery_enabled = $1 where id = 'p-alpha'", delivery)
 }
 
-func TestAProjectSwitchedOnRunsItsDeskInQitsWorkspaces(t *testing.T) {
+func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	r := &runner{}
 	f := setup(t, owned, elsewhere(r, true))
 	f.alwaysOn(true)
@@ -106,13 +107,31 @@ func TestAProjectSwitchedOnRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	}
 }
 
-func TestNobodyElsesDeskMoves(t *testing.T) {
+// During a deploy the version before runs beside a new process, and would take a moved desk back.
+func TestANewProcessMovesNoDeskYet(t *testing.T) {
 	r := &runner{}
 	f := setup(t, owned, elsewhere(r, false))
 	f.alwaysOn(false)
 	f.svc.Pass(bg)
-	if _, n := r.last(); n != 0 || f.leases.Created != 1 {
-		t.Fatalf("qits-workspaces was told %d times, %d desks leased", n, f.leases.Created)
+	lease := f.lease()
+	f.svc.Runner = r
+	f.svc.SetStarted(f.env.Deps.Clock().Add(-time.Minute))
+	f.svc.Pass(bg)
+	if _, n := r.last(); n != 0 || slices.Contains(f.leases.Ended, lease) {
+		t.Fatalf("qits-workspaces was told %d times, ended %v", n, f.leases.Ended)
+	}
+	f.svc.SetStarted(f.env.Deps.Clock().Add(-4 * time.Minute))
+	f.svc.Pass(bg)
+	if !slices.Contains(f.leases.Ended, lease) {
+		t.Fatal("a process up for a while does not move the desk")
+	}
+	// One that has moved is kept in line at once: a restart leaves no gap.
+	f.svc.Pass(bg)
+	f.svc.SetStarted(f.env.Deps.Clock())
+	_, before := r.last()
+	f.svc.Pass(bg)
+	if _, after := r.last(); before == 0 || after <= before {
+		t.Fatalf("told %d times before the restart, %d after", before, after)
 	}
 }
 
@@ -125,7 +144,7 @@ func TestTheOldDeskEndsBeforeTheNewOneStarts(t *testing.T) {
 	f.sql("update front_desk set session_id = 'the-session' where project_id = 'p-alpha'")
 
 	f.leases.Linger = true
-	f.env.Deps.Config.Desk.OnWorkspaces = []string{"alpha"}
+	f.svc.Runner = r
 	f.svc.Pass(bg)
 	if !slices.Contains(f.leases.Ended, lease) {
 		t.Fatalf("the old lease was not ended: %v", f.leases.Ended)
@@ -140,7 +159,7 @@ func TestTheOldDeskEndsBeforeTheNewOneStarts(t *testing.T) {
 	}
 }
 
-func TestSwitchedBackTheDeskIsLeasedAgainOnItsNewestSession(t *testing.T) {
+func TestTheSessionOfADeskElsewhereIsKeptHere(t *testing.T) {
 	r := &runner{sessions: map[string]string{"desk": "newer-session"}}
 	f := setup(t, owned, elsewhere(r, true))
 	f.alwaysOn(false)
@@ -148,18 +167,10 @@ func TestSwitchedBackTheDeskIsLeasedAgainOnItsNewestSession(t *testing.T) {
 	if s := f.row().SessionID; s == nil || *s != "newer-session" {
 		t.Fatalf("the desk's session is kept as %v", s)
 	}
-	f.env.Deps.Config.Desk.OnWorkspaces = nil
+	// Not reachable is no reason for a desk of its own.
 	r.err = errors.New("not reachable")
 	f.svc.Pass(bg)
 	if f.leases.Created != 0 {
-		t.Fatal("two desks at once: qits-workspaces has not let go")
-	}
-	r.err = nil
-	f.svc.Pass(bg)
-	if got, _ := r.last(); len(got) != 0 {
-		t.Fatalf("told to keep %+v", got)
-	}
-	if f.leases.Created != 1 || f.row().OnWorkspaces {
-		t.Fatalf("%d desks leased, on workspaces %v", f.leases.Created, f.row().OnWorkspaces)
+		t.Fatal("two desks at once")
 	}
 }

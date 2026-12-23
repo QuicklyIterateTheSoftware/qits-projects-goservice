@@ -61,8 +61,8 @@ type Service struct {
 	// Leases is qits-system's leases API; nil unless the desks are owned.
 	Leases systemleases.Leases
 
-	// Runner is qits-workspaces, which runs the agents of the projects in
-	// Config.Desk.OnWorkspaces; nil runs none there.
+	// Runner is qits-workspaces, which runs every project's agents; nil, as in
+	// a test, leaves them to a desk this service leases.
 	Runner Runner
 
 	// started is when this process took up the desks (unheard).

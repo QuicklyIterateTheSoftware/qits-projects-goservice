@@ -182,9 +182,8 @@ func TestTheAgentsElsewhereAreKnownByTheirTokens(t *testing.T) {
 	if name, ok := named.Resolve(bg, "p-alpha", "tok-somebody"); ok {
 		t.Fatalf("a stranger is %q", name)
 	}
-	// Switched back, the old token is nobody's.
-	f.env.Deps.Config.Desk.OnWorkspaces = nil
-	f.svc.Pass(bg)
+	// Its desk deleted, the token is nobody's.
+	f.must(204, "DELETE", "/projects/p-alpha/agent-container", f.admin, nil)
 	if name, ok := named.Resolve(bg, "p-alpha", "tok-desk-elsewhere"); ok {
 		t.Fatalf("a token of an agent that is gone is %q", name)
 	}
