@@ -14,7 +14,7 @@ import (
 // person's comment on it and a person's resolving it do.
 func TestThePersonsAnswerToOrphanedWorkWakesTheDesk(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	h := testkit.NewHolders("dana", "erin")
 	f.env.Deps.Assignees = h.Directory()
 	person := f.env.Idp.MintClaims(t, map[string]any{"credential_type": "cli", "preferred_username": "erin", "sub": "erin"}, "qits:admin")
@@ -43,24 +43,24 @@ func TestThePersonsAnswerToOrphanedWorkWakesTheDesk(t *testing.T) {
 	item := func(title string) {
 		t.Helper()
 		h.AddUser("gone")
-		call(201, "POST", "/work", map[string]any{"archetype": "TICKET", "project": "alpha", "title": title, "ticketType": "BUG",
+		call(201, "POST", "/work", map[string]any{"archetype": "TICKET", "project": "qits", "title": title, "ticketType": "BUG",
 			"impetus": "x", "assignee": "gone"})
 		h.RemoveUser("gone")
 	}
 	item("Tell @desk")
 	sweep(0)
-	sweep(time.Hour) // files alpha-2 and names alpha-1 in it
+	sweep(time.Hour) // files qits-2 and names qits-1 in it
 	if got := hear(); len(got) != 0 {
 		t.Fatal(got)
 	}
-	call(200, "POST", "/work/alpha-2/comments", map[string]any{"body": "Give alpha-1 to erin."})
+	call(200, "POST", "/work/qits-2/comments", map[string]any{"body": "Give qits-1 to erin."})
 	got := hear()
-	if len(got) != 1 || !strings.HasPrefix(got[0], "issue-answered alpha-2 ("+work.OrphanIssueTitle+"; comment from erin)") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "issue-answered qits-2 ("+work.OrphanIssueTitle+"; comment from erin)") {
 		t.Fatal(got)
 	}
-	call(200, "PATCH", "/work/alpha-1", map[string]any{"assignee": "erin", "expectedAssignee": "gone"})
-	sweep(time.Minute) // resolves alpha-2
-	if code, raw := f.env.Call(t, "GET", "/projects/api/work/alpha-2", person, nil); code != 200 || !strings.Contains(string(raw), `"RESOLVED"`) {
+	call(200, "PATCH", "/work/qits-1", map[string]any{"assignee": "erin", "expectedAssignee": "gone"})
+	sweep(time.Minute) // resolves qits-2
+	if code, raw := f.env.Call(t, "GET", "/projects/api/work/qits-2", person, nil); code != 200 || !strings.Contains(string(raw), `"RESOLVED"`) {
 		t.Fatal(string(raw))
 	}
 	if got := hear(); len(got) != 1 {
@@ -68,9 +68,9 @@ func TestThePersonsAnswerToOrphanedWorkWakesTheDesk(t *testing.T) {
 	}
 	item("Another")
 	sweep(0)
-	sweep(time.Hour) // files alpha-4
-	call(200, "POST", "/work/alpha-4/status", map[string]any{"target": "RESOLVED", "reason": "Leave it."})
-	if got := strings.Join(hear(), "\n"); !strings.Contains(got, "issue-answered alpha-4 ("+work.OrphanIssueTitle+"; resolved by erin)") {
+	sweep(time.Hour) // files qits-4
+	call(200, "POST", "/work/qits-4/status", map[string]any{"target": "RESOLVED", "reason": "Leave it."})
+	if got := strings.Join(hear(), "\n"); !strings.Contains(got, "issue-answered qits-4 ("+work.OrphanIssueTitle+"; resolved by erin)") {
 		t.Fatal(got)
 	}
 }

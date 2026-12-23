@@ -16,6 +16,12 @@ func Handlers(d *app.Deps, hub *hints.Hub) map[string]http.Handler {
 	s := Service{D: d}
 	h := map[string]http.HandlerFunc{
 		"POST " + prefix + "/projects": func(w http.ResponseWriter, r *http.Request) {
+			// The platform's one delivery desk creates projects, no other desk
+			// does (qits-5058). Deleting one stays an admin's.
+			if c := caller.From(r.Context()); c.IsDesk() && !c.IsPlatformDesk() {
+				app.WriteError(w, r, d.Log, app.Errorf(http.StatusForbidden, "Only the platform's delivery desk, an admin or an admin agent creates a project."))
+				return
+			}
 			var req CreateRequest
 			if err := app.ReadJSON(r, &req); err != nil {
 				app.WriteError(w, r, d.Log, err)

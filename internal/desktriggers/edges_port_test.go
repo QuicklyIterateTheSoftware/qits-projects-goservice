@@ -32,7 +32,7 @@ func (f *fixture) targetLines(projectID string) []string {
 // of a name the source does not read, is nothing.
 func TestTargetConnectivityEdges(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	src := f.source("target-connectivity")
 	const other = "0b5e0000-0000-4000-8000-000000000002"
 	f.on("TargetConnectionChanged", map[string]any{"targetId": other, "connected": true, "occurredAt": "2026-12-08T09:00:00Z"})
@@ -62,7 +62,7 @@ func TestTargetConnectivityEdges(t *testing.T) {
 // maintenance line whose until cannot be read is no maintenance.
 func TestTargetConnectivityReadsItsOwnLinesBack(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("TargetConnectionChanged", connection("UPGRADING", "v1", "v2", "2026-12-08T09:00:00Z"))
 	if got := f.targetLines("p1"); len(got) != 0 {
 		t.Fatal("an upgrade of a target nothing is known of is no line", got)
@@ -160,7 +160,7 @@ func TestFailedAndStalledLinesWithoutAState(t *testing.T) {
 	if got := f.source("request-stalled").Resolved(bg, "p1", []store.DeskTriggerEvent{{ID: "1", ItemRef: "rr-ready"}}); !got["1"] {
 		t.Fatal(got)
 	}
-	if !strings.HasPrefix(f.source("request-failed").Render("alpha", []store.DeskTriggerEvent{{ItemRef: "rr-failed", Label: &label}}),
+	if !strings.HasPrefix(f.source("request-failed").Render("qits", []store.DeskTriggerEvent{{ItemRef: "rr-failed", Label: &label}}),
 		"Release requests that failed") {
 		t.Fatal("the section")
 	}

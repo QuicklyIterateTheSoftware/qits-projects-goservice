@@ -1,7 +1,7 @@
-// Package desktriggers tells each project's delivery desk what happened
-// (Java desktriggers, epic qits-1604). A source reads platform events and
-// finds triggers in them; the listener admits each trigger into its
-// project's open window; the sweep closes a due window into one message,
+// Package desktriggers tells the platform's one delivery desk what happened in
+// any project (Java desktriggers, epic qits-1604; one desk since qits-5058). A source reads platform events and
+// finds triggers in them; the listener admits each trigger into the
+// desk's open window; the sweep closes a due window into one message,
 // types it into the desk's daemon and confirms the desk took the turn.
 //
 // Only event-driven sources are ported. The desk has no timer of its own
@@ -43,13 +43,15 @@ const (
 	DefaultIdleWithin    = 3 * time.Minute
 )
 
-// Trigger is one thing a project's desk should hear about, as a source read
+// Trigger is one thing the desk should hear about, as a source read
 // it off an event (Java DeskTrigger). An empty string is a value the event
 // did not carry.
 type Trigger struct {
 	// ProjectID is the project's id or, as an event may name it, its slug;
 	// the listener rewrites it to the id.
 	ProjectID string
+	// deskProjectID is the project whose desk is told; the listener sets it.
+	deskProjectID string
 	// ItemRef is what the desk is shown; ItemID the item's own id.
 	ItemRef, ItemID string
 	// Cause is who or what caused it, as a person reads it.
@@ -83,7 +85,7 @@ type Source interface {
 	// window closes at once.
 	RequestedByDesk() bool
 	// Resolved are the ids of the lines that no longer hold, among the
-	// source's live lines of one window. A lookup that fails resolves
+	// source's live lines of one window about projectID. A lookup that fails resolves
 	// nothing.
 	Resolved(ctx context.Context, projectID string, lines []store.DeskTriggerEvent) map[string]bool
 	// Render is the source's section: a heading, then one line per event.

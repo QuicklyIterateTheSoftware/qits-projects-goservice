@@ -15,7 +15,8 @@ import (
 var wider = []string{caller.Admin, caller.AdminAgent, caller.System}
 
 // RequireProject: an agent or the desk bound to a project reaches only its
-// own project's rows (Java EntitiesAgentAccess.requireProject). Java uses
+// own project's rows (Java EntitiesAgentAccess.requireProject). The platform's
+// desk covers every project (caller.IsPlatformDesk), here and below. Java uses
 // it for reads too (pitches); the message speaks of writing either way.
 func RequireProject(c caller.Caller, projectID string) error {
 	bound := c.IsBoundAgent(wider...) || c.IsDesk()
@@ -28,7 +29,8 @@ func RequireProject(c caller.Caller, projectID string) error {
 	return nil
 }
 
-// RequireDeskProject: the delivery desk acts only in its own project (Java
+// RequireDeskProject: a delivery desk acts only in its own project, the
+// platform's desk in every one (Java
 // ProjectController.requireDeskProject). Read the project first, so an
 // unknown id is a 404 before this 403.
 func RequireDeskProject(c interface {

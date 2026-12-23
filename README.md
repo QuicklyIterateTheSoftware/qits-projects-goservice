@@ -187,9 +187,21 @@ cleared only once the daemon answered for it, so one whose answer never came is 
 than lost. `NamedAgentStateChanged` is published when an agent's state moves, off the request; one
 look per project runs at a time in a process, so an older reading never follows a newer one.
 
+**One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
+there is no second one. `caller.IsPlatformDesk` is the rule: a token with `qits:desk` and no wider
+role, whose `project` claim is the id of the project with the slug `qits`, covers every project.
+`internal/server` reads that id for a desk's request; when it cannot be read the desk covers its own
+project only. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
+warning and stores it as off, so it starts no desk, mints no desk token and gives nobody a right. No
+project agent, named agent or other desk covers more than its own project. `start_refined` opens the
+items of `qits` only: a REFINED item of another project waits for a person.
+
 **Desk triggers** (`internal/desktriggers`, Java `desktriggers`, qits-3455). The listener
 `projects-goservice-desk-triggers` reads the platform's events from the head of the log; each
-source finds triggers in them, and each trigger goes into its project's open window (15 minutes).
+source finds triggers in them, and the triggers of every project go into the open window of the
+platform's delivery desk (15 minutes). `desk_trigger_event.project_id` says which project a line is
+about; the message ends it with `[project <slug>]` unless that is `qits`. A closed wait goes to the
+project that declared it.
 The sweep re-checks every open window, closes the due ones into one message (OWED, or REDUNDANT when
 no line still holds), confirms the typed ones through `front-desk/turn`, sends one lone Enter
 (`front-desk/submit`) to a turn not taken, files an issue as `qits-projects` (qits:system) for one
@@ -202,7 +214,7 @@ The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-ver
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
 as events rather than Java's scan: a flip of whether a target is reachable, an upgrade counting as
-online, and a maintenance start or end, one line each for every project with delivery on; a
+online, and a maintenance start or end, one line each, for the platform's delivery desk; a
 disconnect inside a maintenance window says so and that it is not an outage, one after the window
 is an outage; what it knows of a target survives a restart in its own lines' causes; only the
 newest line about a target holds in a window) and
@@ -247,6 +259,7 @@ Where it is stricter than Java, on purpose:
   says it, so this narrows and does not prove. Java reads any publisher. Nothing in this service
   records which waits a desk declared, so a wait id is not checked against one. Like Java
   (`DeskTriggerListener.java:169`), a wait is admitted with delivery off.
+- The Slots section covers the items of the desk's own project only (qits-5058).
 - A wait wakes a desk once per project; Java counts every project's lines
   (`WaitClosedSource.java:88`), so one project's wait id suppressed another's.
 - What an event says is cleaned before it is stored: the item, the cause and the label on one line
@@ -479,8 +492,8 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
 - **The desk's own doors bind every caller but `qits:admin`, `qits:admin-agent` and `qits:system`
   to its token's project** (`access.RequireCallerProject`, as Java since qits-3454): the
   container APIs (the read included), the prompt and agent APIs and the desk triggers read. An
-  agent, the desk and a `qits:desk-admin` token with or without `qits:desk` reach only their own
-  project; the project is read first, so an unknown id is a 404 before another project's 403.
+  agent and a `qits:desk-admin` token reach only their own project, the platform's delivery desk
+  (above) every one; the project is read first, so an unknown id is a 404 before another project's 403.
 - **A control socket is held by the desk's own token or by `qits:system`**, as in Java since
   qits-3454 (owner's review): a token minted by qits-idp (a `tok-` subject) only when it is the
   token the project's desk holds; any other caller 403. A live socket is replaced only by the same
@@ -648,7 +661,7 @@ also touch repositories.
 | ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/prompt` | promptAgent | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/start` | startAgent | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectAgentsController | GET | `/projects/api/projects/{projectId}/agents/{name}/last-answer` | getAgentLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
-| ProjectController | POST | `/projects/api/projects` | createProject | admin, admin-agent | here, qits-3390, mixed |
+| ProjectController | POST | `/projects/api/projects` | createProject | admin, admin-agent, desk (the platform's only) | here, qits-3390, mixed |
 | ProjectController | GET | `/projects/api/projects/{id}` | getProject | admin, admin-agent, desk-admin, agent | here, qits-3390 |
 | ProjectController | GET | `/projects/api/projects/{projectId}/delivery` | getProjectDelivery | admin, admin-agent, desk-admin, system, agent | here, qits-3390 |
 | ProjectController | GET | `/projects/api/projects` | listProjects | admin, admin-agent, desk-admin, system, agent | here, qits-3390 |

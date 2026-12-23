@@ -442,16 +442,19 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 // deskChecked is Java EntityDispatch.deskChecked: the delivery desk's own
 // refusals, and its start_refined approval on a FLOW press.
 func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, rule *string) (mover, error) {
-	if m.project == "" || m.project != r.ProjectID {
+	if !m.deskServes(r.ProjectID) {
 		return m, forbidden(deskOtherProject)
 	}
 	if rule == nil || strings.TrimSpace(*rule) == "" {
 		return m, badRequest(deskNoRule)
 	}
-	p, err := s.q().GetProject(ctx, r.ProjectID)
+	// The loop is the desk's own project's; start_refined opens only that
+	// project's items (personApproval).
+	p, err := s.q().GetProject(ctx, m.project)
 	if err != nil {
 		return m, err
 	}
+	startRefined := p.DeliveryStartRefined && m.project == r.ProjectID
 	if !p.DeliveryEnabled {
 		return m, conflict(deskLoopOff)
 	}
@@ -465,7 +468,7 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, 
 		return m, err
 	}
 	if lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined {
-		if !p.DeliveryStartRefined {
+		if !startRefined {
 			return m, conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " is REFINED. " + refinedWaits + " " + deskStartRefinedOff)
 		}
 		if mode == modeFlow {
@@ -473,7 +476,7 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, 
 			return m, nil
 		}
 	}
-	if mode == modeFlow && p.DeliveryStartRefined && r.Status == lifecycle.Reported {
+	if mode == modeFlow && startRefined && r.Status == lifecycle.Reported {
 		m.declared = deskPreApproval
 	}
 	return m, nil

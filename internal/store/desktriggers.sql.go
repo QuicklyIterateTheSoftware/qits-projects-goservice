@@ -12,8 +12,8 @@ import (
 
 const admitDeskTriggerEvent = `-- name: AdmitDeskTriggerEvent :execrows
 insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, comment_id, event_id,
-    occurred_at, admitted_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    occurred_at, admitted_at, project_id)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 on conflict do nothing
 `
 
@@ -29,6 +29,7 @@ type AdmitDeskTriggerEventParams struct {
 	EventID    string
 	OccurredAt time.Time
 	AdmittedAt time.Time
+	ProjectID  *string
 }
 
 // One line; nothing when the window, or any window, holds it already.
@@ -45,6 +46,7 @@ func (q *Queries) AdmitDeskTriggerEvent(ctx context.Context, arg AdmitDeskTrigge
 		arg.EventID,
 		arg.OccurredAt,
 		arg.AdmittedAt,
+		arg.ProjectID,
 	)
 	if err != nil {
 		return 0, err
@@ -187,7 +189,7 @@ func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTrig
 }
 
 const latestDeskTriggerLineOfItem = `-- name: LatestDeskTriggerLineOfItem :one
-select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason from desk_trigger_event
+select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id from desk_trigger_event
 where source = $1 and item_id = $2 and cause like $3
     and occurred_at < $4
 order by occurred_at desc, admitted_at desc limit 1
@@ -224,6 +226,7 @@ func (q *Queries) LatestDeskTriggerLineOfItem(ctx context.Context, arg LatestDes
 		&i.CommentID,
 		&i.DroppedAt,
 		&i.DroppedReason,
+		&i.ProjectID,
 	)
 	return i, err
 }
@@ -253,7 +256,7 @@ func (q *Queries) ListDueDeskTriggerWindowIDs(ctx context.Context, closesAt time
 }
 
 const listLiveDeskTriggerLines = `-- name: ListLiveDeskTriggerLines :many
-select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason from desk_trigger_event where window_id = $1 and dropped_at is null
+select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id from desk_trigger_event where window_id = $1 and dropped_at is null
 order by admitted_at, occurred_at, item_ref
 `
 
@@ -281,6 +284,7 @@ func (q *Queries) ListLiveDeskTriggerLines(ctx context.Context, windowID string)
 			&i.CommentID,
 			&i.DroppedAt,
 			&i.DroppedReason,
+			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}

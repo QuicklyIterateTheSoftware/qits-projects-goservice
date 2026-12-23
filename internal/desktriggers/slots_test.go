@@ -14,12 +14,12 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// slotted is a fixture whose project alpha has a dispatch, one running
-// VERIFIED item (alpha-5, its agent holding a workspace) and room for
+// slotted is a fixture whose project qits has a dispatch, one running
+// VERIFIED item (qits-5, its agent holding a workspace) and room for
 // one more.
 func slotted(t *testing.T) (*fixture, *testkit.Workspaces, *testkit.Leases) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.item("e-run", 5, "VERIFIED", false)
 	f.exec(`insert into audit_entry (id, entity_type, entity_id, epic_id, operation, changed_by, changed_at, snapshot) values
 		('a1', 'TICKET', 'e-run', 'e-run', 'UPDATE', 'dana', $1, '{"status":"VERIFIED"}'),
@@ -71,9 +71,9 @@ func TestCapacityOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(f.said("p1"), "\n")
-	want := "capacity-opened alpha-4 (its agent is done; running 1, free 1 of 2) agent agent-01 agent-0123456789\n" +
-		"capacity-opened alpha-4 (its agent was removed (DISCARDED); running 1, free 1 of 2) frank agent-c\n" +
-		"capacity-opened alpha-6 (its agent is done; running 1, free 1 of 2) erin agent-b"
+	want := "capacity-opened qits-4 (its agent is done; running 1, free 1 of 2) agent agent-01 agent-0123456789\n" +
+		"capacity-opened qits-4 (its agent was removed (DISCARDED); running 1, free 1 of 2) frank agent-c\n" +
+		"capacity-opened qits-6 (its agent is done; running 1, free 1 of 2) erin agent-b"
 	if got != want || !strings.Contains(f.log.String(), `not by qits-workspaces`) {
 		t.Fatal(got)
 	}
@@ -113,8 +113,8 @@ func TestASlotThatClosesAgain(t *testing.T) {
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 503}
 	f.pass(14 * time.Minute)
 	got := text(f.window(w.ID).Message)
-	if !strings.HasSuffix(got, "A slot opened; dispatch the next item:\n- alpha-4 (its agent is done; running 1, free 1 of 2)\n\n"+
-		"Slots: running 1, free 1 of 2, 1 VERIFIED waiting to ship\n- alpha-5 (VERIFIED 1h 20m)") {
+	if !strings.HasSuffix(got, "A slot opened; dispatch the next item:\n- qits-4 (its agent is done; running 1, free 1 of 2)\n\n"+
+		"Slots: running 1, free 1 of 2, 1 VERIFIED waiting to ship\n- qits-5 (VERIFIED 1h 20m)") {
 		t.Fatal(got)
 	}
 	room.Room.Grantable = 0
@@ -145,7 +145,7 @@ func TestTheSlotsSection(t *testing.T) {
 		return ""
 	}
 	if got := section(); got != "Slots: running 1 (the targets' workspace capacity could not be read), 1 waiting for a"+
-		" workspace, 1 VERIFIED waiting to ship\n- alpha-5 (VERIFIED 1h 20m)" {
+		" workspace, 1 VERIFIED waiting to ship\n- qits-5 (VERIFIED 1h 20m)" {
 		t.Fatal(got)
 	}
 	ws.Agents = ws.Agents[1:]

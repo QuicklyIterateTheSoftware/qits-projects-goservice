@@ -82,7 +82,7 @@ func (f *fixture) set(sql string, args ...any) func() {
 // closed nor typed.
 func TestAWindowThatChangesWhileItIsChecked(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	src := &meddling{}
 	f.s.Sources = append(f.s.Sources, src)
 
@@ -120,7 +120,7 @@ func TestAWindowThatChangesWhileItIsChecked(t *testing.T) {
 // are not written over it.
 func TestAWindowSettledWhileTheDeskIsAsked(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	desk := &meddlingDesk{prompter: f.p}
 	f.s.Prompter = desk
 	cmd := "cmd-1"

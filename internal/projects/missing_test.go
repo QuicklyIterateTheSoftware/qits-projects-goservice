@@ -17,7 +17,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
-// host is a githost behind the real client: one wrapper, cfg-cfg, whose
+// host is a githost behind the real client: one wrapper, qits-qits, whose
 // project.yml read and whose project's removal answer as set.
 type host struct {
 	mu           sync.Mutex
@@ -47,7 +47,7 @@ func (h *host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.files++
 		a = h.file
 	case strings.HasSuffix(r.URL.Path, "/repositories"):
-		a = reply{200, `{"repositories":[{"id":"wrap","name":"cfg-cfg","mainBranch":"main"}]}`}
+		a = reply{200, `{"repositories":[{"id":"wrap","name":"qits-qits","mainBranch":"main"}]}`}
 	}
 	w.WriteHeader(a.status)
 	_, _ = w.Write([]byte(a.body))
@@ -61,7 +61,7 @@ func hosted(t *testing.T) (*testkit.Env, *host, projects.Project) {
 	env := testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = &githost.Client{BaseURL: srv.URL, HTTP: srv.Client()}
 	})
-	return env, h, create(t, env, "Cfg", "cfg")
+	return env, h, create(t, env, "Cfg", "qits")
 }
 
 // gateway404s are 404s that name nothing of the githost's.

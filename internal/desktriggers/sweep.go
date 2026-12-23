@@ -11,6 +11,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -210,13 +211,20 @@ func (s *Service) recheck(ctx context.Context, id string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	bySource := map[string][]store.DeskTriggerEvent{}
+	// A source reads what its lines name in their own project.
+	type about struct{ source, project string }
+	groups := map[about][]store.DeskTriggerEvent{}
 	for _, l := range live {
-		bySource[l.Source] = append(bySource[l.Source], l)
+		key := about{l.Source, projectOf(l, w)}
+		groups[key] = append(groups[key], l)
 	}
 	dropped := map[string]bool{}
-	for _, src := range s.Sources {
-		for lineID, gone := range src.Resolved(ctx, w.ProjectID, bySource[src.ID()]) {
+	for key, lines := range groups {
+		src := s.source(key.source)
+		if src == nil {
+			continue
+		}
+		for lineID, gone := range src.Resolved(ctx, key.project, lines) {
 			if gone {
 				dropped[lineID] = true
 			}
@@ -243,9 +251,19 @@ func (s *Service) recheck(ctx context.Context, id string, now time.Time) error {
 	})
 }
 
+// projectOf is the project the line is about: its own, else its window's.
+func projectOf(l store.DeskTriggerEvent, w store.DeskTriggerWindow) string {
+	if l.ProjectID != nil {
+		return *l.ProjectID
+	}
+	return w.ProjectID
+}
+
 // render is the window's message from its live lines (Java
 // DeskTriggerSweep.render); "" when no live line of a known source is
-// left, which the Slots section alone does not change.
+// left, which the Slots section alone does not change. A line about another
+// project than the desk's own names it after its item: the desk passes it as
+// --project.
 func (s *Service) render(ctx context.Context, q *store.Queries, w store.DeskTriggerWindow, slots string) (string, int, error) {
 	live, err := q.ListLiveDeskTriggerLines(ctx, w.ID)
 	if err != nil {
@@ -258,6 +276,9 @@ func (s *Service) render(ctx context.Context, q *store.Queries, w store.DeskTrig
 			s.D.Log.Warn("a desk trigger window holds a line of a source this service does not have; left out",
 				"window", w.ID, "source", l.Source)
 			continue
+		}
+		if about := projectOf(l, w); about != w.ProjectID {
+			l.ItemRef += " [project " + resolve.SlugOrID(ctx, q, about) + "]"
 		}
 		grouped[l.Source] = append(grouped[l.Source], l)
 		n++

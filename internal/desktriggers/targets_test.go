@@ -64,7 +64,7 @@ func same(t *testing.T, got []string, want ...string) {
 // project; an upgrade is no offline/online pair.
 func TestTargetConnectivity(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	if err := f.q().InsertProject(bg, store.InsertProjectParams{ID: "p2", Name: "beta", Slug: "beta"}); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestTargetConnectivity(t *testing.T) {
 // end are lines of their own.
 func TestTargetOfflineInMaintenance(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("TargetConnectionChanged", connection("CONNECTED", "v1", "", "2026-12-08T09:00:00Z"))
 	f.on("TargetMaintenanceStarted", maintenanceStarted("kernel upgrade", "2026-12-08T18:00:00Z", "2026-12-08T10:00:00Z"))
 	f.on("TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T10:05:00Z"))
@@ -112,7 +112,7 @@ func TestTargetOfflineInMaintenance(t *testing.T) {
 // outage.
 func TestTargetOfflineAfterItsWindowIsAnOutage(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("TargetMaintenanceStarted", maintenanceStarted("", "", "2026-12-08T09:00:00Z"))
 	f.on("TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:05:00Z"))
 	f.on("TargetMaintenanceEnded", maintenanceEnded("", "2026-12-08T09:30:00Z"))
@@ -140,7 +140,7 @@ func TestTargetOfflineAfterItsWindowIsAnOutage(t *testing.T) {
 // an outage.
 func TestTargetConnectivityAfterARestart(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("TargetConnectionChanged", connection("CONNECTED", "v1", "", "2026-12-08T09:00:00Z"))
 	f.on("TargetMaintenanceStarted", maintenanceStarted("kernel upgrade", "2026-12-08T18:00:00Z", "2026-12-08T09:10:00Z"))
 
@@ -161,7 +161,7 @@ func TestTargetConnectivityAfterARestart(t *testing.T) {
 // a failed admission comes back.
 func TestTargetEventOfferedAgain(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("TargetConnectionChanged", connection("CONNECTED", "v1", "", "2026-12-08T09:00:00Z"))
 	ev := f.frame("TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:05:00Z"))
 	if err := f.s.OnFrame(bg, ev); err != nil {

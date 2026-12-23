@@ -442,7 +442,7 @@ func (q *Queries) InsertNamedAgent(ctx context.Context, arg InsertNamedAgentPara
 }
 
 const listDeskTriggerEvents = `-- name: ListDeskTriggerEvents :many
-select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason from desk_trigger_event where window_id = any($1::uuid[]) order by admitted_at, item_ref
+select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id from desk_trigger_event where window_id = any($1::uuid[]) order by admitted_at, item_ref
 `
 
 // The lines of the windows, by when they were admitted.
@@ -469,6 +469,7 @@ func (q *Queries) ListDeskTriggerEvents(ctx context.Context, windowIds []string)
 			&i.CommentID,
 			&i.DroppedAt,
 			&i.DroppedReason,
+			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}

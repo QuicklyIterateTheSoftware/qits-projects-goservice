@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"gopkg.in/yaml.v3"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -385,6 +386,14 @@ func (s Service) readConfig(ctx context.Context, projectID, repoID, branch strin
 	if err != nil {
 		s.D.Log.Warn("project.yml in the wrapper does not parse; the stored configuration stays", "project", p.ID, "error", err)
 		return configRead{project: p}, nil
+	}
+	if p.Slug != caller.PlatformProject && (cfg.DeliveryEnabled || cfg.DeliveryStartRefined || len(cfg.DeliveryApproves) > 0) {
+		// The platform has one delivery desk, its own project's, which serves
+		// every project (qits-5058): another project's setting starts none and
+		// gives nobody a right.
+		s.D.Log.Warn("front_desk.delivery of project.yml is ignored: the platform's one delivery desk is that of project "+
+			caller.PlatformProject+", and it serves this project too", "project", p.ID, "slug", p.Slug)
+		cfg.DeliveryEnabled, cfg.DeliveryStartRefined, cfg.DeliveryApproves = false, false, nil
 	}
 	if !moved(p, cfg) {
 		return configRead{project: p}, nil

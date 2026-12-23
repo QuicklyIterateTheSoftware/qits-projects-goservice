@@ -4,8 +4,10 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/apidocs"
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
@@ -13,6 +15,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
@@ -20,6 +23,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
@@ -42,7 +46,33 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry, tables ...api.T
 		app.JSON(w, http.StatusOK, health.Response{Status: health.Up, Checks: []health.CheckResult{}})
 	})
 	mux.Handle("/projects/q/", http.StripPrefix("/projects", q))
-	api.Register(mux, d.Auth, Handlers(d), tables...)
+	api.Register(mux, desks{d.Auth, d}, Handlers(d), tables...)
+}
+
+// desks is the guard that also tells the platform's desk from another
+// project's (caller.IsPlatformDesk): behind the role check of a desk's token it
+// reads which project is the platform's own. When that cannot be read, the desk
+// has its own project's rights only.
+type desks struct {
+	app.Guard
+	d *app.Deps
+}
+
+func (g desks) Middleware(roles ...string) func(http.Handler) http.Handler {
+	checked := g.Guard.Middleware(roles...)
+	return func(next http.Handler) http.Handler {
+		return checked(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if caller.From(r.Context()).IsDesk() {
+				p, err := store.New(g.d.DB).GetProjectBySlug(r.Context(), caller.PlatformProject)
+				if err == nil {
+					r = r.WithContext(caller.WithPlatformProject(r.Context(), p.ID))
+				} else if !errors.Is(err, pgx.ErrNoRows) {
+					g.d.Log.Warn("the platform's project could not be read; the desk is held to its own project", "error", err)
+				}
+			}
+			next.ServeHTTP(w, r)
+		}))
+	}
 }
 
 // Handlers are the implemented routes, keyed "METHOD path".

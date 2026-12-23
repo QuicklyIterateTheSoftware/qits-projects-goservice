@@ -13,14 +13,14 @@ import (
 )
 
 // qualifying is, per event name, a payload some source turns into a line of
-// project p1 (slug alpha).
+// project p1 (slug qits).
 func qualifying() map[string]any {
 	return map[string]any{
 		"EntityTransitioned": map[string]any{"transitionedAt": "2026-12-08T09:59:00Z", "entities": []map[string]any{
 			entry("p1", "TICKET", "VERIFIED", "IMPLEMENTING", 1), entry("p1", "ISSUE", "RESOLVED", "OPEN", 2)}},
 		"EntityCommented": map[string]any{"commentId": "c0123456789", "entityId": "e-9", "projectId": "p1", "archetype": "ISSUE",
 			"number": 9, "author": "erin", "changedBy": "erin", "mentions": []string{"desk"}},
-		"ReleaseRequestThreadCommented": map[string]any{"projectId": "p1", "requestId": "r-1", "releaseRequestQualifiedId": "alpha-rr-7",
+		"ReleaseRequestThreadCommented": map[string]any{"projectId": "p1", "requestId": "r-1", "releaseRequestQualifiedId": "qits-rr-7",
 			"threadId": "0194aaaa-bbbb", "commentId": "0194c0de", "author": "erin", "mentions": []string{"desk"}},
 		"DeskWaitClosed":             map[string]any{"waitId": "w-1", "projectId": "p1", "label": "ci", "state": "MATCHED"},
 		"AgentWaitClosed":            map[string]any{"agentId": "agent-1", "workId": "e-1", "projectId": "p1", "waitId": "w-1", "state": "BROKEN"},
@@ -30,7 +30,7 @@ func qualifying() map[string]any {
 		"TargetMaintenanceStarted":   maintenanceStarted("kernel upgrade", "2026-12-08T18:00:00Z", "2026-12-08T09:00:00Z"),
 		"TargetMaintenanceEnded":     maintenanceEnded("alice", "2026-12-08T09:30:00Z"),
 		"ApprovalRequirementChanged": requirementChanged("p1", "OPEN", "desk"),
-		"ReleaseRequestStateChanged": stateChanged("p1", "REJECTED", nil, "main", "ticket/alpha-3"),
+		"ReleaseRequestStateChanged": stateChanged("p1", "REJECTED", nil, "main", "ticket/qits-3"),
 		"ReleaseRequestStalled":      stalled("p1", "PENDING", nil),
 	}
 }
@@ -47,7 +47,7 @@ func TestEverySourceRefusesAnEventItCannotRead(t *testing.T) {
 	for _, mode := range []string{"not JSON", "no UUID", "no database"} {
 		t.Run(mode, func(t *testing.T) {
 			f := setup(t)
-			f.project("p1", "alpha")
+			f.project("p1", "qits")
 			read := map[string]bool{}
 			for _, src := range f.s.Sources {
 				for _, name := range src.Names() {
@@ -102,19 +102,19 @@ func TestEverySourceRefusesAnEventItCannotRead(t *testing.T) {
 // and a slug no project holds admits nothing (Java DeskTriggerProjectForms).
 func TestEverySourceReadsTheProjectByIDOrSlug(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	byName := qualifying()
 	slugged := map[string]any{
-		"ReleaseRequestThreadCommented": map[string]any{"projectId": "alpha", "requestId": "r-2", "releaseRequestQualifiedId": "alpha-rr-8",
+		"ReleaseRequestThreadCommented": map[string]any{"projectId": "qits", "requestId": "r-2", "releaseRequestQualifiedId": "qits-rr-8",
 			"threadId": "0194aaaa-cccc", "commentId": "0194c0df", "author": "erin", "mentions": []string{"desk"}},
-		"DeskWaitClosed":             map[string]any{"waitId": "w-2", "projectId": "alpha", "label": "ci", "state": "MATCHED"},
-		"AgentWaitClosed":            map[string]any{"agentId": "agent-2", "projectId": "alpha", "waitId": "w-2", "state": "BROKEN"},
-		"TargetOomKilled":            map[string]any{"targetId": "t-2", "targetName": "lab2", "delta": 1, "projectIds": []string{"alpha"}},
-		"ApprovalRequirementChanged": requirementChanged("alpha", "OPEN", "desk"),
-		"ReleaseRequestStalled":      stalled("alpha", "READY", nil),
+		"DeskWaitClosed":             map[string]any{"waitId": "w-2", "projectId": "qits", "label": "ci", "state": "MATCHED"},
+		"AgentWaitClosed":            map[string]any{"agentId": "agent-2", "projectId": "qits", "waitId": "w-2", "state": "BROKEN"},
+		"TargetOomKilled":            map[string]any{"targetId": "t-2", "targetName": "lab2", "delta": 1, "projectIds": []string{"qits"}},
+		"ApprovalRequirementChanged": requirementChanged("qits", "OPEN", "desk"),
+		"ReleaseRequestStalled":      stalled("qits", "READY", nil),
 	}
-	slugged["ApprovalRequirementChanged"].(map[string]any)["releaseRequestQualifiedId"] = "alpha-rr-8"
-	slugged["ReleaseRequestStalled"].(map[string]any)["releaseRequestQualifiedId"] = "alpha-rr-12"
+	slugged["ApprovalRequirementChanged"].(map[string]any)["releaseRequestQualifiedId"] = "qits-rr-8"
+	slugged["ReleaseRequestStalled"].(map[string]any)["releaseRequestQualifiedId"] = "qits-rr-12"
 	for name, payload := range slugged {
 		f.on(name, byName[name])
 		f.on(name, payload)
@@ -172,9 +172,9 @@ func (*probe) Render(_ string, lines []store.DeskTriggerEvent) string {
 // and the real sources never see its event.
 func TestASourceOfItsOwnIsAdmittedLikeAnyOther(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	p := &probe{triggers: []desktriggers.Trigger{
-		{ProjectID: "alpha", ItemRef: "probe-1", EventID: "00000000-0000-4000-8000-0000000000a1"},
+		{ProjectID: "qits", ItemRef: "probe-1", EventID: "00000000-0000-4000-8000-0000000000a1"},
 		{ProjectID: " ", ItemRef: "probe-2", EventID: "00000000-0000-4000-8000-0000000000a2"},
 	}}
 	f.s.Sources = append(f.s.Sources, p)
@@ -207,7 +207,7 @@ func TestASourceOfItsOwnIsAdmittedLikeAnyOther(t *testing.T) {
 // the desk read fails, or the line cannot be inserted.
 func TestAnEventWhoseWindowCannotBeWrittenFails(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	ev := f.frame("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	f.exec("alter table front_desk rename to front_desk_gone")
 	if err := f.s.OnFrame(bg, ev); err == nil {

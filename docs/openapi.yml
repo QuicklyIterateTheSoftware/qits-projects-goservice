@@ -3923,7 +3923,7 @@ paths:
             \ rule"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
-            \ every idea write, and the delivery desk is refused outside its own project;\
+            \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
         "404":
           description: No such project
@@ -3999,7 +3999,7 @@ paths:
             \ a null title, or a value breaking its rule"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
-            \ every idea write, and the delivery desk is refused outside its own project;\
+            \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
         "404":
           description: No idea with this id
@@ -4117,7 +4117,7 @@ paths:
           description: No reason
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
-            \ every idea write, and the delivery desk is refused outside its own project;\
+            \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
         "404":
           description: No idea with this id
@@ -4193,7 +4193,7 @@ paths:
             \ or DONE idea"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
-            \ every idea write, and the delivery desk is refused outside its own project;\
+            \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
         "404":
           description: No idea with this id
@@ -4245,7 +4245,7 @@ paths:
                 $ref: "#/components/schemas/Idea"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
-            \ every idea write, and the delivery desk is refused outside its own project;\
+            \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
         "404":
           description: No idea with this id
@@ -4686,7 +4686,8 @@ paths:
         "401":
           description: Not Authorized
         "403":
-          description: Not Allowed
+          description: Not Allowed. Of the delivery desks only the platform's creates
+            a project.
         "400":
           description: Bad Request
       summary: Create
@@ -4696,6 +4697,7 @@ paths:
       - SecurityScheme:
         - qits:admin
         - qits:admin-agent
+        - qits:desk
   /projects/api/projects/{id}:
     put:
       operationId: updateProject
@@ -5236,7 +5238,8 @@ paths:
     get:
       summary: "What a project's delivery desk may do"
       description: "The settings of front_desk.delivery in the wrapper's project.yml, each with its default
-        when the wrapper declares none."
+        when the wrapper declares none. The platform has one delivery desk, that of the project qits, and
+        it serves every project; in any other project the settings are ignored and read as off."
       operationId: getProjectDelivery
       x-qits-action:
         version: 1
@@ -5247,6 +5250,8 @@ paths:
         notes:
         - "The project's wrapper declares it in .config/qits/project.yml under front_desk.delivery. A
           setting it does not declare has its default: false, or no approvals."
+        - "Only the settings of the project qits count: its desk serves every project, with these approvals.
+          In any other project they are ignored and read as off."
         examples:
         - "qits projects delivery --project qits"
         - "qits projects delivery --project qits -o json"
@@ -5308,6 +5313,8 @@ paths:
           never taken: ISSUE names the issue filed for it), FAILED (never to be delivered) or REDUNDANT
           (nothing left to say)."
         - "Open to qits:agent as well as a person or admin agent: it reads but does not write."
+        - "The platform has one delivery desk, that of the project qits: its messages hold the triggers of
+          every project, and a line about another project ends with [project <slug>]."
         - "The table shows how many lines a message collected; -o json has each one."
         examples:
         - "qits projects desk triggers --project qits"
@@ -8760,7 +8767,7 @@ x-qits-action-groups:
     - "--entity is the idea's logical id (<project slug>-i-<n>, such as qits-i-12), as list and
       create print it, or its UUID."
     - "Reading takes qits:admin or qits:agent. Writing (create, update, archive, unarchive, rank,
-      spawn) takes the project's delivery desk, in its own project, or an admin."
+      spawn) takes the platform's delivery desk, in every project, or an admin."
     - "An agent does not write ideas: it files a ticket or an epic with `qits work create`, and asks
       the desk with an @desk comment to file or link an idea."
   pitches:
@@ -8777,7 +8784,7 @@ x-qits-action-groups:
       empty) it sends nothing and prints the payload's JSON schema instead."
     - "--pitch is the pitch's id, as list and create print it."
     - "Reading takes qits:admin, qits:admin-agent, qits:desk-admin, qits:desk, qits:agent or
-      qits:system. An agent or the desk reads only in its own project."
+      qits:system. An agent reads only in its own project; the platform's delivery desk in every one."
     - "Only a named agent creates a pitch, in its own project, and only the pitch's agent adds a
       version; everybody else is refused (HTTP 403), an admin included. The pitch's agent,
       qits:admin, qits:admin-agent or qits:desk-admin may archive it."
