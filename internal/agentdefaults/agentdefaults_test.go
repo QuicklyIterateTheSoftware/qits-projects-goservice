@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 94 {
-		t.Fatalf("%d texts, %d checksums; 94 ship", seen, len(checksums))
+	if seen != len(checksums) || seen != 96 {
+		t.Fatalf("%d texts, %d checksums; 96 ship", seen, len(checksums))
 	}
 }
 
@@ -161,8 +161,9 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 5 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 16 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 2 {
+	if len(rolls) != 6 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
+		len(rolls[3].Previous) != 16 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 3 ||
+		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 1 {
 		t.Fatal(rolls)
 	}
 	// The texts qits-4018 replaced are the newest previous ones of the refinement guide and the flow.
@@ -171,6 +172,11 @@ func TestGuide(t *testing.T) {
 	}
 	if last := rolls[3].Previous; last[len(last)-1] != guideText("QITS_4018_PREVIOUS_DEVELOPMENT_FLOW") {
 		t.Fatal("the flow qits-4018 replaced does not roll forward")
+	}
+	// Those that qits-5035 replaced, of the project agent's guide and the ad-hoc agent's.
+	if last := rolls[4].Previous; last[len(last)-1] != guideText("QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE") ||
+		rolls[5].Previous[0] != guideText("QITS_5035_PREVIOUS_ADHOC_GUIDE") {
+		t.Fatal("a guide qits-5035 replaced does not roll forward")
 	}
 	for _, r := range rolls {
 		if r.Current == "" || slices.Contains(r.Previous, r.Current) {

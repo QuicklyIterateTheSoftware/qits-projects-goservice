@@ -181,7 +181,7 @@ func TestAnEntityRoundTripsAndSaves(t *testing.T) {
 		ID: "a", Archetype: "EPIC", Title: "new", SlugScope: "p", Description: nil, Status: "IMPLEMENTING",
 		Blocked: true, DispatchContinues: false, PreApprovedBy: ptr("owner"), BlockedBy: ptr("ci"), BlockedReason: ptr("red"),
 		AgentWaitingSince: ptr(at(4)), AgentWaitingCause: ptr("QUESTION"), AgentWaitingOn: ptr("person"),
-		AgentActivityAt: ptr(at(5)), Assignee: ptr("agent"), SupersededByEntityID: ptr("b"), Outcome: ptr("SUPERSEDED"),
+		AgentActivityAt: ptr(at(5)), SupersededByEntityID: ptr("b"), Outcome: ptr("SUPERSEDED"),
 		ImplementingAt: ptr(at(6)), ImplementedAt: ptr(at(7)), RelatedTo: ptr("b"), Priority: 2, UpdatedAt: at(9),
 	}
 	if err := q.SaveEntity(bg, save); err != nil {
@@ -191,13 +191,24 @@ func TestAnEntityRoundTripsAndSaves(t *testing.T) {
 	if e.Archetype != "EPIC" || e.Title != "new" || e.Description != nil || e.Status != "IMPLEMENTING" || !e.Blocked ||
 		e.DispatchContinues || *e.PreApprovedBy != "owner" || *e.BlockedBy != "ci" || *e.BlockedReason != "red" ||
 		!e.AgentWaitingSince.Equal(at(4)) || *e.AgentWaitingCause != "QUESTION" || *e.AgentWaitingOn != "person" ||
-		!e.AgentActivityAt.Equal(at(5)) || *e.Assignee != "agent" || e.AssigneeClaimed || e.CreatedBy != nil ||
+		!e.AgentActivityAt.Equal(at(5)) || *e.Assignee != "dev" || !e.AssigneeClaimed || e.CreatedBy != nil ||
 		*e.SupersededByEntityID != "b" || *e.Outcome != "SUPERSEDED" || !e.ImplementingAt.Equal(at(6)) ||
 		!e.ImplementedAt.Equal(at(7)) || *e.RelatedTo != "b" || e.Priority != 2 || !e.UpdatedAt.Equal(at(9)) {
 		t.Fatalf("saved: %+v", e)
 	}
 	if e.Number != 7 || e.Slug != "a" || !e.CreatedAt.Equal(at(0)) {
 		t.Fatalf("a save changed what it must not: %+v", e)
+	}
+	holder := "00000000-0000-4000-8000-000000000001"
+	if err := q.SetHolder(bg, store.SetHolderParams{ID: "a", Assignee: ptr("agent"), AssigneeType: ptr("AGENT"), AssigneeID: &holder}); err != nil {
+		t.Fatal(err)
+	}
+	locked, err := q.LockEntities(bg, []string{"b", "nope", "a"})
+	if err != nil || len(locked) != 2 || locked[0].ID != "a" || locked[1].ID != "b" {
+		t.Fatalf("locked: %v %v", locked, err)
+	}
+	if e = locked[0]; *e.Assignee != "agent" || *e.AssigneeType != "AGENT" || *e.AssigneeID != holder || e.AssigneeClaimed || !e.UpdatedAt.Equal(at(9)) {
+		t.Fatalf("held: %+v", e)
 	}
 	if err := q.SetEntityPriority(bg, store.SetEntityPriorityParams{ID: "a", Priority: -3, UpdatedAt: at(10)}); err != nil {
 		t.Fatal(err)

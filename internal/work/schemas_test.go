@@ -124,3 +124,19 @@ func TestSmallRefusals(t *testing.T) {
 		t.Fatal("tags")
 	}
 }
+
+// The expected holder is stated where an assignee is changed: not at create,
+// and not for a piece of a plan, which has no assignee.
+func TestTheSchemasOfTheExpectedHolder(t *testing.T) {
+	for _, c := range []struct {
+		archetype, door string
+		want            bool
+	}{{"TICKET", "update", true}, {"EPIC", "transition", true}, {"TICKET", "create", false}, {"TASK", "update", false}, {"FEATURE", "transition", false}} {
+		pv, _ := Schema(c.archetype, c.door).Get("properties")
+		for _, name := range []string{"expectedAssignee", "expectedAssigneeId"} {
+			if _, got := pv.(*ojson.Map).Get(name); got != c.want {
+				t.Errorf("%s %s %s: %v", c.archetype, c.door, name, got)
+			}
+		}
+	}
+}

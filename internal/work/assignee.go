@@ -133,9 +133,21 @@ func isName(stated string, cur held) bool {
 	return typ != "" && typ == deref(cur.typ) && name == deref(cur.name)
 }
 
-// changes: the write gives the item to somebody else, or to nobody.
+// changes: the write gives the item to somebody else, or to nobody. An old
+// name that gets its id is the same holder.
 func (c holderChange) changes(cur held) bool {
-	return c.verdict != keepHolder && c.verdict != findAgain && (c.verdict != clearHolder || cur.name != nil)
+	switch c.verdict {
+	case keepHolder, findAgain:
+		return false
+	case clearHolder:
+		return cur.name != nil
+	case setHolder:
+		if cur.id == nil {
+			return c.to.Name != strings.TrimSpace(deref(cur.name))
+		}
+		return c.to.Type != deref(cur.typ) || !strings.EqualFold(c.to.ID, *cur.id)
+	}
+	return true
 }
 
 // find looks the holder of c up among the users and the agents of the
@@ -195,20 +207,159 @@ func (c holderChange) apply(r *store.Entity) {
 // holds: the calling agent holds e.
 func (m mover) holds(e store.Entity) bool { return heldBy(e).isAgent(m.agentID, m.agentName) }
 
-// refuseAnotherHoldersItem: a project agent's write of the assignee, on an
-// item another name holds, is a 409 (Java
-// WorkEntityDoors.refuseAnotherHoldersItem). A patch writes it when it names
-// the assignee at all; PUT and a transition entry when the assignee they state
-// differs from the row's (qits-3422, see transition.go).
-func (s Service) refuseAnotherHoldersItem(ctx context.Context, c caller.Caller, cur *store.Entity) error {
-	if !c.IsProjectAgent() {
+// AssigneeChanged is the code of the 409 of a write whose writer did not know
+// who holds the item now.
+const AssigneeChanged = "ASSIGNEE_CHANGED"
+
+// expectation is who the writer of an assignee says holds the item now
+// (qits-5035). A nil name or id that was given says nobody.
+type expectation struct {
+	name, id       *string
+	hasName, hasID bool
+}
+
+// splitExpected takes the expectation out of body: the members left are what
+// the write changes. why is what is wrong with its shape; "" for nothing.
+func splitExpected(body ojson.Object) (e expectation, rest ojson.Object, why string) {
+	var refused []string
+	read := func(m ojson.Member) *string {
+		if ojson.Kind(m.Value) == "null" {
+			return nil
+		}
+		s, ok := ojson.Text(m.Value)
+		if !ok {
+			refused = append(refused, m.Name+" must be a string, or null for nobody")
+		}
+		return trimmed(&s)
+	}
+	for _, m := range body {
+		switch m.Name {
+		case wireExpectedName:
+			e.name, e.hasName = read(m), true
+			if e.name != nil {
+				if _, name := assignees.SplitName(*e.name); name == "" {
+					refused = append(refused, wireExpectedName+" names nobody: "+*e.name)
+				}
+			}
+		case wireExpectedID:
+			e.id, e.hasID = read(m), true
+			if e.id != nil && !uuidShape.MatchString(*e.id) {
+				refused = append(refused, wireExpectedID+" must be the id of a user or an agent (a UUID). To state a name, write "+wireExpectedName)
+			}
+		default:
+			rest = append(rest, m)
+		}
+	}
+	if len(refused) == 0 && e.hasName && e.hasID && (e.name == nil) != (e.id == nil) {
+		refused = append(refused, wireExpectedName+" and "+wireExpectedID+" contradict each other: one says nobody. State one of them")
+	}
+	return e, rest, strings.Join(refused, "; ")
+}
+
+func (e expectation) given() bool { return e.hasName || e.hasID }
+
+// fits: everything stated is true of the present holder.
+func (e expectation) fits(cur held) bool {
+	if e.name == nil && e.id == nil {
+		return blank(cur.name)
+	}
+	return (e.name == nil || e.fitsName(cur)) && (e.id == nil || strings.EqualFold(*e.id, deref(cur.id)))
+}
+
+// fitsName: the stated name is the present holder's. A prefix is no
+// contradiction to a name whose type is not known.
+func (e expectation) fitsName(cur held) bool {
+	if isName(*e.name, cur) {
+		return true
+	}
+	typ, name := assignees.SplitName(*e.name)
+	return typ != "" && cur.typ == nil && name == strings.TrimSpace(deref(cur.name))
+}
+
+// refusal says who holds item and whom the writer took for the holder. An
+// id is never shown.
+func (e expectation) refusal(item string, cur held) string {
+	now, expected := "nobody", "nobody"
+	if !blank(cur.name) {
+		now = *cur.name
+	}
+	switch {
+	case e.name != nil && !e.fitsName(cur):
+		expected = *e.name
+		if _, name := assignees.SplitName(expected); name == now && cur.typ != nil {
+			now = strings.ToLower(*cur.typ) + ":" + now
+		}
+	case e.id != nil:
+		expected = "the holder that " + wireExpectedID + " names"
+	}
+	return item + " is assigned to " + now + " now, not to " + expected
+}
+
+// requireExpected: a write that changes who holds cur is a 409 when its
+// writer states another holder than the present one. A project agent that
+// states nothing expects nobody, unless it holds the item itself; for
+// everybody else the statement is optional.
+func (s Service) requireExpected(ctx context.Context, c caller.Caller, cur store.Entity, change holderChange, e expectation) error {
+	now := heldBy(cur)
+	if !change.changes(now) {
 		return nil
 	}
-	h := heldBy(*cur)
-	if blank(h.name) || h.isAgent(agentOf(c), s.projectAgentName(ctx, c, cur.ProjectID)) {
+	var why string
+	switch {
+	case e.given():
+		if e.fits(now) {
+			return nil
+		}
+		why = e.refusal(s.nameOf(ctx, cur), now)
+	case !c.IsProjectAgent() || blank(now.name) || now.isAgent(agentOf(c), s.projectAgentName(ctx, c, cur.ProjectID)):
 		return nil
+	default:
+		why = s.nameOf(ctx, cur) + " is assigned to " + *now.name + ". To change that, ask the holder first, then state who holds it now in " +
+			wireExpectedID + " or " + wireExpectedName
 	}
-	return conflict(s.nameOf(ctx, *cur) + " is assigned to " + *h.name + "; a project agent takes only unassigned work")
+	return &app.HTTPError{Status: http.StatusConflict, Code: AssigneeChanged, Message: why}
+}
+
+// errHolderMoved: the item got another holder between the judgement of a
+// write and its transaction. Nothing is written; the write is judged again.
+var errHolderMoved = errors.New("the assignee changed meanwhile")
+
+const holderTries = 10
+
+// judgedAgain runs write until no other write of the assignee came between
+// its judgement and its transaction. So of two writers that state the same
+// holder, the second is judged against the first one's holder.
+func judgedAgain[T any](write func() (T, error)) (T, error) {
+	for range holderTries - 1 {
+		if out, err := write(); !errors.Is(err, errHolderMoved) {
+			return out, err
+		}
+	}
+	out, err := write()
+	if errors.Is(err, errHolderMoved) {
+		err = conflict("The assignee is being changed by others at the same time. Nothing was written; try again.")
+	}
+	return out, err
+}
+
+// lockHolders locks the rows of judged, by id, and is errHolderMoved when one
+// has another holder than it was judged with. A row that is gone is left to
+// the write.
+func lockHolders(ctx context.Context, q *store.Queries, judged map[string]held) error {
+	ids := make([]string, 0, len(judged))
+	for id := range judged {
+		ids = append(ids, id)
+	}
+	rows, err := q.LockEntities(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if !judged[r.ID].same(heldBy(r)) {
+			return errHolderMoved
+		}
+	}
+	return nil
 }
 
 // The pauses between two tries of IdentifyHolders: the first one, and the

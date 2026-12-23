@@ -37,17 +37,26 @@ where e.project_id = $1 and e.archetype <> 'ISSUE'
 order by e.created_at, e.id;
 
 -- name: SaveEntity :exec
--- Writes every column a write may change.
+-- Writes every column a write may change but the assignee's, which SetHolder
+-- writes: a write that read the item earlier never undoes another's take.
 update entity set
     archetype = $2, title = $3, slug_scope = $4, description = $5, status = $6, blocked = $7,
     dispatch_continues = $8, pre_approved_by = $9, blocked_by = $10, blocked_reason = $11,
     agent_waiting_since = $12, agent_waiting_cause = $13, agent_waiting_on = $14,
-    agent_activity_at = $15, ticket_type = $16, impetus = $17, assignee = $18,
-    assignee_claimed = $19, created_by = $20, superseded_by_entity_id = $21, outcome = $22,
-    repository_id = $23, implemented_at = $24, implementing_at = $25, inspired_by = $26,
-    related_to = $27, error_issue = $28, priority = $29, updated_at = $30,
-    assignee_type = $31, assignee_id = $32
+    agent_activity_at = $15, ticket_type = $16, impetus = $17, created_by = $18,
+    superseded_by_entity_id = $19, outcome = $20, repository_id = $21, implemented_at = $22,
+    implementing_at = $23, inspired_by = $24, related_to = $25, error_issue = $26, priority = $27,
+    updated_at = $28
 where id = $1;
+
+-- name: SetHolder :exec
+-- Writes who holds the item. The caller has locked the row and judged its
+-- present holder.
+update entity set assignee = $2, assignee_type = $3, assignee_id = $4, assignee_claimed = $5 where id = $1;
+
+-- name: LockEntities :many
+-- Locks the items until the transaction ends, always in the same order.
+select * from entity where id = any(@ids::text[]) order by id for update;
 
 -- name: ListUnidentifiedHolders :many
 -- The items not at an end whose assignee is a name without an id.

@@ -42,6 +42,9 @@ const (
 	// The assignee by id: both or neither.
 	wireAssigneeType = "assigneeType"
 	wireAssigneeID   = "assigneeId"
+	// Who the writer says holds it now, by name or by id (splitExpected).
+	wireExpectedName = "expectedAssignee"
+	wireExpectedID   = "expectedAssigneeId"
 )
 
 const dependsOnRetired = `dependsOn is retired: name what this waits for in needs, e.g. "needs":[{"item":"qits-12","status":"VERIFIED"}]`
@@ -193,6 +196,18 @@ func inspiredBySchema() *ojson.Map {
 		" of an idea of the same project (GET /projects/api/ideas). An archived idea may be named.")
 }
 
+// setExpected adds the expected assignee to a write's properties. It is no
+// property of the item: it is stated beside the assignee.
+func setExpected(spec lifecycle.Spec, props *ojson.Map) {
+	if !spec.Permits(lifecycle.PropAssignee) {
+		return
+	}
+	props.Set(wireExpectedName, nullable(textSchema("Who holds it now, by name, as its writer knows it; user:<name> and agent:<name> say"+
+		" which of the two. For a holder without an id; else state expectedAssigneeId. Null is nobody.")))
+	props.Set(wireExpectedID, nullable(textSchema("Who holds it now, by id, as its writer knows it; null is nobody. A write that changes"+
+		" the assignee is a 409 when somebody else holds the item. A project agent has to state it to change the assignee of an item that somebody else holds.")))
+}
+
 func nullable(fragment *ojson.Map) *ojson.Map {
 	out := fragment.Clone()
 	t, _ := fragment.Get("type")
@@ -310,6 +325,7 @@ func updateSchema(archetype string) *ojson.Map {
 			props.Set(s.wire, s.schema)
 		}
 	}
+	setExpected(spec, props)
 	if archetype != lifecycle.Issue {
 		props.Set(wireInspiredBy, nullable(inspiredBySchema()))
 		props.Set(wirePriority, nullable(prioritySchema()))
@@ -350,6 +366,7 @@ func transitionSchema(archetype string) *ojson.Map {
 		}
 		props.Set(wireOutcome, outcomeSchema())
 	}
+	setExpected(spec, props)
 	props.Set(wireMembership, membershipSchema(archetype))
 	if !spec.MayBeRoot {
 		required = append(required, wireMembership)

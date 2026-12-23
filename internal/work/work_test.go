@@ -323,10 +323,10 @@ func TestPatch(t *testing.T) {
 		t.Fatalf("cleared: %v", got)
 	}
 
-	// A project agent takes only unassigned work.
+	// A project agent states whom it takes an item from (takeover_test.go).
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"assignee": "holder"})
 	pa := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-ada"}, "qits:agent")
-	f.refused(409, "alpha-2 is assigned to holder; a project agent takes only unassigned work", "PATCH", "/work/alpha-2", pa, map[string]any{"assignee": "ada"})
+	f.refused(409, "alpha-2 is assigned to holder. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee", "PATCH", "/work/alpha-2", pa, map[string]any{"assignee": "ada"})
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"assignee": "ada"})
 	f.must(200, "PATCH", "/work/alpha-2", pa, map[string]any{"assignee": "ada"})
 

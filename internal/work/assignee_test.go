@@ -332,13 +332,15 @@ func TestAProjectAgentHoldsByItsID(t *testing.T) {
 		return f.env.Idp.MintClaims(t, claims, "qits:agent")
 	}
 	mine, namesake, old := as(testkit.HolderID("agent both")), as(testkit.HolderID("another")), as("")
-	const held = "alpha-1 is assigned to both; a project agent takes only unassigned work"
+	const held = "alpha-1 is assigned to both. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee"
 	restate := map[string]any{"assignee": "agent:both"}
 
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, restate)
 	f.must(200, "PATCH", "/work/alpha-1", mine, restate)
 	f.must(200, "PATCH", "/work/alpha-1", old, restate)
-	f.refused(409, held, "PATCH", "/work/alpha-1", namesake, restate)
+	// Restated, the holder stays, whoever writes it.
+	f.holds(f.must(200, "PATCH", "/work/alpha-1", namesake, restate), "both", "AGENT", testkit.HolderID("agent both"))
+	f.refused(409, held, "PATCH", "/work/alpha-1", namesake, map[string]any{"assignee": "red-fox"})
 	// The pair alone is a write of the assignee too.
 	f.refused(409, held, "PATCH", "/work/alpha-1", namesake, map[string]any{"assigneeType": nil, "assigneeId": nil})
 	f.must(200, "PATCH", "/work/alpha-1", mine, map[string]any{"assignee": "red-fox"})

@@ -735,10 +735,14 @@ func (s Service) startPhase(ctx context.Context, e store.Entity, by *string) sto
 }
 
 // setColumn writes one change to e's row and audits it (Java
-// EntityDispatchService's setters).
+// EntityDispatchService's setters). The row is locked, so a change of the
+// assignee knows the one before it.
 func (s Service) setColumn(ctx context.Context, id string, by *string, change func(r *row)) (store.Entity, error) {
 	var out store.Entity
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		if _, err := q.LockEntities(ctx, []string{id}); err != nil {
+			return err
+		}
 		r, err := loadOne(ctx, q, id)
 		if err != nil {
 			return err
@@ -746,11 +750,18 @@ func (s Service) setColumn(ctx context.Context, id string, by *string, change fu
 		if r == nil {
 			return notFound(id)
 		}
+		before := heldBy(r.Entity)
+		claimed := r.AssigneeClaimed
 		change(r)
 		now := s.D.Clock()
 		r.UpdatedAt = now
 		if err := save(ctx, q, r.Entity); err != nil {
 			return err
+		}
+		if !before.same(heldBy(r.Entity)) || claimed != r.AssigneeClaimed {
+			if err := saveHolder(ctx, q, r.Entity); err != nil {
+				return err
+			}
 		}
 		out = r.Entity
 		return auditRow(ctx, q, now, r, r.ID, "UPDATE", by)

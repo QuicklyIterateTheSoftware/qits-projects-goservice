@@ -56,13 +56,14 @@ func TestRepositoryRuleParity(t *testing.T) {
 	}
 }
 
-// TestHolderRuleParity: Java WorkEntityDoors.refuseAnotherHoldersItem,
-// called from patch, and from PUT and the transition when the stated
-// assignee changes (qits-3422); create has no holder to refuse.
+// TestHolderRuleParity: patch, PUT and the transition have one rule for a
+// write that changes the assignee and does not state the present holder: only
+// a project agent is refused (qits-5035; Java refused it always). Create has
+// no holder to state.
 func TestHolderRuleParity(t *testing.T) {
 	f := setup(t)
 	f.ticket("alpha", "Bug") // alpha-1
-	held := "alpha-1 is assigned to someone; a project agent takes only unassigned work"
+	held := "alpha-1 is assigned to someone. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee"
 	pa := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-ada"}, "qits:agent")
 	agent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 	hold := func() { f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "someone"}) }
@@ -86,6 +87,8 @@ func TestHolderRuleParity(t *testing.T) {
 			if c.patch == 409 {
 				f.refused(409, held, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": "ada"})
 				f.refused(409, held, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": nil})
+				// The holder stated, it takes the item.
+				f.must(200, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": "ada", "expectedAssignee": "someone"})
 			} else {
 				f.must(200, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": "ada"})
 			}

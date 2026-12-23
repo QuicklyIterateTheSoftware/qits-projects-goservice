@@ -309,8 +309,12 @@ func TestBoot(t *testing.T) {
 	flow, refinement := guides[3].Previous, guides[2].Previous
 	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'guide.flow'", flow[len(flow)-1])
 	f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = 'guide.refinement'", refinement[len(refinement)-1])
+	for _, r := range guides[4:] { // the project agent's and the ad-hoc agent's, as qits-5035 found them
+		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", r.Previous[len(r.Previous)-1], r.Surface)
+	}
 	f.s.Boot(bg)
 	for key, want := range map[string]string{
+		"guide.project-agent": guides[4].Current, "guide.adhoc": guides[5].Current,
 		"project.delivery": desk.Current, "epic.chat": agentdefaults.Shipped("epic.chat").SystemPrompt, "epic.agent": "mine",
 		"guide.flow": agentdefaults.Shipped("guide.flow").SystemPrompt, "guide.refinement": agentdefaults.Shipped("guide.refinement").SystemPrompt,
 	} {
@@ -328,7 +332,7 @@ func TestBoot(t *testing.T) {
 	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "absent.surface", "", "x"); wrote || err != nil {
 		t.Fatal(wrote, err)
 	}
-	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=4") {
+	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=6") {
 		t.Fatal(f.logs.String())
 	}
 }

@@ -1051,6 +1051,22 @@ components:
           type: string
           format: uuid
           description: "The holder by id instead of by name; goes with assigneeType."
+        expectedAssignee:
+          type:
+          - string
+          - "null"
+          description: "Who holds the item now, by name, as you know it; user:<name> and agent:<name>
+            say which of the two. For a holder without an id; else state expectedAssigneeId. Null is
+            nobody. Ignored when the write does not change the assignee. When both are stated, both
+            must fit."
+        expectedAssigneeId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: "Who holds the item now, by id, as you know it; null is nobody. A write that
+            changes the assignee is a 409 when somebody else holds the item. A project agent that
+            states nothing expects nobody, unless it holds the item itself."
         supersededBy:
           type: string
         repositoryId:
@@ -2957,6 +2973,22 @@ components:
           - "null"
           format: uuid
           description: "The holder by id instead of by name; goes with assigneeType."
+        expectedAssignee:
+          type:
+          - string
+          - "null"
+          description: "Who holds the item now, by name, as you know it; user:<name> and agent:<name>
+            say which of the two. For a holder without an id; else state expectedAssigneeId. Null is
+            nobody. Ignored when the write does not change the assignee. When both are stated, both
+            must fit."
+        expectedAssigneeId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: "Who holds the item now, by id, as you know it; null is nobody. A write that
+            changes the assignee is a 409 when somebody else holds the item. A project agent that
+            states nothing expects nobody, unless it holds the item itself."
         repositoryId:
           type: string
           description: "A task's repository, by name or id, in the task's project. Cannot be cleared."
@@ -6968,7 +7000,10 @@ paths:
             \ which the platform sets when the wrapper release request carrying its\
             \ branch is finalized, or about 15 minutes after VERIFIED when no wrapper\
             \ branch or request exists — or a changed acceptance-criteria list from\
-            \ READY_FOR_DEV on"
+            \ READY_FOR_DEV on; or ASSIGNEE_CHANGED in error: the write changes the\
+            \ assignee, and somebody else than the stated holder has the item (the message\
+            \ says who), or a project agent changes it without stating\
+            \ the holder"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so the assignee\
             \ could not be checked; nothing is written, try again"
@@ -7006,7 +7041,8 @@ paths:
         - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
           schema with the required fields named, and exits with 0."
         - "Refusals: 400 a state it does not take, 403 your roles or another project, 404 an item it
-          does not know, 409 a status move that belongs to `qits work status`, 503 the assignee could not be checked: try again."
+          does not know, 409 a status move that belongs to `qits work status`, or an assignee that
+          somebody else than the expected one holds, 503 the assignee could not be checked: try again."
         examples:
         - "qits work --entity qits-100 replace </dev/null"
         - "jq '.title = \"The log view stops at 64 KiB\"' item.json | qits work --entity qits-100
@@ -7046,7 +7082,10 @@ paths:
         "409":
           description: "A status this door may not state (a change to or from READY_FOR_DEV,\
             \ a jump into started work, a gated move — those go through POST /work/{qualifiedId}/status),\
-            \ or a changed acceptance-criteria list from READY_FOR_DEV on"
+            \ or a changed acceptance-criteria list from READY_FOR_DEV on; or ASSIGNEE_CHANGED in error: the write changes the\
+            \ assignee, and somebody else than the stated holder has the item (the message\
+            \ says who), or a project agent changes it without stating\
+            \ the holder"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so the assignee\
             \ could not be checked; nothing is written, try again"
@@ -7114,7 +7153,10 @@ paths:
         "409":
           description: "The owning epic's status freezes what the patch touches, the\
             \ acceptance criteria are changed from READY_FOR_DEV on, or a priority\
-            \ is written on a DONE or DROPPED entity"
+            \ is written on a DONE or DROPPED entity; or ASSIGNEE_CHANGED in error: the write changes the\
+            \ assignee, and somebody else than the stated holder has the item (the message\
+            \ says who), or a project agent changes it without stating\
+            \ the holder"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so the assignee\
             \ could not be checked; nothing is written, try again"
