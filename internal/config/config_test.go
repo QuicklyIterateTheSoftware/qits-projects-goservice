@@ -29,7 +29,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != ":8080" || c.DBRetryDeadline != 15*time.Second ||
+	if c.Addr != ":8080" || c.DBRetryDeadline != 15*time.Second || c.OrphanSweepInterval != 5*time.Minute ||
 		c.GithostURL != "https://githost.qits.example.test" || c.WorkspacesURL != "https://workspaces.qits.example.test" ||
 		c.ReleaseURL != "https://release.qits.example.test" || c.Desk.SystemURL != "https://system.qits.example.test" {
 		t.Fatalf("defaults: %+v", c)
@@ -87,9 +87,12 @@ func TestLoadNamesEveryMissingSetting(t *testing.T) {
 func TestLoadRefusesABadDuration(t *testing.T) {
 	for _, v := range []string{"soon", "-5s", "0s"} {
 		set(t)
-		t.Setenv("QITS_PROJECTS_DB_RETRY_DEADLINE", v)
-		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_DB_RETRY_DEADLINE") {
-			t.Fatalf("%q: %v", v, err)
+		for _, name := range []string{"QITS_PROJECTS_DB_RETRY_DEADLINE", "QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL"} {
+			t.Setenv(name, v)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatalf("%q: %v", v, err)
+			}
+			t.Setenv(name, "")
 		}
 	}
 }

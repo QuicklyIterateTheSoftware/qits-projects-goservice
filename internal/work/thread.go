@@ -132,12 +132,12 @@ func (s Service) comments(ctx context.Context, c caller.Caller, e store.Entity) 
 // root and announces it (Java WorkEntityDoors.addComment). The author is
 // the caller's agent, else its principal; the agent's work item is asked
 // of qits-workspaces before the write. The caller's project binding is
-// checked before.
-func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity, body string) (Comment, error) {
+// checked before. also, when given, runs in the write's transaction, ahead of it.
+func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity, body string, also ...func(q *store.Queries) error) (Comment, error) {
 	by := changedBy(c)
 	author := commentAuthor(c)
 	authorWork := s.authorWork(ctx, c)
-	cm, root, err := s.writeComment(ctx, e, author, authorWork, body, by)
+	cm, root, err := s.writeComment(ctx, e, author, authorWork, body, by, also...)
 	if err != nil {
 		return Comment{}, err
 	}
@@ -157,11 +157,16 @@ func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity
 
 // writeComment inserts a comment and its audit entry in one transaction;
 // it answers the comment and the audit root.
-func (s Service) writeComment(ctx context.Context, e store.Entity, author, authorWork *string, body string, by *string) (store.EntityComment, string, error) {
+func (s Service) writeComment(ctx context.Context, e store.Entity, author, authorWork *string, body string, by *string, also ...func(q *store.Queries) error) (store.EntityComment, string, error) {
 	now := s.D.Clock()
 	cm := store.EntityComment{ID: newID(), EntityID: e.ID, Author: author, AuthorWorkID: authorWork, Body: body, CreatedAt: now, UpdatedAt: now}
 	var root string
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		for _, do := range also {
+			if err := do(q); err != nil {
+				return err
+			}
+		}
 		return s.insertComment(ctx, q, cm, by, &root)
 	})
 	return cm, root, err

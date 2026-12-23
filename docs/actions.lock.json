@@ -600,6 +600,17 @@
         }
       ]
     },
+    "work orphaned": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "work rank": {
       "args": [
         {

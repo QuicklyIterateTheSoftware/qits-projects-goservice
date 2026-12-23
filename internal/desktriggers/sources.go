@@ -15,6 +15,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
 // lines are "- <item> (<label>)", one a line (Java DeskTriggerEventRow.line).
@@ -137,7 +138,9 @@ func (workVerified) Render(_ string, events []store.DeskTriggerEvent) string {
 }
 
 // issueAnswered: a person resolved an issue or commented on it (Java
-// IssueAnsweredSource). An agent's comment does not count.
+// IssueAnsweredSource). An agent's comment does not count, nor does what this
+// service writes itself, such as the items it names in an issue: a person has
+// yet to answer that.
 type issueAnswered struct{ news }
 
 func (issueAnswered) ID() string { return "issue-answered" }
@@ -154,7 +157,8 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 		}
 		var out []Trigger
 		for _, e := range entries {
-			if e.Archetype != "ISSUE" || e.Status != "RESOLVED" || text(e.StatusBefore) == "RESOLVED" || e.ProjectID == "" {
+			if e.Archetype != "ISSUE" || e.Status != "RESOLVED" || text(e.StatusBefore) == "RESOLVED" || e.ProjectID == "" ||
+				text(e.ChangedBy) == work.IssuePrincipal {
 				continue
 			}
 			ref, pid, err := qualifiedOf(ctx, q, e.ProjectID, e.Number)
@@ -171,7 +175,7 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 		return out, nil
 	}
 	c, id, err := commented(f)
-	if err != nil || c.Archetype != "ISSUE" || c.AuthorAgentOf != nil || c.ProjectID == "" {
+	if err != nil || c.Archetype != "ISSUE" || c.AuthorAgentOf != nil || c.ProjectID == "" || text(c.ChangedBy) == work.IssuePrincipal {
 		return nil, err
 	}
 	ref, pid, err := qualifiedOf(ctx, q, c.ProjectID, c.Number)

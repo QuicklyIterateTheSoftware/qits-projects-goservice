@@ -78,6 +78,14 @@ func (e *Unavailable) Error() string {
 }
 func (e *Unavailable) Unwrap() error { return e.Err }
 
+// Why says in plain words why System could not be asked.
+func (e *Unavailable) Why() string {
+	if errors.Is(e.Err, errNoUsers) {
+		return e.System + " lists no users at all, which cannot be right"
+	}
+	return e.System + " does not answer"
+}
+
 // Directory looks holders up. The zero value knows no system to ask, so
 // every lookup is Unavailable.
 type Directory struct {
@@ -108,8 +116,8 @@ func (d *Directory) recent(at time.Time) bool { return !at.IsZero() && d.now().S
 
 var errNotConfigured = errors.New("it is not configured")
 
-// people are the users as holders, by name; fresh asks again.
-func (d *Directory) people(ctx context.Context, fresh bool) ([]Holder, error) {
+// persons are the users as qits-idp lists them; fresh asks again.
+func (d *Directory) persons(ctx context.Context, fresh bool) ([]Person, error) {
 	if d == nil || d.Users == nil {
 		return nil, &Unavailable{"qits-idp", errNotConfigured}
 	}
@@ -127,13 +135,26 @@ func (d *Directory) people(ctx context.Context, fresh bool) ([]Holder, error) {
 		d.users = known
 		d.mu.Unlock()
 	}
-	out := make([]Holder, 0, len(known.rows))
-	for _, p := range known.rows {
+	return known.rows, nil
+}
+
+// people are the users as holders, by name; fresh asks again.
+func (d *Directory) people(ctx context.Context, fresh bool) ([]Holder, error) {
+	rows, err := d.persons(ctx, fresh)
+	if err != nil {
+		return nil, err
+	}
+	return peopleOf(rows), nil
+}
+
+func peopleOf(rows []Person) []Holder {
+	out := make([]Holder, 0, len(rows))
+	for _, p := range rows {
 		if p.Username != "" && p.Subject != "" {
 			out = append(out, Holder{User, p.Subject, p.Username})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // live are the project's live agents; fresh asks again.
@@ -168,13 +189,17 @@ func (d *Directory) machines(ctx context.Context, slug string, fresh bool) ([]Ho
 	if err != nil {
 		return nil, err
 	}
+	return machinesOf(rows), nil
+}
+
+func machinesOf(rows []workspaces.LiveAgent) []Holder {
 	var out []Holder
 	for _, a := range rows {
 		if n := a.DisplayName(); n != "" {
 			out = append(out, Holder{Agent, a.AgentID, n})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // SplitName is the name without its prefix, and the type the prefix says;
@@ -305,26 +330,33 @@ func (d *Directory) Identify(ctx context.Context, p Project, name, workID string
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
-	if found := append(named(users, name), named(agents, name)...); len(found) > 0 {
-		if len(found) > 1 {
-			return nil, nil
-		}
-		return &found[0], nil
-	}
 	if !dispatched {
-		return nil, nil
+		return identify(users, agents, nil, name, workID), nil
 	}
 	rows, err := d.live(ctx, p.Slug, false)
 	if err != nil {
 		return nil, err
 	}
-	for _, a := range rows {
+	return identify(users, agents, rows, name, workID), nil
+}
+
+// identify is the one user or agent with that name, else the agent of
+// dispatched that was sent onto the item workID; nil for nobody, or when the
+// name is not clear.
+func identify(users, agents []Holder, dispatched []workspaces.LiveAgent, name, workID string) *Holder {
+	name = strings.TrimSpace(name)
+	if found := append(named(users, name), named(agents, name)...); len(found) > 0 {
+		if len(found) > 1 {
+			return nil
+		}
+		return &found[0]
+	}
+	for _, a := range dispatched {
 		if a.WorkID != "" && a.WorkID == workID && a.DisplayName() != "" {
-			return &Holder{Agent, a.AgentID, a.DisplayName()}, nil
+			return &Holder{Agent, a.AgentID, a.DisplayName()}
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 // valid lists the names that can be stated.

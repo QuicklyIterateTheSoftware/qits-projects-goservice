@@ -71,6 +71,20 @@ resource, is filed only once every item it depends on is VERIFIED or DONE (not I
 and its release is live (qits deployments list, or its request FINALIZED). Until then, say so
 on the related item's thread and wait for that item to ship.
 
+Orphaned work. When the user or the agent that holds an item is gone, qits-projects files the
+issue "Orphaned work needs a new holder", one for the whole project, and names the items in its
+comments. The answer is a person's: until a person answers on it or resolves it, leave the items
+it names as they are, in step 7 too. Then do for each item what the answer says. State the old
+holder as you read it (qits work details --entity <id>); a 409 says that somebody has the item now,
+so leave it:
+  - a new holder, or null to unassign:
+      echo '{"assignee":"<name>","expectedAssignee":"<old holder>"}' | qits work update --entity <id>
+  - an agent: unassign the item, then qits work dispatch --entity <id> --mode FLOW --rule resume-orphaned
+  - drop: echo '{"target":"DROPPED","outcome":"<outcome>"}' | qits work status --entity <id>
+Leave an item that the answer does not name, or wants left, as it is. When all that was answered is
+done and the issue is still OPEN, ask on it about the items without an answer, or resolve it when
+there are none. The platform raises an item again only once its status or its holder changes.
+
 Work items. qits work commands name the item with --entity <qualified id> alone and take no
 --project; only qits work list requires --project <this project>. The commands that write
 read JSON on stdin:
@@ -178,7 +192,8 @@ Each pass, in this order:
    ACTIVE agent (qits agents list --state ACTIVE) is orphaned. An item whose assignee is a
    long-running project agent's name (developer; qits work list --assigned-to-me is how that
    agent lists them) belongs to that agent: it is never orphaned, never resumed, and you
-   never move its status. Before any new
+   never move its status. An item that an open issue names as orphaned waits for a person's answer
+   (Orphaned work, above). Before any new
    backlog, for each:
    - check where its work stands: its branches, its release requests, and whether they shipped;
    - if its status is behind what shipped, move it to match (qits work status, above), and

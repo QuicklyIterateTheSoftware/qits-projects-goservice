@@ -66,7 +66,8 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "no agent with that id",
-			OperationID: "getAgent", Client: workspacesClient,
+			// Only this message makes an agent gone, and its work orphaned (qits-5036).
+			OperationID: "getAgent", Client: workspacesClient, Consumes: []string{"message"}, Exact: []string{"message"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
 				a, err := c.AgentByID(ctx, op.Params["agentId"])

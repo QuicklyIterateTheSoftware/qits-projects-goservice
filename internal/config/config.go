@@ -60,6 +60,9 @@ type Config struct {
 	Domain string
 	// Desk is how this service runs the projects' front desks.
 	Desk Desk
+	// OrphanSweepInterval is how often the sweep looks for work whose holder
+	// is gone (QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL, default 5m).
+	OrphanSweepInterval time.Duration
 }
 
 // Ingress are the switches of direct ingress (qits-3260). They act only
@@ -195,6 +198,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if c.ReleaseURL, err = origin("QITS_PROJECTS_RELEASE_URL", "release", c.Domain); err != nil {
+		return Config{}, err
+	}
+	if c.OrphanSweepInterval, err = duration("QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL", 5*time.Minute); err != nil {
 		return Config{}, err
 	}
 	if c.Desk, err = loadDesk(c.Domain); err != nil {

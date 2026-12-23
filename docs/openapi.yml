@@ -1023,6 +1023,31 @@ components:
         unmetNeeds:
           type: integer
           format: int32
+    OrphanedWork:
+      description: "A work item whose holder is gone, as the work list shows it."
+      allOf:
+      - $ref: "#/components/schemas/EntitySummary"
+      - type: object
+        required:
+        - holderGoneSince
+        properties:
+          holderGoneSince:
+            type:
+            - string
+            - "null"
+            format: date-time
+            description: "When the platform first saw that the holder is gone; null when it has not seen
+              it yet."
+    OrphanedWorkList:
+      description: "A project's orphaned work, the newest change first."
+      type: object
+      required:
+      - entities
+      properties:
+        entities:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrphanedWork"
     EntityTransition:
       type: object
       properties:
@@ -5813,6 +5838,73 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+        - qits:agent
+  /projects/api/projects/{project}/work/orphaned:
+    get:
+      summary: The work of a project whose holder is gone
+      description: "The project's orphaned work, the newest change first: every item that is assigned,
+        is not VERIFIED, DONE or DROPPED, and whose holder is gone. A user is gone once deleted, an
+        agent once removed; a stopped agent still holds its work. A name without an id is nobody's,
+        unless it is one user's or one live agent's name, or the token of an agent dispatched onto the
+        item that still lives. Each item is as the work list shows it, with holderGoneSince: when the
+        platform first saw that the holder is gone, null when it has not seen it yet. After an hour
+        the project's issue about orphaned work counts the item. When qits-idp or qits-workspaces
+        does not answer, the answer is a 503 that names the system, never an empty list. The project is
+        its slug, its name or its id."
+      operationId: listOrphanedWork
+      x-qits-action:
+        version: 1
+        command: work orphaned
+        summary: "List a project's orphaned work: the items assigned to a user or an agent that is gone,
+          the newest change first."
+        notes:
+        - "An item is orphaned when it is assigned, is not VERIFIED, DONE or DROPPED, and its holder is
+          gone: a deleted user, a removed agent, or an old name that is nobody's. A stopped agent still
+          holds its work."
+        - "holderGoneSince is when the platform first saw that the holder is gone; empty when it has not
+          yet. After an hour the project's issue \"Orphaned work needs a new holder\" counts the item."
+        - "Give an item a new holder, or none, with `qits work update`."
+        - "Refusals: 404 a project it does not know, 503 qits-idp or qits-workspaces does not answer, so
+          it is not known what is orphaned."
+        examples:
+        - "qits work orphaned --project qits"
+        - "qits work orphaned --project qits -o json"
+        args:
+          project: { completes: projects list }
+        output:
+          rows: entities
+          columns: [qualifiedId, archetype, status, assignee, holderGoneSince, updatedAt, title]
+      parameters:
+      - name: project
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The orphaned items, the newest change first; empty when there are none"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrphanedWorkList"
+        "404":
+          description: No such project
+        "503":
+          description: "qits-idp or qits-workspaces does not answer, so it is not known which work is
+            orphaned"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Project Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
         - qits:agent
   /projects/api/projects/{project}/work/workspaces:
     get:

@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 96 {
-		t.Fatalf("%d texts, %d checksums; 96 ship", seen, len(checksums))
+	if seen != len(checksums) || seen != 97 {
+		t.Fatalf("%d texts, %d checksums; 97 ship", seen, len(checksums))
 	}
 }
 
@@ -191,10 +191,10 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 33 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 34 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_4237_PRE_DELIVERY_DESK_PROMPT") {
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5036_PRE_DELIVERY_DESK_PROMPT") {
 		t.Fatal("the brief qits-4237 replaced does not roll forward")
 	}
 	for _, r := range append(briefs, desk) {

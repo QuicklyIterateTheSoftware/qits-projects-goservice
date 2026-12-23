@@ -67,6 +67,8 @@ var served = []string{
 	"getRefinementPromptDraft", "saveRefinementPromptDraft", "deleteRefinementPromptDraft",
 	// qits-3873: the wrapper-closings read.
 	"listWrapperClosings",
+	// qits-5036: the work whose holder is gone.
+	"listOrphanedWork",
 }
 
 // offThread are the events this service publishes off the request, as the Java service did: when

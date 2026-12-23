@@ -896,6 +896,35 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.OrphanedWork",
+      "table": "orphaned_work",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listOrphanedWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/work/orphaned",
+          "dto": "OrphanedWorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.OrphanedWorkIssue",
+      "table": "orphaned_work_issue",
+      "marking": "technical",
+      "reason": "The one open issue of each project about its orphaned work, so that there is never a second; the issue itself is a work item",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Pitch",
       "table": "pitch",
       "marking": "domain",

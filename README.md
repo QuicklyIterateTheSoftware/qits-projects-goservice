@@ -342,6 +342,15 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   live agent's of the item's project: else 400 with the names there are, or 503 when the service to ask
   does not answer. The present holder restated is never refused, so an item can be read and written
   back. Its name alone is looked up again: it may be a new agent's by now.
+- **Orphaned work** (qits-5036, `internal/assignees/gone.go`, `internal/work/orphans.go`): an item that is
+  assigned, is not VERIFIED, DONE or DROPPED, and whose holder is gone: the user is deleted, the agent is
+  not ACTIVE any more, or a name without an id is nobody's. `GET /projects/{project}/work/orphaned` lists
+  it at once; when qits-idp or qits-workspaces does not answer, it is a 503 and nothing counts as orphaned.
+  A sweep (one replica at a time) keeps since when each holder is gone (`orphaned_work`) and files one
+  issue per project (`orphaned_work_issue`) about the items gone for an hour. Comments name the items;
+  the description states how many. The service resolves the issue when none is left. When somebody else
+  closes it, its items are left alone until their status or their holder changes. The desk hears a
+  person's answer, never what the service writes on the issue itself.
 - **Taking over** (qits-5035): a PATCH, a PUT and a transition entry may state who holds the item now, in
   `expectedAssigneeId` or, for a holder without an id, `expectedAssignee`; null is nobody. When the write
   changes the assignee and the statement does not fit, it is a 409 with `"error": "ASSIGNEE_CHANGED"`
@@ -517,6 +526,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Default `https://system.qits.<QITS_DOMAIN>`. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
+| `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
 | `QITS_PROJECTS_DESK_TRIGGERS_WINDOW`, `_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how long a window collects, how often the sweep runs, how long a closed window may stay owed, how long a typed one may wait for its turn. Defaults `15m`, `30s`, `4h`, `60s`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |
 | `QITS_GO_MODULE_PREFIX` | What the platform's own Go modules start with, as the sources' `go.mod` files carry it. Set it (the same in qits-artifacts-goservice and qits-release-service) on a platform whose domain is not the sources': a desk is told it by the same name, and its `GONOSUMDB` names it. Another value makes each desk's container anew. Default: not set, and nothing is told, as with `qits.<QITS_DOMAIN>`. It must be `qits.` and a domain name; any other value, a blank one too, stops the start. |
@@ -735,6 +745,7 @@ also touch repositories.
 | IdeaController | POST | `/projects/api/ideas/{id}/unarchive` | unarchiveIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |
 | ProjectWorkController | GET | `/projects/api/projects/{project}/work` | listProjectWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | ProjectWorkController | GET | `/projects/api/projects/{project}/work/briefs` | listProjectWorkBriefs | admin, admin-agent, desk-admin, agent | here, qits-3391 |
+| ProjectWorkController | GET | `/projects/api/projects/{project}/work/orphaned` | listOrphanedWork | admin, admin-agent, desk-admin, system, agent | here, qits-5036 |
 | WorkArchetypesController | GET | `/projects/api/work/archetypes` | listWorkArchetypes | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkArchetypesController | GET | `/projects/api/work/archetypes/{archetype}/schemas/{door}` | getWorkArchetypeSchema | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkAuditController | GET | `/projects/api/work/{qualifiedId}/audit` | getWorkAudit | admin, admin-agent, desk-admin, agent | here, qits-3391 |

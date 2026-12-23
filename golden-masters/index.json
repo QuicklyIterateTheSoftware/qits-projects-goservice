@@ -1991,6 +1991,39 @@
       ]
     },
     {
+      "name": "a project with orphaned work",
+      "slug": "a-project-with-orphaned-work",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listOrphanedWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/work/orphaned",
+          "status": 200,
+          "file": "a-project-with-orphaned-work/listOrphanedWork.json",
+          "frozen": {
+            "ids": [
+              "$.entities[*].id",
+              "$.entities[*].projectId",
+              "$.entities[*].slugScope"
+            ],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt",
+              "$.entities[*].holderGoneSince"
+            ],
+            "strings": [
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a project with refined work",
       "slug": "a-project-with-refined-work",
       "params": {

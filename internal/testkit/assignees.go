@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -72,6 +73,25 @@ func (h *Holders) AddAgents(names ...string) *Holders {
 		h.AddAgent(workspaces.LiveAgent{Name: n})
 	}
 	return h
+}
+
+// RemoveUser deletes the user.
+func (h *Holders) RemoveUser(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.people = slices.DeleteFunc(h.people, func(p assignees.Person) bool { return p.Username == name })
+}
+
+// SetAgentState moves the agent with that name; "" forgets it.
+func (h *Holders) SetAgentState(name, state string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.agents = slices.DeleteFunc(h.agents, func(a workspaces.LiveAgent) bool { return state == "" && a.DisplayName() == name })
+	for i := range h.agents {
+		if h.agents[i].DisplayName() == name {
+			h.agents[i].State = state
+		}
+	}
 }
 
 // Fail makes the two services fail with these errors; nil answers again.

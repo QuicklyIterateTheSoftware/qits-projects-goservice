@@ -34,6 +34,14 @@ func TestLiveAgents(t *testing.T) {
 	if _, err := c.LiveAgents(t.Context(), "x"); err == nil || !strings.Contains(err.Error(), "unreadable") {
 		t.Fatal(err)
 	}
+	reply = answer(200, `{}`)
+	if _, err := c.LiveAgents(t.Context(), "x"); err == nil || !strings.Contains(err.Error(), "no list") {
+		t.Fatal(err)
+	}
+	reply = answer(200, `{"agents":[]}`)
+	if got, err := c.LiveAgents(t.Context(), "x"); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
 	reply = answer(503, `down`)
 	if _, err := c.LiveAgents(t.Context(), "x"); err == nil || !strings.Contains(err.Error(), "503") {
 		t.Fatal(err)
@@ -43,7 +51,8 @@ func TestLiveAgents(t *testing.T) {
 func TestAgentByID(t *testing.T) {
 	c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
 		"GET /workspaces/api/agents/a1":    answer(200, `{"agentId":"A1","state":"REMOVED","entityId":"alpha-7"}`),
-		"GET /workspaces/api/agents/gone":  answer(404, ``),
+		"GET /workspaces/api/agents/gone":  answer(404, `{"message":"Agent not found: gone"}`),
+		"GET /workspaces/api/agents/lost":  answer(404, `404 page not found`),
 		"GET /workspaces/api/agents/other": answer(200, `{"agentId":"a1"}`),
 		"GET /workspaces/api/agents/junk":  answer(200, `nope`),
 		"GET /workspaces/api/agents/down":  answer(503, `down`),
@@ -54,7 +63,7 @@ func TestAgentByID(t *testing.T) {
 	if got, err := c.AgentByID(t.Context(), "gone"); err != nil || got != nil {
 		t.Fatalf("%+v %v", got, err)
 	}
-	for _, id := range []string{"other", "junk", "down"} {
+	for _, id := range []string{"other", "junk", "down", "lost"} {
 		if got, err := c.AgentByID(t.Context(), id); err == nil || got != nil {
 			t.Fatalf("%s: %+v %v", id, got, err)
 		}

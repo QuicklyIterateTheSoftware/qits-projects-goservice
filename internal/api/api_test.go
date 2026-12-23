@@ -23,7 +23,7 @@ var wantCounts = map[string]int{
 	"ProjectEventsController":                                    1,
 	"ProjectWorkWorkspacesController":                            1,
 	"WorkWorkspacesController":                                   1,
-	"ProjectWorkController":                                      2,
+	"ProjectWorkController":                                      3,
 	"WorkArchetypesController":                                   2,
 	"WorkAuditController":                                        1,
 	"WorkChildrenController":                                     2,
@@ -55,7 +55,7 @@ var wantCounts = map[string]int{
 	"AgentControlSocket, DaemonStreamRoute, ContainerProxyRoute": 3,
 }
 
-const wantTotal = 111
+const wantTotal = 112
 
 // known are every role the Java service names; other is one it never
 // admits.
@@ -81,7 +81,7 @@ func TestTablesHoldEveryJavaRoute(t *testing.T) {
 	}
 }
 
-var task = regexp.MustCompile(`^qits-(339[0-6]|3873)$`)
+var task = regexp.MustCompile(`^qits-(339[0-6]|3873|5036)$`)
 
 // What moves to qits-release (epic qits-3367) and the githost (epic
 // qits-3368) has no route here.

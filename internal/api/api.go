@@ -154,6 +154,7 @@ const (
 	taskDesk        = "qits-3395" // the desk, desk triggers and named agents
 	taskDispatch    = "qits-3396" // dispatch and phase advance
 	taskClosings    = "qits-3873" // the wrapper-closings read
+	taskOrphans     = "qits-5036" // the orphaned work of a project
 )
 
 const prefix = "/projects/api"
@@ -237,6 +238,7 @@ var workWorkspacesController = Table{"WorkWorkspacesController", []Route{
 var projectWorkController = Table{"ProjectWorkController", []Route{
 	{Method: "GET", Path: prefix + "/projects/{project}/work", Roles: []string{Admin, AdminAgent, DeskAdmin, System, Agent}, Task: taskWork},
 	{Method: "GET", Path: prefix + "/projects/{project}/work/briefs", Roles: []string{Admin, AdminAgent, DeskAdmin, Agent}, Task: taskWork},
+	{Method: "GET", Path: prefix + "/projects/{project}/work/orphaned", Roles: []string{Admin, AdminAgent, DeskAdmin, System, Agent}, Task: taskOrphans},
 }}
 
 // WorkArchetypesController (qits-3391).

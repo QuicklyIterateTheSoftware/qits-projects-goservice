@@ -173,6 +173,14 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			}
 			app.JSON(w, http.StatusOK, map[string]any{"briefs": out})
 		},
+		"GET " + prefix + "/projects/{project}/work/orphaned": func(w http.ResponseWriter, r *http.Request) {
+			out, err := s.orphaned(r.Context(), r.PathValue("project"))
+			if err != nil {
+				fail(w, r, err)
+				return
+			}
+			app.JSON(w, http.StatusOK, map[string]any{"entities": out})
+		},
 		"POST " + prefix + "/work/{qualifiedId}/status": func(w http.ResponseWriter, r *http.Request) {
 			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
 			if err != nil {

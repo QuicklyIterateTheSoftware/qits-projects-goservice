@@ -671,6 +671,20 @@ var stateSetups = map[string]stateSetup{
 		b.env.Deps.Releases = ledger
 		return seeded{params("projectId", p.id, "qualifiedId", tickets[1].qid), []string{tok}}
 	},
+	"a-project-with-orphaned-work": func(t testing.TB, b *backend, state string) seeded {
+		// The newer item's agent is gone, and the sweep has seen it; the older one has a name from
+		// before the ids, which is nobody's, and was not seen yet. The third has a holder.
+		tok := token()
+		p := b.contract(tok, state)
+		old, gone, had := b.ticket(p, "Export the invoices as CSV"), b.ticket(p, "Sort the invoices"), b.ticket(p, "Print the invoices")
+		b.call(seederName, "PATCH", "/work/"+had.qid, map[string]any{"assignee": personName})
+		b.sql("update entity set assignee = 'old-helper', assignee_claimed = true where id = $1", old.id)
+		agent := testkit.HolderID("red-fox")
+		b.sql("update entity set assignee = 'red-fox', assignee_type = 'AGENT', assignee_id = $2, assignee_claimed = true where id = $1", gone.id, agent)
+		b.sql(`insert into orphaned_work (entity_id, project_id, assignee, assignee_type, assignee_id, gone_since, status)
+			values ($1, $2, 'red-fox', 'AGENT', $3, now(), 'REPORTED')`, gone.id, p.id, agent)
+		return seeded{params("projectId", p.id), []string{tok}}
+	},
 	"a-released-request-whose-deploy-is-held-for-a-ticket": func(t testing.TB, b *backend, state string) seeded {
 		// The release request is qits-release's; only its ids are params here.
 		tok := token()

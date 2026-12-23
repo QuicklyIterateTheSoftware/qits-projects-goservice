@@ -63,8 +63,15 @@ func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgen
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("qits-workspaces answered a list of agents that is unreadable: %w", err)
 	}
+	if answer.Agents == nil {
+		return nil, fmt.Errorf("qits-workspaces answered no list of agents: %s", clip(body))
+	}
 	return answer.Agents, nil
 }
+
+// noSuchAgent starts the message of qits-workspaces' 404 for an agent it does
+// not know. Any other 404 says nothing about the agent.
+const noSuchAgent = "Agent not found"
 
 // AgentByID is the agent agentID in any state; nil when qits-workspaces knows
 // none.
@@ -73,7 +80,7 @@ func (c *Client) AgentByID(ctx context.Context, agentID string) (*LiveAgent, err
 	switch {
 	case err != nil:
 		return nil, err
-	case status == http.StatusNotFound:
+	case status == http.StatusNotFound && strings.Contains(string(body), noSuchAgent):
 		return nil, nil
 	case status != http.StatusOK:
 		return nil, fmt.Errorf("qits-workspaces refused an agent lookup with %d: %s", status, clip(body))

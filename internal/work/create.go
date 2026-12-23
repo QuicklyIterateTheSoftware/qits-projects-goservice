@@ -382,6 +382,8 @@ type newRow struct {
 	inspiredBy, relatedTo, errorIssue                     *string
 	criteria, tags                                        []string
 	holder                                                holderChange
+	// also, when set, runs in the item's transaction, with the item's id.
+	also func(q *store.Queries, id string) error
 }
 
 // intake are the create's required texts, in Java's order and words.
@@ -546,6 +548,11 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		}
 		if len(needs) > 0 {
 			if err := writeNeeds(ctx, q, id, needs, now); err != nil {
+				return err
+			}
+		}
+		if w.also != nil {
+			if err := w.also(q, id); err != nil {
 				return err
 			}
 		}

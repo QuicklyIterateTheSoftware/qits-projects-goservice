@@ -327,6 +327,24 @@ type NamedAgent struct {
 	CreatedAt     time.Time
 }
 
+type OrphanedWork struct {
+	EntityID     string
+	ProjectID    string
+	Assignee     string
+	AssigneeType *string
+	AssigneeID   *string
+	GoneSince    time.Time
+	Status       string
+	IssueID      *string
+	Answered     bool
+}
+
+type OrphanedWorkIssue struct {
+	ProjectID string
+	IssueID   string
+	Items     int32
+}
+
 type Pitch struct {
 	ID              string
 	ProjectID       string
