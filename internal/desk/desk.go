@@ -100,6 +100,7 @@ func Attach(d *app.Deps, leases systemleases.Leases) *Service {
 		cfg.DaemonAPIPort = 13338
 	}
 	s.Host = daemon.New(cfg.DaemonAPIToken, cfg.DaemonAPIPort, s.boundSubject, d.Log)
+	s.Host.Elsewhere = s.runs
 	s.named = &namedStates{s: s, announced: map[string]announced{}}
 	d.Desk = s
 	d.NamedAgents = resolver{s}

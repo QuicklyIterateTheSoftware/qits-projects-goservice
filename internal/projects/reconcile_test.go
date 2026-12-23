@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -53,6 +55,23 @@ agents:
 				c.StandingAgents[1] == (projects.StandingAgent{Name: "reviewer-2", Description: "", Surface: "custom.reviewer"})
 		}},
 		{"empty agents", "agents: ~\n", func(c projects.Config) bool { return len(c.StandingAgents) == 0 }},
+		{"names", `
+names:
+  - application: qits-nodes
+    path: /nodes/api/names
+  - application: qits-deployments
+    path: /deployments/api/names
+    note: an unknown key
+  - application: qits-deployments
+    path: /deployments/api/public-names
+`, func(c projects.Config) bool {
+			return slices.Equal(c.Names, []events.NameSource{{Application: "qits-nodes", Path: "/nodes/api/names"},
+				{Application: "qits-deployments", Path: "/deployments/api/names"},
+				{Application: "qits-deployments", Path: "/deployments/api/public-names"}})
+		}},
+		{"no names", "supports_environments: true\n", func(c projects.Config) bool { return len(c.Names) == 0 }},
+		{"null names", "names: ~\n", func(c projects.Config) bool { return len(c.Names) == 0 }},
+		{"empty names", "names: []\n", func(c projects.Config) bool { return len(c.Names) == 0 }},
 		{"blank surface defaults", "agents:\n  - name: dev\n    surface: '  '\n", func(c projects.Config) bool {
 			return len(c.StandingAgents) == 1 && c.StandingAgents[0].Surface == "project.agent"
 		}},
@@ -77,6 +96,20 @@ agents:
 		{"release_requests: 1", "Expected a mapping at 'release_requests'"},
 		{"release_requests:\n  feature_freeze: 21", "Expected an integer from 0 to 20"},
 		{"release_requests:\n  feature_freeze: x", "Expected an integer from 0 to 20"},
+		{"names: qits-deployments", "Expected a list at 'names'"},
+		{"names: [qits-deployments]", "Expected a mapping at 'names[0]'"},
+		{"names:\n  - path: /a", "at 'names[0].application'"},
+		{"names:\n  - {application: 7, path: /a}", "at 'names[0].application'"},
+		{"names:\n  - {application: Qits, path: /a}", "at 'names[0].application'"},
+		{"names:\n  - {application: qits.example, path: /a}", "at 'names[0].application'"},
+		{"names:\n  - {application: a, path: /a}\n  - {application: a}", "at 'names[1].path'"},
+		{"names:\n  - {application: a, path: a/b}", "at 'names[0].path'"},
+		{"names:\n  - {application: a, path: /}", "at 'names[0].path'"},
+		{"names:\n  - {application: a, path: //evil/names}", "at 'names[0].path'"},
+		{"names:\n  - {application: a, path: 'https://evil/names'}", "at 'names[0].path'"},
+		{"names:\n  - {application: a, path: /a/../b}", "at 'names[0].path'"},
+		{"names:\n  - {application: a, path: '/a?b=c'}", "at 'names[0].path'"},
+		{"names:\n  - {application: a, path: /a}\n  - {application: a, path: /a}", "Duplicate name source a /a at 'names[1]'"},
 		{"agents: nope", "Expected a list at 'agents'"},
 		{"agents: [nope]", "Expected a mapping at 'agents[0]'"},
 		{"agents:\n  - description: no name", "at 'agents[0].name'"},

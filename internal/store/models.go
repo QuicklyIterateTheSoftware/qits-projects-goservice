@@ -373,6 +373,7 @@ type Project struct {
 	ReleaseFeatureFreeze *int32
 	CausationID          *string
 	StandingAgents       []byte
+	NameSources          []byte
 }
 
 type Refinement struct {

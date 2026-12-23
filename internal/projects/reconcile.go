@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -28,11 +29,19 @@ type Config struct {
 	DeliveryApproves     []string
 	FeatureFreeze        *int32
 	StandingAgents       []StandingAgent
+	Names                []events.NameSource
 }
 
 const defaultStandingAgentSurface = "project.agent"
 
 var standingAgentNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// What a name source may say (qits-4993): an application's name is a DNS
+// label, and a path is absolute, with neither host, query nor fragment.
+var (
+	applicationPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	sourcePathPattern  = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+$`)
+)
 
 // DefaultConfig is an absent or empty project.yml.
 var DefaultConfig = Config{SupportsEnvironments: true, FrontDeskLifecycle: lifecycleOnDem}
@@ -116,7 +125,47 @@ func ParseConfig(content string) (Config, error) {
 		}
 		c.StandingAgents = agents
 	}
+	if n, ok := m["names"]; ok && n != nil {
+		names, err := nameSourcesOf(n)
+		if err != nil {
+			return Config{}, err
+		}
+		c.Names = names
+	}
 	return c, nil
+}
+
+// nameSourcesOf reads the project's name sources in their order. One
+// application may be listed with several paths, but not twice with the same.
+func nameSourcesOf(v any) ([]events.NameSource, error) {
+	list, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("Expected a list at 'names' in %s, got: %T", ConfigPath, v)
+	}
+	out := make([]events.NameSource, 0, len(list))
+	for i, item := range list {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("Expected a mapping at 'names[%d]' in %s, got: %T", i, ConfigPath, item)
+		}
+		application, _ := entry["application"].(string)
+		if !applicationPattern.MatchString(application) {
+			return nil, fmt.Errorf("Expected an application name matching %s at 'names[%d].application' in %s, got: %v",
+				applicationPattern, i, ConfigPath, entry["application"])
+		}
+		path, _ := entry["path"].(string)
+		if !sourcePathPattern.MatchString(path) || slices.ContainsFunc(strings.Split(path, "/"),
+			func(segment string) bool { return segment == "." || segment == ".." }) {
+			return nil, fmt.Errorf("Expected an absolute path such as /deployments/api/names at 'names[%d].path' in %s, got: %v",
+				i, ConfigPath, entry["path"])
+		}
+		source := events.NameSource{Application: application, Path: path}
+		if slices.Contains(out, source) {
+			return nil, fmt.Errorf("Duplicate name source %s %s at 'names[%d]' in %s", application, path, i, ConfigPath)
+		}
+		out = append(out, source)
+	}
+	return out, nil
 }
 
 func standingAgentsOf(v any) ([]StandingAgent, error) {
@@ -264,6 +313,11 @@ func brief(detail string) *string {
 	return &d
 }
 
+// configTurn lets one reader at a time compare a project.yml with the stored
+// configuration: the reconcile, the boot pass, the wrapper's pushes and a
+// create may meet, and the one that read the older file must not store last.
+var configTurn sync.Mutex
+
 // reassertConfig reads the wrapper's project.yml, stores what moved and
 // announces ProjectChanged with the stored values. A project whose wrapper
 // the githost does not know is left alone; a file that will not parse keeps
@@ -273,53 +327,108 @@ func (s Service) reassertConfig(ctx context.Context, p store.Project) error {
 	if err != nil || !ok {
 		return err
 	}
+	return s.assertConfig(ctx, p.ID, wrapper, true)
+}
+
+// assertConfig is reassertConfig of a known wrapper. Without restate, a
+// configuration that did not move is not announced.
+func (s Service) assertConfig(ctx context.Context, projectID string, wrapper githost.Repository, restate bool) error {
+	read, err := func() (configRead, error) {
+		configTurn.Lock()
+		defer configTurn.Unlock()
+		read, err := s.readConfig(ctx, projectID, wrapper.ID, wrapper.Main())
+		if err != nil || !read.moved && !restate {
+			return read, err
+		}
+		now, p := s.D.Clock(), read.project
+		s.D.Publisher().Publish(ctx, events.NameProjectChanged, now, events.ProjectChanged{
+			ProjectID: p.ID, Slug: p.Slug, ProjectName: p.Name, SupportsEnvironments: p.SupportsEnvironments,
+			FrontDeskLifecycle: p.FrontDeskLifecycle, Names: decodeNames(p.NameSources), ChangedAt: events.Instant(now),
+		})
+		return read, nil
+	}()
+	if err != nil {
+		return err
+	}
+	if read.deskMoved {
+		// The desk follows its lifecycle and delivery (Java FrontDeskHooks).
+		s.D.Desks().ProjectChanged(ctx, projectID)
+	}
+	return nil
+}
+
+// configRead is a project after its project.yml was read: its row, whether
+// that moved, and whether what its desk follows did.
+type configRead struct {
+	project          store.Project
+	moved, deskMoved bool
+}
+
+// readConfig reads project.yml on branch of the wrapper repoID and stores
+// what moved. A file that does not parse is a warning and moves nothing. The
+// caller holds configTurn.
+func (s Service) readConfig(ctx context.Context, projectID, repoID, branch string) (configRead, error) {
+	p, err := s.Get(ctx, projectID)
+	if err != nil {
+		return configRead{}, err
+	}
 	// Only a file the githost names as missing is the default configuration; a
 	// failed read keeps the stored one, and the caller asks again.
-	content, err := s.D.Githost.File(ctx, wrapper.ID, wrapper.Main(), ConfigPath)
+	content, err := s.D.Githost.File(ctx, repoID, branch, ConfigPath)
 	if errors.Is(err, githost.ErrNotFound) {
 		content, err = "", nil
 	}
 	if err != nil {
-		return err
+		return configRead{}, err
 	}
-	cfg, perr := ParseConfig(content)
-	if perr != nil {
-		s.D.Log.Warn("project.yml in the wrapper does not parse; the stored configuration stays", "project", p.ID, "error", perr)
-	} else if moved(p, cfg) {
-		enabledAt := p.DeliveryEnabledAt
-		if cfg.DeliveryEnabled && !p.DeliveryEnabled {
-			now := s.D.Clock()
-			enabledAt = &now
-		}
-		approves := cfg.DeliveryApproves
-		if approves == nil {
-			approves = []string{}
-		}
-		agents := nonNilAgents(cfg.StandingAgents)
-		agentsJSON, err := json.Marshal(agents)
-		if err != nil {
-			return err
-		}
-		if err := store.New(s.D.DB).SetProjectConfig(ctx, store.SetProjectConfigParams{
-			ID: p.ID, SupportsEnvironments: cfg.SupportsEnvironments, FrontDeskLifecycle: cfg.FrontDeskLifecycle,
-			DeliveryEnabled: cfg.DeliveryEnabled, DeliveryEnabledAt: enabledAt, DeliveryStartRefined: cfg.DeliveryStartRefined,
-			DeliveryApproves: approves, ReleaseFeatureFreeze: cfg.FeatureFreeze, StandingAgents: agentsJSON,
-		}); err != nil {
-			return err
-		}
-		deskMoved := p.FrontDeskLifecycle != cfg.FrontDeskLifecycle || p.DeliveryEnabled != cfg.DeliveryEnabled
-		p.SupportsEnvironments, p.FrontDeskLifecycle = cfg.SupportsEnvironments, cfg.FrontDeskLifecycle
-		if deskMoved {
-			// The desk follows its lifecycle and delivery (Java FrontDeskHooks).
-			s.D.Desks().ProjectChanged(ctx, p.ID)
-		}
+	cfg, err := ParseConfig(content)
+	if err != nil {
+		s.D.Log.Warn("project.yml in the wrapper does not parse; the stored configuration stays", "project", p.ID, "error", err)
+		return configRead{project: p}, nil
 	}
-	now := s.D.Clock()
-	s.D.Publisher().Publish(ctx, events.NameProjectChanged, now, events.ProjectChanged{
-		ProjectID: p.ID, Slug: p.Slug, ProjectName: p.Name, SupportsEnvironments: p.SupportsEnvironments,
-		FrontDeskLifecycle: p.FrontDeskLifecycle, ChangedAt: events.Instant(now),
-	})
-	return nil
+	if !moved(p, cfg) {
+		return configRead{project: p}, nil
+	}
+	enabledAt := p.DeliveryEnabledAt
+	if cfg.DeliveryEnabled && !p.DeliveryEnabled {
+		now := s.D.Clock()
+		enabledAt = &now
+	}
+	approves := cfg.DeliveryApproves
+	if approves == nil {
+		approves = []string{}
+	}
+	agentsJSON, err := json.Marshal(nonNilAgents(cfg.StandingAgents))
+	if err != nil {
+		return configRead{}, err
+	}
+	namesJSON, err := json.Marshal(append([]events.NameSource{}, cfg.Names...))
+	if err != nil {
+		return configRead{}, err
+	}
+	if err := store.New(s.D.DB).SetProjectConfig(ctx, store.SetProjectConfigParams{
+		ID: p.ID, SupportsEnvironments: cfg.SupportsEnvironments, FrontDeskLifecycle: cfg.FrontDeskLifecycle,
+		DeliveryEnabled: cfg.DeliveryEnabled, DeliveryEnabledAt: enabledAt, DeliveryStartRefined: cfg.DeliveryStartRefined,
+		DeliveryApproves: approves, ReleaseFeatureFreeze: cfg.FeatureFreeze, StandingAgents: agentsJSON, NameSources: namesJSON,
+	}); err != nil {
+		return configRead{}, err
+	}
+	deskMoved := p.FrontDeskLifecycle != cfg.FrontDeskLifecycle || p.DeliveryEnabled != cfg.DeliveryEnabled
+	// The row as stored. It is not read again: a failure here would lose the
+	// announcement, since the next read finds nothing moved.
+	p.SupportsEnvironments, p.FrontDeskLifecycle, p.DeliveryEnabled = cfg.SupportsEnvironments, cfg.FrontDeskLifecycle, cfg.DeliveryEnabled
+	p.DeliveryEnabledAt, p.DeliveryStartRefined, p.DeliveryApproves = enabledAt, cfg.DeliveryStartRefined, approves
+	p.ReleaseFeatureFreeze, p.StandingAgents, p.NameSources = cfg.FeatureFreeze, agentsJSON, namesJSON
+	return configRead{project: p, moved: true, deskMoved: deskMoved}, nil
+}
+
+// decodeNames are the stored name sources; nil when none were ever read.
+func decodeNames(raw []byte) []events.NameSource {
+	var out []events.NameSource
+	if len(raw) == 0 || json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return out
 }
 
 func nonNilAgents(in []StandingAgent) []StandingAgent {
@@ -335,7 +444,8 @@ func moved(p store.Project, c Config) bool {
 	return p.SupportsEnvironments != c.SupportsEnvironments || p.FrontDeskLifecycle != c.FrontDeskLifecycle ||
 		p.DeliveryEnabled != c.DeliveryEnabled || p.DeliveryStartRefined != c.DeliveryStartRefined ||
 		!slices.Equal(sortedCopy(p.DeliveryApproves), sortedCopy(c.DeliveryApproves)) || freezeMoved ||
-		!slices.Equal(decodeStandingAgents(p.StandingAgents), nonNilAgents(c.StandingAgents))
+		!slices.Equal(decodeStandingAgents(p.StandingAgents), nonNilAgents(c.StandingAgents)) ||
+		decodeNames(p.NameSources) == nil || !slices.Equal(decodeNames(p.NameSources), c.Names)
 }
 
 // wrapper is the project's wrapper repository as the githost knows it: the

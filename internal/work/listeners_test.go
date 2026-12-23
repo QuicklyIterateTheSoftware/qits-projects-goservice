@@ -8,6 +8,7 @@ import (
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
@@ -20,12 +21,12 @@ func frame(t *testing.T, payload any) eventstream.Frame {
 	return eventstream.Frame{ID: "e1", Name: "BranchDeliveryChanged", Payload: string(raw)}
 }
 
-// Listeners registers the wrapper-endings listener on BranchDeliveryChanged,
-// starting from the head of the log.
+// Listeners registers the wrapper-endings listener on BranchDeliveryChanged
+// and the wrapper-configuration listener, starting from the head of the log.
 func TestListeners(t *testing.T) {
 	f := setup(t)
 	got := work.Listeners(f.env.Deps)
-	if len(got) != 1 || got[0].ConsumerID != work.WrapperEndingsConsumer ||
+	if len(got) != 2 || got[1].ConsumerID != projects.ConfigConsumer || got[0].ConsumerID != work.WrapperEndingsConsumer ||
 		len(got[0].Names) != 1 || got[0].Names[0] != "BranchDeliveryChanged" || got[0].ReplayFromEpoch {
 		t.Fatalf("listeners: %+v", got)
 	}

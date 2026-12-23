@@ -60,6 +60,10 @@ type Host struct {
 	// Timeout bounds one call of the client; DefaultTimeout when zero.
 	Timeout time.Duration
 
+	// Elsewhere tells that qits-workspaces runs the project's agents, so no
+	// daemon of the project is here; nil for never.
+	Elsewhere func(ctx context.Context, projectID string) bool
+
 	log *slog.Logger
 }
 
@@ -186,6 +190,7 @@ const (
 	msgAuthRequired = "Authentication required."
 	msgNotYours     = "The project agent is not yours to reach."
 	msgNotRunning   = "The project agent is not running — start it from the project's refinement panel."
+	msgElsewhere    = "The project's agents run in qits-workspaces: `qits agents list` shows them, and `qits agents sessions` the sessions of one."
 	msgUnreachable  = "The project agent could not be reached."
 )
 
@@ -210,6 +215,10 @@ func (h *Host) Container() http.Handler {
 		if !c.HasAny(caller.System, caller.Admin, caller.AdminAgent) && !(c.Has(caller.DeskAdmin) && c.CoversProject(projectID)) {
 			h.log.Info("refused the project daemon proxy", "subject", c.Subject(), "project", projectID)
 			respond(w, http.StatusForbidden, msgNotYours)
+			return
+		}
+		if h.Elsewhere != nil && h.Elsewhere(r.Context(), projectID) {
+			respond(w, http.StatusConflict, msgElsewhere)
 			return
 		}
 		transport, err := h.Tunnels.Transport(projectID)

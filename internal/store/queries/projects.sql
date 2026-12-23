@@ -24,7 +24,7 @@ delete from project where id = $1;
 update project
 set supports_environments = $2, front_desk_lifecycle = $3, delivery_enabled = $4,
     delivery_enabled_at = $5, delivery_start_refined = $6, delivery_approves = $7,
-    release_feature_freeze = $8, standing_agents = $9
+    release_feature_freeze = $8, standing_agents = $9, name_sources = $10
 where id = $1;
 
 -- name: ProjectSlugs :many

@@ -11,6 +11,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -32,10 +33,12 @@ type branchDeliveryChanged struct {
 
 // Listeners are the listeners that act on the platform's events.
 //
-// The one listener: a ticket's wrapper branch going LIVE (its wrapper
-// release request finalized) moves the VERIFIED ticket to DONE (Java
-// TicketWrapperDone.ended with FINALIZED). It starts at the head of the
-// log.
+// The first: a ticket's wrapper branch going LIVE (its wrapper release
+// request finalized) moves the VERIFIED ticket to DONE (Java
+// TicketWrapperDone.ended with FINALIZED). It starts at the head of the log.
+//
+// The second: a wrapper's main branch moving has its project.yml read again
+// (projects.Service.Listener).
 func Listeners(d *app.Deps) []eventstream.Listener {
 	s := Service{D: d}
 	return []eventstream.Listener{{
@@ -53,7 +56,7 @@ func Listeners(d *app.Deps) []eventstream.Listener {
 			}
 			return s.wrapperLive(ctx, ev)
 		},
-	}}
+	}, projects.Service{D: d}.Listener()}
 }
 
 // wrapperLive closes the ticket a LIVE wrapper branch names, unless another
