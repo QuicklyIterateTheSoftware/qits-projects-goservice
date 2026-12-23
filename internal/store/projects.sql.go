@@ -23,7 +23,7 @@ func (q *Queries) DeleteProject(ctx context.Context, id string) (int64, error) {
 }
 
 const getProject = `-- name: GetProject :one
-select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents from project where id = $1
+select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents, name_sources from project where id = $1
 `
 
 func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
@@ -47,12 +47,13 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 		&i.ReleaseFeatureFreeze,
 		&i.CausationID,
 		&i.StandingAgents,
+		&i.NameSources,
 	)
 	return i, err
 }
 
 const getProjectBySlug = `-- name: GetProjectBySlug :one
-select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents from project where slug = $1
+select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents, name_sources from project where slug = $1
 `
 
 func (q *Queries) GetProjectBySlug(ctx context.Context, slug string) (Project, error) {
@@ -76,6 +77,7 @@ func (q *Queries) GetProjectBySlug(ctx context.Context, slug string) (Project, e
 		&i.ReleaseFeatureFreeze,
 		&i.CausationID,
 		&i.StandingAgents,
+		&i.NameSources,
 	)
 	return i, err
 }
@@ -111,7 +113,7 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) er
 }
 
 const listProjects = `-- name: ListProjects :many
-select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents from project order by slug, id
+select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents, name_sources from project order by slug, id
 `
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
@@ -141,6 +143,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.ReleaseFeatureFreeze,
 			&i.CausationID,
 			&i.StandingAgents,
+			&i.NameSources,
 		); err != nil {
 			return nil, err
 		}
@@ -153,7 +156,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 }
 
 const listProjectsByName = `-- name: ListProjectsByName :many
-select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents from project where name = $1 order by slug
+select id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents, name_sources from project where name = $1 order by slug
 `
 
 // A name is not unique: two rows are an ambiguous name.
@@ -184,6 +187,7 @@ func (q *Queries) ListProjectsByName(ctx context.Context, name string) ([]Projec
 			&i.ReleaseFeatureFreeze,
 			&i.CausationID,
 			&i.StandingAgents,
+			&i.NameSources,
 		); err != nil {
 			return nil, err
 		}
@@ -239,7 +243,7 @@ const setProjectConfig = `-- name: SetProjectConfig :exec
 update project
 set supports_environments = $2, front_desk_lifecycle = $3, delivery_enabled = $4,
     delivery_enabled_at = $5, delivery_start_refined = $6, delivery_approves = $7,
-    release_feature_freeze = $8, standing_agents = $9
+    release_feature_freeze = $8, standing_agents = $9, name_sources = $10
 where id = $1
 `
 
@@ -253,6 +257,7 @@ type SetProjectConfigParams struct {
 	DeliveryApproves     []string
 	ReleaseFeatureFreeze *int32
 	StandingAgents       []byte
+	NameSources          []byte
 }
 
 func (q *Queries) SetProjectConfig(ctx context.Context, arg SetProjectConfigParams) error {
@@ -266,12 +271,13 @@ func (q *Queries) SetProjectConfig(ctx context.Context, arg SetProjectConfigPara
 		arg.DeliveryApproves,
 		arg.ReleaseFeatureFreeze,
 		arg.StandingAgents,
+		arg.NameSources,
 	)
 	return err
 }
 
 const updateProject = `-- name: UpdateProject :one
-update project set name = $2, description = $3 where id = $1 returning id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents
+update project set name = $2, description = $3 where id = $1 returning id, name, slug, description, dns_domain, dns_type, dns_value, announced_at, supports_environments, front_desk_lifecycle, delivery_enabled, delivery_enabled_at, delivery_start_refined, delivery_approves, release_feature_freeze, causation_id, standing_agents, name_sources
 `
 
 type UpdateProjectParams struct {
@@ -301,6 +307,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		&i.ReleaseFeatureFreeze,
 		&i.CausationID,
 		&i.StandingAgents,
+		&i.NameSources,
 	)
 	return i, err
 }

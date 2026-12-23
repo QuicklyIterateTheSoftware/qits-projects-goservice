@@ -5457,8 +5457,10 @@ paths:
         \ registrar is wired at present, so the outcome is FAILED saying so and dns\
         \ records are configured by hand at the external provider. It also re-asserts\
         \ the project's announced configuration: the wrapper's project.yml is read\
-        \ again and ProjectChanged restates supportsEnvironments and frontDeskLifecycle\
-        \ as stored, best effort and absent from the answer."
+        \ again and ProjectChanged restates supportsEnvironments, frontDeskLifecycle\
+        \ and names (the name sources) as stored, best effort and absent from the\
+        \ answer. The same file is read again, without this call, whenever the wrapper's\
+        \ main branch moves."
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."

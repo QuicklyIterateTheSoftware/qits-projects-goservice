@@ -39,7 +39,8 @@ const (
 
 // AskAgain re-asserts the configuration of the projects Boot could not read
 // until each was, or ctx ends: the githost may start later than this service,
-// and nothing else reads a project.yml before the next reconcile (qits-4626).
+// and nothing else reads a project.yml before the next reconcile or the
+// wrapper's next push (qits-4626).
 func (s Service) AskAgain(ctx context.Context, failed []string, pause time.Duration) {
 	for ; len(failed) > 0; pause = min(2*pause, askAgainAtMost) {
 		select {

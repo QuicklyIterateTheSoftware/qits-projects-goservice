@@ -80,23 +80,36 @@ const (
 	NameProjectDeleted = "ProjectDeleted"
 )
 
-// ProjectCreated: a project exists.
-type ProjectCreated struct {
-	ProjectID            string `json:"projectId"`
-	Slug                 string `json:"slug"`
-	ProjectName          string `json:"projectName"`
-	SupportsEnvironments bool   `json:"supportsEnvironments"`
-	CreatedAt            string `json:"createdAt"`
+// NameSource is one source of the names under a project's subdomain
+// (qits-4993): the application that answers them, and the absolute path of
+// its answer.
+type NameSource struct {
+	Application string `json:"application"`
+	Path        string `json:"path"`
 }
 
-// ProjectChanged: a project's announced configuration, restated.
+// ProjectCreated: a project exists. Names is as in ProjectChanged.
+type ProjectCreated struct {
+	ProjectID            string       `json:"projectId"`
+	Slug                 string       `json:"slug"`
+	ProjectName          string       `json:"projectName"`
+	SupportsEnvironments bool         `json:"supportsEnvironments"`
+	Names                []NameSource `json:"names"`
+	CreatedAt            string       `json:"createdAt"`
+}
+
+// ProjectChanged: a project's announced configuration, restated. Names are
+// its name sources in the wrapper's order, the first one winning a clash; an
+// empty list is a project that states none. Left out (nil), nothing is known:
+// no valid project.yml was read yet, or the event is older than the field.
 type ProjectChanged struct {
-	ProjectID            string `json:"projectId"`
-	Slug                 string `json:"slug"`
-	ProjectName          string `json:"projectName"`
-	SupportsEnvironments bool   `json:"supportsEnvironments"`
-	FrontDeskLifecycle   string `json:"frontDeskLifecycle"`
-	ChangedAt            string `json:"changedAt"`
+	ProjectID            string       `json:"projectId"`
+	Slug                 string       `json:"slug"`
+	ProjectName          string       `json:"projectName"`
+	SupportsEnvironments bool         `json:"supportsEnvironments"`
+	FrontDeskLifecycle   string       `json:"frontDeskLifecycle"`
+	Names                []NameSource `json:"names"`
+	ChangedAt            string       `json:"changedAt"`
 }
 
 // ProjectDeleted: a project is gone.

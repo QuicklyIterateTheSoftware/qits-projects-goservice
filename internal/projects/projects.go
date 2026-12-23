@@ -233,6 +233,7 @@ func (s Service) Create(ctx context.Context, req CreateRequest) (CreateResponse,
 	if err != nil {
 		return CreateResponse{}, err
 	}
+	p = s.firstConfig(ctx, p, wrapper)
 	if s.D.Registrar != nil && p.DnsDomain != nil {
 		// Best effort, as Java: a failed registration never fails the create;
 		// the reconcile asserts the record again.
@@ -242,9 +243,27 @@ func (s Service) Create(ctx context.Context, req CreateRequest) (CreateResponse,
 	}
 	s.D.Publisher().Publish(ctx, events.NameProjectCreated, now, events.ProjectCreated{
 		ProjectID: p.ID, Slug: p.Slug, ProjectName: p.Name, SupportsEnvironments: p.SupportsEnvironments,
-		CreatedAt: events.Instant(now),
+		Names: decodeNames(p.NameSources), CreatedAt: events.Instant(now),
 	})
 	return CreateResponse{Project: Wire(p), Wrapper: wrapper}, nil
+}
+
+// firstConfig reads the new wrapper's project.yml, so that ProjectCreated
+// states what the wrapper was made with. Best effort: after a failed read p
+// stays as it is, and the push that made the wrapper has it read again
+// (Listener).
+func (s Service) firstConfig(ctx context.Context, p store.Project, wrapper app.RepositoryRow) store.Project {
+	configTurn.Lock()
+	read, err := s.readConfig(ctx, p.ID, wrapper.ID, wrapper.MainBranch)
+	configTurn.Unlock()
+	if err != nil {
+		s.D.Log.Warn("could not read the configuration of a new project", "project", p.ID, "error", err)
+		return p
+	}
+	if read.deskMoved {
+		s.D.Desks().ProjectChanged(ctx, p.ID)
+	}
+	return read.project
 }
 
 func deref(s *string) string {

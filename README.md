@@ -300,6 +300,37 @@ whose lease Java holds keeps its `lease_id`. qits-system scopes a lease to the a
 asked for it, so the keeper reads Java's leases as its own only if both services run as the same
 idp client; the cutover must check that before it turns the switch on.
 
+## Name sources
+
+A project's wrapper states where the names under the project's subdomain come from (qits-4993), in
+`.config/qits/project.yml`:
+
+    names:
+      - application: qits-deployments
+        path: /deployments/api/names
+
+- `names` is a list; its order counts, since the first source wins a clash. `application` is the
+  name of the application that answers, a DNS label. `path` is the absolute path of its answer,
+  without host, query or fragment. Both are required; the same pair twice is refused. Like every
+  unknown key of the file, others are ignored.
+- Nothing is implied: a missing, null or empty `names` is a project with no source.
+- An invalid `names` makes the whole file invalid, like any other bad value in it: a warning,
+  "project.yml in the wrapper does not parse", names the key, and the stored configuration stays in
+  force, across restarts too (`project.name_sources`).
+
+`ProjectCreated` and `ProjectChanged` carry it as `names`, a list of `{application, path}` in the
+same order. `[]` is a project that states no source. The field is left out when nothing is known:
+no valid `project.yml` was read yet, or the event is older than the field. A consumer must not read
+that as `[]`.
+
+The file is read when a project is created, at every boot, on `projects reconcile`, and when the
+wrapper's main branch moves: consumer `projects-goservice-wrapper-config` on the githost's
+`SCMPublishCommit`. That one announces only a configuration that moved; the boot and the reconcile
+restate it always. So a consumer that starts later finds the current value in the newest of the
+project's events, replayed from the log.
+
+The file a new wrapper starts with is qits-githost's (`internal/wrapper/template/project`).
+
 ## Dispatch and phase advance
 
 `internal/work` (Java `EntityDispatch`, `PhaseAdvance`, `PhasePrompts`, `AgentWaiting`,

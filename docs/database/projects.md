@@ -367,6 +367,7 @@ erDiagram
     text dns_value
     text front_desk_lifecycle "not null"
     text name "not null"
+    jsonb name_sources
     integer release_feature_freeze
     text slug UK "not null"
     jsonb standing_agents "not null"
