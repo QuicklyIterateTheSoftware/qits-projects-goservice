@@ -214,3 +214,37 @@ func TestReadAgents(t *testing.T) {
 		}
 	}
 }
+
+// Only an agent known to work, or to have a message to hear, is unfinished: a
+// ticket waits for it, and must not wait for one that is gone (qits-4802).
+func TestUnfinished(t *testing.T) {
+	for name, tc := range map[string]struct {
+		agent string
+		want  bool
+	}{
+		"busy":                           {`"state":"ACTIVE","runState":"RUNNING","activity":"BUSY","phase":"READY","slot":"HELD"`, true},
+		"busy and obsolete":              {`"state":"OBSOLETE","runState":"RUNNING","activity":"BUSY","phase":"READY","slot":"HELD"`, true},
+		"a message not heard":            {`"state":"ACTIVE","runState":"RUNNING","activity":"IDLE","waitingOn":"the platform's message of 18:37, not heard yet","phase":"READY","slot":"HELD"`, true},
+		"a message not said, and a wait": {`"state":"ACTIVE","runState":"RUNNING","activity":"WAITING","waitingOn":"x-rr-1; the platform's message, not said yet"`, true},
+		"queued with its turn":           {`"state":"ACTIVE","runState":"QUEUED","phase":"QUEUED","slot":"QUEUED"`, true},
+		"its workspace starts":           {`"state":"ACTIVE","runState":"RUNNING","phase":"PROVISIONING","slot":"HELD"`, true},
+		"idle":                           {`"state":"ACTIVE","runState":"RUNNING","activity":"IDLE","phase":"READY","slot":"HELD"`, false},
+		"idle for a minute":              {`"state":"ACTIVE","runState":"RUNNING","activity":"WAITING","phase":"READY","slot":"HELD"`, false},
+		"idle in a wait":                 {`"state":"ACTIVE","runState":"RUNNING","activity":"IDLE","waitingOn":"x-rr-1 is live","phase":"READY","slot":"HELD"`, false},
+		"its state unknown":              {`"state":"OBSOLETE","runState":"RUNNING","activity":null,"phase":"READY","slot":"HELD"`, false},
+		"its workspace stopped":          {`"state":"OBSOLETE","runState":"RUNNING","activity":null,"phase":null,"slot":"NONE"`, false},
+		"its workspace failed":           {`"state":"OBSOLETE","runState":"RUNNING","activity":null,"phase":"PROVISIONING","slot":"NONE"`, false},
+		"its start refused":              {`"state":"ACTIVE","runState":"RUNNING","phase":"STARTING","slot":"HELD","startRefusal":"no"`, false},
+		"stopped":                        {`"state":"ACTIVE","runState":"STOPPED","activity":"BUSY","slot":"HELD"`, false},
+		"removed":                        {`"state":"REMOVED","runState":"RUNNING","slot":"NONE"`, false},
+		"nothing said":                   {`"harness":"CLAUDE"`, false},
+	} {
+		c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
+			"GET /workspaces/api/agent-dispatches/references": answer(200, `{"entries":[{"agent":{"agentId":"a","repositoryId":"r","workId":"w",`+tc.agent+`}}]}`),
+		})
+		got, err := c.ReadAgents(context.Background(), []string{"w"})
+		if err != nil || len(got) != 1 || (got[0].Unfinished() != "") != tc.want {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+}

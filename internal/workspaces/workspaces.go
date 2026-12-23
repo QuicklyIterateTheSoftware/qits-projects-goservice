@@ -37,6 +37,10 @@ type Agent struct {
 	// RunState is the far side's run state; Slot whether its workspace
 	// holds its lease: HELD, QUEUED or NONE. Each nil when not sent.
 	RunState, Slot *string
+	// Activity is BUSY, WAITING, IDLE or ENDED, WaitingOn what the agent
+	// waits on, Phase how far its start has come, StartRefusal why it could
+	// not be started. Each nil when there is none, or it is not known.
+	Activity, WaitingOn, Phase, StartRefusal *string
 	// Branches are the branches the agent pushed.
 	Branches []Branch
 }
@@ -55,6 +59,30 @@ const (
 // Active: the agent works on its item (Java Agent.active): its state is
 // ACTIVE, or not sent.
 func (a Agent) Active() bool { return a.State == nil || *a.State == "" || *a.State == "ACTIVE" }
+
+// unheardMessage is how WaitingOn names a message the agent has not heard
+// (qits-workspaces' UnheardLabel): the answer has no field of its own for it.
+const unheardMessage = "the platform's message"
+
+// Unfinished says why the agent is not done with its item (qits-4802): it is
+// busy, or has a message to hear. "" when it is done, or when that is not
+// known. OBSOLETE does not count: qits-workspaces sets it at VERIFIED, on an
+// agent that still works too. A stopped agent hears nothing until somebody
+// prompts it, and one whose start was refused may never.
+func (a Agent) Unfinished() string {
+	is := func(v *string, words ...string) bool { return v != nil && slices.Contains(words, *v) }
+	switch {
+	case is(a.State, "REMOVED") || is(a.RunState, "STOPPED"):
+		return ""
+	case is(a.Activity, "BUSY"):
+		return "it is busy"
+	case a.WaitingOn != nil && strings.Contains(*a.WaitingOn, unheardMessage):
+		return "it has not heard a message"
+	case a.StartRefusal == nil && is(a.Phase, "QUEUED", "PROVISIONING", "STARTING") && is(a.Slot, SlotHeld, SlotQueued):
+		return "it is being started"
+	}
+	return ""
+}
 
 // SlotOrFallback is Slot, or for a far side that does not send it QUEUED
 // while the run state is QUEUED or no workspace is named, else HELD (Java
@@ -190,7 +218,8 @@ func agentOf(row map[string]any) (Agent, bool) {
 	}
 	a := Agent{AgentID: id, RepositoryID: repo, WorkID: text(row["workId"]), EntityID: text(row["entityId"]),
 		WrapperBranch: text(row["wrapperBranch"]), State: text(row["state"]), RunState: text(row["runState"]),
-		Slot: text(row["slot"])}
+		Slot: text(row["slot"]), Activity: text(row["activity"]), WaitingOn: text(row["waitingOn"]), Phase: text(row["phase"]),
+		StartRefusal: text(row["startRefusal"])}
 	pushed, _ := row["branches"].([]any)
 	for _, item := range pushed {
 		b, _ := item.(map[string]any)

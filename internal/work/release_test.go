@@ -184,3 +184,66 @@ func TestThePassSkipsAnItemMovedBack(t *testing.T) {
 		t.Fatalf("asked %+v", rel.verified)
 	}
 }
+
+// The order of qits-4786: its agent sets VERIFIED with a message of the desk
+// still to hear, takes it, and works on, first on nothing qits-release knows
+// of. The ticket is DONE only after that, by the pass (qits-4802).
+func TestATicketWaitsForItsWorkingAgent(t *testing.T) {
+	f, ws, rel := dispatching(t)
+	svc := work.Service{D: f.env.Deps}
+	_, q, verify := verifiedTicket(f, &ws.Agents)
+	rel.released = app.Released{NothingToRelease: true, Sentence: "Nothing was left to release for this ticket."}
+	rel.ending = app.WrapperEnding{Ending: "NO_BRANCH"}
+	agent := func(state, activity, waitingOn string) {
+		a := &ws.Agents[0]
+		a.State, a.RunState, a.Activity, a.WaitingOn = &state, new("RUNNING"), &activity, nil
+		if waitingOn != "" {
+			a.WaitingOn = &waitingOn
+		}
+	}
+	stays := func(when string) {
+		t.Helper()
+		if n := svc.ReconcileVerified(context.Background()); n != 0 || f.status(q) != "VERIFIED" || len(f.said(q)) != 1 {
+			t.Fatalf("%s: closed %d, %s, said %q", when, n, f.status(q), f.said(q))
+		}
+	}
+	agent("ACTIVE", "BUSY", "")
+	verify() // 00:46:18, in the agent's own turn
+	if f.status(q) != "VERIFIED" {
+		t.Fatalf("the move: %s, said %q", f.status(q), f.said(q))
+	}
+	agent("OBSOLETE", "BUSY", "") // 00:46:18.4
+	stays("still in the turn that set VERIFIED")
+	agent("OBSOLETE", "IDLE", "the platform's message of 00:45, not heard yet") // 00:46:54
+	stays("the message is not heard")
+	agent("OBSOLETE", "BUSY", "") // 00:46:56
+	stays("at work on the message")
+	ws.AgentsErr = errors.New("no answer")
+	if n := svc.ReconcileVerified(context.Background()); n != 0 || f.status(q) != "VERIFIED" {
+		t.Fatalf("unread: closed %d, %s", n, f.status(q))
+	}
+	ws.AgentsErr = nil
+	agent("OBSOLETE", "IDLE", "") // 00:56:41
+	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
+		t.Fatalf("finished: closed %d, %s", n, f.status(q))
+	}
+}
+
+// The wrapper going LIVE closes no ticket whose agent works; the pass does,
+// once it is finished.
+func TestAWrapperGoingLiveWaitsForTheAgent(t *testing.T) {
+	f, ws, rel := dispatching(t)
+	id, q, _ := verifiedTicket(f, &ws.Agents)
+	f.set(id, "status", "VERIFIED")
+	rel.released = app.Released{NothingToRelease: true}
+	rel.ending = app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "w-rr-7"}
+	ws.Agents[0].Activity = new("BUSY")
+	live := frame(t, map[string]any{"projectId": "alpha", "repository": "alpha-alpha", "branch": "ticket/" + q, "qualifiedId": "w-rr-7", "step": "LIVE"})
+	if err := work.Listeners(f.env.Deps)[0].Handle(context.Background(), nil, live); err != nil || f.status(q) != "VERIFIED" {
+		t.Fatalf("%v %s", err, f.status(q))
+	}
+	ws.Agents[0].Activity = new("IDLE")
+	if n := (work.Service{D: f.env.Deps}).ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
+		t.Fatalf("closed %d, %s", n, f.status(q))
+	}
+}

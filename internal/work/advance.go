@@ -483,8 +483,8 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 
 // closeDelivered moves a VERIFIED ticket that has nothing left to release to
 // DONE, and says how its wrapper release request ended when one did (Java
-// TicketWrapperDone.verified). It answers whether it was tried: an unread
-// ending leaves the ticket to the next interval.
+// TicketWrapperDone.verified). It answers whether it moved: an unread ending
+// leaves the ticket to the next interval.
 func (s Service) closeDelivered(ctx context.Context, e store.Entity) bool {
 	if e.Archetype != lifecycle.Ticket {
 		return false
@@ -499,27 +499,42 @@ func (s Service) closeDelivered(ctx context.Context, e store.Entity) bool {
 		return false
 	}
 	if ended.Ending == "" {
-		s.done(ctx, e, "Nothing was left to release for this ticket, so no wrapper release request will end for it:"+
+		return s.done(ctx, e, "Nothing was left to release for this ticket, so no wrapper release request will end for it:"+
 			" the platform moves it to **DONE**.")
-	} else {
-		s.done(ctx, e, endedSentence(t.branch, ended))
 	}
-	return true
+	return s.done(ctx, e, endedSentence(t.branch, ended))
 }
 
 // done moves a VERIFIED ticket to DONE as the platform and says why (Java
-// TicketWrapperDone.done); a ticket elsewhere is left alone.
-func (s Service) done(ctx context.Context, e store.Entity, sentence string) {
+// TicketWrapperDone.done), and answers whether it did; a ticket elsewhere is
+// left alone. A ticket whose agent is not finished waits for the next interval
+// (qits-4802): the agent that has just set VERIFIED always is busy still. The
+// agents are read here, as the last thing, since reading the releases takes
+// its time.
+func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool {
+	agents, err := s.D.Agents().ReadAgents(ctx, []string{e.ID})
+	if err != nil {
+		s.D.Log.Warn("a ticket's agents could not be read before its DONE; the next interval asks again", "ticket", e.ID, "error", err)
+		return false
+	}
+	for _, a := range agents {
+		if why := a.Unfinished(); why != "" && a.WorkID != nil && *a.WorkID == e.ID {
+			s.D.Log.Info("a ticket has nothing left to release, but its agent is not finished; the next interval asks again",
+				"ticket", e.ID, "agent", a.AgentID, "why", why)
+			return false
+		}
+	}
 	name := platform
 	res, err := s.move(ctx, lifecycle.Ticket, e.ID, lifecycle.Verified, lifecycle.Done, mover{name: &name}, dropOutcome{})
 	if err != nil || res == nil {
 		if err != nil {
 			s.D.Log.Warn("a ticket's release ended but it could not be moved to DONE", "ticket", e.ID, "error", err)
 		}
-		return
+		return false
 	}
 	s.afterMove(ctx, res, &name)
 	s.say(ctx, res.r.Entity, sentence, &name)
+	return true
 }
 
 // endedSentence is Java TicketWrapperDone.sentence.
