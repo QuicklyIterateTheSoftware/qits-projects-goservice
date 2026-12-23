@@ -22,7 +22,8 @@ type platform struct {
 	steps    map[string]string
 	requests map[string]string // the row's request, or the list's when there is no row
 	answers  map[string]func(http.ResponseWriter)
-	down     bool // the ledger answers 502
+	down     bool   // the ledger answers 502
+	project  string // the project's requests, JSON; "" answers 502
 	posts    []string
 }
 
@@ -45,6 +46,10 @@ func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, `{"repoId":"`+repo+`","repository":"`+repo+`-name","step":"`+step+`","requestId":`+id+`,"qualifiedId":`+qid+`}`)
 		}
 		_, _ = w.Write([]byte(`{"deliveries":[` + strings.Join(rows, ",") + `]}`))
+	case path == "projects/p1/release-requests" && p.project == "":
+		w.WriteHeader(http.StatusBadGateway)
+	case path == "projects/p1/release-requests":
+		_, _ = w.Write([]byte(`{"requests":` + p.project + `}`))
 	case strings.HasPrefix(path, "projects/p1/release-requests/"):
 		_, _ = w.Write([]byte(`{"request":` + p.requests[strings.TrimPrefix(path, "projects/p1/release-requests/")] + `}`))
 	default:
@@ -80,7 +85,7 @@ const b1 = "ticket/qits-1"
 // last one its wrapper, and the platform that answers about it.
 func verified(t *testing.T, repos ...string) (*platform, *Client, app.VerifiedItem) {
 	t.Helper()
-	p := &platform{steps: map[string]string{}, requests: map[string]string{}, answers: map[string]func(http.ResponseWriter){}}
+	p := &platform{project: "[]", steps: map[string]string{}, requests: map[string]string{}, answers: map[string]func(http.ResponseWriter){}}
 	srv := httptest.NewServer(p)
 	t.Cleanup(srv.Close)
 	branches := fakeBranches{}
@@ -239,5 +244,44 @@ func TestAnUnreadableLedgerHoldsTheItem(t *testing.T) {
 	got, err := c.ReleaseVerified(context.Background(), item)
 	if err != nil || got.NothingToRelease || !got.Failed || len(got.Held) == 0 || len(p.posts) != 0 {
 		t.Fatalf("%+v %v %v", got, err, p.posts)
+	}
+}
+
+// An open request of the project that carries a branch of the item leaves
+// something to release, also a branch with a suffix that no agent of the item
+// reported (qits-4802).
+func TestAnOpenRequestOfTheProjectHoldsTheItem(t *testing.T) {
+	on := func(state, branch string) string {
+		return fmt.Sprintf(`[{"qualifiedId":"other-rr-1","state":%q,"sources":[{"name":"main"},{"name":%q}]}]`, state, branch)
+	}
+	for name, tc := range map[string]struct {
+		requests     string
+		held, failed bool
+	}{
+		"none":                         {requests: "[]"},
+		"the branch":                   {requests: on("FOLDED", b1), held: true},
+		"with a suffix":                {requests: on("PENDING", b1+"-pact"), held: true},
+		"rejected":                     {requests: on("REJECTED", b1+"-pact"), held: true},
+		"released, not live":           {requests: on("RELEASED", b1+"-pact"), held: true},
+		"finalized":                    {requests: on("FINALIZED", b1+"-pact")},
+		"withdrawn":                    {requests: on("WITHDRAWN", b1+"-pact")},
+		"an item whose number is ours": {requests: on("FOLDED", b1+"786")},
+		"that item with a suffix":      {requests: on("FOLDED", b1+"786-pact")},
+		"another kind of branch":       {requests: on("FOLDED", "maintenance/"+b1)},
+		"unread":                       {held: true, failed: true},
+	} {
+		for _, readOnly := range []bool{false, true} {
+			p, c, item := verified(t)
+			p.project, item.Again, item.ReadOnly = tc.requests, true, readOnly
+			got, err := c.ReleaseVerified(context.Background(), item)
+			if err != nil || got.NothingToRelease == tc.held || got.Failed != tc.failed || len(p.posts) != 0 || got.Sentence != "" {
+				t.Errorf("%s: %+v %v, asked for %v", name, got, err, p.posts)
+			}
+		}
+	}
+	p, c, item := verified(t)
+	p.project = on("REJECTED", b1+"-pact")
+	if got, _ := c.ReleaseVerified(context.Background(), item); got.Sentence != "Already on a release request: `other-rr-1` (`"+b1+"-pact`)." {
+		t.Fatalf("said %q", got.Sentence)
 	}
 }

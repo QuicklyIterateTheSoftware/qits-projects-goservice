@@ -45,7 +45,8 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 }
 
 // releasePact binds the code of qits-release's 404 that makes a release
-// request unknown, and so drops the desk's lines about it (qits-4626).
+// request unknown, and so drops the desk's lines about it (qits-4626), and the
+// project's open requests that keep a ticket from DONE (qits-4802).
 func releasePact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, releasegoldenmasters.FS, "qits-release-service")
 	return gm.Pact(t, "qits-projects-goservice", nil,
@@ -56,6 +57,19 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 				r, err := c.RequestState(ctx, op.Params["projectId"], op.Params["requestId"])
 				if err == nil && r != nil {
 					err = fmt.Errorf("the request reads %+v", r)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a project with steps running, next and waiting",
+			OperationID: "listProjectReleaseRequests", Client: releaseClient,
+			Consumes:  []string{"requests[].qualifiedId", "requests[].state", "requests[].sources[].name"},
+			AnyLength: []string{"requests", "requests[].sources"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				// The pact's one source is main: its name stands for the item's branch.
+				qid, _, err := c.OpenOfItem(ctx, op.Params["projectId"], "main")
+				if err == nil && qid == "" {
+					err = errors.New("the open request reads as none")
 				}
 				return err
 			}})

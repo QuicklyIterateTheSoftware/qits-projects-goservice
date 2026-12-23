@@ -93,6 +93,27 @@ func (c *Client) OpenCarrying(ctx context.Context, repositoryID, branch string) 
 	return "", nil
 }
 
+// OpenOfItem is an open release request of the project, in any repository,
+// that carries a branch of the item whose wrapper branch is given: that name,
+// or it with a suffix (ticket/x-47-pact, never ticket/x-471). "" for none.
+func (c *Client) OpenOfItem(ctx context.Context, projectID, wrapperBranch string) (qid, branch string, err error) {
+	reqs, err := c.listRequests(ctx, "/release/api/projects/"+url.PathEscape(projectID)+"/release-requests")
+	if err != nil {
+		return "", "", err
+	}
+	for _, r := range reqs {
+		if endedState(r.State) {
+			continue
+		}
+		for _, s := range r.Sources {
+			if s.Name == wrapperBranch || strings.HasPrefix(s.Name, wrapperBranch+"-") {
+				return r.QualifiedID, s.Name, nil
+			}
+		}
+	}
+	return "", "", nil
+}
+
 // target is a branch of an item in one repository.
 type target struct{ repoID, branch string }
 
@@ -242,6 +263,18 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		default:
 			left = true
 			asked = append(asked, fmt.Sprintf("`%s` (`%s`)", qid, t.branch))
+		}
+	}
+	// Somebody else may have put a branch of the item on a request, one that
+	// no agent of it reported (qits-4802).
+	if !left && len(out.Held) == 0 && item.WrapperBranch != "" {
+		qid, branch, err := c.OpenOfItem(ctx, item.ProjectID, item.WrapperBranch)
+		switch {
+		case err != nil:
+			fail(err, "qits-release could not say which open release requests carry a branch of `%s`.", item.WrapperBranch)
+		case qid != "":
+			left = true
+			carried = append(carried, fmt.Sprintf("`%s` (`%s`)", qid, branch))
 		}
 	}
 	out.NothingToRelease = !left && len(out.Held) == 0
@@ -624,6 +657,10 @@ func (c *Client) listRepositoryRequests(ctx context.Context, repoID, state strin
 	if state != "" {
 		path += "?state=" + url.QueryEscape(state)
 	}
+	return c.listRequests(ctx, path)
+}
+
+func (c *Client) listRequests(ctx context.Context, path string) ([]requestSummary, error) {
 	status, body, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err
