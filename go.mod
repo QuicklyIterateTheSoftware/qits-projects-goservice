@@ -17,7 +17,7 @@ require (
 	qits.wohlben.eu/qits-release-golden-masters v0.20261223.112808
 	qits.wohlben.eu/qits-system-golden-masters v0.20261223.171604
 	qits.wohlben.eu/qits-workspace-daemon-golden-masters v0.20261223.172900
-	qits.wohlben.eu/qits-workspaces-golden-masters v0.20261223.143724
+	qits.wohlben.eu/qits-workspaces-golden-masters v0.20261223.173958
 )
 
 require (
