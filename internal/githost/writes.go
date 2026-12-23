@@ -46,7 +46,10 @@ func (e *StatusError) Error() string {
 // Branch is one branch row from GET /githost/api/repositories/{id}/branches.
 type Branch struct {
 	Name string `json:"name"`
-	Sha  string `json:"sha"`
+	// Sha is the branch's commit; "" from a git host before qits-5068.
+	Sha string `json:"sha"`
+	// Ahead counts the commits the main branch lacks; nil when not counted.
+	Ahead *int `json:"ahead"`
 }
 
 // ListBranches reads a repository's branches; ErrNotFound when the repository does not exist.

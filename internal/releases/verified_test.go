@@ -285,3 +285,50 @@ func TestAnOpenRequestOfTheProjectHoldsTheItem(t *testing.T) {
 		t.Fatalf("said %q", got.Sentence)
 	}
 }
+
+// Commits pushed after the release are open work; a branch that stands where
+// it was released, or that only took main in, is settled (qits-5068). The
+// branches are read from the git host's own answer.
+func TestNewCommitsOnAReleasedBranchAreOpenWork(t *testing.T) {
+	const c1, c2 = "00000000000000000000000000000000000000c1", "00000000000000000000000000000000000000c2"
+	const emptyFold = "Withdrawn: the fold adds nothing to main once its source automations ran; nothing to build or release (publish only if changed)"
+	at := func(sha string, ahead int) string {
+		return fmt.Sprintf(`{"name":%q,"sha":%q,"canCleanup":false,"parent":"main","ahead":%d,"behind":1}`, b1, sha, ahead)
+	}
+	for name, tc := range map[string]struct {
+		step, request, branch string
+		readOnly              bool
+		asked, held           bool
+	}{
+		"new commits":                         {step: "LIVE", request: request("FINALIZED", "", c1), branch: at(c2, 1), asked: true},
+		"new commits, no row":                 {request: request("FINALIZED", "", c1), branch: at(c2, 1), asked: true},
+		"new commits, nobody's to ask for":    {step: "LIVE", request: request("FINALIZED", "", c1), branch: at(c2, 1), readOnly: true, held: true},
+		"no new commits":                      {step: "LIVE", request: request("FINALIZED", "", c1), branch: at(c1, 0)},
+		"main merged in only":                 {step: "LIVE", request: request("FINALIZED", "", c1), branch: at(c2, 0)},
+		"a merge commit that adds nothing":    {step: "WITHDRAWN", request: request("WITHDRAWN", emptyFold, c2), branch: at(c2, 1)},
+		"new commits, a git host without sha": {step: "LIVE", request: request("FINALIZED", "", c1), branch: fmt.Sprintf(`{"name":%q,"canCleanup":false,"parent":"main","ahead":1,"behind":1}`, b1)},
+	} {
+		// The ticket's wrapper branch is released in the wrapper too.
+		for _, repo := range []string{"sub", "wrap"} {
+			p, c, item := verified(t, repo)
+			if tc.step != "" {
+				p.steps[repo+" "+b1] = tc.step
+			}
+			p.requests[repo+" "+b1] = tc.request
+			gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/githost/api/repositories/"+repo+"/branches" {
+					answers(404, `{"error":"no-such-repository"}`)(w)
+					return
+				}
+				_, _ = w.Write([]byte(`{"branches":[{"name":"main","sha":"` + c1 + `","canCleanup":false,"parent":null,"ahead":null,"behind":null},` + tc.branch + `]}`))
+			}))
+			t.Cleanup(gh.Close)
+			c.Githost = &githost.Client{BaseURL: gh.URL, HTTP: gh.Client()}
+			item.Again, item.ReadOnly = true, tc.readOnly
+			got, err := c.ReleaseVerified(context.Background(), item)
+			if err != nil || got.Failed || got.NothingToRelease == (tc.asked || tc.held) || (len(p.posts) == 1) != tc.asked || (len(got.Held) == 1) != tc.held {
+				t.Errorf("%s in %s: %+v %v, asked for %v", name, repo, got, err, p.posts)
+			}
+		}
+	}
+}

@@ -185,7 +185,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	}
 	// The branches are read before anything is asked for: a repository whose
 	// branches cannot be read is not one without them (qits-4626).
-	heads := map[target]string{}
+	heads := map[target]githost.Branch{}
 	read := map[string]bool{}
 	for i := 0; i < len(targets) && c.Githost != nil; i++ { // targets grows by the wrapper's branches
 		repoID := targets[i].repoID
@@ -200,7 +200,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			return out, nil
 		}
 		for _, b := range branches {
-			heads[target{repoID, b.Name}] = b.Sha
+			heads[target{repoID, b.Name}] = b
 			if repoID == item.WrapperRepositoryID && item.WrapperBranch != "" && strings.HasPrefix(b.Name, item.WrapperBranch+"-") {
 				add(target{repoID, b.Name}, true)
 			}
@@ -309,10 +309,10 @@ const (
 )
 
 // standingOf is where t stands, by its ledger row, else by the repository's
-// requests that name it, and the request concerned. head is its commit, ""
-// when not known. A new request for a commit that is released already would
+// requests that name it, and the request concerned. head is the branch at the
+// git host; its commit may be unknown. A new request for a commit that is released already would
 // be a second one: qits-release looks for open requests only.
-func (c *Client) standingOf(ctx context.Context, projectID string, t target, row *deliveryRow, head string, exists bool) (standing, string, error) {
+func (c *Client) standingOf(ctx context.Context, projectID string, t target, row *deliveryRow, head githost.Branch, exists bool) (standing, string, error) {
 	var ended *requestSummary
 	var qid string
 	switch {
@@ -366,8 +366,10 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 		}
 		return unasked, "", nil
 	}
-	same := !exists || head == "" || !slices.ContainsFunc(ended.Sources, func(s requestSource) bool {
-		return s.Name == t.branch && s.HeadSha != "" && s.HeadSha != head
+	// A branch that only took main in after its release has another commit, and
+	// nothing to release.
+	same := !exists || head.Sha == "" || head.Ahead != nil && *head.Ahead == 0 || !slices.ContainsFunc(ended.Sources, func(s requestSource) bool {
+		return s.Name == t.branch && s.HeadSha != "" && s.HeadSha != head.Sha
 	})
 	switch {
 	case ended.State == "FINALIZED" && same, ended.State == "WITHDRAWN" && withdrawnEmpty(ended.Detail) && same:
