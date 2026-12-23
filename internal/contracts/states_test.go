@@ -662,7 +662,7 @@ var stateSetups = map[string]stateSetup{
 		row := func(it item, n int, step, state string, empty bool, version *string) {
 			id, qid := ids.New().String(), wrapperName+"-rr-"+strconv.Itoa(n)
 			ledger["ticket/"+it.qid] = &app.WrapperRow{Step: step, RequestID: &id, QualifiedID: &qid, Version: version,
-				Request: &app.WrapperRequest{ID: id, QualifiedID: qid, State: state, ApprovalState: "NOT_REQUIRED", WithdrawnEmpty: empty}}
+				Request: &app.WrapperRequest{QualifiedID: qid, State: state, ApprovalState: "NOT_REQUIRED", WithdrawnEmpty: empty}}
 		}
 		row(tickets[1], 1, "JOINED", "PENDING", false, nil)
 		row(tickets[2], 2, "LIVE", "FINALIZED", false, str("2026.1105.120000"))

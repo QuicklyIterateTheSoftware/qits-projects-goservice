@@ -418,7 +418,7 @@ type WrapperRow struct {
 
 // WrapperRequest is the release request a wrapper ledger row names.
 type WrapperRequest struct {
-	ID, QualifiedID, State, ApprovalState string
+	QualifiedID, State, ApprovalState string
 	// WithdrawnEmpty is the request withdrawn as the empty wrapper: its fold
 	// added nothing to main (Java ReleaseRequests.EMPTY_WRAPPER_WITHDRAWN).
 	WithdrawnEmpty bool
@@ -496,7 +496,7 @@ type ReleaseRequests interface {
 // RequestState is where a release request stands now: its state, the fold
 // it is on, and the approval requirements of that fold.
 type RequestState struct {
-	ID, QualifiedID, State string
+	QualifiedID, State string
 	// MergedSha is the fold's sha; "" before the first fold.
 	MergedSha string
 	// Requirements are the fold's approval requirements.

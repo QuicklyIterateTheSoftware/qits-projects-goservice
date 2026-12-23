@@ -11,7 +11,7 @@ import (
 func TestVerdictOf(t *testing.T) {
 	id, qid, version := "rq-1", "wrap-rr-1", "2026.1214.1"
 	request := func(state string, empty bool) *app.WrapperRequest {
-		return &app.WrapperRequest{ID: id, QualifiedID: qid, State: state, ApprovalState: "NOT_REQUIRED", WithdrawnEmpty: empty}
+		return &app.WrapperRequest{QualifiedID: qid, State: state, ApprovalState: "NOT_REQUIRED", WithdrawnEmpty: empty}
 	}
 	for _, c := range []struct {
 		name string
@@ -47,7 +47,7 @@ func TestClosingOf(t *testing.T) {
 		t.Fatalf("unread request: %+v", unread)
 	}
 	read := closingOf("alpha-1", "ticket/alpha-1", &app.WrapperRow{Step: "JOINED", RequestID: &id, QualifiedID: &rowQid,
-		Request: &app.WrapperRequest{ID: id, QualifiedID: "wrap-rr-9", State: "PENDING", ApprovalState: "WAITING"}})
+		Request: &app.WrapperRequest{QualifiedID: "wrap-rr-9", State: "PENDING", ApprovalState: "WAITING"}})
 	if *read.RequestQualifiedID != "wrap-rr-9" || *read.RequestState != "PENDING" || *read.Approval != "WAITING" || *read.Step != "JOINED" {
 		t.Fatalf("read request: %+v", read)
 	}

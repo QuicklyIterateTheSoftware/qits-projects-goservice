@@ -167,7 +167,7 @@ func TestWrapperRow(t *testing.T) {
 
 	got, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-1")
 	if err != nil || got == nil || got.Step != "JOINED" || *got.RequestID != "rq-1" || got.Request == nil ||
-		*got.Request != (app.WrapperRequest{ID: "rq-1", QualifiedID: "wrap-rr-1", State: "PENDING", ApprovalState: "WAITING"}) {
+		*got.Request != (app.WrapperRequest{QualifiedID: "wrap-rr-1", State: "PENDING", ApprovalState: "WAITING"}) {
 		t.Fatalf("WrapperRow joined = %+v, %v", got, err)
 	}
 	// A request qits-release no longer knows: no request, the row's own ids.
@@ -213,7 +213,7 @@ func TestRequestState(t *testing.T) {
 	ctx := context.Background()
 
 	got, err := c.RequestState(ctx, "p1", "wrap-rr-1")
-	if err != nil || got == nil || got.ID != "rq-1" || got.QualifiedID != "wrap-rr-1" || got.State != "PENDING" ||
+	if err != nil || got == nil || got.QualifiedID != "wrap-rr-1" || got.State != "PENDING" ||
 		got.MergedSha != "5eed5eed0123" || !slices.Equal(got.Requirements, []app.RequirementState{{ID: "manual-review"},
 		{ID: "agent-review", Satisfied: true}}) {
 		t.Fatalf("RequestState = %+v, %v", got, err)

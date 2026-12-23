@@ -61,7 +61,6 @@ type RunningAgent struct {
 
 // AgentAnswer is what a project agent said since its last prompt.
 type AgentAnswer struct {
-	AgentID   string  `json:"agentId"`
 	SessionID *string `json:"sessionId"`
 	Text      *string `json:"text"`
 	At        *string `json:"at"`

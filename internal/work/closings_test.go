@@ -47,7 +47,7 @@ func TestWrapperClosings(t *testing.T) {
 	rq, rqid, version := "rq-2", "alpha-alpha-rr-1", "2026.1214.1"
 	rel.rows = map[string]*app.WrapperRow{
 		"ticket/" + qids[1]: {Step: "JOINED", RequestID: &rq, QualifiedID: &rqid,
-			Request: &app.WrapperRequest{ID: rq, QualifiedID: rqid, State: "PENDING", ApprovalState: "NOT_REQUIRED"}},
+			Request: &app.WrapperRequest{QualifiedID: rqid, State: "PENDING", ApprovalState: "NOT_REQUIRED"}},
 		"ticket/" + qids[2]: {Step: "LIVE", RequestID: &rq, QualifiedID: &rqid, Version: &version},
 	}
 	var got struct {

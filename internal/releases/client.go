@@ -48,7 +48,6 @@ func New(base string, tokens httpx.TokenSource, gh BranchLister) *Client {
 }
 
 type requestSummary struct {
-	ID          string `json:"id"`
 	QualifiedID string `json:"qualifiedId"`
 	State       string `json:"state"`
 	Version     string `json:"version"`
@@ -525,7 +524,7 @@ func (c *Client) wrapperRequest(ctx context.Context, projectID, id string) (*app
 	if err != nil || r == nil {
 		return nil, err
 	}
-	return &app.WrapperRequest{ID: r.ID, QualifiedID: r.QualifiedID, State: r.State, ApprovalState: r.ApprovalState,
+	return &app.WrapperRequest{QualifiedID: r.QualifiedID, State: r.State, ApprovalState: r.ApprovalState,
 		WithdrawnEmpty: r.State == "WITHDRAWN" && withdrawnEmpty(r.Detail)}, nil
 }
 
@@ -536,7 +535,7 @@ func (c *Client) RequestState(ctx context.Context, projectID, ref string) (*app.
 	if err != nil || r == nil {
 		return nil, err
 	}
-	out := &app.RequestState{ID: r.ID, QualifiedID: r.QualifiedID, State: r.State, MergedSha: r.MergedSha}
+	out := &app.RequestState{QualifiedID: r.QualifiedID, State: r.State, MergedSha: r.MergedSha}
 	for _, req := range r.ApprovalRequirements {
 		out.Requirements = append(out.Requirements, app.RequirementState{ID: req.ID, Satisfied: req.Satisfied})
 	}
@@ -545,7 +544,6 @@ func (c *Client) RequestState(ctx context.Context, projectID, ref string) (*app.
 
 // projectRequest is the part of qits-release's ReleaseRequestDto read here.
 type projectRequest struct {
-	ID                   string          `json:"id"`
 	QualifiedID          string          `json:"qualifiedId"`
 	State                string          `json:"state"`
 	ApprovalState        string          `json:"approvalState"`
