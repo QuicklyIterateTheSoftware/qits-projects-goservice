@@ -445,10 +445,8 @@ func TestOwnPacts(t *testing.T) {
 // TestEveryCallHasAPact fails when the code makes a call no pact covers.
 //
 // The guard asks for one row per call site. githostPact, releasePact and workspacesPact bind the
-// answers a decision hangs on only; the other calls of those clients (a repository row, a project's
-// repositories, a file, repository writes; requests by branch, branch deliveries, a new
-// request; the agents of work items, an agent's work item, a dispatch, an agent turn, a work item's
-// new state) have no row yet.
+// answers a decision hangs on and those an id is read of; the other calls of those clients (a
+// file's content, the removal of a project's repositories, a work item's new state) have no row yet.
 func TestEveryCallHasAPact(t *testing.T) {
 	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t)})
 }

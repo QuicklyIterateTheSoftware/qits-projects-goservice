@@ -430,7 +430,7 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
 **Seams.**
 
 - `app.Dispatcher` (`Dispatch`, `Turn`): qits-workspaces' `POST /workspaces/api/agent-dispatches`
-  and `…/delivery`. No pact: qits-workspaces publishes no Go golden masters.
+  and `…/delivery`.
 - `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
   nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
   nothing either. To connect qits-release, it must answer four calls:
@@ -613,11 +613,10 @@ This service publishes its own contracts (qits-3398). They are declared in
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
   libraries'. The tokens API of qits-idp (`internal/idptokens`) has its own pact, written from
   qits-idp's Go golden masters, and qits-system's leases API (`internal/systemleases`) from
-  qits-system's. Of the githost's and qits-release's answers only the codes of a missing file and
-  an unknown release request are bound (`missing_pact_test.go`). The workspaces reads, and the
-  calls to a desk's daemon, have no Go golden masters yet (qits-projects-daemon publishes for maven
-  and npm only), so they stay behind their seams with no pact. `TestOwnPacts` writes `pacts/`;
-  `TestEveryCallHasAPact` fails on a call no pact covers.
+  qits-system's. Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
+  (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
+  that a recording holds (qits-4870). `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails
+  on a call site no pact covers.
 
 Write the golden masters, the entity docs and the pacts again with
 `QITS_GOLDEN_UPDATE=true go test ./internal/contracts/`, and review the diff.
