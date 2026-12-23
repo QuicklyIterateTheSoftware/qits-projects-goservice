@@ -25,6 +25,17 @@ func (f *fixture) agent(project, agentID string) string {
 
 func comment(m map[string]any) map[string]any { c, _ := m["comment"].(map[string]any); return c }
 
+// The project's own agents go by their names (qits-5075).
+func TestAProjectAgentIsNamedOnItsComment(t *testing.T) {
+	f := setup(t)
+	f.workspaces()
+	q := str(f.ticket("alpha", "Broken invoice"), "qualifiedId")
+	bob := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-bob"}, "qits:agent")
+	if c := comment(f.must(200, "POST", "/work/"+q+"/comments", bob, map[string]any{"body": "Mine."})); c["authorName"] != "bob" {
+		t.Fatalf("comment: %v", c)
+	}
+}
+
 func TestComments(t *testing.T) {
 	f := setup(t)
 	ws := f.workspaces()
@@ -47,11 +58,11 @@ func TestComments(t *testing.T) {
 	}
 	var answer map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &answer)
-	if k := strings.Join(keys(answer["comment"]), ","); k != "id,entityId,author,authorAgentOf,body,createdAt,updatedAt,editable" {
+	if k := strings.Join(keys(answer["comment"]), ","); k != "id,entityId,author,authorName,authorAgentOf,body,createdAt,updatedAt,editable" {
 		t.Fatalf("shape: %s", k)
 	}
 	mine := comment(f.must(200, "GET", "/work/"+tq+"/comments", f.admin, nil)["entries"].([]any)[0].(map[string]any))
-	if mine["author"] != "dev" || mine["editable"] != true || mine["authorAgentOf"] != nil || mine["entityId"] != tid {
+	if mine["author"] != "dev" || mine["authorName"] != "dev" || mine["editable"] != true || mine["authorAgentOf"] != nil || mine["entityId"] != tid {
 		t.Fatalf("comment: %v", mine)
 	}
 	if names := strings.Join(f.env.Bus.Names(), ","); names != "EntityCommented" {

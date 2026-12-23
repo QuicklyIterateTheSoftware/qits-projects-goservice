@@ -393,6 +393,10 @@ components:
           type: string
         author:
           type: string
+        authorName:
+          description: "How people know the author: the username, or the name of the\
+            \ desk or agent. Null when nobody knows it."
+          type: string
         authorAgentOf:
           type: string
         body:
@@ -2661,7 +2665,7 @@ components:
     WorkCommentPatch:
       description: "A JSON merge patch (RFC 7396) of one comment. body is the only\
         \ property and is required: it replaces the text, and may not be null or blank.\
-        \ id, entityId, author, authorAgentOf, createdAt, updatedAt and editable are\
+        \ id, entityId, author, authorName, authorAgentOf, createdAt, updatedAt and editable are\
         \ server-owned; any other property is refused as unknown."
       type: object
       required:
