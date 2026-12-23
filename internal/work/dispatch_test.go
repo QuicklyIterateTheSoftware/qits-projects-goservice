@@ -10,6 +10,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -582,4 +583,66 @@ func TestTheNoSlotRefusalBreaksTheLeasesDown(t *testing.T) {
 	// shrinking the total.
 	ws.Agents[2].RunState = nil
 	f.refused(409, "No target can grant a workspace lease now (running 2, other 1, free 0 of 3).", "POST", path, desk, rule)
+}
+
+// The platform's one desk (qits-5058) writes and dispatches the items of every
+// project; scheduling another project's REFINED item stays a person's, whatever
+// start_refined says here. No other token of the platform's project does.
+func TestThePlatformsDeskServesEveryProject(t *testing.T) {
+	f, _, _ := dispatching(t)
+	ctx := context.Background()
+	if err := store.New(f.env.Deps.DB).InsertProject(ctx, store.InsertProjectParams{ID: "p-qits", Name: "qits", Slug: "qits"}); err != nil {
+		t.Fatal(err)
+	}
+	token := func(project string, roles ...string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"project": project}, roles...)
+	}
+	desk := token("p-qits", "qits:agent", "qits:desk", "qits:desk-admin")
+	others := map[string]string{
+		"another project's desk":       token(f.beta, "qits:agent", "qits:desk", "qits:desk-admin"),
+		"a plain agent of the project": token("p-qits", "qits:agent"),
+		"a desk admin without a desk":  token("p-qits", "qits:agent", "qits:desk-admin"),
+	}
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	path := "/work/" + q
+	rule := map[string]any{"mode": "FLOW", "rule": "ready-tickets"}
+	f.refused(409, "The delivery loop is off for this project (front_desk.delivery.enabled in .config/qits/project.yml).",
+		"POST", path+"/dispatch", desk, rule)
+	if _, err := f.env.Deps.DB.Exec(ctx, "update project set delivery_enabled = true, delivery_start_refined = true where id = 'p-qits'"); err != nil {
+		t.Fatal(err)
+	}
+	for name, bearer := range others {
+		for _, w := range []struct {
+			method, path string
+			body         any
+		}{
+			{"PATCH", path, map[string]any{"title": "Taken"}},
+			{"POST", path + "/status", map[string]any{"target": "DROPPED", "outcome": "WONT_DO"}},
+			{"POST", path + "/dispatch", rule},
+			{"POST", "/work", map[string]any{"archetype": "TICKET", "title": "New", "project": "alpha", "ticketType": "BUG", "impetus": "x"}},
+		} {
+			if code, raw := f.env.Call(t, w.method, api+w.path, bearer, w.body); code != 403 {
+				t.Errorf("%s, %s %s: %d %s", name, w.method, w.path, code, raw)
+			}
+		}
+	}
+	f.must(200, "PATCH", path, desk, map[string]any{"title": "Fixed by the desk"})
+	f.must(201, "POST", "/work", desk, map[string]any{"archetype": "TICKET", "title": "New", "project": "alpha", "ticketType": "BUG", "impetus": "x"})
+
+	f.set(id, "status", "REFINED")
+	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be"+
+		" dispatched. start_refined is off.", "POST", path+"/dispatch", desk, rule)
+	if code, body := f.call("POST", path+"/status", desk, map[string]any{"target": "READY_FOR_DEV"}); code != 409 ||
+		!strings.Contains(str(body, "message"), "schedules only its own project's items") {
+		t.Fatalf("scheduled: %d %v", code, body)
+	}
+	f.set(id, "status", "READY_FOR_DEV")
+	f.must(200, "POST", path+"/dispatch", desk, rule)
+	if f.row(id, "pre_approved_by") != nil {
+		t.Fatalf("pre-approved: %v", f.row(id, "pre_approved_by"))
+	}
+	// Closing it is the desk's too.
+	other := str(f.ticket("beta", "Old"), "qualifiedId")
+	f.must(200, "POST", "/work/"+other+"/status", desk, map[string]any{"target": "DROPPED", "outcome": "OBSOLETE"})
 }

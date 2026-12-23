@@ -200,7 +200,10 @@ func (c capacityOpened) Qualify(ctx context.Context, q *store.Queries, name stri
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	if err != nil || !p.DeliveryEnabled {
+	if err != nil {
+		return nil, err
+	}
+	if desk, err := deskProject(ctx, q); err != nil || desk == nil {
 		return nil, err
 	}
 	r, err := work.Service{D: c.d}.Slots(ctx, p.ID, "")

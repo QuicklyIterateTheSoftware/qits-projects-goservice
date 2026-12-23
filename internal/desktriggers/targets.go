@@ -39,9 +39,8 @@ const (
 
 // targetConnectivity: a target came online or went offline, or went into
 // or out of maintenance (Java TargetConnectivitySource, qits-3249;
-// maintenance windows, qits-3705). One line per event and delivery-enabled
-// project: targets are estate-wide, so every such project's desk is told,
-// as in Java. item_ref is the target's name (its id when it has none),
+// maintenance windows, qits-3705). One line per event, about the platform's
+// own project: targets are estate-wide, and there is one desk (qits-5058). item_ref is the target's name (its id when it has none),
 // item_id its id.
 //
 // Java scanned qits-system's target listing on the sweep's clock and
@@ -195,23 +194,16 @@ func (c *targetConnectivity) Qualify(ctx context.Context, q *store.Queries, name
 	if err != nil {
 		return nil, err
 	}
-	projects, err := q.ListProjects(ctx)
-	if err != nil {
+	p, err := deskProject(ctx, q)
+	if err != nil || p == nil {
 		return nil, err
 	}
 	ref := strings.TrimSpace(targetName)
 	if ref == "" {
 		ref = targetID
 	}
-	var out []Trigger
-	for _, p := range projects {
-		if !p.DeliveryEnabled {
-			continue
-		}
-		out = append(out, Trigger{ProjectID: p.ID, ItemRef: ref, ItemID: targetID, Cause: cause, Label: label,
-			EventID: nameUUID(c.ID() + "|" + id + "|" + p.ID), OccurredAt: at})
-	}
-	return out, nil
+	return []Trigger{{ProjectID: p.ID, ItemRef: ref, ItemID: targetID, Cause: cause, Label: label,
+		EventID: nameUUID(c.ID() + "|" + id + "|" + p.ID), OccurredAt: at}}, nil
 }
 
 // state is the target's state as known ahead of frame, and the state the

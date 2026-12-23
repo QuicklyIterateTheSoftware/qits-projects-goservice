@@ -120,6 +120,7 @@ type DeskTriggerEvent struct {
 	CommentID     *string
 	DroppedAt     *time.Time
 	DroppedReason *string
+	ProjectID     *string
 }
 
 type DeskTriggerWindow struct {

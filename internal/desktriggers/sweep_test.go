@@ -55,7 +55,7 @@ func (f *fixture) admit(src desktriggers.Source, projectID, ref string) string {
 // is typed into the desk and confirmed taken.
 func TestAWindowIsDeliveredAndConfirmed(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	w := f.only("p1")
 	f.pass(time.Minute)
@@ -68,9 +68,9 @@ func TestAWindowIsDeliveredAndConfirmed(t *testing.T) {
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(14 * time.Minute)
 	got := f.window(w.ID)
-	want := "You are the delivery desk of project alpha. " + guide.Pointer(guide.RenderHash(bg, f.env.Deps, "desk")) +
+	want := "You are the delivery desk of project qits. " + guide.Pointer(guide.RenderHash(bg, f.env.Deps, "desk")) +
 		" Then act on what happened below. (desk trigger " + w.ID + ", 2026-12-08T10:00:00Z to 2026-12-08T10:15:00Z)" +
-		"\n\nMoved to VERIFIED:\n- alpha-7 (Fix)"
+		"\n\nMoved to VERIFIED:\n- qits-7 (Fix)"
 	if len(f.p.prompts) != 1 || f.p.prompts[0] != want || text(got.Message) != want {
 		t.Fatalf("%q", f.p.prompts)
 	}
@@ -88,11 +88,9 @@ func TestAWindowIsDeliveredAndConfirmed(t *testing.T) {
 // fails; a malformed prompt fails at once.
 func TestAWindowNotTaken(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
-	f.project("p2", "beta")
+	f.project("p1", "qits")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	f.on("EntityTransitioned", verified("p2", 7, "Fix", "dana"))
-	w1, w2 := f.only("p1"), f.only("p2")
+	w1 := f.only("p1")
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 409, Detail: "busy"}
 	f.pass(15 * time.Minute)
 	if got := f.window(w1.ID); got.State != desktriggers.Owed || got.Attempts != 1 || *got.LastStatus != 409 || *got.LastDetail != "busy" {
@@ -100,20 +98,17 @@ func TestAWindowNotTaken(t *testing.T) {
 	}
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptUnreachable, Detail: "no daemon"}
 	f.pass(time.Minute)
-	if got := f.window(w1.ID); got.State != desktriggers.Owed || got.Attempts != 2 || *got.LastStatus != 503 || len(f.p.prompts) != 4 {
+	if got := f.window(w1.ID); got.State != desktriggers.Owed || got.Attempts != 2 || *got.LastStatus != 503 || len(f.p.prompts) != 2 {
 		t.Fatalf("%+v", got)
 	}
 	f.pass(4 * time.Hour)
 	got := f.window(w1.ID)
 	if got.State != desktriggers.Failed || *got.LastDetail != "Owed for longer than PT4H (QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP); given up. Last: no daemon" ||
-		len(f.p.prompts) != 4 {
+		len(f.p.prompts) != 2 {
 		t.Fatalf("%+v", got)
 	}
-	if got := f.window(w2.ID); got.State != desktriggers.Failed {
-		t.Fatalf("%+v", got)
-	}
-	f.on("EntityTransitioned", verified("p2", 8, "More", "dana"))
-	w3 := f.windows("p2")[0]
+	f.on("EntityTransitioned", verified("p1", 8, "More", "dana"))
+	w3 := f.windows("p1")[0]
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptInvalid, Detail: "too long"}
 	f.pass(15 * time.Minute)
 	if got := f.window(w3.ID); got.State != desktriggers.Failed || *got.LastStatus != 400 || *got.LastDetail != "too long" {
@@ -132,7 +127,7 @@ func TestAWindowNotTaken(t *testing.T) {
 // which a later turn resolves.
 func TestQueuedThenUndeliveredThenSettled(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	w1 := f.only("p1")
 	pos := int32(2)
@@ -175,7 +170,7 @@ func TestQueuedThenUndeliveredThenSettled(t *testing.T) {
 		t.Fatalf("%+v %+v", a, b)
 	}
 	issue, err := resolve.Entity(bg, f.q(), *a.Issue)
-	if err != nil || issue.Archetype != "ISSUE" || issue.Status != "OPEN" || issue.Title != desktriggers.IssueTitle("alpha", w1.ID) {
+	if err != nil || issue.Archetype != "ISSUE" || issue.Status != "OPEN" || issue.Title != desktriggers.IssueTitle("qits", w1.ID) {
 		t.Fatal(issue, err)
 	}
 	f.pass(time.Second)
@@ -204,7 +199,7 @@ func TestQueuedThenUndeliveredThenSettled(t *testing.T) {
 // session and an issue somebody closed.
 func TestTheReadings(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	put := func(id, state string, change string) {
 		t.Helper()
 		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, accepted_at, command_id)
@@ -318,7 +313,7 @@ func TestTheReadings(t *testing.T) {
 // A lone Enter the daemon refuses is recorded as such.
 func TestARefusedEnter(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at)
 		values ('00000000-0000-4000-8000-000000000001', 'p1', $1, $1, 'SENT', 1, $1, $1)`, f.now)
 	f.p.refuse = "too old"
@@ -333,7 +328,7 @@ func TestARefusedEnter(t *testing.T) {
 // service lacks is left out.
 func TestLinesThatNoLongerHold(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	src := f.fading()
 	w := f.admit(src, "p1", "x-01")
 	src.gone = true
@@ -364,7 +359,7 @@ func TestLinesThatNoLongerHold(t *testing.T) {
 // Without a prompter the sweep closes windows and types nothing.
 func TestWithoutAPrompter(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.s.Prompter = nil
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	f.pass(15 * time.Minute)
@@ -381,13 +376,13 @@ func TestTheMessage(t *testing.T) {
 	w := store.DeskTriggerWindow{ID: "w", OpenedAt: at, ClosesAt: at.Add(time.Minute)}
 	label := "Go on."
 	waits := map[string][]store.DeskTriggerEvent{"wait": {{ItemRef: "w-1", Label: &label}}}
-	if got := f.s.Message("alpha", "h", w, waits, "Slots: running 1"); got != "A wait you declared has closed. "+guide.Pointer("h")+
+	if got := f.s.Message("qits", "h", w, waits, "Slots: running 1"); got != "A wait you declared has closed. "+guide.Pointer("h")+
 		" (desk trigger w, 2026-12-08T10:00:00Z to 2026-12-08T10:01:00Z)\n\nWaits you declared:\nGo on." {
 		t.Fatal(got)
 	}
-	waits["work-verified"] = []store.DeskTriggerEvent{{ItemRef: "alpha-1"}}
-	if got := f.s.Message("alpha", "h", w, waits, "Slots: running 1"); !strings.HasSuffix(got,
-		"Waits you declared:\nGo on.\n\nMoved to VERIFIED:\n- alpha-1\n\nSlots: running 1") {
+	waits["work-verified"] = []store.DeskTriggerEvent{{ItemRef: "qits-1"}}
+	if got := f.s.Message("qits", "h", w, waits, "Slots: running 1"); !strings.HasSuffix(got,
+		"Waits you declared:\nGo on.\n\nMoved to VERIFIED:\n- qits-1\n\nSlots: running 1") {
 		t.Fatal(got)
 	}
 }
@@ -395,7 +390,7 @@ func TestTheMessage(t *testing.T) {
 // A database that does not answer: every step warns and the pass goes on.
 func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.project("p2", "beta")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at)
@@ -424,7 +419,7 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 // Keep sweeps until its context ends.
 func TestKeep(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("DeskWaitClosed", map[string]any{"waitId": "w-1", "projectId": "p1", "label": "ci", "state": "MATCHED"})
 	ctx, cancel := context.WithCancel(bg)
 	done := make(chan struct{})
@@ -452,7 +447,7 @@ func (f *fixture) sentWindow(id string) {
 // takes it confirms it delivered.
 func TestASentWindowStillQueuedIsWaiting(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	iss := &issues{}
 	f.s.Issues = iss
 	w := "00000000-0000-4000-8000-0000000000c1"
@@ -479,7 +474,7 @@ func TestASentWindowStillQueuedIsWaiting(t *testing.T) {
 // Enter, then UNDELIVERED with an issue.
 func TestASentWindowNeitherTakenNorQueuedIsUndelivered(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	iss := &issues{}
 	f.s.Issues = iss
 	w := "00000000-0000-4000-8000-0000000000c2"
@@ -500,7 +495,7 @@ func TestASentWindowNeitherTakenNorQueuedIsUndelivered(t *testing.T) {
 // lost, not waiting (qits-4738).
 func TestAQueuedWindowHeldWhileTheDeskIsIdleIsUndelivered(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	iss := &issues{}
 	f.s.Issues = iss
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
@@ -523,7 +518,7 @@ func TestAQueuedWindowHeldWhileTheDeskIsIdleIsUndelivered(t *testing.T) {
 // lone Enter, then is raised.
 func TestASentWindowHeldWhileTheDeskIsIdleIsNudgedThenUndelivered(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	iss := &issues{}
 	f.s.Issues = iss
 	w := "00000000-0000-4000-8000-0000000000d1"
@@ -549,7 +544,7 @@ func TestASentWindowHeldWhileTheDeskIsIdleIsNudgedThenUndelivered(t *testing.T) 
 // however long it takes (qits-4370), and is delivered once taken.
 func TestAHeldWindowWithoutIdleSinceKeepsWaiting(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	iss := &issues{}
 	f.s.Issues = iss
 	sent := "00000000-0000-4000-8000-0000000000d2"
@@ -576,7 +571,7 @@ func TestAHeldWindowWithoutIdleSinceKeepsWaiting(t *testing.T) {
 // An idle stretch shorter than IdleWithin is not yet a loss.
 func TestAHeldWindowIdleForLessThanTheBoundKeepsWaiting(t *testing.T) {
 	f := setup(t)
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	iss := &issues{}
 	f.s.Issues = iss
 	sent := "00000000-0000-4000-8000-0000000000d4"
@@ -597,7 +592,7 @@ func TestAHeldWindowIdleForLessThanTheBoundKeepsWaiting(t *testing.T) {
 // broke off (qits-4770).
 func (f *fixture) unread() string {
 	f.t.Helper()
-	f.project("p1", "alpha")
+	f.project("p1", "qits")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptUnread, Status: 200, Detail: "broke off"}
 	f.pass(15 * time.Minute)

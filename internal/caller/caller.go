@@ -37,6 +37,21 @@ const (
 type Caller struct {
 	claims *auth.Claims
 	raw    jwt.MapClaims
+	// platform is the id of the platform's own project; "" when it was not
+	// read, which widens nobody.
+	platform string
+}
+
+// PlatformProject is the slug of the platform's own project. The platform has
+// one delivery desk, that project's (owner ruling 2026-12-23, qits-5058).
+const PlatformProject = "qits"
+
+type platformKey struct{}
+
+// WithPlatformProject is ctx with the id of the platform's own project, for
+// From.
+func WithPlatformProject(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, platformKey{}, id)
 }
 
 // From is the caller of ctx; a zero Caller (no roles, no name) when the
@@ -50,7 +65,8 @@ func From(ctx context.Context) Caller {
 	if _, _, err := jwt.NewParser().ParseUnverified(c.Raw, raw); err != nil {
 		raw = jwt.MapClaims{}
 	}
-	return Caller{claims: c, raw: raw}
+	platform, _ := ctx.Value(platformKey{}).(string)
+	return Caller{claims: c, raw: raw, platform: platform}
 }
 
 // Anonymous is true without a checked bearer.
@@ -146,10 +162,19 @@ func (c Caller) IsBoundAgent(wider ...string) bool {
 }
 
 // CoversProject is true when the token's project claim names projectID, or
-// is "*" (Java MachineIdentity.claimMatches).
+// is "*" (Java MachineIdentity.claimMatches), and for the platform's desk in
+// every project.
 func (c Caller) CoversProject(projectID string) bool {
 	p := c.Claim(ClaimProject)
-	return p != "" && (p == projectID || p == "*")
+	return p != "" && (p == projectID || p == "*" || projectID != "" && c.IsPlatformDesk())
+}
+
+// IsPlatformDesk is true for the platform's one delivery desk, which serves
+// every project (qits-5058): a desk's token whose project claim is the
+// platform's own project. No other desk, no agent and no qits:desk-admin
+// without qits:desk is it.
+func (c Caller) IsPlatformDesk() bool {
+	return c.platform != "" && c.IsDesk() && c.Claim(ClaimProject) == c.platform
 }
 
 // IsPerson is true for a person's own CLI token (Java PersonCheck): the

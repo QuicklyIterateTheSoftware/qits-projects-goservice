@@ -241,7 +241,7 @@ func (deskMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
 }
 
 // reviewMentioned: a comment on a release request's review thread mentions
-// @desk (qits-3639). The desk the listener finds is the project's own: its
+// @desk (qits-3639). The desk's
 // own comment is dropped there, by the author's principal.
 type reviewMentioned struct {
 	news

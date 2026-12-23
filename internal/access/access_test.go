@@ -166,3 +166,43 @@ func TestRequireCallerProject(t *testing.T) {
 		}
 	}
 }
+
+// The platform's one desk serves every project (qits-5058): only a desk's
+// token bound to the platform's project is it, and only once that project
+// was read.
+func TestThePlatformsDesk(t *testing.T) {
+	const platform = "platform"
+	as := func(platformID, project string, groups ...string) caller.Caller {
+		t.Helper()
+		raw, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": "s1", "project": project}).SignedString([]byte("k"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return caller.From(caller.WithPlatformProject(auth.WithClaims(context.Background(), &auth.Claims{Groups: groups, Raw: raw}), platformID))
+	}
+	desk := []string{caller.Agent, caller.Desk, caller.DeskAdmin}
+	for _, c := range []struct {
+		name   string
+		c      caller.Caller
+		served bool
+	}{
+		{"the platform's desk", as(platform, platform, desk...), true},
+		{"the platform's desk, its project unread", as("", platform, desk...), false},
+		{"a desk without a project, the platform's unread", as("", "", desk...), false},
+		{"another project's desk", as(platform, "q", desk...), false},
+		{"a plain agent of the platform's project", as(platform, platform, caller.Agent), false},
+		{"a desk admin of it without the desk role", as(platform, platform, caller.Agent, caller.DeskAdmin), false},
+	} {
+		if c.c.IsPlatformDesk() != c.served {
+			t.Errorf("%s: %v", c.name, c.c.IsPlatformDesk())
+		}
+		for i, err := range []error{access.RequireProject(c.c, "p"), access.RequireCallerProject(c.c, "p")} {
+			if status, _ := refusal(err); (status == 0) != c.served {
+				t.Errorf("%s, check %d: %d", c.name, i, status)
+			}
+		}
+		if c.c.CoversProject("") {
+			t.Errorf("%s covers no project", c.name)
+		}
+	}
+}

@@ -14,8 +14,8 @@ on conflict (project_id) where state = 'OPEN' do nothing;
 -- name: AdmitDeskTriggerEvent :execrows
 -- One line; nothing when the window, or any window, holds it already.
 insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, comment_id, event_id,
-    occurred_at, admitted_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    occurred_at, admitted_at, project_id)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 on conflict do nothing;
 
 -- name: DeleteDeskTriggerWindow :exec

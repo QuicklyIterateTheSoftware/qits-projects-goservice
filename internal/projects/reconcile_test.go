@@ -2,9 +2,11 @@ package projects_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -179,8 +181,8 @@ func TestReconcileDomain(t *testing.T) {
 func TestReconcileConfig(t *testing.T) {
 	gh := &testkit.Githost{}
 	env := testkit.StartWith(t, func(d *app.Deps) { d.Githost = gh })
-	p := create(t, env, "Cfg", "cfg")
-	gh.AddWrapper(p.ID, "cfg", "supports_environments: false\nfront_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\nagents:\n  - name: developer\n    description: Builds things\n")
+	p := create(t, env, "Cfg", "qits")
+	gh.AddWrapper(p.ID, "qits", "supports_environments: false\nfront_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\nagents:\n  - name: developer\n    description: Builds things\n")
 	env.Bus.Reset()
 	reconcile(t, env, p.ID)
 	row, _ := store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
@@ -263,5 +265,26 @@ func TestProjectEvents(t *testing.T) {
 	line, err := bufio.NewReader(res.Body).ReadString('\n')
 	if err != nil || line != "data:tickets\n" {
 		t.Fatalf("hint: %q %v", line, err)
+	}
+}
+
+// The platform has one delivery desk (qits-5058): another project's
+// front_desk.delivery is valid, says so in the log, and turns nothing on.
+func TestDeliveryOfAnotherProjectIsIgnored(t *testing.T) {
+	gh := &testkit.Githost{}
+	var log bytes.Buffer
+	env := testkit.StartWith(t, func(d *app.Deps) {
+		d.Githost = gh
+		d.Log = slog.New(slog.NewTextHandler(&log, nil))
+	})
+	p := create(t, env, "Other", "other")
+	gh.AddWrapper(p.ID, "other", "supports_environments: false\nfront_desk:\n  delivery:\n    enabled: true\n    start_refined: true\n    approves: [contract]\n")
+	reconcile(t, env, p.ID)
+	row, _ := store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
+	if row.SupportsEnvironments || row.DeliveryEnabled || row.DeliveryEnabledAt != nil || row.DeliveryStartRefined || len(row.DeliveryApproves) != 0 {
+		t.Fatalf("stored: %+v", row)
+	}
+	if !strings.Contains(log.String(), "front_desk.delivery of project.yml is ignored") {
+		t.Fatal(log.String())
 	}
 }

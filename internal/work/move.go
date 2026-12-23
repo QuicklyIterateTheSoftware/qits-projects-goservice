@@ -42,8 +42,11 @@ type mover struct {
 	// qits-workspaces did not say whether the caller is one (asAdhoc).
 	adhoc, unknown bool
 	// project is the desk's, the project agent's or the ad-hoc agent's.
-	project  string
-	declared string
+	project string
+	// everywhere: the desk is the platform's, which serves every project
+	// (qits-5058).
+	everywhere bool
+	declared   string
 	// agentName is the project agent's or the ad-hoc agent's name.
 	agentName string
 	// agentID is that agent's id at qits-workspaces; "" when its token says none.
@@ -70,7 +73,7 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 	case c.IsPerson():
 		m.person = true
 	case c.IsDeskMover():
-		m.desk, m.project = true, c.Claim(caller.ClaimProject)
+		m.desk, m.project, m.everywhere = true, c.Claim(caller.ClaimProject), c.IsPlatformDesk()
 		if forMove && s.startsRefined(ctx, m.project) {
 			m.declared = deskPreApproval
 		}
@@ -114,9 +117,14 @@ func (s Service) startsRefined(ctx context.Context, projectID string) bool {
 	return err == nil && p.DeliveryStartRefined
 }
 
-// mayClose: a person, or the desk of the row's project.
+// mayClose: a person, or a desk that serves the row's project.
 func (m mover) mayClose(projectID string) bool {
-	return m.person || (m.desk && m.project != "" && m.project == projectID)
+	return m.person || m.deskServes(projectID)
+}
+
+// deskServes: the desk of the project, or the platform's.
+func (m mover) deskServes(projectID string) bool {
+	return m.desk && m.project != "" && (m.project == projectID || m.everywhere)
 }
 
 // dropOutcome is why a drop closes the work (Java DropOutcome).
@@ -326,6 +334,9 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 	return "", nil
 }
 
+// personApproval refuses who may not schedule. start_refined is a project's own
+// word about its own items, so the platform's desk schedules none of another
+// project's: there it stays a person's decision.
 func personApproval(r *row, m mover) string {
 	ownDesk := m.desk && m.declared != "" && m.project != "" && m.project == r.ProjectID
 	ownAgent := m.projectAgent && m.declared != "" && m.project != "" && m.project == r.ProjectID &&

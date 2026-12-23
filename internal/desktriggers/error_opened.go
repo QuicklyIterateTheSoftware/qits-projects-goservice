@@ -9,6 +9,7 @@ import (
 
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -20,10 +21,6 @@ import (
 type errorOpened struct{ news }
 
 const (
-	// errorProject is the slug of the project whose desk is told: the
-	// platform's own.
-	errorProject = "qits"
-
 	// errorOpenedEvent is the wire name qits-observability publishes under.
 	errorOpenedEvent = "ErrorIssueOpened"
 )
@@ -61,7 +58,7 @@ func (errorOpened) Qualify(_ context.Context, _ *store.Queries, _ string, f even
 	firstSeen := occurred(opened.OccurredAt, f)
 	fp := opened.Fingerprint
 	return []Trigger{{
-		ProjectID:  errorProject,
+		ProjectID:  caller.PlatformProject,
 		ItemRef:    "error " + fp,
 		ItemID:     fp,
 		Cause:      "error " + fp[:8],
