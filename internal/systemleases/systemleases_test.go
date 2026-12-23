@@ -66,7 +66,7 @@ func TestCreateAsksForADeskLease(t *testing.T) {
 	pids := int64(64)
 	l, err := c.Create(bg, systemleases.Request{ProjectID: "p", PinTargetID: "t1",
 		Adopt: &systemleases.Adopt{Container: "old", Volume: "old"},
-		Spec:  systemleases.Spec{Image: "i", Env: map[string]string{"QITS_TOKEN": "secret"}, User: "1000", Limits: &systemleases.Limits{Memory: "2g", PidsLimit: &pids}}})
+		Spec:  systemleases.Spec{Image: "i", Env: map[string]string{"QITS_TOKEN": "secret"}, User: "1000", Project: "p", Limits: &systemleases.Limits{Memory: "2g", PidsLimit: &pids}}})
 	if err != nil || l.ID != leaseID || l.State != systemleases.Queued || l.Detail != "no target has a free DESK slot" ||
 		l.SpecHash != "h" || l.RequestedAt.IsZero() || !*l.ResolversStale || *l.Generation != 3 || l.TargetID != "" {
 		t.Fatal(l, err)
@@ -78,7 +78,7 @@ func TestCreateAsksForADeskLease(t *testing.T) {
 	}
 	spec := s.body["spec"].(map[string]any)
 	limits := spec["limits"].(map[string]any)
-	if spec["image"] != "i" || spec["user"] != "1000" || limits["memory"] != "2g" || limits["pidsLimit"] != float64(64) ||
+	if spec["image"] != "i" || spec["user"] != "1000" || spec["project"] != "p" || limits["memory"] != "2g" || limits["pidsLimit"] != float64(64) ||
 		limits["cpus"] != nil || s.body["adopt"].(map[string]any)["volume"] != "old" {
 		t.Fatal(spec)
 	}
@@ -96,7 +96,7 @@ func TestCreateLeavesUnsetPartsOut(t *testing.T) {
 	if _, ok := s.body["adopt"]; ok {
 		t.Fatal(s.body)
 	}
-	if spec := s.body["spec"].(map[string]any); spec["user"] != nil || spec["limits"] != nil || spec["env"] != nil {
+	if spec := s.body["spec"].(map[string]any); spec["user"] != nil || spec["limits"] != nil || spec["env"] != nil || spec["project"] != nil {
 		t.Fatal(spec)
 	}
 }

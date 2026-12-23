@@ -76,7 +76,8 @@ func image(cfg config.Desk, domain string) (string, error) {
 }
 
 // canonical is a desk spec as Java writes it for its hash: sorted keys,
-// nulls written.
+// nulls written. The spec's project is not in it: a desk's never changes, and
+// one more member would change every desk's hash and so recreate its container.
 type canonical struct {
 	Cpus        *string           `json:"cpus"`
 	Env         map[string]string `json:"env"`
@@ -175,7 +176,7 @@ func compose(cfg config.Desk, domain string, p store.Project, row store.FrontDes
 		full[trustAnchorsEnv] = cfg.TrustAnchors
 	}
 	oom := cfg.OomScoreAdj
-	spec := systemleases.Spec{Image: img, Env: full, User: cfg.User, Limits: &systemleases.Limits{
+	spec := systemleases.Spec{Image: img, Env: full, User: cfg.User, Project: p.ID, Limits: &systemleases.Limits{
 		Memory: text(c.Memory), MemorySwap: text(c.MemorySwap), PidsLimit: cfg.PidsLimit, Cpus: text(c.Cpus), OomScoreAdj: &oom}}
 	return composed{spec: spec, json: raw, hash: hex.EncodeToString(sum[:])}, nil
 }
