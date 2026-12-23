@@ -53,10 +53,12 @@ func (w edit) touchesMarker() bool {
 	return w.implementedAt != nil || w.clearImplementedAt || w.implementingAt != nil
 }
 
+// touchesScope is what an epic's freeze holds: what the work is. Who holds it (the assignee), its
+// tags, its rank and its idea are not scope, so they are written at every status (qits-4861).
 func (w edit) touchesScope() bool {
 	return w.title != nil || w.description != nil || w.clearDescription || w.impetus != nil || w.clearImpetus ||
-		w.ticketType != nil || w.assignee != nil || w.clearAssignee || w.repositoryID != nil ||
-		(!w.touchesMarker() && w.criteria == nil && w.inspiredBy == nil && !w.clearInspiredBy &&
+		w.ticketType != nil || w.repositoryID != nil ||
+		(!w.touchesMarker() && w.assignee == nil && !w.clearAssignee && w.criteria == nil && w.inspiredBy == nil && !w.clearInspiredBy &&
 			!w.touchesPriority && w.tags == nil)
 }
 

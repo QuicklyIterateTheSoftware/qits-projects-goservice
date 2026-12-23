@@ -370,6 +370,24 @@ func TestPatch(t *testing.T) {
 	f.refused(400, "implementingAt must be an ISO-8601 instant: soon", "PATCH", "/work/"+tq, f.admin, map[string]any{"implementingAt": "soon"})
 	// Tags are not scope.
 	f.must(200, "PATCH", "/work/"+tq, f.admin, map[string]any{"tags": []string{"CONDITION"}})
+	// Nor is who holds the epic: an agent takes it and hands it back at any status (qits-4861).
+	for _, status := range []string{"REFINED", "READY_FOR_DEV", "IMPLEMENTING", "VERIFYING"} {
+		f.set(eid, "status", status)
+		f.env.Bus.Reset()
+		got = f.must(200, "PATCH", "/work/"+eid, agent, map[string]any{"assignee": "adhoc-one"})
+		if str(got, "assignee") != "adhoc-one" || str(got, "status") != status {
+			t.Fatalf("epic taken at %s: %v", status, got)
+		}
+		if names := f.env.Bus.Names(); len(names) != 1 || names[0] != "EntityAssigned" {
+			t.Fatalf("events at %s: %v", status, names)
+		}
+		if got = f.must(200, "PATCH", "/work/"+eid, agent, map[string]any{"assignee": nil}); got["assignee"] != nil {
+			t.Fatalf("epic handed back at %s: %v", status, got)
+		}
+		// The assignee carries no scope past the freeze with it.
+		f.refused(409, "The scope of epic "+eid+" is frozen: it is "+status+", and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
+			"PATCH", "/work/"+eid, agent, map[string]any{"assignee": "adhoc-one", "title": "New"})
+	}
 
 	f.set(eid, "status", "READY_FOR_DEV")
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"needs": []any{map[string]any{"item": str(feat, "qualifiedId"), "status": "IMPLEMENTING"}}})

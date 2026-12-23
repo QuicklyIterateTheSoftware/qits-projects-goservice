@@ -6979,9 +6979,9 @@ paths:
         \ scope edits need the epic REPORTED, the markers need it READY_FOR_DEV or\
         \ IMPLEMENTING, and a marker moves the item's status with it. An epic's or\
         \ a ticket's acceptance criteria are frozen from READY_FOR_DEV on, where a\
-        \ changed list is refused and the same list restated passes. The tags are\
-        \ editable at every status, outside every freeze. Answers the entity in the\
-        \ merged shape."
+        \ changed list is refused and the same list restated passes. The tags and\
+        \ the assignee are editable at every status, outside every freeze. Answers\
+        \ the entity in the merged shape."
       operationId: patchWork
       parameters:
       - name: qualifiedId
