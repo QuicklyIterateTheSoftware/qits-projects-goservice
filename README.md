@@ -438,7 +438,8 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
     out-of-scope ones, and the requester (the mover, else `ticket-lifecycle`). `internal/releases`
     adds the wrapper's in-scope branches the githost lists and the branches of the item's name in
     the delivery ledger, which it only looks at. It asks for the branches that no request carries
-    and whose commit is not released (`headSha` of the request that ended), the wrapper's last; the
+    and whose commit is not released (the githost's `sha` against `headSha` of the request that
+    ended; a branch with `ahead` 0 has nothing new), the wrapper's last; the
     periodic pass (`Again`) does not open a withdrawn request again. It answers the sentence for the
     thread, why branches are held, and whether nothing is left to release.
   - `OpenCarrying(repository, branch)`: the qualified id of the open (not FINALIZED) request of the

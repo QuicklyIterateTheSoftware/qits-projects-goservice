@@ -22,8 +22,11 @@ const (
 
 // githostPact binds the codes of the githost's 404s that make a project.yml
 // missing, and so reset the project's configuration to the defaults
-// (qits-4626). Not bound, for want of a recording: no-such-repository of a
-// repository row and of a branch list, no-such-project of a project's removal.
+// (qits-4626), and the commit of each branch, which tells whether a released
+// branch got new ones (qits-5068). Not bound, for want of a recording:
+// no-such-repository of a repository row and of a branch list, no-such-project
+// of a project's removal. Nor is a branch's ahead: it is null for main, and the
+// kit cannot express that.
 func githostPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, githostgoldenmasters.FS, "qits-githost-goservice")
 	missing := func(state, rev string) contracts.GoldenRow {
@@ -41,7 +44,18 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 	return gm.Pact(t, "qits-projects-goservice", nil,
 		missing("a repository missing the requested path", "rev"),
 		missing("a repository missing the requested commit", "sha"),
-		missing("no repository with the given id", "rev"))
+		missing("no repository with the given id", "rev"),
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a repository with a branch off main",
+			OperationID: "listRepositoryBranches", Client: githostClient,
+			Consumes: []string{"branches[].name", "branches[].sha"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &githost.Client{BaseURL: base, HTTP: http.DefaultClient}
+				branches, err := c.ListBranches(ctx, op.Params["repositoryId"])
+				if err == nil && (len(branches) != 2 || branches[0].Sha == "" || branches[1].Sha == "") {
+					err = fmt.Errorf("the branches read %+v", branches)
+				}
+				return err
+			}})
 }
 
 // releasePact binds the code of qits-release's 404 that makes a release

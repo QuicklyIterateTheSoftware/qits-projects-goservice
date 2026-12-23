@@ -310,6 +310,11 @@ func TestTheImageAndTheSpec(t *testing.T) {
 		!strings.Contains(raw, `{\"a\":\"<b>\"}`) {
 		t.Fatal(spec.Env, raw, err)
 	}
+	// The desk sees its own project's session files (qits-4739). The hashed
+	// JSON does not name the project: it would roll every held desk.
+	if spec.Project != "p" || strings.Contains(raw, `"project":`) {
+		t.Fatal(spec.Project, raw)
+	}
 	// The hash follows the settings, never the trust anchors.
 	cfg.TrustAnchors = "anchors"
 	_, raw2, hash2, _ := desk.Compose(cfg, "example.test", p, store.FrontDesk{TokenValue: &tok, TokenSubject: &sub}, []byte(`{"a":"<b>"}`))

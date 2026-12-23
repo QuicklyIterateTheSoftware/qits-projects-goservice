@@ -70,6 +70,9 @@ type Spec struct {
 	Env    map[string]string `json:"env"`
 	User   string            `json:"user,omitempty"`
 	Limits *Limits           `json:"limits,omitempty"`
+	// Project is the project whose session files the container sees, and no
+	// other project's (qits-4739).
+	Project string `json:"project,omitempty"`
 }
 
 // String names the image only.

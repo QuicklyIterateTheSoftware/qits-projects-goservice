@@ -446,7 +446,7 @@ func TestOwnPacts(t *testing.T) {
 //
 // The guard asks for one row per call site. githostPact, releasePact and workspacesPact bind the
 // answers a decision hangs on only; the other calls of those clients (a repository row, a project's
-// repositories, a file, branches, repository writes; requests by branch, branch deliveries, a new
+// repositories, a file, repository writes; requests by branch, branch deliveries, a new
 // request; the agents of work items, an agent's work item, a dispatch, an agent turn, a work item's
 // new state) have no row yet.
 func TestEveryCallHasAPact(t *testing.T) {
