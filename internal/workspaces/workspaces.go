@@ -273,6 +273,53 @@ func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	return work
 }
 
+// AdhocAgent is an agent a person leads from a terminal (qits-4755).
+type AdhocAgent struct {
+	// Name is what a work item's assignee calls it; ProjectID its project.
+	Name, ProjectID string
+}
+
+// The words of qits-workspaces an ad-hoc agent is known by.
+const (
+	kindAdhoc   = "ADHOC"
+	stateActive = "ACTIVE"
+)
+
+// AdhocAgent is the ad-hoc agent agentID (qits-4863); nil when qits-workspaces
+// knows no such agent, or it is of another kind, or not active any more. A
+// permission hangs on it, so what cannot be read is an error, unlike WorkOf.
+func (c *Client) AdhocAgent(ctx context.Context, agentID string) (*AdhocAgent, error) {
+	status, body, err := c.do(ctx, agentTimeout, http.MethodGet, "/workspaces/api/agents/"+url.PathEscape(agentID), nil)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusNotFound:
+		return nil, nil
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("qits-workspaces refused an agent lookup with %d: %s", status, clip(body))
+	}
+	var a struct {
+		AgentID   string `json:"agentId"`
+		State     string `json:"state"`
+		Kind      string `json:"kind"`
+		Name      string `json:"name"`
+		ProjectID string `json:"projectId"`
+	}
+	if err := json.Unmarshal(body, &a); err != nil {
+		return nil, fmt.Errorf("qits-workspaces answered an agent lookup that is unreadable: %w", err)
+	}
+	if !strings.EqualFold(a.AgentID, agentID) {
+		return nil, fmt.Errorf("qits-workspaces answered another agent than the one asked for, %s", agentID)
+	}
+	if a.Kind != kindAdhoc || a.State != stateActive {
+		return nil, nil
+	}
+	if a.Name == "" || a.ProjectID == "" {
+		return nil, fmt.Errorf("qits-workspaces names no name or no project of the ad-hoc agent %s", agentID)
+	}
+	return &AdhocAgent{Name: a.Name, ProjectID: a.ProjectID}, nil
+}
+
 // The outcomes of a turn (Java WorkspaceAgentTurns.Outcome).
 const (
 	Delivered = "DELIVERED"

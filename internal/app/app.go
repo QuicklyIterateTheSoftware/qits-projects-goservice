@@ -131,8 +131,8 @@ func (d *Deps) Agents() Workspaces {
 }
 
 // Workspaces is what this service asks and tells qits-workspaces.
-// *workspaces.Client is one. No method but ReadAgents fails: each logs what
-// goes wrong and answers empty.
+// *workspaces.Client is one. No method but ReadAgents and AdhocAgent fails:
+// each logs what goes wrong and answers empty.
 type Workspaces interface {
 	// AgentsFor are the agents of the work items, removed ones too.
 	AgentsFor(ctx context.Context, workIDs []string) []workspaces.Agent
@@ -141,6 +141,8 @@ type Workspaces interface {
 	ReadAgents(ctx context.Context, workIDs []string) ([]workspaces.Agent, error)
 	// WorkOf is the work item an agent works on; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
+	// AdhocAgent is the active ad-hoc agent of that id; nil when it is none.
+	AdhocAgent(ctx context.Context, agentID string) (*workspaces.AdhocAgent, error)
 	// Deliver hands the agent of a work item one turn.
 	Deliver(ctx context.Context, workID, text string)
 	// EntityChanged tells the agent of a work item its new state.
@@ -310,6 +312,11 @@ func (NoWorkspaces) ReadAgents(context.Context, []string) ([]workspaces.Agent, e
 
 // WorkOf answers none.
 func (NoWorkspaces) WorkOf(context.Context, string) string { return "" }
+
+// AdhocAgent is an error: nobody can say.
+func (NoWorkspaces) AdhocAgent(context.Context, string) (*workspaces.AdhocAgent, error) {
+	return nil, errors.New("qits-workspaces is not configured")
+}
 
 // Deliver does nothing.
 func (NoWorkspaces) Deliver(context.Context, string, string) {}

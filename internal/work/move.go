@@ -32,15 +32,19 @@ const supersede = "SUPERSEDED"
 const startRefined = "start-refined"
 
 // mover is who moves a work item (Java Mover): a person, the delivery
-// desk, a project agent or another machine.
+// desk, a project agent, an ad-hoc agent or another machine.
 type mover struct {
 	name         *string
 	person       bool
 	desk         bool
 	projectAgent bool
-	// project is the desk's or the project agent's project claim.
-	project   string
-	declared  string
+	// adhoc is an agent a person leads from a terminal; unknown, that
+	// qits-workspaces did not say whether the caller is one (asAdhoc).
+	adhoc, unknown bool
+	// project is the desk's, the project agent's or the ad-hoc agent's.
+	project  string
+	declared string
+	// agentName is the project agent's or the ad-hoc agent's name.
 	agentName string
 }
 
@@ -71,6 +75,26 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 		if forMove && s.startsRefined(ctx, m.project) {
 			m.declared = startRefined
 		}
+	}
+	return m
+}
+
+// asAdhoc is m as the ad-hoc agent the caller is, if it is one (qits-4863).
+// No claim says so: qits-workspaces is asked about the agent whose id
+// qits-idp signed into the token. When it does not answer, m stays a machine.
+func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
+	id := agentOf(c)
+	if id == "" || m.person || m.desk || m.projectAgent || !c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) {
+		return m
+	}
+	a, err := s.D.Agents().AdhocAgent(ctx, id)
+	if err != nil {
+		s.D.Log.Warn("could not read whether an agent is ad-hoc, so it does not schedule", "agent", id, "error", err)
+		m.unknown = true
+		return m
+	}
+	if a != nil && c.Claim(caller.ClaimProject) == a.ProjectID {
+		m.adhoc, m.project, m.agentName = true, a.ProjectID, a.Name
 	}
 	return m
 }
@@ -301,7 +325,11 @@ func personApproval(r *row, m mover) string {
 	ownDesk := m.desk && m.declared != "" && m.project != "" && m.project == r.ProjectID
 	ownAgent := m.projectAgent && m.declared != "" && m.project != "" && m.project == r.ProjectID &&
 		m.agentName != "" && m.agentName == deref(r.Assignee)
-	if m.person || ownDesk || ownAgent {
+	// A person leads an ad-hoc agent, so its work on an item is that person's
+	// decision: it needs no start_refined.
+	ownAdhoc := m.adhoc && m.project != "" && m.project == r.ProjectID &&
+		m.agentName != "" && m.agentName == deref(r.Assignee)
+	if m.person || ownDesk || ownAgent || ownAdhoc {
 		return ""
 	}
 	head := "scheduling (REFINED → READY_FOR_DEV) needs a person; " + m.described() + " is a machine credential — "
@@ -317,7 +345,13 @@ func personApproval(r *row, m mover) string {
 		}
 		return head + "the delivery desk schedules only its own project's items"
 	}
-	return head + "a person schedules it from the board, the Schedule tab or their own qits CLI"
+	if m.adhoc {
+		return head + "an ad-hoc agent schedules only its own project's items assigned to its name, " + m.agentName
+	}
+	if m.unknown {
+		return head + "only an ad-hoc agent schedules an item assigned to it, and qits-workspaces did not say whether this is one; try again"
+	}
+	return head + "a person schedules it from the board, the Schedule tab or their own qits CLI, or an ad-hoc agent it is assigned to does"
 }
 
 func (s Service) childrenClosed(ctx context.Context, q *store.Queries, r *row, m mover) (string, error) {
@@ -935,6 +969,9 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 		return Item{}, conflict("Ticket " + e.ID + ": " + ticketDoneIsThePlatforms + ".")
 	}
 	m := s.moverOf(ctx, c, true)
+	if e.Status == lifecycle.Refined && target == lifecycle.ReadyForDev {
+		m = s.asAdhoc(ctx, c, m)
+	}
 	superseder, err := s.entityID(ctx, blankToNil(req.supersededBy))
 	if err != nil {
 		return Item{}, err

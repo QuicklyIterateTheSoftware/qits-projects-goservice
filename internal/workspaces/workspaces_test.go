@@ -124,6 +124,34 @@ func TestWorkOf(t *testing.T) {
 	}
 }
 
+func TestAdhocAgent(t *testing.T) {
+	c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /workspaces/api/agents/fox":      answer(200, `{"agentId":"fox","state":"ACTIVE","kind":"ADHOC","name":"red-fox","projectId":"p"}`),
+		"GET /workspaces/api/agents/removed":  answer(200, `{"agentId":"removed","state":"REMOVED","kind":"ADHOC","name":"red-fox","projectId":"p"}`),
+		"GET /workspaces/api/agents/work":     answer(200, `{"agentId":"work","state":"ACTIVE","kind":"WORK","projectId":"p"}`),
+		"GET /workspaces/api/agents/old":      answer(200, `{"agentId":"old","state":"ACTIVE"}`),
+		"GET /workspaces/api/agents/gone":     answer(404, ``),
+		"GET /workspaces/api/agents/nameless": answer(200, `{"agentId":"nameless","state":"ACTIVE","kind":"ADHOC","projectId":"p"}`),
+		"GET /workspaces/api/agents/other":    answer(200, `{"agentId":"fox","state":"ACTIVE","kind":"ADHOC","name":"red-fox","projectId":"p"}`),
+		"GET /workspaces/api/agents/junk":     answer(200, `nope`),
+		"GET /workspaces/api/agents/down":     answer(503, `down`),
+	})
+	ctx := context.Background()
+	if got, err := c.AdhocAgent(ctx, "fox"); err != nil || got == nil || *got != (workspaces.AdhocAgent{Name: "red-fox", ProjectID: "p"}) {
+		t.Fatalf("fox: %+v %v", got, err)
+	}
+	for _, id := range []string{"removed", "work", "old", "gone"} {
+		if got, err := c.AdhocAgent(ctx, id); err != nil || got != nil {
+			t.Fatalf("%s: %+v %v", id, got, err)
+		}
+	}
+	for _, id := range []string{"nameless", "other", "junk", "down"} {
+		if got, err := c.AdhocAgent(ctx, id); err == nil || got != nil {
+			t.Fatalf("%s: %+v %v", id, got, err)
+		}
+	}
+}
+
 func TestDeliver(t *testing.T) {
 	f := &fake{}
 	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
