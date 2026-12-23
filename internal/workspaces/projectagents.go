@@ -46,15 +46,17 @@ type ProjectAgentToken struct {
 
 // RunningAgent is a project agent as qits-workspaces has it.
 type RunningAgent struct {
-	AgentID        string  `json:"agentId"`
-	Name           string  `json:"name"`
-	RunState       string  `json:"runState"`
-	SessionID      *string `json:"sessionId"`
-	CommandID      *string `json:"commandId"`
-	TokenSubject   *string `json:"tokenSubject"`
-	Activity       *string `json:"activity"`
-	MessageUnheard bool    `json:"messageUnheard"`
-	StartRefusal   *string `json:"startRefusal"`
+	AgentID      string  `json:"agentId"`
+	Name         string  `json:"name"`
+	RunState     string  `json:"runState"`
+	SessionID    *string `json:"sessionId"`
+	CommandID    *string `json:"commandId"`
+	TokenSubject *string `json:"tokenSubject"`
+	Activity     *string `json:"activity"`
+	// WaitingSince is since when it has sat idle; nil while it works.
+	WaitingSince   *time.Time `json:"waitingSince"`
+	MessageUnheard bool       `json:"messageUnheard"`
+	StartRefusal   *string    `json:"startRefusal"`
 }
 
 // AgentAnswer is what a project agent said since its last prompt.

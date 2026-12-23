@@ -3,7 +3,11 @@ package desk_test
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
@@ -18,11 +22,12 @@ type live struct {
 	activity string
 	told     map[string][]string
 	tellErr  error
+	idle     *time.Time
 }
 
 func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
 	subject := "tok-" + a.Name + "-elsewhere"
-	a.TokenSubject, a.MessageUnheard = &subject, l.unheard
+	a.TokenSubject, a.MessageUnheard, a.WaitingSince = &subject, l.unheard, l.idle
 	if l.activity != "" {
 		a.Activity = &l.activity
 	}
@@ -86,7 +91,17 @@ func TestATriggerIsDeliveredOnceTheDesksSessionTookIt(t *testing.T) {
 	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.Kind != desktriggers.TurnAnswered || !r.Queued || r.TakenAt != nil {
 		t.Fatalf("still to be heard, it reads %+v", r)
 	}
-	l.unheard = false
+	// Idle and not taking it: since when, so that the sweep can file the outage. A busy desk gets to it.
+	since := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	l.idle = &since
+	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.IdleSince == nil || !r.IdleSince.Equal(since) {
+		t.Fatalf("idle, it reads %+v", r)
+	}
+	l.activity = "BUSY"
+	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.IdleSince != nil || !r.Queued {
+		t.Fatalf("busy, it reads %+v", r)
+	}
+	l.unheard, l.activity = false, ""
 	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.TakenAt == nil {
 		t.Fatalf("heard, it reads %+v", r)
 	}
@@ -172,5 +187,20 @@ func TestTheAgentsElsewhereAreKnownByTheirTokens(t *testing.T) {
 	f.svc.Pass(bg)
 	if name, ok := named.Resolve(bg, "p-alpha", "tok-desk-elsewhere"); ok {
 		t.Fatalf("a token of an agent that is gone is %q", name)
+	}
+}
+
+func TestTheOldAddressSaysWhereTheAgentsAre(t *testing.T) {
+	f, _ := moved(t)
+	req, _ := http.NewRequestWithContext(bg, http.MethodGet, f.env.URL+"/projects/container/p-alpha/agent-sessions", nil)
+	req.Header.Set("Authorization", "Bearer "+f.admin)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusConflict || !strings.Contains(string(body), "qits agents list") {
+		t.Fatalf("%d %s", res.StatusCode, body)
 	}
 }

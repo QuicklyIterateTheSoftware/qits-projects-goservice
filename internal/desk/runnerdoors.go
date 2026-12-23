@@ -172,7 +172,12 @@ func (p Prompter) runnerTurn(ctx context.Context, projectID string) desktriggers
 	case !ok:
 		return desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: notThere}
 	case a.MessageUnheard:
-		return desktriggers.Reading{Kind: desktriggers.TurnAnswered, Queued: true, KeptCommandID: text(a.CommandID)}
+		r := desktriggers.Reading{Kind: desktriggers.TurnAnswered, Queued: true, KeptCommandID: text(a.CommandID)}
+		// An idle session that does not take it is an outage the sweep files; one that is not up yet is not idle.
+		if state := stateOf(a); state == agentIdle {
+			r.IdleSince = a.WaitingSince
+		}
+		return r
 	}
 	now := p.S.D.Clock()
 	return desktriggers.Reading{Kind: desktriggers.TurnAnswered, TakenAt: &now, KeptCommandID: text(a.CommandID)}
