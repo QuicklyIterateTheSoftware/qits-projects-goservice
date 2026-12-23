@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +103,10 @@ type Desk struct {
 	// QITS_PROJECTS_REFINEMENT_IMAGE_VERSION).
 	RefinementImageRepo    string
 	RefinementImageVersion string
+	// GoModulePrefix is QITS_GO_MODULE_PREFIX, empty when unset: the prefix
+	// the sources' go.mod files carry, on a platform of another domain than
+	// theirs (qits-4823). A desk is told it where it is not the domain's.
+	GoModulePrefix string
 	// DaemonAPIToken is the bearer this service presents to a desk daemon
 	// (QITS_PROJECTS_DAEMON_API_TOKEN, default qits-projects-daemon).
 	DaemonAPIToken string
@@ -206,6 +211,11 @@ func Load() (Config, error) {
 	return c, nil
 }
 
+// goPrefixRule is a prefix QITS_GO_MODULE_PREFIX takes, the rule of
+// qits-artifacts and qits-release: qits.<a domain of two labels or more>, as
+// every source names its modules.
+var goPrefixRule = regexp.MustCompile(`^qits(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){2,}$`)
+
 // loadDesk reads the desk's settings.
 func loadDesk(domain string) (Desk, error) {
 	d := Desk{
@@ -224,6 +234,12 @@ func loadDesk(domain string) (Desk, error) {
 	}
 	if v, set := os.LookupEnv("QITS_PROJECTS_AGENT_CONFIGURATION_PATH"); set {
 		d.ConfigurationPath = strings.TrimSpace(v)
+	}
+	// Set but blank is refused too: it is a value that went missing.
+	if v, set := os.LookupEnv("QITS_GO_MODULE_PREFIX"); set {
+		if d.GoModulePrefix = strings.TrimSpace(v); !goPrefixRule.MatchString(d.GoModulePrefix) {
+			return Desk{}, fmt.Errorf("QITS_GO_MODULE_PREFIX %q is not a module prefix such as qits.example.org", v)
+		}
 	}
 	var err error
 	if d.AgentImageVersion, err = docker.ProjectAgentVersion(); err != nil {

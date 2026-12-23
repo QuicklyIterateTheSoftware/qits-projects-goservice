@@ -298,3 +298,24 @@ func TestTheIngressSettings(t *testing.T) {
 		t.Setenv(k, "")
 	}
 }
+
+// The Go module prefix is empty unless it is set (qits-4830), and a value that
+// could make foreign modules the platform's own stops the start.
+func TestGoModulePrefix(t *testing.T) {
+	set(t)
+	t.Setenv("QITS_GO_MODULE_PREFIX", "") // restores the caller's value after the test
+	os.Unsetenv("QITS_GO_MODULE_PREFIX")
+	if c, err := Load(); err != nil || c.Desk.GoModulePrefix != "" {
+		t.Fatalf("unset: %q, %v", c.Desk.GoModulePrefix, err)
+	}
+	t.Setenv("QITS_GO_MODULE_PREFIX", " qits.a-b.example.org ")
+	if c, err := Load(); err != nil || c.Desk.GoModulePrefix != "qits.a-b.example.org" {
+		t.Fatalf("set: %q, %v", c.Desk.GoModulePrefix, err)
+	}
+	for _, bad := range []string{"", " ", "github.com", "qits.org", "qits.example.org/", "qits.Example.org", "qits.example.org,github.com", "qits.*.org"} {
+		t.Setenv("QITS_GO_MODULE_PREFIX", bad)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_GO_MODULE_PREFIX") {
+			t.Errorf("%q: %v, want an error that names the setting", bad, err)
+		}
+	}
+}

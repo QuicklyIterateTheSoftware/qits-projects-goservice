@@ -343,3 +343,27 @@ func TestARoomsEntityChanged(t *testing.T) {
 	}
 	t.Fatal("the room's session is not sent")
 }
+
+// A desk is told the Go module prefix only where it is not the domain's
+// (qits-4830): otherwise its spec, and so its container, stays as it is.
+func TestADeskIsToldAnotherModulePrefix(t *testing.T) {
+	hash := func(prefix string) (string, map[string]string) {
+		spec, _, sum, err := desk.Compose(config.Desk{AgentImageRepo: "registry.qits.example.test/qits/workspace", AgentImageVersion: "1", GoModulePrefix: prefix},
+			"Example.Test", store.Project{ID: "p"}, store.FrontDesk{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sum, spec.Env
+	}
+	unset, env := hash("")
+	if _, ok := env["QITS_GO_MODULE_PREFIX"]; ok {
+		t.Error("told without a setting")
+	}
+	if own, _ := hash("qits.example.test"); own != unset {
+		t.Error("the domain's own prefix changes the spec")
+	}
+	other, env := hash("qits.sources.example")
+	if other == unset || env["QITS_GO_MODULE_PREFIX"] != "qits.sources.example" {
+		t.Errorf("another prefix: %q", env["QITS_GO_MODULE_PREFIX"])
+	}
+}

@@ -462,6 +462,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_DESK_TRIGGERS_WINDOW`, `_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how long a window collects, how often the sweep runs, how long a closed window may stay owed, how long a typed one may wait for its turn. Defaults `15m`, `30s`, `4h`, `60s`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |
+| `QITS_GO_MODULE_PREFIX` | What the platform's own Go modules start with, as the sources' `go.mod` files carry it. Set it (the same in qits-artifacts-goservice and qits-release-service) on a platform whose domain is not the sources': a desk is told it by the same name, and its `GONOSUMDB` names it. Another value makes each desk's container anew. Default: not set, and nothing is told, as with `qits.<QITS_DOMAIN>`. It must be `qits.` and a domain name; any other value, a blank one too, stops the start. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
 | `QITS_PROJECTS_DAEMON_API_TOKEN`, `_API_PORT`, `_HOOKS_PORT` | The daemon's bearer and ports. Defaults `qits-projects-daemon`, `13338`, `13337`. |
 | `QITS_PROJECTS_AGENT_CONFIGURATION_PATH` | Where the desk writes the agent configuration document. Default `/tmp/qits/agent-configuration.json`; empty sends no document. |

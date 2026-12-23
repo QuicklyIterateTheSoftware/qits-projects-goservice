@@ -146,6 +146,11 @@ func compose(cfg config.Desk, domain string, p store.Project, row store.FrontDes
 		"npm_config_store_dir":               "/caches/pnpm/store",
 		"QITS_WORKTREE_COMMANDS":             "false",
 	}
+	// Told only where it is not the domain's (qits-4830): another environment
+	// is another spec, and that makes the desk's container anew.
+	if cfg.GoModulePrefix != "" && cfg.GoModulePrefix != "qits."+d {
+		env["QITS_GO_MODULE_PREFIX"] = cfg.GoModulePrefix
+	}
 	if tz := strings.TrimSpace(cfg.Timezone); tz != "" {
 		env["TZ"] = tz
 	}
