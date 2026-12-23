@@ -121,8 +121,7 @@ func (s *Service) handlers() map[string]http.Handler {
 		return a, ok
 	}
 	promptDesk := func(ctx context.Context, projectID, text string) Reply {
-		body := textBody(guide.Pointer(guide.RenderHash(ctx, s.D, "desk")) + "\n\n" + text)
-		return s.relay(ctx, projectID, http.MethodPost, deskPrompt, body, false)
+		return s.PromptDesk(ctx, projectID, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
 	}
 	base := prefix + "/projects/{projectId}"
 	return map[string]http.Handler{
@@ -181,7 +180,7 @@ func (s *Service) handlers() map[string]http.Handler {
 			if !known(w, r) {
 				return
 			}
-			s.relay(r.Context(), r.PathValue("projectId"), http.MethodGet, deskLastAnswer, nil, true).write(w)
+			s.deskAnswer(r.Context(), r.PathValue("projectId")).write(w)
 		}),
 		"GET " + base + "/agents": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("projectId")
@@ -272,7 +271,7 @@ func (s *Service) handlers() map[string]http.Handler {
 				s.AgentLastAnswer(r.Context(), id, a).write(w)
 				return
 			}
-			s.relay(r.Context(), id, http.MethodGet, deskLastAnswer, nil, true).write(w)
+			s.deskAnswer(r.Context(), id).write(w)
 		}),
 		// Every caller but a platform-wide one reads only its own project's
 		// trigger messages, a 403 after the 404 (qits-3454).

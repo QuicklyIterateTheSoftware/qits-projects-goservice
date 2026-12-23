@@ -101,6 +101,17 @@ func (s *Service) admissible(ctx context.Context, src Source, t Trigger) (Trigge
 		s.D.Log.Debug("a desk trigger the desk caused itself; dropped", "source", src.ID(), "item", t.ItemRef)
 		return t, false, nil
 	}
+	if t.Principal != "" {
+		// The desk that runs in qits-workspaces has a token of its own (qits-4854).
+		a, err := q.FindRunnerAgentBySubject(ctx, store.FindRunnerAgentBySubjectParams{ProjectID: p.ID, TokenSubject: t.Principal})
+		if err == nil && a.Name == "desk" {
+			s.D.Log.Debug("a desk trigger the desk caused itself; dropped", "source", src.ID(), "item", t.ItemRef)
+			return t, false, nil
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return t, false, err
+		}
+	}
 	return t, true, nil
 }
 

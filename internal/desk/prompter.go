@@ -27,6 +27,9 @@ var _ desktriggers.Prompter = Prompter{}
 // Prompt hands the desk text and says what became of it. A call that got no
 // answer says only that: the transport's error is not passed on.
 func (p Prompter) Prompt(ctx context.Context, projectID, text string) desktriggers.Outcome {
+	if p.S.runs(ctx, projectID) {
+		return p.runnerPrompt(ctx, projectID, text)
+	}
 	a, err := p.S.Host.Post(ctx, projectID, deskPrompt, textBody(text))
 	var cut *daemon.Unread
 	if errors.As(err, &cut) && cut.Done() {
@@ -64,6 +67,9 @@ func (p Prompter) Prompt(ctx context.Context, projectID, text string) desktrigge
 // Turn asks whether a turn carrying marker reached commandID's transcript,
 // the kept command's when commandID is nil.
 func (p Prompter) Turn(ctx context.Context, projectID, marker string, commandID *string) desktriggers.Reading {
+	if p.S.runs(ctx, projectID) {
+		return p.runnerTurn(ctx, projectID)
+	}
 	req := map[string]string{"marker": marker}
 	if commandID != nil {
 		req["commandId"] = *commandID
@@ -98,6 +104,9 @@ func (p Prompter) Turn(ctx context.Context, projectID, marker string, commandID 
 // Submit sends the desk one lone Enter; "" when it was written, else why
 // not.
 func (p Prompter) Submit(ctx context.Context, projectID string) string {
+	if p.S.runs(ctx, projectID) {
+		return "qits-workspaces runs the desk and types its messages itself."
+	}
 	a, err := p.S.Host.Post(ctx, projectID, deskSubmit, []byte("{}"))
 	if err != nil {
 		return unreachable(projectID, err).Message

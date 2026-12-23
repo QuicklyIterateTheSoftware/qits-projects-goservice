@@ -279,6 +279,7 @@ type FrontDesk struct {
 	TargetID             *string
 	AdoptedVolume        *string
 	LeaseDetail          *string
+	OnWorkspaces         bool
 }
 
 type Idea struct {
@@ -426,6 +427,13 @@ type RefinementPromptDraft struct {
 	LastRunPromptVersion *int64
 	LastRunCommandID     *string
 	UpdatedAt            time.Time
+}
+
+type RunnerAgent struct {
+	ProjectID    string
+	Name         string
+	AgentID      string
+	TokenSubject *string
 }
 
 type WorkNeed struct {

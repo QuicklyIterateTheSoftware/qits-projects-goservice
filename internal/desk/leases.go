@@ -24,6 +24,9 @@ func (s *Service) apply(ctx context.Context, projectID string) {
 	if err != nil || !ok {
 		return
 	}
+	if s.applyOnWorkspaces(ctx, projectID, row) {
+		return
+	}
 	wanted := row.Desired == Running
 	switch {
 	case wanted && row.LeaseID == nil:
@@ -323,6 +326,9 @@ func (s *Service) roll(ctx context.Context, projectID string) {
 	row, ok, err := s.deskOf(ctx, projectID)
 	if err != nil || !ok || row.LeaseID == nil || s.Leases == nil {
 		return
+	}
+	if on, err := s.onWorkspaces(ctx, projectID); err != nil || on {
+		return // its lease ends; nothing rolls it
 	}
 	p, err := s.q().GetProject(ctx, projectID)
 	if err != nil {

@@ -177,6 +177,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	system := systemleases.New(cfg.Desk.SystemURL, tokens)
 	d.Capacity = system
 	desks = desk.Attach(d, system)
+	desks.Runner = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("projectagents"))
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
 	triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
 	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)

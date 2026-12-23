@@ -158,6 +158,12 @@ func (r resolver) Resolve(ctx context.Context, projectID, subject string) (strin
 		return "", false
 	}
 	q := r.s.q()
+	// A refinement session is no named agent on either side.
+	if a, err := q.FindRunnerAgentBySubject(ctx, store.FindRunnerAgentBySubjectParams{ProjectID: projectID, TokenSubject: subject}); err == nil {
+		if named, ok := findAgent(a.Name); ok {
+			return named.Name, true
+		}
+	}
 	if a, err := q.FindNamedAgentBySubject(ctx, store.FindNamedAgentBySubjectParams{ProjectID: projectID, TokenSubject: &subject}); err == nil {
 		return a.Name, true
 	}
@@ -246,6 +252,9 @@ func (s *Service) PromptAgent(ctx context.Context, projectID string, a Agent, te
 	}
 	if err := s.demand(ctx, projectID, a); err != nil {
 		return Reply{}, err
+	}
+	if s.runs(ctx, projectID) {
+		return told(s.tell(ctx, projectID, a.Name, text)), nil
 	}
 	info, live := s.Host.Registry.Lookup(projectID)
 	if !live || info.CapabilityVersion == 0 {
@@ -395,6 +404,9 @@ func (t *turns) do(key string, fn func()) {
 // AgentLastAnswer is a hosted named agent's last answer (Java
 // NamedAgentHost.lastAnswer).
 func (s *Service) AgentLastAnswer(ctx context.Context, projectID string, a Agent) Reply {
+	if s.runs(ctx, projectID) {
+		return s.lastAnswer(ctx, projectID, a.Name)
+	}
 	if _, live := s.Host.Registry.Lookup(projectID); !live {
 		return Reply{Status: http.StatusServiceUnavailable, Message: "No front desk daemon is connected for project " + projectID + "."}
 	}
@@ -457,6 +469,9 @@ func (s *Service) ListAgents(ctx context.Context, projectID string) ([]AgentView
 	desk, deskOK, err := s.deskOf(ctx, projectID)
 	if err != nil {
 		return nil, err
+	}
+	if s.runs(ctx, projectID) {
+		return s.runnerViews(ctx, projectID)
 	}
 	rows, err := s.q().ListNamedAgents(ctx, projectID)
 	if err != nil {
@@ -613,6 +628,19 @@ func (n *namedStates) look(ctx context.Context, projectID string) {
 	byName := map[string]store.NamedAgent{}
 	for _, r := range rows {
 		byName[r.Name] = r
+	}
+	if s.runs(ctx, projectID) {
+		views, err := s.runnerViews(ctx, projectID)
+		if err != nil {
+			return // not known is not stopped: nothing is announced
+		}
+		now := s.D.Clock()
+		for _, v := range views[1:] {
+			_, known := byName[v.Name]
+			n.note(projectID, v.Name, text(v.CommandID), text(v.SessionID))
+			n.announce(ctx, projectID, v, known, now)
+		}
+		return
 	}
 	desk, ok, _ := s.deskOf(ctx, projectID)
 	var listed map[string]hosted

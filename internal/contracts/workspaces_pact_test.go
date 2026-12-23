@@ -2,8 +2,10 @@ package contracts_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
@@ -31,5 +33,57 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 					err = fmt.Errorf("a standing agent reads as the ad-hoc agent %+v", *a)
 				}
 				return err
+			}},
+		// A project's agents in qits-workspaces (qits-4854).
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: "a project with no agents of its own",
+			OperationID: "putProjectAgents", Client: workspacesClient,
+			// The other fields are read too, but are null in a recorded agent that was only just created,
+			// which the kit cannot match in a list of two; listProjectAgents below binds them.
+			Consumes: []string{"[].agentId", "[].name", "[].runState"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				var want workspaces.ProjectAgents
+				// The kit hands the recorded body over with its state params still as {name}.
+				body := string(op.Body)
+				for name, value := range op.Params {
+					body = strings.ReplaceAll(body, "{"+name+"}", value)
+				}
+				if err := json.Unmarshal([]byte(body), &want); err != nil {
+					return err
+				}
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.WantProjectAgents(ctx, op.Params["projectId"], want)
+				if err == nil && len(got) != len(want.Agents) {
+					err = fmt.Errorf("wanted %d agents, read %+v", len(want.Agents), got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a project with a running desk",
+			OperationID: "listProjectAgents", Client: workspacesClient,
+			Consumes: []string{"[].agentId", "[].name", "[].runState", "[].sessionId", "[].commandId", "[].tokenSubject", "[].activity",
+				"[].messageUnheard", "[].startRefusal"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.ProjectAgents(ctx, op.Params["projectId"])
+				if err == nil && (len(got) != 1 || got[0].Name != "desk" || got[0].TokenSubject == nil) {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("getAgentLastAnswer"), State: "a project with a running desk",
+			OperationID: "getProjectAgentLastAnswer", Client: workspacesClient, Consumes: []string{"sessionId", "text", "at"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.ProjectAgentAnswer(ctx, op.Params["projectId"], "desk")
+				if err == nil && (got.Text == nil || got.At == nil) {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "an agent working on a ticket",
+			OperationID: "promptAgent", Client: workspacesClient, Body: []byte(`{"text":"Look."}`), BodyType: "application/json",
+			Consumes: []string{"agentId"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				return c.PromptProjectAgent(ctx, op.Params["agentId"], "Look.")
 			}})
 }

@@ -144,6 +144,10 @@ type Desk struct {
 	// default 30m). Zero or less there is Never: such a desk rolls only
 	// when asked. Unset (0) here is the default.
 	QuietWindow time.Duration
+	// OnWorkspaces are the slugs of the projects whose agents qits-workspaces runs (qits-4854,
+	// QITS_PROJECTS_DESK_ON_WORKSPACES, comma-separated, default none). It goes with the desks
+	// this service leases itself (qits-4856).
+	OnWorkspaces []string
 	// SweepInterval is how often the keeper runs
 	// (QITS_PROJECTS_DESK_SWEEP_INTERVAL, default 1m).
 	SweepInterval time.Duration
@@ -223,6 +227,11 @@ func loadDesk(domain string) (Desk, error) {
 		GitEmail:               get("QITS_PROJECTS_GIT_EMAIL", "qits@local"),
 		TrustAnchors:           strings.TrimSpace(os.Getenv("QITS_TRUST_ANCHORS")),
 		ConfigurationPath:      "/tmp/qits/agent-configuration.json",
+	}
+	for _, slug := range strings.Split(get("QITS_PROJECTS_DESK_ON_WORKSPACES", ""), ",") {
+		if slug = strings.TrimSpace(slug); slug != "" {
+			d.OnWorkspaces = append(d.OnWorkspaces, slug)
+		}
 	}
 	if v, set := os.LookupEnv("QITS_PROJECTS_AGENT_CONFIGURATION_PATH"); set {
 		d.ConfigurationPath = strings.TrimSpace(v)

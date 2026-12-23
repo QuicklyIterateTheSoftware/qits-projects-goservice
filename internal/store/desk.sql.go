@@ -74,7 +74,7 @@ func (q *Queries) ClearNamedAgentPrompt(ctx context.Context, arg ClearNamedAgent
 }
 
 const deleteFrontDesk = `-- name: DeleteFrontDesk :one
-delete from front_desk where project_id = $1 returning project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail
+delete from front_desk where project_id = $1 returning project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces
 `
 
 func (q *Queries) DeleteFrontDesk(ctx context.Context, projectID string) (FrontDesk, error) {
@@ -108,6 +108,7 @@ func (q *Queries) DeleteFrontDesk(ctx context.Context, projectID string) (FrontD
 		&i.TargetID,
 		&i.AdoptedVolume,
 		&i.LeaseDetail,
+		&i.OnWorkspaces,
 	)
 	return i, err
 }
@@ -188,7 +189,7 @@ func (q *Queries) FindNamedAgentBySubject(ctx context.Context, arg FindNamedAgen
 
 const getFrontDesk = `-- name: GetFrontDesk :one
 
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail from front_desk where project_id = $1
+select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where project_id = $1
 `
 
 // The front desk, its named agents and its trigger windows (qits-3395).
@@ -223,6 +224,7 @@ func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (FrontDesk
 		&i.TargetID,
 		&i.AdoptedVolume,
 		&i.LeaseDetail,
+		&i.OnWorkspaces,
 	)
 	return i, err
 }
@@ -557,7 +559,7 @@ func (q *Queries) ListFrontDeskTokenIDs(ctx context.Context) ([]string, error) {
 }
 
 const listFrontDesks = `-- name: ListFrontDesks :many
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail from front_desk order by project_id
+select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk order by project_id
 `
 
 func (q *Queries) ListFrontDesks(ctx context.Context) ([]FrontDesk, error) {
@@ -597,6 +599,7 @@ func (q *Queries) ListFrontDesks(ctx context.Context) ([]FrontDesk, error) {
 			&i.TargetID,
 			&i.AdoptedVolume,
 			&i.LeaseDetail,
+			&i.OnWorkspaces,
 		); err != nil {
 			return nil, err
 		}
@@ -609,7 +612,7 @@ func (q *Queries) ListFrontDesks(ctx context.Context) ([]FrontDesk, error) {
 }
 
 const listFrontDesksWithLease = `-- name: ListFrontDesksWithLease :many
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail from front_desk where lease_id is not null order by project_id
+select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where lease_id is not null order by project_id
 `
 
 func (q *Queries) ListFrontDesksWithLease(ctx context.Context) ([]FrontDesk, error) {
@@ -649,6 +652,7 @@ func (q *Queries) ListFrontDesksWithLease(ctx context.Context) ([]FrontDesk, err
 			&i.TargetID,
 			&i.AdoptedVolume,
 			&i.LeaseDetail,
+			&i.OnWorkspaces,
 		); err != nil {
 			return nil, err
 		}
@@ -744,7 +748,7 @@ func (q *Queries) ListProjectsWithPendingPrompts(ctx context.Context) ([]string,
 }
 
 const lockFrontDesk = `-- name: LockFrontDesk :one
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail from front_desk where project_id = $1 for update
+select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where project_id = $1 for update
 `
 
 // The desk row, locked for the rest of the transaction.
@@ -779,12 +783,13 @@ func (q *Queries) LockFrontDesk(ctx context.Context, projectID string) (FrontDes
 		&i.TargetID,
 		&i.AdoptedVolume,
 		&i.LeaseDetail,
+		&i.OnWorkspaces,
 	)
 	return i, err
 }
 
 const lockFrontDeskByLease = `-- name: LockFrontDeskByLease :one
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail from front_desk where lease_id = $1 for update
+select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where lease_id = $1 for update
 `
 
 // The desk that names the lease, locked: a lease's state finds its desk by
@@ -820,6 +825,7 @@ func (q *Queries) LockFrontDeskByLease(ctx context.Context, leaseID *string) (Fr
 		&i.TargetID,
 		&i.AdoptedVolume,
 		&i.LeaseDetail,
+		&i.OnWorkspaces,
 	)
 	return i, err
 }
@@ -930,6 +936,20 @@ type SetFrontDeskFailureParams struct {
 
 func (q *Queries) SetFrontDeskFailure(ctx context.Context, arg SetFrontDeskFailureParams) error {
 	_, err := q.db.Exec(ctx, setFrontDeskFailure, arg.ProjectID, arg.FailureDetail)
+	return err
+}
+
+const setFrontDeskOnWorkspaces = `-- name: SetFrontDeskOnWorkspaces :exec
+update front_desk set on_workspaces = $1 where project_id = $2
+`
+
+type SetFrontDeskOnWorkspacesParams struct {
+	OnWorkspaces bool
+	ProjectID    string
+}
+
+func (q *Queries) SetFrontDeskOnWorkspaces(ctx context.Context, arg SetFrontDeskOnWorkspacesParams) error {
+	_, err := q.db.Exec(ctx, setFrontDeskOnWorkspaces, arg.OnWorkspaces, arg.ProjectID)
 	return err
 }
 
