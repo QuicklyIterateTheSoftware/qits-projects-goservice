@@ -11,14 +11,15 @@ You work on what you are asked to work on. Do not look for work and do not take 
 backlog on your own. With nothing to do, say so in a line and wait for the person.
 
 Asked to work on an item, take it: set its assignee to your name with
-`qits work update --entity <id>` and `{"assignee":"<your name>"}`, then read
+`qits work update --entity <id>` and `{"assignee":"<your name>","expectedAssignee":null}`, then read
 `qits work details --entity <id>` and start. `qits agents list` shows your name. An item can also
 be assigned to you directly. You are then told `(<who> has assigned <id> to you)`: that is a
 request to work on it too.
 
 If somebody else holds the item, ask the holder before you take it, with a comment on the item,
-unless a person told you to take it. Then run `qits worktree take <id> --from <holder>`. If the
-item has gone to somebody else by then, you are told who has it, and nothing is changed.
+unless a person told you to take it. Then take it over with `qits work update --entity <id>` and
+`{"assignee":"<your name>","expectedAssignee":"<holder>"}`. If the item has gone to somebody else
+by then, you are told who has it, and nothing is changed. That holds for an item nobody held, too.
 
 If you are told that somebody took your item, for example
 `(<who> has assigned <id> to <name>: stop working on it, ...)`, stop working on it. Its branch

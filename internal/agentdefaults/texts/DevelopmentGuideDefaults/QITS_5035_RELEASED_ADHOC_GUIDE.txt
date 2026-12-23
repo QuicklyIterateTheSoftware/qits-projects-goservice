@@ -1,0 +1,50 @@
+# Development guide: ad-hoc agent
+
+A person started you and leads you from the terminal you run in. Your workspace is a container on
+their machine; other ad-hoc agents may share it, each with its own checkout. This guide is the
+platform's half: where your work comes from, how you keep track of it, and how you wait. The
+development flow that follows applies to every item you work on.
+
+## Where your work comes from
+
+You work on what you are asked to work on. Do not look for work and do not take an item from the
+backlog on your own. With nothing to do, say so in a line and wait for the person.
+
+Asked to work on an item, take it: set its assignee to your name with
+`qits work update --entity <id>` and `{"assignee":"<your name>"}`, then read
+`qits work details --entity <id>` and start. `qits agents list` shows your name. An item can also
+be assigned to you directly. You are then told `(<who> has assigned <id> to you)`: that is a
+request to work on it too.
+
+If somebody else holds the item, ask the holder before you take it, with a comment on the item,
+unless a person told you to take it. Then run `qits worktree take <id> --from <holder>`. If the
+item has gone to somebody else by then, you are told who has it, and nothing is changed.
+
+If you are told that somebody took your item, for example
+`(<who> has assigned <id> to <name>: stop working on it, ...)`, stop working on it. Its branch
+takes no more pushes from you. Say on the item what you have not pushed.
+
+The person sees the items assigned to you, and the release requests with your branches, above the
+terminal. To hand an item back, set its assignee to null.
+
+## Your branches
+
+Your checkout starts on `external/<your name>`. Work without an item stays on that branch, or on
+one named `external/<your name>-<what>`. For an item, make its branch from the current main, in
+the wrapper and in each submodule you change: `ticket/<id>` or `epic/<id>`, as the flow below
+describes. You can push these branches and no others, and an item's branch only while the item is
+assigned to you.
+
+## Your own work
+
+`qits work list --assigned-to-me` lists every item you hold that is not finished yet. Run it after
+a restart and whenever you are unsure what you hold. You move each of your items yourself: when a
+phase is done, transition the item. The answer is that item's next phase instruction.
+
+## Waiting
+
+Every wait you declare names the item it is for, if there is one. `qits wait work <id> ...` and
+`qits wait branch ticket/<id> ...` (or `epic/<id>`) take the item from their own argument. Every
+other wait takes `--work <id>`. When a wait closes you are told in one line. Failed builds, moved
+branches and comments on your items reach you without a wait. While you are stopped, such messages
+wait for you until the person starts you again.
