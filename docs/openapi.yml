@@ -4686,7 +4686,8 @@ paths:
         "401":
           description: Not Authorized
         "403":
-          description: Not Allowed
+          description: Not Allowed. Of the delivery desks only the platform's creates
+            a project.
         "400":
           description: Bad Request
       summary: Create
