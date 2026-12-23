@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // BlockSource is EntityBlockState.of for the other parts of the service
@@ -113,3 +114,30 @@ func TestSmallWireRules(t *testing.T) {
 type users []assignees.Person
 
 func (u users) Users(context.Context) ([]assignees.Person, error) { return u, nil }
+
+// A reader sees a name, never an id (qits-5075).
+func TestAuthorName(t *testing.T) {
+	const person, agent = "ab9c11c9-0000-4000-8000-000000000001", "01a2a4d6-0000-7000-8000-000000000001"
+	s := Service{D: &app.Deps{Workspaces: adhocOnly{id: agent}, Assignees: &assignees.Directory{Users: users{{Subject: person, Username: "dana"}}}}}
+	for author, want := range map[string]string{
+		person: "dana", "dana": "dana", agent: "adhoc-fox", "qits-projects": "qits-projects",
+		"tok-desk-delivery-8273c743-e0bb-4d93-90d4-Z5u0": "desk", "01a2a4d6-0000-7000-8000-000000000002": "",
+		"tok-workspace-agent-01a2a338-dcad-72ca-8649-d6a18e069b78": "",
+	} {
+		if got := s.authorName(t.Context(), "", author); (got == nil) != (want == "") || got != nil && *got != want {
+			t.Errorf("%s: %v, want %q", author, got, want)
+		}
+	}
+}
+
+type adhocOnly struct {
+	app.NoWorkspaces
+	id string
+}
+
+func (a adhocOnly) AdhocAgent(_ context.Context, id string) (*workspaces.AdhocAgent, error) {
+	if id != a.id {
+		return nil, nil
+	}
+	return &workspaces.AdhocAgent{Name: "adhoc-fox"}, nil
+}

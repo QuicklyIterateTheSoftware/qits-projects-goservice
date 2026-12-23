@@ -5,6 +5,7 @@
         "id": "00000000-0000-4000-8000-000000000012",
         "entityId": "00000000-0000-4000-8000-00000000000a",
         "author": "dana.weber",
+        "authorName": "dana.weber",
         "authorAgentOf": null,
         "body": "Per user, not per browser, please.",
         "createdAt": "2026-01-01T00:00:00Z",

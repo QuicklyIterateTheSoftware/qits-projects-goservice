@@ -3,6 +3,7 @@
     "id": "00000000-0000-4000-8000-000000000004",
     "entityId": "00000000-0000-4000-8000-000000000003",
     "author": "dev",
+    "authorName": "dev",
     "authorAgentOf": null,
     "body": "The range 2026-07-01 to 2026-09-30 reproduces it.",
     "createdAt": "2026-01-01T00:00:00Z",

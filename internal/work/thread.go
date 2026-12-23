@@ -27,6 +27,7 @@ type Comment struct {
 	ID            string  `json:"id"`
 	EntityID      string  `json:"entityId"`
 	Author        *string `json:"author"`
+	AuthorName    *string `json:"authorName"`
 	AuthorAgentOf *string `json:"authorAgentOf"`
 	Body          string  `json:"body"`
 	CreatedAt     string  `json:"createdAt"`
@@ -96,9 +97,37 @@ func (s Service) qualifiedWorks(ctx context.Context, ids []string) map[string]st
 	return out
 }
 
+// authorName is how people know the author of a comment in the project: the
+// username, or the name of the desk or agent; nil when nobody knows it (qits-5075).
+func (s Service) authorName(ctx context.Context, projectID, author string) *string {
+	if n := s.userName(ctx, &author); n != nil {
+		return n
+	}
+	if n, ok := s.D.Named().Resolve(ctx, projectID, author); ok {
+		return &n
+	}
+	if of, ok := strings.CutPrefix(author, "tok-project-agent-"); ok {
+		if n, ok := strings.CutPrefix(of, s.slugOf(ctx, projectID)+"-"); ok && n != "" {
+			return &n
+		}
+	}
+	// The desk's token is another one after each renewal.
+	if strings.HasPrefix(author, "tok-desk-") {
+		desk := "desk"
+		return &desk
+	}
+	if uuidShape.MatchString(author) {
+		if a, err := s.D.Agents().AdhocAgent(ctx, author); err == nil && a != nil && a.Name != "" {
+			return &a.Name
+		}
+		return nil
+	}
+	return readable(&author)
+}
+
 // commentsWire are the thread as c reads it, each author's work item
 // qualified in one pass.
-func (s Service) commentsWire(ctx context.Context, c caller.Caller, thread []store.EntityComment) []Comment {
+func (s Service) commentsWire(ctx context.Context, c caller.Caller, projectID string, thread []store.EntityComment) []Comment {
 	var works []string
 	for _, cm := range thread {
 		if cm.AuthorWorkID != nil && !slices.Contains(works, *cm.AuthorWorkID) {
@@ -106,9 +135,18 @@ func (s Service) commentsWire(ctx context.Context, c caller.Caller, thread []sto
 		}
 	}
 	agents := s.qualifiedWorks(ctx, works)
+	names := map[string]*string{}
 	out := make([]Comment, len(thread))
 	for i, cm := range thread {
-		out[i] = Comment{ID: cm.ID, EntityID: cm.EntityID, Author: cm.Author, Body: cm.Body,
+		var name *string
+		if cm.Author != nil {
+			known := false
+			if name, known = names[*cm.Author]; !known {
+				name = s.authorName(ctx, projectID, *cm.Author)
+				names[*cm.Author] = name
+			}
+		}
+		out[i] = Comment{ID: cm.ID, EntityID: cm.EntityID, Author: cm.Author, AuthorName: name, Body: cm.Body,
 			CreatedAt: events.Instant(cm.CreatedAt), UpdatedAt: events.Instant(cm.UpdatedAt), Editable: isAuthor(c, cm)}
 		if cm.AuthorWorkID != nil {
 			if q, ok := agents[*cm.AuthorWorkID]; ok {
@@ -125,7 +163,7 @@ func (s Service) comments(ctx context.Context, c caller.Caller, e store.Entity) 
 	if err != nil {
 		return nil, err
 	}
-	return s.commentsWire(ctx, c, thread), nil
+	return s.commentsWire(ctx, c, e.ProjectID, thread), nil
 }
 
 // addComment writes body on e's thread, audited, tells the agent of e's
@@ -142,7 +180,7 @@ func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity
 		return Comment{}, err
 	}
 	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
-	written := s.commentsWire(ctx, c, []store.EntityComment{cm})[0]
+	written := s.commentsWire(ctx, c, e.ProjectID, []store.EntityComment{cm})[0]
 	slug := s.slugOf(ctx, e.ProjectID)
 	s.tellTheAgent(ctx, c, e, slug, root, written, authorWork)
 	s.D.Publisher().Publish(ctx, events.NameEntityCommented, cm.CreatedAt, events.EntityCommented{
@@ -230,7 +268,7 @@ func (s Service) threadComment(ctx context.Context, e store.Entity, commentID st
 }
 
 // commentServerOwned are the comment's properties a patch never writes.
-var commentServerOwned = []string{"id", "entityId", "author", "authorAgentOf", "createdAt", "updatedAt", "editable"}
+var commentServerOwned = []string{"id", "entityId", "author", "authorName", "authorAgentOf", "createdAt", "updatedAt", "editable"}
 
 // commentBodyOf is the patched text, or one 400 with every complaint.
 func commentBodyOf(raw []byte) (string, error) {
@@ -297,7 +335,7 @@ func (s Service) editComment(ctx context.Context, c caller.Caller, e store.Entit
 		return Comment{}, err
 	}
 	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
-	return s.commentsWire(ctx, c, []store.EntityComment{cm})[0], nil
+	return s.commentsWire(ctx, c, e.ProjectID, []store.EntityComment{cm})[0], nil
 }
 
 // deleteComment is DELETE /work/{qualifiedId}/comments/{commentId}: the
