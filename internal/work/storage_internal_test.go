@@ -93,6 +93,15 @@ func TestWorkWithoutADatabase(t *testing.T) {
 	if got := neededBy(gone, q, "e"); len(got) != 0 {
 		t.Errorf("neededBy: %v", got)
 	}
+	if got := s.neededByQualified(gone, []string{"e"}); got != nil {
+		t.Errorf("neededByQualified: %v", got)
+	}
+	if got := s.neededByQualified(gone, nil); got == nil || len(got) != 0 {
+		t.Errorf("neededByQualified of none: %v", got)
+	}
+	if got := s.rootQualified(gone, "alpha", e, "r"); got != nil {
+		t.Errorf("rootQualified: %s", *got)
+	}
 	if got := s.qualifiedWorks(gone, []string{"e"}); len(got) != 0 {
 		t.Errorf("qualifiedWorks: %v", got)
 	}

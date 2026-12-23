@@ -80,7 +80,7 @@ func (s Service) qualifiedWorks(ctx context.Context, ids []string) map[string]st
 	}
 	es, err := s.q().ListEntities(ctx, ids)
 	if err != nil {
-		s.D.Log.Warn("could not read the work items of comment authors", "error", err)
+		s.D.Log.Warn("could not read the qualified ids of work items", "error", err)
 		return out
 	}
 	slugs := map[string]string{}
@@ -183,14 +183,28 @@ func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity
 	written := s.commentsWire(ctx, c, e.ProjectID, []store.EntityComment{cm})[0]
 	slug := s.slugOf(ctx, e.ProjectID)
 	s.tellTheAgent(ctx, c, e, slug, root, written, authorWork)
+	needers := neededBy(ctx, s.q(), e.ID)
 	s.D.Publisher().Publish(ctx, events.NameEntityCommented, cm.CreatedAt, events.EntityCommented{
-		CommentID: cm.ID, EntityID: e.ID, RootEntityID: &root, ProjectID: s.slugOrID(ctx, e.ProjectID),
+		CommentID: cm.ID, EntityID: e.ID, RootEntityID: &root, RootQualifiedID: s.rootQualified(ctx, slug, e, root), ProjectID: s.slugOrID(ctx, e.ProjectID),
 		Archetype: e.Archetype, Number: e.Number, Title: e.Title, Author: author,
 		AuthorName: s.assignerName(ctx, c, by), AuthorAgentOf: written.AuthorAgentOf, ChangedBy: by,
 		QualifiedID: qualify(slug, e.Number), ChangedByName: s.userName(ctx, by), Mentions: refs.Mentions(body),
-		CommentedAt: events.Instant(cm.CreatedAt), NeededBy: neededBy(ctx, s.q(), e.ID),
+		CommentedAt: events.Instant(cm.CreatedAt), NeededBy: needers, NeededByQualifiedIDs: s.neededByQualified(ctx, needers),
 	})
 	return written, nil
+}
+
+// rootQualified is the qualified id of e's root item, nil when it is not
+// known.
+func (s Service) rootQualified(ctx context.Context, slug string, e store.Entity, root string) *string {
+	if root == e.ID {
+		return qualify(slug, e.Number)
+	}
+	r, err := s.q().GetEntity(ctx, root)
+	if err != nil {
+		return nil
+	}
+	return qualify(slug, r.Number)
 }
 
 // writeComment inserts a comment and its audit entry in one transaction;

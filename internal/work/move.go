@@ -1048,11 +1048,12 @@ func (s Service) afterMove(ctx context.Context, res *moveResult, by *string) {
 func (s Service) publishBlockChanged(ctx context.Context, r *row, reason *string, by *string) {
 	now := s.D.Clock()
 	slug := s.slugOf(ctx, r.ProjectID)
+	needers := neededBy(ctx, s.q(), r.ID)
 	s.D.Publisher().Publish(ctx, events.NameEntityBlockChanged, now, events.EntityBlockChanged{
 		EntityID: r.ID, ProjectID: s.slugOrID(ctx, r.ProjectID), Archetype: r.Archetype, Number: r.Number,
 		QualifiedID: qualify(slug, r.Number), Status: r.Status, Blocked: r.Blocked, Reason: reason,
 		ChangedBy: by, ChangedByName: s.userName(ctx, by), ChangedAt: events.Instant(now), CreatedBy: r.CreatedBy,
-		NeededBy: neededBy(ctx, s.q(), r.ID),
+		NeededBy: needers, NeededByQualifiedIDs: s.neededByQualified(ctx, needers),
 	})
 }
 

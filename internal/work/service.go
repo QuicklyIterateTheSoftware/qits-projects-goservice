@@ -182,6 +182,19 @@ func neededBy(ctx context.Context, q *store.Queries, id string) []string {
 	return out
 }
 
+// neededByQualified are the qualified ids of needers, in their order; nil
+// when one of them is not known, so the two lists always fit.
+func (s Service) neededByQualified(ctx context.Context, needers []string) []string {
+	known := s.qualifiedWorks(ctx, needers)
+	out := make([]string, len(needers))
+	for i, id := range needers {
+		if out[i] = known[id]; out[i] == "" {
+			return nil
+		}
+	}
+	return out
+}
+
 func newID() string { return ids.New().String() }
 
 // blankToNil is nil for a nil or blank string.
@@ -219,12 +232,13 @@ func (s Service) announceAssigned(ctx context.Context, e store.Entity, before he
 	}
 	now := s.D.Clock()
 	slug := s.slugOf(ctx, e.ProjectID)
+	needers := neededBy(ctx, s.q(), e.ID)
 	s.D.Publisher().Publish(ctx, events.NameEntityAssigned, now, events.EntityAssigned{
 		EntityID: e.ID, ProjectID: s.slugOrID(ctx, e.ProjectID), Archetype: e.Archetype, Number: e.Number,
 		QualifiedID: qualify(slug, e.Number), Title: e.Title, Status: e.Status, Assignee: e.Assignee,
 		PreviousAssignee: before.name, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID,
 		PreviousAssigneeType: before.typ, PreviousAssigneeID: before.id, Claimed: e.AssigneeClaimed, ChangedBy: by,
 		ChangedByName: name(), AssignedAt: events.Instant(now),
-		NeededBy: neededBy(ctx, s.q(), e.ID),
+		NeededBy: needers, NeededByQualifiedIDs: s.neededByQualified(ctx, needers),
 	})
 }

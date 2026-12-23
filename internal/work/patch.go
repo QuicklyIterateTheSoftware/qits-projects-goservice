@@ -653,7 +653,7 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 		e := events.TransitionedEntity{
 			EntityID: r.ID, ProjectID: s.slugOrID(ctx, r.ProjectID), Archetype: r.Archetype, Slug: r.Slug,
 			Title: r.Title, Status: r.Status, ChangedBy: by, Number: r.Number,
-			QualifiedID: qualify(slug, r.Number), ChangedByName: name, NeededBy: []string{},
+			QualifiedID: qualify(slug, r.Number), ChangedByName: name, NeededBy: []string{}, NeededByQualifiedIDs: []string{},
 		}
 		if m.before != "" {
 			b := m.before
@@ -661,6 +661,7 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 		}
 		if m.before != r.Status {
 			e.NeededBy = neededBy(ctx, q, r.ID)
+			e.NeededByQualifiedIDs = s.neededByQualified(ctx, e.NeededBy)
 		}
 		if edge, err := q.GetMembership(ctx, r.ID); err == nil {
 			e.ParentID, e.Position = &edge.ParentID, &edge.Position

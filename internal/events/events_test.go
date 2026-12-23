@@ -3,8 +3,16 @@ package events_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,5 +71,131 @@ func TestInstant(t *testing.T) {
 	}
 	if events.InstantPtr(nil) != nil || *events.InstantPtr(&base) != "2026-07-01T11:00:00Z" {
 		t.Fatal("ptr")
+	}
+}
+
+// payloads is one payload of every event this service publishes, by name.
+var payloads = map[string]any{
+	events.NameProjectCreated: events.ProjectCreated{}, events.NameProjectChanged: events.ProjectChanged{},
+	events.NameProjectDeleted: events.ProjectDeleted{}, events.NameEntityCreated: events.EntityCreated{},
+	events.NameEntityAssigned: events.EntityAssigned{}, events.NameEntityTransitioned: events.EntityTransitioned{},
+	events.NameWorkNeedMet: events.WorkNeedMet{}, events.NameEntityBlockChanged: events.EntityBlockChanged{},
+	events.NameEntityCommented: events.EntityCommented{}, events.NameIdeaCreated: events.IdeaChanged{},
+	events.NameIdeaUpdated: events.IdeaChanged{}, events.NameIdeaArchived: events.IdeaChanged{},
+	events.NameIdeaUnarchived: events.IdeaChanged{}, events.NamePitchChanged: events.PitchChanged{},
+	events.NameRefinementRoomChanged: events.RefinementRoomChanged{}, events.NameNamedAgentStateChanged: events.NamedAgentStateChanged{},
+}
+
+// read are the events of qits-release this service only reads.
+var read = []string{events.NameReleaseRequestThreadCommented, events.NameApprovalRequirementChanged,
+	events.NameReleaseRequestStateChanged, events.NameReleaseRequestStalled}
+
+// eventNames are the values of the package's Name constants.
+func eventNames(t *testing.T) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "events.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		if v, ok := n.(*ast.ValueSpec); ok && strings.HasPrefix(v.Names[0].Name, "Name") {
+			name, err := strconv.Unquote(v.Values[0].(*ast.BasicLit).Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, name)
+		}
+		return true
+	})
+	return out
+}
+
+// fieldsOf are the wire fields of t, one list per object: its own and those
+// of the objects in it.
+func fieldsOf(t reflect.Type) [][]string {
+	var own []string
+	var out [][]string
+	for _, f := range reflect.VisibleFields(t) {
+		tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		own = append(own, tag)
+		inner := f.Type
+		for inner.Kind() == reflect.Slice || inner.Kind() == reflect.Pointer {
+			inner = inner.Elem()
+		}
+		if inner.Kind() == reflect.Struct {
+			out = append(out, fieldsOf(inner)...)
+		}
+	}
+	return append(out, own)
+}
+
+// Every event that names a project, repository, work item or idea by its
+// technical id has a field for the readable one beside it, and an id of a new
+// kind has to be judged here (qits-4970).
+func TestEveryEventHasTheReadableIDs(t *testing.T) {
+	beside := map[string]string{
+		"entityId": "qualifiedId", "workId": "qualifiedId", "ideaId": "qualifiedId", "rootEntityId": "rootQualifiedId",
+		"parentId": "parentQualifiedId", "neededEntityId": "neededQualifiedId", "neededBy": "neededByQualifiedIds",
+		"repositoryId": "repositoryName",
+	}
+	// Ids of things that have no readable one.
+	others := []string{"eventId", "commentId", "refinementId", "pitchId", "commandId", "sessionId", "assigneeId", "previousAssigneeId"}
+	// Everywhere else projectId is itself the slug.
+	withID := []string{events.NameProjectCreated, events.NameProjectChanged, events.NameProjectDeleted}
+	for _, name := range eventNames(t) {
+		p, ok := payloads[name]
+		if !ok {
+			if !slices.Contains(read, name) {
+				t.Errorf("%s has no payload in this test", name)
+			}
+			continue
+		}
+		for _, fields := range fieldsOf(reflect.TypeOf(p)) {
+			for _, f := range fields {
+				want := beside[f]
+				if f == "projectId" && slices.Contains(withID, name) {
+					want = "slug"
+				}
+				switch {
+				case want != "" && !slices.Contains(fields, want):
+					t.Errorf("%s has %s and no %s", name, f, want)
+				case want == "" && f != "projectId" && strings.HasSuffix(f, "Id") && !strings.HasSuffix(strings.ToLower(f), "qualifiedid") &&
+					!slices.Contains(others, f):
+					t.Errorf("%s has %s: name its readable id in this test", name, f)
+				}
+			}
+		}
+	}
+}
+
+// A readable id the service does not know is null, which the eventstream
+// library leaves out; it is not sent empty.
+func TestAnUnknownReadableIDIsLeftOut(t *testing.T) {
+	for _, c := range []struct {
+		payload any
+		fields  []string
+	}{
+		{events.EntityCreated{}, []string{"rootQualifiedId"}},
+		{events.EntityCommented{}, []string{"rootQualifiedId", "neededByQualifiedIds"}},
+		{events.EntityAssigned{}, []string{"neededByQualifiedIds"}},
+		{events.EntityBlockChanged{}, []string{"neededByQualifiedIds"}},
+		{events.TransitionedEntity{}, []string{"neededByQualifiedIds"}},
+		{events.IdeaChanged{}, []string{"qualifiedId"}},
+		{events.PitchChanged{}, []string{"repositoryName"}},
+	} {
+		raw, err := json.Marshal(c.payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range c.fields {
+			if v, ok := got[f]; !ok || v != nil {
+				t.Errorf("%T: %s is %v", c.payload, f, v)
+			}
+		}
 	}
 }

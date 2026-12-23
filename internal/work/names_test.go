@@ -2,6 +2,7 @@ package work_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -61,5 +62,78 @@ func TestEventsNameAPersonNotAnID(t *testing.T) {
 				t.Error(turns)
 			}
 		})
+	}
+}
+
+// The work events name the root item and the items that need theirs by their
+// qualified ids too (qits-4970).
+func TestEventsHaveTheReadableIDs(t *testing.T) {
+	f := setup(t)
+	f.workspaces()
+	epic := f.epic("alpha", "Big")
+	feat := f.child("alpha-1", "Part", nil)
+	task := f.child("alpha-2", "Do", map[string]any{"repositoryId": f.repoA})
+	f.ticket("alpha", "Needed") // alpha-4
+	f.ticket("alpha", "Waits")  // alpha-5
+	created := 0
+	for i, e := range f.env.Bus.Snapshot() {
+		if e.Name != "EntityCreated" {
+			continue
+		}
+		created++
+		p := f.payload(i)
+		want := "alpha-1"
+		if created > 3 {
+			want = str(p, "qualifiedId")
+		}
+		if p["rootQualifiedId"] != want {
+			t.Errorf("EntityCreated of %v: root %v, want %s", p["qualifiedId"], p["rootQualifiedId"], want)
+		}
+		if created <= 3 && p["rootEntityId"] != epic["id"] {
+			t.Errorf("EntityCreated of %v: root %v", p["qualifiedId"], p["rootEntityId"])
+		}
+	}
+	if created != 5 {
+		t.Fatalf("%d EntityCreated", created)
+	}
+
+	// A comment names the root of its item, nobody needs the item.
+	for _, item := range []string{str(task, "qualifiedId"), str(feat, "qualifiedId"), "alpha-1"} {
+		f.env.Bus.Reset()
+		f.must(200, "POST", "/work/"+item+"/comments", f.admin, map[string]any{"body": "Hello."})
+		if p := f.payload(0); p["qualifiedId"] != item || p["rootQualifiedId"] != "alpha-1" || fmt.Sprint(p["neededByQualifiedIds"]) != "[]" {
+			t.Errorf("EntityCommented on %s: %v", item, p)
+		}
+	}
+
+	// alpha-4 is needed by alpha-5 and by the epic.
+	needs := map[string]any{"needs": []any{map[string]any{"item": "alpha-4", "status": "DONE"}}}
+	f.must(200, "PATCH", "/work/alpha-5", f.admin, needs)
+	f.must(200, "PATCH", "/work/alpha-1", f.admin, needs)
+	f.must(200, "PATCH", "/work/alpha-4", f.admin, map[string]any{"acceptanceCriteria": []string{"Fine."}})
+	f.env.Bus.Reset()
+	f.must(200, "PATCH", "/work/alpha-4", f.admin, map[string]any{"assignee": "someone"})
+	f.must(200, "POST", "/work/alpha-4/comments", f.admin, map[string]any{"body": "Hello."})
+	f.must(200, "POST", "/work/alpha-4/blocked", f.admin, map[string]any{"blocked": true, "reason": "stuck"})
+	f.must(200, "POST", "/work/alpha-4/blocked", f.admin, map[string]any{"blocked": false})
+	f.must(200, "POST", "/work/alpha-4/status", f.admin, map[string]any{"target": "REFINED"})
+	seen := map[string]bool{}
+	for i, e := range f.env.Bus.Snapshot() {
+		p := f.payload(i)
+		if rows, ok := p["entities"].([]any); ok {
+			p = rows[0].(map[string]any)
+		}
+		if p["qualifiedId"] != "alpha-4" {
+			continue
+		}
+		seen[e.Name] = true
+		if len(p["neededBy"].([]any)) != 2 || fmt.Sprint(p["neededByQualifiedIds"]) != "[alpha-5 alpha-1]" {
+			t.Errorf("%s: needed by %v, %v", e.Name, p["neededBy"], p["neededByQualifiedIds"])
+		}
+	}
+	for _, n := range []string{"EntityAssigned", "EntityCommented", "EntityBlockChanged", "EntityTransitioned"} {
+		if !seen[n] {
+			t.Errorf("no %s", n)
+		}
 	}
 }

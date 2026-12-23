@@ -413,6 +413,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	}
 	q := s.q()
 	projectID, rootID := under, ""
+	var rootNumber int64
 	var parentID string
 	if !spec.MayBeRoot {
 		pk := lifecycle.ParentKind(archetype)
@@ -439,6 +440,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 			}
 		}
 		projectID, rootID, parentID = p.ProjectID, root, p.ID
+		rootNumber = owner.Number
 	}
 	number, err := q.NextEntityNumber(ctx, projectID)
 	if err != nil {
@@ -566,11 +568,11 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	s.publishAssigned(ctx, c, r.Entity, held{})
 	root := rootID
 	if root == "" {
-		root = id
+		root, rootNumber = id, number
 	}
 	slug := s.slugOf(ctx, projectID)
 	s.D.Publisher().Publish(ctx, events.NameEntityCreated, now, events.EntityCreated{
-		EntityID: id, RootEntityID: root, ProjectID: s.slugOrID(ctx, projectID), Archetype: archetype,
+		EntityID: id, RootEntityID: root, RootQualifiedID: qualify(slug, rootNumber), ProjectID: s.slugOrID(ctx, projectID), Archetype: archetype,
 		Number: number, QualifiedID: qualify(slug, number), Title: r.Title, Status: r.Status,
 		ChangedBy: by, ChangedByName: s.userName(ctx, by), CreatedAt: events.Instant(now),
 	})

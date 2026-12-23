@@ -4,6 +4,16 @@
 // The names and payloads are the Java service's: its records, serialised as
 // the Java bus does (keys sorted, nulls left out, which the eventstream
 // library does for us), and the instants written as Java's Instant.toString.
+//
+// A payload names a thing by its readable id beside its technical one
+// (qits-4970): slug, qualifiedId, rootQualifiedId, parentQualifiedId,
+// neededQualifiedId, neededByQualifiedIds, repositoryName. Such a field is
+// left out when the service does not know it, never sent empty, and is absent
+// in older events: a reader lives with its absence. A slug and a qualified id
+// never change; repositoryName is the name at the time of the event. In the
+// work, idea, pitch, refinement room and named agent events projectId is
+// itself the project's slug (its id when the slug cannot be read), so they
+// carry no projectSlug.
 package events
 
 import (
@@ -121,7 +131,9 @@ type ProjectDeleted struct {
 
 // The work events (Java bus/EntityCreated, EntityAssigned, EntityTransitioned,
 // WorkNeedMet). projectId is the project's slug, or its id when the slug
-// cannot be read.
+// cannot be read. neededBy are the ids of the roots whose needs name the
+// item, neededByQualifiedIds their qualified ids in the same order (absent in
+// events older than qits-4970, and when one of them is not known).
 const (
 	NameEntityCreated      = "EntityCreated"
 	NameEntityAssigned     = "EntityAssigned"
@@ -129,19 +141,21 @@ const (
 	NameWorkNeedMet        = "WorkNeedMet"
 )
 
-// EntityCreated: a work item exists.
+// EntityCreated: a work item exists. RootQualifiedID is the root item's, the
+// item's own for a root; absent in older events (qits-4970).
 type EntityCreated struct {
-	EntityID      string  `json:"entityId"`
-	RootEntityID  string  `json:"rootEntityId"`
-	ProjectID     string  `json:"projectId"`
-	Archetype     string  `json:"archetype"`
-	Number        int64   `json:"number"`
-	QualifiedID   *string `json:"qualifiedId"`
-	Title         string  `json:"title"`
-	Status        string  `json:"status"`
-	ChangedBy     *string `json:"changedBy"`
-	ChangedByName *string `json:"changedByName"`
-	CreatedAt     string  `json:"createdAt"`
+	EntityID        string  `json:"entityId"`
+	RootEntityID    string  `json:"rootEntityId"`
+	RootQualifiedID *string `json:"rootQualifiedId"`
+	ProjectID       string  `json:"projectId"`
+	Archetype       string  `json:"archetype"`
+	Number          int64   `json:"number"`
+	QualifiedID     *string `json:"qualifiedId"`
+	Title           string  `json:"title"`
+	Status          string  `json:"status"`
+	ChangedBy       *string `json:"changedBy"`
+	ChangedByName   *string `json:"changedByName"`
+	CreatedAt       string  `json:"createdAt"`
 }
 
 // EntityAssigned: a work item's assignee changed. Assignee and
@@ -167,6 +181,7 @@ type EntityAssigned struct {
 	ChangedByName        *string  `json:"changedByName"`
 	AssignedAt           string   `json:"assignedAt"`
 	NeededBy             []string `json:"neededBy"`
+	NeededByQualifiedIDs []string `json:"neededByQualifiedIds"`
 }
 
 // EntityTransitioned: work items moved, one entry each.
@@ -177,21 +192,22 @@ type EntityTransitioned struct {
 
 // TransitionedEntity is one entry of EntityTransitioned.
 type TransitionedEntity struct {
-	EntityID          string   `json:"entityId"`
-	ProjectID         string   `json:"projectId"`
-	Archetype         string   `json:"archetype"`
-	ParentID          *string  `json:"parentId"`
-	Position          *int32   `json:"position"`
-	Slug              string   `json:"slug"`
-	Title             string   `json:"title"`
-	Status            string   `json:"status"`
-	StatusBefore      *string  `json:"statusBefore"`
-	ChangedBy         *string  `json:"changedBy"`
-	Number            int64    `json:"number"`
-	QualifiedID       *string  `json:"qualifiedId"`
-	ParentQualifiedID *string  `json:"parentQualifiedId"`
-	ChangedByName     *string  `json:"changedByName"`
-	NeededBy          []string `json:"neededBy"`
+	EntityID             string   `json:"entityId"`
+	ProjectID            string   `json:"projectId"`
+	Archetype            string   `json:"archetype"`
+	ParentID             *string  `json:"parentId"`
+	Position             *int32   `json:"position"`
+	Slug                 string   `json:"slug"`
+	Title                string   `json:"title"`
+	Status               string   `json:"status"`
+	StatusBefore         *string  `json:"statusBefore"`
+	ChangedBy            *string  `json:"changedBy"`
+	Number               int64    `json:"number"`
+	QualifiedID          *string  `json:"qualifiedId"`
+	ParentQualifiedID    *string  `json:"parentQualifiedId"`
+	ChangedByName        *string  `json:"changedByName"`
+	NeededBy             []string `json:"neededBy"`
+	NeededByQualifiedIDs []string `json:"neededByQualifiedIds"`
 }
 
 // WorkNeedMet: a need flipped to met.
@@ -215,40 +231,44 @@ const (
 
 // EntityBlockChanged: a work item's explicit block was set or cleared.
 type EntityBlockChanged struct {
-	EntityID      string   `json:"entityId"`
-	ProjectID     string   `json:"projectId"`
-	Archetype     string   `json:"archetype"`
-	Number        int64    `json:"number"`
-	QualifiedID   *string  `json:"qualifiedId"`
-	Status        string   `json:"status"`
-	Blocked       bool     `json:"blocked"`
-	Reason        *string  `json:"reason"`
-	ChangedBy     *string  `json:"changedBy"`
-	ChangedByName *string  `json:"changedByName"`
-	ChangedAt     string   `json:"changedAt"`
-	CreatedBy     *string  `json:"createdBy"`
-	NeededBy      []string `json:"neededBy"`
+	EntityID             string   `json:"entityId"`
+	ProjectID            string   `json:"projectId"`
+	Archetype            string   `json:"archetype"`
+	Number               int64    `json:"number"`
+	QualifiedID          *string  `json:"qualifiedId"`
+	Status               string   `json:"status"`
+	Blocked              bool     `json:"blocked"`
+	Reason               *string  `json:"reason"`
+	ChangedBy            *string  `json:"changedBy"`
+	ChangedByName        *string  `json:"changedByName"`
+	ChangedAt            string   `json:"changedAt"`
+	CreatedBy            *string  `json:"createdBy"`
+	NeededBy             []string `json:"neededBy"`
+	NeededByQualifiedIDs []string `json:"neededByQualifiedIds"`
 }
 
 // EntityCommented: somebody wrote on a work item's thread. The body is not
-// in it; mentions are.
+// in it; mentions are. RootQualifiedID is the root item's, the item's own for
+// a root; absent in older events (qits-4970).
 type EntityCommented struct {
-	CommentID     string   `json:"commentId"`
-	EntityID      string   `json:"entityId"`
-	RootEntityID  *string  `json:"rootEntityId"`
-	ProjectID     string   `json:"projectId"`
-	Archetype     string   `json:"archetype"`
-	Number        int64    `json:"number"`
-	Title         string   `json:"title"`
-	Author        *string  `json:"author"`
-	AuthorName    *string  `json:"authorName"`
-	AuthorAgentOf *string  `json:"authorAgentOf"`
-	ChangedBy     *string  `json:"changedBy"`
-	QualifiedID   *string  `json:"qualifiedId"`
-	ChangedByName *string  `json:"changedByName"`
-	Mentions      []string `json:"mentions"`
-	CommentedAt   string   `json:"commentedAt"`
-	NeededBy      []string `json:"neededBy"`
+	CommentID            string   `json:"commentId"`
+	EntityID             string   `json:"entityId"`
+	RootEntityID         *string  `json:"rootEntityId"`
+	RootQualifiedID      *string  `json:"rootQualifiedId"`
+	ProjectID            string   `json:"projectId"`
+	Archetype            string   `json:"archetype"`
+	Number               int64    `json:"number"`
+	Title                string   `json:"title"`
+	Author               *string  `json:"author"`
+	AuthorName           *string  `json:"authorName"`
+	AuthorAgentOf        *string  `json:"authorAgentOf"`
+	ChangedBy            *string  `json:"changedBy"`
+	QualifiedID          *string  `json:"qualifiedId"`
+	ChangedByName        *string  `json:"changedByName"`
+	Mentions             []string `json:"mentions"`
+	CommentedAt          string   `json:"commentedAt"`
+	NeededBy             []string `json:"neededBy"`
+	NeededByQualifiedIDs []string `json:"neededByQualifiedIds"`
 }
 
 // NameReleaseRequestThreadCommented is qits-release's event for one comment
@@ -338,9 +358,11 @@ const (
 )
 
 // IdeaChanged is the payload of every idea event: the idea as the change
-// left it.
+// left it. QualifiedID is the idea's, <slug>-i-<n>; absent in older events
+// (qits-4970).
 type IdeaChanged struct {
 	IdeaID        string  `json:"ideaId"`
+	QualifiedID   *string `json:"qualifiedId"`
 	ProjectID     string  `json:"projectId"`
 	Title         string  `json:"title"`
 	Status        string  `json:"status"`
@@ -357,17 +379,21 @@ type IdeaChanged struct {
 const NamePitchChanged = "PitchChanged"
 
 // PitchChanged is a pitch's change. change is CREATED, VERSION_ADDED or
-// ARCHIVED; version the pitch's newest version.
+// ARCHIVED; version the pitch's newest version. repositoryName is the
+// repository's name when the event was written. It is absent in older events
+// (qits-4970), for a repository without a name, and for VERSION_ADDED: that
+// write does not read the repository, and an event never asks the githost.
 type PitchChanged struct {
-	ProjectID    string `json:"projectId"`
-	PitchID      string `json:"pitchId"`
-	AgentName    string `json:"agentName"`
-	RepositoryID string `json:"repositoryId"`
-	Route        string `json:"route"`
-	Screenshot   string `json:"screenshot"`
-	Change       string `json:"change"`
-	Version      int32  `json:"version"`
-	ChangedAt    string `json:"changedAt"`
+	ProjectID      string  `json:"projectId"`
+	PitchID        string  `json:"pitchId"`
+	AgentName      string  `json:"agentName"`
+	RepositoryID   string  `json:"repositoryId"`
+	RepositoryName *string `json:"repositoryName"`
+	Route          string  `json:"route"`
+	Screenshot     string  `json:"screenshot"`
+	Change         string  `json:"change"`
+	Version        int32   `json:"version"`
+	ChangedAt      string  `json:"changedAt"`
 }
 
 // NameRefinementRoomChanged: something of a refinement room changed (Java
