@@ -183,8 +183,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// The rooms' tokens and orphans, at boot and every hour.
 	go refinement.Rooms{D: d}.Upkeep(ctx)
 
-	// The boot passes: every project's project.yml re-asserted and its
-	// reserved slug named, every idea's status re-derived.
+	// The boot passes: every project's project.yml re-asserted, every idea's
+	// status re-derived.
 	go func() {
 		unread := projects.Service{D: d}.Boot(ctx)
 		go projects.Service{D: d}.AskAgain(ctx, unread, projects.AskAgainAfter)

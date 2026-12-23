@@ -32,8 +32,7 @@ func (l *logged) String() string {
 }
 
 // At boot each project with a wrapper has its project.yml re-asserted and
-// its ProjectChanged restated (Java ProjectConfigBootPass), and a project
-// holding a reserved slug is named (Java ReservedSlugAudit).
+// its ProjectChanged restated (Java ProjectConfigBootPass).
 func TestTheBootPass(t *testing.T) {
 	gh := &testkit.Githost{}
 	log := &logged{}
@@ -47,7 +46,6 @@ func TestTheBootPass(t *testing.T) {
 		Slug: "dev"}); err != nil {
 		t.Fatal(err)
 	}
-	env.Deps.Config.ReservedEnvironments = []string{"dev"}
 	env.Bus.Reset()
 	svc := projects.Service{D: env.Deps}
 	svc.Boot(context.Background())
@@ -55,8 +53,7 @@ func TestTheBootPass(t *testing.T) {
 	if row.FrontDeskLifecycle != "ALWAYS_ON" || strings.Join(env.Bus.Names(), ",") != "ProjectChanged" {
 		t.Fatalf("%+v %v", row.FrontDeskLifecycle, env.Bus.Names())
 	}
-	if !strings.Contains(log.String(), "a project holds a reserved slug") || !strings.Contains(log.String(), "slug=dev") ||
-		strings.Contains(log.String(), "slug=cfg") {
+	if strings.Contains(log.String(), "could not re-assert") {
 		t.Fatal(log.String())
 	}
 	gh.Err = errors.New("githost down")

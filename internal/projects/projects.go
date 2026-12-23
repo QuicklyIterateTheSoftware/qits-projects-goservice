@@ -283,48 +283,15 @@ func validRecordValue(v string) bool {
 	return true
 }
 
-// reservedSlugs are the routing segments no project may take (Java
-// ProjectService.RESERVED_SLUGS).
-var reservedSlugs = []string{
-	"services", "daemons", "libs", "frontends", "cli", "images", "components", "api", "q", "main-navigation",
-	"projects", "ci", "workspaces", "artifacts", "docs", "configuration", "observability", "githost", "git", "v2",
-	"events", "deployments", "maintenance", "mirror", "orchestrator", "system", "idp", "stt",
-}
-
-// Refusal says why slug is reserved, "" when it is not (Java
-// ReservedSlugs.refusal).
-func (s Service) Refusal(slug string) string {
-	candidate := strings.TrimSpace(slug)
-	if candidate == "" {
-		return ""
-	}
-	if slices.Contains(reservedSlugs, candidate) {
-		return "The slug '" + candidate + "' is reserved. A slug is the first path segment of every address on every" +
-			" application host, and that segment already routes something else — a repository" +
-			" category, a platform path, or an application's own segment. Choose another."
-	}
-	if slices.Contains(s.D.Config.ReservedEnvironments, strings.ToLower(candidate)) {
-		return "The slug '" + candidate + "' is reserved: it names a platform environment. The web editor is served at" +
-			" editor.<project>.<domain> while every application is served at" +
-			" <app>.<environment>.<domain>, and the edge tells the two apart by reading the" +
-			" first two labels of the host — so 'editor." + candidate + ".<domain>' would be read as the application 'editor' in the environment '" +
-			candidate + "' and this project's label would vanish. Choose another, or omit the field to have" +
-			" one derived from the name."
-	}
-	return ""
-}
-
 // resolveSlug validates a given slug or derives one from the name (Java
 // ProjectService.resolveSlug): a given one that is taken is a 409, a derived
-// one takes the next free -2, -3, ….
+// one takes the next free -2, -3, …. No slug is reserved: every address
+// carries its project (<app>.<slug>.<domain>), so none can clash (qits-4762).
 func (s Service) resolveSlug(ctx context.Context, q *store.Queries, name, slug, projectID string) (string, error) {
 	if strings.TrimSpace(slug) == "" {
 		return s.nextFree(ctx, q, Slugify(name, projectID))
 	}
 	trimmed := strings.TrimSpace(slug)
-	if why := s.Refusal(trimmed); why != "" {
-		return "", app.Errorf(http.StatusBadRequest, "%s", why)
-	}
 	if !slugPattern.MatchString(trimmed) {
 		return "", app.Errorf(http.StatusBadRequest, "Invalid project slug '%s': must be 1-40 characters of lowercase letters, digits and "+
 			"inner dashes (no leading or trailing dash). It becomes a git path segment and a forge repository name, so it must "+
@@ -344,9 +311,6 @@ func (s Service) resolveSlug(ctx context.Context, q *store.Queries, name, slug, 
 
 func (s Service) nextFree(ctx context.Context, q *store.Queries, base string) (string, error) {
 	free := func(c string) (bool, error) {
-		if s.Refusal(c) != "" {
-			return false, nil
-		}
 		taken, err := q.ProjectSlugTaken(ctx, c)
 		return !taken, err
 	}

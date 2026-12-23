@@ -107,10 +107,6 @@ func TestCreate(t *testing.T) {
 	if q := create(t, env, "Contract", ""); q.Slug != "contract-3" {
 		t.Fatalf("derived: %s", q.Slug)
 	}
-	// A derived slug skips a reserved one.
-	if q := create(t, env, "API", ""); q.Slug != "api-2" {
-		t.Fatalf("reserved derived: %s", q.Slug)
-	}
 	// A name with nothing a slug can keep is named after the id.
 	if q := create(t, env, "!!!", ""); !strings.HasPrefix(q.Slug, "project-") {
 		t.Fatalf("empty derived: %s", q.Slug)
@@ -125,7 +121,6 @@ func TestCreateRefusals(t *testing.T) {
 	reg := &registrar{err: errors.New("down")}
 	env := testkit.StartWith(t, func(d *app.Deps) {
 		d.Registrar = reg
-		d.Config.ReservedEnvironments = []string{"dev"}
 	})
 	tok := env.Idp.Person(t, "qits:admin")
 	create(t, env, "Taken", "taken") // the registrar failing does not fail the create
@@ -146,8 +141,6 @@ func TestCreateRefusals(t *testing.T) {
 		{"bad type", dns("a.example.test", "MX", "1.2.3.4"), 400, "dns type is required (one of A, AAAA, CNAME)"},
 		{"bad value", dns("a.example.test", "CNAME", "a b"), 400, "Invalid dns value for CNAME record"},
 		{"blank value", dns("a.example.test", "A", " "), 400, "Invalid dns value"},
-		{"reserved slug", body("x", "api"), 400, "The slug 'api' is reserved."},
-		{"environment slug", body("x", "dev"), 400, "it names a platform environment"},
 		{"bad slug", body("x", "-bad"), 400, "Invalid project slug '-bad'"},
 		{"taken slug", body("x", "taken"), 409, "The slug 'taken' already names another project."},
 		{"not JSON", "{", 400, ""},

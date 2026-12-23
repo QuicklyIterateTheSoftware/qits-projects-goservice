@@ -263,9 +263,8 @@ Where it is stricter than Java, on purpose:
   listener `projects-goservice-desk-leases` applies qits-system's `TargetLeaseChanged` of a DESK
   lease to the desk that holds it; a lease no desk holds changes nothing. Like Java it reads any
   publisher. Its reconcile half is the keeper's listing.
-- **Project config and reserved slugs at boot** (Java `ProjectConfigBootPass`, `ReservedSlugAudit`):
-  each project's `project.yml` is re-asserted and its `ProjectChanged` restated, then each project
-  holding a reserved slug is named in a warning. Both run at every boot, beside serving. A
+- **Project config at boot** (Java `ProjectConfigBootPass`): each project's `project.yml` is
+  re-asserted and its `ProjectChanged` restated. It runs at every boot, beside serving. A
   `project.yml` that could not be read keeps the stored configuration and is asked for again, after
   10 s and then ever later, up to an hour apart (qits-4626).
 - **Idea statuses at boot** (Java `IdeaStatusReconcile`): every idea's status is re-derived; one

@@ -66,13 +66,14 @@ func TestStandingAgentsOnTheWireAreAList(t *testing.T) {
 // Java ProjectServiceTest's slug rules that the create table does not
 // already hold.
 func TestSlugRules(t *testing.T) {
-	env := testkit.Start(t) // no environments configured
-	// withNoConfiguredEnvironmentsOnlyTheRoutingSetIsReserved
-	if p := create(t, env, "Dev", "dev"); p.Slug != "dev" {
-		t.Fatalf("dev: %s", p.Slug)
+	env := testkit.Start(t)
+	// No slug is reserved (qits-4762), neither a given nor a derived one.
+	for _, slug := range []string{"registry", "node", "dev"} {
+		if p := create(t, env, "The "+slug, slug); p.Slug != slug {
+			t.Fatalf("%s: %s", slug, p.Slug)
+		}
 	}
-	// aDerivedReservedSlugTakesTheNextFreeSuffix
-	if p := create(t, env, "Docs", ""); p.Slug != "docs-2" {
+	if p := create(t, env, "Docs", ""); p.Slug != "docs" {
 		t.Fatalf("docs: %s", p.Slug)
 	}
 	// A derived slug at the length cap is cut to make room for its suffix,

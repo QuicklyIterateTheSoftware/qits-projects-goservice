@@ -58,9 +58,6 @@ type Config struct {
 	// Domain is the platform's domain (QITS_DOMAIN). The guide writes it as
 	// "<domain>"; empty leaves the placeholder.
 	Domain string
-	// ReservedEnvironments are the platform's environment names, which no
-	// project slug may take (QITS_PROJECTS_RESERVED_SLUGS, comma-separated).
-	ReservedEnvironments []string
 	// Desk is how this service runs the projects' front desks.
 	Desk Desk
 }
@@ -199,11 +196,6 @@ func Load() (Config, error) {
 	}
 	if c.ReleaseURL, err = origin("QITS_PROJECTS_RELEASE_URL", "release", c.Domain); err != nil {
 		return Config{}, err
-	}
-	for _, name := range strings.Split(os.Getenv("QITS_PROJECTS_RESERVED_SLUGS"), ",") {
-		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
-			c.ReservedEnvironments = append(c.ReservedEnvironments, name)
-		}
 	}
 	if c.Desk, err = loadDesk(c.Domain); err != nil {
 		return Config{}, err

@@ -13,10 +13,7 @@ import (
 // every project's project.yml and restates its ProjectChanged (Java
 // ProjectConfigBootPass): a wrapper move while this service was down, or a
 // read that failed, is caught up, one project's failure costing no other.
-// Then it names each project that holds a reserved slug (Java
-// ReservedSlugAudit): a reservation can arrive after the project, and a
-// slug never changes, so an operator has to decide. It answers the projects
-// whose configuration could not be read, for AskAgain.
+// It answers the projects whose configuration could not be read, for AskAgain.
 func (s Service) Boot(ctx context.Context) (failed []string) {
 	all, err := store.New(s.D.DB).ListProjects(ctx)
 	if err != nil {
@@ -28,12 +25,6 @@ func (s Service) Boot(ctx context.Context) (failed []string) {
 			s.D.Log.Warn("could not re-assert the configuration of a project at boot; it is asked for again",
 				"project", p.ID, "error", err)
 			failed = append(failed, p.ID)
-		}
-	}
-	for _, p := range all {
-		if why := s.Refusal(p.Slug); why != "" {
-			s.D.Log.Warn("a project holds a reserved slug; its editor host and routes may collide", "project", p.ID,
-				"slug", p.Slug, "why", why)
 		}
 	}
 	return failed

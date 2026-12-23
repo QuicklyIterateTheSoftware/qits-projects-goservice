@@ -21,7 +21,6 @@ func set(t *testing.T) {
 	t.Setenv("QITS_PROJECTS_WORKSPACES_URL", "")
 	t.Setenv("QITS_PROJECTS_RELEASE_URL", "")
 	t.Setenv("QITS_PROJECTS_SYSTEM_URL", "")
-	t.Setenv("QITS_PROJECTS_RESERVED_SLUGS", "")
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -32,8 +31,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if c.Addr != ":8080" || c.DBRetryDeadline != 15*time.Second ||
 		c.GithostURL != "https://githost.qits.example.test" || c.WorkspacesURL != "https://workspaces.qits.example.test" ||
-		c.ReleaseURL != "https://release.qits.example.test" || c.Desk.SystemURL != "https://system.qits.example.test" ||
-		len(c.ReservedEnvironments) != 0 {
+		c.ReleaseURL != "https://release.qits.example.test" || c.Desk.SystemURL != "https://system.qits.example.test" {
 		t.Fatalf("defaults: %+v", c)
 	}
 }
@@ -97,13 +95,14 @@ func TestLoadRefusesABadDuration(t *testing.T) {
 }
 
 // The githost: its own setting, else derived from the domain, else the start
-// stops. The reserved environment names are read lower case.
-func TestLoadGithostAndReservedSlugs(t *testing.T) {
+// stops. A setting that is gone, as an older bootstrap still writes it, is
+// ignored.
+func TestLoadGithost(t *testing.T) {
 	set(t)
 	t.Setenv("QITS_PROJECTS_GITHOST_URL", "http://githost.local:8080/")
-	t.Setenv("QITS_PROJECTS_RESERVED_SLUGS", " Dev, ,prod")
+	t.Setenv("QITS_PROJECTS_RESERVED_SLUGS", "dev")
 	c, err := Load()
-	if err != nil || c.GithostURL != "http://githost.local:8080" || strings.Join(c.ReservedEnvironments, ",") != "dev,prod" {
+	if err != nil || c.GithostURL != "http://githost.local:8080" {
 		t.Fatalf("%+v %v", c, err)
 	}
 	t.Setenv("QITS_PROJECTS_GITHOST_URL", "ftp://x")
