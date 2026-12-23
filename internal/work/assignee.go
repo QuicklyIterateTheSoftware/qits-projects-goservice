@@ -276,23 +276,23 @@ func (e expectation) fitsName(cur held) bool {
 	return typ != "" && cur.typ == nil && name == strings.TrimSpace(deref(cur.name))
 }
 
-// refusal says who holds item and whom the writer took for the holder. An
+// refusal says who holds item and, when the writer stated somebody, whom. An
 // id is never shown.
 func (e expectation) refusal(item string, cur held) string {
-	now, expected := "nobody", "nobody"
+	now, expected := "nobody", ""
 	if !blank(cur.name) {
 		now = *cur.name
 	}
 	switch {
 	case e.name != nil && !e.fitsName(cur):
-		expected = *e.name
-		if _, name := assignees.SplitName(expected); name == now && cur.typ != nil {
+		expected = ", not to " + *e.name
+		if _, name := assignees.SplitName(*e.name); name == now && cur.typ != nil {
 			now = strings.ToLower(*cur.typ) + ":" + now
 		}
 	case e.id != nil:
-		expected = "the holder that " + wireExpectedID + " names"
+		expected = ", not to the holder that " + wireExpectedID + " names"
 	}
-	return item + " is assigned to " + now + " now, not to " + expected
+	return item + " is assigned to " + now + " now" + expected
 }
 
 // requireExpected: a write that changes who holds cur is a 409 when its

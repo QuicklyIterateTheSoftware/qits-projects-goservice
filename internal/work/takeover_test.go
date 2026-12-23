@@ -90,7 +90,7 @@ func TestTheExpectedHolder(t *testing.T) {
 
 				{"another name", "dana", "USER", dana, m{"expectedAssignee": "gone"}, "is assigned to dana now, not to gone", 409},
 				{"another id", "dana", "USER", dana, m{"expectedAssigneeId": fox}, "is assigned to dana now, not to " + theID, 409},
-				{"nobody, but it is held", "dana", "USER", dana, m{"expectedAssigneeId": nil}, "is assigned to dana now, not to nobody", 409},
+				{"nobody, but it is held", "dana", "USER", dana, m{"expectedAssigneeId": nil}, "is assigned to dana now", 409},
 				{"somebody, but nobody holds it", nil, nil, nil, m{"expectedAssignee": "dana"}, "is assigned to nobody now, not to dana", 409},
 				{"an id, but nobody holds it", nil, nil, nil, m{"expectedAssigneeId": dana}, "is assigned to nobody now, not to " + theID, 409},
 				{"an id, but the holder has none", "gone", nil, nil, m{"expectedAssigneeId": dana}, "is assigned to gone now, not to " + theID, 409},
