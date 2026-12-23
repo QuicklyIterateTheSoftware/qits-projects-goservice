@@ -174,7 +174,10 @@ func (d *Daemon) dialBack(path string) {
 	// A pipe in between keeps the API server's deadlines off the WebSocket.
 	conn, inner := net.Pipe()
 	go func() { _, _ = io.Copy(inner, stream); _ = inner.Close() }()
-	go func() { _, _ = io.Copy(stream, inner); _ = stream.Close() }()
+	// Hang up on ws, not on stream: stream.Close cancels the copy's read above,
+	// which may drop the connection before the close frame is sent. The desk
+	// daemon sends that frame when its API hangs up (qits-4821).
+	go func() { _, _ = io.Copy(stream, inner); _ = ws.Close(websocket.StatusNormalClosure, "") }()
 	select {
 	case d.listener.conns <- conn:
 	case <-d.listener.done:
