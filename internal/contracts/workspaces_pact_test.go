@@ -36,9 +36,9 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		// A project's agents in qits-workspaces (qits-4854).
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: "a project with no agents of its own",
 			OperationID: "putProjectAgents", Client: workspacesClient,
-			// sessionId is read too, but one of the recorded agents has a session and the other none,
-			// which the kit cannot match; listProjectAgents below binds it.
-			Consumes: []string{"[].agentId", "[].name", "[].runState", "[].commandId", "[].tokenSubject", "[].startRefusal"},
+			// The other fields are read too, but are null in a recorded agent that was only just created,
+			// which the kit cannot match in a list of two; listProjectAgents below binds them.
+			Consumes: []string{"[].agentId", "[].name", "[].runState"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				var want workspaces.ProjectAgents
 				if err := json.Unmarshal(op.Body, &want); err != nil {
