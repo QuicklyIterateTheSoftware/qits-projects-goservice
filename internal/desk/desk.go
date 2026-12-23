@@ -61,6 +61,10 @@ type Service struct {
 	// Leases is qits-system's leases API; nil unless the desks are owned.
 	Leases systemleases.Leases
 
+	// Runner is qits-workspaces, which runs the agents of the projects in
+	// Config.Desk.OnWorkspaces; nil runs none there.
+	Runner Runner
+
 	// started is when this process took up the desks (unheard).
 	started time.Time
 
@@ -511,6 +515,9 @@ func (s *Service) removeDesk(ctx context.Context, projectID string) {
 		return
 	}
 	s.retire(ctx, gone)
+	if gone.OnWorkspaces {
+		s.letGo(ctx, projectID)
+	}
 	s.revoke(ctx, KindDesk, projectID, text(gone.TokenID))
 	s.revoke(ctx, KindDelivery, projectID, text(gone.DeliveryTokenID))
 	s.revoke(ctx, KindSession, projectID, text(gone.SessionTokenID))

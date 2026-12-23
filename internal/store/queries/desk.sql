@@ -174,3 +174,6 @@ values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 -- A room's session as the desk daemon last reported it.
 update refinement set session_state = $2, session_detail = $3, session_command_id = $4, session_id = $5
 where id = $1;
+
+-- name: SetFrontDeskOnWorkspaces :exec
+update front_desk set on_workspaces = @on_workspaces where project_id = @project_id;

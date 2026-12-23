@@ -279,6 +279,7 @@ type FrontDesk struct {
 	TargetID             *string
 	AdoptedVolume        *string
 	LeaseDetail          *string
+	OnWorkspaces         bool
 }
 
 type Idea struct {
