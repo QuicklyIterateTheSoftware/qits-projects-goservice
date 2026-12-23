@@ -30,6 +30,15 @@ const (
 	daemonCallClient      = "internal/daemon.Host.call"
 )
 
+// Whether a row's service acts on the daemon's hello. The work after a hello
+// runs in the background, and its look at the named agents (GET /named-agents)
+// can reach the mock server during the row's own call (qits-4790): only a row
+// about that work hears the hello.
+const (
+	hearsHello = true
+	deafHello  = false
+)
+
 // daemonPact is this service's calls into a project desk daemon through its
 // tunnel, built from qits-workspace-daemon's golden masters
 // (qits.wohlben.eu/qits-workspace-daemon-golden-masters).
@@ -37,7 +46,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, daemongoldenmasters.FS, "qits-workspace-daemon")
 	authHeader := map[string]string{"Authorization": "Bearer {apiToken}"}
 	row := func(trigger contracts.Trigger, state, op string, consumes, anyLength []string,
-		capability int, seed func(context.Context, *testkit.Env, *desk.Service, string) error,
+		capability int, hello bool, seed func(context.Context, *testkit.Env, *desk.Service, string) error,
 		call func(context.Context, *testkit.Env, *desk.Service, string, contracts.Operation) error,
 	) contracts.GoldenRow {
 		return contracts.GoldenRow{
@@ -49,7 +58,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			Consumes:       consumes,
 			AnyLength:      anyLength,
 			Call: func(ctx context.Context, base string, rec contracts.Operation) error {
-				env, svc, projectID, err := daemonAt(t, base, rec, capability, seed)
+				env, svc, projectID, err := daemonAt(t, base, rec, capability, hello, seed)
 				if err != nil {
 					return err
 				}
@@ -74,7 +83,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 				"capabilities[].probeFailed", "capabilities[].probeDetail",
 			},
 			[]string{"capabilities[].models", "capabilities[].effortLevels"},
-			daemon.SessionsCapability,
+			daemon.SessionsCapability, hearsHello,
 			func(_ context.Context, _ *testkit.Env, svc *desk.Service, _ string) error {
 				svc.Leases = &testkit.Leases{}
 				return nil
@@ -101,7 +110,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			daemonFrontDeskUp, "getFrontDeskTurn",
 			[]string{"keptCommandId", "lastPromptAt", "queued", "takenAt"},
 			nil,
-			daemon.SessionsCapability,
+			daemon.SessionsCapability, deafHello,
 			nil,
 			func(ctx context.Context, _ *testkit.Env, svc *desk.Service, projectID string, _ contracts.Operation) error {
 				r := desk.Prompter{S: svc}.Turn(ctx, projectID, "desk trigger 00000000-0000-4000-8000-00000000fd03", nil)
@@ -119,7 +128,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			daemonFrontDeskUp, "submitFrontDesk",
 			[]string{"submitted"},
 			nil,
-			daemon.SessionsCapability,
+			daemon.SessionsCapability, deafHello,
 			nil,
 			func(ctx context.Context, _ *testkit.Env, svc *desk.Service, projectID string, _ contracts.Operation) error {
 				detail := desk.Prompter{S: svc}.Submit(ctx, projectID)
@@ -134,7 +143,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			daemonFrontDeskUp, "promptFrontDesk",
 			[]string{"commandId", "delivered", "queued", "state"},
 			nil,
-			daemon.SessionsCapability,
+			daemon.SessionsCapability, deafHello,
 			nil,
 			func(ctx context.Context, _ *testkit.Env, svc *desk.Service, projectID string, _ contracts.Operation) error {
 				o := desk.Prompter{S: svc}.Prompt(ctx, projectID, "What is ready for dev?")
@@ -149,7 +158,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			daemonFrontDeskUp, "getFrontDeskLastAnswer",
 			[]string{"commandId", "sessionId", "state"},
 			nil,
-			daemon.SessionsCapability,
+			daemon.SessionsCapability, deafHello,
 			seedProject,
 			func(_ context.Context, env *testkit.Env, _ *desk.Service, projectID string, _ contracts.Operation) error {
 				status, body := env.Call(t, http.MethodGet, "/projects/api/projects/"+projectID+"/front-desk/last-answer",
@@ -165,7 +174,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			daemonNamedAgentUp, "listNamedAgents",
 			[]string{"agents[].commandId", "agents[].name", "agents[].sessionId", "agents[].state"},
 			nil,
-			daemon.NamedAgentsCapability,
+			daemon.NamedAgentsCapability, hearsHello,
 			func(ctx context.Context, env *testkit.Env, _ *desk.Service, projectID string) error {
 				if err := seedProject(ctx, env, nil, projectID); err != nil {
 					return err
@@ -191,7 +200,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			daemonNamedAgentUp, "promptNamedAgent",
 			[]string{"commandId", "delivered", "queued", "state"},
 			nil,
-			daemon.NamedAgentsCapability,
+			daemon.NamedAgentsCapability, deafHello,
 			seedProject,
 			func(ctx context.Context, _ *testkit.Env, svc *desk.Service, projectID string, _ contracts.Operation) error {
 				reply, err := svc.PromptAgent(ctx, projectID, desk.UIBuilder, "Pitch a calmer header.")
@@ -209,7 +218,7 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 			daemonNamedAgentUp, "getNamedAgentLastAnswer",
 			[]string{"commandId", "sessionId", "state"},
 			nil,
-			daemon.NamedAgentsCapability,
+			daemon.NamedAgentsCapability, deafHello,
 			nil,
 			func(ctx context.Context, _ *testkit.Env, svc *desk.Service, projectID string, _ contracts.Operation) error {
 				reply := svc.AgentLastAnswer(ctx, projectID, desk.UIBuilder)
@@ -223,8 +232,8 @@ func daemonPact(t *testing.T) contracts.ConsumerPact {
 }
 
 // daemonAt runs the service with a fake daemon connected whose API proxies to
-// the pact mock server at base.
-func daemonAt(t *testing.T, base string, rec contracts.Operation, capability int,
+// the pact mock server at base; hello is whether it acts on the daemon's hello.
+func daemonAt(t *testing.T, base string, rec contracts.Operation, capability int, hello bool,
 	seed func(context.Context, *testkit.Env, *desk.Service, string) error,
 ) (*testkit.Env, *desk.Service, string, error) {
 	t.Helper()
@@ -232,6 +241,11 @@ func daemonAt(t *testing.T, base string, rec contracts.Operation, capability int
 	apiToken := rec.Params["apiToken"]
 	env := testkit.StartWith(t, func(d *app.Deps) {
 		d.Tokens = &testkit.Tokens{}
+		if !hello {
+			// A host of its own, which the desks do not listen to.
+			svc := d.Desk.(*desk.Service)
+			svc.Host = daemon.New(svc.Host.Token, svc.Host.Port, nil, d.Log)
+		}
 	})
 	svc := env.Deps.Desk.(*desk.Service)
 	svc.Host.Token = apiToken
