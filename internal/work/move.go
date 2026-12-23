@@ -26,8 +26,9 @@ import (
 // draft of itself (Java WorkEntityService.SUPERSEDE).
 const supersede = "SUPERSEDED"
 
-// startRefined is the declared approval a project agent carries when its
-// project sets front_desk.delivery.start_refined.
+// startRefined is the declared approval a project agent carries on a status
+// move when its project sets front_desk.delivery.start_refined; the desk
+// carries deskPreApproval then, as on its dispatch.
 const startRefined = "start-refined"
 
 // mover is who moves a work item (Java Mover): a person, the delivery
@@ -51,8 +52,9 @@ func (m mover) described() string {
 	return *m.name
 }
 
-// moverOf is Java EntityMovers.of; forMove stamps a project agent with its
-// project's start_refined (EntityMovers.ofMove).
+// moverOf is Java EntityMovers.of; forMove stamps a project agent
+// (EntityMovers.ofMove) and the delivery desk (qits-4864) with their
+// project's start_refined.
 func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mover {
 	m := mover{name: changedBy(c)}
 	switch {
@@ -60,16 +62,27 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 		m.person = true
 	case c.IsDeskMover():
 		m.desk, m.project = true, c.Claim(caller.ClaimProject)
+		if forMove && s.startsRefined(ctx, m.project) {
+			m.declared = deskPreApproval
+		}
 	case c.IsProjectAgent():
 		m.projectAgent, m.project = true, c.Claim(caller.ClaimProject)
 		m.agentName = s.projectAgentName(ctx, c, m.project)
-		if forMove && m.project != "" {
-			if p, err := s.q().GetProject(ctx, m.project); err == nil && p.DeliveryStartRefined {
-				m.declared = startRefined
-			}
+		if forMove && s.startsRefined(ctx, m.project) {
+			m.declared = startRefined
 		}
 	}
 	return m
+}
+
+// startsRefined: the project sets front_desk.delivery.start_refined; false
+// when it cannot be read.
+func (s Service) startsRefined(ctx context.Context, projectID string) bool {
+	if projectID == "" {
+		return false
+	}
+	p, err := s.q().GetProject(ctx, projectID)
+	return err == nil && p.DeliveryStartRefined
 }
 
 // mayClose: a person, or the desk of the row's project.
@@ -297,6 +310,12 @@ func personApproval(r *row, m mover) string {
 			return head + "a project agent schedules only under front_desk.delivery.start_refined"
 		}
 		return head + "a project agent schedules only its own project's items assigned to it"
+	}
+	if m.desk {
+		if m.declared == "" {
+			return head + "the delivery desk schedules only under front_desk.delivery.start_refined"
+		}
+		return head + "the delivery desk schedules only its own project's items"
 	}
 	return head + "a person schedules it from the board, the Schedule tab or their own qits CLI"
 }
