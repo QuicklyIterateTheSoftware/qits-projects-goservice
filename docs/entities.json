@@ -1189,6 +1189,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.RunnerAgent",
+      "table": "runner_agent",
+      "marking": "technical",
+      "reason": "Who the project agents are that qits-workspaces runs, as it last reported them; listAgents shows their state",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.WorkNeed",
       "table": "work_need",
       "marking": "domain",
