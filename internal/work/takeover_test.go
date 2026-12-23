@@ -1,0 +1,391 @@
+package work_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/work"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// Taking an item over from its holder (qits-5035).
+
+// store writes the holder of the row id past the service.
+func (f *fixture) store(id string, name, typ, holder any) {
+	f.t.Helper()
+	if _, err := f.env.Deps.DB.Exec(context.Background(),
+		"update entity set assignee = $2, assignee_type = $3, assignee_id = $4, assignee_claimed = true where id = $1", id, name, typ, holder); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// projectAgent is the bearer of alpha's long-running agent name.
+func (f *fixture) projectAgent(name, id string) string {
+	return f.env.Idp.MintClaims(f.t, map[string]any{"project": f.alpha, "context_kind": "project-agent",
+		"sub": "tok-project-agent-alpha-" + name, "agent": id}, "qits:agent")
+}
+
+// changers are the writes of an existing item's assignee, as bearer.
+var changers = []struct {
+	name  string
+	write func(f *fixture, bearer string, members map[string]any) (int, map[string]any)
+}{
+	{"patch", func(f *fixture, bearer string, m map[string]any) (int, map[string]any) {
+		return f.send("PATCH", "/work/alpha-1", bearer, m)
+	}},
+	{"put", func(f *fixture, bearer string, m map[string]any) (int, map[string]any) {
+		return f.send("PUT", "/work/alpha-1", bearer, ticketState("REPORTED", m))
+	}},
+	{"transition", func(f *fixture, bearer string, m map[string]any) (int, map[string]any) {
+		code, got := f.send("POST", "/work/transition", bearer, map[string]any{"alpha-1": ticketState("REPORTED", m)})
+		if row, ok := got["alpha-1"].(map[string]any); ok {
+			return code, row
+		}
+		return code, got
+	}},
+}
+
+func (f *fixture) send(method, path, bearer string, body any) (int, map[string]any) {
+	code, raw := f.env.Call(f.t, method, api+path, bearer, body)
+	var got map[string]any
+	_ = json.Unmarshal(raw, &got)
+	return code, got
+}
+
+func TestTheExpectedHolder(t *testing.T) {
+	dana, fox, agentBoth := testkit.HolderID("dana"), testkit.HolderID("red-fox"), testkit.HolderID("agent both")
+	const theID = "the holder that expectedAssigneeId names"
+	type m = map[string]any
+	for _, d := range changers {
+		t.Run(d.name, func(t *testing.T) {
+			f := setup(t)
+			id := str(f.ticket("alpha", "Bug"), "id")
+			f.holders()
+			for _, c := range []struct {
+				why           string
+				name, typ, id any // the present holder
+				expected      m
+				refused       string // "" for a write that goes through
+				status        int
+			}{
+				{"the id", "dana", "USER", dana, m{"expectedAssigneeId": dana}, "", 200},
+				{"the id in capitals", "dana", "USER", dana, m{"expectedAssigneeId": strings.ToUpper(dana)}, "", 200},
+				{"the name", "dana", "USER", dana, m{"expectedAssignee": "dana"}, "", 200},
+				{"the name with its prefix", "dana", "USER", dana, m{"expectedAssignee": "user:dana"}, "", 200},
+				{"both", "dana", "USER", dana, m{"expectedAssignee": "dana", "expectedAssigneeId": dana}, "", 200},
+				{"a holder that is gone, by name", "gone", nil, nil, m{"expectedAssignee": "gone"}, "", 200},
+				{"a holder of unknown type, with a prefix", "gone", nil, nil, m{"expectedAssignee": "agent:gone"}, "", 200},
+				{"an agent that is gone, by id", "gone", "AGENT", testkit.HolderID("gone"), m{"expectedAssigneeId": testkit.HolderID("gone")}, "", 200},
+				{"nobody, by name", nil, nil, nil, m{"expectedAssignee": nil}, "", 200},
+				{"nobody, by id", nil, nil, nil, m{"expectedAssigneeId": nil}, "", 200},
+				{"nobody, by both", nil, nil, nil, m{"expectedAssignee": nil, "expectedAssigneeId": nil}, "", 200},
+				{"nobody, as a blank", nil, nil, nil, m{"expectedAssignee": " "}, "", 200},
+
+				{"another name", "dana", "USER", dana, m{"expectedAssignee": "gone"}, "is assigned to dana now, not to gone", 409},
+				{"another id", "dana", "USER", dana, m{"expectedAssigneeId": fox}, "is assigned to dana now, not to " + theID, 409},
+				{"nobody, but it is held", "dana", "USER", dana, m{"expectedAssigneeId": nil}, "is assigned to dana now, not to nobody", 409},
+				{"somebody, but nobody holds it", nil, nil, nil, m{"expectedAssignee": "dana"}, "is assigned to nobody now, not to dana", 409},
+				{"an id, but nobody holds it", nil, nil, nil, m{"expectedAssigneeId": dana}, "is assigned to nobody now, not to " + theID, 409},
+				{"an id, but the holder has none", "gone", nil, nil, m{"expectedAssigneeId": dana}, "is assigned to gone now, not to " + theID, 409},
+				{"the wrong prefix", "both", "AGENT", agentBoth, m{"expectedAssignee": "user:both"}, "is assigned to agent:both now, not to user:both", 409},
+				{"the right name with another id", "dana", "USER", dana, m{"expectedAssignee": "dana", "expectedAssigneeId": fox}, "is assigned to dana now, not to " + theID, 409},
+				{"the right id with another name", "dana", "USER", dana, m{"expectedAssignee": "gone", "expectedAssigneeId": dana}, "is assigned to dana now, not to gone", 409},
+
+				{"no id", "dana", "USER", dana, m{"expectedAssigneeId": "dana"},
+					"expectedAssigneeId must be the id of a user or an agent (a UUID). To state a name, write expectedAssignee", 400},
+				{"a prefix alone", "dana", "USER", dana, m{"expectedAssignee": "user:"}, "expectedAssignee names nobody: user:", 400},
+				{"a number", "dana", "USER", dana, m{"expectedAssignee": 1}, "expectedAssignee must be a string, or null for nobody", 400},
+				{"somebody and nobody", "dana", "USER", dana, m{"expectedAssignee": "dana", "expectedAssigneeId": nil},
+					"expectedAssignee and expectedAssigneeId contradict each other: one says nobody. State one of them", 400},
+			} {
+				// Everybody's statement is judged, and so is a write that only clears.
+				for _, to := range []any{"red-fox", nil} {
+					if to == nil && c.name == nil {
+						continue // nothing changes
+					}
+					f.store(id, c.name, c.typ, c.id)
+					f.env.Bus.Reset()
+					code, got := d.write(f, f.admin, with(m{"assignee": to}, c.expected))
+					if code != c.status {
+						t.Fatalf("%s, to %v: %d %v", c.why, to, code, got)
+					}
+					if code == 200 {
+						if got["assignee"] != to || len(f.assigned()) != 1 {
+							t.Fatalf("%s, to %v: %v", c.why, to, got)
+						}
+						continue
+					}
+					want := c.refused
+					if code == 409 {
+						want = "alpha-1 " + want
+						if got["error"] != work.AssigneeChanged {
+							t.Errorf("%s: %v", c.why, got)
+						}
+					}
+					if got["message"] != want {
+						t.Errorf("%s: %v\nwant %s", c.why, got["message"], want)
+					}
+					if f.row(id, "assignee") != c.name || len(f.assigned()) != 0 {
+						t.Fatalf("%s: a refused write wrote", c.why)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A write that leaves the assignee alone is not judged by the statement,
+// and an agent that sends its take again is answered as before.
+func TestTheExpectedHolderIsIgnoredWithoutAChange(t *testing.T) {
+	f := setup(t)
+	id := str(f.ticket("alpha", "Bug"), "id")
+	f.holders()
+	f.store(id, "dana", "USER", testkit.HolderID("dana"))
+	wrong := map[string]any{"expectedAssignee": "gone"}
+	got := f.must(200, "PATCH", "/work/alpha-1", f.admin, with(map[string]any{"title": "Other"}, wrong))
+	if str(got, "title") != "Other" || str(got, "assignee") != "dana" {
+		t.Fatalf("%v", got)
+	}
+	for _, d := range changers {
+		if code, got := d.write(f, f.admin, with(map[string]any{"assignee": "dana"}, wrong)); code != 200 || got["assignee"] != "dana" {
+			t.Errorf("%s: %d %v", d.name, code, got)
+		}
+	}
+	// Alone it is no change, also not beside needs.
+	f.refused(400, "a merge patch must name at least one property", "PATCH", "/work/alpha-1", f.admin, wrong)
+	f.must(200, "PATCH", "/work/alpha-1", f.admin, with(map[string]any{"needs": []any{}}, wrong))
+	// A create has no holder to state.
+	for _, name := range []string{"expectedAssignee", "expectedAssigneeId"} {
+		f.refused(400, "unknown property: "+name, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "New",
+			"project": "alpha", "ticketType": "BUG", "impetus": "x", "assignee": "dana", name: nil})
+	}
+}
+
+// A project agent has to state another holder; its own item, and one that
+// nobody holds, it writes without.
+func TestAProjectAgentStatesTheHolder(t *testing.T) {
+	const how = "alpha-1 is assigned to dana. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee"
+	dana := testkit.HolderID("dana")
+	for _, d := range changers {
+		t.Run(d.name, func(t *testing.T) {
+			f := setup(t)
+			id := str(f.ticket("alpha", "Bug"), "id")
+			f.holders()
+			fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
+			ok := func(m map[string]any, holder any) {
+				t.Helper()
+				if code, got := d.write(f, fox, m); code != 200 || got["assignee"] != holder {
+					t.Fatalf("%v: %d %v", m, code, got)
+				}
+			}
+			take := map[string]any{"assignee": "red-fox"}
+			ok(take, "red-fox")
+			ok(map[string]any{"assignee": "dana"}, "dana") // given away
+			for _, m := range []map[string]any{take, {"assignee": nil}} {
+				if code, got := d.write(f, fox, m); code != 409 || got["message"] != how || got["error"] != work.AssigneeChanged {
+					t.Fatalf("%v: %d %v", m, code, got)
+				}
+			}
+			ok(map[string]any{"assignee": "dana"}, "dana") // restated
+
+			// Taken over: the event says who had it and who took it.
+			f.env.Bus.Reset()
+			ok(map[string]any{"assignee": "red-fox", "expectedAssigneeId": dana}, "red-fox")
+			events := f.assigned()
+			if len(events) != 1 || events[0]["previousAssigneeId"] != dana || events[0]["assigneeId"] != testkit.HolderID("red-fox") ||
+				events[0]["changedBy"] != "tok-project-agent-alpha-red-fox" || str(events[0], "changedByName") == "" {
+				t.Fatalf("announced %v", events)
+			}
+			// Stated, the statement counts, also for its own item.
+			if code, got := d.write(f, fox, map[string]any{"assignee": nil, "expectedAssignee": "dana"}); code != 409 ||
+				got["message"] != "alpha-1 is assigned to red-fox now, not to dana" {
+				t.Fatalf("%d %v", code, got)
+			}
+			ok(map[string]any{"assignee": nil}, nil)
+
+			// The name of a holder that is gone can be a new agent's by now:
+			// to restate it gives the item to that one.
+			f.store(id, "both", "AGENT", testkit.HolderID("gone"))
+			if code, got := d.write(f, fox, map[string]any{"assignee": "agent:both"}); code != 409 || got["error"] != work.AssigneeChanged {
+				t.Fatalf("%d %v", code, got)
+			}
+			ok(map[string]any{"assignee": "agent:both", "expectedAssigneeId": testkit.HolderID("gone")}, "both")
+			// An old name that gets its id stays the same holder's.
+			f.store(id, "dana", nil, nil)
+			ok(map[string]any{"assignee": "dana"}, "dana")
+			if f.row(id, "assignee_id::text") != dana {
+				t.Fatal("no id")
+			}
+		})
+	}
+}
+
+// Of many that take the same item at the same time and state the same
+// holder, one gets it, and the others are told who has it.
+func TestOneOfManyTakersGetsTheItem(t *testing.T) {
+	f := setup(t)
+	id := str(f.ticket("alpha", "Bug"), "id")
+	const takers = 6
+	h := testkit.NewHolders("dana")
+	bearers := make([]string, takers)
+	names := make([]string, takers)
+	for i := range takers {
+		names[i] = fmt.Sprintf("taker-%d", i)
+		h.AddAgent(workspaces.LiveAgent{Name: names[i], ProjectID: f.alpha, ProjectSlug: "alpha"})
+		bearers[i] = f.projectAgent(names[i], testkit.HolderID(names[i]))
+	}
+	f.env.Deps.Assignees = h.Directory()
+	for round := range 12 {
+		held := round%2 == 1
+		members := func(i int) map[string]any {
+			m := map[string]any{"assignee": names[i]}
+			if held {
+				m["expectedAssigneeId"] = testkit.HolderID("dana")
+			}
+			return m
+		}
+		if held {
+			f.store(id, "dana", "USER", testkit.HolderID("dana"))
+		} else {
+			f.store(id, nil, nil, nil)
+		}
+		f.env.Bus.Reset()
+		codes, answers := make([]int, takers), make([]map[string]any, takers)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range takers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				codes[i], answers[i] = changers[(i+round)%len(changers)].write(f, bearers[i], members(i))
+			}()
+		}
+		close(start)
+		wg.Wait()
+		winner := ""
+		for i, code := range codes {
+			if code == 200 {
+				if winner != "" {
+					t.Fatalf("round %d: %s and %s both got it", round, winner, names[i])
+				}
+				winner = names[i]
+			}
+		}
+		if winner == "" || f.row(id, "assignee") != winner {
+			t.Fatalf("round %d: %q won, %v has it: %v", round, winner, f.row(id, "assignee"), answers)
+		}
+		for i, code := range codes {
+			if code != 200 && (code != 409 || answers[i]["error"] != work.AssigneeChanged ||
+				!strings.HasPrefix(str(answers[i], "message"), "alpha-1 is assigned to "+winner)) {
+				t.Errorf("round %d: %s got %d %v", round, names[i], code, answers[i])
+			}
+		}
+		if got := f.assigned(); len(got) != 1 || got[0]["assignee"] != winner {
+			t.Errorf("round %d announced %v", round, got)
+		}
+	}
+}
+
+// overtaken runs write, and gives the item to the user both after write has
+// judged it and before it could store anything.
+func (f *fixture) overtaken(id string, write func()) {
+	f.t.Helper()
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+	defer stop()
+	tx, err := f.env.Deps.DB.Begin(ctx)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, "update entity set assignee = 'both', assignee_type = 'USER', assignee_id = $2 where id = $1",
+		id, testkit.HolderID("both")); err != nil {
+		f.t.Fatal(err)
+	}
+	done := make(chan struct{}) // closed when write has its answer
+	go func() { defer close(done); write() }()
+	for waiting := 0; waiting == 0; {
+		select {
+		case <-done:
+			f.t.Fatal("the write did not wait for the item")
+		case <-ctx.Done():
+			f.t.Fatal("the write never came to the item")
+		case <-time.After(5 * time.Millisecond):
+		}
+		if err := f.env.Deps.DB.QueryRow(ctx, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").
+			Scan(&waiting); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		f.t.Fatal(err)
+	}
+	<-done
+}
+
+// A write that another take overtakes is judged against the new holder.
+func TestAnOvertakenWriteIsJudgedAgain(t *testing.T) {
+	f := setup(t)
+	id := str(f.ticket("alpha", "Bug"), "id")
+	f.holders()
+	fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
+	for _, d := range changers {
+		var code int
+		var got map[string]any
+		over := func(bearer string, m map[string]any) {
+			t.Helper()
+			f.env.Bus.Reset()
+			f.overtaken(id, func() { code, got = d.write(f, bearer, m) })
+		}
+		// The statement was true when it was read.
+		f.store(id, "dana", "USER", testkit.HolderID("dana"))
+		over(f.admin, map[string]any{"assignee": "red-fox", "expectedAssignee": "dana"})
+		if code != 409 || got["message"] != "alpha-1 is assigned to both now, not to dana" || f.row(id, "assignee") != "both" {
+			t.Errorf("%s stated: %d %v", d.name, code, got)
+		}
+		// The agent's own item is not its own any more.
+		f.store(id, "red-fox", "AGENT", testkit.HolderID("red-fox"))
+		over(fox, map[string]any{"assignee": nil})
+		if code != 409 || got["error"] != work.AssigneeChanged || f.row(id, "assignee") != "both" {
+			t.Errorf("%s of its own: %d %v", d.name, code, got)
+		}
+		// Without a statement the last write wins, and names the right one before it.
+		f.store(id, "dana", "USER", testkit.HolderID("dana"))
+		over(f.admin, map[string]any{"assignee": "red-fox"})
+		if events := f.assigned(); code != 200 || got["assignee"] != "red-fox" || len(events) != 1 || events[0]["previousAssignee"] != "both" {
+			t.Errorf("%s unstated: %d %v %v", d.name, code, got, events)
+		}
+	}
+}
+
+// A write of something else that read the item before the take does not give
+// it back to the old holder.
+func TestAnotherWriteDoesNotUndoATake(t *testing.T) {
+	f := setup(t)
+	id := str(f.ticket("alpha", "Bug"), "id")
+	f.holders()
+	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
+	for name, write := range map[string]func() (int, map[string]any){
+		"patch": func() (int, map[string]any) {
+			return f.send("PATCH", "/work/alpha-1", f.admin, map[string]any{"title": "Other " + time.Now().String()})
+		},
+		"status": func() (int, map[string]any) {
+			return f.send("POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "REFINED"})
+		},
+	} {
+		f.set(id, "status", "REPORTED")
+		f.store(id, "dana", "USER", testkit.HolderID("dana"))
+		var code int
+		var got map[string]any
+		f.overtaken(id, func() { code, got = write() })
+		if code != 200 || f.row(id, "assignee") != "both" || f.row(id, "assignee_id::text") != testkit.HolderID("both") {
+			t.Errorf("%s: %d %v, held by %v", name, code, got, f.row(id, "assignee"))
+		}
+	}
+}

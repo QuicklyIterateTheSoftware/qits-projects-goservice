@@ -342,6 +342,14 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   live agent's of the item's project: else 400 with the names there are, or 503 when the service to ask
   does not answer. The present holder restated is never refused, so an item can be read and written
   back. Its name alone is looked up again: it may be a new agent's by now.
+- **Taking over** (qits-5035): a PATCH, a PUT and a transition entry may state who holds the item now, in
+  `expectedAssigneeId` or, for a holder without an id, `expectedAssignee`; null is nobody. When the write
+  changes the assignee and the statement does not fit, it is a 409 with `"error": "ASSIGNEE_CHANGED"`
+  that names the present holder, and nothing is written. A name is compared with the stored one, so a
+  holder that is gone can be stated. A project agent that states nothing expects nobody, but it may
+  always give away its own item. Of two writers that state the same holder at the same time one wins:
+  the write locks the item and is judged again when its holder changed. No other write touches the
+  assignee.
 - **The names** come from qits-idp (`GET /idp/api/user-subjects`) and qits-workspaces (`GET
   /workspaces/api/agents?state=ACTIVE`). An answer is used for 3 seconds; a name it does not have is
   asked for again. An agent dispatched onto an item is called by the item's qualified id.

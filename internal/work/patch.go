@@ -87,8 +87,9 @@ func cleared(body ojson.Object, name string) bool {
 }
 
 // readPatch is Java WorkEntityDoors.readPatch: every member judged, all
-// refusals in one 400.
-func readPatch(archetype string, body ojson.Object, needRefusals []string) (edit, error) {
+// refusals in one 400. body is without the expected assignee; whyExpected is
+// what is wrong with that one.
+func readPatch(archetype string, body ojson.Object, needRefusals []string, whyExpected string) (edit, error) {
 	if len(body) == 0 {
 		return edit{}, badRequest("a merge patch must name at least one property")
 	}
@@ -151,6 +152,7 @@ func readPatch(archetype string, body ojson.Object, needRefusals []string) (edit
 	}
 	stated := statedHolderOf(body, patchText(body, wireAssignee), patchText(body, wireAssigneeType), patchText(body, wireAssigneeID))
 	add(stated.refusal())
+	add(whyExpected)
 	if len(refused) > 0 {
 		return edit{}, badRequest(strings.Join(refused, "; "))
 	}
@@ -193,7 +195,12 @@ func readPatch(archetype string, body ojson.Object, needRefusals []string) (edit
 
 // patch is PATCH /work/{qualifiedId} (Java WorkEntityDoors.patch).
 func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []byte) (Item, error) {
+	return judgedAgain(func() (Item, error) { return s.patchOnce(ctx, c, id, raw) })
+}
+
+func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw []byte) (Item, error) {
 	body, perr := ojson.Members(raw)
+	expected, body, whyExpected := splitExpected(body)
 	cur, err := loadOne(ctx, s.q(), id)
 	if err != nil {
 		return Item{}, err
@@ -212,11 +219,6 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 			return Item{}, err
 		}
 	}
-	if perr == nil && hasHolder(body) {
-		if err := s.refuseAnotherHoldersItem(ctx, c, &cur.Entity); err != nil {
-			return Item{}, err
-		}
-	}
 	if perr != nil {
 		return Item{}, badRequest("a merge patch must be a JSON object")
 	}
@@ -230,9 +232,15 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 			return Item{}, err
 		}
 	}
-	w, err := readPatch(cur.Archetype, body, needRefusals)
+	w, err := readPatch(cur.Archetype, body, needRefusals, whyExpected)
 	if err != nil {
 		return Item{}, err
+	}
+	if w.stated.any {
+		w.holder = w.stated.against(heldBy(cur.Entity))
+		if err := s.requireExpected(ctx, c, cur.Entity, w.holder, expected); err != nil {
+			return Item{}, err
+		}
 	}
 	if w.relatedTo, err = s.entityID(ctx, w.relatedTo); err != nil {
 		return Item{}, err
@@ -241,7 +249,11 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 		return Item{}, err
 	}
 	if w.stated.any {
-		if w.holder, err = s.find(ctx, w.stated.against(heldBy(cur.Entity)), w.stated, heldBy(cur.Entity), cur.ProjectID); err != nil {
+		if w.holder, err = s.find(ctx, w.holder, w.stated, heldBy(cur.Entity), cur.ProjectID); err != nil {
+			return Item{}, err
+		}
+		// The name restated can be a new agent's: a change, seen only now.
+		if err := s.requireExpected(ctx, c, cur.Entity, w.holder, expected); err != nil {
 			return Item{}, err
 		}
 	}
@@ -482,9 +494,19 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	}
 	var ideaChanges []ideas.Change
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		if w.stated.any {
+			if err := lockHolders(ctx, q, map[string]held{r.ID: holderBefore}); err != nil {
+				return err
+			}
+		}
 		if dirty {
 			if err := save(ctx, q, r.Entity); err != nil {
 				return err
+			}
+			if w.holder.verdict != keepHolder {
+				if err := saveHolder(ctx, q, r.Entity); err != nil {
+					return err
+				}
 			}
 			if !slices.Equal(cur.Criteria, r.Criteria) {
 				if err := writeCriteria(ctx, q, r.ID, r.Criteria); err != nil {

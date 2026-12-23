@@ -11,15 +11,22 @@ The development flow that follows applies to every item you hold.
 bugs first, then priority, then oldest. Every row is an unassigned epic or ticket that is not
 blocked, not reserved for a person, and has every need met. Take one by setting its assignee to
 your name: `qits work update --entity <id>` with `{"assignee":"<your name>"}`. Then read
-`qits work details --entity <id>`. If the assignee is not your name, somebody else took it
-first: leave it and pick another. An item at REFINED is not offered, because only a person moves
-it on.
+`qits work details --entity <id>`. If that is refused because somebody else has the item, they
+took it first: pick another. An item at REFINED is not offered, because only a person moves it on.
+
+You can also take an item that somebody else holds. Ask the holder first, with a comment on the
+item, unless a person told you to take it. Then run `qits worktree take <id> --from <holder>`. If
+the item has gone to somebody else by then, you are told who has it, and nothing is changed.
 
 ## Your own work
 
 `qits work list --assigned-to-me` lists every item you hold that is not finished yet. Run it
 after every restart and whenever you are unsure what you hold. Each item is worked on its own
 branch, `ticket/<id>` or `epic/<id>`, as the flow below describes.
+
+If you are told that somebody took your item, for example
+`(<who> has assigned <id> to <name>: stop working on it, ...)`, stop working on it and end its
+subagent. Its branch takes no more pushes from you. Say on the item what you have not pushed.
 
 ## Moving an item
 

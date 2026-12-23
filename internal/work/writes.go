@@ -111,19 +111,25 @@ func slugsInScope(ctx context.Context, scope string) func(q *store.Queries) ([]s
 	return func(q *store.Queries) ([]string, error) { return q.SlugsInScope(ctx, scope) }
 }
 
-// save writes every changeable column of r.
+// save writes every changeable column of e but the assignee's (saveHolder).
 func save(ctx context.Context, q *store.Queries, e store.Entity) error {
 	return q.SaveEntity(ctx, store.SaveEntityParams{
 		ID: e.ID, Archetype: e.Archetype, Title: e.Title, SlugScope: e.SlugScope, Description: e.Description,
 		Status: e.Status, Blocked: e.Blocked, DispatchContinues: e.DispatchContinues, PreApprovedBy: e.PreApprovedBy,
 		BlockedBy: e.BlockedBy, BlockedReason: e.BlockedReason, AgentWaitingSince: e.AgentWaitingSince,
 		AgentWaitingCause: e.AgentWaitingCause, AgentWaitingOn: e.AgentWaitingOn, AgentActivityAt: e.AgentActivityAt,
-		TicketType: e.TicketType, Impetus: e.Impetus, Assignee: e.Assignee, AssigneeClaimed: e.AssigneeClaimed,
+		TicketType: e.TicketType, Impetus: e.Impetus,
 		CreatedBy: e.CreatedBy, SupersededByEntityID: e.SupersededByEntityID, Outcome: e.Outcome,
 		RepositoryID: e.RepositoryID, ImplementedAt: e.ImplementedAt, ImplementingAt: e.ImplementingAt,
 		InspiredBy: e.InspiredBy, RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue, Priority: e.Priority,
-		UpdatedAt: e.UpdatedAt, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID,
+		UpdatedAt: e.UpdatedAt,
 	})
+}
+
+// saveHolder writes who holds e, whose row the transaction has locked.
+func saveHolder(ctx context.Context, q *store.Queries, e store.Entity) error {
+	return q.SetHolder(ctx, store.SetHolderParams{ID: e.ID, Assignee: e.Assignee, AssigneeType: e.AssigneeType,
+		AssigneeID: e.AssigneeID, AssigneeClaimed: e.AssigneeClaimed})
 }
 
 // writeCriteria replaces the row's criteria.

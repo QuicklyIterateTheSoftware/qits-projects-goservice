@@ -1379,6 +1379,69 @@ func (q *Queries) ListVerifiedToReconcile(ctx context.Context, asksAgain string)
 	return items, nil
 }
 
+const lockEntities = `-- name: LockEntities :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where id = any($1::text[]) order by id for update
+`
+
+// Locks the items until the transaction ends, always in the same order.
+func (q *Queries) LockEntities(ctx context.Context, ids []string) ([]Entity, error) {
+	rows, err := q.db.Query(ctx, lockEntities, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Entity
+	for rows.Next() {
+		var i Entity
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const maxPosition = `-- name: MaxPosition :one
 select coalesce(max(position), -1)::integer as position from entity_membership where parent_id = $1
 `
@@ -1472,11 +1535,10 @@ update entity set
     archetype = $2, title = $3, slug_scope = $4, description = $5, status = $6, blocked = $7,
     dispatch_continues = $8, pre_approved_by = $9, blocked_by = $10, blocked_reason = $11,
     agent_waiting_since = $12, agent_waiting_cause = $13, agent_waiting_on = $14,
-    agent_activity_at = $15, ticket_type = $16, impetus = $17, assignee = $18,
-    assignee_claimed = $19, created_by = $20, superseded_by_entity_id = $21, outcome = $22,
-    repository_id = $23, implemented_at = $24, implementing_at = $25, inspired_by = $26,
-    related_to = $27, error_issue = $28, priority = $29, updated_at = $30,
-    assignee_type = $31, assignee_id = $32
+    agent_activity_at = $15, ticket_type = $16, impetus = $17, created_by = $18,
+    superseded_by_entity_id = $19, outcome = $20, repository_id = $21, implemented_at = $22,
+    implementing_at = $23, inspired_by = $24, related_to = $25, error_issue = $26, priority = $27,
+    updated_at = $28
 where id = $1
 `
 
@@ -1498,8 +1560,6 @@ type SaveEntityParams struct {
 	AgentActivityAt      *time.Time
 	TicketType           *string
 	Impetus              *string
-	Assignee             *string
-	AssigneeClaimed      bool
 	CreatedBy            *string
 	SupersededByEntityID *string
 	Outcome              *string
@@ -1511,11 +1571,10 @@ type SaveEntityParams struct {
 	ErrorIssue           *string
 	Priority             int32
 	UpdatedAt            time.Time
-	AssigneeType         *string
-	AssigneeID           *string
 }
 
-// Writes every column a write may change.
+// Writes every column a write may change but the assignee's, which SetHolder
+// writes: a write that read the item earlier never undoes another's take.
 func (q *Queries) SaveEntity(ctx context.Context, arg SaveEntityParams) error {
 	_, err := q.db.Exec(ctx, saveEntity,
 		arg.ID,
@@ -1535,8 +1594,6 @@ func (q *Queries) SaveEntity(ctx context.Context, arg SaveEntityParams) error {
 		arg.AgentActivityAt,
 		arg.TicketType,
 		arg.Impetus,
-		arg.Assignee,
-		arg.AssigneeClaimed,
 		arg.CreatedBy,
 		arg.SupersededByEntityID,
 		arg.Outcome,
@@ -1548,8 +1605,6 @@ func (q *Queries) SaveEntity(ctx context.Context, arg SaveEntityParams) error {
 		arg.ErrorIssue,
 		arg.Priority,
 		arg.UpdatedAt,
-		arg.AssigneeType,
-		arg.AssigneeID,
 	)
 	return err
 }
@@ -1566,6 +1621,31 @@ type SetEntityPriorityParams struct {
 
 func (q *Queries) SetEntityPriority(ctx context.Context, arg SetEntityPriorityParams) error {
 	_, err := q.db.Exec(ctx, setEntityPriority, arg.ID, arg.Priority, arg.UpdatedAt)
+	return err
+}
+
+const setHolder = `-- name: SetHolder :exec
+update entity set assignee = $2, assignee_type = $3, assignee_id = $4, assignee_claimed = $5 where id = $1
+`
+
+type SetHolderParams struct {
+	ID              string
+	Assignee        *string
+	AssigneeType    *string
+	AssigneeID      *string
+	AssigneeClaimed bool
+}
+
+// Writes who holds the item. The caller has locked the row and judged its
+// present holder.
+func (q *Queries) SetHolder(ctx context.Context, arg SetHolderParams) error {
+	_, err := q.db.Exec(ctx, setHolder,
+		arg.ID,
+		arg.Assignee,
+		arg.AssigneeType,
+		arg.AssigneeID,
+		arg.AssigneeClaimed,
+	)
 	return err
 }
 

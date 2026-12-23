@@ -41,6 +41,8 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 			return one(q.ListProjectEntities(gone, "p"))
 		},
 		"ListProjectRoots":  func() error { return one(q.ListProjectRoots(gone, "p")) },
+		"SetHolder":         func() error { return q.SetHolder(gone, store.SetHolderParams{}) },
+		"LockEntities":      func() error { _, err := q.LockEntities(gone, nil); return err },
 		"SaveEntity":        func() error { return q.SaveEntity(gone, store.SaveEntityParams{}) },
 		"SetEntityPriority": func() error { return q.SetEntityPriority(gone, store.SetEntityPriorityParams{}) },
 		"DeleteEntity":      func() error { return q.DeleteEntity(gone, "a") },

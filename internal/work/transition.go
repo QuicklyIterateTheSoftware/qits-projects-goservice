@@ -28,6 +28,7 @@ type entry struct {
 	impetus, supersededBy, repoID          *string
 	stated                                 statedHolder
 	holder                                 holderChange
+	expected                               expectation
 	implementedAt                          *time.Time
 	criteria                               []string
 	outcome                                *string
@@ -53,6 +54,11 @@ func readEntry(v json.RawMessage) (*entry, error) {
 		return nil, badRequest(dependsOnRetired)
 	}
 	e := &entry{}
+	expected, body, why := splitExpected(body)
+	if why != "" {
+		return nil, badRequest(why)
+	}
+	e.expected = expected
 	var assignee, assigneeType, assigneeID *string
 	texts := []struct {
 		name string
@@ -272,14 +278,17 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	if err := s.requireAgentProjects(ctx, c, stated); err != nil {
 		return nil, err
 	}
-	if err := s.requireCreateAndPatchRules(ctx, c, stated); err != nil {
-		return nil, err
-	}
-	if err := normalise(stated); err != nil {
-		return nil, err
-	}
 	by := changedBy(c)
-	done, err := s.applyTransition(ctx, stated, by)
+	done, err := judgedAgain(func() (*transitioned, error) {
+		judged, err := s.requireCreateAndPatchRules(ctx, c, stated)
+		if err != nil {
+			return nil, err
+		}
+		if err := normalise(stated); err != nil {
+			return nil, err
+		}
+		return s.applyTransition(ctx, stated, judged, by)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -357,17 +366,19 @@ func (s Service) requireAgentProjects(ctx context.Context, c caller.Caller, stat
 // requireCreateAndPatchRules: PUT and the transition write the assignee and
 // the repository by the rules create and patch apply (qits-3422, Java
 // WorkEntityDoors.requireCreateAndPatchRules), in patch's order: the
-// holder's 409 for every entry, then each repository's 404 or 400, then each
-// assignee's 400 or 503. Both doors
-// restate the whole row, so only a value that changes is judged: the held
+// expected assignee's 409 for every entry, then each repository's 404 or 400,
+// then each assignee's 400 or 503. Both restate the whole row, so only a value
+// that changes is judged: the held
 // assignee or the bound repository restated passes. A repository is judged
 // only where the stated archetype has one; elsewhere it is the transition's
 // own 400. An absent or blank value
-// clears, and clearing another holder's assignee is taking it too. An id
-// naming no row is left to the transition's own 400.
-func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller, stated []keyed) error {
+// clears, and clearing an assignee is a change of it too. An id naming no row
+// is left to the transition's own 400. The answer is the holder each row was
+// judged with.
+func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller, stated []keyed) (map[string]held, error) {
+	judged := map[string]held{}
 	if len(stated) == 0 {
-		return nil
+		return judged, nil
 	}
 	ids := make([]string, 0, len(stated))
 	for _, k := range stated {
@@ -375,7 +386,7 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 	}
 	rows, err := s.q().ListEntities(ctx, ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	current := make(map[string]*store.Entity, len(rows))
 	for i := range rows {
@@ -387,11 +398,9 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 			continue
 		}
 		k.e.holder = k.e.stated.against(heldBy(*cur))
-		if !k.e.holder.changes(heldBy(*cur)) {
-			continue
-		}
-		if err := s.refuseAnotherHoldersItem(ctx, c, cur); err != nil {
-			return err
+		judged[cur.ID] = heldBy(*cur)
+		if err := s.requireExpected(ctx, c, *cur, k.e.holder, k.e.expected); err != nil {
+			return nil, err
 		}
 	}
 	type named struct{ project, repository string }
@@ -410,7 +419,7 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 		id, ok := known[at]
 		if !ok {
 			if id, err = s.repositoryIn(ctx, &repo, cur.ProjectID); err != nil {
-				return err
+				return nil, err
 			}
 			known[at] = id
 		}
@@ -423,10 +432,14 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 			continue
 		}
 		if k.e.holder, err = s.find(ctx, k.e.holder, k.e.stated, heldBy(*cur), cur.ProjectID); err != nil {
-			return err
+			return nil, err
+		}
+		// The name restated can be a new agent's: a change, seen only now.
+		if err := s.requireExpected(ctx, c, *cur, k.e.holder, k.e.expected); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return judged, nil
 }
 
 // asWritten is a stated value as the transition writes it: blank is none
@@ -476,10 +489,14 @@ type transitioned struct {
 
 // applyTransition is Java EntityTransitionService.apply, in one
 // transaction. The repository and holder rules of create and patch are
-// asked before it, by requireCreateAndPatchRules (qits-3422).
-func (s Service) applyTransition(ctx context.Context, stated []keyed, by *string) (*transitioned, error) {
+// asked before it, by requireCreateAndPatchRules (qits-3422); judged are the
+// holders it saw, and errHolderMoved says that one changed since.
+func (s Service) applyTransition(ctx context.Context, stated []keyed, judged map[string]held, by *string) (*transitioned, error) {
 	var out *transitioned
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := lockHolders(ctx, q, judged); err != nil {
+			return err
+		}
 		ids := make([]string, len(stated))
 		for i, k := range stated {
 			ids[i] = k.key
@@ -540,6 +557,11 @@ func (s Service) applyTransition(ctx context.Context, stated []keyed, by *string
 				r.UpdatedAt = now
 				if err := save(ctx, q, r.Entity); err != nil {
 					return err
+				}
+				if k.e.holder.verdict != keepHolder {
+					if err := saveHolder(ctx, q, r.Entity); err != nil {
+						return err
+					}
 				}
 				if !slices.Equal(cur.Criteria, r.Criteria) {
 					if err := writeCriteria(ctx, q, r.ID, r.Criteria); err != nil {
