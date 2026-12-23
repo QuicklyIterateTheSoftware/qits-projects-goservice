@@ -14,22 +14,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// UserNames reads a person's display name by their principal name (Java
-// UserNames, which asks the idp). "" is none.
-type UserNames func(ctx context.Context, principal string) string
-
 // Service is the work items.
 type Service struct {
 	D *app.Deps
-	// Names reads people's display names for the events; nil reads none,
-	// so changedByName stays null (the idp's user API is not called yet).
-	Names UserNames
 }
 
 func (s Service) q() *store.Queries { return store.New(s.D.DB) }
@@ -99,28 +93,52 @@ func displayName(c caller.Caller) string {
 	return "someone"
 }
 
-// userName is Names(principal), nil for none.
+// userName is the username of the person that principal is, as qits-idp
+// knows it (assignees.Directory.UserName); nil for nobody, and when qits-idp
+// does not say soon. Never an id.
 func (s Service) userName(ctx context.Context, principal *string) *string {
-	if s.Names == nil || principal == nil {
+	if principal == nil {
 		return nil
 	}
-	if n := s.Names(ctx, *principal); n != "" {
-		return &n
-	}
-	return nil
+	name := s.D.Assignees.UserName(ctx, *principal)
+	return blankToNil(&name)
 }
 
-// assignerName is Java UserNames.displayName over the caller's display
-// name: the idp's name of a person when the display name fell back.
+// assignerName is who the caller is to a reader: the name its token states,
+// else the username, the project agent's name or the principal. nil when all
+// there is holds an id.
 func (s Service) assignerName(ctx context.Context, c caller.Caller, principal *string) *string {
 	shown := displayName(c)
-	fellBack := shown == "someone" || (principal != nil && shown == *principal)
-	if fellBack && principal != nil {
+	if principal != nil && (shown == "someone" || shown == *principal) {
 		if n := s.userName(ctx, principal); n != nil {
 			return n
 		}
+		if c.IsProjectAgent() {
+			if n := s.projectAgentName(ctx, c, c.Claim(caller.ClaimProject)); n != "" {
+				return &n
+			}
+		}
 	}
-	return &shown
+	return readable(&shown)
+}
+
+// readable is name, or nil when it holds an id: that says nothing to a reader.
+func readable(name *string) *string {
+	if blankToNil(name) == nil || assignees.HoldsID(*name) {
+		return nil
+	}
+	return name
+}
+
+// personShown is how a text names the person that principal is.
+func (s Service) personShown(ctx context.Context, principal string) string {
+	if n := s.userName(ctx, &principal); n != nil {
+		return *n
+	}
+	if n := readable(&principal); n != nil {
+		return *n
+	}
+	return "A person"
 }
 
 // auditRoot is the id the audit keys a row by: the row itself for a root,

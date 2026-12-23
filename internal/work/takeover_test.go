@@ -200,7 +200,7 @@ func TestAProjectAgentStatesTheHolder(t *testing.T) {
 			ok(map[string]any{"assignee": "red-fox", "expectedAssigneeId": dana}, "red-fox")
 			events := f.assigned()
 			if len(events) != 1 || events[0]["previousAssigneeId"] != dana || events[0]["assigneeId"] != testkit.HolderID("red-fox") ||
-				events[0]["changedBy"] != "tok-project-agent-alpha-red-fox" || str(events[0], "changedByName") == "" {
+				events[0]["changedBy"] != "tok-project-agent-alpha-red-fox" || str(events[0], "changedByName") != "red-fox" {
 				t.Fatalf("announced %v", events)
 			}
 			// Stated, the statement counts, also for its own item.

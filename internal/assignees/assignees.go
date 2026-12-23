@@ -97,6 +97,9 @@ type Directory struct {
 	mu     sync.Mutex
 	users  answer[Person]
 	agents map[string]answer[workspaces.LiveAgent]
+	// asked is the running question for names; unanswered when the last one failed.
+	asked      *asking
+	unanswered time.Time
 }
 
 // answer is what a system said, and when.

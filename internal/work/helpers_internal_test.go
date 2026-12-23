@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
@@ -34,33 +35,31 @@ func TestBlockSourceForOthers(t *testing.T) {
 	}
 }
 
-// The names an event or a refusal gives a caller (Java CallerDisplayName,
-// UserNames.displayName, EntityMovers): the token's own name first, the
-// idp's name of the principal when the token fell back to it, "someone"
-// for nobody, "an anonymous caller" for a mover without a name.
+// The names an event, a text or a refusal gives a caller: the token's own
+// name first, then the username of the principal, a name that is no id,
+// "someone" for nobody, "an anonymous caller" for a mover without a name.
 func TestTheNamesOfACaller(t *testing.T) {
-	names := Service{Names: func(_ context.Context, principal string) string {
-		if principal == "dana" {
-			return "Dana Scully"
+	ctx := context.Background()
+	s := Service{D: &app.Deps{Assignees: &assignees.Directory{Users: users{{Subject: "ab9c11c9-0000-4000-8000-000000000001", Username: "dana"}}}}}
+	id, stranger, dana, ghost := "ab9c11c9-0000-4000-8000-000000000001", "ab9c11c9-0000-4000-8000-000000000002", "dana", "ghost"
+	token := "tok-workspace-agent-" + stranger
+	for principal, want := range map[*string]string{&id: "dana", &dana: "dana", &stranger: "", &ghost: "", &token: "", nil: ""} {
+		if got := deref(s.userName(ctx, principal)); got != want {
+			t.Errorf("userName of %q: %q", deref(principal), got)
 		}
-		return ""
-	}}
-	dana, ghost := "dana", "ghost"
-	if got := deref(names.userName(context.Background(), &dana)); got != "Dana Scully" {
-		t.Errorf("userName: %q", got)
 	}
-	if got := names.userName(context.Background(), &ghost); got != nil {
-		t.Errorf("an unknown principal: %q", *got)
+	for principal, want := range map[string]string{id: "dana", dana: "dana", stranger: "", ghost: "ghost", token: ""} {
+		if got := deref(s.assignerName(ctx, caller.Self(principal), &principal)); got != want {
+			t.Errorf("assignerName of %q: %q", principal, got)
+		}
 	}
-	if got := (Service{}).userName(context.Background(), &dana); got != nil {
-		t.Errorf("no reader: %q", *got)
+	for principal, want := range map[string]string{id: "dana", dana: "dana", stranger: "A person", ghost: "ghost"} {
+		if got := deref(s.withApprover(ctx, store.Entity{PreApprovedBy: &principal}).PreApprovedBy); got != want {
+			t.Errorf("the approver %q reads %q", principal, got)
+		}
 	}
-	self := caller.Self("dana")
-	if got := deref(names.assignerName(context.Background(), self, &dana)); got != "Dana Scully" {
-		t.Errorf("assignerName fell back to the principal: %q", got)
-	}
-	if got := deref(names.assignerName(context.Background(), self, &ghost)); got != "dana" {
-		t.Errorf("assignerName keeps the token's name: %q", got)
+	if s.withApprover(ctx, store.Entity{}).PreApprovedBy != nil {
+		t.Error("nobody approved it")
 	}
 	var nobody caller.Caller
 	if displayName(nobody) != "someone" || changedBy(nobody) != nil {
@@ -68,7 +67,7 @@ func TestTheNamesOfACaller(t *testing.T) {
 	}
 	blank := " "
 	if (mover{}).described() != "an anonymous caller" || (mover{name: &blank}).described() != "an anonymous caller" ||
-		(mover{name: &dana}).described() != "dana" {
+		(mover{name: &dana}).described() != "dana" || (mover{name: &token}).described() != "this caller" {
 		t.Error("described")
 	}
 }
@@ -109,3 +108,8 @@ func TestSmallWireRules(t *testing.T) {
 		t.Errorf("notFound: %v", err)
 	}
 }
+
+// users are the users of qits-idp.
+type users []assignees.Person
+
+func (u users) Users(context.Context) ([]assignees.Person, error) { return u, nil }

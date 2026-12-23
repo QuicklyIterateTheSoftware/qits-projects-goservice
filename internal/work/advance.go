@@ -124,7 +124,7 @@ func (s Service) handOff(ctx context.Context, e store.Entity, phase string, t ta
 		s.D.Log.Info("somebody else holds an item, so its agent is not told the next phase", "item", e.ID, "phase", phase)
 		return
 	}
-	text := phaseTurn(e, phase, s.qualifiedIDOf(ctx, e), guide.RenderHash(ctx, s.D, guideVariant))
+	text := phaseTurn(s.withApprover(ctx, e), phase, s.qualifiedIDOf(ctx, e), guide.RenderHash(ctx, s.D, guideVariant))
 	turn := s.D.Dispatch.Turn(ctx, e.ID, text)
 	if turn.Outcome == workspaces.NoAgent {
 		s.D.Log.Debug("an item has no agent, so it starts its phase when somebody dispatches one", "item", e.ID, "phase", phase)
@@ -241,7 +241,7 @@ func (s Service) scheduleOnItsPreApproval(ctx context.Context, e store.Entity, b
 		person := *e.PreApprovedBy
 		s.scheduleAs(ctx, e, mover{name: &person, person: true}, person,
 			func(refusal string) string {
-				return person + " pre-approved scheduling this " + strings.ToLower(e.Archetype) +
+				return s.personShown(ctx, person) + " pre-approved scheduling this " + strings.ToLower(e.Archetype) +
 					", but the platform could not schedule it: " + refusal + ". It stays REFINED. Once that is fixed, a" +
 					" person can schedule it (READY_FOR_DEV), or press Dispatch."
 			}, by)

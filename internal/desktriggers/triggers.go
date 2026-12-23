@@ -121,7 +121,8 @@ func New(d *app.Deps) *Service {
 	cfg := d.Config.Desk
 	s := &Service{D: d, Window: or(cfg.TriggerWindow, DefaultWindow), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
 		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin)}
-	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{}, reviewMentioned{}, oomKilled{},
+	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{},
+		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, oomKilled{},
 		errorOpened{}, waitBroken{}, newTargetConnectivity(d), capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
 		requestStalled{d: d}})
 	return s

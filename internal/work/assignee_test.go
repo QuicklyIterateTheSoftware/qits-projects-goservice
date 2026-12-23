@@ -385,6 +385,7 @@ func TestIdentifyHolders(t *testing.T) {
 	f.env.Bus.Reset()
 
 	// Down at first, it asks again.
+	f.env.Deps.Assignees = h.Directory() // no answer known yet
 	s := work.Service{D: f.env.Deps}
 	h.Fail(errors.New("down"), nil)
 	waiting, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)

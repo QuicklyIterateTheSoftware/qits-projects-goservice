@@ -1,6 +1,7 @@
 package work
 
 import (
+	"context"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
@@ -84,6 +85,16 @@ func commitSubjects(q string) string {
 		return ""
 	}
 	return " Each commit subject names the work: term(" + q + "): message, e.g. feat(" + q + "): add the export."
+}
+
+// withApprover is e with the name of the person who pre-approved it, for a
+// text; not to be stored.
+func (s Service) withApprover(ctx context.Context, e store.Entity) store.Entity {
+	if e.PreApprovedBy != nil {
+		who := s.personShown(ctx, *e.PreApprovedBy)
+		e.PreApprovedBy = &who
+	}
+	return e
 }
 
 func afterRefined(e store.Entity, waits string) string {

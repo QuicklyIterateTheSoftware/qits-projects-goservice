@@ -643,3 +643,37 @@ func must(d string) time.Duration {
 	}
 	return v
 }
+
+// The desk reads who it was, never an id: the event's name, the username of
+// a review's author, else somebody. The principal stays the id.
+func TestADeskReadsNamesNotIDs(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "alpha")
+	f.env.Deps.Assignees = testkit.NewHolders("dana").Directory()
+	dana, stranger := testkit.HolderID("dana"), testkit.HolderID("stranger")
+	for i, name := range []any{"dana", nil} {
+		move := entry("p1", "ISSUE", "RESOLVED", "OPEN", int64(10+i))
+		move["changedBy"], move["changedByName"] = dana, name
+		ticket := entry("p1", "TICKET", "VERIFIED", "IMPLEMENTED", int64(20+i))
+		ticket["changedBy"], ticket["changedByName"] = dana, name
+		f.on("EntityTransitioned", map[string]any{"entities": []any{move, ticket}})
+		f.on("EntityCommented", map[string]any{"commentId": "", "entityId": "e", "projectId": "p1", "archetype": "ISSUE",
+			"number": 30 + i, "title": "T", "author": dana, "authorName": name, "changedBy": dana, "mentions": []string{"desk"}})
+	}
+	for i, author := range []string{dana, stranger} {
+		f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "p1", "requestId": "r", "author": author,
+			"releaseRequestQualifiedId": "alpha-rr-" + string(rune('1'+i)), "threadId": "0194aaaa-bbbb", "commentId": "", "mentions": []string{"desk"}})
+	}
+	got := strings.Join(f.said("p1"), "\n")
+	if strings.Contains(got, dana) || strings.Contains(got, stranger) {
+		t.Fatal(got)
+	}
+	for _, want := range []string{"alpha-10 (T; resolved by dana) dana", "alpha-11 (T; resolved by somebody) <nil>", "alpha-20 (T) dana",
+		"alpha-21 (T) <nil>", "issue-answered alpha-30 (T; comment from dana)", "issue-answered alpha-31 (T; comment from somebody)",
+		"desk-mentioned alpha-30 (T; from dana)", "desk-mentioned alpha-31 (T; from somebody)",
+		"alpha-rr-1 (review thread 0194aaaa; comment from dana)", "alpha-rr-2 (review thread 0194aaaa; comment from somebody)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+}

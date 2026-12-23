@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -45,12 +46,23 @@ func colonLines(events []store.DeskTriggerEvent) string {
 	return strings.Join(out, "\n")
 }
 
-// orNull is s, or "null" as Java concatenates a missing value.
-func orNull(s *string) string {
-	if s == nil {
-		return "null"
+// shown is who did it, for the desk to read: the name, else the principal;
+// "" for nobody and for an id.
+func shown(name, principal *string) string {
+	for _, s := range []*string{name, principal} {
+		if !blank(text(s)) && !assignees.HoldsID(*s) {
+			return *s
+		}
 	}
-	return *s
+	return ""
+}
+
+// somebody is who, or "somebody" for a who that is not known.
+func somebody(who string) string {
+	if who == "" {
+		return "somebody"
+	}
+	return who
 }
 
 // join is "<title>; <what>", or what alone for no title.
@@ -126,9 +138,8 @@ func (workVerified) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 		if ref == "" {
 			continue
 		}
-		by := text(e.ChangedBy)
-		out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: by, Label: e.Title, EventID: id,
-			OccurredAt: at, Principal: by})
+		out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: shown(e.ChangedByName, e.ChangedBy),
+			Label: e.Title, EventID: id, OccurredAt: at, Principal: text(e.ChangedBy)})
 	}
 	return out, nil
 }
@@ -168,9 +179,9 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 			if ref == "" {
 				continue
 			}
-			by := text(e.ChangedBy)
+			by := shown(e.ChangedByName, e.ChangedBy)
 			out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: by,
-				Label: join(e.Title, "resolved by "+orNull(e.ChangedBy)), EventID: id, OccurredAt: at, Principal: by})
+				Label: join(e.Title, "resolved by "+somebody(by)), EventID: id, OccurredAt: at, Principal: text(e.ChangedBy)})
 		}
 		return out, nil
 	}
@@ -183,7 +194,7 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 		return nil, err
 	}
 	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID),
-		Label: join(c.Title, "comment from "+orNull(c.Author)), EventID: id, OccurredAt: occurred(c.CommentedAt, f),
+		Label: join(c.Title, "comment from "+somebody(shown(c.AuthorName, c.Author))), EventID: id, OccurredAt: occurred(c.CommentedAt, f),
 		CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
 }
 
@@ -212,7 +223,7 @@ func (deskMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f 
 	case c.AuthorAgentOf != nil:
 		from = "from " + *c.AuthorAgentOf + "'s agent"
 	case c.Author != nil:
-		from = "from " + *c.Author
+		from = "from " + somebody(shown(c.AuthorName, c.Author))
 	}
 	label := from
 	if !blank(c.Title) {
@@ -232,13 +243,17 @@ func (deskMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
 // reviewMentioned: a comment on a release request's review thread mentions
 // @desk (qits-3639). The desk the listener finds is the project's own: its
 // own comment is dropped there, by the author's principal.
-type reviewMentioned struct{ news }
+type reviewMentioned struct {
+	news
+	// names finds the username of an author; the event has none.
+	names func(ctx context.Context, principal string) string
+}
 
 func (reviewMentioned) ID() string      { return "review-mentioned" }
 func (reviewMentioned) Order() int      { return 32 }
 func (reviewMentioned) Names() []string { return []string{events.NameReleaseRequestThreadCommented} }
 
-func (reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+func (r reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
 	var c events.ReleaseRequestThreadCommented
 	if err := f.Decode(&c); err != nil {
 		return nil, err
@@ -258,7 +273,8 @@ func (reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	if c.Edited {
 		verb = "edited comment"
 	}
-	label := "review thread " + id8(c.ThreadID) + "; " + verb + " from " + c.Author
+	name := r.names(ctx, c.Author)
+	label := "review thread " + id8(c.ThreadID) + "; " + verb + " from " + somebody(shown(&name, &c.Author))
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.RequestID,
 		Cause: commentCause(c.CommentID), Label: label, EventID: id, OccurredAt: occurred("", f), CommentID: c.CommentID,
 		Principal: c.Author}}, nil

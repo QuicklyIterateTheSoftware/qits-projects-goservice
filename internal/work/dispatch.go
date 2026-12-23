@@ -408,7 +408,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 	}
 	recorded = s.startPhase(ctx, recorded, by)
 	q := s.qualifiedIDOf(ctx, recorded)
-	instruction := phaseTurn(recorded, phase, q, guide.RenderHash(ctx, s.D, guideVariant))
+	instruction := phaseTurn(s.withApprover(ctx, recorded), phase, q, guide.RenderHash(ctx, s.D, guideVariant))
 	made, err := s.D.Dispatch.Dispatch(ctx, t.repositoryID, t.branch, workspaces.Subject{WorkID: recorded.ID, QualifiedID: q,
 		Title: recorded.Title, Status: recorded.Status, Blocked: recorded.Blocked, Archetype: recorded.Archetype}, instruction)
 	var failed *workspaces.DispatchError
@@ -794,7 +794,7 @@ func (s Service) setAssignee(ctx context.Context, id, agentID, name string, by *
 		if n := s.userName(ctx, by); n != nil {
 			return n
 		}
-		return by
+		return readable(by)
 	})
 	return e, nil
 }

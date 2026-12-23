@@ -55,6 +55,9 @@ func (m mover) described() string {
 	if m.name == nil || strings.TrimSpace(*m.name) == "" {
 		return "an anonymous caller"
 	}
+	if readable(m.name) == nil {
+		return "this caller"
+	}
 	return *m.name
 }
 

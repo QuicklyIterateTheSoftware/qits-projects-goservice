@@ -197,7 +197,10 @@ func (s Service) tellTheAgent(ctx context.Context, c caller.Caller, e store.Enti
 	if agentOf(c) != "" && (authorWork == nil || *authorWork == root) {
 		return
 	}
-	who := displayName(c)
+	who := "someone"
+	if n := s.assignerName(ctx, c, changedBy(c)); n != nil {
+		who = *n
+	}
 	if written.AuthorAgentOf != nil {
 		who = *written.AuthorAgentOf + "'s agent"
 	}

@@ -196,16 +196,22 @@ type Change struct {
 }
 
 // Announce publishes each change, in order (Java IdeaEventAnnouncer). The
-// project is named by its slug; changedByName stays null, as the work
-// events' does (the idp's user API is not called yet).
+// project is named by its slug; changedByName is the person's username, null
+// for nobody and when qits-idp does not say soon.
 func Announce(ctx context.Context, d *app.Deps, changes []Change) {
 	q := store.New(d.DB)
 	for _, c := range changes {
 		i := c.Idea
+		var name *string
+		if c.ChangedBy != nil {
+			if n := d.Assignees.UserName(ctx, *c.ChangedBy); n != "" {
+				name = &n
+			}
+		}
 		d.Publisher().Publish(ctx, c.Name, c.At, events.IdeaChanged{
 			IdeaID: i.ID, ProjectID: resolve.SlugOrID(ctx, q, i.ProjectID), Title: i.Title, Status: i.Status,
 			StatusBefore: c.StatusBefore, Archived: i.Archived, ArchiveReason: i.ArchiveReason,
-			ChangedBy: c.ChangedBy, ChangedAt: events.Instant(c.At),
+			ChangedBy: c.ChangedBy, ChangedByName: name, ChangedAt: events.Instant(c.At),
 		})
 	}
 }
