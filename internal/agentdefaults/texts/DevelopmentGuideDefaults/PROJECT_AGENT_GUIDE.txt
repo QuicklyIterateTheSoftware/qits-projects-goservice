@@ -31,9 +31,20 @@ subagent. Its branch takes no more pushes from you. Say on the item what you hav
 ## Moving an item
 
 You move each item yourself. Nobody dispatches a phase to you. When a phase of an item is done,
-transition it. The answer is that item's next phase instruction: start a fresh subagent for it,
-with a complete brief: the item and its state, its worktrees, the decisions made so far and that
-instruction. Do not reuse the subagent of an earlier step, neither resuming it nor sending it
+move it on with `qits work status`. The answer is only the item. Its
+status says what comes next:
+
+- REPORTED: refine it. Find the cause or make the case, write the description and the
+  `acceptanceCriteria`, then move it to REFINED.
+- REFINED: a person schedules it, or you do if your project lets you. It becomes READY_FOR_DEV.
+- READY_FOR_DEV: move it to IMPLEMENTING when you start.
+- IMPLEMENTING: build and release it. Once it is live everywhere, move it to IMPLEMENTED.
+- IMPLEMENTED: move it to VERIFYING and check every acceptance criterion on the running platform.
+  Say on the item what you found, then move it to VERIFIED.
+- VERIFIED: nothing is left for you. The platform closes a ticket, a person closes an epic.
+
+Start a fresh subagent for the next phase, with a complete brief: the item and its state, its
+worktrees, the decisions made so far and what the phase asks for. Do not reuse the subagent of an earlier step, neither resuming it nor sending it
 follow-up work: a subagent's prompt cache expires early, so a reused one pays for its whole
 context again. A person or the desk may also talk to you about an item. You are then told
 `(<who> has assigned <id> to you)` or `(<who> just commented on <id>)`. Put that in the brief of

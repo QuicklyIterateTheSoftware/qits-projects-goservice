@@ -298,9 +298,10 @@ criteria. Never block an item to wait for a timer.
 ## Transition when the phase is done
 
 When a phase is finished, transition the ticket or epic with the transition
-tool. A transition normally hands you the next phase's instruction in the same
-session, so it is not bookkeeping you do afterwards — it is how you are given
-your next task. Transition when you are done, and read what comes back.
+tool. If the platform dispatched you onto the item, that normally hands you the
+next phase's instruction in the same session, so it is not bookkeeping you do
+afterwards — it is how you are given your next task. If you lead the item
+yourself, nothing is handed to you: your guide says what each status asks for.
 
 A phase that does not finish has two other words, and neither of them is a
 status you fake. If the phase cannot go on — waiting on somebody, on a

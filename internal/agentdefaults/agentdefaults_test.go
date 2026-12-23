@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 98 {
-		t.Fatalf("%d texts, %d checksums; 98 ship", seen, len(checksums))
+	if seen != len(checksums) || seen != 101 {
+		t.Fatalf("%d texts, %d checksums; 101 ship", seen, len(checksums))
 	}
 }
 
@@ -162,22 +162,16 @@ func TestGuide(t *testing.T) {
 	}
 	rolls := GuideRollouts()
 	if len(rolls) != 6 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 16 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 3 ||
-		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 2 {
+		len(rolls[3].Previous) != 17 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 4 ||
+		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 3 {
 		t.Fatal(rolls)
 	}
-	// The texts qits-4018 replaced are the newest previous ones of the refinement guide and the flow.
-	if last := rolls[2].Previous; last[len(last)-1] != guideText("QITS_4018_PREVIOUS_REFINEMENT_GUIDE") {
-		t.Fatal("the refinement guide qits-4018 replaced does not roll forward")
-	}
-	if last := rolls[3].Previous; last[len(last)-1] != guideText("QITS_4018_PREVIOUS_DEVELOPMENT_FLOW") {
-		t.Fatal("the flow qits-4018 replaced does not roll forward")
-	}
-	// Those that qits-5035 replaced, of the project agent's guide and the ad-hoc agent's.
-	if last := rolls[4].Previous; last[len(last)-1] != guideText("QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE") ||
-		rolls[5].Previous[0] != guideText("QITS_5035_PREVIOUS_ADHOC_GUIDE") ||
-		rolls[5].Previous[1] != guideText("QITS_5035_RELEASED_ADHOC_GUIDE") {
-		t.Fatal("a guide qits-5035 replaced does not roll forward")
+	// The text a release replaced is the newest previous one.
+	for i, name := range map[int]string{2: "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", 3: "QITS_5054_PREVIOUS_DEVELOPMENT_FLOW",
+		4: "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE", 5: "QITS_5054_PREVIOUS_ADHOC_GUIDE"} {
+		if last := rolls[i].Previous; last[len(last)-1] != guideText(name) {
+			t.Errorf("%s does not roll forward", name)
+		}
 	}
 	for _, r := range rolls {
 		if r.Current == "" || slices.Contains(r.Previous, r.Current) {

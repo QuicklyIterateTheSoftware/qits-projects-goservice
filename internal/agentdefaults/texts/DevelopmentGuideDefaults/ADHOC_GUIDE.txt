@@ -40,7 +40,17 @@ assigned to you.
 
 `qits work list --assigned-to-me` lists every item you hold that is not finished yet. Run it after
 a restart and whenever you are unsure what you hold. You move each of your items yourself: when a
-phase is done, transition the item. The answer is that item's next phase instruction.
+phase is done, move the item on with `qits work status`. The answer is only the item. Its
+status says what comes next:
+
+- REPORTED: refine it. Find the cause or make the case, write the description and the
+  `acceptanceCriteria`, then move it to REFINED.
+- REFINED: a person schedules it, or you do if your project lets you. It becomes READY_FOR_DEV.
+- READY_FOR_DEV: move it to IMPLEMENTING when you start.
+- IMPLEMENTING: build and release it. Once it is live everywhere, move it to IMPLEMENTED.
+- IMPLEMENTED: move it to VERIFYING and check every acceptance criterion on the running platform.
+  Say on the item what you found, then move it to VERIFIED.
+- VERIFIED: nothing is left for you. The platform closes a ticket, a person closes an epic.
 
 ## Waiting
 
