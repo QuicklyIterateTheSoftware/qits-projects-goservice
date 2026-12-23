@@ -67,7 +67,7 @@ func TestStatusWalksAnEpicAndCarriesItsPlan(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}
-	want := "id archetype projectId projectSlug number qualifiedId title slug slugScope description status statusBefore ticketType impetus assignee createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags"
+	want := "id archetype projectId projectSlug number qualifiedId title slug slugScope description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags"
 	if got := strings.Join(keys(raw), " "); got != want {
 		t.Fatalf("keys: %s", got)
 	}
@@ -386,6 +386,17 @@ func TestStatusAdhocAgentSchedules(t *testing.T) {
 		" work_update, qits work update or PATCH /work/{qualifiedId})", as(fox, f.alpha))
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 
+	// By id where the item has one: a namesake's is not its own (qits-5034).
+	hold := func(id string) {
+		t.Helper()
+		if _, err := f.env.Deps.DB.Exec(context.Background(), "update entity set assignee_type = 'AGENT', assignee_id = $2 where id = $1", tid, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold(worker)
+	refused(notItsOwn, as(fox, f.alpha))
+	hold(fox)
+	f.set(tid, "assignee", "renamed")
 	f.move(200, "alpha-1", as(fox, f.alpha), target("READY_FOR_DEV"))
 	if len(ws.Dispatches) != 0 || len(ws.Turns()) != 0 {
 		t.Fatalf("the move started an agent: %v %v", ws.Dispatches, ws.Turns())

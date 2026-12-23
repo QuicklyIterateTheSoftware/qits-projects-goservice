@@ -14,6 +14,8 @@
   "ticketType": "IMPROVEMENT",
   "impetus": "Accountants pick CSV every time; the list forgets it.",
   "assignee": null,
+  "assigneeType": null,
+  "assigneeId": null,
   "createdBy": "contract-seeder",
   "supersededBy": null,
   "supersededByQualifiedId": null,

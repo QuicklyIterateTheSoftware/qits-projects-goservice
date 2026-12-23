@@ -72,9 +72,10 @@ func newBackend(t testing.TB) *backend {
 	b.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = b.githost
 		d.Workspaces = b.agents
+		d.Assignees = testkit.NewHolders(personName).AddAgents("developer").Directory()
 		// qits-workspaces' dispatch, faked as Java's recorder fakes it.
-		b.agents.Made = workspaces.Dispatched{AgentID: "agent-41", WorkspaceRowID: ptr(int64(41)), Fresh: true,
-			AgentLaunch: str("SCHEDULED"), AgentIdentity: str("ws-agent-41")}
+		b.agents.Made = workspaces.Dispatched{AgentID: testkit.AgentID, WorkspaceRowID: ptr(int64(41)), Fresh: true,
+			AgentLaunch: str("SCHEDULED")}
 		// No agent runs in a recorded state, so a move tells nobody.
 		b.agents.Outcome = workspaces.NoAgent
 		d.Dispatch = b.agents

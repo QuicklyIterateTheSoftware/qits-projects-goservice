@@ -1,0 +1,353 @@
+// Package assignees finds who a work item can be assigned to (qits-5034): a
+// user, whom qits-idp knows, or a live agent of the item's project, which
+// qits-workspaces knows. It is the one place that turns a name into an id.
+package assignees
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// The types of a holder.
+const (
+	User  = "USER"
+	Agent = "AGENT"
+)
+
+// Types are the types of a holder.
+var Types = []string{User, Agent}
+
+// The prefixes that say which of the two a name means.
+const (
+	userPrefix  = "user:"
+	agentPrefix = "agent:"
+)
+
+// TTL is how long an answer of the other services is used again.
+const TTL = 3 * time.Second
+
+// Holder is who a work item is assigned to: ID is a user's subject or an
+// agent's id, Name what a person reads.
+type Holder struct {
+	Type, ID, Name string
+}
+
+// Person is one user of qits-idp.
+type Person struct {
+	Subject  string `json:"subject"`
+	Username string `json:"username"`
+}
+
+// Users reads the users. *IdpUsers is one.
+type Users interface {
+	Users(ctx context.Context) ([]Person, error)
+}
+
+// Agents reads the agents. *workspaces.Client is one.
+type Agents interface {
+	// LiveAgents are the ACTIVE agents of the project with this slug.
+	LiveAgents(ctx context.Context, projectSlug string) ([]workspaces.LiveAgent, error)
+	// AgentByID is the agent in any state; nil when there is none.
+	AgentByID(ctx context.Context, agentID string) (*workspaces.LiveAgent, error)
+}
+
+// Project is the item's project.
+type Project struct {
+	ID, Slug string
+}
+
+// Refused is an assignee that names nobody, or more than one.
+type Refused struct{ Message string }
+
+func (e *Refused) Error() string { return e.Message }
+
+// Unavailable is a lookup that got no answer from System.
+type Unavailable struct {
+	System string
+	Err    error
+}
+
+func (e *Unavailable) Error() string {
+	return e.System + " does not answer, so the assignee could not be checked. Nothing was written; try again."
+}
+func (e *Unavailable) Unwrap() error { return e.Err }
+
+// Directory looks holders up. The zero value knows no system to ask, so
+// every lookup is Unavailable.
+type Directory struct {
+	Users  Users
+	Agents Agents
+	// Now is the clock; time.Now when nil.
+	Now func() time.Time
+
+	mu     sync.Mutex
+	users  answer[Person]
+	agents map[string]answer[workspaces.LiveAgent]
+}
+
+// answer is what a system said, and when.
+type answer[T any] struct {
+	at   time.Time
+	rows []T
+}
+
+func (d *Directory) now() time.Time {
+	if d.Now != nil {
+		return d.Now()
+	}
+	return time.Now()
+}
+
+func (d *Directory) recent(at time.Time) bool { return !at.IsZero() && d.now().Sub(at) < TTL }
+
+var errNotConfigured = errors.New("it is not configured")
+
+// people are the users as holders, by name; fresh asks again.
+func (d *Directory) people(ctx context.Context, fresh bool) ([]Holder, error) {
+	if d == nil || d.Users == nil {
+		return nil, &Unavailable{"qits-idp", errNotConfigured}
+	}
+	d.mu.Lock()
+	known := d.users
+	d.mu.Unlock()
+	if fresh || !d.recent(known.at) {
+		at := d.now()
+		rows, err := d.Users.Users(ctx)
+		if err != nil {
+			return nil, &Unavailable{"qits-idp", err}
+		}
+		known = answer[Person]{at, rows}
+		d.mu.Lock()
+		d.users = known
+		d.mu.Unlock()
+	}
+	out := make([]Holder, 0, len(known.rows))
+	for _, p := range known.rows {
+		if p.Username != "" && p.Subject != "" {
+			out = append(out, Holder{User, p.Subject, p.Username})
+		}
+	}
+	return out, nil
+}
+
+// live are the project's live agents; fresh asks again.
+func (d *Directory) live(ctx context.Context, slug string, fresh bool) ([]workspaces.LiveAgent, error) {
+	if d == nil || d.Agents == nil {
+		return nil, &Unavailable{"qits-workspaces", errNotConfigured}
+	}
+	d.mu.Lock()
+	known := d.agents[slug]
+	d.mu.Unlock()
+	if !fresh && d.recent(known.at) {
+		return known.rows, nil
+	}
+	at := d.now()
+	rows, err := d.Agents.LiveAgents(ctx, slug)
+	if err != nil {
+		return nil, &Unavailable{"qits-workspaces", err}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.agents == nil {
+		d.agents = map[string]answer[workspaces.LiveAgent]{}
+	}
+	d.agents[slug] = answer[workspaces.LiveAgent]{at, rows}
+	return rows, nil
+}
+
+// machines are the project's live agents as holders. An agent without a name
+// is none.
+func (d *Directory) machines(ctx context.Context, slug string, fresh bool) ([]Holder, error) {
+	rows, err := d.live(ctx, slug, fresh)
+	if err != nil {
+		return nil, err
+	}
+	var out []Holder
+	for _, a := range rows {
+		if n := a.DisplayName(); n != "" {
+			out = append(out, Holder{Agent, a.AgentID, n})
+		}
+	}
+	return out, nil
+}
+
+// SplitName is the name without its prefix, and the type the prefix says;
+// "" for none.
+func SplitName(stated string) (typ, name string) {
+	stated = strings.TrimSpace(stated)
+	for prefix, t := range map[string]string{userPrefix: User, agentPrefix: Agent} {
+		if len(stated) >= len(prefix) && strings.EqualFold(stated[:len(prefix)], prefix) {
+			return t, strings.TrimSpace(stated[len(prefix):])
+		}
+	}
+	return "", stated
+}
+
+// named are the holders of that name: the exact ones, else those that differ
+// in case only.
+func named(all []Holder, name string) []Holder {
+	var exact, folded []Holder
+	for _, h := range all {
+		switch {
+		case h.Name == name:
+			exact = append(exact, h)
+		case strings.EqualFold(h.Name, name):
+			folded = append(folded, h)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+	return folded
+}
+
+// candidates are all who could be meant: users, agents, or both when typ is
+// "".
+func (d *Directory) candidates(ctx context.Context, p Project, typ string, fresh bool) (users, agents []Holder, err error) {
+	if typ != Agent {
+		if users, err = d.people(ctx, fresh); err != nil {
+			return nil, nil, err
+		}
+	}
+	if typ != User {
+		if agents, err = d.machines(ctx, p.Slug, fresh); err != nil {
+			return nil, nil, err
+		}
+	}
+	return users, agents, nil
+}
+
+// ByName is the one user or live agent of p that stated names: a name,
+// user:<name> or agent:<name>.
+func (d *Directory) ByName(ctx context.Context, p Project, stated string) (Holder, error) {
+	typ, name := SplitName(stated)
+	var users, agents, u, a []Holder
+	for _, fresh := range []bool{false, true} {
+		var err error
+		if users, agents, err = d.candidates(ctx, p, typ, fresh); err != nil {
+			return Holder{}, err
+		}
+		u, a = named(users, name), named(agents, name)
+		if len(u)+len(a) > 0 {
+			break
+		}
+	}
+	switch {
+	case len(u)+len(a) == 0:
+		what := "neither a user nor a live agent of " + p.Slug
+		switch typ {
+		case User:
+			what = "no user"
+		case Agent:
+			what = "no live agent of " + p.Slug
+		}
+		return Holder{}, &Refused{"assignee " + name + " is " + what + ". " + valid(typ, p, users, agents)}
+	case len(u) > 0 && len(a) > 0:
+		return Holder{}, &Refused{"assignee " + name + " is both a user and an agent: write " + userPrefix + name + " or " + agentPrefix + name}
+	case len(u) > 1:
+		return Holder{}, &Refused{"assignee " + name + " names more than one user: " + names(u) + ". Write the name exactly"}
+	case len(a) > 1:
+		return Holder{}, &Refused{"assignee " + name + " names more than one live agent of " + p.Slug +
+			": state assigneeType " + Agent + " and the agent's id as assigneeId"}
+	}
+	return append(u, a...)[0], nil
+}
+
+// ByID is the user with that subject, or the agent of p with that id that is
+// not removed.
+func (d *Directory) ByID(ctx context.Context, p Project, typ, id string) (Holder, error) {
+	if typ == Agent {
+		return d.agentByID(ctx, p, id)
+	}
+	var users []Holder
+	for _, fresh := range []bool{false, true} {
+		var err error
+		if users, err = d.people(ctx, fresh); err != nil {
+			return Holder{}, err
+		}
+		if i := slices.IndexFunc(users, func(h Holder) bool { return strings.EqualFold(h.ID, id) }); i >= 0 {
+			return users[i], nil
+		}
+	}
+	return Holder{}, &Refused{"assigneeId names no user. " + valid(User, p, users, nil)}
+}
+
+func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder, error) {
+	if d == nil || d.Agents == nil {
+		return Holder{}, &Unavailable{"qits-workspaces", errNotConfigured}
+	}
+	a, err := d.Agents.AgentByID(ctx, id)
+	if err != nil {
+		return Holder{}, &Unavailable{"qits-workspaces", err}
+	}
+	if a != nil && !a.Removed() && a.DisplayName() != "" && a.Of(p.ID, p.Slug) {
+		return Holder{Agent, a.AgentID, a.DisplayName()}, nil
+	}
+	agents, err := d.machines(ctx, p.Slug, false)
+	if err != nil {
+		return Holder{}, err
+	}
+	return Holder{}, &Refused{"assigneeId names no agent of " + p.Slug + " that still exists. " + valid(Agent, p, nil, agents)}
+}
+
+// Identify is who an item's old assignee, a name without an id, means now;
+// nil for nobody, or when it is not clear. An assignee a dispatch wrote is
+// the agent's token subject, which names nobody: it means the live agent of
+// the item workID.
+func (d *Directory) Identify(ctx context.Context, p Project, name, workID string, dispatched bool) (*Holder, error) {
+	users, agents, err := d.candidates(ctx, p, "", false)
+	if err != nil {
+		return nil, err
+	}
+	name = strings.TrimSpace(name)
+	if found := append(named(users, name), named(agents, name)...); len(found) > 0 {
+		if len(found) > 1 {
+			return nil, nil
+		}
+		return &found[0], nil
+	}
+	if !dispatched {
+		return nil, nil
+	}
+	rows, err := d.live(ctx, p.Slug, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range rows {
+		if a.WorkID != "" && a.WorkID == workID && a.DisplayName() != "" {
+			return &Holder{Agent, a.AgentID, a.DisplayName()}, nil
+		}
+	}
+	return nil, nil
+}
+
+// valid lists the names that can be stated.
+func valid(typ string, p Project, users, agents []Holder) string {
+	var out []string
+	if typ != Agent {
+		out = append(out, "Users: "+names(users))
+	}
+	if typ != User {
+		out = append(out, "Live agents of "+p.Slug+": "+names(agents))
+	}
+	return strings.Join(out, ". ")
+}
+
+// names are the holders' names, sorted; "none" for no holder.
+func names(all []Holder) string {
+	if len(all) == 0 {
+		return "none"
+	}
+	out := make([]string, len(all))
+	for i, h := range all {
+		out[i] = h.Name
+	}
+	slices.Sort(out)
+	return strings.Join(slices.Compact(out), ", ")
+}

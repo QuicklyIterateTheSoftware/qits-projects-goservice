@@ -14,6 +14,8 @@
   "ticketType": "MAINTENANCE",
   "impetus": "The release request for billing-service has waited on its gates for 6 hours.",
   "assignee": null,
+  "assigneeType": null,
+  "assigneeId": null,
   "createdBy": "contract-seeder",
   "supersededBy": null,
   "supersededByQualifiedId": null,

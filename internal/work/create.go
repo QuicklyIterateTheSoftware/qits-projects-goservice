@@ -346,7 +346,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 	}
 	w := newRow{
 		title: text(body, "title"), description: text(body, "description"), impetus: text(body, "impetus"),
-		ticketType: text(body, "ticketType"), assignee: text(body, wireAssignee), repositoryID: text(body, "repositoryId"),
+		ticketType: text(body, "ticketType"), repositoryID: text(body, "repositoryId"),
 		inspiredBy: text(body, wireInspiredBy), relatedTo: relatedTo, errorIssue: text(body, wireErrorIssue),
 	}
 	if v, ok := body.Get("acceptanceCriteria"); ok {
@@ -356,6 +356,15 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 	w.tags = tagsOf(tv, tpresent)
 	if w.repositoryID, err = s.repositoryIn(ctx, w.repositoryID, projectID); err != nil {
 		return Item{}, err
+	}
+	if projectID != "" {
+		h := statedHolderOf(body, text(body, wireAssignee), text(body, wireAssigneeType), text(body, wireAssigneeID))
+		if why := h.refusal(); why != "" {
+			return Item{}, badRequest(why)
+		}
+		if w.holder, err = s.find(ctx, h.against(held{}), h, held{}, projectID); err != nil {
+			return Item{}, err
+		}
 	}
 	made, err := s.insert(ctx, c, archetype, under, w, needs)
 	if err != nil {
@@ -369,9 +378,10 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 
 // newRow is what a create writes.
 type newRow struct {
-	title, description, impetus, ticketType, assignee, repositoryID *string
-	inspiredBy, relatedTo, errorIssue                               *string
-	criteria, tags                                                  []string
+	title, description, impetus, ticketType, repositoryID *string
+	inspiredBy, relatedTo, errorIssue                     *string
+	criteria, tags                                        []string
+	holder                                                holderChange
 }
 
 // intake are the create's required texts, in Java's order and words.
@@ -441,9 +451,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		DispatchContinues: true, TicketType: w.ticketType, Impetus: w.impetus, RepositoryID: w.repositoryID,
 		CreatedAt: now, UpdatedAt: now,
 	}, Criteria: []string{}, Tags: []string{}}
-	if a := blankToNil(w.assignee); a != nil {
-		r.Assignee, r.AssigneeClaimed = a, true
-	}
+	w.holder.apply(&r.Entity)
 	if w.criteria != nil {
 		if why := criteriaRefusals("acceptanceCriteria", w.criteria); len(why) > 0 {
 			return nil, badRequest(strings.Join(why, "; "))
@@ -500,7 +508,8 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 				return q.InsertEntity(ctx, store.InsertEntityParams{
 					ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: slug,
 					SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
-					Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, CreatedBy: r.CreatedBy,
+					Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, AssigneeType: r.AssigneeType,
+					AssigneeID: r.AssigneeID, CreatedBy: r.CreatedBy,
 					RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
 					Priority: 0, CreatedAt: now, UpdatedAt: now,
 				})
@@ -547,7 +556,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		return nil, err
 	}
 	ideas.Announce(ctx, s.D, ideaChanges)
-	s.publishAssigned(ctx, c, r.Entity, nil)
+	s.publishAssigned(ctx, c, r.Entity, held{})
 	root := rootID
 	if root == "" {
 		root = id

@@ -920,6 +920,12 @@ components:
       - IMPLEMENTING_AT
       - ACCEPTANCE_CRITERIA
       - RELATED_TO
+    AssigneeType:
+      type: string
+      description: "What holds a work item: a user or an agent."
+      enum:
+      - USER
+      - AGENT
     EntitySummary:
       type: object
       properties:
@@ -955,6 +961,15 @@ components:
           type: string
         assignee:
           type: string
+          description: "The holder's name. A name from before the ids has no assigneeType and
+            no assigneeId."
+        assigneeType:
+          $ref: "#/components/schemas/AssigneeType"
+        assigneeId:
+          type: string
+          format: uuid
+          description: "The holder's id: a user's subject at qits-idp, or an agent's id at
+            qits-workspaces."
         createdBy:
           type: string
         supersededBy:
@@ -1027,6 +1042,15 @@ components:
           type: string
         assignee:
           type: string
+          description: "Who holds an epic or a ticket: the name of a user or of a live
+            agent of the project; user:<name> or agent:<name> where both have the name. The present
+            holder restated is never refused."
+        assigneeType:
+          $ref: "#/components/schemas/AssigneeType"
+        assigneeId:
+          type: string
+          format: uuid
+          description: "The holder by id instead of by name; goes with assigneeType."
         supersededBy:
           type: string
         repositoryId:
@@ -2330,6 +2354,15 @@ components:
           type: string
         assignee:
           type: string
+          description: "The holder's name. A name from before the ids has no assigneeType and
+            no assigneeId."
+        assigneeType:
+          $ref: "#/components/schemas/AssigneeType"
+        assigneeId:
+          type: string
+          format: uuid
+          description: "The holder's id: a user's subject at qits-idp, or an agent's id at
+            qits-workspaces."
         createdBy:
           type: string
         supersededBy:
@@ -2632,7 +2665,15 @@ components:
           description: Why a ticket came about. Required for a ticket.
         assignee:
           type: string
-          description: An epic's or a ticket's assignee.
+          description: "Who holds an epic or a ticket: the name of a user or of a live
+            agent of the project; user:<name> or agent:<name> where both have the name. The present
+            holder restated is never refused."
+        assigneeType:
+          $ref: "#/components/schemas/AssigneeType"
+        assigneeId:
+          type: string
+          format: uuid
+          description: "The holder by id instead of by name; goes with assigneeType."
         repositoryId:
           type: string
           description: "A task's repository, by name or id, in the task's project."
@@ -2898,7 +2939,24 @@ components:
           type:
           - string
           - "null"
-          description: An epic's or a ticket's assignee; null clears it.
+          description: "Who holds an epic or a ticket: the name of a user or of a live
+            agent of the project; user:<name> or agent:<name> where both have the name. Null or blank
+            clears the assignee. The present holder restated is never refused."
+        assigneeType:
+          type:
+          - string
+          - "null"
+          enum:
+          - USER
+          - AGENT
+          - null
+          description: "What assigneeId is the id of; goes with assigneeId."
+        assigneeId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: "The holder by id instead of by name; goes with assigneeType."
         repositoryId:
           type: string
           description: "A task's repository, by name or id, in the task's project. Cannot be cleared."
@@ -5583,6 +5641,13 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Only the items this user or agent holds: the user's subject at qits-idp,\
+          \ or the agent's id at qits-workspaces. Excludes unassigned=true."
+        name: assigneeId
+        in: query
+        schema:
+          type: string
+          format: uuid
       - description: "Only the tickets made from this qits-observability error issue:\
           \ its fingerprint, 32 lower-case hex digits, matched exactly."
         schema:
@@ -5635,7 +5700,7 @@ paths:
       - description: "true: only the work an agent may take — an epic or a ticket\
           \ with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED\
           \ or VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION,\
-          \ with no unmet need. Excludes assignee."
+          \ with no unmet need. Excludes assignee and assigneeId."
         schema:
           type: boolean
         name: unassigned
@@ -5649,7 +5714,8 @@ paths:
                 $ref: "#/components/schemas/WorkList"
         "400":
           description: "An archetype, a status, an outcome or a tag naming none; a\
-            \ blank assignee; assignee together with unassigned; unassigned or active\
+            \ blank assignee; an assigneeId that is no UUID; assignee or assigneeId\
+            \ together with unassigned; unassigned or active\
             \ other than true; an order other than priority; a limit outside 1 to\
             \ 200; an errorIssue that is no fingerprint"
         "404":
@@ -6767,7 +6833,8 @@ paths:
           description: "Every complaint about the body in one message: not an object,\
             \ no or an unknown archetype, a property the create schema does not list,\
             \ a missing required one, a value of the wrong shape, a parent of the\
-            \ wrong kind, or a repository outside the project"
+            \ wrong kind, a repository outside the project; or an assignee that names no user and no live agent of the project\
+            \ (the message lists the names), or one of each"
         "403":
           description: "An agent creating in a project other than its own, a plain\
             \ agent (qits:agent without the desk roles) naming inspiredBy — only the\
@@ -6779,6 +6846,9 @@ paths:
         "409":
           description: "The owning epic's status freezes its scope: a node needs the\
             \ epic REPORTED"
+        "503":
+          description: "qits-idp or qits-workspaces does not answer, so the assignee\
+            \ could not be checked; nothing is written, try again"
         "401":
           description: Not Authorized
       tags:
@@ -6888,7 +6958,8 @@ paths:
                 additionalProperties:
                   $ref: "#/components/schemas/TransitionedEntity"
         "400":
-          description: "Every violation of the stated post-state, in one message"
+          description: "Every violation of the stated post-state, in one message; or an assignee that names no user and no live agent of the project\
+            \ (the message lists the names), or one of each"
         "403":
           description: An agent whose batch reaches outside its own project; nothing
             of it is written
@@ -6898,6 +6969,9 @@ paths:
             \ branch is finalized, or about 15 minutes after VERIFIED when no wrapper\
             \ branch or request exists — or a changed acceptance-criteria list from\
             \ READY_FOR_DEV on"
+        "503":
+          description: "qits-idp or qits-workspaces does not answer, so the assignee\
+            \ could not be checked; nothing is written, try again"
         "401":
           description: Not Authorized
       tags:
@@ -6932,7 +7006,7 @@ paths:
         - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
           schema with the required fields named, and exits with 0."
         - "Refusals: 400 a state it does not take, 403 your roles or another project, 404 an item it
-          does not know, 409 a status move that belongs to `qits work status`."
+          does not know, 409 a status move that belongs to `qits work status`, 503 the assignee could not be checked: try again."
         examples:
         - "qits work --entity qits-100 replace </dev/null"
         - "jq '.title = \"The log view stops at 64 KiB\"' item.json | qits work --entity qits-100
@@ -6963,7 +7037,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/TransitionedEntity"
         "400":
-          description: "Every violation of the stated state, in one message"
+          description: "Every violation of the stated state, in one message; or an assignee that names no user and no live agent of the project\
+            \ (the message lists the names), or one of each"
         "403":
           description: An agent writing outside its own project; nothing is written
         "404":
@@ -6972,6 +7047,9 @@ paths:
           description: "A status this door may not state (a change to or from READY_FOR_DEV,\
             \ a jump into started work, a gated move — those go through POST /work/{qualifiedId}/status),\
             \ or a changed acceptance-criteria list from READY_FOR_DEV on"
+        "503":
+          description: "qits-idp or qits-workspaces does not answer, so the assignee\
+            \ could not be checked; nothing is written, try again"
         "401":
           description: Not Authorized
       tags:
@@ -7024,7 +7102,8 @@ paths:
           description: "Every complaint about the body in one message: not an object,\
             \ empty, a property that is a move or server-owned or unknown, one the\
             \ archetype has no slot for, a null where the property cannot be cleared,\
-            \ or a value of the wrong shape"
+            \ a value of the wrong shape; or an assignee that names no user and no live agent of the project\
+            \ (the message lists the names), or one of each"
         "403":
           description: "An agent writing an entity outside its own project, or a plain\
             \ agent (qits:agent without the desk roles) naming inspiredBy, null included\
@@ -7036,6 +7115,9 @@ paths:
           description: "The owning epic's status freezes what the patch touches, the\
             \ acceptance criteria are changed from READY_FOR_DEV on, or a priority\
             \ is written on a DONE or DROPPED entity"
+        "503":
+          description: "qits-idp or qits-workspaces does not answer, so the assignee\
+            \ could not be checked; nothing is written, try again"
         "401":
           description: Not Authorized
       tags:

@@ -189,18 +189,24 @@ func (s Service) hint(projectID string, topics ...string) {
 }
 
 // publishAssigned announces an assignee change (Java EntityAssigned).
-func (s Service) publishAssigned(ctx context.Context, c caller.Caller, e store.Entity, before *string) {
-	if deref(before) == deref(e.Assignee) {
+func (s Service) publishAssigned(ctx context.Context, c caller.Caller, e store.Entity, before held) {
+	by := changedBy(c)
+	s.announceAssigned(ctx, e, before, by, func() *string { return s.assignerName(ctx, c, by) })
+}
+
+// announceAssigned publishes EntityAssigned, unless before still holds e.
+func (s Service) announceAssigned(ctx context.Context, e store.Entity, before held, by *string, name func() *string) {
+	if before.same(heldBy(e)) {
 		return
 	}
-	by := changedBy(c)
 	now := s.D.Clock()
 	slug := s.slugOf(ctx, e.ProjectID)
 	s.D.Publisher().Publish(ctx, events.NameEntityAssigned, now, events.EntityAssigned{
 		EntityID: e.ID, ProjectID: s.slugOrID(ctx, e.ProjectID), Archetype: e.Archetype, Number: e.Number,
 		QualifiedID: qualify(slug, e.Number), Title: e.Title, Status: e.Status, Assignee: e.Assignee,
-		PreviousAssignee: before, Claimed: e.AssigneeClaimed, ChangedBy: by,
-		ChangedByName: s.assignerName(ctx, c, by), AssignedAt: events.Instant(now),
+		PreviousAssignee: before.name, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID,
+		PreviousAssigneeType: before.typ, PreviousAssigneeID: before.id, Claimed: e.AssigneeClaimed, ChangedBy: by,
+		ChangedByName: name(), AssignedAt: events.Instant(now),
 		NeededBy: neededBy(ctx, s.q(), e.ID),
 	})
 }

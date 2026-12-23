@@ -182,6 +182,8 @@ erDiagram
     text archetype "not null"
     text assignee
     boolean assignee_claimed "not null"
+    uuid assignee_id
+    text assignee_type
     boolean blocked "not null"
     text blocked_by
     text blocked_reason

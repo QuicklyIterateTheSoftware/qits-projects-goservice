@@ -28,6 +28,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
@@ -149,6 +150,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		RoomHints:    &hints.Hub{},
 		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
 	}
+	d.Assignees = &assignees.Directory{Users: assignees.NewIdpUsers(auth.IdpURL(), tokens),
+		Agents: workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("assignees"))}
 	d.Dispatch = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch"))
 	listeners := work.Listeners(d)
 	triggers := desktriggers.New(d)
@@ -202,6 +205,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// pre-approved runs their met needs left held, once at boot.
 	go work.Service{D: d}.KeepSweepingWaits(ctx, work.WaitingSweepInterval)
 	go work.Service{D: d}.ResumeHeld(ctx)
+	// The assignees from before the ids get theirs, once.
+	go work.Service{D: d}.IdentifyHolders(ctx, work.IdentifyAgainAfter)
 	// The floor under the wrapper-endings listener: VERIFIED tickets
 	// whose wrapper release ended, every 10 minutes.
 	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneInterval)

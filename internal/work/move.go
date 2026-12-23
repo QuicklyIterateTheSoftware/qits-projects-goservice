@@ -46,6 +46,8 @@ type mover struct {
 	declared string
 	// agentName is the project agent's or the ad-hoc agent's name.
 	agentName string
+	// agentID is that agent's id at qits-workspaces; "" when its token says none.
+	agentID string
 }
 
 // described is the mover as a refusal names it.
@@ -71,7 +73,7 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 		}
 	case c.IsProjectAgent():
 		m.projectAgent, m.project = true, c.Claim(caller.ClaimProject)
-		m.agentName = s.projectAgentName(ctx, c, m.project)
+		m.agentName, m.agentID = s.projectAgentName(ctx, c, m.project), agentOf(c)
 		if forMove && s.startsRefined(ctx, m.project) {
 			m.declared = startRefined
 		}
@@ -94,7 +96,7 @@ func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
 		return m
 	}
 	if a != nil && c.Claim(caller.ClaimProject) == a.ProjectID {
-		m.adhoc, m.project, m.agentName = true, a.ProjectID, a.Name
+		m.adhoc, m.project, m.agentName, m.agentID = true, a.ProjectID, a.Name, id
 	}
 	return m
 }
@@ -324,11 +326,10 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 func personApproval(r *row, m mover) string {
 	ownDesk := m.desk && m.declared != "" && m.project != "" && m.project == r.ProjectID
 	ownAgent := m.projectAgent && m.declared != "" && m.project != "" && m.project == r.ProjectID &&
-		m.agentName != "" && m.agentName == deref(r.Assignee)
+		m.holds(r.Entity)
 	// A person leads an ad-hoc agent, so its work on an item is that person's
 	// decision: it needs no start_refined.
-	ownAdhoc := m.adhoc && m.project != "" && m.project == r.ProjectID &&
-		m.agentName != "" && m.agentName == deref(r.Assignee)
+	ownAdhoc := m.adhoc && m.project != "" && m.project == r.ProjectID && m.holds(r.Entity)
 	if m.person || ownDesk || ownAgent || ownAdhoc {
 		return ""
 	}
@@ -827,7 +828,8 @@ func insertRow(ctx context.Context, q *store.Queries, r *row) error {
 	if err := q.InsertEntity(ctx, store.InsertEntityParams{
 		ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: r.Slug,
 		SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
-		Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, CreatedBy: r.CreatedBy,
+		Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, AssigneeType: r.AssigneeType,
+		AssigneeID: r.AssigneeID, CreatedBy: r.CreatedBy,
 		RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
 		Priority: r.Priority, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}); err != nil {

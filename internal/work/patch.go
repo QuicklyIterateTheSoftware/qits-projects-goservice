@@ -33,20 +33,22 @@ var patchMoves = map[string]string{
 // edit is one patch, read (Java EntityWrite). A nil field is untouched; a
 // clear flag clears it.
 type edit struct {
-	title, description, impetus, ticketType, assignee, repositoryID *string
-	clearDescription, clearImpetus, clearAssignee                   bool
-	implementedAt, implementingAt                                   *time.Time
-	clearImplementedAt                                              bool
-	criteria                                                        []string
-	inspiredBy                                                      *string
-	clearInspiredBy                                                 bool
-	priority                                                        *int32
-	touchesPriority                                                 bool
-	tags                                                            []string
-	relatedTo                                                       *string
-	clearRelatedTo                                                  bool
-	errorIssue                                                      *string
-	clearErrorIssue                                                 bool
+	title, description, impetus, ticketType, repositoryID *string
+	clearDescription, clearImpetus                        bool
+	stated                                                statedHolder
+	holder                                                holderChange
+	implementedAt, implementingAt                         *time.Time
+	clearImplementedAt                                    bool
+	criteria                                              []string
+	inspiredBy                                            *string
+	clearInspiredBy                                       bool
+	priority                                              *int32
+	touchesPriority                                       bool
+	tags                                                  []string
+	relatedTo                                             *string
+	clearRelatedTo                                        bool
+	errorIssue                                            *string
+	clearErrorIssue                                       bool
 }
 
 func (w edit) touchesMarker() bool {
@@ -58,7 +60,7 @@ func (w edit) touchesMarker() bool {
 func (w edit) touchesScope() bool {
 	return w.title != nil || w.description != nil || w.clearDescription || w.impetus != nil || w.clearImpetus ||
 		w.ticketType != nil || w.repositoryID != nil ||
-		(!w.touchesMarker() && w.assignee == nil && !w.clearAssignee && w.criteria == nil && w.inspiredBy == nil && !w.clearInspiredBy &&
+		(!w.touchesMarker() && !w.stated.any && w.criteria == nil && w.inspiredBy == nil && !w.clearInspiredBy &&
 			!w.touchesPriority && w.tags == nil)
 }
 
@@ -147,14 +149,16 @@ func readPatch(archetype string, body ojson.Object, needRefusals []string) (edit
 			}
 		}
 	}
+	stated := statedHolderOf(body, patchText(body, wireAssignee), patchText(body, wireAssigneeType), patchText(body, wireAssigneeID))
+	add(stated.refusal())
 	if len(refused) > 0 {
 		return edit{}, badRequest(strings.Join(refused, "; "))
 	}
 	w := edit{
-		title: patchText(body, "title"), description: patchText(body, "description"),
+		stated: stated,
+		title:  patchText(body, "title"), description: patchText(body, "description"),
 		clearDescription: cleared(body, "description"), impetus: patchText(body, "impetus"),
 		clearImpetus: cleared(body, "impetus"), ticketType: patchText(body, "ticketType"),
-		assignee: patchText(body, wireAssignee), clearAssignee: cleared(body, wireAssignee),
 		repositoryID: patchText(body, "repositoryId"), clearImplementedAt: cleared(body, "implementedAt"),
 		inspiredBy: patchText(body, wireInspiredBy), clearInspiredBy: cleared(body, wireInspiredBy),
 		relatedTo: patchText(body, wireRelatedTo), clearRelatedTo: cleared(body, wireRelatedTo),
@@ -208,7 +212,7 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 			return Item{}, err
 		}
 	}
-	if perr == nil && body.Has(wireAssignee) {
+	if perr == nil && hasHolder(body) {
 		if err := s.refuseAnotherHoldersItem(ctx, c, &cur.Entity); err != nil {
 			return Item{}, err
 		}
@@ -235,6 +239,11 @@ func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []by
 	}
 	if w.repositoryID, err = s.repositoryIn(ctx, w.repositoryID, cur.ProjectID); err != nil {
 		return Item{}, err
+	}
+	if w.stated.any {
+		if w.holder, err = s.find(ctx, w.stated.against(heldBy(cur.Entity)), w.stated, heldBy(cur.Entity), cur.ProjectID); err != nil {
+			return Item{}, err
+		}
 	}
 	by := changedBy(c)
 	var written *row
@@ -288,26 +297,6 @@ func (s Service) projectAgentName(ctx context.Context, c caller.Caller, projectI
 		return ""
 	}
 	return strings.TrimPrefix(c.Subject(), prefix)
-}
-
-// refuseAnotherHoldersItem: a project agent's write of the assignee, on an
-// item another name holds, is a 409 (Java
-// WorkEntityDoors.refuseAnotherHoldersItem). A patch writes it when it names
-// assignee at all; PUT and a transition entry when the assignee they state
-// differs from the row's (qits-3422, see transition.go).
-func (s Service) refuseAnotherHoldersItem(ctx context.Context, c caller.Caller, cur *store.Entity) error {
-	if !c.IsProjectAgent() {
-		return nil
-	}
-	holder := deref(cur.Assignee)
-	if strings.TrimSpace(holder) == "" || holder == s.projectAgentName(ctx, c, cur.ProjectID) {
-		return nil
-	}
-	named := cur.ID
-	if q := qualify(s.slugOf(ctx, cur.ProjectID), cur.Number); q != nil {
-		named = *q
-	}
-	return conflict(named + " is assigned to " + holder + "; a project agent takes only unassigned work")
 }
 
 // replaceNeeds is a needs-only patch: no freeze and no status rule; the row
@@ -394,17 +383,8 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		}
 		r.TicketType = w.ticketType
 	}
-	assigneeBefore := cur.Assignee
-	switch {
-	case w.clearAssignee:
-		r.Assignee, r.AssigneeClaimed = nil, false
-	case w.assignee != nil:
-		if a := blankToNil(w.assignee); a == nil {
-			r.Assignee, r.AssigneeClaimed = nil, false
-		} else if *a != deref(r.Assignee) || r.Assignee == nil {
-			r.Assignee, r.AssigneeClaimed = a, true
-		}
-	}
+	holderBefore := heldBy(cur.Entity)
+	w.holder.apply(&r.Entity)
 	if w.repositoryID != nil {
 		r.RepositoryID = w.repositoryID
 	}
@@ -548,7 +528,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	if r.Archetype == lifecycle.Task && w.implementingAt != nil {
 		s.startEpic(ctx, owner, by)
 	}
-	s.publishAssigned(ctx, c, r.Entity, assigneeBefore)
+	s.publishAssigned(ctx, c, r.Entity, holderBefore)
 	return r, nil
 }
 

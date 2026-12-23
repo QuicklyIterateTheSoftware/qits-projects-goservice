@@ -16,7 +16,8 @@ import (
 // workspacesClient is the call site of the calls to qits-workspaces.
 const workspacesClient = "internal/workspaces.Client.do"
 
-// workspacesPact binds the fields that say whether an agent is ad-hoc, on which
+// workspacesPact binds what says who a work item can be assigned to, and the
+// fields that say whether an agent is ad-hoc, on which
 // the permission to schedule hangs (qits-4863). qits-workspaces records no ad-hoc
 // agent for getAgent, only a standing one: the pact binds where the kind stands,
 // and that another kind schedules nothing.
@@ -31,6 +32,46 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				a, err := c.AdhocAgent(ctx, op.Params["agentId"])
 				if err == nil && a != nil {
 					err = fmt.Errorf("a standing agent reads as the ad-hoc agent %+v", *a)
+				}
+				return err
+			}},
+		// The agents a work item can be assigned to (qits-5034): by name, and by id.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a project with agents starting up",
+			OperationID: "listAgents", Client: workspacesClient,
+			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].workId", "agents[].entityId"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.LiveAgents(ctx, op.Params["projectId"])
+				if err != nil {
+					return err
+				}
+				for _, a := range got {
+					if a.AgentID == "" || a.WorkID == "" || a.DisplayName() == "" || a.Removed() {
+						return fmt.Errorf("read %+v", a)
+					}
+				}
+				if len(got) == 0 {
+					return fmt.Errorf("read no agent")
+				}
+				return nil
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "an agent with a saved prompt draft",
+			OperationID: "getAgent", Client: workspacesClient, Consumes: []string{"agentId", "state", "entityId"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				a, err := c.AgentByID(ctx, op.Params["agentId"])
+				if err == nil && (a == nil || a.DisplayName() == "" || a.Removed()) {
+					err = fmt.Errorf("read %+v", a)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "no agent with that id",
+			OperationID: "getAgent", Client: workspacesClient,
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				a, err := c.AgentByID(ctx, op.Params["agentId"])
+				if err == nil && a != nil {
+					err = fmt.Errorf("read %+v", *a)
 				}
 				return err
 			}},

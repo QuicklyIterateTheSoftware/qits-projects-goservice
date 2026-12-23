@@ -198,7 +198,7 @@ func (q *Queries) GetComment(ctx context.Context, id string) (EntityComment, err
 }
 
 const getEntity = `-- name: GetEntity :one
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where id = $1
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where id = $1
 `
 
 func (q *Queries) GetEntity(ctx context.Context, id string) (Entity, error) {
@@ -240,12 +240,14 @@ func (q *Queries) GetEntity(ctx context.Context, id string) (Entity, error) {
 		&i.Priority,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssigneeType,
+		&i.AssigneeID,
 	)
 	return i, err
 }
 
 const getEntityByNumber = `-- name: GetEntityByNumber :one
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where project_id = $1 and number = $2
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where project_id = $1 and number = $2
 `
 
 type GetEntityByNumberParams struct {
@@ -292,12 +294,14 @@ func (q *Queries) GetEntityByNumber(ctx context.Context, arg GetEntityByNumberPa
 		&i.Priority,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssigneeType,
+		&i.AssigneeID,
 	)
 	return i, err
 }
 
 const getEntityForUpdate = `-- name: GetEntityForUpdate :one
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where id = $1 for update
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where id = $1 for update
 `
 
 func (q *Queries) GetEntityForUpdate(ctx context.Context, id string) (Entity, error) {
@@ -339,6 +343,8 @@ func (q *Queries) GetEntityForUpdate(ctx context.Context, id string) (Entity, er
 		&i.Priority,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssigneeType,
+		&i.AssigneeID,
 	)
 	return i, err
 }
@@ -361,6 +367,35 @@ func (q *Queries) GetMembership(ctx context.Context, childID string) (EntityMemb
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const identifyHolder = `-- name: IdentifyHolder :execrows
+update entity set assignee = $1::text, assignee_type = $2::text, assignee_id = $3::uuid
+where id = $4 and assignee = $5::text and assignee_id is null
+`
+
+type IdentifyHolderParams struct {
+	Name     string
+	Type     string
+	HolderID string
+	ID       string
+	Was      string
+}
+
+// Gives the item's assignee its id, unless somebody wrote the item's assignee
+// meanwhile. It is no edit: updated_at stays.
+func (q *Queries) IdentifyHolder(ctx context.Context, arg IdentifyHolderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, identifyHolder,
+		arg.Name,
+		arg.Type,
+		arg.HolderID,
+		arg.ID,
+		arg.Was,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertAudit = `-- name: InsertAudit :exec
@@ -440,8 +475,8 @@ const insertEntity = `-- name: InsertEntity :exec
 insert into entity (
     id, project_id, archetype, number, title, slug, slug_scope, description, status,
     ticket_type, impetus, assignee, assignee_claimed, created_by, repository_id, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
 `
 
 type InsertEntityParams struct {
@@ -466,6 +501,8 @@ type InsertEntityParams struct {
 	Priority        int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	AssigneeType    *string
+	AssigneeID      *string
 }
 
 func (q *Queries) InsertEntity(ctx context.Context, arg InsertEntityParams) error {
@@ -491,6 +528,8 @@ func (q *Queries) InsertEntity(ctx context.Context, arg InsertEntityParams) erro
 		arg.Priority,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.AssigneeType,
+		arg.AssigneeID,
 	)
 	return err
 }
@@ -557,7 +596,7 @@ func (q *Queries) InsertTag(ctx context.Context, arg InsertTagParams) error {
 }
 
 const listAgentWaitingBetween = `-- name: ListAgentWaitingBetween :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity
 where agent_waiting_since > $1 and agent_waiting_since <= $2 and agent_waiting_on is null
 order by agent_waiting_since, id
 `
@@ -614,6 +653,8 @@ func (q *Queries) ListAgentWaitingBetween(ctx context.Context, arg ListAgentWait
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
 		); err != nil {
 			return nil, err
 		}
@@ -853,7 +894,7 @@ func (q *Queries) ListCriteria(ctx context.Context, ids []string) ([]EntityAccep
 }
 
 const listEntities = `-- name: ListEntities :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where id = any($1::text[]) order by created_at, id
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where id = any($1::text[]) order by created_at, id
 `
 
 func (q *Queries) ListEntities(ctx context.Context, ids []string) ([]Entity, error) {
@@ -901,6 +942,8 @@ func (q *Queries) ListEntities(ctx context.Context, ids []string) ([]Entity, err
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
 		); err != nil {
 			return nil, err
 		}
@@ -1026,7 +1069,7 @@ func (q *Queries) ListPreApprovedAtRefinedWithNeeds(ctx context.Context) ([]stri
 }
 
 const listProjectEntities = `-- name: ListProjectEntities :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where project_id = $1 order by created_at, id
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where project_id = $1 order by created_at, id
 `
 
 func (q *Queries) ListProjectEntities(ctx context.Context, projectID string) ([]Entity, error) {
@@ -1074,6 +1117,8 @@ func (q *Queries) ListProjectEntities(ctx context.Context, projectID string) ([]
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
 		); err != nil {
 			return nil, err
 		}
@@ -1138,7 +1183,7 @@ func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]Lis
 }
 
 const listProjectRoots = `-- name: ListProjectRoots :many
-select e.id, e.causation_id, e.project_id, e.archetype, e.number, e.title, e.slug, e.slug_scope, e.description, e.status, e.blocked, e.dispatch_continues, e.pre_approved_by, e.blocked_by, e.blocked_reason, e.agent_waiting_since, e.agent_waiting_cause, e.agent_waiting_on, e.agent_activity_at, e.ticket_type, e.impetus, e.assignee, e.assignee_claimed, e.created_by, e.superseded_by_entity_id, e.outcome, e.repository_id, e.implemented_at, e.implementing_at, e.inspired_by, e.related_to, e.error_issue, e.priority, e.created_at, e.updated_at from entity e
+select e.id, e.causation_id, e.project_id, e.archetype, e.number, e.title, e.slug, e.slug_scope, e.description, e.status, e.blocked, e.dispatch_continues, e.pre_approved_by, e.blocked_by, e.blocked_reason, e.agent_waiting_since, e.agent_waiting_cause, e.agent_waiting_on, e.agent_activity_at, e.ticket_type, e.impetus, e.assignee, e.assignee_claimed, e.created_by, e.superseded_by_entity_id, e.outcome, e.repository_id, e.implemented_at, e.implementing_at, e.inspired_by, e.related_to, e.error_issue, e.priority, e.created_at, e.updated_at, e.assignee_type, e.assignee_id from entity e
 where e.project_id = $1 and e.archetype <> 'ISSUE'
   and not exists (select 1 from entity_membership m where m.child_id = e.id)
 order by e.created_at, e.id
@@ -1190,6 +1235,8 @@ func (q *Queries) ListProjectRoots(ctx context.Context, projectID string) ([]Ent
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
 		); err != nil {
 			return nil, err
 		}
@@ -1225,8 +1272,47 @@ func (q *Queries) ListTags(ctx context.Context, ids []string) ([]EntityTag, erro
 	return items, nil
 }
 
+const listUnidentifiedHolders = `-- name: ListUnidentifiedHolders :many
+select id, project_id, assignee::text as assignee, assignee_claimed from entity
+where btrim(coalesce(assignee, '')) <> '' and assignee_id is null and status not in ('DONE', 'DROPPED')
+order by project_id, created_at, id
+`
+
+type ListUnidentifiedHoldersRow struct {
+	ID              string
+	ProjectID       string
+	Assignee        string
+	AssigneeClaimed bool
+}
+
+// The items not at an end whose assignee is a name without an id.
+func (q *Queries) ListUnidentifiedHolders(ctx context.Context) ([]ListUnidentifiedHoldersRow, error) {
+	rows, err := q.db.Query(ctx, listUnidentifiedHolders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnidentifiedHoldersRow
+	for rows.Next() {
+		var i ListUnidentifiedHoldersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVerifiedToReconcile = `-- name: ListVerifiedToReconcile :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' or e.archetype = 'EPIC' and exists (
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' or e.archetype = 'EPIC' and exists (
     select 1 from entity_comment c where c.entity_id = e.id and strpos(c.body, $1::text) > 0))
 order by e.project_id, e.number
 `
@@ -1280,6 +1366,8 @@ func (q *Queries) ListVerifiedToReconcile(ctx context.Context, asksAgain string)
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
 		); err != nil {
 			return nil, err
 		}
@@ -1387,7 +1475,8 @@ update entity set
     agent_activity_at = $15, ticket_type = $16, impetus = $17, assignee = $18,
     assignee_claimed = $19, created_by = $20, superseded_by_entity_id = $21, outcome = $22,
     repository_id = $23, implemented_at = $24, implementing_at = $25, inspired_by = $26,
-    related_to = $27, error_issue = $28, priority = $29, updated_at = $30
+    related_to = $27, error_issue = $28, priority = $29, updated_at = $30,
+    assignee_type = $31, assignee_id = $32
 where id = $1
 `
 
@@ -1422,6 +1511,8 @@ type SaveEntityParams struct {
 	ErrorIssue           *string
 	Priority             int32
 	UpdatedAt            time.Time
+	AssigneeType         *string
+	AssigneeID           *string
 }
 
 // Writes every column a write may change.
@@ -1457,6 +1548,8 @@ func (q *Queries) SaveEntity(ctx context.Context, arg SaveEntityParams) error {
 		arg.ErrorIssue,
 		arg.Priority,
 		arg.UpdatedAt,
+		arg.AssigneeType,
+		arg.AssigneeID,
 	)
 	return err
 }

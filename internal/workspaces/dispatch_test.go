@@ -24,7 +24,7 @@ func TestDispatch(t *testing.T) {
 	s := workspaces.Subject{WorkID: "w1", QualifiedID: "qits-7", Title: "T \"q\"", Status: "IMPLEMENTING", Archetype: "TICKET"}
 	got, err := c.Dispatch(ctx, "r1", "ticket/qits-7", s, "go")
 	if err != nil || got.AgentID != "a1" || *got.WorkspaceRowID != 41 || *got.RepositoryID != "r1" || !got.Fresh ||
-		*got.AgentLaunch != "SCHEDULED" || got.Assignee() != "ws-agent-41" {
+		*got.AgentLaunch != "SCHEDULED" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	want := `{"repositoryId":"r1","wrapperBranch":"ticket/qits-7","workId":"w1","entityId":"qits-7",` +
@@ -39,9 +39,9 @@ func TestDispatch(t *testing.T) {
 	if !strings.HasSuffix(f.seen[1], `{"repositoryId":"r1","wrapperBranch":"epic/qits-8","workId":"w2","entityBlocked":true,"epicId":"w2","instruction":"i"}`) {
 		t.Fatalf("sent %s", f.seen[1])
 	}
-	// No identity: "agent <id>"; no launch: nil.
+	// No launch: nil.
 	reply = answer(200, `{"agent":{"agentId":"a2"}}`)
-	if got, err := c.Dispatch(ctx, "r", "b", workspaces.Subject{}, "i"); err != nil || got.Assignee() != "agent a2" ||
+	if got, err := c.Dispatch(ctx, "r", "b", workspaces.Subject{}, "i"); err != nil || got.AgentID != "a2" ||
 		got.AgentLaunch != nil || got.WorkspaceRowID != nil || got.Fresh {
 		t.Fatalf("%+v %v", got, err)
 	}

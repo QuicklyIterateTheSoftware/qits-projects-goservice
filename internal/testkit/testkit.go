@@ -346,6 +346,7 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 		Repositories: repostub.Stub{GithostURL: "https://githost.example.test", Log: log},
 		Githost:      &Githost{},
 		Workspaces:   &Workspaces{},
+		Assignees:    NewHolders("dev", "someone", "other", "ann", "holder").AddAgents("ada", "bob", "adhoc-one").Directory(),
 		RoomHints:    &hints.Hub{Debounce: 10 * time.Millisecond},
 	}
 	refinement.Attach(d)
@@ -437,6 +438,9 @@ func (g *Githost) AddWrapper(projectID, slug, projectYML string) string {
 	return id
 }
 
+// AgentID is the id of the agent a fake dispatch makes.
+const AgentID = "00000000-0000-4000-8000-000000000041"
+
 // Workspaces is a fake qits-workspaces: agents by work item, the work item
 // of each agent, and a record of the turns and signals it was sent.
 type Workspaces struct {
@@ -456,7 +460,7 @@ type Workspaces struct {
 	Asked   [][]string
 	turns   []Turn
 	signals []workspaces.Signal
-	// Made is what Dispatch answers, with its agent's id "agent-41" when
+	// Made is what Dispatch answers, with its agent's id AgentID when
 	// it names none; DispatchErr fails it instead.
 	Made        workspaces.Dispatched
 	DispatchErr error
@@ -482,7 +486,7 @@ func (w *Workspaces) Dispatch(_ context.Context, repositoryID, branch string, s 
 	}
 	made := w.Made
 	if made.AgentID == "" {
-		made.AgentID = "agent-41"
+		made.AgentID = AgentID
 	}
 	return made, nil
 }

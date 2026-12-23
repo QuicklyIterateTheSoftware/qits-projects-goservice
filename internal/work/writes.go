@@ -122,7 +122,7 @@ func save(ctx context.Context, q *store.Queries, e store.Entity) error {
 		CreatedBy: e.CreatedBy, SupersededByEntityID: e.SupersededByEntityID, Outcome: e.Outcome,
 		RepositoryID: e.RepositoryID, ImplementedAt: e.ImplementedAt, ImplementingAt: e.ImplementingAt,
 		InspiredBy: e.InspiredBy, RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue, Priority: e.Priority,
-		UpdatedAt: e.UpdatedAt,
+		UpdatedAt: e.UpdatedAt, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID,
 	})
 }
 
@@ -205,6 +205,9 @@ func snapshot(r *row) string {
 		Set("outcome", e.Outcome).Set("repositoryId", e.RepositoryID).
 		Set("implementedAt", events.InstantPtr(e.ImplementedAt)).
 		Set("implementingAt", events.InstantPtr(e.ImplementingAt))
+	if e.AssigneeID != nil {
+		m.Set("assigneeType", e.AssigneeType).Set("assigneeId", *e.AssigneeID)
+	}
 	if e.InspiredBy != nil {
 		m.Set("inspiredByIdeaId", *e.InspiredBy)
 	}

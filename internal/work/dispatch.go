@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -424,10 +424,10 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 		turn := s.D.Dispatch.Turn(ctx, recorded.ID, instruction)
 		handedOn = &turn
 	}
-	if recorded, err = s.setAssignee(ctx, recorded.ID, made.Assignee(), by); err != nil {
+	if recorded, err = s.setAssignee(ctx, recorded.ID, made.AgentID, q, by); err != nil {
 		return Dispatch{}, err
 	}
-	body := dispatchComment(strings.ToLower(recorded.Archetype), t.branch, made, phase, mode, handedOn)
+	body := dispatchComment(strings.ToLower(recorded.Archetype), t.branch, q, made, phase, mode, handedOn)
 	if m.desk {
 		body += " Dispatched by the delivery desk under rule `" + deref(rule) + "`."
 	}
@@ -768,28 +768,22 @@ func (s Service) setPreApprovedBy(ctx context.Context, id string, who *string, b
 
 // setAssignee is Java AssigneeWrites.dispatch: the agent holds the item,
 // not a person, so the next press goes through; EntityAssigned when it
-// changed.
-func (s Service) setAssignee(ctx context.Context, id, assignee string, by *string) (store.Entity, error) {
-	var before *string
+// changed. The name is the agent's display name, the item's qualified id.
+func (s Service) setAssignee(ctx context.Context, id, agentID, name string, by *string) (store.Entity, error) {
+	var before held
 	e, err := s.setColumn(ctx, id, by, func(r *row) {
-		before = r.Assignee
-		r.Assignee = blankToNil(&assignee)
-		r.AssigneeClaimed = false
+		before = heldBy(r.Entity)
+		typ := assignees.Agent
+		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed = &name, &typ, &agentID, false
 	})
-	if err != nil || deref(before) == deref(e.Assignee) {
+	if err != nil {
 		return e, err
 	}
-	now := s.D.Clock()
-	slug := s.slugOf(ctx, e.ProjectID)
-	name := s.userName(ctx, by)
-	if name == nil {
-		name = by
-	}
-	s.D.Publisher().Publish(ctx, events.NameEntityAssigned, now, events.EntityAssigned{
-		EntityID: e.ID, ProjectID: s.slugOrID(ctx, e.ProjectID), Archetype: e.Archetype, Number: e.Number,
-		QualifiedID: qualify(slug, e.Number), Title: e.Title, Status: e.Status, Assignee: e.Assignee,
-		PreviousAssignee: before, Claimed: e.AssigneeClaimed, ChangedBy: by, ChangedByName: name,
-		AssignedAt: events.Instant(now), NeededBy: neededBy(ctx, s.q(), e.ID),
+	s.announceAssigned(ctx, e, before, by, func() *string {
+		if n := s.userName(ctx, by); n != nil {
+			return n
+		}
+		return by
 	})
 	return e, nil
 }
@@ -806,12 +800,12 @@ func (s Service) say(ctx context.Context, e store.Entity, body string, by *strin
 }
 
 // dispatchComment is Java EntityDispatch.comment.
-func dispatchComment(noun, branch string, made workspaces.Dispatched, phase, mode string, handedOn *workspaces.Turn) string {
+func dispatchComment(noun, branch, holder string, made workspaces.Dispatched, phase, mode string, handedOn *workspaces.Turn) string {
 	phaseSuffix := ""
 	if mode == modePhase {
 		phaseSuffix = " This run stops after that phase: the next one starts when somebody presses again."
 	}
-	assignee := " Assignee: `" + made.Assignee() + "`."
+	assignee := " Assignee: `" + holder + "`."
 	switch {
 	case handedOn != nil && handedOn.Spoken():
 		return "An agent was already working on this " + noun + " on `" + branch + "`; handed it the " + phase + " phase." +

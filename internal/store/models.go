@@ -211,6 +211,8 @@ type Entity struct {
 	Priority             int32
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	AssigneeType         *string
+	AssigneeID           *string
 }
 
 type EntityAcceptanceCriterion struct {

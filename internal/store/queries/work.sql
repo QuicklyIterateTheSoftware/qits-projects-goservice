@@ -11,8 +11,8 @@ returning (next_number - 1)::bigint as number;
 insert into entity (
     id, project_id, archetype, number, title, slug, slug_scope, description, status,
     ticket_type, impetus, assignee, assignee_claimed, created_by, repository_id, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21);
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23);
 
 -- name: GetEntity :one
 select * from entity where id = $1;
@@ -45,8 +45,21 @@ update entity set
     agent_activity_at = $15, ticket_type = $16, impetus = $17, assignee = $18,
     assignee_claimed = $19, created_by = $20, superseded_by_entity_id = $21, outcome = $22,
     repository_id = $23, implemented_at = $24, implementing_at = $25, inspired_by = $26,
-    related_to = $27, error_issue = $28, priority = $29, updated_at = $30
+    related_to = $27, error_issue = $28, priority = $29, updated_at = $30,
+    assignee_type = $31, assignee_id = $32
 where id = $1;
+
+-- name: ListUnidentifiedHolders :many
+-- The items not at an end whose assignee is a name without an id.
+select id, project_id, assignee::text as assignee, assignee_claimed from entity
+where btrim(coalesce(assignee, '')) <> '' and assignee_id is null and status not in ('DONE', 'DROPPED')
+order by project_id, created_at, id;
+
+-- name: IdentifyHolder :execrows
+-- Gives the item's assignee its id, unless somebody wrote the item's assignee
+-- meanwhile. It is no edit: updated_at stays.
+update entity set assignee = @name::text, assignee_type = @type::text, assignee_id = @holder_id::uuid
+where id = @id and assignee = @was::text and assignee_id is null;
 
 -- name: SetEntityPriority :exec
 update entity set priority = $2, updated_at = $3 where id = $1;

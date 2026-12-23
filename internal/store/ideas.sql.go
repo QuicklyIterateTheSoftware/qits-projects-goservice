@@ -215,7 +215,7 @@ func (q *Queries) ListIdeasEnabledBy(ctx context.Context, enabledBy *string) ([]
 }
 
 const listInspiredBy = `-- name: ListInspiredBy :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at from entity where inspired_by = $1 order by created_at, id
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where inspired_by = $1 order by created_at, id
 `
 
 // The work naming an idea as its inspiration, every status, oldest first.
@@ -264,6 +264,8 @@ func (q *Queries) ListInspiredBy(ctx context.Context, inspiredBy *string) ([]Ent
 			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
 		); err != nil {
 			return nil, err
 		}

@@ -147,7 +147,7 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 			lq := listQuery{
 				archetype: query(r, "archetype"), status: query(r, "status"), parent: query(r, "parent"),
 				outcome: query(r, "outcome"), supersededBy: query(r, "supersededBy"), tag: query(r, "tag"),
-				assignee: query(r, "assignee"), unassigned: query(r, "unassigned"), active: query(r, "active"),
+				assignee: query(r, "assignee"), assigneeID: query(r, wireAssigneeID), unassigned: query(r, "unassigned"), active: query(r, "active"),
 				order: query(r, "order"), limit: query(r, "limit"), errorIssue: query(r, "errorIssue"),
 			}
 			rows, err := s.list(r.Context(), r.PathValue("project"), lq)

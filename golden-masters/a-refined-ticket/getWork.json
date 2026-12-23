@@ -14,6 +14,8 @@
   "ticketType": "BUG",
   "impetus": "A new container fails its migration at boot: the database refuses the connection.",
   "assignee": null,
+  "assigneeType": null,
+  "assigneeId": null,
   "createdBy": "contract-seeder",
   "supersededBy": null,
   "supersededByQualifiedId": null,

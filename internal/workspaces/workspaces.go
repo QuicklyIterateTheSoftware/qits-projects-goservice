@@ -409,16 +409,6 @@ type Dispatched struct {
 	RepositoryID   *string
 	Fresh          bool
 	AgentLaunch    *string
-	AgentIdentity  *string
-}
-
-// Assignee is who the item is assigned to: the agent's identity, else
-// "agent <id>".
-func (d Dispatched) Assignee() string {
-	if d.AgentIdentity != nil && strings.TrimSpace(*d.AgentIdentity) != "" {
-		return *d.AgentIdentity
-	}
-	return "agent " + d.AgentID
 }
 
 // DispatchTimeout bounds one dispatch, as Java's.
@@ -463,10 +453,9 @@ func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch strin
 		return Dispatched{}, failed(fmt.Sprintf("qits-workspaces answered %d: %s", status, string(raw)))
 	}
 	var answer struct {
-		Agent         map[string]any `json:"agent"`
-		Fresh         any            `json:"fresh"`
-		AgentLaunch   any            `json:"agentLaunch"`
-		AgentIdentity any            `json:"agentIdentity"`
+		Agent       map[string]any `json:"agent"`
+		Fresh       any            `json:"fresh"`
+		AgentLaunch any            `json:"agentLaunch"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil {
 		return Dispatched{}, failed("qits-workspaces answered something unreadable: " + err.Error())
@@ -483,9 +472,6 @@ func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch strin
 	if answer.AgentLaunch != nil {
 		launch := fmt.Sprint(answer.AgentLaunch)
 		out.AgentLaunch = &launch
-	}
-	if who, ok := answer.AgentIdentity.(string); ok && strings.TrimSpace(who) != "" {
-		out.AgentIdentity = &who
 	}
 	c.Log.Info("qits-workspaces dispatched an agent", "agent", id, "branch", wrapperBranch, "fresh", out.Fresh)
 	return out, nil

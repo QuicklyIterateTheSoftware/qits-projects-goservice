@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
@@ -15,7 +16,7 @@ import (
 
 // The wire slots of the registry's properties (Java EntityWireProperties).
 
-// slot is one property's wire name, whether a patch may clear it, and its
+// slot is one property's wire name (the property's own when ""), whether a patch may clear it, and its
 // schema.
 type slot struct {
 	prop      string
@@ -38,6 +39,9 @@ const (
 	wireErrorIssue = "errorIssue"
 	wireRelatedTo  = "relatedTo"
 	wireAssignee   = "assignee"
+	// The assignee by id: both or neither.
+	wireAssigneeType = "assigneeType"
+	wireAssigneeID   = "assigneeId"
 )
 
 const dependsOnRetired = `dependsOn is retired: name what this waits for in needs, e.g. "needs":[{"item":"qits-12","status":"VERIFIED"}]`
@@ -83,7 +87,11 @@ var slots = []slot{
 	{lifecycle.PropStatus, "", true, oneOfSchema("The lifecycle status.", lifecycle.Lifecycle)},
 	{lifecycle.PropTicketType, "", false, oneOfSchema("A ticket's kind.", lifecycle.TicketTypes)},
 	{lifecycle.PropImpetus, "", true, nonBlankSchema("Why a ticket came about, in the reporter's words; usually one sentence.")},
-	{lifecycle.PropAssignee, "", true, textSchema("Who is looking at it; free text.")},
+	{lifecycle.PropAssignee, "", true, textSchema("Who holds it: the name of a user or of a live agent of the project." +
+		" A name both have is written user:<name> or agent:<name>.")},
+	{lifecycle.PropAssignee, wireAssigneeType, true, oneOfSchema("What assigneeId is the id of. Stated with assigneeId, never alone.", assignees.Types)},
+	{lifecycle.PropAssignee, wireAssigneeID, true, textSchema("Who holds it, by id instead of by name: a user's subject at qits-idp, or an" +
+		" agent's id at qits-workspaces.")},
 	{lifecycle.PropSupersededBy, "", true, textSchema("The id of the item a DROPPED entity names as what answers for it: the duplicate it" +
 		" repeats, the item whose change resolved it, or the successor that replaced it." +
 		" Required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED, refused with" +
@@ -104,7 +112,9 @@ var slots = []slot{
 
 func init() {
 	for i := range slots {
-		slots[i].wire = wireName(slots[i].prop)
+		if slots[i].wire == "" {
+			slots[i].wire = wireName(slots[i].prop)
+		}
 	}
 }
 

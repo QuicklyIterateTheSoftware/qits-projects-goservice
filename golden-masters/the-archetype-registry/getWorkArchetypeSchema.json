@@ -29,7 +29,19 @@
     },
     "assignee": {
       "type": "string",
-      "description": "Who is looking at it; free text."
+      "description": "Who holds it: the name of a user or of a live agent of the project. A name both have is written user:<name> or agent:<name>."
+    },
+    "assigneeType": {
+      "type": "string",
+      "description": "What assigneeId is the id of. Stated with assigneeId, never alone.",
+      "enum": [
+        "USER",
+        "AGENT"
+      ]
+    },
+    "assigneeId": {
+      "type": "string",
+      "description": "Who holds it, by id instead of by name: a user's subject at qits-idp, or an agent's id at qits-workspaces."
     },
     "acceptanceCriteria": {
       "type": "array",

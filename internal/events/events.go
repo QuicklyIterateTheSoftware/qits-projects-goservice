@@ -144,22 +144,29 @@ type EntityCreated struct {
 	CreatedAt     string  `json:"createdAt"`
 }
 
-// EntityAssigned: a work item's assignee changed.
+// EntityAssigned: a work item's assignee changed. Assignee and
+// PreviousAssignee are the names; who holds it is told by the ids.
 type EntityAssigned struct {
-	EntityID         string   `json:"entityId"`
-	ProjectID        string   `json:"projectId"`
-	Archetype        string   `json:"archetype"`
-	Number           int64    `json:"number"`
-	QualifiedID      *string  `json:"qualifiedId"`
-	Title            string   `json:"title"`
-	Status           string   `json:"status"`
-	Assignee         *string  `json:"assignee"`
-	PreviousAssignee *string  `json:"previousAssignee"`
-	Claimed          bool     `json:"claimed"`
-	ChangedBy        *string  `json:"changedBy"`
-	ChangedByName    *string  `json:"changedByName"`
-	AssignedAt       string   `json:"assignedAt"`
-	NeededBy         []string `json:"neededBy"`
+	EntityID         string  `json:"entityId"`
+	ProjectID        string  `json:"projectId"`
+	Archetype        string  `json:"archetype"`
+	Number           int64   `json:"number"`
+	QualifiedID      *string `json:"qualifiedId"`
+	Title            string  `json:"title"`
+	Status           string  `json:"status"`
+	Assignee         *string `json:"assignee"`
+	PreviousAssignee *string `json:"previousAssignee"`
+	// The types (USER or AGENT) and the ids of the two holders; null for
+	// nobody, and for a name from before the ids (qits-5034).
+	AssigneeType         *string  `json:"assigneeType"`
+	AssigneeID           *string  `json:"assigneeId"`
+	PreviousAssigneeType *string  `json:"previousAssigneeType"`
+	PreviousAssigneeID   *string  `json:"previousAssigneeId"`
+	Claimed              bool     `json:"claimed"`
+	ChangedBy            *string  `json:"changedBy"`
+	ChangedByName        *string  `json:"changedByName"`
+	AssignedAt           string   `json:"assignedAt"`
+	NeededBy             []string `json:"neededBy"`
 }
 
 // EntityTransitioned: work items moved, one entry each.

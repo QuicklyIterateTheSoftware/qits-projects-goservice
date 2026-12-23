@@ -180,6 +180,10 @@ type Item struct {
 	TicketType   *string `json:"ticketType"`
 	Impetus      *string `json:"impetus"`
 	Assignee     *string `json:"assignee"`
+	// AssigneeType is USER or AGENT, AssigneeID that user's or agent's id;
+	// both nil for nobody, and for a name from before the ids.
+	AssigneeType *string `json:"assigneeType"`
+	AssigneeID   *string `json:"assigneeId"`
 	CreatedBy    *string `json:"createdBy"`
 	SupersededBy *string `json:"supersededBy"`
 	// The qualified ids of the item SupersededBy names and of the parent.
@@ -229,6 +233,8 @@ type Summary struct {
 	TicketType              *string    `json:"ticketType"`
 	Impetus                 *string    `json:"impetus"`
 	Assignee                *string    `json:"assignee"`
+	AssigneeType            *string    `json:"assigneeType"`
+	AssigneeID              *string    `json:"assigneeId"`
 	CreatedBy               *string    `json:"createdBy"`
 	SupersededBy            *string    `json:"supersededBy"`
 	SupersededByQualifiedID *string    `json:"supersededByQualifiedId"`
@@ -299,7 +305,7 @@ func (r *row) wire(slug string, now time.Time) Item {
 		ID: e.ID, Archetype: e.Archetype, ProjectID: e.ProjectID, Number: e.Number,
 		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug, SlugScope: e.SlugScope,
 		Description: e.Description, Status: e.Status, TicketType: e.TicketType, Impetus: e.Impetus,
-		Assignee: e.Assignee, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
+		Assignee: e.Assignee, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
 		Outcome: e.Outcome, RepositoryID: e.RepositoryID, ImplementedAt: events.InstantPtr(e.ImplementedAt),
 		ImplementingAt: events.InstantPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
 		Priority: e.Priority, CreatedAt: events.Instant(e.CreatedAt), UpdatedAt: events.Instant(e.UpdatedAt),
@@ -386,7 +392,7 @@ func (r *row) summary(slug string, now time.Time, needs []NeedRef) Summary {
 	s := Summary{
 		ID: it.ID, Archetype: it.Archetype, ProjectID: it.ProjectID, ProjectSlug: it.ProjectSlug, Number: it.Number, QualifiedID: it.QualifiedID,
 		Title: it.Title, Slug: it.Slug, SlugScope: it.SlugScope, Status: it.Status, TicketType: it.TicketType,
-		Impetus: it.Impetus, Assignee: it.Assignee, CreatedBy: it.CreatedBy, SupersededBy: it.SupersededBy,
+		Impetus: it.Impetus, Assignee: it.Assignee, AssigneeType: it.AssigneeType, AssigneeID: it.AssigneeID, CreatedBy: it.CreatedBy, SupersededBy: it.SupersededBy,
 		Outcome: it.Outcome, RepositoryID: it.RepositoryID, ImplementedAt: it.ImplementedAt,
 		ImplementingAt: it.ImplementingAt, Parent: it.Parent, Position: it.Position, Priority: it.Priority,
 		CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Blocked: it.Blocked, BlockSource: it.BlockSource,

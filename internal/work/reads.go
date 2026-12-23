@@ -113,6 +113,7 @@ func (s Service) createChild(ctx context.Context, c caller.Caller, parent store.
 // listQuery is GET /projects/{project}/work's query.
 type listQuery struct {
 	archetype, status, parent, outcome, supersededBy, tag, assignee *string
+	assigneeID                                                      *string
 	unassigned, active, order, limit, errorIssue                    *string
 }
 
@@ -155,6 +156,15 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 	}
 	if holder != "" && takeable {
 		return nil, badRequest("assignee and unassigned exclude each other")
+	}
+	holderID := ""
+	if lq.assigneeID != nil {
+		if holderID = strings.TrimSpace(*lq.assigneeID); !uuidShape.MatchString(holderID) {
+			return nil, badRequest("assigneeId must be the id of a user or an agent (a UUID); by name, use assignee")
+		}
+		if takeable {
+			return nil, badRequest("assigneeId and unassigned exclude each other")
+		}
 	}
 	activeOnly, err := flag("active", lq.active)
 	if err != nil {
@@ -251,6 +261,7 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 		sum := r.summary(p.Slug, now, needs[r.ID])
 		switch {
 		case holder != "" && strings.TrimSpace(deref(r.Assignee)) != holder,
+			holderID != "" && !strings.EqualFold(deref(r.AssigneeID), holderID),
 			takeable && !isTakeable(sum),
 			activeOnly && (r.Status == lifecycle.Verified || r.Status == lifecycle.Done || r.Status == lifecycle.Dropped):
 			continue

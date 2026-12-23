@@ -228,21 +228,20 @@ func TestDispatchStartsThePhase(t *testing.T) {
 	f.set(id, "status", "READY_FOR_DEV")
 	f.set(id, "pre_approved_by", "dana")
 	row := int64(41)
-	ws.Made = workspaces.Dispatched{AgentID: "agent-41", WorkspaceRowID: &row, Fresh: true, AgentLaunch: text("SCHEDULED"),
-		AgentIdentity: text("ws-agent-41")}
+	ws.Made = workspaces.Dispatched{AgentID: testkit.AgentID, WorkspaceRowID: &row, Fresh: true, AgentLaunch: text("SCHEDULED")}
 	f.env.Bus.Reset()
 	code, raw := f.env.Call(t, "POST", api+"/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}
-	want := `{"dispatch":{"entityId":"` + id + `","archetype":"TICKET","phase":"implement","mode":"PHASE","agentId":"agent-41",` +
+	want := `{"dispatch":{"entityId":"` + id + `","archetype":"TICKET","phase":"implement","mode":"PHASE","agentId":"` + testkit.AgentID + `",` +
 		`"workspaceRowId":41,"repositoryId":"wrap-a","branch":"ticket/` + q + `","fresh":true,"agentLaunch":"SCHEDULED",` +
-		`"assignee":"ws-agent-41"}}`
+		`"assignee":"` + q + `"}}`
 	if strings.TrimSpace(string(raw)) != want {
 		t.Fatalf("answer\n%s\nwant\n%s", raw, want)
 	}
 	if f.status(q) != "IMPLEMENTING" || f.row(id, "dispatch_continues") != false || f.row(id, "pre_approved_by") != nil ||
-		f.row(id, "assignee") != "ws-agent-41" || f.row(id, "assignee_claimed") != false {
+		f.row(id, "assignee") != q || f.row(id, "assignee_type") != "AGENT" || f.row(id, "assignee_id::text") != testkit.AgentID || f.row(id, "assignee_claimed") != false {
 		t.Fatalf("row: %s %v %v %v", f.status(q), f.row(id, "dispatch_continues"), f.row(id, "pre_approved_by"), f.row(id, "assignee"))
 	}
 	d := ws.Dispatches[0]
@@ -252,7 +251,7 @@ func TestDispatchStartsThePhase(t *testing.T) {
 		t.Fatalf("dispatched %+v", d)
 	}
 	said := f.said(q)
-	if said[len(said)-1] != "Dispatched a coding agent onto `ticket/"+q+"` for the implement phase. Assignee: `ws-agent-41`."+
+	if said[len(said)-1] != "Dispatched a coding agent onto `ticket/"+q+"` for the implement phase. Assignee: `"+q+"`."+
 		" This run stops after that phase: the next one starts when somebody presses again." {
 		t.Fatalf("said %q", said)
 	}
@@ -353,28 +352,28 @@ func TestDispatchOntoARunningAgent(t *testing.T) {
 	f.set(id, "status", "IMPLEMENTING")
 	f.press(200, q, "PHASE", f.admin)
 	said := f.said(q)
-	if said[len(said)-1] != "An agent is already working on this ticket on `ticket/"+q+"`; left it to carry on. Assignee: `agent agent-41`."+
+	if said[len(said)-1] != "An agent is already working on this ticket on `ticket/"+q+"`; left it to carry on. Assignee: `"+q+"`."+
 		" It stops after its current phase: the next one starts when somebody presses again." || len(ws.Turns()) != 0 {
 		t.Fatalf("left: %q %v", said, ws.Turns())
 	}
 	f.set(id, "status", "READY_FOR_DEV")
 	f.press(200, q, "FLOW", f.admin)
 	if said := f.said(q); said[len(said)-1] != "An agent was already working on this ticket on `ticket/"+q+"`; handed it the implement"+
-		" phase. Assignee: `agent agent-41`." || len(ws.Turns()) != 1 {
+		" phase. Assignee: `"+q+"`." || len(ws.Turns()) != 1 {
 		t.Fatalf("handed: %q", said)
 	}
 	f.set(id, "status", "READY_FOR_DEV")
 	ws.Outcome, ws.Detail = workspaces.CouldNot, "socket closed"
 	f.press(200, q, "FLOW", f.admin)
 	if said := f.said(q); said[len(said)-1] != "Started the implement phase, but its turn could not be handed to the agent already"+
-		" running on `ticket/"+q+"`: socket closed. The status stands; prompt the agent by hand. Assignee: `agent agent-41`." {
+		" running on `ticket/"+q+"`: socket closed. The status stands; prompt the agent by hand. Assignee: `"+q+"`." {
 		t.Fatalf("not handed: %q", said)
 	}
 	f.set(id, "status", "READY_FOR_DEV")
 	ws.Detail = ""
 	f.press(200, q, "PHASE", f.admin)
 	if said := f.said(q); said[len(said)-1] != "Started the implement phase, but its turn could not be handed to the agent already"+
-		" running on `ticket/"+q+"`: COULD_NOT. The status stands; prompt the agent by hand. Assignee: `agent agent-41`."+
+		" running on `ticket/"+q+"`: COULD_NOT. The status stands; prompt the agent by hand. Assignee: `"+q+"`."+
 		" This run stops after that phase: the next one starts when somebody presses again." {
 		t.Fatalf("no detail: %q", said)
 	}

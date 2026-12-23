@@ -16,6 +16,7 @@ import (
 
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -79,6 +80,9 @@ type Deps struct {
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
+	// Assignees finds the users and the agents a work item can be assigned
+	// to; nil finds nobody and says so: every new assignee is a 503.
+	Assignees *assignees.Directory
 	// NamedAgents tells which named agent a token subject is; nil is
 	// NoNamedAgents, which knows none. desk.Attach sets it.
 	NamedAgents NamedAgents

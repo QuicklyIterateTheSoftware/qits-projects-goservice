@@ -16,6 +16,8 @@
       "ticketType": null,
       "impetus": null,
       "assignee": null,
+      "assigneeType": null,
+      "assigneeId": null,
       "createdBy": null,
       "supersededBy": null,
       "supersededByQualifiedId": null,

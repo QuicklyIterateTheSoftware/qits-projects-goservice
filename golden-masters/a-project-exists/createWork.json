@@ -14,6 +14,8 @@
   "ticketType": "MAINTENANCE",
   "impetus": "No deployed consumer's pact has used toggle `checkout-v2` since 2026-01-01T00:00:00Z.",
   "assignee": null,
+  "assigneeType": null,
+  "assigneeId": null,
   "createdBy": "dev",
   "supersededBy": null,
   "supersededByQualifiedId": null,

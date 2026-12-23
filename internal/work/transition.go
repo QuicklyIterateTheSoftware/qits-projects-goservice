@@ -21,14 +21,16 @@ import (
 // entry is one entity's whole post-state (Java EntityTransition). Members
 // it has no slot for are ignored, as Jackson ignores them.
 type entry struct {
-	archetype                               *string
-	parent                                  *string
-	position                                *int
-	title, description, status, ticketType  *string
-	impetus, assignee, supersededBy, repoID *string
-	implementedAt                           *time.Time
-	criteria                                []string
-	outcome                                 *string
+	archetype                              *string
+	parent                                 *string
+	position                               *int
+	title, description, status, ticketType *string
+	impetus, supersededBy, repoID          *string
+	stated                                 statedHolder
+	holder                                 holderChange
+	implementedAt                          *time.Time
+	criteria                               []string
+	outcome                                *string
 }
 
 // unreadable is the 400 of an entry Jackson would not read; why stands in
@@ -51,15 +53,21 @@ func readEntry(v json.RawMessage) (*entry, error) {
 		return nil, badRequest(dependsOnRetired)
 	}
 	e := &entry{}
+	var assignee, assigneeType, assigneeID *string
 	texts := []struct {
 		name string
 		to   **string
 	}{{"title", &e.title}, {"description", &e.description}, {"status", &e.status}, {"impetus", &e.impetus},
-		{"assignee", &e.assignee}, {"supersededBy", &e.supersededBy}, {"repositoryId", &e.repoID}}
+		{wireAssignee, &assignee},
+		{wireAssigneeType, &assigneeType}, {wireAssigneeID, &assigneeID}, {"supersededBy", &e.supersededBy}, {"repositoryId", &e.repoID}}
 	for _, t := range texts {
 		if *t.to, err = textMember(body, t.name); err != nil {
 			return nil, err
 		}
+	}
+	e.stated = statedHolderOf(body, assignee, assigneeType, assigneeID)
+	if why := e.stated.refusal(); why != "" {
+		return nil, badRequest(why)
 	}
 	enums := []struct {
 		name, class string
@@ -284,7 +292,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 		}
 	}
 	for _, w := range done.written {
-		s.publishAssigned(ctx, c, w.r.Entity, w.assigneeBefore)
+		s.publishAssigned(ctx, c, w.r.Entity, w.holderBefore)
 	}
 	ideas.Announce(ctx, s.D, done.ideas)
 	for _, w := range done.written {
@@ -349,7 +357,8 @@ func (s Service) requireAgentProjects(ctx context.Context, c caller.Caller, stat
 // requireCreateAndPatchRules: PUT and the transition write the assignee and
 // the repository by the rules create and patch apply (qits-3422, Java
 // WorkEntityDoors.requireCreateAndPatchRules), in patch's order: the
-// holder's 409 for every entry, then each repository's 404 or 400. Both doors
+// holder's 409 for every entry, then each repository's 404 or 400, then each
+// assignee's 400 or 503. Both doors
 // restate the whole row, so only a value that changes is judged: the held
 // assignee or the bound repository restated passes. A repository is judged
 // only where the stated archetype has one; elsewhere it is the transition's
@@ -374,7 +383,11 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 	}
 	for _, k := range stated {
 		cur := current[k.key]
-		if cur == nil || k.e == nil || asWritten(k.e.assignee) == asWritten(cur.Assignee) {
+		if cur == nil || k.e == nil {
+			continue
+		}
+		k.e.holder = k.e.stated.against(heldBy(*cur))
+		if !k.e.holder.changes(heldBy(*cur)) {
 			continue
 		}
 		if err := s.refuseAnotherHoldersItem(ctx, c, cur); err != nil {
@@ -402,6 +415,16 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 			known[at] = id
 		}
 		k.e.repoID = id
+	}
+	for _, k := range stated {
+		cur := current[k.key]
+		if cur == nil || k.e == nil || k.e.archetype == nil || !permitsHolder(*k.e.archetype) {
+			// An archetype with no assignee is the transition's own 400.
+			continue
+		}
+		if k.e.holder, err = s.find(ctx, k.e.holder, k.e.stated, heldBy(*cur), cur.ProjectID); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -439,10 +462,10 @@ func normalise(stated []keyed) error {
 
 // written is one row a transition wrote.
 type written struct {
-	r              *row
-	before         string
-	assigneeBefore *string
-	cleared        bool
+	r            *row
+	before       string
+	holderBefore held
+	cleared      bool
 }
 
 type transitioned struct {
@@ -507,7 +530,7 @@ func (s Service) applyTransition(ctx context.Context, stated []keyed, by *string
 		for _, k := range stated {
 			r := rows[k.key]
 			cur := &row{Entity: r.Entity, Criteria: slices.Clone(r.Criteria), Tags: r.Tags}
-			w := written{r: r, before: r.Status, assigneeBefore: r.Assignee}
+			w := written{r: r, before: r.Status, holderBefore: heldBy(r.Entity)}
 			writeEntry(r, k.e)
 			if w.before != r.Status {
 				w.cleared = r.Blocked
@@ -561,12 +584,7 @@ func writeEntry(r *row, e *entry) {
 	}
 	r.TicketType = e.ticketType
 	r.Impetus = blankToNil(e.impetus)
-	if next := blankToNil(e.assignee); next == nil {
-		r.Assignee, r.AssigneeClaimed = nil, false
-	} else if *next != deref(r.Assignee) || r.Assignee == nil {
-		v := *next
-		r.Assignee, r.AssigneeClaimed = &v, true
-	}
+	e.holder.apply(&r.Entity)
 	r.SupersededByEntityID = blankToNil(e.supersededBy)
 	r.Outcome = e.outcome
 	r.RepositoryID = blankToNil(e.repoID)
@@ -729,7 +747,7 @@ func propertyViolations(e *entry, r *row) []string {
 	present := map[string]bool{
 		lifecycle.PropTitle: has(e.title), lifecycle.PropDescription: has(e.description),
 		lifecycle.PropTicketType: has(e.ticketType), lifecycle.PropImpetus: has(e.impetus),
-		lifecycle.PropAssignee: has(e.assignee), lifecycle.PropSupersededBy: has(e.supersededBy),
+		lifecycle.PropAssignee: e.stated.names(), lifecycle.PropSupersededBy: has(e.supersededBy),
 		lifecycle.PropRepositoryID: has(e.repoID), lifecycle.PropImplementedAt: e.implementedAt != nil,
 		lifecycle.PropAcceptanceCriteria: len(e.criteria) > 0, lifecycle.PropSlug: strings.TrimSpace(r.Slug) != "",
 		lifecycle.PropCreatedBy: spec.Permits(lifecycle.PropCreatedBy) && has(r.CreatedBy),

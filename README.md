@@ -331,6 +331,23 @@ project's events, replayed from the log.
 
 The file a new wrapper starts with is qits-githost's (`internal/wrapper/template/project`).
 
+## Assignees
+
+An epic or a ticket is held by a user or an agent, by id (qits-5034, `internal/assignees` and
+`internal/work/assignee.go`): `assigneeType` (`USER`, `AGENT`), `assigneeId` (the subject at qits-idp,
+or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show.
+
+- **A write** (create, PATCH, PUT, the transition) states a name, `user:<name>` or `agent:<name>`, or
+  `assigneeType` with `assigneeId`; null or blank clears all three. The name must be one user's, or one
+  live agent's of the item's project: else 400 with the names there are, or 503 when the service to ask
+  does not answer. The present holder restated is never refused, so an item can be read and written
+  back. Its name alone is looked up again: it may be a new agent's by now.
+- **The names** come from qits-idp (`GET /idp/api/user-subjects`) and qits-workspaces (`GET
+  /workspaces/api/agents?state=ACTIVE`). An answer is used for 3 seconds; a name it does not have is
+  asked for again. An agent dispatched onto an item is called by the item's qualified id.
+- **Names from before the ids** get their id once after each start, on every item not DONE or DROPPED,
+  with no event and no new `updatedAt`. A name that fits nobody, or a user and an agent, stays as it is.
+
 ## Dispatch and phase advance
 
 `internal/work` (Java `EntityDispatch`, `PhaseAdvance`, `PhasePrompts`, `AgentWaiting`,
@@ -344,7 +361,8 @@ The file a new wrapper starts with is qits-githost's (`internal/wrapper/template
   `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
   press of a person (or of the desk under `start_refined`) at REFINED schedules the item first. The
   press records FLOW or PHASE and the pre-approval, moves the item into the status its phase runs
-  in, asks qits-workspaces for the agent, assigns the item to it and says so on the thread.
+  in, asks qits-workspaces for the agent, assigns the item to it (by the agent's id; its name is the
+  item's qualified id) and says so on the thread.
 - **The state** (`GET …/dispatch`): the phase a press would start, whether it may, and the block.
 - **The agent's waits** (`POST …/agent-waiting`, `qits:system`): a wait longer than 60 s reads as a
   block (`AGENT_WAITING`); a named one as `waitingOn`. A sweep every 10 s tells the agent and the

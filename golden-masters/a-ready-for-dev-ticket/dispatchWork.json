@@ -4,12 +4,12 @@
     "archetype": "TICKET",
     "phase": "implement",
     "mode": "FLOW",
-    "agentId": "agent-41",
+    "agentId": "00000000-0000-4000-8000-000000000003",
     "workspaceRowId": 41,
-    "repositoryId": "00000000-0000-4000-8000-000000000003",
+    "repositoryId": "00000000-0000-4000-8000-000000000004",
     "branch": "ticket/contract-00000001-1",
     "fresh": true,
     "agentLaunch": "SCHEDULED",
-    "assignee": "ws-agent-41"
+    "assignee": "contract-00000001-1"
   }
 }

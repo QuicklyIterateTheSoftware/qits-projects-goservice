@@ -16,6 +16,8 @@
       "ticketType": "BUG",
       "impetus": "The CSV export answers 500 when the range holds no invoice.",
       "assignee": null,
+      "assigneeType": null,
+      "assigneeId": null,
       "createdBy": "contract-seeder",
       "supersededBy": null,
       "supersededByQualifiedId": null,
