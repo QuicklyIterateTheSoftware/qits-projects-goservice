@@ -55,6 +55,19 @@ func (s *Service) running(ctx context.Context, projectID string) (map[string]wor
 	return out, nil
 }
 
+// RoomAgent is the agent at qits-workspaces that runs the refinement session
+// of the item with this qualified id; nil while that service runs none.
+func (s *Service) RoomAgent(ctx context.Context, projectID, qualifiedID string) *string {
+	if !s.runs(ctx, projectID) {
+		return nil
+	}
+	a, err := s.q().GetRunnerAgent(ctx, store.GetRunnerAgentParams{ProjectID: projectID, Name: roomAgent(qualifiedID)})
+	if err != nil {
+		return nil
+	}
+	return &a.AgentID
+}
+
 const notThere = "qits-workspaces has not started this agent yet."
 
 // tell hands the agent name text.
@@ -175,7 +188,7 @@ func (s *Service) runnerViews(ctx context.Context, projectID string) ([]AgentVie
 	for _, a := range Agents {
 		v := AgentView{Name: a.Name, Surface: a.Surface, State: agentStopped}
 		if r, ok := running[a.Name]; ok {
-			v.State, v.SessionID, v.CommandID = stateOf(r), r.SessionID, r.CommandID
+			v.State, v.SessionID, v.CommandID, v.AgentID = stateOf(r), r.SessionID, r.CommandID, &r.AgentID
 		}
 		out = append(out, v)
 	}

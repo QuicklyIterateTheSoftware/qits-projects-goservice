@@ -1608,6 +1608,11 @@ components:
           - "null"
           description: "The daemon's command running it now — the terminal is /projects/container/{projectId}/terminal/commands/{commandId};\
             \ null while none runs"
+        agentId:
+          type: string
+          description: "Its agent at qits-workspaces while that service runs it, else\
+            \ absent: its terminal is /workspaces/agent/{agentId}/terminal then, not\
+            \ the one of commandId"
     NamedAgentLastAnswer:
       type: object
       properties:
@@ -2110,6 +2115,11 @@ components:
           type: string
         deskBase:
           type: string
+        agentId:
+          type: string
+          description: "The session's agent at qits-workspaces while that service runs\
+            \ it, else absent: its terminal and chat are under /workspaces/agent/{agentId}/\
+            \ then, not under deskBase"
     RefinementResponse:
       type: object
       properties:

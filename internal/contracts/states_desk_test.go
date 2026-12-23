@@ -1,12 +1,14 @@
 package contracts_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon/daemontest"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The desk's states (qits-3395), seeded as Java's ProviderStates seeds them.
@@ -81,8 +83,42 @@ type triggerLine struct {
 	at                                                 time.Time
 }
 
+// The agents of a project that qits-workspaces runs (qits-4855).
+const (
+	runnerDesk    = "48550000-0000-4000-8000-000000000001"
+	runnerBuilder = "48550000-0000-4000-8000-000000000002"
+	runnerRoom    = "48550000-0000-4000-8000-000000000003"
+)
+
+// elsewhere is a fake qits-workspaces that runs these agents; nothing is asked of it but who they are.
+type elsewhere struct {
+	desk.Runner
+	agents []workspaces.RunningAgent
+}
+
+func (e elsewhere) ProjectAgents(context.Context, string) ([]workspaces.RunningAgent, error) {
+	return e.agents, nil
+}
+
 func init() {
 	for slug, setup := range map[string]stateSetup{
+		"a-project-whose-agents-qits-workspaces-runs": func(t testing.TB, b *backend, state string) seeded {
+			s := ticketWithADesign(t, b, state)
+			project, qid := s.params["projectId"], s.params["qualifiedId"]
+			agent := func(id, name string) workspaces.RunningAgent {
+				return workspaces.RunningAgent{AgentID: id, Name: name, RunState: "RUNNING", SessionID: str(name + "-session-1"),
+					CommandID: str(name + "-command-1"), Activity: str("IDLE")}
+			}
+			b.deskOf().Runner = elsewhere{agents: []workspaces.RunningAgent{agent(runnerDesk, "desk"),
+				agent(runnerBuilder, "ui-builder"), agent(runnerRoom, "refinement-"+qid)}}
+			b.sql(`insert into front_desk (project_id, desired, on_workspaces) values ($1, 'RUNNING', true)
+				on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, project)
+			b.sql(`insert into runner_agent (project_id, name, agent_id) values ($1, $2, $3)`, project, "refinement-"+qid, runnerRoom)
+			b.sql(`update refinement set session_state = 'RUNNING', session_id = 'refinement-session-1',
+				session_command_id = 'refinement-command-1' where project_id = $1`, project)
+			delete(s.params, "designId")
+			return s
+		},
 		"a-project-whose-front-desk-can-be-leased": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)

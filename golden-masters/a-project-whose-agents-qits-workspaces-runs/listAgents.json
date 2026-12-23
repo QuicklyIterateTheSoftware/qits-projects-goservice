@@ -1,0 +1,20 @@
+{
+  "agents": [
+    {
+      "name": "desk",
+      "surface": "project.work",
+      "state": "IDLE",
+      "sessionId": "desk-session-1",
+      "commandId": "desk-command-1",
+      "agentId": "00000000-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "ui-builder",
+      "surface": "project.ui-builder",
+      "state": "IDLE",
+      "sessionId": "ui-builder-session-1",
+      "commandId": "ui-builder-command-1",
+      "agentId": "00000000-0000-4000-8000-000000000005"
+    }
+  ]
+}

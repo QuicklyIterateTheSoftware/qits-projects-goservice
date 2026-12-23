@@ -72,6 +72,9 @@ type AgentView struct {
 	State     string  `json:"state"`
 	SessionID *string `json:"sessionId"`
 	CommandID *string `json:"commandId"`
+	// AgentID is its agent at qits-workspaces while that service runs it; its
+	// terminal and chat are there then, at /workspaces/agent/<agent id>/.
+	AgentID *string `json:"agentId,omitempty"`
 }
 
 // Reply is a relay's answer: a daemon's body passed on verbatim, or a

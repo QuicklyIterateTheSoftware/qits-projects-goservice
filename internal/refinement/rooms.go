@@ -454,6 +454,9 @@ type Dto struct {
 	DeskStatus     *string `json:"deskStatus"`
 	DeskDetail     *string `json:"deskDetail"`
 	DeskBase       string  `json:"deskBase"`
+	// AgentID is the session's agent at qits-workspaces while that service
+	// runs it; its terminal and chat are there then, not at DeskBase.
+	AgentID *string `json:"agentId,omitempty"`
 }
 
 // view is the room as the APIs answer it (Java RefinementService.view).
@@ -473,10 +476,15 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 		wrapper := wrapperName(slug)
 		project, repository = &slug, &wrapper
 	}
-	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: r.qualified(ctx, room.EntityID, slug), EpicID: room.EntityID,
+	qualified := r.qualified(ctx, room.EntityID, slug)
+	var agent *string
+	if qualified != nil {
+		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
+	}
+	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified, EpicID: room.EntityID,
 		ProjectID: room.ProjectID, ProjectSlug: project, RepositoryID: room.RepositoryID, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Instant(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
-		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/"}
+		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/", AgentID: agent}
 }
 
 // list is the project's rooms the caller sees, oldest first (Java
