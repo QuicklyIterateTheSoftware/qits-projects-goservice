@@ -1176,7 +1176,7 @@
       "response": {
         "body": {
           "content": {
-            "specHash": "c279ac29fac76c1b5e50f126d85a577699b3c89f4bb3f175db551b7eb442897b"
+            "specHash": "23bb1f4527a497c6db412bf563eb0f73752bd12248961a33a196fac06f1e4f34"
           },
           "contentType": "application/json",
           "encoded": false
@@ -1307,7 +1307,7 @@
       "response": {
         "body": {
           "content": {
-            "specHash": "c279ac29fac76c1b5e50f126d85a577699b3c89f4bb3f175db551b7eb442897b"
+            "specHash": "23bb1f4527a497c6db412bf563eb0f73752bd12248961a33a196fac06f1e4f34"
           },
           "contentType": "application/json",
           "encoded": false
@@ -1578,7 +1578,7 @@
             "requestedAt": "2026-01-01T00:00:00Z",
             "resolversStale": false,
             "slotType": "DESK",
-            "specHash": "c279ac29fac76c1b5e50f126d85a577699b3c89f4bb3f175db551b7eb442897b",
+            "specHash": "fad79de7edd350d055bbed67a979caef572756d6b083fb4fe55612cc4d7fe7ba",
             "state": "QUEUED",
             "targetId": null
           },
