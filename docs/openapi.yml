@@ -4696,6 +4696,7 @@ paths:
       - SecurityScheme:
         - qits:admin
         - qits:admin-agent
+        - qits:desk
   /projects/api/projects/{id}:
     put:
       operationId: updateProject

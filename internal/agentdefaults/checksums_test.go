@@ -9,7 +9,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/AGENT_DESK_BRIEF.txt":                           "6ebc6cb9367457161719a8bb3e7187d7585e4663a1a39c04e432ac7f7de0c392",
 	"AgentSurfaceDefaults/COMPOSED_RUN_PROMPT.txt":                        "40f97d142bec8a55e9f9d5def29cc81d0f366a24d5a0b5792abc4a3209be7601",
 	"AgentSurfaceDefaults/DELIVERY_DESK_INITIAL_PROMPT.txt":               "fa1793d86f7fc30746439afbd027861d9ce5c3ff6c2a979cfa60f2f95368524b",
-	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "7faf34b6c4c12300de25fc96e833ee6b6ae3334d73a4efa99a8ba6a6859cda16",
+	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "f58f4b47d904cdd1ca651acf964471d842beae4e9f5d3fb727c93678455e0f35",
 	"AgentSurfaceDefaults/PREVIOUS_DELIVERY_DESK_PROMPT.txt":              "7ff87ae20db25c122aab8e3410c22eb52e43d4ef68e6480a820337b8e45f0a3c",
 	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":               "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
 	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":                       "2ca76f1144c45ec66f07535279fa4efae71f427e68a4d437fbe7ef8f66e40ec3",

@@ -659,7 +659,7 @@ also touch repositories.
 | ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/prompt` | promptAgent | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/start` | startAgent | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectAgentsController | GET | `/projects/api/projects/{projectId}/agents/{name}/last-answer` | getAgentLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
-| ProjectController | POST | `/projects/api/projects` | createProject | admin, admin-agent | here, qits-3390, mixed |
+| ProjectController | POST | `/projects/api/projects` | createProject | admin, admin-agent, desk (the platform's only) | here, qits-3390, mixed |
 | ProjectController | GET | `/projects/api/projects/{id}` | getProject | admin, admin-agent, desk-admin, agent | here, qits-3390 |
 | ProjectController | GET | `/projects/api/projects/{projectId}/delivery` | getProjectDelivery | admin, admin-agent, desk-admin, system, agent | here, qits-3390 |
 | ProjectController | GET | `/projects/api/projects` | listProjects | admin, admin-agent, desk-admin, system, agent | here, qits-3390 |

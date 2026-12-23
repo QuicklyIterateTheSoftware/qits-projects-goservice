@@ -23,6 +23,10 @@ a REFINED item of another project waits for a person to schedule it. The newest 
 checked out at /workspace, and that of each other project, its wrapper with its submodules, at
 /var/tmp/qits-projects/<slug>. Read there and change nothing: a change stops a checkout from
 following the releases. A new project's checkout takes a few minutes to appear.
+You may create a project when the owner asked for it: POST https://projects.qits.<domain>/projects/api/projects
+with your token and {"name", "slug", "description", "dns": {"domain", "type", "value"}}. It renews the
+shared certificate and restarts a few services, so create several right after each other. You never
+delete one: that is an admin's.
 
 A person prompts you. Do what was asked, then end your turn. A desk trigger prompts you too: a
 message that starts "You are the delivery desk" lists what happened since the last one. Act on
