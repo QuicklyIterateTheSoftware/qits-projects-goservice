@@ -68,7 +68,8 @@ func Detect(c caller.Caller) string {
 // Render is a variant's Markdown: its part, the holder's brief where it has
 // a holder, then the flow for every variant but the workstation, each
 // stripped and left out when blank; domain replaces "<domain>" when set.
-func Render(ctx context.Context, s agentconfig.Service, v Variant, domain string) (string, error) {
+// adminAgent adds to the ad-hoc guide what an admin agent has to know.
+func Render(ctx context.Context, s agentconfig.Service, v Variant, domain string, adminAgent bool) (string, error) {
 	var parts []string
 	add := func(prefix, text string) {
 		if t := wording.Strip(text); t != "" {
@@ -80,6 +81,9 @@ func Render(ctx context.Context, s agentconfig.Service, v Variant, domain string
 		return "", err
 	}
 	add("", part.SystemPrompt)
+	if adminAgent && v.Name == "adhoc" {
+		add("", agentdefaults.AdhocAdmin)
+	}
 	if v.holder != "" {
 		holder, err := s.Surface(ctx, v.holder)
 		if err != nil {
@@ -118,7 +122,7 @@ func RenderHash(ctx context.Context, d *app.Deps, variant string) string {
 	if !ok {
 		return ""
 	}
-	md, err := Render(ctx, agentconfig.Service{D: d}, v, d.Config.Domain)
+	md, err := Render(ctx, agentconfig.Service{D: d}, v, d.Config.Domain, false)
 	if err != nil {
 		return ""
 	}
@@ -163,7 +167,8 @@ func Handlers(d *app.Deps) map[string]http.Handler {
 				app.Fail(w, http.StatusBadRequest, "Unknown guide variant: "+wanted+" (known: "+strings.Join(known, ", ")+")")
 				return
 			}
-			md, err := Render(r.Context(), agentconfig.Service{D: d}, v, d.Config.Domain)
+			md, err := Render(r.Context(), agentconfig.Service{D: d}, v, d.Config.Domain,
+				caller.From(r.Context()).Has(caller.AdminAgent))
 			if err != nil {
 				app.WriteError(w, r, d.Log, err)
 				return

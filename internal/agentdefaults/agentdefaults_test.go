@@ -37,8 +37,8 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 101 {
-		t.Fatalf("%d texts, %d checksums; 101 ship", seen, len(checksums))
+	if seen != len(checksums) || seen != 102 {
+		t.Fatalf("%d texts, %d checksums; 102 ship", seen, len(checksums))
 	}
 }
 
@@ -57,7 +57,7 @@ func TestEveryTextIsUsed(t *testing.T) {
 	for _, k := range GuideKeys() {
 		used[GuideSurface(k).SystemPrompt] = true
 	}
-	used[composedRunPrompt], used[agentDeskBrief] = true, true
+	used[composedRunPrompt], used[agentDeskBrief], used[AdhocAdmin] = true, true, true
 	for name := range checksums {
 		class, file, _ := strings.Cut(name, "/")
 		if !used[text(class, strings.TrimSuffix(file, ".txt"))] {
