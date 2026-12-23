@@ -328,11 +328,18 @@ idp client; the cutover must check that before it turns the switch on.
   wrapper-done reconcile (every 10 minutes) asks again, for an epic only when its thread says so. A
   refusal of qits-release's, a withdrawn request and a branch no agent reported are named once too:
   they wait for a person. A move back to IMPLEMENTED or VERIFYING names the release request still open.
+- **What a ticket's DONE waits for** (qits-4802), besides its own release: an open release request of
+  the project, in any repository and any state that is not an end (REJECTED is none), that carries
+  `ticket/<id>` or `ticket/<id>-…`; and an agent of it, ACTIVE or OBSOLETE, that qits-workspaces reads as
+  BUSY, as not having heard the platform's message, or as being started. An agent that idles, with or
+  without a wait, that is stopped or removed, or whose activity is not known holds nothing. The
+  wrapper-done reconcile moves the ticket once that is over; an agent that sets VERIFIED itself is
+  busy at that moment, so the move is always the reconcile's then.
 
 **The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
 project's wrapper repository (`<slug>-<slug>`) moves that VERIFIED ticket to DONE, unless another
-branch of it is left to release (the reconcile closes it then, once they are released). It starts at
+branch of it is left to release or its agent is not finished (the reconcile closes it then). It starts at
 the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor under it.
 
 **Seams.**
