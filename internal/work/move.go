@@ -87,9 +87,10 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 // asAdhoc is m as the ad-hoc agent the caller is, if it is one (qits-4863).
 // No claim says so: qits-workspaces is asked about the agent whose id
 // qits-idp signed into the token. When it does not answer, m stays a machine.
+// An admin agent (qits-5065) schedules what any ad-hoc agent does, no more.
 func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
 	id := agentOf(c)
-	if id == "" || m.person || m.desk || m.projectAgent || !c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) {
+	if id == "" || m.person || m.desk || m.projectAgent || !c.IsBoundAgent(caller.Admin, caller.System) {
 		return m
 	}
 	a, err := s.D.Agents().AdhocAgent(ctx, id)

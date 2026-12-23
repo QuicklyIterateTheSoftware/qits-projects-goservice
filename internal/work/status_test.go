@@ -341,6 +341,42 @@ func TestStatusDeskSchedules(t *testing.T) {
 	}
 }
 
+// An admin agent may write in every project, and still schedules only its own
+// item, in its own project (qits-5065).
+func TestStatusAdminAgentSchedulesOnlyItsOwn(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	const fox, worker = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e", "01a2a244-0000-7585-aee6-2c7d6b450b3e"
+	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "red-fox", ProjectID: f.alpha}}
+	as := func(id string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": id, "context_kind": "workspace-admin",
+			"sub": "tok-workspace-agent-x"}, "qits:agent", "qits:admin-agent")
+	}
+	refined := func(project, assignee string) (ref, id string) {
+		t.Helper()
+		f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "One", "project": project,
+			"ticketType": "BUG", "impetus": "i", "acceptanceCriteria": []string{"It works."}})
+		ref = project + "-1"
+		id = str(f.must(200, "GET", "/work/"+ref, f.admin, nil), "id")
+		f.move(200, ref, f.admin, target("REFINED"))
+		f.set(id, "assignee", assignee)
+		return ref, id
+	}
+	refused := func(ref, id, bearer, why string) {
+		t.Helper()
+		f.refused(409, "Ticket "+id+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; "+
+			"tok-workspace-agent-x is a machine credential — "+why, "POST", "/work/"+ref+"/status", bearer, target("READY_FOR_DEV"))
+	}
+	const notItsOwn = "an ad-hoc agent schedules only its own project's items assigned to its name, red-fox"
+
+	other, otherID := refined("beta", "red-fox")
+	refused(other, otherID, as(fox), notItsOwn) // its name, another project
+	own, ownID := refined("alpha", "blue-fox")
+	refused(own, ownID, as(fox), notItsOwn) // its project, another's item
+	f.set(ownID, "assignee", "red-fox")
+	refused(own, ownID, as(worker), "a person schedules it from the board, the Schedule tab or their own qits CLI, or an ad-hoc agent it is assigned to does")
+	f.move(200, own, as(fox), target("READY_FOR_DEV"))
+}
+
 // An ad-hoc agent schedules the items of its project assigned to its name;
 // a dispatched agent, and one nothing is known of, do not (qits-4863).
 func TestStatusAdhocAgentSchedules(t *testing.T) {
