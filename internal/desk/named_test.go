@@ -2,6 +2,7 @@ package desk_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ const (
 
 // connect connects a fake daemon of capability for p-alpha as qits:system, and waits until the
 // service holds it.
-func (f *fixture) connect(capability int, routes *daemontest.Routes) *daemontest.Daemon {
+func (f *fixture) connect(capability int, routes http.Handler) *daemontest.Daemon {
 	f.t.Helper()
 	d := &daemontest.Daemon{Base: f.env.URL, ProjectID: "p-alpha", Bearer: f.env.Idp.Mint(f.t, "qits:system"),
 		Capability: capability, API: routes}

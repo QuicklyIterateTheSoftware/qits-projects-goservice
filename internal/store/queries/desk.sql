@@ -130,6 +130,15 @@ where project_id = $1 and name = $2 and pending_prompt is null;
 update named_agent set pending_prompt = null
 where project_id = $1 and name = $2 and pending_prompt = $3;
 
+-- name: LockNamedAgentPrompt :exec
+-- One delivery of an agent's held prompt at a time, in every process, until
+-- the transaction ends. An advisory lock, not the row's: the demand and the
+-- session are written while the daemon answers. Postgres frees it when the
+-- process dies; the timeout, longer than any call into a daemon, frees it
+-- when the connection only fell silent.
+select set_config('idle_in_transaction_session_timeout', '30s', true),
+    pg_advisory_xact_lock(hashtextextended('named-agent-prompt/' || sqlc.arg(project_id)::text || '/' || sqlc.arg(name)::text, 0));
+
 -- name: ListProjectsWithPendingPrompts :many
 select distinct project_id from named_agent where pending_prompt is not null order by project_id;
 

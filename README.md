@@ -179,8 +179,11 @@ stamp, so a desk whose daemon never connects still rolls.
 **Named agents** (`NamedAgents`, `NamedAgentHost`): `desk` (surface `project.work`, the desk's own
 session) and `ui-builder` (surface `project.ui-builder`). Each has its own idp token (kind
 `named-agent`). A prompt to an agent whose session is not up is held (202 STARTING) and delivered
-when the daemon says hello or reports sessions; a second one is a 409. `NamedAgentStateChanged` is
-published when an agent's state moves, off the request.
+when the daemon says hello or reports sessions; a second one is a 409. One delivery runs at a time,
+also beside a second process (a Postgres advisory lock, freed with its connection). A held prompt is
+cleared only once the daemon answered for it, so one whose answer never came is typed again rather
+than lost. `NamedAgentStateChanged` is published when an agent's state moves, off the request; one
+look per project runs at a time in a process, so an older reading never follows a newer one.
 
 **Desk triggers** (`internal/desktriggers`, Java `desktriggers`, qits-3455). The listener
 `projects-goservice-desk-triggers` reads the platform's events from the head of the log; each

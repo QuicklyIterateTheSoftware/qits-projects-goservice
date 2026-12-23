@@ -67,6 +67,9 @@ type Service struct {
 	mu       sync.Mutex
 	evidence map[string]time.Time
 	named    *namedStates
+	// delivering holds this process to one delivery of held prompts per
+	// project, so waiting ones do not take the pool's connections.
+	delivering turns
 	// poll is how often a removed desk's ending lease is read; a second
 	// when zero.
 	poll time.Duration

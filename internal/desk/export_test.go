@@ -72,3 +72,16 @@ func (s *Service) Relay(ctx context.Context, projectID string) { s.relayCapabili
 
 // SetRefreshCooldown sets how long a refreshed lease is left alone.
 func SetRefreshCooldown(d time.Duration) { refreshCooldown = d }
+
+// DeliveryWaits: a delivery of the project's held prompts waits for the
+// running one.
+func (s *Service) DeliveryWaits(projectID string) bool { return s.delivering.waits(projectID) }
+
+// ObserveWaits: a look at the project's named agents waits for the running one.
+func (s *Service) ObserveWaits(projectID string) bool { return s.named.observing.waits(projectID) }
+
+func (t *turns) waits(key string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.keys[key] != nil && t.keys[key].waiting
+}

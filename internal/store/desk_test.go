@@ -194,7 +194,8 @@ func TestLegacyPlacements(t *testing.T) {
 }
 
 func TestNamedAgents(t *testing.T) {
-	q := store.New(testkit.Database(t))
+	pool := testkit.Database(t)
+	q := store.New(pool)
 	putProject(t, q, project("p", "p"))
 	putProject(t, q, project("q", "q"))
 	agent := func(project, name string) store.InsertNamedAgentParams {
@@ -250,6 +251,19 @@ func TestNamedAgents(t *testing.T) {
 	if n, _ := q.HoldNamedAgentPrompt(bg, store.HoldNamedAgentPromptParams{ProjectID: "p", Name: "ui-builder", PendingPrompt: ptr("two")}); n != 0 {
 		t.Fatal("one prompt waits at a time", n)
 	}
+	// The prompt's lock ends with its transaction, or once its process has been silent too long.
+	tx, err := pool.Begin(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.WithTx(tx).LockNamedAgentPrompt(bg, store.LockNamedAgentPromptParams{ProjectID: "p", Name: "ui-builder"}); err != nil {
+		t.Fatal(err)
+	}
+	var idle string
+	if err := tx.QueryRow(bg, "show idle_in_transaction_session_timeout").Scan(&idle); err != nil || idle != "30s" {
+		t.Fatal(idle, err)
+	}
+	_ = tx.Rollback(bg)
 	if l, _ := q.ListProjectsWithPendingPrompts(bg); !slices.Equal(l, []string{"p"}) {
 		t.Fatal(l)
 	}

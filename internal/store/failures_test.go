@@ -196,6 +196,7 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		},
 		"HoldNamedAgentPrompt":  func() error { return one(q.HoldNamedAgentPrompt(gone, store.HoldNamedAgentPromptParams{})) },
 		"ClearNamedAgentPrompt": func() error { return q.ClearNamedAgentPrompt(gone, store.ClearNamedAgentPromptParams{}) },
+		"LockNamedAgentPrompt":  func() error { return q.LockNamedAgentPrompt(gone, store.LockNamedAgentPromptParams{}) },
 		"ListProjectsWithPendingPrompts": func() error {
 			return one(q.ListProjectsWithPendingPrompts(gone))
 		},

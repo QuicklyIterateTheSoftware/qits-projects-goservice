@@ -824,6 +824,26 @@ func (q *Queries) LockFrontDeskByLease(ctx context.Context, leaseID *string) (Fr
 	return i, err
 }
 
+const lockNamedAgentPrompt = `-- name: LockNamedAgentPrompt :exec
+select set_config('idle_in_transaction_session_timeout', '30s', true),
+    pg_advisory_xact_lock(hashtextextended('named-agent-prompt/' || $1::text || '/' || $2::text, 0))
+`
+
+type LockNamedAgentPromptParams struct {
+	ProjectID string
+	Name      string
+}
+
+// One delivery of an agent's held prompt at a time, in every process, until
+// the transaction ends. An advisory lock, not the row's: the demand and the
+// session are written while the daemon answers. Postgres frees it when the
+// process dies; the timeout, longer than any call into a daemon, frees it
+// when the connection only fell silent.
+func (q *Queries) LockNamedAgentPrompt(ctx context.Context, arg LockNamedAgentPromptParams) error {
+	_, err := q.db.Exec(ctx, lockNamedAgentPrompt, arg.ProjectID, arg.Name)
+	return err
+}
+
 const saveFrontDesk = `-- name: SaveFrontDesk :exec
 update front_desk set
     desired = $2, last_demand_at = $3, queued_at = $4, placed_at = $5,

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -291,35 +292,104 @@ func (s *Service) pend(ctx context.Context, projectID string, a Agent, text stri
 // (Java NamedAgentHost.deliverPending). No timer drives it: a daemon's
 // hello and its session reports do.
 func (s *Service) deliverPending(ctx context.Context, projectID string) {
-	if !s.Host.Registry.Accepts(projectID, daemon.NamedAgentsCapability) {
-		return
-	}
-	agents, err := s.q().ListNamedAgents(ctx, projectID)
-	if err != nil {
-		return
-	}
-	for _, a := range agents {
-		if a.PendingPrompt == nil {
-			continue
+	s.delivering.do(projectID, func() {
+		if !s.Host.Registry.Accepts(projectID, daemon.NamedAgentsCapability) {
+			return
 		}
-		answer, err := s.Host.Post(ctx, projectID, promptRoute(a.Name), textBody(*a.PendingPrompt))
-		status := answer.Status
+		agents, err := s.q().ListNamedAgents(ctx, projectID)
+		if err != nil {
+			return
+		}
+		for _, a := range agents {
+			if a.PendingPrompt != nil {
+				s.deliverHeld(ctx, projectID, a.Name)
+			}
+		}
+	})
+}
+
+// deliverHeld types the agent's held prompt, if it still holds one once this
+// delivery has the lock. The prompt is cleared only when the daemon answered
+// for it: broken off before that, by a timeout or the end of this process, it
+// stays held and the next hello or report types it, perhaps a second time. A
+// doubled prompt costs a turn, a lost one is worse (qits-4770).
+func (s *Service) deliverHeld(ctx context.Context, projectID, name string) {
+	var answered *store.ClearNamedAgentPromptParams
+	status := 0
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := q.LockNamedAgentPrompt(ctx, store.LockNamedAgentPromptParams{ProjectID: projectID, Name: name}); err != nil {
+			return err
+		}
+		a, err := q.GetNamedAgent(ctx, store.GetNamedAgentParams{ProjectID: projectID, Name: name})
+		if err != nil || a.PendingPrompt == nil {
+			return err // nil: another delivery typed it
+		}
+		answer, err := s.Host.Post(ctx, projectID, promptRoute(name), textBody(*a.PendingPrompt))
+		status = answer.Status
 		var cut *daemon.Unread
 		if errors.As(err, &cut) {
 			status = cut.Status // all that is read below; held on, the prompt would be said twice
 		} else if err != nil {
-			continue
+			return nil
 		}
-		switch status {
-		case http.StatusOK:
-			_ = s.q().ClearNamedAgentPrompt(ctx, store.ClearNamedAgentPromptParams{ProjectID: projectID, Name: a.Name, PendingPrompt: a.PendingPrompt})
-			s.D.Log.Info("delivered a held prompt to its named agent", "project", projectID, "agent", a.Name)
-			go s.named.observe(context.WithoutCancel(ctx), projectID)
-		case http.StatusBadRequest:
-			_ = s.q().ClearNamedAgentPrompt(ctx, store.ClearNamedAgentPromptParams{ProjectID: projectID, Name: a.Name, PendingPrompt: a.PendingPrompt})
-			s.D.Log.Warn("the desk daemon refused a held prompt as malformed", "project", projectID, "agent", a.Name)
+		if status != http.StatusOK && status != http.StatusBadRequest {
+			return nil
 		}
+		answered = &store.ClearNamedAgentPromptParams{ProjectID: projectID, Name: name, PendingPrompt: a.PendingPrompt}
+		return q.ClearNamedAgentPrompt(ctx, *answered)
+	})
+	if err != nil && answered != nil {
+		// The transaction's connection went while the daemon answered.
+		err = s.q().ClearNamedAgentPrompt(ctx, *answered)
 	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.D.Log.Warn("could not deliver or clear a held prompt", "project", projectID, "agent", name, "error", err)
+	}
+	if answered == nil {
+		return
+	}
+	if status == http.StatusBadRequest {
+		s.D.Log.Warn("the desk daemon refused a held prompt as malformed", "project", projectID, "agent", name)
+		return
+	}
+	s.D.Log.Info("delivered a held prompt to its named agent", "project", projectID, "agent", name)
+	go s.named.observe(context.WithoutCancel(ctx), projectID)
+}
+
+// turns runs one call per key at a time. While one waits, a further one
+// returns: the waiting one has not begun, so it sees all the other would.
+type turns struct {
+	mu   sync.Mutex
+	keys map[string]*turn
+}
+
+type turn struct {
+	run     sync.Mutex
+	waiting bool // guarded by turns.mu
+}
+
+func (t *turns) do(key string, fn func()) {
+	t.mu.Lock()
+	k := t.keys[key]
+	if k == nil {
+		if t.keys == nil {
+			t.keys = map[string]*turn{}
+		}
+		k = &turn{}
+		t.keys[key] = k
+	}
+	if k.waiting {
+		t.mu.Unlock()
+		return
+	}
+	k.waiting = true
+	t.mu.Unlock()
+	k.run.Lock()
+	defer k.run.Unlock()
+	t.mu.Lock()
+	k.waiting = false
+	t.mu.Unlock()
+	fn()
 }
 
 // AgentLastAnswer is a hosted named agent's last answer (Java
@@ -496,6 +566,7 @@ type announced struct{ state, commandID string }
 // NamedAgentStates).
 type namedStates struct {
 	s         *Service
+	observing turns
 	mu        sync.Mutex
 	announced map[string]announced
 	commands  map[string]string
@@ -525,8 +596,15 @@ func (n *namedStates) commandAgent(projectID, commandID string) string {
 	return n.commands[projectID+"/"+commandID]
 }
 
-// observe reads the hosted agents' states and announces each that moved.
+// observe reads the hosted agents' states and announces each that moved. One
+// look at a time, from its first read to its last publish, so an older
+// reading is never announced after a newer one. It outlives the caller's
+// request: other callers may count on it (turns).
 func (n *namedStates) observe(ctx context.Context, projectID string) {
+	n.observing.do(projectID, func() { n.look(context.WithoutCancel(ctx), projectID) })
+}
+
+func (n *namedStates) look(ctx context.Context, projectID string) {
 	s := n.s
 	rows, err := s.q().ListNamedAgents(ctx, projectID)
 	if err != nil {
