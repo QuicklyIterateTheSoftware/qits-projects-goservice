@@ -390,7 +390,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body map[string]*s
 	if err != nil {
 		return Detail{}, err
 	}
-	s.announce(ctx, row, changeCreated, 1)
+	s.announce(ctx, row, repo.Name, changeCreated, 1)
 	return Detail{Summary: summary(row, 1, repo.Name), Versions: []VersionSummary{{Number: 1, HTMLBytes: n, Note: first.Note,
 		CreatedAt: events.Instant(now)}}}, nil
 }
@@ -440,7 +440,7 @@ func (s Service) addVersion(ctx context.Context, c caller.Caller, id string, bod
 		return VersionSummary{}, err
 	}
 	if row, err := get(ctx, s.q(), p.ID, false); err == nil {
-		s.announce(ctx, row, changeVersionAdded, v.Number)
+		s.announce(ctx, row, nil, changeVersionAdded, v.Number)
 	}
 	return VersionSummary{Number: v.Number, HTMLBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Instant(v.CreatedAt)}, nil
 }
@@ -475,7 +475,7 @@ func (s Service) archive(ctx context.Context, c caller.Caller, id string) (Detai
 		return Detail{}, err
 	}
 	if archived {
-		s.announce(ctx, row, changeArchived, d.LatestVersion)
+		s.announce(ctx, row, d.RepositoryName, changeArchived, d.LatestVersion)
 	}
 	return d, nil
 }
@@ -483,11 +483,12 @@ func (s Service) archive(ctx context.Context, c caller.Caller, id string) (Detai
 func ptr[T any](v T) *T { return &v }
 
 // announce publishes PitchChanged (Java PitchEventAnnouncer); changedAt is
-// the row's updatedAt.
-func (s Service) announce(ctx context.Context, p store.Pitch, change string, version int32) {
+// the row's updatedAt. repository is the repository's name as the write read
+// it, nil when it did not: the event never asks the githost for it.
+func (s Service) announce(ctx context.Context, p store.Pitch, repository *string, change string, version int32) {
 	s.D.Publisher().Publish(ctx, events.NamePitchChanged, p.UpdatedAt, events.PitchChanged{
 		ProjectID: resolve.SlugOrID(ctx, s.q(), p.ProjectID), PitchID: p.ID, AgentName: p.AgentName,
-		RepositoryID: p.RepositoryID, Route: p.Route, Screenshot: p.Screenshot, Change: change, Version: version,
+		RepositoryID: p.RepositoryID, RepositoryName: blankToNil(repository), Route: p.Route, Screenshot: p.Screenshot, Change: change, Version: version,
 		ChangedAt: events.Instant(p.UpdatedAt),
 	})
 }

@@ -208,8 +208,13 @@ func Announce(ctx context.Context, d *app.Deps, changes []Change) {
 				name = &n
 			}
 		}
+		slug := resolve.SlugOf(ctx, q, i.ProjectID)
+		project := slug
+		if project == "" {
+			project = i.ProjectID
+		}
 		d.Publisher().Publish(ctx, c.Name, c.At, events.IdeaChanged{
-			IdeaID: i.ID, ProjectID: resolve.SlugOrID(ctx, q, i.ProjectID), Title: i.Title, Status: i.Status,
+			IdeaID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), ProjectID: project, Title: i.Title, Status: i.Status,
 			StatusBefore: c.StatusBefore, Archived: i.Archived, ArchiveReason: i.ArchiveReason,
 			ChangedBy: c.ChangedBy, ChangedByName: name, ChangedAt: events.Instant(c.At),
 		})

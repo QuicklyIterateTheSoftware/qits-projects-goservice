@@ -346,6 +346,27 @@ project's events, replayed from the log.
 
 The file a new wrapper starts with is qits-githost's (`internal/wrapper/template/project`).
 
+## The ids in the events
+
+An event names a thing by its readable id beside its technical one (qits-4970); the payloads and
+their fields are the structs of `internal/events`:
+
+| Beside | Field | In |
+|---|---|---|
+| `projectId` | `slug` | `ProjectCreated`, `ProjectChanged`, `ProjectDeleted` |
+| `entityId`, `workId`, `ideaId` | `qualifiedId` | every event about a work item or an idea |
+| `rootEntityId` | `rootQualifiedId` | `EntityCreated`, `EntityCommented` |
+| `parentId` | `parentQualifiedId` | `EntityTransitioned` |
+| `neededEntityId` | `neededQualifiedId` | `WorkNeedMet` |
+| `neededBy` | `neededByQualifiedIds`, in the same order | `EntityAssigned`, `EntityBlockChanged`, `EntityCommented`, `EntityTransitioned` |
+| `repositoryId` | `repositoryName`, the name at the time | `PitchChanged` |
+
+In every other event `projectId` is itself the slug (the id when the slug cannot be read). A readable
+id the service does not know is left out, never sent empty. The fields qits-4970 added are absent in
+older events: `qualifiedId` of the idea events, `rootQualifiedId`, `neededByQualifiedIds` and
+`repositoryName`. A `PitchChanged` of `VERSION_ADDED` has no `repositoryName`: that write does not read
+the repository, and an event never asks the git host.
+
 ## Assignees
 
 An epic or a ticket is held by a user or an agent, by id (qits-5034, `internal/assignees` and

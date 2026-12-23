@@ -42,10 +42,17 @@ func TestPitchChangedAnnouncesEveryChange(t *testing.T) {
 	if err := f.env.Deps.DB.QueryRow(context.Background(), "select created_by from pitch where id = $1", id).Scan(&createdBy); err != nil || createdBy != "s-ui" {
 		t.Fatal(createdBy, err)
 	}
+	// Only the archive reads the repository again: a version's event never asks.
+	asked := len(f.gh.Asked)
 	added := f.must(201, "POST", "/pitches/"+id+"/versions", f.ui, map[string]any{"html": "<p>version two</p>", "note": "bolder"})
 	if added["html"] != nil || added["note"] != "bolder" || added["htmlBytes"] != 18.0 {
 		t.Fatalf("%v", added)
 	}
+	if len(f.gh.Asked) != asked {
+		t.Fatalf("adding a version asked the githost: %v", f.gh.Asked[asked:])
+	}
+	renamed := "app-renamed"
+	f.gh.Repos[0].Name = &renamed
 	first := f.must(200, "POST", "/pitches/"+id+"/archive", f.ui, nil)
 	again := f.must(200, "POST", "/pitches/"+id+"/archive", f.ui, nil)
 	if first["archivedAt"] == nil || again["archivedAt"] != first["archivedAt"] {
@@ -56,12 +63,13 @@ func TestPitchChangedAnnouncesEveryChange(t *testing.T) {
 		t.Fatal(got)
 	}
 	for i, want := range []struct {
-		change  string
-		version float64
-	}{{"CREATED", 1}, {"VERSION_ADDED", 2}, {"ARCHIVED", 2}} {
+		change     string
+		version    float64
+		repository any
+	}{{"CREATED", 1, "app"}, {"VERSION_ADDED", 2, nil}, {"ARCHIVED", 2, "app-renamed"}} {
 		e := got[i]
 		if e["change"] != want.change || e["version"] != want.version || e["pitchId"] != id || e["projectId"] != "alpha" ||
-			e["agentName"] != "ui-builder" || e["repositoryId"] != "r-app" || e["route"] != "/home" ||
+			e["agentName"] != "ui-builder" || e["repositoryId"] != "r-app" || e["repositoryName"] != want.repository || e["route"] != "/home" ||
 			e["screenshot"] != "home/landing.html" || e["changedAt"] == "" {
 			t.Fatalf("%d: %v", i, e)
 		}

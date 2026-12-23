@@ -496,3 +496,25 @@ func TestStorageFailures(t *testing.T) {
 	broken("GET", "/ideas/"+a, nil)
 	broken("POST", "/ideas", map[string]any{"project": "alpha", "title": "D", "enabledBy": a})
 }
+
+// Every idea event names the idea by its qualified id (qits-4970).
+func TestTheEventsHaveTheQualifiedID(t *testing.T) {
+	f := setup(t)
+	f.idea("First")
+	second := f.idea("Second")
+	f.must(200, "PATCH", "/ideas/"+second, f.admin, map[string]any{"title": "Renamed"})
+	f.must(200, "POST", "/ideas/"+second+"/archive", f.desk, map[string]any{"reason": "gone"})
+	f.must(200, "POST", "/ideas/"+second+"/unarchive", f.desk, nil)
+	f.ticket(second)
+	var got []string
+	for _, e := range f.ideaEvents() {
+		if strings.HasPrefix(e["@name"].(string), "Idea") {
+			got = append(got, fmt.Sprintf("%v %v", e["@name"], e["qualifiedId"]))
+		}
+	}
+	want := []string{"IdeaCreated alpha-i-1", "IdeaCreated alpha-i-2", "IdeaUpdated alpha-i-2", "IdeaArchived alpha-i-2",
+		"IdeaUnarchived alpha-i-2", "IdeaUpdated alpha-i-2"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+}
