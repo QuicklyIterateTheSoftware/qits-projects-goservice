@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -51,6 +52,35 @@ func TestWriteError(t *testing.T) {
 	}
 	if (&app.HTTPError{Message: "m"}).Error() != "m" {
 		t.Fatal("Error")
+	}
+}
+
+// Only the cancellation of the request's own caller is no ERROR (qits-4773).
+func TestWriteErrorOfACancelledRequest(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		gone  bool
+		err   error
+		level string
+	}{
+		{"the caller went away", true, fmt.Errorf("list: %w", context.Canceled), "DEBUG"},
+		{"the call beneath was cancelled, the caller waits", false, context.Canceled, "ERROR"},
+		{"the call beneath timed out, the caller waits", false, context.DeadlineExceeded, "ERROR"},
+		{"the call beneath timed out, then the caller went away", true, context.DeadlineExceeded, "ERROR"},
+		{"a real failure, and the caller went away", true, errors.New("x"), "ERROR"},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if c.gone {
+			cancel()
+		}
+		var log bytes.Buffer
+		w := httptest.NewRecorder()
+		app.WriteError(w, httptest.NewRequest("GET", "/projects/api/work", nil).WithContext(ctx),
+			slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})), c.err)
+		cancel()
+		if w.Code != 500 || !strings.Contains(log.String(), "level="+c.level) {
+			t.Errorf("%s: %d %s", c.name, w.Code, log.String())
+		}
 	}
 }
 

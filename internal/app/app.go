@@ -643,7 +643,10 @@ func Errorf(status int, format string, args ...any) *HTTPError {
 
 // WriteError answers err: an *HTTPError with its status and body, anything
 // else as a 500 that names no detail (the detail goes to the log, with the
-// method and path of r).
+// method and path of r). When r's own caller went away and err is that
+// cancellation, nothing is broken, so it is logged at debug (qits-4773). A
+// call beneath that was cancelled or timed out while the caller waits stays
+// an error.
 func WriteError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
 	var he *HTTPError
 	if errors.As(err, &he) {
@@ -659,11 +662,14 @@ func WriteError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err er
 		return
 	}
 	if log != nil {
-		method, path := "", ""
+		method, path, write := "", "", log.Error
 		if r != nil {
 			method, path = r.Method, r.URL.Path
+			if errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+				write = log.Debug
+			}
 		}
-		log.Error("a request failed", "method", method, "path", path, "error", err)
+		write("a request failed", "method", method, "path", path, "error", err)
 	}
 	Fail(w, http.StatusInternalServerError, "Internal Server Error")
 }
