@@ -96,6 +96,8 @@ extracted from the Java classes `AgentSurfaceDefaults` and `DevelopmentGuideDefa
 each text's checksum and their count). At every start the service writes each shipped surface and
 guide part it lacks and rolls an unedited shipped prompt forward to the current text, as Java does.
 The guide reads its parts and each holder's brief from these surfaces.
+The ad-hoc guide has one more part, fixed in the code, for a caller with `qits:admin-agent` (qits-5065);
+the hash is that of the text the caller gets.
 
 A credential's value is read in one place: the agent configuration document a desk's container
 spec carries (`DocumentForSpec`), built in process. `GET /agent-configuration` answers a readout of

@@ -22,7 +22,7 @@ func TestRender(t *testing.T) {
 	s := agentconfig.Service{D: env.Deps}
 	render := func(v guide.Variant, domain string) string {
 		t.Helper()
-		md, err := guide.Render(bg, s, v, domain)
+		md, err := guide.Render(bg, s, v, domain, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestADatabaseThatFailsIsAnError(t *testing.T) {
 	s := agentconfig.Service{D: env.Deps}
 	env.Deps.DB.Close()
 	for _, v := range guide.Variants {
-		if _, err := guide.Render(bg, s, v, ""); err == nil {
+		if _, err := guide.Render(bg, s, v, "", false); err == nil {
 			t.Fatal(v.Name)
 		}
 	}
@@ -138,9 +138,38 @@ func TestHandlers(t *testing.T) {
 	}
 }
 
+// Only an ad-hoc agent whose own token holds the role reads about it (qits-5065).
+func TestTheAdminRole(t *testing.T) {
+	env := testkit.Start(t)
+	get := func(variant string, roles ...string) (md, hash string) {
+		t.Helper()
+		code, raw := env.Call(t, "GET", "/projects/api/guide?for="+variant, env.Idp.Mint(t, roles...), nil)
+		var out struct{ Markdown, Hash string }
+		if err := json.Unmarshal(raw, &out); code != 200 || err != nil {
+			t.Fatal(code, err)
+		}
+		return out.Markdown, out.Hash
+	}
+	const title = "\n\n## Your admin role\n\n"
+	md, hash := get("adhoc", "qits:agent", "qits:admin-agent")
+	if strings.Count(md, title) != 1 || strings.Index(md, title) > strings.Index(md, "# Development flow") || hash != guide.Hash(md) {
+		t.Errorf("%s %s", hash, md)
+	}
+	plain, other := get("adhoc", "qits:agent")
+	if strings.Contains(plain, title) || other == hash || strings.Replace(md, "\n\n"+agentdefaults.AdhocAdmin, "", 1) != plain {
+		t.Error("the guide of a normal ad-hoc agent is not the same without that part")
+	}
+	if person, _ := get("adhoc", "qits:admin"); person != plain {
+		t.Error("a person reads it as their own role")
+	}
+	if md, _ := get("agent", "qits:agent", "qits:admin-agent"); strings.Contains(md, title) {
+		t.Error("it is in another guide")
+	}
+}
+
 func TestRenderHash(t *testing.T) {
 	env := testkit.Start(t)
-	md, err := guide.Render(bg, agentconfig.Service{D: env.Deps}, guide.Variants[2], "")
+	md, err := guide.Render(bg, agentconfig.Service{D: env.Deps}, guide.Variants[2], "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

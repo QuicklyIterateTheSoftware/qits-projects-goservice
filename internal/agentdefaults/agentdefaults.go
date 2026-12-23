@@ -274,6 +274,10 @@ var guideShipped = map[string]string{
 	FlowKey:                   guideText("DEVELOPMENT_FLOW"),
 }
 
+// AdhocAdmin is what the ad-hoc guide says besides to an admin agent (qits-5065). It is no surface:
+// nobody edits what the role must not be used for.
+var AdhocAdmin = guideText("ADHOC_ADMIN_GUIDE")
+
 // GuideKeys are the stored guide parts: one per variant, then the flow.
 func GuideKeys() []string {
 	return []string{GuideKey("workstation"), GuideKey("agent"), GuideKey("desk"), GuideKey("refinement"),

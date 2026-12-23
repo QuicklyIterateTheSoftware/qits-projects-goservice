@@ -14,18 +14,18 @@ func sum(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// TestTheTextsAreTheExtractedOnes pins every text file: its checksum and the
-// count. A hand edit fails here; a text added or removed on purpose changes
+// TestTheTextsAreTheExtractedOnes pins every text file: its checksum, and that
+// each checksum has its file. A hand edit fails here; a text added or removed on purpose changes
 // checksums_test.go in the same commit.
 func TestTheTextsAreTheExtractedOnes(t *testing.T) {
-	seen := 0
+	seen := map[string]bool{}
 	err := fs.WalkDir(texts, "texts", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		seen++
 		raw, _ := texts.ReadFile(path)
 		name := strings.TrimPrefix(path, "texts/")
+		seen[name] = true
 		want, ok := checksums[name]
 		if !ok {
 			t.Errorf("%s: no checksum: a file nobody extracted", name)
@@ -37,8 +37,10 @@ func TestTheTextsAreTheExtractedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != len(checksums) || seen != 102 {
-		t.Fatalf("%d texts, %d checksums; 102 ship", seen, len(checksums))
+	for name := range checksums {
+		if !seen[name] {
+			t.Errorf("%s: a checksum without its text", name)
+		}
 	}
 }
 
@@ -57,7 +59,7 @@ func TestEveryTextIsUsed(t *testing.T) {
 	for _, k := range GuideKeys() {
 		used[GuideSurface(k).SystemPrompt] = true
 	}
-	used[composedRunPrompt], used[agentDeskBrief] = true, true
+	used[composedRunPrompt], used[agentDeskBrief], used[AdhocAdmin] = true, true, true
 	for name := range checksums {
 		class, file, _ := strings.Cut(name, "/")
 		if !used[text(class, strings.TrimSuffix(file, ".txt"))] {
