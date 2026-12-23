@@ -75,6 +75,7 @@ func (s *Service) applyOnWorkspaces(ctx context.Context, projectID string, row s
 		s.D.Log.Warn("qits-workspaces did not take the project's agents; the keeper asks again", "project", projectID, "error", err)
 		return true
 	}
+	s.remember(ctx, projectID, running)
 	s.onReport(ctx, projectID, reportOf(want, running))
 	return true
 }
@@ -134,6 +135,7 @@ func (s *Service) letGo(ctx context.Context, projectID string) bool {
 	if err := s.q().SetFrontDeskOnWorkspaces(ctx, store.SetFrontDeskOnWorkspacesParams{ProjectID: projectID}); err != nil {
 		return false
 	}
+	s.remember(ctx, projectID, nil)
 	s.D.Log.Info("the project's agents left qits-workspaces", "project", projectID)
 	return true
 }

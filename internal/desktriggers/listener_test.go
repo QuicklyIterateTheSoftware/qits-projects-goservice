@@ -78,7 +78,10 @@ func TestTheDrops(t *testing.T) {
 		t.Fatal("delivery off")
 	}
 	f.exec("insert into front_desk (project_id, delivery_token_subject, session_token_subject, token_subject) values ('p1', 'sub-d', 'sub-s', 'sub-t')")
-	for _, by := range []string{"sub-d", "sub-s", "sub-t"} {
+	// The desk's token where qits-workspaces runs it (qits-4854); a refinement session's is not the desk's.
+	f.exec(`insert into runner_agent (project_id, name, agent_id, token_subject) values
+		('p1', 'desk', 'a-1', 'sub-elsewhere'), ('p1', 'refinement-alpha-9', 'a-2', 'sub-other')`)
+	for _, by := range []string{"sub-d", "sub-s", "sub-t", "sub-elsewhere"} {
 		f.on("EntityTransitioned", verified("p1", 1, "x", by))
 	}
 	if len(f.windows("p1")) != 0 {

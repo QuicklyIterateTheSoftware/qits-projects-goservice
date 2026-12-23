@@ -1,0 +1,163 @@
+package desk_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// live is a fake qits-workspaces whose agents are up; told is what they were
+// told, by agent id.
+type live struct {
+	runner
+	unheard  bool
+	activity string
+	told     map[string][]string
+	tellErr  error
+}
+
+func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
+	subject := "tok-" + a.Name + "-elsewhere"
+	a.TokenSubject, a.MessageUnheard = &subject, l.unheard
+	if l.activity != "" {
+		a.Activity = &l.activity
+	}
+	return a
+}
+
+func (l *live) WantProjectAgents(ctx context.Context, id string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
+	out, err := l.runner.WantProjectAgents(ctx, id, want)
+	for i := range out {
+		out[i] = l.as(out[i])
+	}
+	return out, err
+}
+
+func (l *live) ProjectAgents(context.Context, string) ([]workspaces.RunningAgent, error) {
+	wanted, _ := l.last()
+	var out []workspaces.RunningAgent
+	for name, a := range wanted {
+		session, command := a.SessionID, "cmd-"+name
+		out = append(out, l.as(workspaces.RunningAgent{AgentID: "id-" + name, Name: name, RunState: a.State, SessionID: &session, CommandID: &command}))
+	}
+	return out, l.err
+}
+
+func (l *live) ProjectAgentAnswer(_ context.Context, _, name string) (workspaces.AgentAnswer, error) {
+	text, at := name+" said this", "2026-01-01T00:00:00Z"
+	return workspaces.AgentAnswer{Text: &text, At: &at}, nil
+}
+
+func (l *live) PromptProjectAgent(_ context.Context, agentID, text string) error {
+	if l.tellErr != nil {
+		return l.tellErr
+	}
+	if l.told == nil {
+		l.told = map[string][]string{}
+	}
+	l.told[agentID] = append(l.told[agentID], text)
+	return nil
+}
+
+func moved(t *testing.T) (*fixture, *live) {
+	t.Helper()
+	l := &live{}
+	f := setup(t, owned, elsewhere(&l.runner, true))
+	f.svc.Runner = l
+	f.alwaysOn(true)
+	f.svc.Pass(bg)
+	return f, l
+}
+
+func TestATriggerIsDeliveredOnceTheDesksSessionTookIt(t *testing.T) {
+	f, l := moved(t)
+	p := desk.Prompter{S: f.svc}
+	if o := p.Prompt(bg, "p-alpha", "desk trigger w-1: look"); o.Kind != desktriggers.PromptQueued {
+		t.Fatalf("%+v", o)
+	}
+	if got := l.told["id-desk"]; len(got) != 1 || got[0] != "desk trigger w-1: look" {
+		t.Fatalf("the desk was told %v", got)
+	}
+	l.unheard = true
+	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.Kind != desktriggers.TurnAnswered || !r.Queued || r.TakenAt != nil {
+		t.Fatalf("still to be heard, it reads %+v", r)
+	}
+	l.unheard = false
+	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.TakenAt == nil {
+		t.Fatalf("heard, it reads %+v", r)
+	}
+	// Not known is neither: nothing is counted as delivered on a guess.
+	l.err = errors.New("not reachable")
+	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.Kind != desktriggers.TurnUnknown || r.TakenAt != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestATriggerThatWasNotTakenIsOwedStill(t *testing.T) {
+	f, l := moved(t)
+	p := desk.Prompter{S: f.svc}
+	for name, c := range map[string]struct {
+		err  error
+		want desktriggers.OutcomeKind
+	}{
+		"broken off": {errors.New("connection reset"), desktriggers.PromptUnreachable},
+		"refused":    {&workspaces.Refused{Status: 409, Message: "removed"}, desktriggers.PromptRefused},
+		"malformed":  {&workspaces.Refused{Status: 400, Message: "no text"}, desktriggers.PromptInvalid},
+	} {
+		l.tellErr = c.err
+		if o := p.Prompt(bg, "p-alpha", "x"); o.Kind != c.want {
+			t.Errorf("%s: %+v", name, o)
+		}
+	}
+}
+
+func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
+	f, l := moved(t)
+	l.activity = "BUSY"
+	got := f.must(200, "GET", "/projects/p-alpha/agents/desk/last-answer", f.admin, nil)
+	if got["text"] != "desk said this" || got["state"] != "BUSY" || got["commandId"] != "cmd-desk" {
+		t.Fatalf("%v", got)
+	}
+	f.must(200, "POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
+	if len(l.told["id-desk"]) != 1 {
+		t.Fatalf("told %v", l.told)
+	}
+	// Asked for, the ui-builder is wanted, and told at once: qits-workspaces keeps it until it is up.
+	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
+	if got := l.told["id-ui-builder"]; len(got) != 1 || got[0] != "draw" {
+		t.Fatalf("told %v", l.told)
+	}
+	if got := f.container("GET", ""); got["runtimeStatus"] != "RUNNING" || got["failureDetail"] != nil {
+		t.Fatalf("the desk reads %v", got)
+	}
+	agents := f.must(200, "GET", "/projects/p-alpha/agents", f.admin, nil)["agents"].([]any)
+	for _, a := range agents {
+		if v := a.(map[string]any); v["state"] != "BUSY" {
+			t.Errorf("%v", v)
+		}
+	}
+	if len(agents) != 2 {
+		t.Fatalf("%v", agents)
+	}
+}
+
+func TestTheAgentsElsewhereAreKnownByTheirTokens(t *testing.T) {
+	f, _ := moved(t)
+	named := f.env.Deps.NamedAgents
+	if name, ok := named.Resolve(bg, "p-alpha", "tok-desk-elsewhere"); !ok || name != "desk" {
+		t.Fatalf("the desk is %q %v", name, ok)
+	}
+	if name, ok := named.Resolve(bg, "p-alpha", "tok-somebody"); ok {
+		t.Fatalf("a stranger is %q", name)
+	}
+	// Switched back, the old token is nobody's.
+	f.env.Deps.Config.Desk.OnWorkspaces = nil
+	f.svc.Pass(bg)
+	if name, ok := named.Resolve(bg, "p-alpha", "tok-desk-elsewhere"); ok {
+		t.Fatalf("a token of an agent that is gone is %q", name)
+	}
+}

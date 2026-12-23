@@ -1,0 +1,15 @@
+-- The project agents qits-workspaces runs (qits-4854), as it last reported them.
+
+-- name: SaveRunnerAgent :exec
+insert into runner_agent (project_id, name, agent_id, token_subject)
+values (@project_id, @name, @agent_id, @token_subject)
+on conflict (project_id, name) do update set agent_id = excluded.agent_id, token_subject = excluded.token_subject;
+
+-- name: DeleteRunnerAgentsBut :exec
+delete from runner_agent where project_id = @project_id and not (name = any (@names::text[]));
+
+-- name: GetRunnerAgent :one
+select * from runner_agent where project_id = @project_id and name = @name;
+
+-- name: FindRunnerAgentBySubject :one
+select * from runner_agent where project_id = @project_id and token_subject = @token_subject::text limit 1;

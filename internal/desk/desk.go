@@ -440,6 +440,9 @@ func (s *Service) Get(ctx context.Context, projectID string) (State, error) {
 	if !ok {
 		return absent(p), nil
 	}
+	if s.runs(ctx, projectID) {
+		return s.runnerState(ctx, p, row), nil
+	}
 	return s.state(p, &row), nil
 }
 

@@ -429,6 +429,13 @@ type RefinementPromptDraft struct {
 	UpdatedAt            time.Time
 }
 
+type RunnerAgent struct {
+	ProjectID    string
+	Name         string
+	AgentID      string
+	TokenSubject *string
+}
+
 type WorkNeed struct {
 	EntityID       string
 	NeededEntityID string
