@@ -189,6 +189,9 @@ func TestUnsetSeams(t *testing.T) {
 	if len(w.AgentsFor(ctx, []string{"e"})) != 0 || w.WorkOf(ctx, "a") != "" {
 		t.Fatal("an unset workspaces knows agents")
 	}
+	if a, err := w.AdhocAgent(ctx, "a"); a != nil || err == nil {
+		t.Fatal("an unset workspaces says whether an agent is ad-hoc")
+	}
 	w.Deliver(ctx, "e", "x")
 	w.EntityChanged(ctx, workspaces.Signal{})
 	if _, ok := (&app.Deps{}).Named().Resolve(ctx, "p", "s"); ok {

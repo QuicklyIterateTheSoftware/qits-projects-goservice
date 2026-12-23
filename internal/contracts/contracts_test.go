@@ -430,6 +430,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		daemonPact(t),
 		githostPact(t),
 		releasePact(t),
+		workspacesPact(t),
 	}
 }
 
@@ -441,14 +442,11 @@ func TestOwnPacts(t *testing.T) {
 
 // TestEveryCallHasAPact fails when the code makes a call no pact covers.
 //
-// The guard asks for one row per call site. githostPact and releasePact bind the 404s a decision
-// hangs on only; the other calls of those two clients (a repository row, a project's repositories,
-// a file, branches, repository writes; requests by branch, branch deliveries, a new request) have
-// no row yet.
+// The guard asks for one row per call site. githostPact, releasePact and workspacesPact bind the
+// answers a decision hangs on only; the other calls of those clients (a repository row, a project's
+// repositories, a file, branches, repository writes; requests by branch, branch deliveries, a new
+// request; the agents of work items, an agent's work item, a dispatch, an agent turn, a work item's
+// new state) have no row yet.
 func TestEveryCallHasAPact(t *testing.T) {
-	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t), Excluded: map[string]string{
-		"internal/workspaces.Client.do": "the calls to qits-workspaces (the agents of work items, an agent's work item, " +
-			"an agent turn, a work item's new state; qits-3391; the dispatch of an agent and the turn it is handed, qits-3396): qits-workspaces publishes no golden masters for go, so " +
-			"no Go pact can be built from them; adding go to its golden-masters.packages lets a pact replace this",
-	}})
+	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t)})
 }

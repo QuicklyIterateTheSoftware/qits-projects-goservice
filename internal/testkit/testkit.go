@@ -448,6 +448,10 @@ type Workspaces struct {
 	AgentsErr error
 	// Works maps an agent id to its work item.
 	Works map[string]string
+	// Adhoc maps an agent id to the ad-hoc agent it is; AdhocErr fails the
+	// lookup.
+	Adhoc    map[string]workspaces.AdhocAgent
+	AdhocErr error
 	// Asked are the work ids of each AgentsFor call.
 	Asked   [][]string
 	turns   []Turn
@@ -527,6 +531,19 @@ func (w *Workspaces) WorkOf(_ context.Context, agentID string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.Works[agentID]
+}
+
+// AdhocAgent answers the agent from Adhoc, or AdhocErr.
+func (w *Workspaces) AdhocAgent(_ context.Context, agentID string) (*workspaces.AdhocAgent, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.AdhocErr != nil {
+		return nil, w.AdhocErr
+	}
+	if a, ok := w.Adhoc[agentID]; ok {
+		return &a, nil
+	}
+	return nil, nil
 }
 
 // Deliver records the turn.
