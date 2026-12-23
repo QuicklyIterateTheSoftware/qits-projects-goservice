@@ -136,12 +136,25 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	}
 	agents := f.must(200, "GET", "/projects/p-alpha/agents", f.admin, nil)["agents"].([]any)
 	for _, a := range agents {
-		if v := a.(map[string]any); v["state"] != "BUSY" {
+		if v := a.(map[string]any); v["state"] != "BUSY" || v["agentId"] != "id-"+v["name"].(string) {
 			t.Errorf("%v", v)
 		}
 	}
 	if len(agents) != 2 {
 		t.Fatalf("%v", agents)
+	}
+	// A room is found by its item, in any spelling; one without an agent has none.
+	f.sql("insert into runner_agent (project_id, name, agent_id) values ('p-alpha', 'refinement-alpha-7', 'id-room')")
+	if got := f.svc.RoomAgent(bg, "p-alpha", "Alpha-7"); got == nil || *got != "id-room" {
+		t.Fatalf("the room's agent is %v", got)
+	}
+	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-8"); got != nil {
+		t.Fatalf("a room without an agent has %v", *got)
+	}
+	// Back on its own container, the project names no agent elsewhere.
+	f.sql("update front_desk set on_workspaces = false where project_id = 'p-alpha'")
+	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-7"); got != nil {
+		t.Fatalf("a room on the desk's own container has %v", *got)
 	}
 }
 

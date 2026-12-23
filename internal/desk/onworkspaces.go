@@ -28,6 +28,8 @@ type Runner interface {
 // refinement session: refinement-qits-12.
 const roomAgentPrefix = "refinement-"
 
+func roomAgent(qualifiedID string) string { return roomAgentPrefix + strings.ToLower(qualifiedID) }
+
 // onWorkspaces: the project's agents are to run in qits-workspaces.
 func (s *Service) onWorkspaces(ctx context.Context, projectID string) (bool, error) {
 	if s.Runner == nil || len(s.D.Config.Desk.OnWorkspaces) == 0 {
@@ -197,7 +199,7 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 		if facts == nil || facts.QualifiedID == nil {
 			continue // without its work item a room has no name; it is discarded with the item
 		}
-		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: roomAgentPrefix + strings.ToLower(*facts.QualifiedID),
+		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: roomAgent(*facts.QualifiedID),
 			Surface: roomSurface, Description: facts.Title, State: state(s.recent(r.LastDemandAt, now)), SessionID: text(r.SessionID),
 			Token: workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: itoa(int(r.ID)), Entity: r.EntityID}})
 	}

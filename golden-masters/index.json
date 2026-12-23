@@ -1136,6 +1136,82 @@
       ]
     },
     {
+      "name": "a project whose agents qits-workspaces runs",
+      "slug": "a-project-whose-agents-qits-workspaces-runs",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000002",
+        "qualifiedId": "contract-00000001-1",
+        "refinementId": "1",
+        "ticketId": "00000000-0000-4000-8000-000000000003"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getRefinement",
+          "method": "GET",
+          "path": "/projects/api/refinements/{refinementId}",
+          "status": 200,
+          "file": "a-project-whose-agents-qits-workspaces-runs/getRefinement.json",
+          "frozen": {
+            "ids": [
+              "$.refinement.entityId",
+              "$.refinement.epicId",
+              "$.refinement.projectId",
+              "$.refinement.repositoryId"
+            ],
+            "instants": [
+              "$.refinement.createdAt"
+            ],
+            "strings": [
+              "$.refinement.deskBase"
+            ],
+            "numbers": [
+              "$.refinement.id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getWorkRefinement",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/refinement",
+          "status": 200,
+          "file": "a-project-whose-agents-qits-workspaces-runs/getWorkRefinement.json",
+          "frozen": {
+            "ids": [
+              "$.refinement.entityId",
+              "$.refinement.epicId",
+              "$.refinement.projectId",
+              "$.refinement.repositoryId"
+            ],
+            "instants": [
+              "$.refinement.createdAt"
+            ],
+            "strings": [
+              "$.refinement.deskBase"
+            ],
+            "numbers": [
+              "$.refinement.id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listAgents",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/agents",
+          "status": 200,
+          "file": "a-project-whose-agents-qits-workspaces-runs/listAgents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a project whose desk received a trigger message",
       "slug": "a-project-whose-desk-received-a-trigger-message",
       "params": {
