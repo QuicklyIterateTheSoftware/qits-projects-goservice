@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -107,8 +108,22 @@ func (s Service) addressOf(ctx context.Context, e store.Entity) (target, bool) {
 }
 
 // handOff tells the item's agent its phase and, once spoken, moves the
-// item into the status the phase runs in (Java PhaseAdvance.handOff).
+// item into the status the phase runs in (Java PhaseAdvance.handOff). When
+// somebody else holds the item by now, its agent is told nothing, as if the
+// item had none: the holder moves it on (qits-5035).
 func (s Service) handOff(ctx context.Context, e store.Entity, phase string, t target, by string) {
+	taken, err := s.takenFromItsAgent(ctx, e)
+	if err != nil {
+		s.D.Log.Warn("could not read whether an item's agent still holds it, so it is not told the next phase", "item", e.ID,
+			"phase", phase, "error", err)
+		s.say(ctx, e, turnComment(e, phase, t.branch, workspaces.Turn{Outcome: workspaces.CouldNot,
+			Detail: "qits-workspaces did not say whether the item's agent still holds it"}), &by)
+		return
+	}
+	if taken {
+		s.D.Log.Info("somebody else holds an item, so its agent is not told the next phase", "item", e.ID, "phase", phase)
+		return
+	}
 	text := phaseTurn(e, phase, s.qualifiedIDOf(ctx, e), guide.RenderHash(ctx, s.D, guideVariant))
 	turn := s.D.Dispatch.Turn(ctx, e.ID, text)
 	if turn.Outcome == workspaces.NoAgent {
@@ -119,6 +134,24 @@ func (s Service) handOff(ctx context.Context, e store.Entity, phase string, t ta
 	if turn.Spoken() {
 		s.startPhase(ctx, e, &by)
 	}
+}
+
+// takenFromItsAgent: the holder of e is known by its id and is not the agent
+// dispatched for e. A holder that the dispatch wrote is that agent.
+func (s Service) takenFromItsAgent(ctx context.Context, e store.Entity) (bool, error) {
+	switch {
+	case e.AssigneeID == nil || !e.AssigneeClaimed:
+		return false, nil
+	case deref(e.AssigneeType) != assignees.Agent:
+		return true, nil
+	}
+	agents, err := s.D.Agents().ReadAgents(ctx, []string{e.ID})
+	if err != nil {
+		return false, err
+	}
+	return !slices.ContainsFunc(agents, func(a workspaces.Agent) bool {
+		return a.WorkID != nil && *a.WorkID == e.ID && strings.EqualFold(a.AgentID, *e.AssigneeID)
+	}), nil
 }
 
 // turnComment is Java PhaseAdvance.comment.

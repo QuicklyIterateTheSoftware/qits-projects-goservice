@@ -3,6 +3,7 @@ package work_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -387,5 +388,90 @@ func TestAnotherWriteDoesNotUndoATake(t *testing.T) {
 		if code != 200 || f.row(id, "assignee") != "both" || f.row(id, "assignee_id::text") != testkit.HolderID("both") {
 			t.Errorf("%s: %d %v, held by %v", name, code, got, f.row(id, "assignee"))
 		}
+	}
+}
+
+// The agent dispatched for an item is not told to go on with it while another
+// user or agent holds it. The holder's own moves go through as before.
+func TestATakenItemsAgentIsNotSentOn(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	tk := f.ticket("alpha", "Fix it")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	f.ready(q)
+	f.holders()
+	f.set(id, "status", "IMPLEMENTING")
+	f.press(200, q, "FLOW", f.admin)
+	ws.Agents = []workspaces.Agent{{AgentID: testkit.AgentID, RepositoryID: "wrap-a", WorkID: &id}}
+	foxID := testkit.HolderID("red-fox")
+	fox := f.projectAgent("red-fox", foxID)
+
+	for _, c := range []struct {
+		why             string
+		name, typ, id   any
+		claimed, toldOn bool
+		down            error
+	}{
+		{"the dispatched agent", q, "AGENT", testkit.AgentID, false, true, errors.New("down")}, // needs no lookup
+		{"the dispatched agent, assigned by hand", q, "AGENT", testkit.AgentID, true, true, nil},
+		{"nobody", nil, nil, nil, false, true, nil},
+		{"a name without an id", "old name", nil, nil, true, true, nil},
+		{"another agent", "red-fox", "AGENT", foxID, true, false, nil},
+		{"a user", "dana", "USER", testkit.HolderID("dana"), true, false, errors.New("down")}, // needs no lookup
+	} {
+		// hold gives the item to c's holder at status.
+		hold := func(status string) (turns, said int) {
+			f.store(id, c.name, c.typ, c.id)
+			f.set(id, "assignee_claimed", c.claimed)
+			f.set(id, "status", status)
+			ws.AgentsErr = c.down
+			return len(ws.Turns()), len(f.said(q))
+		}
+		check := func(what, told, left string, turns, said int) {
+			t.Helper()
+			want, status := 0, left
+			if c.toldOn {
+				want, status = 1, told
+			}
+			if n := len(ws.Turns()) - turns; n != want || len(f.said(q))-said != want || f.status(q) != status {
+				t.Errorf("%s, %s: %d turns, %s, said %q", c.why, what, n, f.status(q), f.said(q)[said:])
+			}
+		}
+		turns, said := hold("IMPLEMENTING")
+		got := f.move(200, q, fox, target("IMPLEMENTED"))
+		if str(got, "status") != "IMPLEMENTED" || str(got, "statusBefore") != "IMPLEMENTING" || got["assignee"] != c.name {
+			t.Errorf("%s: answered %v", c.why, got)
+		}
+		check("next phase", "VERIFYING", "IMPLEMENTED", turns, said)
+
+		// The scheduling that a person approved before stands; only the turn is left out.
+		turns, said = hold("REPORTED")
+		f.set(id, "pre_approved_by", "dana")
+		f.move(200, q, fox, target("REFINED"))
+		check("pre-approved scheduling", "IMPLEMENTING", "READY_FOR_DEV", turns, said)
+
+		// Everybody's agent is told that the item was dropped.
+		turns, _ = hold("IMPLEMENTING")
+		f.move(200, q, f.admin, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
+		if len(ws.Turns()) != turns+1 {
+			t.Errorf("%s: the agent was not told to stop", c.why)
+		}
+	}
+
+	// The new holder moves the item on by itself.
+	ws.AgentsErr = nil
+	f.store(id, "red-fox", "AGENT", foxID)
+	f.set(id, "status", "IMPLEMENTED")
+	turns := len(ws.Turns())
+	if got := f.move(200, q, fox, target("VERIFYING")); str(got, "status") != "VERIFYING" || len(ws.Turns()) != turns {
+		t.Fatalf("%v", got)
+	}
+
+	// Not known whether the holder is the item's agent: nobody is told, and the thread says so.
+	f.set(id, "status", "IMPLEMENTING")
+	ws.AgentsErr = errors.New("down")
+	f.move(200, q, fox, target("IMPLEMENTED"))
+	if len(ws.Turns()) != turns || f.status(q) != "IMPLEMENTED" || last(f.said(q)) != "Could not start the verify phase: "+
+		"qits-workspaces did not say whether the item's agent still holds it. The ticket is IMPLEMENTED and nothing is running on it." {
+		t.Fatalf("%s %q", f.status(q), last(f.said(q)))
 	}
 }

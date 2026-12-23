@@ -376,7 +376,8 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   block (`AGENT_WAITING`); a named one as `waitingOn`. A sweep every 10 s tells the agent and the
   board of each wait that crossed the 60 s.
 - **The phase advance** runs after every status move through this service: a FLOW run's agent is
-  handed its next phase, and the item moves on once it was told; a dropped item's agent is told to
+  handed its next phase, and the item moves on once it was told. When another user or agent holds the
+  item, known by its id, the agent is told nothing and the holder moves the item on (qits-5035); a dropped item's agent is told to
   stop; a FLOW run that has just refined is scheduled on its pre-approval; a run its needs held at
   REFINED resumes when they are met (on the needs write, the met need's move, and once at start);
   a VERIFIED item asks for its release, and a VERIFIED ticket with nothing left to release moves to
