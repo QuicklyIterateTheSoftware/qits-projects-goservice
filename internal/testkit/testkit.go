@@ -477,7 +477,7 @@ type Workspaces struct {
 	// itemName and repositoryName are the readable names of the service's own
 	// rows and of the fake githost's; "" for none.
 	itemName, repositoryName func(id string) string
-	// AgentsErr fails ReadAgents.
+	// AgentsErr fails ReadAgents; AgentsFor then answers none, as the real client does.
 	AgentsErr error
 	// Works maps an agent id to its work item.
 	Works map[string]string
@@ -539,6 +539,9 @@ func (w *Workspaces) AgentsFor(_ context.Context, workIDs []string) []workspaces
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.Asked = append(w.Asked, append([]string{}, workIDs...))
+	if w.AgentsErr != nil {
+		return nil // the real client logs a failed lookup and answers none
+	}
 	var out []workspaces.Agent
 	for _, a := range w.Agents {
 		for _, id := range workIDs {

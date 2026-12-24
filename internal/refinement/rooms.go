@@ -274,7 +274,16 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 	if err != nil {
 		return store.Refinement{}, err
 	}
-	agents, err := workspaces.OnItem(r.D.Log, r.D.Agents().AgentsFor(ctx, []string{e.ID}), item)
+	// An agent that cannot be read is not an agent that is absent: the guard below must not open a
+	// room beside one that may be running.
+	read, err := r.D.Agents().ReadAgents(ctx, []string{e.ID})
+	if err != nil {
+		r.D.Log.Warn("could not read the agents of a work item, so no refinement room is opened", "item", e.ID, "error", err)
+		return store.Refinement{}, &app.HTTPError{Status: http.StatusServiceUnavailable,
+			Message: fmt.Sprintf("The agents of %s %s could not be read from qits-workspaces, so it is not known whether one"+
+				" works it; no refinement room was opened. Try again.", strings.ToLower(lifecycle.Noun(e.Archetype)), e.ID)}
+	}
+	agents, err := workspaces.OnItem(r.D.Log, read, item)
 	if err != nil {
 		return store.Refinement{}, err
 	}
