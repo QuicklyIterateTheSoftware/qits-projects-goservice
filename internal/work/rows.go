@@ -156,7 +156,8 @@ func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[
 }
 
 func needRef(id, wanted, title, archetype, current string, number int64, projectID string) need {
-	n := NeedRef{ID: id, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
+	// QualifiedID follows from the number, once the project's slug is known.
+	n := NeedRef{ID: id, QualifiedID: nil, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
 		Met: lifecycle.NeedReached(current, wanted), Kind: apigen.NeedKindItem, State: apigen.NeedStateOpen}
 	if n.Met {
 		n.State = apigen.NeedStateMet

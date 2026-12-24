@@ -252,7 +252,12 @@ func TestRefusedOutsideNeeds(t *testing.T) {
 		f.refused(400, want, "PATCH", "/work/"+q, f.admin, needing(need))
 	}
 	f.refused(400, "needs names release request a-rr-1 twice", "PATCH", "/work/"+q, f.admin, needing(m{"releaseRequest": "a-rr-1"}, m{"releaseRequest": "A-RR-1"}))
-	code, _ := f.call("PATCH", "/work/"+q, f.admin, needing(m{"repository": "repo-a", "branch": "main"}))
+	// An old web app sends a release request it read back as an item: refused, so that the need is not lost.
+	code, raw := f.env.Call(t, "PATCH", api+"/work/"+q, f.admin, needing(m{"item": "a-rr-1", "status": "FINALIZED"}))
+	if code != 400 || !strings.Contains(string(raw), "needs[0].item a-rr-1 is not a work item of this project") {
+		t.Fatal(code, string(raw))
+	}
+	code, _ = f.call("PATCH", "/work/"+q, f.admin, needing(m{"repository": "repo-a", "branch": "main"}))
 	if code != 400 {
 		t.Fatal(code)
 	}
