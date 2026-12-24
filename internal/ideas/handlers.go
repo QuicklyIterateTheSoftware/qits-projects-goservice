@@ -2,19 +2,20 @@ package ideas
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"math"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
-	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
 
@@ -49,176 +50,153 @@ type edit struct {
 
 func (e edit) writesPriority() bool { return e.priority != nil || e.clearPriority }
 
-// Handlers are the idea APIs, keyed "METHOD path" as the route table names
-// them.
-func Handlers(d *app.Deps) map[string]http.Handler {
-	s := Service{D: d}
-	fail := func(w http.ResponseWriter, r *http.Request, err error) { app.WriteError(w, r, d.Log, err) }
-	// owned is the idea of the path, its project the caller's to write.
-	owned := func(r *http.Request) (string, error) {
-		i, err := find(r.Context(), s.q(), r.PathValue("id"), false)
-		if err != nil {
-			return "", err
-		}
-		return i.ID, access.RequireProject(caller.From(r.Context()), i.ProjectID)
+func (s Service) listIdeas(ctx context.Context, call apigen.ListIdeasCall) (none apigen.ListIdeasAnswer, _ error) {
+	project := call.Project()
+	if strings.TrimSpace(project) == "" {
+		return none, badRequest("project is required: its id or its slug")
 	}
-	h := map[string]http.HandlerFunc{
-		"GET " + prefix + "/ideas": func(w http.ResponseWriter, r *http.Request) {
-			q := r.URL.Query()
-			project := q.Get("project")
-			if strings.TrimSpace(project) == "" {
-				fail(w, r, badRequest("project is required: its id or its slug"))
-				return
-			}
-			status, err := statusOf(q.Get("status"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			archived, _ := strconv.ParseBool(strings.ToLower(q.Get("archived")))
-			list, err := s.list(r.Context(), project, archived, status)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"ideas": list})
-		},
-		"GET " + prefix + "/ideas/{id}": func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.get(r.Context(), r.PathValue("id"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, out)
-		},
-		"POST " + prefix + "/ideas": func(w http.ResponseWriter, r *http.Request) {
-			body, err := readObject(r, "an idea create must be a JSON object")
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			named := body["project"]
-			if wording.Blank(named) {
-				named = body["projectId"]
-			}
-			if wording.Blank(named) {
-				fail(w, r, badRequest("project is required: its id or its slug"))
-				return
-			}
-			p, err := resolve.Project(r.Context(), s.q(), *named)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			c := caller.From(r.Context())
-			if err := access.RequireProject(c, p.ID); err != nil {
-				fail(w, r, err)
-				return
-			}
-			idea, err := s.create(r.Context(), p.ID, body["title"], body["description"], body["enabledBy"], changedBy(c))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			s.answer(w, r, http.StatusCreated, idea)
-		},
-		"PATCH " + prefix + "/ideas/{id}": func(w http.ResponseWriter, r *http.Request) {
-			id, err := owned(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			raw, err := app.ReadBody(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			e, err := readPatch(raw)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			idea, err := s.update(r.Context(), id, e, changedBy(caller.From(r.Context())))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			s.answer(w, r, http.StatusOK, idea)
-		},
-		"PUT " + prefix + "/ideas/{id}/priority": func(w http.ResponseWriter, r *http.Request) {
-			id, err := owned(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			body, err := readObject(r, "a reprioritize must be a JSON object")
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			above, below := body["above"], body["below"]
-			if wording.Blank(above) == wording.Blank(below) {
-				fail(w, r, badRequest(`a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`))
-				return
-			}
-			anchor := above
-			if wording.Blank(above) {
-				anchor = below
-			}
-			items, err := s.reprioritize(r.Context(), id, wording.Strip(*anchor), anchor == below, changedBy(caller.From(r.Context())))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"items": items})
-		},
-		"POST " + prefix + "/ideas/{id}/archive": func(w http.ResponseWriter, r *http.Request) {
-			id, err := owned(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			body, err := readObject(r, "an archive must be a JSON object")
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			idea, err := s.archive(r.Context(), id, body["reason"], changedBy(caller.From(r.Context())))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			s.answer(w, r, http.StatusOK, idea)
-		},
-		"POST " + prefix + "/ideas/{id}/unarchive": func(w http.ResponseWriter, r *http.Request) {
-			id, err := owned(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			idea, err := s.unarchive(r.Context(), id, changedBy(caller.From(r.Context())))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			s.answer(w, r, http.StatusOK, idea)
-		},
+	status, err := statusOf(enum.Or(app.QueryText(ctx, "status")))
+	if err != nil {
+		return none, err
 	}
-	out := make(map[string]http.Handler, len(h))
-	for k, f := range h {
-		out[k] = f
+	archived, _ := strconv.ParseBool(strings.ToLower(enum.Or(app.QueryText(ctx, "archived")))) // any other word is false
+	list, err := s.list(ctx, project, archived, status)
+	if err != nil {
+		return none, err
 	}
-	return out
+	return apigen.ListIdeas200(apigen.IdeaList{Ideas: list}), nil
 }
 
-// answer writes the idea on the wire with its logical ids.
-func (s Service) answer(w http.ResponseWriter, r *http.Request, status int, idea store.Idea) {
-	out, err := s.wireOf(r.Context(), idea)
+func (s Service) getIdea(ctx context.Context, call apigen.GetIdeaCall) (none apigen.GetIdeaAnswer, _ error) {
+	out, err := s.get(ctx, call.ID())
 	if err != nil {
-		app.WriteError(w, r, s.D.Log, err)
-		return
+		return none, err
 	}
-	app.JSON(w, status, out)
+	return apigen.GetIdea200(out), nil
+}
+
+func (s Service) createIdea(ctx context.Context, call apigen.CreateIdeaCall) (none apigen.CreateIdeaAnswer, _ error) {
+	body, err := readObject(call.Body, "an idea create must be a JSON object")
+	if err != nil {
+		return none, err
+	}
+	named := body["project"]
+	if wording.Blank(named) {
+		named = body["projectId"]
+	}
+	if wording.Blank(named) {
+		return none, badRequest("project is required: its id or its slug")
+	}
+	p, err := resolve.Project(ctx, s.q(), *named)
+	if err != nil {
+		return none, err
+	}
+	c := caller.From(ctx)
+	if err := access.RequireProject(c, p.ID); err != nil {
+		return none, err
+	}
+	idea, err := s.create(ctx, p.ID, body["title"], body["description"], body["enabledBy"], changedBy(c))
+	if err != nil {
+		return none, err
+	}
+	out, err := s.wireOf(ctx, idea)
+	if err != nil {
+		return none, err
+	}
+	return apigen.CreateIdea201(out), nil
+}
+
+func (s Service) patchIdea(ctx context.Context, call apigen.PatchIdeaCall) (none apigen.PatchIdeaAnswer, _ error) {
+	id, err := s.owned(ctx, call.ID())
+	if err != nil {
+		return none, err
+	}
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	e, err := readPatch(raw)
+	if err != nil {
+		return none, err
+	}
+	idea, err := s.update(ctx, id, e, changedBy(caller.From(ctx)))
+	if err != nil {
+		return none, err
+	}
+	out, err := s.wireOf(ctx, idea)
+	if err != nil {
+		return none, err
+	}
+	return apigen.PatchIdea200(out), nil
+}
+
+func (s Service) reprioritizeIdea(ctx context.Context, call apigen.ReprioritizeIdeaCall) (none apigen.ReprioritizeIdeaAnswer, _ error) {
+	id, err := s.owned(ctx, call.ID())
+	if err != nil {
+		return none, err
+	}
+	body, err := readObject(call.Body, "a reprioritize must be a JSON object")
+	if err != nil {
+		return none, err
+	}
+	above, below := body["above"], body["below"]
+	if wording.Blank(above) == wording.Blank(below) {
+		return none, badRequest(`a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`)
+	}
+	anchor := above
+	if wording.Blank(above) {
+		anchor = below
+	}
+	items, err := s.reprioritize(ctx, id, wording.Strip(*anchor), anchor == below, changedBy(caller.From(ctx)))
+	if err != nil {
+		return none, err
+	}
+	return apigen.ReprioritizeIdea200(apigen.IdeaPriorities{Items: items}), nil
+}
+
+func (s Service) archiveIdea(ctx context.Context, call apigen.ArchiveIdeaCall) (none apigen.ArchiveIdeaAnswer, _ error) {
+	id, err := s.owned(ctx, call.ID())
+	if err != nil {
+		return none, err
+	}
+	body, err := readObject(call.Body, "an archive must be a JSON object")
+	if err != nil {
+		return none, err
+	}
+	idea, err := s.archive(ctx, id, body["reason"], changedBy(caller.From(ctx)))
+	if err != nil {
+		return none, err
+	}
+	out, err := s.wireOf(ctx, idea)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ArchiveIdea200(out), nil
+}
+
+func (s Service) unarchiveIdea(ctx context.Context, call apigen.UnarchiveIdeaCall) (none apigen.UnarchiveIdeaAnswer, _ error) {
+	id, err := s.owned(ctx, call.ID())
+	if err != nil {
+		return none, err
+	}
+	idea, err := s.unarchive(ctx, id, changedBy(caller.From(ctx)))
+	if err != nil {
+		return none, err
+	}
+	out, err := s.wireOf(ctx, idea)
+	if err != nil {
+		return none, err
+	}
+	return apigen.UnarchiveIdea200(out), nil
+}
+
+// owned is the idea of the path, its project the caller's to write.
+func (s Service) owned(ctx context.Context, id string) (string, error) {
+	i, err := find(ctx, s.q(), id, false)
+	if err != nil {
+		return "", err
+	}
+	return i.ID, access.RequireProject(caller.From(ctx), i.ProjectID)
 }
 
 // changedBy is the caller's principal name; nil for none.
@@ -244,8 +222,8 @@ func statusOf(raw string) (*string, error) {
 
 // readObject reads the body's members (ojson.Fields); an absent body is no
 // members, a body that is no object a 400 with refusal.
-func readObject(r *http.Request, refusal string) (map[string]*string, error) {
-	raw, err := app.ReadBody(r)
+func readObject(read func(limit int64) (json.RawMessage, error), refusal string) (map[string]*string, error) {
+	raw, err := app.RawBody(read)
 	if err != nil {
 		return nil, err
 	}

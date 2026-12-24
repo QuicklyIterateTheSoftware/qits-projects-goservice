@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"slices"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 )
@@ -28,26 +30,11 @@ const (
 	VerdictUnproven = "UNPROVEN"
 )
 
-// WrapperClosings is the wrapper-closings read's answer (Java
-// WrapperClosingsController.Answer).
-type WrapperClosings struct {
-	Closings []WrapperClosing `json:"closings"`
-}
-
-// WrapperClosing is one VERIFIED ticket's closing (Java
-// WrapperClosingsController.Closing): every member always present, null
-// when it has no value.
-type WrapperClosing struct {
-	Ticket             string  `json:"ticket"`
-	Branch             string  `json:"branch"`
-	Verdict            string  `json:"verdict"`
-	Step               *string `json:"step"`
-	RequestID          *string `json:"requestId"`
-	RequestQualifiedID *string `json:"requestQualifiedId"`
-	RequestState       *string `json:"requestState"`
-	Approval           *string `json:"approval"`
-	Version            *string `json:"version"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	WrapperClosings = apigen.WrapperClosings
+	WrapperClosing  = apigen.WrapperClosing
+)
 
 // verdictOf is Java TicketWrapperDone.verdictOf: the close rules
 // (app.WrapperRow.Ended, the rules closeIfDelivered and ReconcileVerified
@@ -68,7 +55,8 @@ func verdictOf(row *app.WrapperRow) string {
 
 // closingOf is the answer's row for a ticket at branch with its ledger row.
 func closingOf(ticket, branch string, row *app.WrapperRow) WrapperClosing {
-	c := WrapperClosing{Ticket: ticket, Branch: branch, Verdict: verdictOf(row)}
+	c := WrapperClosing{Ticket: ticket, Branch: branch, Verdict: enum.Of(apigen.ParseWrapperClosingVerdict, verdictOf(row)),
+		Step: nil, RequestID: nil, RequestQualifiedID: nil, RequestState: nil, Approval: nil, Version: nil}
 	if row == nil {
 		return c
 	}

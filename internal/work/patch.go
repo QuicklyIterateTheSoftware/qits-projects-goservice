@@ -293,7 +293,7 @@ func (s Service) answer(ctx context.Context, written, before *row) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
-	it.withNeeds(needs[written.ID], slug)
+	withNeeds(&it, needs[written.ID], slug)
 	return it, nil
 }
 

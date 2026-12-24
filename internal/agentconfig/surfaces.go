@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -120,21 +122,17 @@ func toConfiguration(row store.AgentSurfaceConfiguration, attachments []store.Ag
 			NarrowRepository: a.NarrowRepository, NarrowWorkspace: a.NarrowWorkspace, ReadOnly: a.ReadOnly,
 			AllowedTools: decodeLines(a.AllowedTools)})
 	}
-	return Configuration{Surface: row.SurfaceKey, Harness: row.Harness, Model: row.Model, Effort: row.Effort,
-		RemoteControl: row.RemoteControl, PermissionMode: row.PermissionMode, ActivityTracking: row.ActivityTracking,
+	return Configuration{Surface: row.SurfaceKey, Harness: enum.Of(apigen.ParseAgentHarness, row.Harness), Model: row.Model, Effort: row.Effort,
+		RemoteControl: row.RemoteControl, PermissionMode: enum.Of(apigen.ParseAgentPermissionMode, row.PermissionMode), ActivityTracking: row.ActivityTracking,
 		SystemPrompt: row.SystemPrompt, InitialPrompt: row.InitialPrompt, McpServers: servers,
-		ExternalMcpServers: external, DisabledPlugins: normalizePlugins(row.DisabledPlugins)}
+		ExternalMcpServers: external, DisabledPlugins: normalizePlugins(row.DisabledPlugins),
+		Shipped: false}
 }
 
-// Revision is one write of a surface (Java RevisionDto). Snapshot is the
-// whole configuration afterwards, as JSON text.
-type Revision struct {
-	ID        string  `json:"id"`
-	Surface   string  `json:"surface"`
-	ChangedBy *string `json:"changedBy"`
-	ChangedAt string  `json:"changedAt"`
-	Snapshot  string  `json:"snapshot"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Revision = apigen.RevisionDto
+)
 
 // History is a surface's trail, newest first.
 func (s Service) History(ctx context.Context, key string) ([]Revision, error) {
@@ -148,7 +146,7 @@ func (s Service) History(ctx context.Context, key string) ([]Revision, error) {
 	}
 	out := make([]Revision, len(rows))
 	for i, r := range rows {
-		out[i] = Revision{ID: r.ID, Surface: r.SurfaceKey, ChangedBy: r.ChangedBy, ChangedAt: events.Instant(r.ChangedAt), Snapshot: r.Snapshot}
+		out[i] = Revision{ID: r.ID, Surface: r.SurfaceKey, ChangedBy: r.ChangedBy, ChangedAt: events.Raw(r.ChangedAt), Snapshot: r.Snapshot}
 	}
 	return out, nil
 }
@@ -174,8 +172,8 @@ func (s Service) Save(ctx context.Context, key string, wanted Configuration, by 
 func (s Service) save(ctx context.Context, q *store.Queries, key string, wanted Configuration, by *string) (Configuration, error) {
 	now := s.D.Clock()
 	// The row first: its lock holds a second write of the surface until this one ends.
-	row := store.UpsertSurfaceConfigurationParams{SurfaceKey: key, Harness: wanted.Harness, Model: wanted.Model,
-		Effort: wanted.Effort, RemoteControl: wanted.RemoteControl, PermissionMode: wanted.PermissionMode,
+	row := store.UpsertSurfaceConfigurationParams{SurfaceKey: key, Harness: wanted.Harness.String(), Model: wanted.Model,
+		Effort: wanted.Effort, RemoteControl: wanted.RemoteControl, PermissionMode: wanted.PermissionMode.String(),
 		ActivityTracking: wanted.ActivityTracking, SystemPrompt: wanted.SystemPrompt, InitialPrompt: wanted.InitialPrompt,
 		DisabledPlugins: normalizePlugins(wanted.DisabledPlugins), UpdatedBy: by, CreatedAt: now}
 	if err := q.UpsertSurfaceConfiguration(ctx, row); err != nil {
@@ -274,29 +272,11 @@ func (s Service) ReplaceSystemPromptIfUnedited(ctx context.Context, key, expecte
 }
 
 // AttachmentRequest is one built-in server as the editor sets it.
-type AttachmentRequest struct {
-	Server           *string `json:"server"`
-	NarrowProject    bool    `json:"narrowProject"`
-	NarrowRepository bool    `json:"narrowRepository"`
-	NarrowWorkspace  bool    `json:"narrowWorkspace"`
-	ReadOnly         bool    `json:"readOnly"`
-}
+type AttachmentRequest = apigen.McpAttachmentRequest
 
 // SurfaceRequest is the editor's whole configuration of a surface (Java
 // SurfaceUpdateRequest). It carries no tool lists.
-type SurfaceRequest struct {
-	Harness            *string             `json:"harness"`
-	Model              *string             `json:"model"`
-	Effort             *string             `json:"effort"`
-	RemoteControl      bool                `json:"remoteControl"`
-	PermissionMode     *string             `json:"permissionMode"`
-	ActivityTracking   bool                `json:"activityTracking"`
-	SystemPrompt       *string             `json:"systemPrompt"`
-	InitialPrompt      *string             `json:"initialPrompt"`
-	McpServers         []AttachmentRequest `json:"mcpServers"`
-	ExternalMcpServers []*string           `json:"externalMcpServers"`
-	DisabledPlugins    []*string           `json:"disabledPlugins"`
-}
+type SurfaceRequest = apigen.SurfaceUpdateRequest
 
 // parseEnum is v trimmed when it is one of known, as Java's Enum.valueOf.
 func parseEnum(v *string, known []string) (string, bool) {
@@ -331,8 +311,8 @@ func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (C
 			return Configuration{}, badRequest("MCP server attached twice: " + *a.Server)
 		}
 		seen = append(seen, *a.Server)
-		servers = append(servers, agentdefaults.Attachment{Server: *a.Server, NarrowProject: a.NarrowProject,
-			NarrowRepository: a.NarrowRepository, NarrowWorkspace: a.NarrowWorkspace, ReadOnly: a.ReadOnly, AllowedTools: []string{}})
+		servers = append(servers, agentdefaults.Attachment{Server: *a.Server, NarrowProject: enum.Or(a.NarrowProject),
+			NarrowRepository: enum.Or(a.NarrowRepository), NarrowWorkspace: enum.Or(a.NarrowWorkspace), ReadOnly: enum.Or(a.ReadOnly), AllowedTools: []string{}})
 	}
 	q := s.q()
 	known, err := s.knownKeys(ctx, q)
@@ -341,7 +321,7 @@ func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (C
 	}
 	external := make([]agentdefaults.CatalogEntry, 0, len(r.ExternalMcpServers))
 	for _, candidate := range r.ExternalMcpServers {
-		key := wording.Trim(valueOr(candidate))
+		key := wording.Trim(candidate)
 		if !slices.Contains(known, key) {
 			msg := "No MCP catalog entry `" + key + "`"
 			if len(known) == 0 {
@@ -363,10 +343,10 @@ func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (C
 	}
 	disabled := make([]string, 0, len(r.DisabledPlugins))
 	for _, candidate := range r.DisabledPlugins {
-		if candidate == nil || wording.Strip(*candidate) == "" {
+		if wording.Strip(candidate) == "" {
 			return Configuration{}, badRequest("Disabled plugin must not be blank")
 		}
-		plugin := wording.Trim(*candidate)
+		plugin := wording.Trim(candidate)
 		if !slices.Contains(disabled, plugin) {
 			disabled = append(disabled, plugin)
 		}
@@ -376,8 +356,9 @@ func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (C
 	if err != nil {
 		return Configuration{}, err
 	}
-	return Configuration{Surface: key, Harness: harness, Model: valueOr(r.Model), Effort: valueOr(r.Effort),
-		RemoteControl: r.RemoteControl, PermissionMode: mode, ActivityTracking: r.ActivityTracking,
-		SystemPrompt: valueOr(r.SystemPrompt), InitialPrompt: valueOr(r.InitialPrompt), McpServers: servers,
-		ExternalMcpServers: external, DisabledPlugins: disabled}, nil
+	return Configuration{Surface: key, Harness: enum.Of(apigen.ParseAgentHarness, harness), Model: r.Model, Effort: r.Effort,
+		RemoteControl: enum.Or(r.RemoteControl), PermissionMode: enum.Of(apigen.ParseAgentPermissionMode, mode), ActivityTracking: enum.Or(r.ActivityTracking),
+		SystemPrompt: r.SystemPrompt, InitialPrompt: r.InitialPrompt, McpServers: servers,
+		ExternalMcpServers: external, DisabledPlugins: disabled,
+		Shipped: false}, nil
 }

@@ -5,37 +5,18 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
 
-// ImageVersion is an older report of a harness: the build and when it
-// reported (Java AgentCapabilityImageVersionDto).
-type ImageVersion struct {
-	ImageVersion string  `json:"imageVersion"`
-	ReportedAt   *string `json:"reportedAt"`
-}
-
-// Capability is what one harness can do, as its newest report says or as
-// shipped where nothing reported (Java AgentHarnessCapabilityDto).
-type Capability struct {
-	Harness            string         `json:"harness"`
-	ImageVersion       string         `json:"imageVersion"`
-	HarnessVersion     string         `json:"harnessVersion"`
-	Models             []string       `json:"models"`
-	ModelsEnumerated   bool           `json:"modelsEnumerated"`
-	EffortSupported    bool           `json:"effortSupported"`
-	EffortLevels       []string       `json:"effortLevels"`
-	Authenticated      bool           `json:"authenticated"`
-	AuthDetail         string         `json:"authDetail"`
-	ProbeFailed        bool           `json:"probeFailed"`
-	ProbeDetail        string         `json:"probeDetail"`
-	ReportedBy         string         `json:"reportedBy"`
-	ReportedAt         *string        `json:"reportedAt"`
-	Shipped            bool           `json:"shipped"`
-	OtherImageVersions []ImageVersion `json:"otherImageVersions"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	ImageVersion = apigen.AgentCapabilityImageVersionDto
+	Capability   = apigen.AgentHarnessCapabilityDto
+)
 
 // shippedCapability is a harness nobody reported (Java
 // AgentCapabilityDefaults.shipped): not authenticated, because nobody looked.
@@ -43,7 +24,8 @@ func shippedCapability(harness string) Capability {
 	claude := harness == agentdefaults.HarnessClaude
 	c := Capability{Harness: harness, Models: []string{}, EffortSupported: claude, EffortLevels: []string{},
 		AuthDetail: "No container has reported; nobody has checked whether this harness is signed in.",
-		Shipped:    true, OtherImageVersions: []ImageVersion{}}
+		Shipped:    true, OtherImageVersions: []ImageVersion{},
+		ImageVersion: "", HarnessVersion: "", ModelsEnumerated: false, Authenticated: false, ProbeFailed: false, ProbeDetail: "", ReportedBy: "", ReportedAt: nil}
 	if claude {
 		c.Models = []string{"opus", "sonnet", "haiku", "fable"}
 		c.EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
@@ -79,7 +61,8 @@ func (s Service) Capabilities(ctx context.Context) ([]Capability, error) {
 			EffortSupported: newest.EffortSupported, EffortLevels: decodeLines(newest.EffortLevels),
 			Authenticated: newest.Authenticated, AuthDetail: newest.AuthDetail, ProbeFailed: newest.ProbeFailed,
 			ProbeDetail: newest.ProbeDetail, ReportedBy: newest.ReportedBy, ReportedAt: instant(newest),
-			OtherImageVersions: others})
+			OtherImageVersions: others,
+			Shipped:            false})
 	}
 	return out, nil
 }
@@ -90,26 +73,11 @@ func instant(r store.AgentHarnessCapability) *string {
 }
 
 // HarnessReport is one harness as a container's daemon probed it.
-type HarnessReport struct {
-	Harness          *string   `json:"harness"`
-	HarnessVersion   *string   `json:"harnessVersion"`
-	Models           []*string `json:"models"`
-	ModelsEnumerated bool      `json:"modelsEnumerated"`
-	EffortSupported  bool      `json:"effortSupported"`
-	EffortLevels     []*string `json:"effortLevels"`
-	Authenticated    bool      `json:"authenticated"`
-	AuthDetail       *string   `json:"authDetail"`
-	ProbeFailed      bool      `json:"probeFailed"`
-	ProbeDetail      *string   `json:"probeDetail"`
-}
+type HarnessReport = apigen.HarnessCapabilityReport
 
 // CapabilityReport is one container's whole report (Java
 // CapabilityReportRequest); other members, such as agents, are ignored.
-type CapabilityReport struct {
-	ReportedBy   *string         `json:"reportedBy"`
-	ImageVersion *string         `json:"imageVersion"`
-	Capabilities []HarnessReport `json:"capabilities"`
-}
+type CapabilityReport = apigen.CapabilityReportRequest
 
 // Record writes a report, one row per (harness, image version): a
 // container restarting on the same build replaces its own row. It answers
@@ -118,10 +86,10 @@ func (s Service) Record(ctx context.Context, r CapabilityReport) (int, error) {
 	if len(r.Capabilities) == 0 {
 		return 0, badRequest("A capability report must name at least one harness")
 	}
-	image := wording.Trim(valueOr(r.ImageVersion))
+	image := wording.Trim(r.ImageVersion)
 	reporter := "unnamed"
-	if !wording.Blank(r.ReportedBy) {
-		reporter = wording.Trim(*r.ReportedBy)
+	if wording.Strip(r.ReportedBy) != "" {
+		reporter = wording.Trim(r.ReportedBy)
 	}
 	now := s.D.Clock()
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -131,14 +99,14 @@ func (s Service) Record(ctx context.Context, r CapabilityReport) (int, error) {
 				return badRequest("Unknown harness in capability report: " + orNull(h.Harness) + " (known: CLAUDE, KIMI)")
 			}
 			levels := []string{}
-			if h.EffortSupported {
+			if enum.Or(h.EffortSupported) {
 				levels = nullsSpelled(h.EffortLevels)
 			}
 			if err := q.UpsertCapability(ctx, store.UpsertCapabilityParams{ID: ids.New().String(), Harness: harness,
-				ImageVersion: image, HarnessVersion: valueOr(h.HarnessVersion), Models: encodeLines(nullsSpelled(h.Models)),
-				EffortLevels: encodeLines(levels), ModelsEnumerated: h.ModelsEnumerated, EffortSupported: h.EffortSupported,
-				Authenticated: h.Authenticated, AuthDetail: valueOr(h.AuthDetail), ProbeFailed: h.ProbeFailed,
-				ProbeDetail: valueOr(h.ProbeDetail), ReportedBy: reporter, ReportedAt: now}); err != nil {
+				ImageVersion: image, HarnessVersion: h.HarnessVersion, Models: encodeLines(nullsSpelled(h.Models)),
+				EffortLevels: encodeLines(levels), ModelsEnumerated: enum.Or(h.ModelsEnumerated), EffortSupported: enum.Or(h.EffortSupported),
+				Authenticated: enum.Or(h.Authenticated), AuthDetail: h.AuthDetail, ProbeFailed: enum.Or(h.ProbeFailed),
+				ProbeDetail: h.ProbeDetail, ReportedBy: reporter, ReportedAt: now}); err != nil {
 				return err
 			}
 		}

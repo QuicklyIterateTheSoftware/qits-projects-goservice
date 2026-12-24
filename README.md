@@ -15,8 +15,8 @@ It serves `projects-go.qits.<domain>` while the Java service keeps `projects.qit
 ## Routes
 
 Every route of the Java service that stays in qits-projects, under the same path. `internal/api`
-holds them as one table per Java controller, each route with the roles of its `@RolesAllowed` and
-the feature that implements it.
+holds the roles of each, those of its Java controller's `@RolesAllowed`; the routes themselves come
+from `docs/openapi.yml`, see "The generated API".
 
 | Routes | Count | Feature |
 |---|---|---|
@@ -30,9 +30,18 @@ the feature that implements it.
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
 
 A route checks the caller first: no or an invalid bearer is 401, a token without one of the route's
-roles 403, and the idp out of reach 503. Then the route answers. A route of the table with no
-handler would answer 501, `{"message": "Not implemented yet: qits-3391 brings this route.", "code":
-"NOT_IMPLEMENTED"}`; since qits-3396 none does (`TestEveryRouteIsServed`).
+roles 403, and the idp out of reach 503. Then the route answers.
+
+## The generated API (qits-4859)
+
+`openapigen` makes `internal/apigen`, the types and the routes, from `docs/openapi.yml`. Run it after a
+change there and commit what it writes: `go run qits.wohlben.eu/qits-integrations-golib/openapigen generate`.
+The release's gate runs its `check`. A status, a field or an enum value the document lacks does not
+compile. A refusal (`app.HTTPError`) of a status the operation does not name there is a 500, so a new one
+goes into the document first. The routes that are no operation stand in `openapigen.yaml`. A body the
+document marks `x-qits-raw` is checked by its operation, in the operation's own words.
+
+## Repositories
 
 Three routes also create or remove repositories: `createProject`, `deleteProject` and
 `ensureAgentConfigRepository`. They stay here; the githost will do the repository part.
@@ -597,8 +606,8 @@ reused. Their data is imported once at the cutover (qits-3397).
   embedded one per package with qits-integrations-golib's `pgtest`. They need `QITS_DOMAIN` and
   go's credential for qits-mirror (`GOAUTH`, unset means netrc); see `pgtest` in
   qits-integrations-golib's README.
-- `internal/api` tests every route of the table alone: no bearer 401, a wrong role 403, each named
-  role and `qits:system` 501. It also checks that no release-request or repository route is here.
+- `internal/api` tests the role check of every operation alone: no bearer 401, a wrong role 403, each named
+  role and `qits:system` let in. It also checks that no release-request or repository route is here.
 - `run_test.go` tests the start: it refuses without each required setting, and serves and stops.
 - The schema is `migrations/V<NNNN>__<name>.sql`, applied at start. Never edit an applied
   migration.

@@ -1,190 +1,195 @@
 package work
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
-// DossierHandlers are the dossier and figure APIs, keyed "METHOD path" as
-// the route table names them.
-func DossierHandlers(d *app.Deps) map[string]http.Handler {
-	s := Service{D: d}
-	// answer writes out, or the error: a stale write with the page as it
-	// stands, a violation as Quarkus reports it.
-	answer := func(w http.ResponseWriter, r *http.Request, status int, out any, err error) {
-		var stale staleWrite
-		var v violation
-		switch {
-		case errors.As(err, &stale):
-			app.JSON(w, http.StatusConflict, ojson.New().Set("message", stale.msg).Set("current", stale.current))
-		case errors.As(err, &v):
-			app.JSON(w, http.StatusBadRequest, v.report())
-		case err != nil:
-			app.WriteError(w, r, d.Log, err)
-		default:
-			app.JSON(w, status, out)
+func (s Service) listWorkDossier(ctx context.Context, call apigen.ListWorkDossierCall) (none apigen.ListWorkDossierAnswer, _ error) {
+	owner, err := s.owned(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	pages, err := s.pages(ctx, owner)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListWorkDossier200(apigen.WorkDossier{Pages: pages}), nil
+}
+
+func (s Service) createWorkDossierPage(ctx context.Context, call apigen.CreateWorkDossierPageCall) (none apigen.CreateWorkDossierPageAnswer, _ error) {
+	body, err := readFields(call.Body)
+	if err != nil {
+		return none, err
+	}
+	title := body["title"]
+	if title == nil || strings.TrimSpace(*title) == "" {
+		return apigen.CreateWorkDossierPage400(violation{field: "create.request.title", message: "must not be blank"}.report()), nil
+	}
+	c := caller.From(ctx)
+	owner, err := s.bound(ctx, c, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	p, err := s.createPage(ctx, owner, *title, body["body"], changedBy(c))
+	if err != nil {
+		return none, err
+	}
+	return apigen.CreateWorkDossierPage201(pageOf(p)), nil
+}
+
+func (s Service) getWorkDossierPage(ctx context.Context, call apigen.GetWorkDossierPageCall) (none apigen.GetWorkDossierPageAnswer, _ error) {
+	owner, err := s.owned(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	p, err := page(ctx, s.q(), owner, call.Page())
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetWorkDossierPage200(pageOf(p)), nil
+}
+
+func (s Service) putWorkDossierPage(ctx context.Context, call apigen.PutWorkDossierPageCall) (none apigen.PutWorkDossierPageAnswer, _ error) {
+	c := caller.From(ctx)
+	owner, err := s.bound(ctx, c, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	body, err := readFields(call.Body)
+	if err != nil {
+		return none, err
+	}
+	var version *int64
+	if v := body["version"]; v != nil {
+		n, err := strconv.ParseInt(*v, 10, 64)
+		if err != nil {
+			return none, badRequest("version must be a whole number")
+		}
+		version = &n
+	}
+	p, err := s.updatePage(ctx, owner, call.Page(), body["title"], body["body"], version, changedBy(c))
+	var stale staleWrite
+	if errors.As(err, &stale) {
+		return apigen.PutWorkDossierPage409(apigen.StalePage{Message: stale.msg, Current: &stale.current}), nil
+	}
+	if err != nil {
+		return none, err
+	}
+	return apigen.PutWorkDossierPage200(pageOf(p)), nil
+}
+
+func (s Service) moveWorkDossierPage(ctx context.Context, call apigen.MoveWorkDossierPageCall) (none apigen.MoveWorkDossierPageAnswer, _ error) {
+	c := caller.From(ctx)
+	owner, err := s.bound(ctx, c, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	body, err := readFields(call.Body)
+	if err != nil {
+		return none, err
+	}
+	var position int64
+	if v := body["position"]; v != nil {
+		if position, err = strconv.ParseInt(*v, 10, 32); err != nil {
+			return none, badRequest("position must be a whole number")
 		}
 	}
-	base := prefix + "/work/{qualifiedId}/dossier"
-	h := map[string]http.HandlerFunc{
-		"GET " + base: func(w http.ResponseWriter, r *http.Request) {
-			owner, err := s.owned(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			pages, err := s.pages(r.Context(), owner)
-			answer(w, r, http.StatusOK, map[string]any{"pages": pages}, err)
-		},
-		"POST " + base: func(w http.ResponseWriter, r *http.Request) {
-			body, err := readFields(r)
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			title := body["title"]
-			if title == nil || strings.TrimSpace(*title) == "" {
-				answer(w, r, 0, nil, violation{field: "create.request.title", message: "must not be blank"})
-				return
-			}
-			c := caller.From(r.Context())
-			owner, err := s.bound(r.Context(), c, r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			p, err := s.createPage(r.Context(), owner, *title, body["body"], changedBy(c))
-			answer(w, r, http.StatusCreated, pageOf(p), err)
-		},
-		"GET " + base + "/{page}": func(w http.ResponseWriter, r *http.Request) {
-			owner, err := s.owned(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			p, err := page(r.Context(), s.q(), owner, r.PathValue("page"))
-			answer(w, r, http.StatusOK, pageOf(p), err)
-		},
-		"PUT " + base + "/{page}": func(w http.ResponseWriter, r *http.Request) {
-			c := caller.From(r.Context())
-			owner, err := s.bound(r.Context(), c, r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			body, err := readFields(r)
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			var version *int64
-			if v := body["version"]; v != nil {
-				n, err := strconv.ParseInt(*v, 10, 64)
-				if err != nil {
-					answer(w, r, 0, nil, badRequest("version must be a whole number"))
-					return
-				}
-				version = &n
-			}
-			p, err := s.updatePage(r.Context(), owner, r.PathValue("page"), body["title"], body["body"], version, changedBy(c))
-			answer(w, r, http.StatusOK, pageOf(p), err)
-		},
-		"POST " + base + "/{page}/move": func(w http.ResponseWriter, r *http.Request) {
-			c := caller.From(r.Context())
-			owner, err := s.bound(r.Context(), c, r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			body, err := readFields(r)
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			var position int64
-			if v := body["position"]; v != nil {
-				if position, err = strconv.ParseInt(*v, 10, 32); err != nil {
-					answer(w, r, 0, nil, badRequest("position must be a whole number"))
-					return
-				}
-			}
-			p, err := s.movePage(r.Context(), owner, r.PathValue("page"), position, changedBy(c))
-			answer(w, r, http.StatusOK, pageOf(p), err)
-		},
-		"DELETE " + base + "/{page}": func(w http.ResponseWriter, r *http.Request) {
-			c := caller.From(r.Context())
-			owner, err := s.bound(r.Context(), c, r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			err = s.deletePage(r.Context(), owner, r.PathValue("page"), changedBy(c))
-			answer(w, r, http.StatusOK, map[string]bool{"success": true}, err)
-		},
-		"POST " + prefix + "/work/{qualifiedId}/dossier-assets": func(w http.ResponseWriter, r *http.Request) {
-			body, err := readFields(r)
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			for _, field := range []string{"sourceId", "kind"} {
-				if v := body[field]; v == nil || strings.TrimSpace(*v) == "" {
-					answer(w, r, 0, nil, violation{field: "inline.request." + field, message: "must not be blank"})
-					return
-				}
-			}
-			epic, err := s.figureEpic(r.Context(), r.PathValue("qualifiedId"))
-			if err == nil {
-				err = access.RequireProject(caller.From(r.Context()), epic.ProjectID)
-			}
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			out, err := s.inline(r.Context(), epic, *body["sourceId"], *body["kind"])
-			answer(w, r, http.StatusOK, out, err)
-		},
-		"GET " + prefix + "/work/{qualifiedId}/dossier-assets": func(w http.ResponseWriter, r *http.Request) {
-			epic, err := s.figureEpic(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			list, err := s.assets(r.Context(), epic)
-			answer(w, r, http.StatusOK, map[string]any{"assets": list}, err)
-		},
-		"GET " + prefix + "/work/{qualifiedId}/dossier-assets/{assetId}/content": func(w http.ResponseWriter, r *http.Request) {
-			epic, err := s.figureEpic(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			a, err := s.asset(r.Context(), epic, r.PathValue("assetId"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			serveAsset(w, a)
-		},
+	p, err := s.movePage(ctx, owner, call.Page(), position, changedBy(c))
+	if err != nil {
+		return none, err
 	}
-	out := make(map[string]http.Handler, len(h))
-	for k, f := range h {
-		out[k] = f
+	return apigen.MoveWorkDossierPage200(pageOf(p)), nil
+}
+
+func (s Service) deleteWorkDossierPage(ctx context.Context, call apigen.DeleteWorkDossierPageCall) (none apigen.DeleteWorkDossierPageAnswer, _ error) {
+	c := caller.From(ctx)
+	owner, err := s.bound(ctx, c, call.QualifiedID())
+	if err != nil {
+		return none, err
 	}
-	return out
+	err = s.deletePage(ctx, owner, call.Page(), changedBy(c))
+	if err != nil {
+		return none, err
+	}
+	return apigen.DeleteWorkDossierPage200(apigen.WorkDossierPageDeleted{Success: true}), nil
+}
+
+func (s Service) inlineWorkDossierAsset(ctx context.Context, call apigen.InlineWorkDossierAssetCall) (none apigen.InlineWorkDossierAssetAnswer, _ error) {
+	body, err := readFields(call.Body)
+	if err != nil {
+		return none, err
+	}
+	for _, field := range []string{"sourceId", "kind"} {
+		if v := body[field]; v == nil || strings.TrimSpace(*v) == "" {
+			return apigen.InlineWorkDossierAsset400(violation{field: "inline.request." + field, message: "must not be blank"}.report()), nil
+		}
+	}
+	epic, err := s.figureEpic(ctx, call.QualifiedID())
+	if err == nil {
+		err = access.RequireProject(caller.From(ctx), epic.ProjectID)
+	}
+	if err != nil {
+		return none, err
+	}
+	out, err := s.inline(ctx, epic, *body["sourceId"], *body["kind"])
+	if err != nil {
+		return none, err
+	}
+	return apigen.InlineWorkDossierAsset200(out), nil
+}
+
+func (s Service) listWorkDossierAssets(ctx context.Context, call apigen.ListWorkDossierAssetsCall) (none apigen.ListWorkDossierAssetsAnswer, _ error) {
+	epic, err := s.figureEpic(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	list, err := s.assets(ctx, epic)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListWorkDossierAssets200(apigen.WorkDossierAssetList{Assets: list}), nil
+}
+
+// GetWorkDossierAssetContent answers GET /projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content.
+func (a API) GetWorkDossierAssetContent(w http.ResponseWriter, r *http.Request) {
+	epic, err := a.figureEpic(r.Context(), r.PathValue("qualifiedId"))
+	if err != nil {
+		app.WriteError(w, r, a.D.Log, err)
+		return
+	}
+	figure, err := a.asset(r.Context(), epic, r.PathValue("assetId"))
+	if err != nil {
+		app.WriteError(w, r, a.D.Log, err)
+		return
+	}
+	serveAsset(w, figure)
+}
+
+// invalid is a refusal in words where the document has a report too.
+func invalid[A any](answer func(apigen.InvalidBody) A) func(apigen.Refusal) A {
+	return func(r apigen.Refusal) A { return answer(apigen.InvalidBody{Message: r.Message}) }
+}
+
+// conflicts is a refusal in words where the document has the page as it stands.
+func conflicts[A any](answer func(apigen.StalePage) A) func(apigen.Refusal) A {
+	return func(r apigen.Refusal) A { return answer(apigen.StalePage{Message: r.Message}) }
 }
 
 // readFields reads a body Jackson binds to a record (ojson.Fields): an
 // absent body has no members.
-func readFields(r *http.Request) (map[string]*string, error) {
-	raw, err := app.ReadBody(r)
+func readFields(read func(limit int64) (json.RawMessage, error)) (map[string]*string, error) {
+	raw, err := app.RawBody(read)
 	if err != nil {
 		return nil, err
 	}

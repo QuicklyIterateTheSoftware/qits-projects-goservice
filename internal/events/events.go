@@ -18,6 +18,7 @@ package events
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"time"
@@ -72,6 +73,18 @@ func Instant(t time.Time) string {
 		return fmt.Sprintf("%s.%06dZ", base, ns/1_000)
 	}
 	return fmt.Sprintf("%s.%09dZ", base, ns)
+}
+
+// Raw is Instant as the API has it: docs/openapi.yml hands an instant on as
+// JSON, since Go's time.Time writes other digits.
+func Raw(t time.Time) json.RawMessage { return json.RawMessage(`"` + Instant(t) + `"`) }
+
+// RawPtr is Raw of t, nil for nil: null in an answer.
+func RawPtr(t *time.Time) json.RawMessage {
+	if t == nil {
+		return nil
+	}
+	return Raw(*t)
 }
 
 // InstantPtr is Instant of t, nil for nil.

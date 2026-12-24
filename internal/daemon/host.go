@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 )
@@ -261,7 +262,7 @@ func (h *Host) Container() http.Handler {
 }
 
 func respond(w http.ResponseWriter, status int, msg string) {
-	app.JSON(w, status, app.Message{Message: msg})
+	app.JSON(w, status, apigen.Refusal{Message: msg})
 }
 
 // Answer is a daemon's answer to one call.
@@ -362,11 +363,17 @@ func (h *Host) call(ctx context.Context, projectID, method, route string, body [
 	return Answer{Status: res.StatusCode, Body: raw}, nil
 }
 
-// Handlers are the raw routes, keyed as internal/api keys them.
-func (h *Host) Handlers() map[string]http.Handler {
-	return map[string]http.Handler{
-		" /projects/daemon/{projectId}": h.ControlSocket(),
-		" " + StreamPathPrefix:          h.Tunnels.StreamHandler(),
-		" " + ContainerPrefix:           h.Container(),
-	}
+// Register registers the desk daemon's sockets and proxy, raw routes in Java,
+// outside /projects/api.
+//   - AgentControlSocket: the daemon's WebSocket, @RolesAllowed system and
+//     agent (an agent only for its own project, checked later).
+//   - DaemonStreamRoute: the daemon's dial-back. Any caller with a valid
+//     bearer; the nonce and the desk's bound token subject are checked by
+//     the route.
+//   - ContainerProxyRoute: any project's daemon for system, admin and
+//     admin-agent; desk-admin only its own project's. Never an agent.
+func (h *Host) Register(mux app.Mux, guard app.Guard) {
+	mux.Handle("/projects/daemon/{projectId}", guard.Middleware(caller.System, caller.Agent)(h.ControlSocket()))
+	mux.Handle(StreamPathPrefix, guard.Middleware()(h.Tunnels.StreamHandler()))
+	mux.Handle(ContainerPrefix, guard.Middleware(caller.System, caller.Admin, caller.AdminAgent, caller.DeskAdmin)(h.Container()))
 }

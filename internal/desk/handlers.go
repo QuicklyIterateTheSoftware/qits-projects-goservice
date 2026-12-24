@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
@@ -27,283 +28,283 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // writeMessage answers a refusal of the agents and front-desk APIs:
 // {"reason": ...} (Java Refusal).
 func writeMessage(w http.ResponseWriter, status int, reason string) {
-	app.JSON(w, status, struct {
-		Reason string `json:"reason"`
-	}{reason})
-}
-
-// Handlers are the desk's APIs and the daemon's raw routes, keyed as the
-// route tables name them. None without a desk attached.
-func Handlers(d *app.Deps) map[string]http.Handler {
-	s, ok := d.Desk.(*Service)
-	if !ok {
-		return map[string]http.Handler{}
-	}
-	out := s.Host.Handlers()
-	for k, h := range s.handlers() {
-		out[k] = h
-	}
-	return out
+	app.JSON(w, status, apigen.NamedAgentRefusal{Reason: reason})
 }
 
 // promptText reads a prompt's text; "" for none. A body over the cap is
 // refused.
-func promptText(w http.ResponseWriter, r *http.Request, log func(http.ResponseWriter, *http.Request, error)) (string, bool) {
+func (s *Service) promptText(w http.ResponseWriter, r *http.Request) (string, bool) {
 	raw, err := app.ReadBody(r)
 	if err != nil {
-		log(w, r, err)
+		app.WriteError(w, r, s.D.Log, err)
 		return "", false
 	}
-	var body struct {
-		Text *string `json:"text"`
-	}
+	var body apigen.NamedAgentPromptRequest
 	_ = json.Unmarshal(raw, &body)
-	if body.Text == nil {
-		return "", true
-	}
-	return *body.Text, true
+	return body.Text, true
 }
 
-func (s *Service) handlers() map[string]http.Handler {
-	fail := func(w http.ResponseWriter, r *http.Request, err error) { app.WriteError(w, r, s.D.Log, err) }
-	container := func(w http.ResponseWriter, r *http.Request, st State, err error) {
+// reaches reads the project (404 first), then binds every caller that is not
+// platform-wide to it (Java AgentAccess.requireCallerProject, qits-3454).
+func (s *Service) reaches(ctx context.Context, id string) error {
+	if err := s.exists(ctx, id); err != nil {
+		return err
+	}
+	return access.RequireCallerProject(caller.From(ctx), id)
+}
+
+// bound is reaches for the agent-container doors (Java
+// AgentContainerController.requireDeskProject): a platform-wide caller is not
+// even read the project, so an unknown id answers ABSENT to it.
+func (s *Service) bound(ctx context.Context, id string) error {
+	if caller.From(ctx).IsPlatformWide() {
+		return nil
+	}
+	return s.reaches(ctx, id)
+}
+
+// unknown is a 404 refusal of the agents and front-desk APIs, which say it as
+// {"reason": ...}.
+type unknown string
+
+func (u unknown) Error() string { return string(u) }
+
+// known reads the project for the relays: a missing one is unknown, then the
+// desk is bound to it.
+func (s *Service) known(ctx context.Context, id string) error {
+	if _, err := s.q().GetProject(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		return unknown("No project " + id + ".")
+	} else if err != nil {
+		return err
+	}
+	return access.RequireCallerProject(caller.From(ctx), id)
+}
+
+// refuse answers err on a relay.
+func (s *Service) refuse(w http.ResponseWriter, r *http.Request, err error) {
+	var u unknown
+	if errors.As(err, &u) {
+		writeMessage(w, http.StatusNotFound, string(u))
+		return
+	}
+	app.WriteError(w, r, s.D.Log, err)
+}
+
+// agentNamed is the named agent, or unknown.
+func agentNamed(name string) (Agent, error) {
+	a, ok := findAgent(name)
+	if !ok {
+		names := make([]string, len(Agents))
+		for i, a := range Agents {
+			names[i] = a.Name
+		}
+		return a, unknown("No named agent " + name + " (known: " + strings.Join(names, ", ") + ").")
+	}
+	return a, nil
+}
+
+func (s *Service) promptDesk(ctx context.Context, projectID, text string) Reply {
+	return s.PromptDesk(ctx, projectID, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
+}
+
+// agentRefusal is a refusal of startAgent, whose own ones say a reason.
+func agentRefusal[A any](answer func(apigen.NamedAgentRefusal) A) func(apigen.Refusal) A {
+	return func(r apigen.Refusal) A {
+		return answer(apigen.NamedAgentRefusal{Message: r.Message, Error: r.Error, Code: r.Code})
+	}
+}
+
+func (s *Service) ensureFrontDesk(ctx context.Context, call apigen.EnsureFrontDeskCall) (none apigen.EnsureFrontDeskAnswer, _ error) {
+	if err := s.bound(ctx, call.ProjectID()); err != nil {
+		return none, err
+	}
+	st, err := s.Ensure(ctx, call.ProjectID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.EnsureFrontDesk200(apigen.AgentContainerResponse{Container: st}), nil
+}
+
+func (s *Service) stopFrontDesk(ctx context.Context, call apigen.StopFrontDeskCall) (none apigen.StopFrontDeskAnswer, _ error) {
+	if err := s.bound(ctx, call.ProjectID()); err != nil {
+		return none, err
+	}
+	st, err := s.Stop(ctx, call.ProjectID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.StopFrontDesk200(apigen.AgentContainerResponse{Container: st}), nil
+}
+
+func (s *Service) getFrontDesk(ctx context.Context, call apigen.GetFrontDeskCall) (none apigen.GetFrontDeskAnswer, _ error) {
+	if err := s.bound(ctx, call.ProjectID()); err != nil {
+		return none, err
+	}
+	st, err := s.Get(ctx, call.ProjectID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetFrontDesk200(apigen.AgentContainerResponse{Container: st}), nil
+}
+
+func (s *Service) deleteFrontDesk(ctx context.Context, call apigen.DeleteFrontDeskCall) (none apigen.DeleteFrontDeskAnswer, _ error) {
+	if err := s.bound(ctx, call.ProjectID()); err != nil {
+		return none, err
+	}
+	if err := s.Remove(ctx, call.ProjectID()); err != nil {
+		return none, err
+	}
+	return apigen.DeleteFrontDesk204(), nil
+}
+
+// PromptFrontDesk answers POST /projects/api/projects/{projectId}/front-desk/prompt.
+func (a API) PromptFrontDesk(w http.ResponseWriter, r *http.Request) {
+	text, ok := a.promptText(w, r)
+	if !ok {
+		return
+	}
+	if strings.TrimSpace(text) == "" {
+		writeMessage(w, http.StatusBadRequest, "A prompt needs text.")
+		return
+	}
+	if err := a.known(r.Context(), r.PathValue("projectId")); err != nil {
+		a.refuse(w, r, err)
+		return
+	}
+	a.promptDesk(r.Context(), r.PathValue("projectId"), text).write(w)
+}
+
+// GetFrontDeskLastAnswer answers GET /projects/api/projects/{projectId}/front-desk/last-answer.
+func (a API) GetFrontDeskLastAnswer(w http.ResponseWriter, r *http.Request) {
+	if err := a.known(r.Context(), r.PathValue("projectId")); err != nil {
+		a.refuse(w, r, err)
+		return
+	}
+	a.deskAnswer(r.Context(), r.PathValue("projectId")).write(w)
+}
+
+func (s *Service) listAgents(ctx context.Context, call apigen.ListAgentsCall) (none apigen.ListAgentsAnswer, _ error) {
+	id := call.ProjectID()
+	if err := s.reaches(ctx, id); err != nil {
+		return none, err
+	}
+	list, err := s.ListAgents(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListAgents200(apigen.NamedAgents{Agents: list}), nil
+}
+
+// PromptAgent answers POST /projects/api/projects/{projectId}/agents/{name}/prompt.
+func (a API) PromptAgent(w http.ResponseWriter, r *http.Request) {
+	text, ok := a.promptText(w, r)
+	if !ok {
+		return
+	}
+	if strings.TrimSpace(text) == "" {
+		writeMessage(w, http.StatusBadRequest, "A prompt needs text.")
+		return
+	}
+	if err := a.known(r.Context(), r.PathValue("projectId")); err != nil {
+		a.refuse(w, r, err)
+		return
+	}
+	named, err := agentNamed(r.PathValue("name"))
+	if err != nil {
+		a.refuse(w, r, err)
+		return
+	}
+	id := r.PathValue("projectId")
+	if named != DeskAgent {
+		reply, err := a.Service.PromptAgent(r.Context(), id, named, text)
 		if err != nil {
-			fail(w, r, err)
+			app.WriteError(w, r, a.D.Log, err)
 			return
 		}
-		app.JSON(w, http.StatusOK, map[string]State{"container": st})
+		reply.write(w)
+		return
 	}
-	// desk reads the project (404 first), then binds every caller that is
-	// not platform-wide to it (Java AgentAccess.requireCallerProject,
-	// qits-3454).
-	desk := func(r *http.Request) error {
-		id := r.PathValue("projectId")
-		if err := s.exists(r.Context(), id); err != nil {
-			return err
+	if _, err := a.Ensure(r.Context(), id); err != nil {
+		app.WriteError(w, r, a.D.Log, err)
+		return
+	}
+	a.promptDesk(r.Context(), id, text).write(w)
+}
+
+func (s *Service) startAgent(ctx context.Context, call apigen.StartAgentCall) (none apigen.StartAgentAnswer, _ error) {
+	id := call.ProjectID()
+	a, err := agentNamed(call.Name())
+	if missing := s.known(ctx, id); missing != nil {
+		err = missing
+	}
+	var u unknown
+	if errors.As(err, &u) {
+		return apigen.StartAgent404(apigen.NamedAgentRefusal{Reason: string(u)}), nil
+	}
+	if err != nil {
+		return none, err
+	}
+	if a == DeskAgent {
+		_, err = s.Ensure(ctx, id)
+	} else {
+		err = s.StartAgent(ctx, id, a)
+	}
+	if err != nil {
+		return none, err
+	}
+	list, err := s.ListAgents(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	for _, v := range list {
+		if v.Name == a.Name {
+			return apigen.StartAgent200(v), nil
 		}
-		return access.RequireCallerProject(caller.From(r.Context()), id)
 	}
-	// bound is desk for the agent-container doors (Java
-	// AgentContainerController.requireDeskProject): a platform-wide caller
-	// is not even read the project, so an unknown id answers ABSENT to it.
-	bound := func(r *http.Request) error {
-		if caller.From(r.Context()).IsPlatformWide() {
-			return nil
+	return none, errors.New("the agent " + a.Name + " is not among the project's agents")
+}
+
+// GetAgentLastAnswer answers GET /projects/api/projects/{projectId}/agents/{name}/last-answer.
+func (a API) GetAgentLastAnswer(w http.ResponseWriter, r *http.Request) {
+	if err := a.known(r.Context(), r.PathValue("projectId")); err != nil {
+		a.refuse(w, r, err)
+		return
+	}
+	named, err := agentNamed(r.PathValue("name"))
+	if err != nil {
+		a.refuse(w, r, err)
+		return
+	}
+	id := r.PathValue("projectId")
+	if named != DeskAgent {
+		a.AgentLastAnswer(r.Context(), id, named).write(w)
+		return
+	}
+	a.deskAnswer(r.Context(), id).write(w)
+}
+
+func (s *Service) listDeskTriggerMessages(ctx context.Context, call apigen.ListDeskTriggerMessagesCall) (none apigen.ListDeskTriggerMessagesAnswer, _ error) {
+	limit := 20
+	if raw := app.QueryText(ctx, "limit"); raw != nil {
+		n, err := strconv.Atoi(*raw)
+		if err != nil || n < 1 || n > 100 {
+			return none, app.Errorf(http.StatusBadRequest, "limit must be between 1 and 100, was %s", *raw)
 		}
-		return desk(r)
+		limit = n
 	}
-	// known reads the project for the relays: an unknown one is a 404
-	// refusal, then the desk is bound to it.
-	known := func(w http.ResponseWriter, r *http.Request) bool {
-		id := r.PathValue("projectId")
-		if _, err := s.q().GetProject(r.Context(), id); errors.Is(err, pgx.ErrNoRows) {
-			writeMessage(w, http.StatusNotFound, "No project "+id+".")
-			return false
-		} else if err != nil {
-			fail(w, r, err)
-			return false
-		}
-		if err := access.RequireCallerProject(caller.From(r.Context()), id); err != nil {
-			fail(w, r, err)
-			return false
-		}
-		return true
+	id := call.ProjectID()
+	if err := s.reaches(ctx, id); err != nil {
+		return none, err
 	}
-	agent := func(w http.ResponseWriter, name string) (Agent, bool) {
-		a, ok := findAgent(name)
-		if !ok {
-			names := make([]string, len(Agents))
-			for i, a := range Agents {
-				names[i] = a.Name
-			}
-			writeMessage(w, http.StatusNotFound, "No named agent "+name+" (known: "+strings.Join(names, ", ")+").")
-		}
-		return a, ok
+	list, err := s.triggerMessages(ctx, id, limit)
+	if err != nil {
+		return none, err
 	}
-	promptDesk := func(ctx context.Context, projectID, text string) Reply {
-		return s.PromptDesk(ctx, projectID, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
-	}
-	base := prefix + "/projects/{projectId}"
-	return map[string]http.Handler{
-		"POST " + base + "/agent-container/ensure": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := bound(r); err != nil {
-				fail(w, r, err)
-				return
-			}
-			st, err := s.Ensure(r.Context(), r.PathValue("projectId"))
-			container(w, r, st, err)
-		}),
-		"POST " + base + "/agent-container/stop": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := bound(r); err != nil {
-				fail(w, r, err)
-				return
-			}
-			st, err := s.Stop(r.Context(), r.PathValue("projectId"))
-			container(w, r, st, err)
-		}),
-		// The read binds an agent and the desk to their project too
-		// (qits-3454).
-		"GET " + base + "/agent-container": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := bound(r); err != nil {
-				fail(w, r, err)
-				return
-			}
-			st, err := s.Get(r.Context(), r.PathValue("projectId"))
-			container(w, r, st, err)
-		}),
-		"DELETE " + base + "/agent-container": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := bound(r); err != nil {
-				fail(w, r, err)
-				return
-			}
-			if err := s.Remove(r.Context(), r.PathValue("projectId")); err != nil {
-				fail(w, r, err)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
-		}),
-		"POST " + base + "/front-desk/prompt": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			text, ok := promptText(w, r, fail)
-			if !ok {
-				return
-			}
-			if strings.TrimSpace(text) == "" {
-				writeMessage(w, http.StatusBadRequest, "A prompt needs text.")
-				return
-			}
-			if !known(w, r) {
-				return
-			}
-			promptDesk(r.Context(), r.PathValue("projectId"), text).write(w)
-		}),
-		"GET " + base + "/front-desk/last-answer": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !known(w, r) {
-				return
-			}
-			s.deskAnswer(r.Context(), r.PathValue("projectId")).write(w)
-		}),
-		"GET " + base + "/agents": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			id := r.PathValue("projectId")
-			if err := desk(r); err != nil {
-				fail(w, r, err)
-				return
-			}
-			list, err := s.ListAgents(r.Context(), id)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string][]AgentView{"agents": list})
-		}),
-		"POST " + base + "/agents/{name}/prompt": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			text, ok := promptText(w, r, fail)
-			if !ok {
-				return
-			}
-			if strings.TrimSpace(text) == "" {
-				writeMessage(w, http.StatusBadRequest, "A prompt needs text.")
-				return
-			}
-			if !known(w, r) {
-				return
-			}
-			a, ok := agent(w, r.PathValue("name"))
-			if !ok {
-				return
-			}
-			id := r.PathValue("projectId")
-			if a != DeskAgent {
-				reply, err := s.PromptAgent(r.Context(), id, a, text)
-				if err != nil {
-					fail(w, r, err)
-					return
-				}
-				reply.write(w)
-				return
-			}
-			if _, err := s.Ensure(r.Context(), id); err != nil {
-				fail(w, r, err)
-				return
-			}
-			promptDesk(r.Context(), id, text).write(w)
-		}),
-		"POST " + base + "/agents/{name}/start": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !known(w, r) {
-				return
-			}
-			a, ok := agent(w, r.PathValue("name"))
-			if !ok {
-				return
-			}
-			id := r.PathValue("projectId")
-			var err error
-			if a == DeskAgent {
-				_, err = s.Ensure(r.Context(), id)
-			} else {
-				err = s.StartAgent(r.Context(), id, a)
-			}
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			list, err := s.ListAgents(r.Context(), id)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			for _, v := range list {
-				if v.Name == a.Name {
-					app.JSON(w, http.StatusOK, v)
-					return
-				}
-			}
-		}),
-		"GET " + base + "/agents/{name}/last-answer": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !known(w, r) {
-				return
-			}
-			a, ok := agent(w, r.PathValue("name"))
-			if !ok {
-				return
-			}
-			id := r.PathValue("projectId")
-			if a != DeskAgent {
-				s.AgentLastAnswer(r.Context(), id, a).write(w)
-				return
-			}
-			s.deskAnswer(r.Context(), id).write(w)
-		}),
-		// Every caller but a platform-wide one reads only its own project's
-		// trigger messages, a 403 after the 404 (qits-3454).
-		"GET " + base + "/desk-triggers": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			limit := 20
-			if raw, set := r.URL.Query()["limit"]; set {
-				n, err := strconv.Atoi(raw[0])
-				if err != nil || n < 1 || n > 100 {
-					fail(w, r, app.Errorf(http.StatusBadRequest, "limit must be between 1 and 100, was %s", raw[0]))
-					return
-				}
-				limit = n
-			}
-			id := r.PathValue("projectId")
-			if err := desk(r); err != nil {
-				fail(w, r, err)
-				return
-			}
-			list, err := s.triggerMessages(r.Context(), id, limit)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string][]triggerMessage{"messages": list})
-		}),
-		"GET " + prefix + "/pins": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			app.JSON(w, http.StatusOK, struct {
-				GeneratedAt string `json:"generatedAt"`
-				Pins        []pin  `json:"pins"`
-			}{events.Instant(s.D.Clock()), pins(s.D.Config.Desk)})
-		}),
-	}
+	return apigen.ListDeskTriggerMessages200(apigen.DeskTriggerMessages{Messages: list}), nil
+}
+
+func (s *Service) listLaunchPins(ctx context.Context, call apigen.ListLaunchPinsCall) (none apigen.ListLaunchPinsAnswer, _ error) {
+	return apigen.ListLaunchPins200(apigen.LaunchPins{GeneratedAt: events.Raw(s.D.Clock()), Pins: pins(s.D.Config.Desk)}), nil
 }
 
 // exists is nil for a project that exists, its 404 otherwise.
@@ -315,13 +316,12 @@ func (s *Service) exists(ctx context.Context, id string) error {
 	return err
 }
 
-// pin is one image a launch by this service would pull (Java
-// PinsController.LaunchPin).
-type pin struct {
-	Image    string `json:"image"`
-	Version  string `json:"version"`
-	Launches string `json:"launches"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	pin            = apigen.LaunchPin
+	triggerMessage = apigen.DeskTriggerMessage
+	triggerEvent   = apigen.DeskTriggerEvent
+)
 
 // pins are the launch pins, by image then by what they launch.
 func pins(cfg config.Desk) []pin {
@@ -334,7 +334,7 @@ func pins(cfg config.Desk) []pin {
 		if repo == "" || version == "" {
 			continue
 		}
-		out = append(out, pin{registryRelative(repo), version, p.launches})
+		out = append(out, pin{Image: registryRelative(repo), Version: version, Launches: p.launches})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Image != out[j].Image {
@@ -352,41 +352,6 @@ func registryRelative(repo string) string {
 		return rest
 	}
 	return repo
-}
-
-// triggerMessage is one desk trigger window (Java
-// ProjectDeskTriggersController.Message).
-type triggerMessage struct {
-	ID            string         `json:"id"`
-	State         string         `json:"state"`
-	OpenedAt      string         `json:"openedAt"`
-	ClosesAt      string         `json:"closesAt"`
-	ClosedAt      *string        `json:"closedAt"`
-	AcceptedAt    *string        `json:"acceptedAt"`
-	Attempts      int32          `json:"attempts"`
-	LastStatus    *int32         `json:"lastStatus"`
-	LastDetail    *string        `json:"lastDetail"`
-	CommandID     *string        `json:"commandId"`
-	QueuePosition *int32         `json:"queuePosition"`
-	SentAt        *string        `json:"sentAt"`
-	NudgedAt      *string        `json:"nudgedAt"`
-	ConfirmedAt   *string        `json:"confirmedAt"`
-	Issue         *string        `json:"issue"`
-	Message       *string        `json:"message"`
-	Events        []triggerEvent `json:"events"`
-}
-
-type triggerEvent struct {
-	Source        string  `json:"source"`
-	ItemRef       string  `json:"itemRef"`
-	ItemID        *string `json:"itemId"`
-	Label         *string `json:"label"`
-	Cause         *string `json:"cause"`
-	CommentID     *string `json:"commentId"`
-	EventID       string  `json:"eventId"`
-	OccurredAt    string  `json:"occurredAt"`
-	DroppedAt     *string `json:"droppedAt"`
-	DroppedReason *string `json:"droppedReason"`
 }
 
 // triggerMessages are the project's newest windows with their lines.
@@ -407,8 +372,8 @@ func (s *Service) triggerMessages(ctx context.Context, projectID string, limit i
 	byWindow := map[string][]triggerEvent{}
 	for _, e := range lines {
 		byWindow[e.WindowID] = append(byWindow[e.WindowID], triggerEvent{Source: e.Source, ItemRef: e.ItemRef, ItemID: e.ItemID,
-			Label: e.Label, Cause: e.Cause, CommentID: e.CommentID, EventID: e.EventID, OccurredAt: events.Instant(e.OccurredAt),
-			DroppedAt: events.InstantPtr(e.DroppedAt), DroppedReason: e.DroppedReason})
+			Label: e.Label, Cause: e.Cause, CommentID: e.CommentID, EventID: e.EventID, OccurredAt: events.Raw(e.OccurredAt),
+			DroppedAt: events.RawPtr(e.DroppedAt), DroppedReason: e.DroppedReason})
 	}
 	out := make([]triggerMessage, 0, len(windows))
 	for _, win := range windows {
@@ -416,11 +381,11 @@ func (s *Service) triggerMessages(ctx context.Context, projectID string, limit i
 		if evs == nil {
 			evs = []triggerEvent{}
 		}
-		out = append(out, triggerMessage{ID: win.ID, State: win.State, OpenedAt: events.Instant(win.OpenedAt),
-			ClosesAt: events.Instant(win.ClosesAt), ClosedAt: events.InstantPtr(win.ClosedAt), AcceptedAt: events.InstantPtr(win.AcceptedAt),
+		out = append(out, triggerMessage{ID: win.ID, State: win.State, OpenedAt: events.Raw(win.OpenedAt),
+			ClosesAt: events.Raw(win.ClosesAt), ClosedAt: events.RawPtr(win.ClosedAt), AcceptedAt: events.RawPtr(win.AcceptedAt),
 			Attempts: win.Attempts, LastStatus: win.LastStatus, LastDetail: win.LastDetail, CommandID: win.CommandID,
-			QueuePosition: win.QueuePosition, SentAt: events.InstantPtr(win.SentAt), NudgedAt: events.InstantPtr(win.NudgedAt),
-			ConfirmedAt: events.InstantPtr(win.ConfirmedAt), Issue: win.Issue, Message: win.Message, Events: evs})
+			QueuePosition: win.QueuePosition, SentAt: events.RawPtr(win.SentAt), NudgedAt: events.RawPtr(win.NudgedAt),
+			ConfirmedAt: events.RawPtr(win.ConfirmedAt), Issue: win.Issue, Message: win.Message, Events: evs})
 	}
 	return out, nil
 }

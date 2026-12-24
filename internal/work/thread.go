@@ -10,8 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/refs"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -22,18 +24,11 @@ import (
 // The thread (Java WorkCommentController over WorkEntityDoors) and the
 // block (Java EntityBlocks).
 
-// Comment is one comment on the wire (Java CommentDto).
-type Comment struct {
-	ID            string  `json:"id"`
-	EntityID      string  `json:"entityId"`
-	Author        *string `json:"author"`
-	AuthorName    *string `json:"authorName"`
-	AuthorAgentOf *string `json:"authorAgentOf"`
-	Body          string  `json:"body"`
-	CreatedAt     string  `json:"createdAt"`
-	UpdatedAt     string  `json:"updatedAt"`
-	Editable      bool    `json:"editable"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Comment = apigen.CommentDto
+	Block   = apigen.EntityBlock
+)
 
 // agentOf is the bearer's agent claim when it is a UUID; "" otherwise (Java
 // EntitiesPrincipal.agentOf).
@@ -147,7 +142,8 @@ func (s Service) commentsWire(ctx context.Context, c caller.Caller, projectID st
 			}
 		}
 		out[i] = Comment{ID: cm.ID, EntityID: cm.EntityID, Author: cm.Author, AuthorName: name, Body: cm.Body,
-			CreatedAt: events.Instant(cm.CreatedAt), UpdatedAt: events.Instant(cm.UpdatedAt), Editable: isAuthor(c, cm)}
+			CreatedAt: events.Raw(cm.CreatedAt), UpdatedAt: events.Raw(cm.UpdatedAt), Editable: isAuthor(c, cm),
+			AuthorAgentOf: nil}
 		if cm.AuthorWorkID != nil {
 			if q, ok := agents[*cm.AuthorWorkID]; ok {
 				out[i].AuthorAgentOf = &q
@@ -375,17 +371,6 @@ func (s Service) deleteComment(ctx context.Context, c caller.Caller, e store.Ent
 	return nil
 }
 
-// Block is POST /work/{qualifiedId}/blocked's answer (Java EntityBlocks.Blocked).
-type Block struct {
-	EntityID    string  `json:"entityId"`
-	Archetype   string  `json:"archetype"`
-	Status      string  `json:"status"`
-	Blocked     bool    `json:"blocked"`
-	BlockSource *string `json:"blockSource,omitempty"`
-	BlockReason *string `json:"blockReason,omitempty"`
-	BlockedBy   *string `json:"blockedBy,omitempty"`
-}
-
 // phaseStatuses are the statuses that run a phase: only these take a block.
 var phaseStatuses = []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
 
@@ -486,6 +471,6 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 		s.D.Agents().EntityChanged(ctx, signalOf(written.Entity, b))
 		s.noteTheRoom(ctx, written.Entity)
 	}
-	return Block{EntityID: written.ID, Archetype: written.Archetype, Status: written.Status, Blocked: b.blocked,
-		BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy}, nil
+	return Block{EntityID: written.ID, Archetype: enum.Of(apigen.ParseArchetype, written.Archetype), Status: written.Status, Blocked: b.blocked,
+		BlockSource: enum.Or(b.source), BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy)}, nil
 }

@@ -119,13 +119,11 @@ func (s *Service) ingestCapabilities(ctx context.Context, projectID string, body
 		s.D.Log.Debug("a daemon reports no harness capabilities; the catalogue keeps what it has", "project", projectID)
 		return relayAbsent, "the daemon named no capabilities"
 	}
-	if r.ReportedBy == nil || strings.TrimSpace(*r.ReportedBy) == "" {
-		by := "project-agent/" + projectID
-		r.ReportedBy = &by
+	if strings.TrimSpace(r.ReportedBy) == "" {
+		r.ReportedBy = "project-agent/" + projectID
 	}
-	if r.ImageVersion == nil || strings.TrimSpace(*r.ImageVersion) == "" {
-		pin := s.D.Config.Desk.AgentImageVersion
-		r.ImageVersion = &pin
+	if strings.TrimSpace(r.ImageVersion) == "" {
+		r.ImageVersion = s.D.Config.Desk.AgentImageVersion
 	}
 	n, err := agentconfig.Service{D: s.D}.Record(ctx, r)
 	if err != nil {

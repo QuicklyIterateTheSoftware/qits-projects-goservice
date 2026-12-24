@@ -16,7 +16,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -49,26 +51,14 @@ func (s Service) q() *store.Queries { return store.New(s.D.DB) }
 
 func badRequest(msg string) error { return &app.HTTPError{Status: http.StatusBadRequest, Message: msg} }
 
-// Idea is an idea on the wire (Java IdeaDto). QualifiedID is its logical
-// id, "<project slug>-i-<n>" (qits-3611), and EnabledByQualifiedID the
-// enabling idea's; each is null without a slug.
-type Idea struct {
-	ID                   string  `json:"id"`
-	QualifiedID          *string `json:"qualifiedId"`
-	ProjectID            string  `json:"projectId"`
-	ProjectSlug          *string `json:"projectSlug"`
-	Title                string  `json:"title"`
-	Description          *string `json:"description"`
-	EnabledBy            *string `json:"enabledBy"`
-	EnabledByQualifiedID *string `json:"enabledByQualifiedId"`
-	Status               string  `json:"status"`
-	Archived             bool    `json:"archived"`
-	ArchiveReason        *string `json:"archiveReason"`
-	ArchivedAt           *string `json:"archivedAt"`
-	Priority             *int32  `json:"priority"`
-	CreatedAt            string  `json:"createdAt"`
-	UpdatedAt            string  `json:"updatedAt"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Idea         = apigen.Idea
+	Ref          = apigen.IdeaRef
+	InspiredWork = apigen.IdeaInspiredWork
+	Detail       = apigen.IdeaDetail
+	Ranked       = apigen.IdeaPriority
+)
 
 // numbers are idea numbers by id: what renders the logical id of an idea
 // that is named, not read (enabledBy).
@@ -116,8 +106,8 @@ func wire(i store.Idea, slug string, n numbers) Idea {
 	}
 	return Idea{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), ProjectID: i.ProjectID, ProjectSlug: project, Title: i.Title,
 		Description: i.Description, EnabledBy: i.EnabledBy, EnabledByQualifiedID: n.qualified(slug, i.EnabledBy),
-		Status: i.Status, Archived: i.Archived, ArchiveReason: i.ArchiveReason, ArchivedAt: events.InstantPtr(i.ArchivedAt),
-		Priority: i.Priority, CreatedAt: events.Instant(i.CreatedAt), UpdatedAt: events.Instant(i.UpdatedAt)}
+		Status: enum.Of(apigen.ParseIdeaStatus, i.Status), Archived: i.Archived, ArchiveReason: i.ArchiveReason, ArchivedAt: events.RawPtr(i.ArchivedAt),
+		Priority: i.Priority, CreatedAt: events.Raw(i.CreatedAt), UpdatedAt: events.Raw(i.UpdatedAt)}
 }
 
 // wireOf is one idea on the wire with its project's slug and its enabler's
@@ -131,56 +121,8 @@ func (s Service) wireOf(ctx context.Context, i store.Idea) (Idea, error) {
 	return wire(i, resolve.SlugOf(ctx, q, i.ProjectID), n), nil
 }
 
-// Ref is another idea in brief (Java IdeaRef).
-type Ref struct {
-	ID          string  `json:"id"`
-	QualifiedID *string `json:"qualifiedId"`
-	Title       string  `json:"title"`
-	Status      string  `json:"status"`
-	Archived    bool    `json:"archived"`
-}
-
 func ref(i store.Idea, slug string) Ref {
 	return Ref{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), Title: i.Title, Status: i.Status, Archived: i.Archived}
-}
-
-// InspiredWork is a work item naming the idea (Java InspiredWork).
-type InspiredWork struct {
-	ID          string  `json:"id"`
-	QualifiedID *string `json:"qualifiedId"`
-	Title       string  `json:"title"`
-	Status      string  `json:"status"`
-	Archetype   string  `json:"archetype"`
-}
-
-// Detail is one idea with the work it inspired and the ideas it enables
-// (Java IdeaDetail).
-type Detail struct {
-	ID                   string         `json:"id"`
-	QualifiedID          *string        `json:"qualifiedId"`
-	ProjectID            string         `json:"projectId"`
-	ProjectSlug          *string        `json:"projectSlug"`
-	Title                string         `json:"title"`
-	Description          *string        `json:"description"`
-	EnabledBy            *string        `json:"enabledBy"`
-	EnabledByQualifiedID *string        `json:"enabledByQualifiedId"`
-	EnabledByIdea        *Ref           `json:"enabledByIdea"`
-	Status               string         `json:"status"`
-	Archived             bool           `json:"archived"`
-	ArchiveReason        *string        `json:"archiveReason"`
-	ArchivedAt           *string        `json:"archivedAt"`
-	Priority             *int32         `json:"priority"`
-	CreatedAt            string         `json:"createdAt"`
-	UpdatedAt            string         `json:"updatedAt"`
-	Inspired             []InspiredWork `json:"inspired"`
-	Enables              []Ref          `json:"enables"`
-}
-
-// Ranked is one idea a drop renumbered (Java IdeaPriority).
-type Ranked struct {
-	ID          string  `json:"id"`
-	QualifiedID *string `json:"qualifiedId"`
-	Priority    int32   `json:"priority"`
 }
 
 // Change is one thing that happened to an idea, announced after its write
@@ -523,7 +465,7 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 	}
 	inspired := make([]InspiredWork, len(work))
 	for n, w := range work {
-		inspired[n] = InspiredWork{ID: w.ID, QualifiedID: resolve.Qualified(slug, w.Number), Title: w.Title, Status: w.Status, Archetype: w.Archetype}
+		inspired[n] = InspiredWork{ID: w.ID, QualifiedID: resolve.Qualified(slug, w.Number), Title: w.Title, Status: w.Status, Archetype: enum.Of(apigen.ParseArchetype, w.Archetype)}
 	}
 	enabled, err := q.ListIdeasEnabledBy(ctx, &i.ID)
 	if err != nil {

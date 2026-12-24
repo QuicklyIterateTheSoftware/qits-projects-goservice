@@ -11,7 +11,9 @@ import (
 	"sync"
 
 	"gopkg.in/yaml.v3"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -263,11 +265,10 @@ const (
 	maxDetail           = 200
 )
 
-// Reconciliation is the reconcile's answer.
-type Reconciliation struct {
-	Domain       string  `json:"domain"`
-	DomainDetail *string `json:"domainDetail"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Reconciliation = apigen.Response3
+)
 
 // Reconcile re-asserts a project's dns record through the registrar, then
 // its configuration: the wrapper's project.yml is read again, a moved value
@@ -288,19 +289,19 @@ func (s Service) Reconcile(ctx context.Context, id string) (Reconciliation, erro
 
 func (s Service) assertDomain(ctx context.Context, p store.Project) Reconciliation {
 	if p.DnsDomain == nil {
-		return Reconciliation{Domain: DomainNotConfigured, DomainDetail: brief(noRecord)}
+		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainNotConfigured), DomainDetail: brief(noRecord)}
 	}
 	if s.D.Registrar == nil {
-		return Reconciliation{Domain: DomainFailed, DomainDetail: brief(noRegistrar)}
+		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainFailed), DomainDetail: brief(noRegistrar)}
 	}
 	outcome, detail, err := s.D.Registrar.RegisterNow(ctx, p.ID, p.Slug, *p.DnsDomain, deref(p.DnsType), deref(p.DnsValue))
 	switch {
 	case err != nil:
-		return Reconciliation{Domain: DomainFailed, DomainDetail: brief(err.Error())}
+		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainFailed), DomainDetail: brief(err.Error())}
 	case outcome == "":
-		return Reconciliation{Domain: DomainFailed, DomainDetail: brief("The registrar answered with no outcome.")}
+		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainFailed), DomainDetail: brief("The registrar answered with no outcome.")}
 	}
-	return Reconciliation{Domain: outcome, DomainDetail: brief(detail)}
+	return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, outcome), DomainDetail: brief(detail)}
 }
 
 func brief(detail string) *string {

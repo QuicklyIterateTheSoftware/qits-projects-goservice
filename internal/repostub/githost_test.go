@@ -37,9 +37,9 @@ func TestGithostRowsBecomeRepositoryRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ID != "r1" || row.Name != "demo-demo" || row.MainBranch != "trunk" || row.Archetype != "PROJECT" || row.ProjectID != "p1" ||
+	if row.ID != "r1" || row.Name != "demo-demo" || row.MainBranch != "trunk" || row.Archetype.String() != "PROJECT" || row.ProjectID != "p1" ||
 		row.CloneURL != "https://githost/git/demo/demo-demo" || row.BackupURL == nil || *row.BackupURL != "https://up/x.git" ||
-		row.Component == nil || *row.Component != "c" || row.LastBackup == nil || *row.LastBackup != "2026-12-01T10:00:00Z" {
+		row.Component == nil || *row.Component != "c" || string(row.LastBackup) != `"2026-12-01T10:00:00Z"` {
 		t.Fatalf("%+v", row)
 	}
 	if gotBody != `{"slug":"demo","upstream":"https://up/x.git"}` {
@@ -55,7 +55,7 @@ func TestSparseGithostRowsGetDefaults(t *testing.T) {
 	if err != nil || created {
 		t.Fatalf("%v %v", created, err)
 	}
-	if row.MainBranch != "main" || row.Name != "" || row.Archetype != "" || row.CloneURL != "" || row.LastBackup != nil {
+	if row.MainBranch != "main" || row.Name != "" || row.Archetype.String() != "AGENT_CONFIG" || row.CloneURL != "" || row.LastBackup != nil {
 		t.Fatalf("%+v", row)
 	}
 }

@@ -10,9 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -51,37 +53,11 @@ func parseMode(raw *string) (string, error) {
 	return "", badRequest("Unknown mode " + *raw + ": FLOW (run the whole flow) or PHASE (run the next phase).")
 }
 
-// Dispatch is a press's answer (Java EntityDispatchDto), in Java's order.
-type Dispatch struct {
-	EntityID       string  `json:"entityId"`
-	Archetype      string  `json:"archetype"`
-	Phase          string  `json:"phase"`
-	Mode           string  `json:"mode"`
-	AgentID        string  `json:"agentId"`
-	WorkspaceRowID *int64  `json:"workspaceRowId"`
-	RepositoryID   string  `json:"repositoryId"`
-	Branch         string  `json:"branch"`
-	Fresh          bool    `json:"fresh"`
-	AgentLaunch    *string `json:"agentLaunch"`
-	Assignee       *string `json:"assignee"`
-}
-
-// DispatchState is what a press would start now (Java
-// EntityDispatchStateDto); the block's details only when set.
-type DispatchState struct {
-	EntityID      string  `json:"entityId"`
-	Archetype     string  `json:"archetype"`
-	Status        string  `json:"status"`
-	NextPhase     *string `json:"nextPhase"`
-	Blocked       bool    `json:"blocked"`
-	Dispatchable  bool    `json:"dispatchable"`
-	Mode          *string `json:"mode"`
-	PreApprovedBy *string `json:"preApprovedBy"`
-	BlockSource   *string `json:"blockSource,omitempty"`
-	BlockReason   *string `json:"blockReason,omitempty"`
-	BlockedBy     *string `json:"blockedBy,omitempty"`
-	WaitingOn     *string `json:"waitingOn,omitempty"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Dispatch      = apigen.EntityDispatchDto
+	DispatchState = apigen.EntityDispatchStateDto
+)
 
 // target is where an item's agent works: the wrapper and its branch (Java
 // EntityWorkspaces.Target).
@@ -113,8 +89,9 @@ func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchSta
 	out := DispatchState{EntityID: r.ID, Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
 		Dispatchable: flowRuns && !r.Blocked && !hasTag(r.Tags, lifecycle.ReservedForHuman) && !claimed(r.Entity) &&
 			!hasTag(r.Tags, lifecycle.Condition) && len(held) == 0 && room == nil,
-		PreApprovedBy: r.PreApprovedBy, BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy,
-		WaitingOn: b.waitingOn}
+		PreApprovedBy: r.PreApprovedBy, BlockSource: enum.Or(b.source), BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy),
+		WaitingOn: enum.Or(b.waitingOn),
+		NextPhase: nil, Mode: nil}
 	if next != "" {
 		out.NextPhase = &next
 	}
@@ -123,7 +100,7 @@ func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchSta
 		if r.DispatchContinues {
 			m = modeFlow
 		}
-		out.Mode = &m
+		out.Mode = enum.Ptr(apigen.ParseDispatchMode, &m)
 	}
 	return out, nil
 }
@@ -434,7 +411,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 	s.say(ctx, recorded, body, by)
 	s.D.Log.Info("dispatched an agent", "agent", made.AgentID, "item", recorded.ID, "phase", phase, "mode", mode,
 		"branch", t.branch)
-	return Dispatch{EntityID: recorded.ID, Archetype: recorded.Archetype, Phase: phase, Mode: mode, AgentID: made.AgentID,
+	return Dispatch{EntityID: recorded.ID, Archetype: recorded.Archetype, Phase: phase, Mode: enum.Of(apigen.ParseDispatchMode, mode), AgentID: made.AgentID,
 		WorkspaceRowID: made.WorkspaceRowID, RepositoryID: t.repositoryID, Branch: t.branch, Fresh: made.Fresh,
 		AgentLaunch: made.AgentLaunch, Assignee: recorded.Assignee}, nil
 }

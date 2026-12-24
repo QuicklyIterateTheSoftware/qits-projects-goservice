@@ -14,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -51,54 +53,26 @@ func (s Service) q() *store.Queries { return store.New(s.D.DB) }
 
 func badRequest(msg string) error { return &app.HTTPError{Status: http.StatusBadRequest, Message: msg} }
 
-// Summary is a pitch without its versions (Java PitchSummary).
-type Summary struct {
-	ID              string  `json:"id"`
-	Agent           string  `json:"agent"`
-	RepositoryID    string  `json:"repositoryId"`
-	RepositoryName  *string `json:"repositoryName"`
-	Route           string  `json:"route"`
-	Screenshot      string  `json:"screenshot"`
-	Kind            string  `json:"kind"`
-	Viewport        string  `json:"viewport"`
-	ColorScheme     *string `json:"colorScheme"`
-	ManifestVersion string  `json:"manifestVersion"`
-	Title           string  `json:"title"`
-	Note            *string `json:"note"`
-	LatestVersion   int32   `json:"latestVersion"`
-	ArchivedAt      *string `json:"archivedAt"`
-	CreatedAt       string  `json:"createdAt"`
-	UpdatedAt       string  `json:"updatedAt"`
-}
-
-// VersionSummary is one version without its HTML (Java PitchVersionSummary).
-type VersionSummary struct {
-	Number    int32   `json:"number"`
-	HTMLBytes int32   `json:"htmlBytes"`
-	Note      *string `json:"note"`
-	CreatedAt string  `json:"createdAt"`
-}
-
-// Detail is a pitch with every version, oldest first (Java PitchDetail).
-type Detail struct {
-	Summary
-	Versions []VersionSummary `json:"versions"`
-}
-
-// Version is one version with its HTML (Java PitchVersionDto).
-type Version struct {
-	Number    int32   `json:"number"`
-	HTML      string  `json:"html"`
-	HTMLBytes int32   `json:"htmlBytes"`
-	Note      *string `json:"note"`
-	CreatedAt string  `json:"createdAt"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Summary        = apigen.PitchSummary
+	VersionSummary = apigen.PitchVersionSummary
+	Detail         = apigen.PitchDetail
+	Version        = apigen.PitchVersion
+)
 
 func summary(p store.Pitch, latest int32, name *string) Summary {
 	return Summary{ID: p.ID, Agent: p.AgentName, RepositoryID: p.RepositoryID, RepositoryName: name, Route: p.Route,
-		Screenshot: p.Screenshot, Kind: p.Kind, Viewport: p.Viewport, ColorScheme: p.ColorScheme,
+		Screenshot: p.Screenshot, Kind: enum.Of(apigen.ParsePitchKind, p.Kind), Viewport: enum.Of(apigen.ParsePitchViewport, p.Viewport), ColorScheme: enum.Ptr(apigen.ParsePitchColorScheme, p.ColorScheme),
 		ManifestVersion: p.ManifestVersion, Title: p.Title, Note: p.Note, LatestVersion: latest,
-		ArchivedAt: events.InstantPtr(p.ArchivedAt), CreatedAt: events.Instant(p.CreatedAt), UpdatedAt: events.Instant(p.UpdatedAt)}
+		ArchivedAt: events.RawPtr(p.ArchivedAt), CreatedAt: events.Raw(p.CreatedAt), UpdatedAt: events.Raw(p.UpdatedAt)}
+}
+
+func detailOf(s Summary, versions []VersionSummary) Detail {
+	return Detail{ID: s.ID, Agent: s.Agent, RepositoryID: s.RepositoryID, RepositoryName: s.RepositoryName, Route: s.Route,
+		Screenshot: s.Screenshot, Kind: s.Kind, Viewport: s.Viewport, ColorScheme: s.ColorScheme,
+		ManifestVersion: s.ManifestVersion, Title: s.Title, Note: s.Note, LatestVersion: s.LatestVersion,
+		ArchivedAt: s.ArchivedAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Versions: versions}
 }
 
 var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -222,14 +196,14 @@ func (s Service) detail(ctx context.Context, p store.Pitch) (Detail, error) {
 	versions := make([]VersionSummary, len(infos))
 	var newest int32
 	for i, v := range infos {
-		versions[i] = VersionSummary{Number: v.Number, HTMLBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Instant(v.CreatedAt)}
+		versions[i] = VersionSummary{Number: v.Number, HtmlBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Raw(v.CreatedAt)}
 		newest = v.Number
 	}
 	name, err := s.repositoryName(ctx, p.RepositoryID)
 	if err != nil {
 		return Detail{}, err
 	}
-	return Detail{Summary: summary(p, newest, name), Versions: versions}, nil
+	return detailOf(summary(p, newest, name), versions), nil
 }
 
 // readable is the pitch id names, the caller's project's.
@@ -272,7 +246,7 @@ func (s Service) version(ctx context.Context, c caller.Caller, id, number string
 	if err != nil {
 		return Version{}, err
 	}
-	return Version{Number: v.Number, HTML: v.Html, HTMLBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Instant(v.CreatedAt)}, nil
+	return Version{Number: v.Number, Html: v.Html, HtmlBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Raw(v.CreatedAt)}, nil
 }
 
 // measure is the HTML's UTF-8 length, refused when blank or too large.
@@ -294,9 +268,9 @@ func required(v *string, field string) (string, error) {
 	return *v, nil
 }
 
-// enum is v as one of values (Java Pitches.parse): nil when blank and not
+// oneOf is v as one of values (Java Pitches.parse): nil when blank and not
 // required.
-func enum(v *string, field string, values []string, mandatory bool) (*string, error) {
+func oneOf(v *string, field string, values []string, mandatory bool) (*string, error) {
 	list := strings.Join(values, ", ")
 	if wording.Blank(v) {
 		if mandatory {
@@ -353,16 +327,16 @@ func (s Service) create(ctx context.Context, c caller.Caller, body map[string]*s
 	if row.Screenshot, err = required(body["screenshot"], "screenshot"); err != nil {
 		return Detail{}, err
 	}
-	kind, err := enum(body["kind"], "kind", kinds, true)
+	kind, err := oneOf(body["kind"], "kind", kinds, true)
 	if err != nil {
 		return Detail{}, err
 	}
-	viewport, err := enum(body["viewport"], "viewport", viewports, true)
+	viewport, err := oneOf(body["viewport"], "viewport", viewports, true)
 	if err != nil {
 		return Detail{}, err
 	}
 	row.Kind, row.Viewport = *kind, *viewport
-	if row.ColorScheme, err = enum(body["colorScheme"], "colorScheme", schemes, false); err != nil {
+	if row.ColorScheme, err = oneOf(body["colorScheme"], "colorScheme", schemes, false); err != nil {
 		return Detail{}, err
 	}
 	if row.ManifestVersion, err = required(body["manifestVersion"], "manifestVersion"); err != nil {
@@ -391,8 +365,8 @@ func (s Service) create(ctx context.Context, c caller.Caller, body map[string]*s
 		return Detail{}, err
 	}
 	s.announce(ctx, row, repo.Name, changeCreated, 1)
-	return Detail{Summary: summary(row, 1, repo.Name), Versions: []VersionSummary{{Number: 1, HTMLBytes: n, Note: first.Note,
-		CreatedAt: events.Instant(now)}}}, nil
+	return detailOf(summary(row, 1, repo.Name), []VersionSummary{{Number: 1, HtmlBytes: n, Note: first.Note,
+		CreatedAt: events.Raw(now)}}), nil
 }
 
 func insertVersion(ctx context.Context, q *store.Queries, v store.PitchVersion) error {
@@ -442,7 +416,7 @@ func (s Service) addVersion(ctx context.Context, c caller.Caller, id string, bod
 	if row, err := get(ctx, s.q(), p.ID, false); err == nil {
 		s.announce(ctx, row, nil, changeVersionAdded, v.Number)
 	}
-	return VersionSummary{Number: v.Number, HTMLBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Instant(v.CreatedAt)}, nil
+	return VersionSummary{Number: v.Number, HtmlBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Raw(v.CreatedAt)}, nil
 }
 
 // archive is POST /pitches/{id}/archive: idempotent.

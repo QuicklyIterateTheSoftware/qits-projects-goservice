@@ -6,6 +6,8 @@ package server
 import (
 	"errors"
 	"net/http"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/apidocs"
@@ -28,15 +30,19 @@ import (
 )
 
 // New builds the whole handler.
-func New(d *app.Deps, probes *health.Registry, tables ...api.Table) http.Handler {
+func New(d *app.Deps, probes *health.Registry) http.Handler {
 	mux := http.NewServeMux()
-	Register(mux, d, probes, tables...)
+	Register(mux, d, probes)
 	return httpx.Middleware(mux)
 }
 
+// wire is how the service reads calls and writes answers.
+var wire = apicall.Options{PlainHTML: true}
+
 // Register registers every route of the service on mux: health and the
-// OpenAPI document under /projects/q, and the route tables.
-func Register(mux app.Mux, d *app.Deps, probes *health.Registry, tables ...api.Table) {
+// OpenAPI document under /projects/q, the desk daemon's sockets and proxy, and
+// the operations of docs/openapi.yml.
+func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	q := http.NewServeMux()
 	probes.Register(q)
 	q.Handle("GET /q/openapi", apidocs.Handler(docs.OpenAPI))
@@ -46,7 +52,55 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry, tables ...api.T
 		app.JSON(w, http.StatusOK, health.Response{Status: health.Up, Checks: []health.CheckResult{}})
 	})
 	mux.Handle("/projects/q/", http.StripPrefix("/projects", q))
-	api.Register(mux, desks{d.Auth, d}, Handlers(d), tables...)
+
+	guard := desks{d.Auth, d}
+	front := d.Desk.(*desk.Service) // main attaches it before it serves
+	front.Host.Register(mux, guard)
+
+	ops, failed := api.Mux(mux), app.Failed(d.Log)
+	gate := api.Gate(guard, func(op apicall.Operation, next http.Handler) http.Handler {
+		next = resolve.ProjectPath(d, op, next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { next.ServeHTTP(w, app.WithRequest(r)) })
+	})
+	apigen.RegisterDevelopmentGuideController(ops, guide.API{Service: guide.Service{D: d}}, gate, failed, wire)
+	projectsAPI := projects.API{Service: projects.Service{D: d}, Hub: d.Hints}
+	apigen.RegisterProjectController(ops, projectsAPI, gate, failed, wire)
+	apigen.RegisterProjectEventsController(ops, projectsAPI, gate, failed, wire)
+	workAPI := work.API{Service: work.Service{D: d}}
+	apigen.RegisterProjectWorkController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterProjectWorkWorkspacesController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWrapperClosingsController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkArchetypesController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkAgentWaitingController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkAuditController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkChildrenController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkCommentController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkDispatchController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkDossierController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkDossierAssetController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterWorkWorkspacesController(ops, workAPI, gate, failed, wire)
+	apigen.RegisterIdeaController(ops, ideas.API{Service: ideas.Service{D: d}}, gate, failed, wire)
+	apigen.RegisterPitchController(ops, pitches.API{Service: pitches.Service{D: d}}, gate, failed, wire)
+	agentconfigAPI := agentconfig.API{Service: agentconfig.Service{D: d}}
+	apigen.RegisterAgentCapabilityController(ops, agentconfigAPI, gate, failed, wire)
+	apigen.RegisterAgentConfigurationController(ops, agentconfigAPI, gate, failed, wire)
+	apigen.RegisterAgentMcpCatalogController(ops, agentconfigAPI, gate, failed, wire)
+	apigen.RegisterAgentSurfaceConfigurationController(ops, agentconfigAPI, gate, failed, wire)
+	refinementAPI := refinement.API{Rooms: refinement.Rooms{D: d}}
+	apigen.RegisterProjectRefinementsController(ops, refinementAPI, gate, failed, wire)
+	apigen.RegisterRefinementController(ops, refinementAPI, gate, failed, wire)
+	apigen.RegisterRefinementDesignController(ops, refinementAPI, gate, failed, wire)
+	apigen.RegisterRefinementEventsController(ops, refinementAPI, gate, failed, wire)
+	apigen.RegisterRefinementPromptAttachmentController(ops, refinementAPI, gate, failed, wire)
+	apigen.RegisterRefinementPromptDraftController(ops, refinementAPI, gate, failed, wire)
+	apigen.RegisterWorkRefinementController(ops, refinementAPI, gate, failed, wire)
+	deskAPI := desk.API{Service: front}
+	apigen.RegisterPinsController(ops, deskAPI, gate, failed, wire)
+	apigen.RegisterAgentContainerController(ops, deskAPI, gate, failed, wire)
+	apigen.RegisterProjectAgentsController(ops, deskAPI, gate, failed, wire)
+	apigen.RegisterProjectDeskTriggersController(ops, deskAPI, gate, failed, wire)
+	apigen.RegisterProjectFrontDeskController(ops, deskAPI, gate, failed, wire)
 }
 
 // desks is the guard that also tells the platform's desk from another
@@ -73,27 +127,4 @@ func (g desks) Middleware(roles ...string) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}))
 	}
-}
-
-// Handlers are the implemented routes, keyed "METHOD path".
-func Handlers(d *app.Deps) map[string]http.Handler {
-	out := map[string]http.Handler{}
-	for _, part := range []map[string]http.Handler{
-		guide.Handlers(d),
-		projects.Handlers(d, d.Hints),
-		work.Handlers(d),
-		work.DispatchHandlers(d),
-		ideas.Handlers(d),
-		pitches.Handlers(d),
-		work.DossierHandlers(d),
-		agentconfig.Handlers(d),
-		refinement.Handlers(d),
-		desk.Handlers(d),
-	} {
-		for k, h := range part {
-			out[k] = h
-		}
-	}
-	resolve.ProjectPaths(d, out)
-	return out
 }

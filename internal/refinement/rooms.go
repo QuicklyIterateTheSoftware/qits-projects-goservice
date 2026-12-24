@@ -22,8 +22,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -433,31 +435,10 @@ func (r Rooms) mint(ctx context.Context, room store.Refinement) store.Refinement
 	return room
 }
 
-// Dto is a room as the APIs answer it (Java RefinementDto).
-type Dto struct {
-	ID           int64   `json:"id"`
-	EntityID     string  `json:"entityId"`
-	QualifiedID  *string `json:"qualifiedId"`
-	EpicID       string  `json:"epicId"`
-	ProjectID    string  `json:"projectId"`
-	ProjectSlug  *string `json:"projectSlug"`
-	RepositoryID string  `json:"repositoryId"`
-	// RepositoryName is the project's wrapper's: a room has no other.
-	RepositoryName *string `json:"repositoryName"`
-	Label          string  `json:"label"`
-	RuntimeStatus  string  `json:"runtimeStatus"`
-	RuntimeError   *string `json:"runtimeError"`
-	AgentActivity  *string `json:"agentActivity"`
-	CreatedAt      string  `json:"createdAt"`
-	SessionID      *string `json:"sessionId"`
-	CommandID      *string `json:"commandId"`
-	DeskStatus     *string `json:"deskStatus"`
-	DeskDetail     *string `json:"deskDetail"`
-	DeskBase       string  `json:"deskBase"`
-	// AgentID is the session's agent at qits-workspaces while that service
-	// runs it; its terminal and chat are there then, not at DeskBase.
-	AgentID *string `json:"agentId,omitempty"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Dto = apigen.RefinementDto
+)
 
 // view is the room as the APIs answer it (Java RefinementService.view).
 func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
@@ -483,8 +464,9 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	}
 	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified, EpicID: room.EntityID,
 		ProjectID: room.ProjectID, ProjectSlug: project, RepositoryID: room.RepositoryID, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
-		CreatedAt: events.Instant(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
-		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/", AgentID: agent}
+		CreatedAt: events.Raw(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
+		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/", AgentID: enum.Or(agent),
+		AgentActivity: nil}
 }
 
 // list is the project's rooms the caller sees, oldest first (Java

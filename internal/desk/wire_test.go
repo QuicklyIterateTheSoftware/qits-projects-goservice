@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon/daemontest"
@@ -162,13 +161,6 @@ func TestASessionReportIsOneTransaction(t *testing.T) {
 	}
 	if f.row().SessionID != nil {
 		t.Fatal("the desk's session is rolled back with the rooms")
-	}
-}
-
-// No desk attached, no handlers.
-func TestNoDeskNoHandlers(t *testing.T) {
-	if got := desk.Handlers(&app.Deps{}); len(got) != 0 {
-		t.Fatal(got)
 	}
 }
 

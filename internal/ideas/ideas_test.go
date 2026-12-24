@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
@@ -62,7 +62,7 @@ func (f *fixture) must(want int, method, path, bearer string, body any) map[stri
 func (f *fixture) refused(want int, message, method, path, bearer string, body any) {
 	f.t.Helper()
 	code, raw := f.env.Call(f.t, method, api+path, bearer, body)
-	var m app.Message
+	var m apigen.Refusal
 	_ = json.Unmarshal(raw, &m)
 	if code != want || m.Message != message {
 		f.t.Fatalf("%s %s: want %d %q, got %d %s", method, path, want, message, code, raw)

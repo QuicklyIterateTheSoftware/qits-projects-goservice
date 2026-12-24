@@ -2,10 +2,13 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -108,51 +111,54 @@ func loadOne(ctx context.Context, q *store.Queries, id string) (*row, error) {
 	return rows[id], nil
 }
 
-// NeedRef is one need on the wire (Java NeedRef).
-type NeedRef struct {
-	ID            string  `json:"id"`
-	QualifiedID   *string `json:"qualifiedId"`
-	Title         string  `json:"title"`
-	Archetype     string  `json:"archetype"`
-	Status        string  `json:"status"`
-	CurrentStatus string  `json:"currentStatus"`
-	Met           bool    `json:"met"`
-	number        int64
-	projectID     string
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	NeedRef = apigen.NeedRef
+	Item    = apigen.TransitionedEntity
+	Summary = apigen.EntitySummary
+)
+
+// need is an item another one waits for: its qualified id is set last, by
+// qualifyNeeds.
+type need struct {
+	NeedRef
+	number    int64
+	projectID string
 }
 
 // needsOf reads the needs of ids, keyed by the waiting item, in Java's
 // order (created, then the needed id).
-func needsOf(ctx context.Context, q *store.Queries, ids []string) (map[string][]NeedRef, error) {
+func needsOf(ctx context.Context, q *store.Queries, ids []string) (map[string][]need, error) {
 	rows, err := q.ListNeedsOf(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]NeedRef{}
+	out := map[string][]need{}
 	for _, n := range rows {
 		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
 	}
 	return out, nil
 }
 
-func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[string][]NeedRef, error) {
+func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[string][]need, error) {
 	rows, err := q.ListProjectNeeds(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]NeedRef{}
+	out := map[string][]need{}
 	for _, n := range rows {
 		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
 	}
 	return out, nil
 }
 
-func needRef(id, wanted, title, archetype, current string, number int64, projectID string) NeedRef {
-	return NeedRef{ID: id, Title: title, Archetype: archetype, Status: wanted, CurrentStatus: current,
-		Met: lifecycle.NeedReached(current, wanted), number: number, projectID: projectID}
+func needRef(id, wanted, title, archetype, current string, number int64, projectID string) need {
+	return need{NeedRef{ID: id, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
+		Met:         lifecycle.NeedReached(current, wanted),
+		QualifiedID: nil}, number, projectID}
 }
 
-func unmet(needs []NeedRef) int {
+func unmet(needs []need) int {
 	n := 0
 	for _, x := range needs {
 		if !x.Met {
@@ -160,106 +166,6 @@ func unmet(needs []NeedRef) int {
 		}
 	}
 	return n
-}
-
-// Item is a work item on the wire (Java TransitionedEntity). The fields
-// with omitempty are Java's NON_NULL ones.
-type Item struct {
-	ID           string  `json:"id"`
-	Archetype    string  `json:"archetype"`
-	ProjectID    string  `json:"projectId"`
-	ProjectSlug  *string `json:"projectSlug"`
-	Number       int64   `json:"number"`
-	QualifiedID  *string `json:"qualifiedId"`
-	Title        string  `json:"title"`
-	Slug         string  `json:"slug"`
-	SlugScope    string  `json:"slugScope"`
-	Description  *string `json:"description"`
-	Status       string  `json:"status"`
-	StatusBefore *string `json:"statusBefore"`
-	TicketType   *string `json:"ticketType"`
-	Impetus      *string `json:"impetus"`
-	Assignee     *string `json:"assignee"`
-	// AssigneeType is USER or AGENT, AssigneeID that user's or agent's id;
-	// both nil for nobody, and for a name from before the ids.
-	AssigneeType *string `json:"assigneeType"`
-	AssigneeID   *string `json:"assigneeId"`
-	CreatedBy    *string `json:"createdBy"`
-	SupersededBy *string `json:"supersededBy"`
-	// The qualified ids of the item SupersededBy names and of the parent.
-	SupersededByQualifiedID *string   `json:"supersededByQualifiedId"`
-	ParentQualifiedID       *string   `json:"parentQualifiedId"`
-	Outcome                 *string   `json:"outcome"`
-	RepositoryID            *string   `json:"repositoryId"`
-	ImplementedAt           *string   `json:"implementedAt"`
-	ImplementingAt          *string   `json:"implementingAt"`
-	Parent                  *string   `json:"parent"`
-	Position                *int32    `json:"position"`
-	Priority                int32     `json:"priority"`
-	CreatedAt               string    `json:"createdAt"`
-	UpdatedAt               string    `json:"updatedAt"`
-	ChangedBy               *string   `json:"changedBy"`
-	Blocked                 *bool     `json:"blocked,omitempty"`
-	AcceptanceCriteria      *[]string `json:"acceptanceCriteria,omitempty"`
-	BlockSource             *string   `json:"blockSource,omitempty"`
-	BlockReason             *string   `json:"blockReason,omitempty"`
-	BlockedBy               *string   `json:"blockedBy,omitempty"`
-	WaitingOn               *string   `json:"waitingOn,omitempty"`
-	InspiredBy              *string   `json:"inspiredBy,omitempty"`
-	// InspiredByQualifiedID is the inspiring idea's logical id,
-	// "<project slug>-i-<n>" (qits-3611).
-	InspiredByQualifiedID *string    `json:"inspiredByQualifiedId,omitempty"`
-	Tags                  []string   `json:"tags"`
-	RelatedTo             *string    `json:"relatedTo,omitempty"`
-	ErrorIssue            *string    `json:"errorIssue,omitempty"`
-	Needs                 *[]NeedRef `json:"needs,omitempty"`
-	UnmetNeeds            *int       `json:"unmetNeeds,omitempty"`
-}
-
-// Summary is a list row (Java EntitySummary).
-type Summary struct {
-	ID                      string     `json:"id"`
-	Archetype               string     `json:"archetype"`
-	ProjectID               string     `json:"projectId"`
-	ProjectSlug             *string    `json:"projectSlug"`
-	Number                  int64      `json:"number"`
-	QualifiedID             *string    `json:"qualifiedId"`
-	Title                   string     `json:"title"`
-	Excerpt                 *string    `json:"excerpt"`
-	Slug                    string     `json:"slug"`
-	SlugScope               string     `json:"slugScope"`
-	Status                  string     `json:"status"`
-	StatusBefore            *string    `json:"statusBefore"`
-	TicketType              *string    `json:"ticketType"`
-	Impetus                 *string    `json:"impetus"`
-	Assignee                *string    `json:"assignee"`
-	AssigneeType            *string    `json:"assigneeType"`
-	AssigneeID              *string    `json:"assigneeId"`
-	CreatedBy               *string    `json:"createdBy"`
-	SupersededBy            *string    `json:"supersededBy"`
-	SupersededByQualifiedID *string    `json:"supersededByQualifiedId"`
-	ParentQualifiedID       *string    `json:"parentQualifiedId"`
-	Outcome                 *string    `json:"outcome"`
-	RepositoryID            *string    `json:"repositoryId"`
-	ImplementedAt           *string    `json:"implementedAt"`
-	ImplementingAt          *string    `json:"implementingAt"`
-	Parent                  *string    `json:"parent"`
-	Position                *int32     `json:"position"`
-	Priority                int32      `json:"priority"`
-	CreatedAt               string     `json:"createdAt"`
-	UpdatedAt               string     `json:"updatedAt"`
-	ChangedBy               *string    `json:"changedBy"`
-	Blocked                 *bool      `json:"blocked,omitempty"`
-	BlockSource             *string    `json:"blockSource,omitempty"`
-	BlockReason             *string    `json:"blockReason,omitempty"`
-	BlockedBy               *string    `json:"blockedBy,omitempty"`
-	WaitingOn               *string    `json:"waitingOn,omitempty"`
-	Tags                    []string   `json:"tags"`
-	Needs                   *[]NeedRef `json:"needs,omitempty"`
-	UnmetNeeds              *int       `json:"unmetNeeds,omitempty"`
-
-	createdAt  time.Time
-	ticketType string
 }
 
 // AgentWaitingReason is the reason of a block the agent's wait alone makes.
@@ -302,28 +208,28 @@ func BlockSource(e store.Entity, now time.Time) (bool, *string) {
 func (r *row) wire(slug string, now time.Time) Item {
 	e := r.Entity
 	it := Item{
-		ID: e.ID, Archetype: e.Archetype, ProjectID: e.ProjectID, Number: e.Number,
+		ID: e.ID, Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), ProjectID: e.ProjectID, Number: e.Number,
 		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug, SlugScope: e.SlugScope,
-		Description: e.Description, Status: e.Status, TicketType: e.TicketType, Impetus: e.Impetus,
-		Assignee: e.Assignee, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
-		Outcome: e.Outcome, RepositoryID: e.RepositoryID, ImplementedAt: events.InstantPtr(e.ImplementedAt),
-		ImplementingAt: events.InstantPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
-		Priority: e.Priority, CreatedAt: events.Instant(e.CreatedAt), UpdatedAt: events.Instant(e.UpdatedAt),
-		InspiredBy: e.InspiredBy, Tags: append([]string{}, r.Tags...), RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue,
+		Description: e.Description, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType), Impetus: e.Impetus,
+		Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
+		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, ImplementedAt: events.RawPtr(e.ImplementedAt),
+		ImplementingAt: events.RawPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
+		Priority: e.Priority, CreatedAt: events.Raw(e.CreatedAt), UpdatedAt: events.Raw(e.UpdatedAt),
+		InspiredBy: enum.Or(e.InspiredBy), Tags: enum.All(apigen.ParseWorkTag, append([]string{}, r.Tags...)), RelatedTo: enum.Or(e.RelatedTo), ErrorIssue: enum.Or(e.ErrorIssue),
+		ProjectSlug: nil, StatusBefore: nil, SupersededByQualifiedID: nil, ParentQualifiedID: nil, ChangedBy: nil,
 	}
 	if slug != "" {
 		it.ProjectSlug = &slug
 	}
 	if e.InspiredBy != nil && r.InspiredNumber != nil {
-		it.InspiredByQualifiedID = resolve.QualifiedIdea(slug, *r.InspiredNumber)
+		it.InspiredByQualifiedID = enum.Or(resolve.QualifiedIdea(slug, *r.InspiredNumber))
 	}
 	if !lifecycle.RunsNoPhase(e.Archetype) {
 		b := blockOf(e, now)
-		it.Blocked, it.BlockSource, it.BlockReason, it.BlockedBy, it.WaitingOn = &b.blocked, b.source, b.reason, b.blockedBy, b.waitingOn
+		it.Blocked, it.BlockSource, it.BlockReason, it.BlockedBy, it.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
 	}
 	if lifecycle.SpecOf(e.Archetype).Permits(lifecycle.PropAcceptanceCriteria) {
-		c := append([]string{}, r.Criteria...)
-		it.AcceptanceCriteria = &c
+		it.AcceptanceCriteria = enum.JSON(append([]string{}, r.Criteria...))
 	}
 	return it
 }
@@ -371,23 +277,26 @@ func (s Service) qualifyAll(ctx context.Context, refs []itemRef) {
 }
 
 // withNeeds sets the needs and their unmet count, qualified with slug.
-func (it *Item) withNeeds(needs []NeedRef, slug string) {
-	n := qualifyNeeds(needs, slug)
-	u := unmet(n)
-	it.Needs, it.UnmetNeeds = &n, &u
+func withNeeds(it *Item, needs []need, slug string) { it.Needs, it.UnmetNeeds = needsJSON(needs, slug) }
+
+// needsJSON are the needs as an answer has them, sent when there are none too,
+// and their unmet count.
+func needsJSON(needs []need, slug string) (json.RawMessage, *int32) {
+	u := int32(unmet(needs))
+	return enum.JSON(qualifyNeeds(needs, slug)), &u
 }
 
-func qualifyNeeds(needs []NeedRef, slug string) []NeedRef {
+func qualifyNeeds(needs []need, slug string) []NeedRef {
 	out := make([]NeedRef, len(needs))
 	for i, n := range needs {
-		n.QualifiedID = qualify(slug, n.number)
-		out[i] = n
+		out[i] = n.NeedRef
+		out[i].QualifiedID = qualify(slug, n.number)
 	}
 	return out
 }
 
 // summary is r as a list row.
-func (r *row) summary(slug string, now time.Time, needs []NeedRef) Summary {
+func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 	it := r.wire(slug, now)
 	s := Summary{
 		ID: it.ID, Archetype: it.Archetype, ProjectID: it.ProjectID, ProjectSlug: it.ProjectSlug, Number: it.Number, QualifiedID: it.QualifiedID,
@@ -397,17 +306,12 @@ func (r *row) summary(slug string, now time.Time, needs []NeedRef) Summary {
 		ImplementingAt: it.ImplementingAt, Parent: it.Parent, Position: it.Position, Priority: it.Priority,
 		CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Blocked: it.Blocked, BlockSource: it.BlockSource,
 		BlockReason: it.BlockReason, BlockedBy: it.BlockedBy, WaitingOn: it.WaitingOn, Tags: it.Tags,
-		createdAt: r.CreatedAt,
-	}
-	if r.TicketType != nil {
-		s.ticketType = *r.TicketType
+		Excerpt: nil, StatusBefore: nil, SupersededByQualifiedID: nil, ParentQualifiedID: nil, ChangedBy: nil,
 	}
 	if r.Archetype == lifecycle.Ticket || r.Archetype == lifecycle.Epic {
 		s.Excerpt = Excerpt(lead(r.Description))
 	}
-	n := qualifyNeeds(needs, slug)
-	u := unmet(n)
-	s.Needs, s.UnmetNeeds = &n, &u
+	s.Needs, s.UnmetNeeds = needsJSON(needs, slug)
 	return s
 }
 

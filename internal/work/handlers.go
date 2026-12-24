@@ -2,406 +2,349 @@ package work
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
 const prefix = "/projects/api"
 
-// Handlers are the work APIs of this step, keyed "METHOD path" as the
-// route table names them.
-func Handlers(d *app.Deps) map[string]http.Handler {
-	s := Service{D: d}
-	fail := func(w http.ResponseWriter, r *http.Request, err error) { app.WriteError(w, r, d.Log, err) }
-	body := app.ReadBody
-	h := map[string]http.HandlerFunc{
-		"POST " + prefix + "/work": func(w http.ResponseWriter, r *http.Request) {
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			obj, err := ojson.Members(raw)
-			if err != nil {
-				fail(w, r, badRequest("a create must be a JSON object"))
-				return
-			}
-			it, err := s.create(r.Context(), caller.From(r.Context()), obj)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusCreated, it)
-		},
-		"GET " + prefix + "/work/{qualifiedId}": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			it, err := s.get(r.Context(), e)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, it)
-		},
-		"PATCH " + prefix + "/work/{qualifiedId}": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			it, err := s.patch(r.Context(), caller.From(r.Context()), e.ID, raw)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, it)
-		},
-		"DELETE " + prefix + "/work/{qualifiedId}": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			if err := s.remove(r.Context(), caller.From(r.Context()), e); err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]bool{"success": true})
-		},
-		"PUT " + prefix + "/work/{qualifiedId}/priority": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			var req struct {
-				Above *string `json:"above"`
-				Below *string `json:"below"`
-			}
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			if len(strings.TrimSpace(string(raw))) > 0 {
-				if err := json.Unmarshal(raw, &req); err != nil {
-					fail(w, r, badRequest("a reprioritize must be a JSON object: {\"above\": <id>} or {\"below\": <id>}"))
-					return
-				}
-			}
-			items, err := s.reprioritize(r.Context(), caller.From(r.Context()), e, req.Above, req.Below)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"items": items})
-		},
-		"GET " + prefix + "/work/{qualifiedId}/children": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			kids, err := s.children(r.Context(), e)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"children": kids})
-		},
-		"POST " + prefix + "/work/{qualifiedId}/children": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			it, err := s.createChild(r.Context(), caller.From(r.Context()), e, raw)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusCreated, it)
-		},
-		"GET " + prefix + "/projects/{project}/work": func(w http.ResponseWriter, r *http.Request) {
-			lq := listQuery{
-				archetype: query(r, "archetype"), status: query(r, "status"), parent: query(r, "parent"),
-				outcome: query(r, "outcome"), supersededBy: query(r, "supersededBy"), tag: query(r, "tag"),
-				assignee: query(r, "assignee"), assigneeID: query(r, wireAssigneeID), unassigned: query(r, "unassigned"), active: query(r, "active"),
-				order: query(r, "order"), limit: query(r, "limit"), errorIssue: query(r, "errorIssue"),
-			}
-			rows, err := s.list(r.Context(), r.PathValue("project"), lq)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"entities": rows})
-		},
-		"GET " + prefix + "/projects/{project}/wrapper-closings": func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.wrapperClosings(r.Context(), r.PathValue("project"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, out)
-		},
-		"GET " + prefix + "/projects/{project}/work/briefs": func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.briefs(r.Context(), r.PathValue("project"), r.URL.Query()["id"])
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"briefs": out})
-		},
-		"GET " + prefix + "/projects/{project}/work/orphaned": func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.orphaned(r.Context(), r.PathValue("project"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"entities": out})
-		},
-		"POST " + prefix + "/work/{qualifiedId}/status": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			it, err := s.setStatus(r.Context(), caller.From(r.Context()), e, raw)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, it)
-		},
-		"PUT " + prefix + "/work/{qualifiedId}": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			it, err := s.put(r.Context(), caller.From(r.Context()), e, raw)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, it)
-		},
-		"POST " + prefix + "/work/transition": func(w http.ResponseWriter, r *http.Request) {
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			entries, err := readEntries(raw)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := s.transition(r.Context(), caller.From(r.Context()), entries)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, out)
-		},
-		"GET " + prefix + "/work/{qualifiedId}/comments": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			thread, err := s.comments(r.Context(), caller.From(r.Context()), e)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			entries := make([]map[string]Comment, len(thread))
-			for i, c := range thread {
-				entries[i] = map[string]Comment{"comment": c}
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"entries": entries})
-		},
-		"POST " + prefix + "/work/{qualifiedId}/comments": func(w http.ResponseWriter, r *http.Request) {
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			text, err := readCommentCreate(raw)
-			if err != nil {
-				var v violation
-				if errors.As(err, &v) {
-					app.JSON(w, http.StatusBadRequest, v.report())
-					return
-				}
-				fail(w, r, err)
-				return
-			}
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			c := caller.From(r.Context())
-			if err := access.RequireProject(c, e.ProjectID); err != nil {
-				fail(w, r, err)
-				return
-			}
-			if text == nil {
-				fail(w, r, badRequest("body is required"))
-				return
-			}
-			written, err := s.addComment(r.Context(), c, e, *text)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]Comment{"comment": written})
-		},
-		"PATCH " + prefix + "/work/{qualifiedId}/comments/{commentId}": func(w http.ResponseWriter, r *http.Request) {
-			raw, err := body(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			if len(bytes.TrimSpace(raw)) > 0 && !json.Valid(raw) {
-				fail(w, r, badRequest("The request body is not valid JSON."))
-				return
-			}
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			cm, err := s.threadComment(r.Context(), e, r.PathValue("commentId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			edited, err := s.editComment(r.Context(), caller.From(r.Context()), e, cm, raw)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]Comment{"comment": edited})
-		},
-		"DELETE " + prefix + "/work/{qualifiedId}/comments/{commentId}": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			cm, err := s.threadComment(r.Context(), e, r.PathValue("commentId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			if err := s.deleteComment(r.Context(), caller.From(r.Context()), e, cm); err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]bool{"success": true})
-		},
-		"POST " + prefix + "/work/{qualifiedId}/blocked": func(w http.ResponseWriter, r *http.Request) {
-			var req struct {
-				Blocked *bool   `json:"blocked"`
-				Reason  *string `json:"reason"`
-			}
-			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, r, err)
-				return
-			}
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			b, err := s.setBlocked(r.Context(), caller.From(r.Context()), e, req.Blocked != nil && *req.Blocked, req.Reason)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]Block{"block": b})
-		},
-		"GET " + prefix + "/work/{qualifiedId}/audit": func(w http.ResponseWriter, r *http.Request) {
-			entries, err := s.auditOf(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"entries": entries})
-		},
-		"GET " + prefix + "/work/{qualifiedId}/workspaces": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"workspaces": s.workspacesOf(r.Context(), e)})
-		},
-		"GET " + prefix + "/projects/{project}/work/workspaces": func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.projectWorkspaces(r.Context(), r.PathValue("project"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"workspaces": out})
-		},
-		"GET " + prefix + "/work/archetypes": func(w http.ResponseWriter, _ *http.Request) {
-			app.JSON(w, http.StatusOK, lifecycle.Describe())
-		},
-		"GET " + prefix + "/work/archetypes/{archetype}/schemas/{door}": func(w http.ResponseWriter, r *http.Request) {
-			raw := r.PathValue("archetype")
-			a := strings.ToUpper(strings.TrimSpace(raw))
-			if !lifecycle.IsArchetype(a) {
-				fail(w, r, app.Errorf(http.StatusNotFound, "No such archetype: %s", raw))
-				return
-			}
-			rawDoor := r.PathValue("door")
-			door := strings.ToLower(strings.TrimSpace(rawDoor))
-			if door != doorCreate && door != doorUpdate && door != doorTransition {
-				fail(w, r, app.Errorf(http.StatusNotFound, "No schema for door %s: it is create, update or transition", rawDoor))
-				return
-			}
-			app.JSON(w, http.StatusOK, Schema(a, door))
-		},
+func (s Service) createWork(ctx context.Context, call apigen.CreateWorkCall) (none apigen.CreateWorkAnswer, _ error) {
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
 	}
-	out := make(map[string]http.Handler, len(h))
-	for k, f := range h {
-		out[k] = f
+	obj, err := ojson.Members(raw)
+	if err != nil {
+		return none, badRequest("a create must be a JSON object")
 	}
-	return out
+	it, err := s.create(ctx, caller.From(ctx), obj)
+	if err != nil {
+		return none, err
+	}
+	return apigen.CreateWork201(it), nil
+}
+
+func (s Service) getWork(ctx context.Context, call apigen.GetWorkCall) (none apigen.GetWorkAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	it, err := s.get(ctx, e)
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetWork200(it), nil
+}
+
+func (s Service) patchWork(ctx context.Context, call apigen.PatchWorkCall) (none apigen.PatchWorkAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	it, err := s.patch(ctx, caller.From(ctx), e.ID, raw)
+	if err != nil {
+		return none, err
+	}
+	return apigen.PatchWork200(it), nil
+}
+
+func (s Service) deleteWork(ctx context.Context, call apigen.DeleteWorkCall) (none apigen.DeleteWorkAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	if err := s.remove(ctx, caller.From(ctx), e); err != nil {
+		return none, err
+	}
+	return apigen.DeleteWork200(apigen.WorkDeleted{Success: true}), nil
+}
+
+func (s Service) reprioritizeWork(ctx context.Context, call apigen.ReprioritizeWorkCall) (none apigen.ReprioritizeWorkAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	req, err := app.BodyOr(call.Body, "a reprioritize must be a JSON object: {\"above\": <id>} or {\"below\": <id>}")
+	if err != nil {
+		return none, err
+	}
+	items, err := s.reprioritize(ctx, caller.From(ctx), e, &req.Above, &req.Below)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ReprioritizeWork200(apigen.WorkPriorities{Items: items}), nil
+}
+
+func (s Service) listWorkChildren(ctx context.Context, call apigen.ListWorkChildrenCall) (none apigen.ListWorkChildrenAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	kids, err := s.children(ctx, e)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListWorkChildren200(apigen.WorkChildren{Children: kids}), nil
+}
+
+func (s Service) createWorkChild(ctx context.Context, call apigen.CreateWorkChildCall) (none apigen.CreateWorkChildAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	it, err := s.createChild(ctx, caller.From(ctx), e, raw)
+	if err != nil {
+		return none, err
+	}
+	return apigen.CreateWorkChild201(it), nil
+}
+
+func (s Service) listProjectWork(ctx context.Context, call apigen.ListProjectWorkCall) (none apigen.ListProjectWorkAnswer, _ error) {
+	lq := listQuery{
+		archetype: app.QueryText(ctx, "archetype"), status: app.QueryText(ctx, "status"), parent: app.QueryText(ctx, "parent"),
+		outcome: app.QueryText(ctx, "outcome"), supersededBy: app.QueryText(ctx, "supersededBy"), tag: app.QueryText(ctx, "tag"),
+		assignee: app.QueryText(ctx, "assignee"), assigneeID: app.QueryText(ctx, wireAssigneeID), unassigned: app.QueryText(ctx, "unassigned"), active: app.QueryText(ctx, "active"),
+		order: app.QueryText(ctx, "order"), limit: app.QueryText(ctx, "limit"), errorIssue: app.QueryText(ctx, "errorIssue"),
+	}
+	rows, err := s.list(ctx, call.Project(), lq)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListProjectWork200(apigen.WorkList{Entities: rows}), nil
+}
+
+func (s Service) listWrapperClosings(ctx context.Context, call apigen.ListWrapperClosingsCall) (none apigen.ListWrapperClosingsAnswer, _ error) {
+	out, err := s.wrapperClosings(ctx, call.Project())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListWrapperClosings200(out), nil
+}
+
+func (s Service) listProjectWorkBriefs(ctx context.Context, call apigen.ListProjectWorkBriefsCall) (none apigen.ListProjectWorkBriefsAnswer, _ error) {
+	out, err := s.briefs(ctx, call.Project(), call.ID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListProjectWorkBriefs200(apigen.WorkBriefs{Briefs: out}), nil
+}
+
+func (s Service) listOrphanedWork(ctx context.Context, call apigen.ListOrphanedWorkCall) (none apigen.ListOrphanedWorkAnswer, _ error) {
+	out, err := s.orphaned(ctx, call.Project())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListOrphanedWork200(apigen.OrphanedWorkList{Entities: out}), nil
+}
+
+func (s Service) setWorkStatus(ctx context.Context, call apigen.SetWorkStatusCall) (none apigen.SetWorkStatusAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	it, err := s.setStatus(ctx, caller.From(ctx), e, raw)
+	if err != nil {
+		return none, err
+	}
+	return apigen.SetWorkStatus200(it), nil
+}
+
+func (s Service) putWork(ctx context.Context, call apigen.PutWorkCall) (none apigen.PutWorkAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	it, err := s.put(ctx, caller.From(ctx), e, raw)
+	if err != nil {
+		return none, err
+	}
+	return apigen.PutWork200(it), nil
+}
+
+func (s Service) transitionWork(ctx context.Context, call apigen.TransitionWorkCall) (none apigen.TransitionWorkAnswer, _ error) {
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	entries, err := readEntries(raw)
+	if err != nil {
+		return none, err
+	}
+	out, err := s.transition(ctx, caller.From(ctx), entries)
+	if err != nil {
+		return none, err
+	}
+	return apigen.TransitionWork200(enum.JSON(out)), nil
+}
+
+func (s Service) listWorkComments(ctx context.Context, call apigen.ListWorkCommentsCall) (none apigen.ListWorkCommentsAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	thread, err := s.comments(ctx, caller.From(ctx), e)
+	if err != nil {
+		return none, err
+	}
+	entries := make([]apigen.WorkCommentListEntry, len(thread))
+	for i, c := range thread {
+		entries[i] = apigen.WorkCommentListEntry{Comment: c}
+	}
+	return apigen.ListWorkComments200(apigen.WorkCommentList{Entries: entries}), nil
+}
+
+func (s Service) addWorkComment(ctx context.Context, call apigen.AddWorkCommentCall) (none apigen.AddWorkCommentAnswer, _ error) {
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	text, err := readCommentCreate(raw)
+	if err != nil {
+		var v violation
+		if errors.As(err, &v) {
+			return apigen.AddWorkComment400(v.report()), nil
+		}
+		return none, err
+	}
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	c := caller.From(ctx)
+	if err := access.RequireProject(c, e.ProjectID); err != nil {
+		return none, err
+	}
+	if text == nil {
+		return none, badRequest("body is required")
+	}
+	written, err := s.addComment(ctx, c, e, *text)
+	if err != nil {
+		return none, err
+	}
+	return apigen.AddWorkComment200(apigen.WorkCommentAnswer{Comment: written}), nil
+}
+
+func (s Service) editWorkComment(ctx context.Context, call apigen.EditWorkCommentCall) (none apigen.EditWorkCommentAnswer, _ error) {
+	raw, err := app.RawBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	if len(bytes.TrimSpace(raw)) > 0 && !json.Valid(raw) {
+		return none, badRequest("The request body is not valid JSON.")
+	}
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	cm, err := s.threadComment(ctx, e, call.CommentID())
+	if err != nil {
+		return none, err
+	}
+	edited, err := s.editComment(ctx, caller.From(ctx), e, cm, raw)
+	if err != nil {
+		return none, err
+	}
+	return apigen.EditWorkComment200(apigen.WorkCommentAnswer{Comment: edited}), nil
+}
+
+func (s Service) deleteWorkComment(ctx context.Context, call apigen.DeleteWorkCommentCall) (none apigen.DeleteWorkCommentAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	cm, err := s.threadComment(ctx, e, call.CommentID())
+	if err != nil {
+		return none, err
+	}
+	if err := s.deleteComment(ctx, caller.From(ctx), e, cm); err != nil {
+		return none, err
+	}
+	return apigen.DeleteWorkComment200(apigen.WorkCommentDeleted{Success: true}), nil
+}
+
+func (s Service) setWorkBlocked(ctx context.Context, call apigen.SetWorkBlockedCall) (none apigen.SetWorkBlockedAnswer, _ error) {
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	b, err := s.setBlocked(ctx, caller.From(ctx), e, req.Blocked, &req.Reason)
+	if err != nil {
+		return none, err
+	}
+	return apigen.SetWorkBlocked200(apigen.WorkBlockAnswer{Block: b}), nil
+}
+
+func (s Service) getWorkAudit(ctx context.Context, call apigen.GetWorkAuditCall) (none apigen.GetWorkAuditAnswer, _ error) {
+	entries, err := s.auditOf(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetWorkAudit200(apigen.WorkAudit{Entries: entries}), nil
+}
+
+func (s Service) listWorkWorkspaces(ctx context.Context, call apigen.ListWorkWorkspacesCall) (none apigen.ListWorkWorkspacesAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListWorkWorkspaces200(apigen.WorkWorkspaces{Workspaces: s.workspacesOf(ctx, e)}), nil
+}
+
+func (s Service) listProjectWorkWorkspaces(ctx context.Context, call apigen.ListProjectWorkWorkspacesCall) (none apigen.ListProjectWorkWorkspacesAnswer, _ error) {
+	out, err := s.projectWorkspaces(ctx, call.Project())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListProjectWorkWorkspaces200(apigen.ProjectWorkWorkspaces{Workspaces: out}), nil
+}
+
+func (s Service) listWorkArchetypes(ctx context.Context, call apigen.ListWorkArchetypesCall) (none apigen.ListWorkArchetypesAnswer, _ error) {
+	return apigen.ListWorkArchetypes200(lifecycle.Describe()), nil
+}
+
+func (s Service) getWorkArchetypeSchema(ctx context.Context, call apigen.GetWorkArchetypeSchemaCall) (none apigen.GetWorkArchetypeSchemaAnswer, _ error) {
+	raw := call.Archetype()
+	a := strings.ToUpper(strings.TrimSpace(raw))
+	if !lifecycle.IsArchetype(a) {
+		return none, app.Errorf(http.StatusNotFound, "No such archetype: %s", raw)
+	}
+	rawDoor := call.Door()
+	door := strings.ToLower(strings.TrimSpace(rawDoor))
+	if door != doorCreate && door != doorUpdate && door != doorTransition {
+		return none, app.Errorf(http.StatusNotFound, "No schema for door %s: it is create, update or transition", rawDoor)
+	}
+	return apigen.GetWorkArchetypeSchema200(enum.JSON(Schema(a, door))), nil
 }
 
 // violation is a bean-validation refusal, answered as Quarkus' report.
@@ -409,9 +352,10 @@ type violation struct{ field, message string }
 
 func (v violation) Error() string { return v.message }
 
-func (v violation) report() map[string]any {
-	return map[string]any{"title": "Constraint Violation", "status": http.StatusBadRequest,
-		"violations": []map[string]string{{"field": v.field, "message": v.message}}}
+func (v violation) report() apigen.InvalidBody {
+	status := int32(http.StatusBadRequest)
+	return apigen.InvalidBody{Title: "Constraint Violation", Status: &status,
+		Violations: []apigen.Violation{{Field: v.field, Message: v.message}}}
 }
 
 // readCommentCreate reads {"body": "..."}: nil text for no request at all

@@ -10,6 +10,7 @@ import (
 
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
@@ -171,7 +172,7 @@ func TestProjectCreatedCarriesTheNames(t *testing.T) {
 type madeRepos struct{ failingRepos }
 
 func (madeRepos) CreateWrapper(_ context.Context, projectID, slug, _ string) (app.RepositoryRow, error) {
-	return app.RepositoryRow{ID: "made", Name: slug + "-" + slug, MainBranch: "main", ProjectID: projectID}, nil
+	return app.RepositoryRow{ID: "made", Name: slug + "-" + slug, MainBranch: "main", Archetype: apigen.RepositoryArchetypeProject, ProjectID: projectID}, nil
 }
 
 func wrapperRow(projectID, id, name string) githost.Repository {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -16,57 +17,15 @@ import (
 // AgentConfigurationDocumentDto.CURRENT_VERSION).
 const documentVersion = 2
 
-// ResolvedServer is an attached catalog entry with its credential read:
-// headerValue is the secret itself (Java AgentResolvedMcpServerDto).
-type ResolvedServer struct {
-	Key          string   `json:"key"`
-	URL          string   `json:"url"`
-	HeaderName   string   `json:"headerName"`
-	HeaderValue  string   `json:"headerValue"`
-	AllowedTools []string `json:"allowedTools"`
-}
-
-// ReadoutServer is an attached catalog entry as GET /agent-configuration
-// answers it: whether its credential is set, never the value (Java
-// AgentMcpServerReadoutDto, qits-3435). That door admits qits:agent, so a
-// value there was every agent reading every credential.
-type ReadoutServer struct {
-	Key           string   `json:"key"`
-	URL           string   `json:"url"`
-	HeaderName    string   `json:"headerName"`
-	CredentialSet bool     `json:"credentialSet"`
-	AllowedTools  []string `json:"allowedTools"`
-}
-
-// ReadoutSurface is one surface of the readout (Java AgentSurfaceReadoutDto).
-type ReadoutSurface struct {
-	Configuration      Configuration   `json:"configuration"`
-	ExternalMcpServers []ReadoutServer `json:"externalMcpServers"`
-}
-
-// Readout is what GET /agent-configuration answers: the document's surfaces
-// with no credential value in them (Java AgentConfigurationReadoutDto).
-type Readout struct {
-	Version     int              `json:"version"`
-	GeneratedAt string           `json:"generatedAt"`
-	Surfaces    []ReadoutSurface `json:"surfaces"`
-}
-
-// DocumentSurface is one surface of the document.
-type DocumentSurface struct {
-	Configuration      Configuration    `json:"configuration"`
-	ExternalMcpServers []ResolvedServer `json:"externalMcpServers"`
-}
-
-// Document is what a container is created with: every surface, resolved,
-// credentials included (Java AgentConfigurationDocumentDto). It leaves the
-// service only inside a desk's container spec or on the qits:system-only
-// GET /projects/api/agent-configuration/document door.
-type Document struct {
-	Version     int               `json:"version"`
-	GeneratedAt string            `json:"generatedAt"`
-	Surfaces    []DocumentSurface `json:"surfaces"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	ResolvedServer  = apigen.AgentResolvedMcpServerDto
+	ReadoutServer   = apigen.AgentMcpServerReadoutDto
+	ReadoutSurface  = apigen.AgentSurfaceReadoutDto
+	Readout         = apigen.AgentConfigurationReadoutDto
+	DocumentSurface = apigen.AgentSurfaceDocumentDto
+	Document        = apigen.AgentConfigurationDocumentDto
+)
 
 // Document is every surface in listing order, each with its attached
 // servers and their credential values. A credential that is not set fails

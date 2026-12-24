@@ -18,7 +18,7 @@ func TestStub(t *testing.T) {
 		t.Fatal("upstream lost")
 	}
 	row, created, err := s.EnsureAgentConfig(context.Background(), "p1", "demo")
-	if err != nil || !created || row.Name != "qits-agent-config" || row.Archetype != "AGENT_CONFIG" || row.MainBranch != "main" ||
+	if err != nil || !created || row.Name != "qits-agent-config" || row.Archetype.String() != "AGENT_CONFIG" || row.MainBranch != "main" ||
 		row.CloneURL != "https://githost.example.test/git/demo/qits-agent-config" || row.ProjectID != "p1" || row.ID == "" {
 		t.Fatalf("%+v %v %v", row, created, err)
 	}

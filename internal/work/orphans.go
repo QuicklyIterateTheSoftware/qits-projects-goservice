@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -38,12 +39,10 @@ const (
 // The delivery desk's prompt names it.
 const OrphanIssueTitle = "Orphaned work needs a new holder"
 
-// Orphan is an item whose holder is gone, on the wire.
-type Orphan struct {
-	Summary
-	// HolderGoneSince is when the sweep first saw it; nil before that.
-	HolderGoneSince *string `json:"holderGoneSince"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Orphan = apigen.OrphanedWork
+)
 
 // orphans are the project's items whose holder is gone, by number; an
 // *assignees.Unavailable when that cannot be known.
@@ -116,10 +115,9 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 	})
 	now := s.D.Clock()
 	for _, e := range gone {
-		o := Orphan{Summary: rows[e.ID].summary(p.Slug, now, needs[e.ID])}
+		o := orphanOf(rows[e.ID].summary(p.Slug, now, needs[e.ID]))
 		if k, seen := since[e.ID]; seen && holderOf(k).same(heldBy(e)) {
-			at := events.Instant(k.GoneSince)
-			o.HolderGoneSince = &at
+			o.HolderGoneSince = events.Raw(k.GoneSince)
 		}
 		out = append(out, o)
 	}
@@ -129,6 +127,18 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 	}
 	s.qualifyAll(ctx, refs)
 	return out, nil
+}
+
+func orphanOf(s Summary) Orphan {
+	return Orphan{ID: s.ID, Archetype: s.Archetype, ProjectID: s.ProjectID, ProjectSlug: s.ProjectSlug, Number: s.Number, QualifiedID: s.QualifiedID,
+		Title: s.Title, Excerpt: s.Excerpt, Slug: s.Slug, SlugScope: s.SlugScope, Status: s.Status, StatusBefore: s.StatusBefore,
+		TicketType: s.TicketType, Impetus: s.Impetus, Assignee: s.Assignee, AssigneeType: s.AssigneeType, AssigneeID: s.AssigneeID, CreatedBy: s.CreatedBy,
+		SupersededBy: s.SupersededBy, SupersededByQualifiedID: s.SupersededByQualifiedID, ParentQualifiedID: s.ParentQualifiedID,
+		Outcome: s.Outcome, RepositoryID: s.RepositoryID, ImplementedAt: s.ImplementedAt,
+		ImplementingAt: s.ImplementingAt, Parent: s.Parent, Position: s.Position, Priority: s.Priority, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		ChangedBy: s.ChangedBy, Blocked: s.Blocked, BlockSource: s.BlockSource, BlockReason: s.BlockReason, BlockedBy: s.BlockedBy, WaitingOn: s.WaitingOn,
+		Tags: s.Tags, Needs: s.Needs, UnmetNeeds: s.UnmetNeeds,
+		HolderGoneSince: nil}
 }
 
 // KeepSweepingOrphans runs SweepOrphans now and every interval until ctx ends.

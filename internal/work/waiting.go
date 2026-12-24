@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -26,13 +27,7 @@ const (
 
 // waitingFrame is one frame from the agent session on an item (Java
 // WorkAgentWaitingReport).
-type waitingFrame struct {
-	Waiting   *bool   `json:"waiting"`
-	Cause     *string `json:"cause"`
-	SessionID *string `json:"sessionId"`
-	WaitingOn *string `json:"waitingOn"`
-	At        *int64  `json:"at"`
-}
+type waitingFrame = apigen.WorkAgentWaitingReport
 
 func trimmed(s *string) *string {
 	if s == nil || strings.TrimSpace(*s) == "" {
@@ -52,7 +47,7 @@ func effectiveWait(e store.Entity, now time.Time) bool {
 // the frame is written unless it is older than the row's activity or the
 // row takes none; a change of the derived block or of what it waits on is
 // announced.
-func (s Service) reportWaiting(ctx context.Context, id string, f waitingFrame) error {
+func (s Service) reportWaiting(ctx context.Context, id string, waiting bool, f waitingFrame) error {
 	now := s.D.Clock()
 	stamped := now
 	if f.At != nil {
@@ -60,7 +55,6 @@ func (s Service) reportWaiting(ctx context.Context, id string, f waitingFrame) e
 			stamped = at
 		}
 	}
-	waiting := *f.Waiting
 	var changed bool
 	var written store.Entity
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -70,7 +64,7 @@ func (s Service) reportWaiting(ctx context.Context, id string, f waitingFrame) e
 		}
 		was, wasOn := effectiveWait(e, now), deref(e.AgentWaitingOn)
 		deriving := phaseOf(e) != ""
-		labelOnly := !deriving && (trimmed(f.WaitingOn) != nil || !waiting) &&
+		labelOnly := !deriving && (trimmed(&f.WaitingOn) != nil || !waiting) &&
 			e.Status != "" && e.Status != lifecycle.Dropped && !lifecycle.IsTerminal(e.Status)
 		if (!deriving && !labelOnly) || (e.AgentActivityAt != nil && stamped.Before(e.AgentActivityAt.Add(-waitingSkew))) {
 			return nil
@@ -88,10 +82,10 @@ func (s Service) reportWaiting(ctx context.Context, id string, f waitingFrame) e
 		}
 		var said *string
 		if waiting {
-			said = trimmed(f.Cause)
+			said = trimmed(&f.Cause)
 		}
-		on := trimmed(f.WaitingOn)
-		if on == nil && !labelOnly && f.Cause != nil && strings.TrimSpace(*f.Cause) == declaredWaitCause {
+		on := trimmed(&f.WaitingOn)
+		if on == nil && !labelOnly && strings.TrimSpace(f.Cause) == declaredWaitCause {
 			v := unnamedDeclaredWait
 			on = &v
 		}
@@ -107,7 +101,7 @@ func (s Service) reportWaiting(ctx context.Context, id string, f waitingFrame) e
 	if err != nil {
 		return err
 	}
-	s.D.Log.Debug("an agent session reported", "session", deref(f.SessionID), "item", id, "waiting", waiting)
+	s.D.Log.Debug("an agent session reported", "session", f.SessionID, "item", id, "waiting", waiting)
 	if changed {
 		s.announceWait(ctx, written)
 	}

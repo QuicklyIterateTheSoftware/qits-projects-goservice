@@ -1,97 +1,79 @@
 package work
 
 import (
-	"bytes"
-	"encoding/json"
+	"context"
 	"net/http"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 )
 
-// DispatchHandlers are the dispatch APIs (Java WorkDispatchController and
-// WorkAgentWaitingController), keyed "METHOD path" as the route table
-// names them.
-func DispatchHandlers(d *app.Deps) map[string]http.Handler {
-	s := Service{D: d}
-	fail := func(w http.ResponseWriter, r *http.Request, err error) { app.WriteError(w, r, d.Log, err) }
-	path := prefix + "/work/{qualifiedId}/"
-	h := map[string]http.HandlerFunc{
-		"POST " + path + "dispatch": func(w http.ResponseWriter, r *http.Request) {
-			if err := refuseDeskAdminAlone(caller.From(r.Context())); err != nil {
-				fail(w, r, err)
-				return
-			}
-			var req struct {
-				Mode *string `json:"mode"`
-				Rule *string `json:"rule"`
-			}
-			if err := readOptional(r, &req, "a dispatch must be a JSON object: {\"mode\": \"FLOW\"} or {\"mode\": \"PHASE\"}"); err != nil {
-				fail(w, r, err)
-				return
-			}
-			// The 400 first, before the item is looked up (Java WorkDispatchController.dispatch).
-			mode, err := parseMode(req.Mode)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := s.press(r.Context(), caller.From(r.Context()), e, mode, req.Rule)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]Dispatch{"dispatch": out})
-		},
-		"GET " + path + "dispatch": func(w http.ResponseWriter, r *http.Request) {
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			if err := requireDispatchReader(caller.From(r.Context()), e.ProjectID); err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := s.dispatchState(r.Context(), e)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]DispatchState{"state": out})
-		},
-		"POST " + path + "agent-waiting": func(w http.ResponseWriter, r *http.Request) {
-			var f waitingFrame
-			if err := readOptional(r, &f, "an agent-waiting report must be a JSON object"); err != nil {
-				fail(w, r, err)
-				return
-			}
-			if f.Waiting == nil {
-				fail(w, r, badRequest("waiting is required: true or false."))
-				return
-			}
-			e, err := s.resolve(r.Context(), r.PathValue("qualifiedId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			if err := s.reportWaiting(r.Context(), e.ID, f); err != nil {
-				fail(w, r, err)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
-		},
+func (s Service) dispatchWork(ctx context.Context, call apigen.DispatchWorkCall) (none apigen.DispatchWorkAnswer, _ error) {
+	if err := refuseDeskAdminAlone(caller.From(ctx)); err != nil {
+		return none, err
 	}
-	out := map[string]http.Handler{}
-	for k, f := range h {
-		out[k] = f
+	const shape = "a dispatch must be a JSON object: {\"mode\": \"FLOW\"} or {\"mode\": \"PHASE\"}"
+	req, err := app.BodyOr(call.Body, shape)
+	if err != nil {
+		return none, err
 	}
-	return out
+	asked, err := app.Member[string](req.Mode, "", "mode")
+	if err != nil {
+		return none, badRequest(shape)
+	}
+	// The 400 first, before the item is looked up (Java WorkDispatchController.dispatch).
+	mode, err := parseMode(asked)
+	if err != nil {
+		return none, err
+	}
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	out, err := s.press(ctx, caller.From(ctx), e, mode, &req.Rule)
+	if err != nil {
+		return none, err
+	}
+	return apigen.DispatchWork200(apigen.WorkDispatchAnswer{Dispatch: out}), nil
+}
+
+func (s Service) getWorkDispatch(ctx context.Context, call apigen.GetWorkDispatchCall) (none apigen.GetWorkDispatchAnswer, _ error) {
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	if err := requireDispatchReader(caller.From(ctx), e.ProjectID); err != nil {
+		return none, err
+	}
+	out, err := s.dispatchState(ctx, e)
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetWorkDispatch200(apigen.WorkDispatchState{State: out}), nil
+}
+
+func (s Service) reportWorkAgentWaiting(ctx context.Context, call apigen.ReportWorkAgentWaitingCall) (none apigen.ReportWorkAgentWaitingAnswer, _ error) {
+	const shape = "an agent-waiting report must be a JSON object"
+	f, err := app.BodyOr(call.Body, shape)
+	if err != nil {
+		return none, err
+	}
+	waiting, err := app.Member[bool](f.Waiting, "", "waiting")
+	if err != nil {
+		return none, badRequest(shape)
+	}
+	if waiting == nil {
+		return none, badRequest("waiting is required: true or false.")
+	}
+	e, err := s.resolve(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	if err := s.reportWaiting(ctx, e.ID, *waiting, f); err != nil {
+		return none, err
+	}
+	return apigen.ReportWorkAgentWaiting204(), nil
 }
 
 // platformWide: qits:admin, qits:admin-agent or qits:system, which reach
@@ -117,23 +99,6 @@ func refuseDeskAdminAlone(c caller.Caller) error {
 func requireDispatchReader(c caller.Caller, projectID string) error {
 	if !platformWide(c) && !c.CoversProject(projectID) {
 		return app.Errorf(http.StatusForbidden, "This token may read the dispatch state of its own project's items only.")
-	}
-	return nil
-}
-
-// readOptional reads the body, capped, into v; an empty body leaves v
-// alone, one that is not a JSON object is a 400 saying shape.
-func readOptional(r *http.Request, v any, shape string) error {
-	raw, err := app.ReadBody(r)
-	if err != nil {
-		return err
-	}
-	raw = bytes.TrimSpace(raw)
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	if raw[0] != '{' || json.Unmarshal(raw, v) != nil {
-		return badRequest(shape)
 	}
 	return nil
 }

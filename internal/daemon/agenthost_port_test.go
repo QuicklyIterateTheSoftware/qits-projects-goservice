@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon/daemontest"
 )
@@ -31,7 +30,7 @@ func TestEveryAnswerKeepsItsStatusAndBody(t *testing.T) {
 	e := start(t)
 	host := daemon.New("daemon-token", 13338, func(context.Context, string) string { return "" }, nil)
 	mux := http.NewServeMux()
-	api.Register(mux, e.idp.Validator(), host.Handlers(), api.Tables...)
+	host.Register(mux, e.idp.Validator())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	body := func(status int) string { return fmt.Sprintf(`{"answered":%d}`, status) }

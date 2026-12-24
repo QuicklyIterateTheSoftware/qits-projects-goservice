@@ -12,7 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
@@ -49,44 +51,22 @@ func (r Rooms) inUse(ctx context.Context, room store.Refinement, sourceIDs []str
 
 // ---- designs (Java RefinementDesigns, RefinementDesignController) ----
 
-// Design is a design as the APIs answer it (Java DesignDto); Html only
-// where the API carries it.
-type Design struct {
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	InUse       bool    `json:"inUse"`
-	SourceRoute *string `json:"sourceRoute"`
-	HTMLBytes   int32   `json:"htmlBytes"`
-	Truncated   bool    `json:"truncated"`
-	Version     int64   `json:"version"`
-	CreatedBy   string  `json:"createdBy"`
-	CreatedAt   string  `json:"createdAt"`
-	UpdatedAt   string  `json:"updatedAt"`
-	HTML        *string `json:"html"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Design     = apigen.DesignDto
+	designView = apigen.DesignAsStored
+	Draft      = apigen.DraftDto
+	Attachment = apigen.AttachmentDto
+)
 
 func designOf(d store.RefinementDesign, withHTML, inUse bool) Design {
-	out := Design{ID: d.ID, Title: d.Title, InUse: inUse, SourceRoute: d.SourceRoute, HTMLBytes: d.HtmlBytes, Truncated: d.Truncated,
-		Version: d.Version, CreatedBy: d.CreatedBy, CreatedAt: events.Instant(d.CreatedAt), UpdatedAt: events.Instant(d.UpdatedAt)}
+	out := Design{ID: d.ID, Title: d.Title, InUse: inUse, SourceRoute: d.SourceRoute, HtmlBytes: d.HtmlBytes, Truncated: d.Truncated,
+		Version: d.Version, CreatedBy: d.CreatedBy, CreatedAt: events.Raw(d.CreatedAt), UpdatedAt: events.Raw(d.UpdatedAt),
+		Html: nil}
 	if withHTML {
-		out.HTML = &d.Html
+		out.Html = &d.Html
 	}
 	return out
-}
-
-// designView is a design as a stale write's body carries it (Java
-// DesignView).
-type designView struct {
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	SourceRoute *string `json:"sourceRoute"`
-	HTMLBytes   int32   `json:"htmlBytes"`
-	Truncated   bool    `json:"truncated"`
-	Version     int64   `json:"version"`
-	CreatedBy   string  `json:"createdBy"`
-	CreatedAt   string  `json:"createdAt"`
-	UpdatedAt   string  `json:"updatedAt"`
-	HTML        string  `json:"html"`
 }
 
 // staleWrite is the 409 of a write with an old version: its body carries
@@ -140,24 +120,19 @@ func measure(html *string) (int32, error) {
 }
 
 // newDesign is the body of a new design (Java NewDesign).
-type newDesign struct {
-	Title       *string `json:"title"`
-	HTML        *string `json:"html"`
-	SourceRoute *string `json:"sourceRoute"`
-	Truncated   bool    `json:"truncated"`
-}
+type newDesign = apigen.NewDesign
 
 func (r Rooms) addDesign(ctx context.Context, room store.Refinement, req newDesign, by string) (Design, error) {
-	if wording.Blank(req.Title) {
+	if wording.Strip(req.Title) == "" {
 		return Design{}, badRequest("A design needs a title.")
 	}
-	size, err := measure(req.HTML)
+	size, err := measure(&req.Html)
 	if err != nil {
 		return Design{}, err
 	}
 	id := ids.New().String()
-	if err := r.q().InsertDesign(ctx, store.InsertDesignParams{ID: id, RefinementIDFk: room.ID, Title: *req.Title,
-		SourceRoute: req.SourceRoute, Html: *req.HTML, HtmlBytes: size, Truncated: req.Truncated, CreatedBy: by,
+	if err := r.q().InsertDesign(ctx, store.InsertDesignParams{ID: id, RefinementIDFk: room.ID, Title: req.Title,
+		SourceRoute: req.SourceRoute, Html: req.Html, HtmlBytes: size, Truncated: enum.Or(req.Truncated), CreatedBy: by,
 		CreatedAt: r.D.Clock()}); err != nil {
 		return Design{}, err
 	}
@@ -168,26 +143,24 @@ func (r Rooms) addDesign(ctx context.Context, room store.Refinement, req newDesi
 
 // designUpdate is the body of a write to a design (Java UpdateDesign): an
 // absent html leaves the document as it is.
-type designUpdate struct {
-	Title     *string `json:"title"`
-	HTML      *string `json:"html"`
-	Version   *int64  `json:"version"`
-	Truncated *bool   `json:"truncated"`
-}
+type designUpdate = apigen.UpdateDesign
 
 func (r Rooms) updateDesign(ctx context.Context, room store.Refinement, id string, req designUpdate) (Design, error) {
-	if wording.Blank(req.Title) {
+	if wording.Strip(req.Title) == "" {
 		return Design{}, badRequest("A design needs a title.")
 	}
+	version, err := app.Member[int64](req.Version, "designUpdate", "version")
+	if err != nil {
+		return Design{}, err
+	}
 	var size int32
-	if req.HTML != nil {
-		var err error
-		if size, err = measure(req.HTML); err != nil {
+	if req.Html != nil {
+		if size, err = measure(req.Html); err != nil {
 			return Design{}, err
 		}
 	}
 	var saved store.RefinementDesign
-	err := r.inTx(ctx, func(q *store.Queries) error {
+	err = r.inTx(ctx, func(q *store.Queries) error {
 		row, err := q.GetDesignForUpdate(ctx, store.GetDesignForUpdateParams{RefinementIDFk: room.ID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return noDesign()
@@ -195,19 +168,19 @@ func (r Rooms) updateDesign(ctx context.Context, room store.Refinement, id strin
 		if err != nil {
 			return err
 		}
-		if req.Version == nil {
+		if version == nil {
 			return badRequest("A write to an existing design must carry its version.")
 		}
-		if row.Version != *req.Version {
+		if row.Version != *version {
 			return staleWrite{msg: fmt.Sprintf("This design was written since you read it (version %d, you sent %d).", row.Version,
-				*req.Version), current: designView{ID: row.ID, Title: row.Title, SourceRoute: row.SourceRoute, HTMLBytes: row.HtmlBytes,
-				Truncated: row.Truncated, Version: row.Version, CreatedBy: row.CreatedBy, CreatedAt: events.Instant(row.CreatedAt),
-				UpdatedAt: events.Instant(row.UpdatedAt), HTML: row.Html}}
+				*version), current: designView{ID: row.ID, Title: row.Title, SourceRoute: row.SourceRoute, HtmlBytes: row.HtmlBytes,
+				Truncated: row.Truncated, Version: row.Version, CreatedBy: row.CreatedBy, CreatedAt: events.Raw(row.CreatedAt),
+				UpdatedAt: events.Raw(row.UpdatedAt), Html: row.Html}}
 		}
-		p := store.SaveDesignParams{ID: row.ID, Title: *req.Title, SourceRoute: row.SourceRoute, Html: row.Html,
+		p := store.SaveDesignParams{ID: row.ID, Title: req.Title, SourceRoute: row.SourceRoute, Html: row.Html,
 			HtmlBytes: row.HtmlBytes, Truncated: row.Truncated, Version: row.Version + 1, UpdatedAt: r.D.Clock()}
-		if req.HTML != nil {
-			p.Html, p.HtmlBytes, p.Truncated = *req.HTML, size, req.Truncated != nil && *req.Truncated
+		if req.Html != nil {
+			p.Html, p.HtmlBytes, p.Truncated = *req.Html, size, req.Truncated != nil && *req.Truncated
 		}
 		saved, err = q.SaveDesign(ctx, p)
 		return err
@@ -233,21 +206,10 @@ func (r Rooms) deleteDesign(ctx context.Context, room store.Refinement, id strin
 
 // ---- the prompt draft (Java RefinementPromptDrafts, RefinementPromptDraftController) ----
 
-// Draft is the room's prompt draft as the APIs answer it (Java DraftDto).
-type Draft struct {
-	Content              string  `json:"content"`
-	SerializedPrompt     *string `json:"serializedPrompt"`
-	PromptVersion        int64   `json:"promptVersion"`
-	LastRunAt            *string `json:"lastRunAt"`
-	LastRunPromptVersion *int64  `json:"lastRunPromptVersion"`
-	LastRunCommandID     *string `json:"lastRunCommandId"`
-	UpdatedAt            string  `json:"updatedAt"`
-}
-
 func draftOf(d store.RefinementPromptDraft) Draft {
 	return Draft{Content: d.Content, SerializedPrompt: d.SerializedPrompt, PromptVersion: d.PromptVersion,
-		LastRunAt: events.InstantPtr(d.LastRunAt), LastRunPromptVersion: d.LastRunPromptVersion, LastRunCommandID: d.LastRunCommandID,
-		UpdatedAt: events.Instant(d.UpdatedAt)}
+		LastRunAt: events.RawPtr(d.LastRunAt), LastRunPromptVersion: d.LastRunPromptVersion, LastRunCommandID: d.LastRunCommandID,
+		UpdatedAt: events.Raw(d.UpdatedAt)}
 }
 
 func (r Rooms) draft(ctx context.Context, room store.Refinement) (Draft, error) {
@@ -259,10 +221,7 @@ func (r Rooms) draft(ctx context.Context, room store.Refinement) (Draft, error) 
 }
 
 // draftWrite is the body of a draft save (Java SaveRequest).
-type draftWrite struct {
-	Content          *string `json:"content"`
-	SerializedPrompt *string `json:"serializedPrompt"`
-}
+type draftWrite = apigen.SaveRequest
 
 // wellFormed is Jackson's readTree that fails on trailing tokens: an empty
 // document reads as a missing node, so it passes.
@@ -271,20 +230,24 @@ func wellFormed(content string) bool {
 }
 
 func (r Rooms) saveDraft(ctx context.Context, room store.Refinement, req draftWrite) (Draft, error) {
-	if req.Content == nil {
+	content, err := app.Member[string](req.Content, "draftWrite", "content")
+	if err != nil {
+		return Draft{}, err
+	}
+	if content == nil {
 		return Draft{}, badRequest("A draft needs content.")
 	}
-	size := len(*req.Content)
+	size := len(*content)
 	if req.SerializedPrompt != nil {
 		size += len(*req.SerializedPrompt)
 	}
 	if size > DraftMaxBytes {
 		return Draft{}, app.Errorf(http.StatusRequestEntityTooLarge, "The draft is larger than %d bytes.", DraftMaxBytes)
 	}
-	if !wellFormed(*req.Content) {
+	if !wellFormed(*content) {
 		return Draft{}, badRequest("The draft content is not well-formed JSON.")
 	}
-	d, err := r.q().UpsertPromptDraft(ctx, store.UpsertPromptDraftParams{RefinementIDFk: room.ID, Content: *req.Content,
+	d, err := r.q().UpsertPromptDraft(ctx, store.UpsertPromptDraftParams{RefinementIDFk: room.ID, Content: *content,
 		SerializedPrompt: req.SerializedPrompt, UpdatedAt: r.D.Clock()})
 	if err != nil {
 		return Draft{}, err
@@ -303,21 +266,10 @@ func (r Rooms) deleteDraft(ctx context.Context, room store.Refinement) error {
 
 // ---- the prompt images (Java RefinementPromptAttachments, RefinementPromptAttachmentController) ----
 
-// Attachment is a prompt image as the APIs answer it (Java AttachmentDto);
-// the bytes only where the API carries them.
-type Attachment struct {
-	ID         string  `json:"id"`
-	MimeType   string  `json:"mimeType"`
-	Label      string  `json:"label"`
-	Source     string  `json:"source"`
-	InUse      bool    `json:"inUse"`
-	CreatedAt  string  `json:"createdAt"`
-	DataBase64 *string `json:"dataBase64"`
-}
-
 func attachmentOf(a store.RefinementPromptAttachment, withBytes, inUse bool) Attachment {
 	out := Attachment{ID: a.ID, MimeType: a.MimeType, Label: a.Label, Source: a.Source, InUse: inUse,
-		CreatedAt: events.Instant(a.CreatedAt)}
+		CreatedAt:  events.Raw(a.CreatedAt),
+		DataBase64: nil}
 	if withBytes {
 		data := base64.StdEncoding.EncodeToString(a.Bytes)
 		out.DataBase64 = &data
@@ -357,11 +309,7 @@ func (r Rooms) attachment(ctx context.Context, room store.Refinement, id string)
 
 // image is the body of a new or replacing image (Java NewAttachment); its
 // mimeType is read from the bytes, never from the body.
-type image struct {
-	Label      *string `json:"label"`
-	Source     *string `json:"source"`
-	DataBase64 *string `json:"dataBase64"`
-}
+type image = apigen.NewAttachment
 
 // decode is Java's basic Base64 decoder: the standard alphabet, padding
 // optional but correct when present, no line breaks.
@@ -413,7 +361,7 @@ func labelOf(label *string) (string, error) {
 
 // readImage checks the body in Java's order: the data, then its type.
 func readImage(req image) (data []byte, mime string, err error) {
-	if data, err = decode(req.DataBase64); err != nil {
+	if data, err = decode(&req.DataBase64); err != nil {
 		return nil, "", err
 	}
 	mime, err = sniff(data)
@@ -425,11 +373,11 @@ func (r Rooms) addAttachment(ctx context.Context, room store.Refinement, req ima
 	if err != nil {
 		return Attachment{}, err
 	}
-	source, err := sourceOf(req.Source)
+	source, err := sourceOf(&req.Source)
 	if err != nil {
 		return Attachment{}, err
 	}
-	label, err := labelOf(req.Label)
+	label, err := labelOf(&req.Label)
 	if err != nil {
 		return Attachment{}, err
 	}
@@ -450,11 +398,11 @@ func (r Rooms) replaceAttachment(ctx context.Context, room store.Refinement, id 
 	if _, err := r.attachment(ctx, room, id); err != nil {
 		return Attachment{}, err
 	}
-	source, err := sourceOf(req.Source)
+	source, err := sourceOf(&req.Source)
 	if err != nil {
 		return Attachment{}, err
 	}
-	label, err := labelOf(req.Label)
+	label, err := labelOf(&req.Label)
 	if err != nil {
 		return Attachment{}, err
 	}

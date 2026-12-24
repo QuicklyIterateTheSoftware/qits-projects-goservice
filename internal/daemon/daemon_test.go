@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon/daemontest"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -50,7 +49,7 @@ func start(t *testing.T) *env {
 	e.host.Timeout = 2 * time.Second
 	e.host.Tunnels.NonceTTL = time.Second
 	mux := http.NewServeMux()
-	api.Register(mux, e.idp.Validator(), e.host.Handlers(), api.Tables...)
+	e.host.Register(mux, e.idp.Validator())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	e.url, e.mux = srv.URL, mux

@@ -12,7 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -65,17 +67,10 @@ const startingBody = `{"commandId":null,"state":"STARTING","delivered":false,"qu
 const tooOldForAgents = "The project's front desk runs a daemon too old to host named agents; it is rolled onto the" +
 	" current one once it is quiet."
 
-// AgentView is one named agent as the agents APIs answer it.
-type AgentView struct {
-	Name      string  `json:"name"`
-	Surface   string  `json:"surface"`
-	State     string  `json:"state"`
-	SessionID *string `json:"sessionId"`
-	CommandID *string `json:"commandId"`
-	// AgentID is its agent at qits-workspaces while that service runs it; its
-	// terminal and chat are there then, at /workspaces/agent/<agent id>/.
-	AgentID *string `json:"agentId,omitempty"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	AgentView = apigen.NamedAgent
+)
 
 // Reply is a relay's answer: a daemon's body passed on verbatim, or a
 // message of this service's.
@@ -515,13 +510,13 @@ func (s *Service) agentState(projectID string, a Agent, row *store.NamedAgent, l
 			session = &e.sessionID
 		}
 		activity := s.Host.Registry.SessionActivity(projectID, e.sessionID, e.commandID)
-		return AgentView{Name: a.Name, Surface: a.Surface, State: fromDaemon(e.state, activity), SessionID: session, CommandID: optional(e.commandID)}
+		return AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, fromDaemon(e.state, activity)), SessionID: session, CommandID: optional(e.commandID)}
 	}
 	state := agentStopped
 	if row != nil && (row.PendingPrompt != nil || row.LastDemandAt != nil) && deskWanted {
 		state = agentStarting
 	}
-	return AgentView{Name: a.Name, Surface: a.Surface, State: state, SessionID: session}
+	return AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, state), SessionID: session, CommandID: nil}
 }
 
 // deskState is the desk named agent's state, read off its last answer
@@ -534,7 +529,7 @@ func (s *Service) deskState(ctx context.Context, projectID string, desk store.Fr
 		if ok && desk.Desired == Running {
 			state = agentStarting
 		}
-		return AgentView{Name: a.Name, Surface: a.Surface, State: state, SessionID: session}
+		return AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, state), SessionID: session, CommandID: nil}
 	}
 	answer, err := s.Host.Get(ctx, projectID, deskLastAnswer)
 	var body map[string]any
@@ -553,11 +548,11 @@ func (s *Service) deskState(ctx context.Context, projectID string, desk store.Fr
 		if id := str("sessionId"); id != "" {
 			session = &id
 		}
-		return AgentView{Name: a.Name, Surface: a.Surface, State: state, SessionID: session, CommandID: optional(str("commandId"))}
+		return AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, state), SessionID: session, CommandID: optional(str("commandId"))}
 	case parsed && answer.Status == http.StatusNotFound && body["reason"] != nil:
-		return AgentView{Name: a.Name, Surface: a.Surface, State: agentStopped, SessionID: session}
+		return AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, agentStopped), SessionID: session, CommandID: nil}
 	}
-	return AgentView{Name: a.Name, Surface: a.Surface, State: agentStarting, SessionID: session}
+	return AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, agentStarting), SessionID: session, CommandID: nil}
 }
 
 // removeNamedAgents deletes the project's named agents and revokes their
@@ -664,10 +659,10 @@ func (n *namedStates) look(ctx context.Context, projectID string) {
 
 func (n *namedStates) announce(ctx context.Context, projectID string, v AgentView, known bool, at time.Time) {
 	key := projectID + "/" + v.Name
-	next := announced{v.State, text(v.CommandID)}
+	next := announced{v.State.String(), text(v.CommandID)}
 	n.mu.Lock()
 	last, had := n.announced[key]
-	if (had && last == next) || (!had && !known && v.State == agentStopped) {
+	if (had && last == next) || (!had && !known && v.State == apigen.NamedAgentStateStopped) {
 		n.mu.Unlock()
 		return
 	}
@@ -679,6 +674,6 @@ func (n *namedStates) announce(ctx context.Context, projectID string, v AgentVie
 		project = projectID
 	}
 	s.D.Publisher().Publish(ctx, events.NameNamedAgentStateChanged, at, events.NamedAgentStateChanged{
-		EventID: ids.New().String(), ProjectID: project, AgentName: v.Name, State: v.State, CommandID: v.CommandID,
+		EventID: ids.New().String(), ProjectID: project, AgentName: v.Name, State: v.State.String(), CommandID: v.CommandID,
 		SessionID: v.SessionID, ChangedAt: events.Instant(at)})
 }

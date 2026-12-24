@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
@@ -16,13 +17,10 @@ import (
 // AgentMcpCredentialStore.MAX_VALUE).
 const maxCredential = 16 * 1024
 
-// Credential is a credential as every answer shows it: its key, never its
-// value (Java AgentMcpCredentialDto).
-type Credential struct {
-	Key       string  `json:"key"`
-	UpdatedAt string  `json:"updatedAt"`
-	UpdatedBy *string `json:"updatedBy"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Credential = apigen.AgentMcpCredentialDto
+)
 
 // Credentials are the credentials that are set, in key order.
 func (s Service) Credentials(ctx context.Context) ([]Credential, error) {
@@ -32,7 +30,7 @@ func (s Service) Credentials(ctx context.Context) ([]Credential, error) {
 	}
 	out := make([]Credential, len(rows))
 	for i, r := range rows {
-		out[i] = Credential{Key: r.CredentialKey, UpdatedAt: events.Instant(r.UpdatedAt), UpdatedBy: r.UpdatedBy}
+		out[i] = Credential{Key: r.CredentialKey, UpdatedAt: events.Raw(r.UpdatedAt), UpdatedBy: r.UpdatedBy}
 	}
 	return out, nil
 }
@@ -54,7 +52,7 @@ func (s Service) SetCredential(ctx context.Context, key string, value *string, b
 		UpdatedBy: by}); err != nil {
 		return Credential{}, err
 	}
-	return Credential{Key: k, UpdatedAt: events.Instant(now), UpdatedBy: by}, nil
+	return Credential{Key: k, UpdatedAt: events.Raw(now), UpdatedBy: by}, nil
 }
 
 // DeleteCredential removes a credential; a 404 when none is set, and a 400

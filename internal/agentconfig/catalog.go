@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
@@ -259,13 +260,7 @@ func (s Service) Entry(ctx context.Context, key string) (CatalogEntry, error) {
 }
 
 // EntryRequest is an entry as the editor sets it (Java CatalogEntryRequest).
-type EntryRequest struct {
-	DisplayName   *string   `json:"displayName"`
-	URL           *string   `json:"url"`
-	HeaderName    *string   `json:"headerName"`
-	CredentialKey *string   `json:"credentialKey"`
-	AllowedTools  []*string `json:"allowedTools"`
-}
+type EntryRequest = apigen.CatalogEntryRequest
 
 // SaveEntry creates or replaces an entry. Its credential key must name a
 // credential that is set: the entry holds the key, never the value.
@@ -274,19 +269,19 @@ func (s Service) SaveEntry(ctx context.Context, key string, r EntryRequest, by *
 	if err != nil {
 		return CatalogEntry{}, err
 	}
-	header, err := requireHeaderName(r.HeaderName)
+	header, err := requireHeaderName(&r.HeaderName)
 	if err != nil {
 		return CatalogEntry{}, err
 	}
-	reference := wording.Trim(valueOr(r.CredentialKey))
+	reference := wording.Trim(r.CredentialKey)
 	if err := requireCredentialPair(header, reference); err != nil {
 		return CatalogEntry{}, err
 	}
-	u, err := requireURL(r.URL)
+	u, err := requireURL(&r.URL)
 	if err != nil {
 		return CatalogEntry{}, err
 	}
-	name, err := requireDisplayName(r.DisplayName)
+	name, err := requireDisplayName(&r.DisplayName)
 	if err != nil {
 		return CatalogEntry{}, err
 	}

@@ -3,7 +3,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,7 @@ import (
 
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -567,19 +567,10 @@ type Githost interface {
 	File(ctx context.Context, repoID, rev, path string) (string, error)
 }
 
-// RepositoryRow is a repository as the Java service answers it (Java
-// RepositoryDto).
-type RepositoryRow struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	BackupURL  *string `json:"backupUrl"`
-	MainBranch string  `json:"mainBranch"`
-	Archetype  string  `json:"archetype"`
-	Component  *string `json:"component"`
-	ProjectID  string  `json:"projectId"`
-	LastBackup *string `json:"lastBackup"`
-	CloneURL   string  `json:"cloneUrl"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	RepositoryRow = apigen.RepositoryDto
+)
 
 // Repositories creates and removes a project's repositories: the writes the
 // githost owns since epic qits-3368. qits-3396 implements it against the
@@ -604,13 +595,6 @@ type DomainRegistrar interface {
 	RegisterNow(ctx context.Context, projectID, slug, domain, recordType, value string) (outcome, detail string, err error)
 }
 
-// Problem is the error body: a message, as the Java service answers, and a
-// code where the refusal has a name.
-type Problem struct {
-	Message string `json:"message"`
-	Code    string `json:"code,omitempty"`
-}
-
 // JSON writes v as a JSON response with status.
 func JSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -618,23 +602,6 @@ func JSON(w http.ResponseWriter, status int, v any) {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(v)
-}
-
-// Message is the Java service's error body: {"message": "..."}.
-type Message struct {
-	Message string `json:"message"`
-}
-
-// CodedMessage is the Java service's error body of a named refusal:
-// {"message": "...", "error": "<CODE>"}.
-type CodedMessage struct {
-	Message string `json:"message"`
-	Error   string `json:"error"`
-}
-
-// Fail writes the Java error body with status.
-func Fail(w http.ResponseWriter, status int, message string) {
-	JSON(w, status, Message{Message: message})
 }
 
 // HTTPError is an error with the status and body a route answers it with.
@@ -658,69 +625,33 @@ func Errorf(status int, format string, args ...any) *HTTPError {
 	return &HTTPError{Status: status, Message: fmt.Sprintf(format, args...)}
 }
 
+// refusal is the body of the answer.
+func (e *HTTPError) refusal() apigen.Refusal {
+	if e.Code != "" {
+		return apigen.Refusal{Message: e.Message, Error: e.Code}
+	}
+	return apigen.Refusal{Message: e.Message, Code: e.Missing}
+}
+
 // WriteError answers err: an *HTTPError with its status and body, anything
-// else as a 500 that names no detail (the detail goes to the log, with the
-// method and path of r). When r's own caller went away and err is that
-// cancellation, nothing is broken, so it is logged at debug (qits-4773). A
-// call beneath that was cancelled or timed out while the caller waits stays
-// an error.
+// else as Failed's 500. The operations of docs/openapi.yml answer through
+// Refusals; this is for what comes before one, and for the raw ones.
 func WriteError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
 	var he *HTTPError
 	if errors.As(err, &he) {
-		if he.Code != "" {
-			JSON(w, he.Status, CodedMessage{Message: he.Message, Error: he.Code})
-			return
-		}
-		if he.Missing != "" {
-			JSON(w, he.Status, Problem{Message: he.Message, Code: he.Missing})
-			return
-		}
-		Fail(w, he.Status, he.Message)
+		JSON(w, he.Status, he.refusal())
 		return
 	}
-	if log != nil {
-		method, path, write := "", "", log.Error
-		if r != nil {
-			method, path = r.Method, r.URL.Path
-			if errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
-				write = log.Debug
-			}
-		}
-		write("a request failed", "method", method, "path", path, "error", err)
-	}
-	Fail(w, http.StatusInternalServerError, "Internal Server Error")
+	JSON(w, http.StatusInternalServerError, Failed(log)(r, err))
 }
 
 // MaxBody is the largest request body any API reads: the Java service's
 // quarkus.http.limits.max-body-size, 64M.
 const MaxBody = 64 << 20
 
-// ReadBody reads the request body, at most MaxBody bytes: a larger one is a
-// 413, a body that cannot be read a 400. Every API reads its body here.
+// ReadBody reads the body of an operation that answers itself, at most MaxBody
+// bytes: a larger one is a 413, one that cannot be read a 400.
 func ReadBody(r *http.Request) ([]byte, error) {
 	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, MaxBody))
-	var tooLarge *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooLarge):
-		return nil, Errorf(http.StatusRequestEntityTooLarge, "The request body is larger than %d bytes.", MaxBody)
-	case err != nil:
-		return nil, Errorf(http.StatusBadRequest, "The request body could not be read: %v", err)
-	}
-	return raw, nil
-}
-
-// ReadJSON decodes the request body into v. An empty body leaves v as it is;
-// a body that is not JSON of v's shape is a 400.
-func ReadJSON(r *http.Request, v any) error {
-	raw, err := ReadBody(r)
-	if err != nil {
-		return err
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(raw, v); err != nil {
-		return Errorf(http.StatusBadRequest, "The request body is not valid JSON: %v", err)
-	}
-	return nil
+	return raw, unread(err)
 }

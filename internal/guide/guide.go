@@ -14,6 +14,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
@@ -21,8 +22,7 @@ import (
 
 // Variant is one kind of caller the guide is written for.
 type Variant struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Name, Description string
 	// holder is the surface whose prompt is the holder's brief, shown under
 	// "## Your brief" (Java DevelopmentGuideDefaults.HOLDER_SURFACE).
 	holder string
@@ -140,43 +140,33 @@ func Pointer(hash string) string {
 		" differs from the hash you last read."
 }
 
-// answer is a guide, its members in the order Java writes them.
-type answer struct {
-	Variant  string `json:"variant"`
-	Detected bool   `json:"detected"`
-	Markdown string `json:"markdown"`
-	Hash     string `json:"hash"`
+func (s Service) getDevelopmentGuide(ctx context.Context, call apigen.GetDevelopmentGuideCall) (none apigen.GetDevelopmentGuideAnswer, _ error) {
+	wanted := call.For()
+	detected := strings.TrimSpace(wanted) == ""
+	name := strings.ToLower(strings.TrimSpace(wanted))
+	if detected {
+		name = Detect(caller.From(ctx))
+	}
+	v, ok := find(name)
+	if !ok {
+		known := make([]string, len(Variants))
+		for i, v := range Variants {
+			known[i] = v.Name
+		}
+		return none, app.Errorf(http.StatusBadRequest, "Unknown guide variant: %s (known: %s)", wanted, strings.Join(known, ", "))
+	}
+	md, err := Render(ctx, agentconfig.Service{D: s.D}, v, s.D.Config.Domain,
+		caller.From(ctx).Has(caller.AdminAgent))
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetDevelopmentGuide200(apigen.GuideResponse{Variant: v.Name, Detected: detected, Markdown: md, Hash: Hash(md)}), nil
 }
 
-// Handlers are the guide APIs.
-func Handlers(d *app.Deps) map[string]http.Handler {
-	return map[string]http.Handler{
-		"GET /projects/api/guide": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			wanted := r.URL.Query().Get("for")
-			detected := strings.TrimSpace(wanted) == ""
-			name := strings.ToLower(strings.TrimSpace(wanted))
-			if detected {
-				name = Detect(caller.From(r.Context()))
-			}
-			v, ok := find(name)
-			if !ok {
-				known := make([]string, len(Variants))
-				for i, v := range Variants {
-					known[i] = v.Name
-				}
-				app.Fail(w, http.StatusBadRequest, "Unknown guide variant: "+wanted+" (known: "+strings.Join(known, ", ")+")")
-				return
-			}
-			md, err := Render(r.Context(), agentconfig.Service{D: d}, v, d.Config.Domain,
-				caller.From(r.Context()).Has(caller.AdminAgent))
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, answer{Variant: v.Name, Detected: detected, Markdown: md, Hash: Hash(md)})
-		}),
-		"GET /projects/api/guide/variants": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			app.JSON(w, http.StatusOK, map[string]any{"variants": Variants})
-		}),
+func (s Service) listDevelopmentGuideVariants(ctx context.Context, call apigen.ListDevelopmentGuideVariantsCall) (none apigen.ListDevelopmentGuideVariantsAnswer, _ error) {
+	out := make([]apigen.GuideVariantDto, len(Variants))
+	for i, v := range Variants {
+		out[i] = apigen.GuideVariantDto{Name: v.Name, Description: v.Description}
 	}
+	return apigen.ListDevelopmentGuideVariants200(apigen.GuideVariantsResponse{Variants: out}), nil
 }

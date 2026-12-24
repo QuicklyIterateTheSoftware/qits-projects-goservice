@@ -1,13 +1,15 @@
 # The API of qits-projects-goservice: the Java qits-projects-service's document without the
 # release-request and repository APIs, which move to qits-release (epic qits-3367) and the githost
 # (epic qits-3368). Its schemas are Java's. Operations the Java document leaves unnamed take the
-# name of their Java golden masters. Edit by hand. internal/contracts (TestOpenAPI, TestRoles) holds
-# it to the routes and to the roles they enforce.
+# name of their Java golden masters. Edit by hand, then run openapigen (README.md): internal/apigen,
+# the types and routes the service is made of, is generated from it. Properties stand in the order
+# they are sent, and required says that a field is always there.
 openapi: 3.1.0
 components:
   schemas:
     AgentCapabilityCatalogueDto:
       type: object
+      required: [harnesses]
       properties:
         harnesses:
           type: array
@@ -15,13 +17,15 @@ components:
             $ref: "#/components/schemas/AgentHarnessCapabilityDto"
     AgentCapabilityImageVersionDto:
       type: object
+      required: [imageVersion, reportedAt]
       properties:
         imageVersion:
           type: string
         reportedAt:
-          type: string
+          type: [string, "null"]
     AgentConfigurationDocumentDto:
       type: object
+      required: [version, generatedAt, surfaces]
       properties:
         version:
           type: integer
@@ -34,6 +38,7 @@ components:
             $ref: "#/components/schemas/AgentSurfaceDocumentDto"
     AgentConfigurationReadoutDto:
       type: object
+      required: [version, generatedAt, surfaces]
       properties:
         version:
           type: integer
@@ -46,6 +51,7 @@ components:
             $ref: "#/components/schemas/AgentSurfaceReadoutDto"
     AgentResolvedMcpServerDto:
       type: object
+      required: [key, url, headerName, headerValue, allowedTools]
       properties:
         key:
           type: string
@@ -61,11 +67,11 @@ components:
             type: string
     AgentContainerResponse:
       type: object
+      required: [container]
       properties:
         container:
           $ref: "#/components/schemas/ContainerView"
           description: "The project's front desk, as this service last observed it."
-          type: object
     AgentHarness:
       type: string
       enum:
@@ -73,6 +79,9 @@ components:
       - KIMI
     AgentHarnessCapabilityDto:
       type: object
+      required: [harness, imageVersion, harnessVersion, models, modelsEnumerated, effortSupported,
+        effortLevels, authenticated, authDetail, probeFailed, probeDetail, reportedBy, reportedAt,
+        shipped, otherImageVersions]
       properties:
         harness:
           type: string
@@ -103,7 +112,7 @@ components:
         reportedBy:
           type: string
         reportedAt:
-          type: string
+          type: [string, "null"]
         shipped:
           type: boolean
         otherImageVersions:
@@ -112,6 +121,7 @@ components:
             $ref: "#/components/schemas/AgentCapabilityImageVersionDto"
     AgentMcpAttachmentDto:
       type: object
+      required: [server, narrowProject, narrowRepository, narrowWorkspace, readOnly, allowedTools]
       properties:
         server:
           type: string
@@ -129,6 +139,7 @@ components:
             type: string
     AgentMcpCatalogEntryDto:
       type: object
+      required: [key, displayName, url, headerName, credentialKey, allowedTools, attachedBy]
       properties:
         key:
           type: string
@@ -150,15 +161,17 @@ components:
             type: string
     AgentMcpCredentialDto:
       type: object
+      required: [key, updatedAt, updatedBy]
       properties:
         key:
           type: string
         updatedAt:
           $ref: "#/components/schemas/Instant"
         updatedBy:
-          type: string
+          type: [string, "null"]
     AgentMcpServerReadoutDto:
       type: object
+      required: [key, url, headerName, credentialSet, allowedTools]
       properties:
         key:
           type: string
@@ -189,6 +202,8 @@ components:
       - UNAVAILABLE
     AgentSurfaceConfigurationDto:
       type: object
+      required: [surface, harness, model, effort, remoteControl, permissionMode, activityTracking,
+        systemPrompt, initialPrompt, mcpServers, externalMcpServers, disabledPlugins, shipped]
       properties:
         surface:
           type: string
@@ -224,6 +239,7 @@ components:
           type: boolean
     AgentSurfaceDocumentDto:
       type: object
+      required: [configuration, externalMcpServers]
       properties:
         configuration:
           $ref: "#/components/schemas/AgentSurfaceConfigurationDto"
@@ -233,6 +249,7 @@ components:
             $ref: "#/components/schemas/AgentResolvedMcpServerDto"
     AgentSurfaceReadoutDto:
       type: object
+      required: [configuration, externalMcpServers]
       properties:
         configuration:
           $ref: "#/components/schemas/AgentSurfaceConfigurationDto"
@@ -250,6 +267,7 @@ components:
       - ISSUE
     ArchetypeRegistryDocument:
       type: object
+      required: [properties, serverOwned, archetypes]
       properties:
         properties:
           type: array
@@ -265,6 +283,7 @@ components:
             $ref: "#/components/schemas/DeclaredArchetype"
     AttachmentDto:
       type: object
+      required: [id, mimeType, label, source, inUse, createdAt, dataBase64]
       properties:
         id:
           type: string
@@ -279,7 +298,7 @@ components:
         createdAt:
           $ref: "#/components/schemas/Instant"
         dataBase64:
-          type: string
+          type: [string, "null"]
     AuditEntityType:
       type: string
       enum:
@@ -293,6 +312,7 @@ components:
       - DOSSIER_PAGE
     AuditEntryDto:
       type: object
+      required: [id, entityType, entityId, epicId, operation, changedBy, changedAt, snapshot]
       properties:
         id:
           type: string
@@ -305,11 +325,11 @@ components:
         operation:
           $ref: "#/components/schemas/AuditOperation"
         changedBy:
-          type: string
+          type: [string, "null"]
         changedAt:
           $ref: "#/components/schemas/Instant"
         snapshot:
-          type: string
+          type: [string, "null"]
     AuditOperation:
       type: string
       enum:
@@ -340,6 +360,7 @@ components:
             $ref: "#/components/schemas/HarnessCapabilityReport"
     CapabilityReportResponse:
       type: object
+      required: [recorded]
       properties:
         recorded:
           type: integer
@@ -367,12 +388,13 @@ components:
         allowedTools:
           type: array
           items:
-            type: string
+            type: [string, "null"]
           description: "The tools pre-approved on this server. Operator-editable,\
             \ unlike the built-in servers' shipped lists: the platform ships no constant\
             \ for a server it has never heard of. Empty pre-approves nothing."
     CatalogListResponse:
       type: object
+      required: [entries, reservedKeys]
       properties:
         entries:
           type: array
@@ -386,19 +408,21 @@ components:
             \ the retired ones."
     CommentDto:
       type: object
+      required: [id, entityId, author, authorName, authorAgentOf, body, createdAt, updatedAt,
+        editable]
       properties:
         id:
           type: string
         entityId:
           type: string
         author:
-          type: string
+          type: [string, "null"]
         authorName:
           description: "How people know the author: the username, or the name of the\
             \ desk or agent. Null when nobody knows it."
-          type: string
+          type: [string, "null"]
         authorAgentOf:
-          type: string
+          type: [string, "null"]
         body:
           type: string
         createdAt:
@@ -409,30 +433,35 @@ components:
           type: boolean
     ContainerView:
       type: object
+      required: [runtimeStatus, daemonConnected, daemonVersion, pinnedDaemonVersion,
+        daemonVersionStale, failureDetail, targetId, lifecycle, queuedAt]
       properties:
         runtimeStatus:
           $ref: "#/components/schemas/AgentRuntimeStatus"
         daemonConnected:
           type: boolean
         daemonVersion:
-          type: string
+          type: [string, "null"]
         pinnedDaemonVersion:
-          type: string
+          type: [string, "null"]
         daemonVersionStale:
           type: boolean
         failureDetail:
-          type: string
+          type: [string, "null"]
         targetId:
-          $ref: "#/components/schemas/UUID"
+          oneOf:
+          - $ref: "#/components/schemas/UUID"
+          - type: "null"
         lifecycle:
           $ref: "#/components/schemas/FrontDeskLifecycle"
         queuedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
     CreateProjectRequest:
       type: object
-      required:
-      - name
-      - dns
+      required: [name, dns]
       properties:
         name:
           type: string
@@ -440,13 +469,16 @@ components:
         slug:
           type: string
         description:
-          type: string
+          type: [string, "null"]
         url:
           type: string
         dns:
+          # Absent is refused in the service's own words.
+          x-qits-raw: true
           $ref: "#/components/schemas/DnsSpec"
     CredentialListResponse:
       type: object
+      required: [credentials]
       properties:
         credentials:
           type: array
@@ -460,6 +492,8 @@ components:
           description: "The header value, verbatim. Write-only: no API answers it back."
     DeclaredArchetype:
       type: object
+      required: [archetype, depth, mayBeRoot, required, requiredAtCreate, requiredOnTransition,
+        permitted, legalStatuses, transitions, lifecycle, phases]
       properties:
         archetype:
           $ref: "#/components/schemas/Archetype"
@@ -489,6 +523,8 @@ components:
           items:
             type: string
         transitions:
+          # The keys stand in lifecycle order, which a Go map does not keep.
+          x-qits-raw: true
           type: object
           additionalProperties:
             type: array
@@ -504,23 +540,25 @@ components:
             type: string
           description: The statuses in lifecycle order. Empty for a kind with no lifecycle.
         phases:
+          # The keys stand in lifecycle order, which a Go map does not keep.
+          x-qits-raw: true
           type: object
           additionalProperties:
             $ref: "#/components/schemas/DispatchPhases"
           description: "What a dispatch press (dispatchWork) runs from each status,\
             \ keyed by every status in lifecycle order. Empty for a kind a dispatch\
             \ runs no phases on: a feature, a task and an issue."
-    DesignDto:
+    DesignAsStored:
       type: object
+      required: [id, title, sourceRoute, htmlBytes, truncated, version, createdBy, createdAt,
+        updatedAt, html]
       properties:
         id:
           type: string
         title:
           type: string
-        inUse:
-          type: boolean
         sourceRoute:
-          type: string
+          type: [string, "null"]
         htmlBytes:
           type: integer
           format: int32
@@ -537,9 +575,40 @@ components:
           $ref: "#/components/schemas/Instant"
         html:
           type: string
+    DesignDto:
+      type: object
+      required: [id, title, inUse, sourceRoute, htmlBytes, truncated, version, createdBy,
+        createdAt, updatedAt, html]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        inUse:
+          type: boolean
+        sourceRoute:
+          type: [string, "null"]
+        htmlBytes:
+          type: integer
+          format: int32
+        truncated:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+        createdBy:
+          type: string
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+        html:
+          type: [string, "null"]
     DeskTriggerEvent:
       description: One item a desk trigger source admitted into a window.
       type: object
+      required: [source, itemRef, itemId, label, cause, commentId, eventId, occurredAt, droppedAt,
+        droppedReason]
       properties:
         source:
           type: string
@@ -550,48 +619,34 @@ components:
           type: string
           description: "The item as the desk is shown it, e.g. qits-1580"
         itemId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The item's own id, when the source knows one; for capacity-opened,\
             \ the agent's id"
         label:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: What follows the item in brackets
         cause:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: Who or what caused it
         commentId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The comment it came from, for desk-mentioned; null for the\
             \ other sources"
         eventId:
           $ref: "#/components/schemas/UUID"
           description: The bus event that carried it
-          type: string
         occurredAt:
           $ref: "#/components/schemas/Instant"
           description: When it happened
-          type: string
         droppedAt:
           description: When the sweep dropped it from the message because it no longer
             held; null while it is live
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         droppedReason:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "Why it was dropped: resolved (what it reported is over) or\
             \ superseded (a newer line of the same request in the window says it);\
             \ null while it is live"
@@ -599,6 +654,8 @@ components:
       description: "One desk trigger window of the project: what it collected, the\
         \ message it became and how its delivery to the delivery desk went."
       type: object
+      required: [id, state, openedAt, closesAt, closedAt, acceptedAt, attempts, lastStatus,
+        lastDetail, commandId, queuePosition, sentAt, nudgedAt, confirmedAt, issue, message, events]
       properties:
         id:
           $ref: "#/components/schemas/UUID"
@@ -613,92 +670,68 @@ components:
         openedAt:
           $ref: "#/components/schemas/Instant"
           description: When the first trigger opened the window
-          type: string
         closesAt:
           $ref: "#/components/schemas/Instant"
           description: When it stops admitting; set at the open and never moved
-          type: string
         closedAt:
           description: When it was closed and its message rendered; null while OPEN
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         acceptedAt:
           description: When the desk's daemon took the message; null until it did
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         attempts:
           type: integer
           format: int32
           description: How many deliveries were tried
         lastStatus:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: The HTTP status of the last attempt; null before the first
         lastDetail:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: Why the last attempt was refused or failed; null when it was
             not
         commandId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The desk command the message was given to; null until accepted
         queuePosition:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: "Its place in the desk's prompt queue when QUEUED, else null"
         sentAt:
           description: "When the desk's daemon typed it, from which the confirmation\
             \ bound runs; null until it did"
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         nudgedAt:
           description: When the one lone Enter was sent because the turn was not taken
             in time; null if it was not needed
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         confirmedAt:
           description: "When the desk's transcript shows the user turn carrying this\
             \ window; null until it does, and for a window counted delivered by a\
             \ daemon too old to confirm it"
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         issue:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The qualified id of the issue filed when it went UNDELIVERED,\
             \ else null"
         message:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The exact text last sent, or about to be sent, to the desk:\
             \ re-rendered from the lines still live before every attempt. Null while\
             \ OPEN, and for a window that went REDUNDANT at its close"
@@ -711,6 +744,7 @@ components:
     DeskTriggerMessages:
       description: "A project's desk trigger messages, newest first by openedAt."
       type: object
+      required: [messages]
       properties:
         messages:
           type: array
@@ -719,6 +753,7 @@ components:
     DiscardResponse:
       description: "A refinement room's teardown, done."
       type: object
+      required: [success]
       properties:
         success:
           type: boolean
@@ -729,6 +764,7 @@ components:
       - PHASE
     DispatchPhase:
       type: object
+      required: [phase, from, enters, endsIn]
       properties:
         phase:
           type: string
@@ -738,7 +774,7 @@ components:
           type: string
           description: The status the phase runs from.
         enters:
-          type: string
+          type: [string, "null"]
           description: "The status the platform moves the entity into when the phase\
             \ starts (READY_FOR_DEV to IMPLEMENTING, IMPLEMENTED to VERIFYING). Null\
             \ where it moves nothing."
@@ -748,9 +784,12 @@ components:
             is done.
     DispatchPhases:
       type: object
+      required: [next, flow]
       properties:
         next:
-          $ref: "#/components/schemas/DispatchPhase"
+          oneOf:
+          - $ref: "#/components/schemas/DispatchPhase"
+          - type: "null"
           description: "The one phase a PHASE press runs, which is also the first\
             \ phase of a FLOW press. Null where a press starts nothing (VERIFIED,\
             \ DONE, DROPPED)."
@@ -762,16 +801,19 @@ components:
             \ no phase. Empty where a press starts nothing. A block stops a flow early."
     DnsSpec:
       type: object
-      required:
-      - domain
-      - type
-      - value
+      required: [domain, type, value]
       properties:
         domain:
+          # Absent is refused in the service's own words.
+          x-qits-raw: true
           type: string
         type:
+          # Absent is refused in the service's own words.
+          x-qits-raw: true
           $ref: "#/components/schemas/ProjectDnsRecordType"
         value:
+          # Absent is refused in the service's own words.
+          x-qits-raw: true
           type: string
     DomainOutcome:
       type: string
@@ -782,13 +824,14 @@ components:
       - FAILED
     DossierPageDto:
       type: object
+      required: [id, epicId, ticketId, slug, title, position, body, version, createdAt, updatedAt]
       properties:
         id:
           type: string
         epicId:
-          type: string
+          type: [string, "null"]
         ticketId:
-          type: string
+          type: [string, "null"]
         slug:
           type: string
         title:
@@ -807,25 +850,31 @@ components:
           $ref: "#/components/schemas/Instant"
     DraftDto:
       type: object
+      required: [content, serializedPrompt, promptVersion, lastRunAt, lastRunPromptVersion,
+        lastRunCommandId, updatedAt]
       properties:
         content:
           type: string
         serializedPrompt:
-          type: string
+          type: [string, "null"]
         promptVersion:
           type: integer
           format: int64
         lastRunAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         lastRunPromptVersion:
-          type: integer
+          type: [integer, "null"]
           format: int64
         lastRunCommandId:
-          type: string
+          type: [string, "null"]
         updatedAt:
           $ref: "#/components/schemas/Instant"
     DraftResponse:
       type: object
+      required: [draft]
       properties:
         draft:
           $ref: "#/components/schemas/DraftDto"
@@ -833,6 +882,7 @@ components:
       type: object
       description: "An entity's block flag as the write left it, with its archetype\
         \ and status."
+      required: [entityId, archetype, status, blocked]
       properties:
         entityId:
           type: string
@@ -856,6 +906,8 @@ components:
           description: Who set the explicit block; absent otherwise
     EntityDispatchDto:
       type: object
+      required: [entityId, archetype, phase, mode, agentId, workspaceRowId, repositoryId, branch,
+        fresh, agentLaunch, assignee]
       properties:
         entityId:
           type: string
@@ -868,7 +920,7 @@ components:
         agentId:
           type: string
         workspaceRowId:
-          type: integer
+          type: [integer, "null"]
           format: int64
         repositoryId:
           type: string
@@ -877,11 +929,12 @@ components:
         fresh:
           type: boolean
         agentLaunch:
-          type: string
+          type: [string, "null"]
         assignee:
-          type: string
+          type: [string, "null"]
     EntityDispatchStateDto:
       type: object
+      required: [entityId, archetype, status, nextPhase, blocked, dispatchable, mode, preApprovedBy]
       properties:
         entityId:
           type: string
@@ -890,15 +943,17 @@ components:
         status:
           type: string
         nextPhase:
-          type: string
+          type: [string, "null"]
         blocked:
           type: boolean
         dispatchable:
           type: boolean
         mode:
-          $ref: "#/components/schemas/DispatchMode"
+          oneOf:
+          - $ref: "#/components/schemas/DispatchMode"
+          - type: "null"
         preApprovedBy:
-          type: string
+          type: [string, "null"]
         blockSource:
           type: string
         blockReason:
@@ -932,6 +987,11 @@ components:
       - AGENT
     EntitySummary:
       type: object
+      required: [id, archetype, projectId, projectSlug, number, qualifiedId, title, excerpt, slug,
+        slugScope, status, statusBefore, ticketType, impetus, assignee, assigneeType, assigneeId,
+        createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
+        implementedAt, implementingAt, parent, position, priority, createdAt, updatedAt, changedBy,
+        tags]
       properties:
         id:
           type: string
@@ -940,17 +1000,17 @@ components:
         projectId:
           type: string
         projectSlug:
-          type: string
+          type: [string, "null"]
           description: "The project's slug."
         number:
           type: integer
           format: int64
         qualifiedId:
-          type: string
+          type: [string, "null"]
         title:
           type: string
         excerpt:
-          type: string
+          type: [string, "null"]
         slug:
           type: string
         slugScope:
@@ -958,44 +1018,56 @@ components:
         status:
           type: string
         statusBefore:
-          type: string
+          type: [string, "null"]
         ticketType:
-          $ref: "#/components/schemas/TicketType"
+          oneOf:
+          - $ref: "#/components/schemas/TicketType"
+          - type: "null"
         impetus:
-          type: string
+          type: [string, "null"]
         assignee:
-          type: string
+          type: [string, "null"]
           description: "The holder's name. A name from before the ids has no assigneeType and
             no assigneeId."
         assigneeType:
-          $ref: "#/components/schemas/AssigneeType"
+          oneOf:
+          - $ref: "#/components/schemas/AssigneeType"
+          - type: "null"
         assigneeId:
-          type: string
+          type: [string, "null"]
           format: uuid
           description: "The holder's id: a user's subject at qits-idp, or an agent's id at
             qits-workspaces."
         createdBy:
-          type: string
+          type: [string, "null"]
         supersededBy:
-          type: string
+          type: [string, "null"]
         supersededByQualifiedId:
-          type: string
+          type: [string, "null"]
           description: "The qualified id of the item supersededBy names."
         parentQualifiedId:
-          type: string
+          type: [string, "null"]
           description: "The qualified id of the parent."
         outcome:
-          $ref: "#/components/schemas/WorkOutcome"
+          oneOf:
+          - $ref: "#/components/schemas/WorkOutcome"
+          - type: "null"
         repositoryId:
-          type: string
+          type: [string, "null"]
         implementedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         implementingAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         parent:
-          type: string
+          type: [string, "null"]
         position:
-          type: integer
+          type: [integer, "null"]
           format: int32
         priority:
           type: integer
@@ -1005,7 +1077,7 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Instant"
         changedBy:
-          type: string
+          type: [string, "null"]
         blocked:
           type: boolean
         blockSource:
@@ -1021,6 +1093,8 @@ components:
           items:
             $ref: "#/components/schemas/WorkTag"
         needs:
+          # Sent when it is empty too; absent where the kind has none.
+          x-qits-raw: true
           type: array
           items:
             $ref: "#/components/schemas/NeedRef"
@@ -1040,19 +1114,22 @@ components:
             - string
             - "null"
             format: date-time
+            # As Java writes it, like Instant.
+            x-qits-raw: true
             description: "When the platform first saw that the holder is gone; null when it has not seen
               it yet."
     OrphanedWorkList:
       description: "A project's orphaned work, the newest change first."
       type: object
-      required:
-      - entities
+      required: [entities]
       properties:
         entities:
           type: array
           items:
             $ref: "#/components/schemas/OrphanedWork"
     EntityTransition:
+      # Every property is checked against the transition schema of its archetype, and all complaints are one 400.
+      x-qits-raw: true
       type: object
       properties:
         archetype:
@@ -1081,17 +1158,13 @@ components:
           format: uuid
           description: "The holder by id instead of by name; goes with assigneeType."
         expectedAssignee:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "Who holds the item now, by name, as you know it; user:<name> and agent:<name>
             say which of the two. For a holder without an id; else state expectedAssigneeId. Null is
             nobody. Ignored when the write does not change the assignee. When both are stated, both
             must fit."
         expectedAssigneeId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           format: uuid
           description: "Who holds the item now, by id, as you know it; null is nobody. A write that
             changes the assignee is a 409 when somebody else holds the item. A project agent that
@@ -1110,11 +1183,13 @@ components:
           $ref: "#/components/schemas/WorkOutcome"
     Entry2:
       type: object
+      required: [project]
       properties:
         project:
           $ref: "#/components/schemas/ProjectDto"
     FrontDeskLastAnswer:
       type: object
+      required: [commandId, sessionId, state, text, at]
       properties:
         commandId:
           type: string
@@ -1126,14 +1201,10 @@ components:
           type: string
           description: "That command's state, as the daemon reports it"
         text:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The last answer's text; null before the first
         at:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: When it was given; null before the first
     FrontDeskLifecycle:
       type: string
@@ -1142,14 +1213,14 @@ components:
       - ON_DEMAND
     FrontDeskPromptRequest:
       type: object
-      required:
-      - text
+      required: [text]
       properties:
         text:
           type: string
           description: "The turn's text. It must not be blank."
     FrontDeskPromptResponse:
       type: object
+      required: [commandId, state, delivered, queued, position]
       properties:
         commandId:
           type: string
@@ -1164,18 +1235,18 @@ components:
           type: boolean
           description: Whether it waits behind a running turn instead
         position:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: "Its place in the queue when queued, else null"
     FrontDeskRefusal:
       type: object
+      required: [reason]
       properties:
         reason:
           type: string
     GuideResponse:
       type: object
+      required: [variant, detected, markdown, hash]
       properties:
         variant:
           type: string
@@ -1193,6 +1264,7 @@ components:
             \ when this differs from the hash it last read."
     GuideVariantDto:
       type: object
+      required: [name, description]
       properties:
         name:
           type: string
@@ -1200,6 +1272,7 @@ components:
           type: string
     GuideVariantsResponse:
       type: object
+      required: [variants]
       properties:
         variants:
           type: array
@@ -1209,7 +1282,7 @@ components:
       type: object
       properties:
         harness:
-          type: string
+          type: [string, "null"]
           description: CLAUDE or KIMI
         harnessVersion:
           type: string
@@ -1217,7 +1290,7 @@ components:
         models:
           type: array
           items:
-            type: string
+            type: [string, "null"]
           description: "Model ids or aliases, in the order the harness enumerated\
             \ them."
         modelsEnumerated:
@@ -1233,7 +1306,7 @@ components:
         effortLevels:
           type: array
           items:
-            type: string
+            type: [string, "null"]
           description: Effort levels. Ignored when effortSupported is false.
         authenticated:
           type: boolean
@@ -1251,67 +1324,48 @@ components:
     Idea:
       description: "An idea of a project. Its status is derived, never written."
       type: object
+      required: [id, qualifiedId, projectId, projectSlug, title, description, enabledBy,
+        enabledByQualifiedId, status, archived, archiveReason, archivedAt, priority, createdAt,
+        updatedAt]
       properties:
         id:
           type: string
         qualifiedId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
             \ per project and never reused. Every idea API takes it beside the id."
         projectId:
           type: string
         projectSlug:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The project's slug."
         title:
           type: string
           description: "One line: no line break, at most one '.', fewer than 20 whitespace\
             \ characters."
         description:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: At most 3 paragraphs and 600 characters.
         enabledBy:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The one idea of the same project enabling this one.
         enabledByQualifiedId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The enabling idea's logical id (<project slug>-i-<n>); null\
             \ when enabledBy is."
         status:
-          type: string
-          description: "PLANNED (no counted work names it), QUEUED (some does, not\
-            \ all DONE) or DONE (every counted item DONE). DROPPED work is not counted."
-          enum:
-          - PLANNED
-          - QUEUED
-          - DONE
+          $ref: "#/components/schemas/IdeaStatus"
         archived:
           type: boolean
         archiveReason:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
         archivedAt:
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         priority:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: "The ranking among the project's rankable ideas (not archived,\
             \ not DONE): higher sorts first, null after every number. Null until ranked;\
@@ -1321,6 +1375,8 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Instant"
     IdeaArchive:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: Why the idea is archived.
       type: object
       required:
@@ -1330,6 +1386,8 @@ components:
           type: string
           description: "Why the idea is archived."
     IdeaCreate:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: A new idea.
       type: object
       properties:
@@ -1357,70 +1415,51 @@ components:
       description: "One idea, with the work it inspired, the ideas it enables, and\
         \ the idea enabling it."
       type: object
+      required: [id, qualifiedId, projectId, projectSlug, title, description, enabledBy,
+        enabledByQualifiedId, enabledByIdea, status, archived, archiveReason, archivedAt, priority,
+        createdAt, updatedAt, inspired, enables]
       properties:
         id:
           type: string
         qualifiedId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
             \ per project and never reused. Every idea API takes it beside the id."
         projectId:
           type: string
         projectSlug:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The project's slug."
         title:
           type: string
         description:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
         enabledBy:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
         enabledByQualifiedId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The enabling idea's logical id (<project slug>-i-<n>); null\
             \ when enabledBy is."
         enabledByIdea:
           description: "The enabling idea in brief, so a client can say when it is\
             \ archived; null when enabledBy is."
-          type:
-          - object
-          - "null"
+          type: [object, "null"]
           anyOf:
           - $ref: "#/components/schemas/IdeaRef"
           - type: "null"
         status:
-          type: string
-          enum:
-          - PLANNED
-          - QUEUED
-          - DONE
+          $ref: "#/components/schemas/IdeaStatus"
         archived:
           type: boolean
         archiveReason:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
         archivedAt:
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         priority:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: The ranking; null until ranked.
         createdAt:
@@ -1441,11 +1480,12 @@ components:
       type: object
       description: A work item naming the idea as its inspiration. DROPPED items are
         listed and are not counted by the idea's status.
+      required: [id, qualifiedId, title, status, archetype]
       properties:
         id:
           type: string
         qualifiedId:
-          type: string
+          type: [string, "null"]
         title:
           type: string
         status:
@@ -1456,12 +1496,15 @@ components:
       description: "A project's ideas: priority descending, null last, then oldest\
         \ first."
       type: object
+      required: [ideas]
       properties:
         ideas:
           type: array
           items:
             $ref: "#/components/schemas/Idea"
     IdeaPatch:
+      # A merge patch: absent, null and a value are three things.
+      x-qits-raw: true
       description: "A JSON merge patch (RFC 7396) of one idea: title, description,\
         \ enabledBy, priority. An absent property is left alone; null clears description,\
         \ enabledBy or priority. The status is derived and the archive has its own\
@@ -1472,19 +1515,13 @@ components:
           type: string
           description: Cannot be cleared.
         description:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
         enabledBy:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The enabling idea, by its id or its logical id (<project\
             \ slug>-i-<n>); null clears it."
         priority:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: "The ranking: an integer, or null to clear it. Written only\
             \ on an idea that is neither archived nor DONE (else 409). PUT /projects/api/ideas/{id}/priority\
@@ -1493,6 +1530,7 @@ components:
       description: "The ideas a drop renumbered — the moved idea and every rankable\
         \ idea above it — in their new order, highest first."
       type: object
+      required: [items]
       properties:
         items:
           type: array
@@ -1501,28 +1539,34 @@ components:
     IdeaPriority:
       type: object
       description: One idea and the priority it now holds.
+      required: [id, qualifiedId, priority]
       properties:
         id:
           type: string
         qualifiedId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
             \ per project and never reused. Every idea API takes it beside the id."
         priority:
           type: integer
           format: int32
+    IdeaStatus:
+      type: string
+      description: "PLANNED (no counted work names it), QUEUED (some does, not\
+        \ all DONE) or DONE (every counted item DONE). DROPPED work is not counted."
+      enum:
+      - PLANNED
+      - QUEUED
+      - DONE
     IdeaRef:
       type: object
       description: "Another idea, in brief."
+      required: [id, qualifiedId, title, status, archived]
       properties:
         id:
           type: string
         qualifiedId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
             \ per project and never reused. Every idea API takes it beside the id."
         title:
@@ -1532,6 +1576,8 @@ components:
         archived:
           type: boolean
     IdeaReprioritize:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: "Where a dropped idea now sits among its project's rankable ideas:\
         \ directly above or directly below one of them. Exactly one of above and below."
       type: object
@@ -1545,8 +1591,25 @@ components:
     Instant:
       type: string
       format: date-time
+      # Written with 0, 3, 6 or 9 digits of the second, as Java does and Go's time.Time does not.
+      x-qits-raw: true
       examples:
       - 2022-03-10T16:15:50Z
+    InvalidBody:
+      type: object
+      description: "A body that was refused: a message, or a report of the property that breaks its rule."
+      properties:
+        message:
+          type: string
+        status:
+          type: integer
+          format: int32
+        title:
+          type: string
+        violations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Violation"
     LastBackupDto:
       type: object
       properties:
@@ -1558,6 +1621,7 @@ components:
           type: string
     LaunchPin:
       type: object
+      required: [image, version, launches]
       properties:
         image:
           type: string
@@ -1567,6 +1631,7 @@ components:
           type: string
     LaunchPins:
       type: object
+      required: [generatedAt, pins]
       properties:
         generatedAt:
           $ref: "#/components/schemas/Instant"
@@ -1576,6 +1641,7 @@ components:
             $ref: "#/components/schemas/LaunchPin"
     LegalMove:
       type: object
+      required: [to, kind]
       properties:
         to:
           type: string
@@ -1599,6 +1665,7 @@ components:
             \ one is a 409 naming every failing gate."
     ListResponse:
       type: object
+      required: [refinements]
       properties:
         refinements:
           type: array
@@ -1606,6 +1673,7 @@ components:
             $ref: "#/components/schemas/RefinementDto"
     ListResponse1:
       type: object
+      required: [designs]
       properties:
         designs:
           type: array
@@ -1613,6 +1681,7 @@ components:
             $ref: "#/components/schemas/DesignDto"
     ListResponse2:
       type: object
+      required: [attachments]
       properties:
         attachments:
           type: array
@@ -1622,7 +1691,7 @@ components:
       type: object
       properties:
         server:
-          type: string
+          type: [string, "null"]
           description: "qits, the one built-in server"
         narrowProject:
           type: boolean
@@ -1643,10 +1712,7 @@ components:
           format: int32
     NamedAgent:
       type: object
-      required:
-      - name
-      - surface
-      - state
+      required: [name, surface, state, sessionId, commandId]
       properties:
         name:
           type: string
@@ -1666,15 +1732,11 @@ components:
           - BUSY
           - FAILED
         sessionId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "Its harness session, which the next launch resumes; null before\
             \ it ran"
         commandId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The daemon's command running it now — the terminal is /projects/container/{projectId}/terminal/commands/{commandId};\
             \ null while none runs"
         agentId:
@@ -1684,47 +1746,36 @@ components:
             \ the one of commandId"
     NamedAgentLastAnswer:
       type: object
+      required: [commandId, sessionId, state, text, at]
       properties:
         commandId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The command that gave it
         sessionId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: Its agent session
         state:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "That command's state, as the daemon reports it"
         text:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The last answer's text; null before the first
         at:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: When it was given; null before the first
     NamedAgentPromptRequest:
       type: object
-      required:
-      - text
+      required: [text]
       properties:
         text:
           type: string
           description: "The turn's text. It must not be blank."
     NamedAgentPromptResponse:
       type: object
+      required: [commandId, state, delivered, queued, position]
       properties:
         commandId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The command the prompt was given to; null while it is held
         state:
           type: string
@@ -1738,20 +1789,25 @@ components:
           description: "Whether it waits instead: behind a running turn, or for the\
             \ session"
         position:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: "Its place in the daemon's queue when queued there, else null"
     NamedAgentRefusal:
       type: object
       properties:
         reason:
+          description: Why, where the desk refuses.
+          type: string
+        message:
+          description: Why, where the service refuses.
+          type: string
+        error:
+          type: string
+        code:
           type: string
     NamedAgents:
       type: object
-      required:
-      - agents
+      required: [agents]
       properties:
         agents:
           type: array
@@ -1760,11 +1816,12 @@ components:
           description: "Every named agent of the project, the desk first"
     NeedRef:
       type: object
+      required: [id, qualifiedId, title, archetype, status, currentStatus, met]
       properties:
         id:
           type: string
         qualifiedId:
-          type: string
+          type: [string, "null"]
         title:
           type: string
         archetype:
@@ -1777,8 +1834,11 @@ components:
           type: boolean
     NewAttachment:
       type: object
+      required: [label, source, dataBase64]
       properties:
         mimeType:
+          # Not looked at: the type is read from the bytes.
+          x-qits-raw: true
           type: string
         label:
           type: string
@@ -1789,15 +1849,9 @@ components:
         dataBase64:
           type: string
           pattern: \S
-      required:
-      - label
-      - source
-      - dataBase64
     NewDesign:
       type: object
-      required:
-      - title
-      - html
+      required: [title, html]
       properties:
         title:
           type: string
@@ -1806,10 +1860,12 @@ components:
           type: string
           pattern: \S
         sourceRoute:
-          type: string
+          type: [string, "null"]
         truncated:
           type: boolean
     NewPitch:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: A new pitch and its version 1.
       type: object
       required:
@@ -1864,6 +1920,8 @@ components:
           type: string
           description: Version 1's note
     NewPitchVersion:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: The next version of a pitch.
       type: object
       required:
@@ -1883,20 +1941,9 @@ components:
     PitchDetail:
       description: "A pitch with every version, oldest first, no HTML."
       type: object
-      required:
-      - id
-      - agent
-      - repositoryId
-      - route
-      - screenshot
-      - kind
-      - viewport
-      - manifestVersion
-      - title
-      - latestVersion
-      - createdAt
-      - updatedAt
-      - versions
+      required: [id, agent, repositoryId, repositoryName, route, screenshot, kind, viewport,
+        colorScheme, manifestVersion, title, note, latestVersion, archivedAt, createdAt, updatedAt,
+        versions]
       properties:
         id:
           type: string
@@ -1905,7 +1952,7 @@ components:
         repositoryId:
           type: string
         repositoryName:
-          type: string
+          type: [string, "null"]
         route:
           type: string
         screenshot:
@@ -1915,24 +1962,27 @@ components:
         viewport:
           $ref: "#/components/schemas/PitchViewport"
         colorScheme:
-          $ref: "#/components/schemas/PitchColorScheme"
+          oneOf:
+          - $ref: "#/components/schemas/PitchColorScheme"
+          - type: "null"
         manifestVersion:
           type: string
         title:
           type: string
         note:
-          type: string
+          type: [string, "null"]
         latestVersion:
           type: integer
           format: int32
         archivedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         createdAt:
           $ref: "#/components/schemas/Instant"
-          type: string
         updatedAt:
           $ref: "#/components/schemas/Instant"
-          type: string
         versions:
           type: array
           items:
@@ -1946,8 +1996,7 @@ components:
       - ERROR
     PitchList:
       type: object
-      required:
-      - pitches
+      required: [pitches]
       properties:
         pitches:
           type: array
@@ -1956,19 +2005,8 @@ components:
     PitchSummary:
       type: object
       description: A pitch without its versions or its HTML.
-      required:
-      - id
-      - agent
-      - repositoryId
-      - route
-      - screenshot
-      - kind
-      - viewport
-      - manifestVersion
-      - title
-      - latestVersion
-      - createdAt
-      - updatedAt
+      required: [id, agent, repositoryId, repositoryName, route, screenshot, kind, viewport,
+        colorScheme, manifestVersion, title, note, latestVersion, archivedAt, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -1978,7 +2016,7 @@ components:
         repositoryId:
           type: string
         repositoryName:
-          type: string
+          type: [string, "null"]
           description: "The repository's name, null when it answers to none"
         route:
           type: string
@@ -1991,39 +2029,36 @@ components:
         viewport:
           $ref: "#/components/schemas/PitchViewport"
         colorScheme:
-          $ref: "#/components/schemas/PitchColorScheme"
+          oneOf:
+          - $ref: "#/components/schemas/PitchColorScheme"
+          - type: "null"
           description: Null for an app with no colour schemes
-          type: string
         manifestVersion:
           type: string
           description: The @routes bundle version the screenshot came from
         title:
           type: string
         note:
-          type: string
+          type: [string, "null"]
         latestVersion:
           type: integer
           format: int32
           description: The newest version number
         archivedAt:
-          $ref: "#/components/schemas/Instant"
           description: When it was archived; null while it is not
-          type: string
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         createdAt:
           $ref: "#/components/schemas/Instant"
-          type: string
         updatedAt:
           $ref: "#/components/schemas/Instant"
-          type: string
     PitchVersion:
       description: "One version of a pitch with its HTML — agent-authored, unsanitised,\
         \ for a sandboxed script-free frame only."
       type: object
-      required:
-      - number
-      - html
-      - htmlBytes
-      - createdAt
+      required: [number, html, htmlBytes, note, createdAt]
       properties:
         number:
           type: integer
@@ -2034,17 +2069,13 @@ components:
           type: integer
           format: int32
         note:
-          type: string
+          type: [string, "null"]
         createdAt:
           $ref: "#/components/schemas/Instant"
-          type: string
     PitchVersionSummary:
       type: object
       description: "One version of a pitch, without its HTML."
-      required:
-      - number
-      - htmlBytes
-      - createdAt
+      required: [number, htmlBytes, note, createdAt]
       properties:
         number:
           type: integer
@@ -2055,11 +2086,10 @@ components:
           format: int32
           description: The HTML's UTF-8 length
         note:
-          type: string
+          type: [string, "null"]
           description: What changed
         createdAt:
           $ref: "#/components/schemas/Instant"
-          type: string
     PitchViewport:
       type: string
       enum:
@@ -2070,6 +2100,7 @@ components:
       description: "A refinement room and a technical process id, already settled:\
         \ ensure-container's answer, kept for the consumers that still call that door."
       type: object
+      required: [refinement, technicalProcessId]
       properties:
         refinement:
           $ref: "#/components/schemas/RefinementDto"
@@ -2077,6 +2108,7 @@ components:
           type: string
     ProjectDeliveryDto:
       type: object
+      required: [enabled, startRefined, approves]
       properties:
         enabled:
           type: boolean
@@ -2088,6 +2120,7 @@ components:
             type: string
     ProjectDnsRecordDto:
       type: object
+      required: [domain, type, value]
       properties:
         domain:
           type: string
@@ -2103,6 +2136,7 @@ components:
       - CNAME
     ProjectDto:
       type: object
+      required: [id, name, slug, description, dns, frontDeskLifecycle, delivery, standingAgents]
       properties:
         id:
           type: string
@@ -2111,9 +2145,11 @@ components:
         slug:
           type: string
         description:
-          type: string
+          type: [string, "null"]
         dns:
-          $ref: "#/components/schemas/ProjectDnsRecordDto"
+          oneOf:
+          - $ref: "#/components/schemas/ProjectDnsRecordDto"
+          - type: "null"
         frontDeskLifecycle:
           $ref: "#/components/schemas/FrontDeskLifecycle"
         delivery:
@@ -2124,6 +2160,7 @@ components:
             $ref: "#/components/schemas/StandingAgentDto"
     StandingAgentDto:
       type: object
+      required: [name, description, surface]
       properties:
         name:
           type: string
@@ -2136,13 +2173,28 @@ components:
         \ and epics: one entry per entity that has any, in the project listing's tree\
         \ order."
       type: object
+      required: [workspaces]
       properties:
         workspaces:
           type: array
           items:
             $ref: "#/components/schemas/WorkEntityWorkspaces"
+    Refusal:
+      type: object
+      description: "What was refused, in words. error is the refusal's name, where it has one; code names the thing a 404 says is not there."
+      required: [message]
+      properties:
+        message:
+          type: string
+        error:
+          type: string
+        code:
+          type: string
     RefinementDto:
       type: object
+      required: [id, entityId, qualifiedId, epicId, projectId, projectSlug, repositoryId,
+        repositoryName, label, runtimeStatus, runtimeError, agentActivity, createdAt, sessionId,
+        commandId, deskStatus, deskDetail, deskBase]
       properties:
         id:
           type: integer
@@ -2150,38 +2202,38 @@ components:
         entityId:
           type: string
         qualifiedId:
-          type: string
+          type: [string, "null"]
           description: "The qualified id of the room's work item (qits-100)."
         epicId:
           type: string
         projectId:
           type: string
         projectSlug:
-          type: string
+          type: [string, "null"]
           description: "The project's slug."
         repositoryId:
           type: string
         repositoryName:
-          type: string
+          type: [string, "null"]
           description: "The name of the project's wrapper repository."
         label:
           type: string
         runtimeStatus:
           type: string
         runtimeError:
-          type: string
+          type: [string, "null"]
         agentActivity:
-          type: string
+          type: [string, "null"]
         createdAt:
           $ref: "#/components/schemas/Instant"
         sessionId:
-          type: string
+          type: [string, "null"]
         commandId:
-          type: string
+          type: [string, "null"]
         deskStatus:
-          type: string
+          type: [string, "null"]
         deskDetail:
-          type: string
+          type: [string, "null"]
         deskBase:
           type: string
         agentId:
@@ -2191,6 +2243,7 @@ components:
             \ then, not under deskBase"
     RefinementResponse:
       type: object
+      required: [refinement]
       properties:
         refinement:
           $ref: "#/components/schemas/RefinementDto"
@@ -2210,39 +2263,48 @@ components:
       - AGENT_CONFIG
     RepositoryDto:
       type: object
+      required: [id, name, backupUrl, mainBranch, archetype, component, projectId, lastBackup,
+        cloneUrl]
       properties:
         id:
           type: string
         name:
           type: string
         backupUrl:
-          type: string
+          type: [string, "null"]
         mainBranch:
           type: string
         archetype:
           $ref: "#/components/schemas/RepositoryArchetype"
         component:
-          type: string
+          type: [string, "null"]
         projectId:
           type: string
         lastBackup:
-          $ref: "#/components/schemas/LastBackupDto"
+          description: When the last backup ran; null before the first.
+          type: [string, "null"]
+          format: date-time
+          # As the git host wrote it.
+          x-qits-raw: true
         cloneUrl:
           type: string
     Response:
       type: object
+      required: [project]
       properties:
         project:
           $ref: "#/components/schemas/ProjectDto"
     Response3:
       type: object
+      required: [domain, domainDetail]
       properties:
         domain:
           $ref: "#/components/schemas/DomainOutcome"
         domainDetail:
-          type: string
+          type: [string, "null"]
     Response5:
       type: object
+      required: [entries]
       properties:
         entries:
           type: array
@@ -2250,16 +2312,19 @@ components:
             $ref: "#/components/schemas/Entry2"
     Response6:
       type: object
+      required: [project]
       properties:
         project:
           $ref: "#/components/schemas/ProjectDto"
     Response7:
       type: object
+      required: [success]
       properties:
         success:
           type: boolean
     Response9:
       type: object
+      required: [project, wrapper]
       properties:
         project:
           $ref: "#/components/schemas/ProjectDto"
@@ -2267,19 +2332,21 @@ components:
           $ref: "#/components/schemas/RepositoryDto"
     RevisionDto:
       type: object
+      required: [id, surface, changedBy, changedAt, snapshot]
       properties:
         id:
           type: string
         surface:
           type: string
         changedBy:
-          type: string
+          type: [string, "null"]
         changedAt:
           $ref: "#/components/schemas/Instant"
         snapshot:
           type: string
     RevisionListResponse:
       type: object
+      required: [revisions]
       properties:
         revisions:
           type: array
@@ -2287,15 +2354,35 @@ components:
             $ref: "#/components/schemas/RevisionDto"
     SaveRequest:
       type: object
-      required:
-      - content
+      required: [content]
       properties:
         content:
+          # Absent is refused in the service's own words. Empty is taken.
+          x-qits-raw: true
           type: string
         serializedPrompt:
+          type: [string, "null"]
+    StaleDesign:
+      type: object
+      description: "The design has moved on: current is what it is now."
+      required: [message, current]
+      properties:
+        message:
           type: string
+        current:
+          $ref: "#/components/schemas/DesignAsStored"
+    StalePage:
+      type: object
+      description: "The page has moved on: current is what it is now. A conflict of another kind has the message alone."
+      required: [message]
+      properties:
+        message:
+          type: string
+        current:
+          $ref: "#/components/schemas/DossierPageDto"
     SurfaceListResponse:
       type: object
+      required: [surfaces, builtInServers]
       properties:
         surfaces:
           type: array
@@ -2312,7 +2399,7 @@ components:
       type: object
       properties:
         harness:
-          type: string
+          type: [string, "null"]
         model:
           type: string
           description: Empty means the harness's own default.
@@ -2322,7 +2409,7 @@ components:
         remoteControl:
           type: boolean
         permissionMode:
-          type: string
+          type: [string, "null"]
           description: SKIP_PERMISSIONS or PROMPT
         activityTracking:
           type: boolean
@@ -2366,6 +2453,11 @@ components:
       - SETTLE
     TransitionedEntity:
       type: object
+      required: [id, archetype, projectId, projectSlug, number, qualifiedId, title, slug,
+        slugScope, description, status, statusBefore, ticketType, impetus, assignee, assigneeType,
+        assigneeId, createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId, outcome,
+        repositoryId, implementedAt, implementingAt, parent, position, priority, createdAt,
+        updatedAt, changedBy, tags]
       properties:
         id:
           type: string
@@ -2374,13 +2466,13 @@ components:
         projectId:
           type: string
         projectSlug:
-          type: string
+          type: [string, "null"]
           description: "The project's slug."
         number:
           type: integer
           format: int64
         qualifiedId:
-          type: string
+          type: [string, "null"]
         title:
           type: string
         slug:
@@ -2388,48 +2480,60 @@ components:
         slugScope:
           type: string
         description:
-          type: string
+          type: [string, "null"]
         status:
           type: string
         statusBefore:
-          type: string
+          type: [string, "null"]
         ticketType:
-          $ref: "#/components/schemas/TicketType"
+          oneOf:
+          - $ref: "#/components/schemas/TicketType"
+          - type: "null"
         impetus:
-          type: string
+          type: [string, "null"]
         assignee:
-          type: string
+          type: [string, "null"]
           description: "The holder's name. A name from before the ids has no assigneeType and
             no assigneeId."
         assigneeType:
-          $ref: "#/components/schemas/AssigneeType"
+          oneOf:
+          - $ref: "#/components/schemas/AssigneeType"
+          - type: "null"
         assigneeId:
-          type: string
+          type: [string, "null"]
           format: uuid
           description: "The holder's id: a user's subject at qits-idp, or an agent's id at
             qits-workspaces."
         createdBy:
-          type: string
+          type: [string, "null"]
         supersededBy:
-          type: string
+          type: [string, "null"]
         supersededByQualifiedId:
-          type: string
+          type: [string, "null"]
           description: "The qualified id of the item supersededBy names."
         parentQualifiedId:
-          type: string
+          type: [string, "null"]
           description: "The qualified id of the parent."
         outcome:
-          $ref: "#/components/schemas/WorkOutcome"
+          oneOf:
+          - $ref: "#/components/schemas/WorkOutcome"
+          - type: "null"
         repositoryId:
-          type: string
+          type: [string, "null"]
         implementedAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         implementingAt:
-          $ref: "#/components/schemas/Instant"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         parent:
-          type: string
+          type: [string, "null"]
         position:
-          type: integer
+          type: [integer, "null"]
           format: int32
         priority:
           type: integer
@@ -2439,10 +2543,12 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Instant"
         changedBy:
-          type: string
+          type: [string, "null"]
         blocked:
           type: boolean
         acceptanceCriteria:
+          # Sent when it is empty too; absent where the kind has none.
+          x-qits-raw: true
           type: array
           items:
             type: string
@@ -2469,6 +2575,8 @@ components:
         errorIssue:
           type: string
         needs:
+          # Sent when it is empty too; absent where the kind has none.
+          x-qits-raw: true
           type: array
           items:
             $ref: "#/components/schemas/NeedRef"
@@ -2481,15 +2589,16 @@ components:
       pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
     UpdateDesign:
       type: object
-      required:
-      - title
+      required: [title]
       properties:
         title:
           type: string
           pattern: \S
         html:
-          type: string
+          type: [string, "null"]
         version:
+          # Absent is refused in the service's own words.
+          x-qits-raw: true
           type: integer
           format: int64
         truncated:
@@ -2498,16 +2607,25 @@ components:
       type: object
       properties:
         name:
-          type: string
+          type: [string, "null"]
         description:
+          type: [string, "null"]
+    Violation:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
           type: string
     WorkAgentWaitingReport:
       description: Whether the agent session working an entity is waiting for a person.
       type: object
-      required:
-      - waiting
+      required: [waiting]
       properties:
         waiting:
+          # Absent is refused in the service's own words.
+          x-qits-raw: true
           type: boolean
           description: true when the session ended its turn with nothing in flight;
             false when it is working again
@@ -2531,6 +2649,7 @@ components:
     WorkAudit:
       description: "A work entity's change history, newest first."
       type: object
+      required: [entries]
       properties:
         entries:
           type: array
@@ -2539,14 +2658,14 @@ components:
     WorkBlockAnswer:
       description: A work entity's block flag as the write left it.
       type: object
+      required: [block]
       properties:
         block:
           $ref: "#/components/schemas/EntityBlock"
     WorkBlockRequest:
       description: "What the block flag should become, and why."
       type: object
-      required:
-      - blocked
+      required: [blocked]
       properties:
         blocked:
           type: boolean
@@ -2558,13 +2677,7 @@ components:
     WorkBrief:
       type: object
       description: "One work item, in brief."
-      required:
-      - id
-      - qualifiedId
-      - archetype
-      - status
-      - title
-      - updatedAt
+      required: [id, qualifiedId, archetype, status, title, updatedAt]
       properties:
         id:
           type: string
@@ -2575,7 +2688,6 @@ components:
         archetype:
           $ref: "#/components/schemas/Archetype"
           description: The item's archetype.
-          type: string
         status:
           type: string
           description: The status word as stored.
@@ -2585,18 +2697,20 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Instant"
           description: When the item was last written.
-          type: string
     WorkBriefs:
       description: "The work items a caller named, each in brief, in the order the\
         \ ids were first named. An id that names nothing in the project — unknown,\
         \ another project's, or malformed — is left out."
       type: object
+      required: [briefs]
       properties:
         briefs:
           type: array
           items:
             $ref: "#/components/schemas/WorkBrief"
     WorkChildCreate:
+      # Checked against the create schema of the child's archetype.
+      x-qits-raw: true
       description: "A new child: the child archetype's create schema (FEATURE under\
         \ an epic, TASK under a feature) without archetype, parent and project, which\
         \ the path decides."
@@ -2622,6 +2736,7 @@ components:
     WorkChildren:
       description: "A work entity's direct children, in membership order."
       type: object
+      required: [children]
       properties:
         children:
           type: array
@@ -2630,10 +2745,13 @@ components:
     WorkCommentAnswer:
       description: One comment on a work entity's thread.
       type: object
+      required: [comment]
       properties:
         comment:
           $ref: "#/components/schemas/CommentDto"
     WorkCommentCreate:
+      # A blank body is a violation report, no body a message.
+      x-qits-raw: true
       description: A remark for a work entity's thread.
       type: object
       required:
@@ -2646,12 +2764,14 @@ components:
     WorkCommentDeleted:
       description: The comment is gone.
       type: object
+      required: [success]
       properties:
         success:
           type: boolean
     WorkCommentList:
       description: "A work entity's thread, oldest first."
       type: object
+      required: [entries]
       properties:
         entries:
           type: array
@@ -2659,10 +2779,13 @@ components:
             $ref: "#/components/schemas/WorkCommentListEntry"
     WorkCommentListEntry:
       type: object
+      required: [comment]
       properties:
         comment:
           $ref: "#/components/schemas/CommentDto"
     WorkCommentPatch:
+      # A merge patch.
+      x-qits-raw: true
       description: "A JSON merge patch (RFC 7396) of one comment. body is the only\
         \ property and is required: it replaces the text, and may not be null or blank.\
         \ id, entityId, author, authorName, authorAgentOf, createdAt, updatedAt and editable are\
@@ -2675,6 +2798,8 @@ components:
           type: string
           description: "The remark as it should now read, Markdown."
     WorkCreate:
+      # Every property is checked against the create schema of its archetype, and all complaints are one 400.
+      x-qits-raw: true
       description: "A new work entity of any archetype: the archetype, plus exactly\
         \ the body GET /projects/api/work/archetypes/{archetype}/schemas/create describes\
         \ for it. A root (EPIC, TICKET, ISSUE) names its project, a node (FEATURE,\
@@ -2686,7 +2811,6 @@ components:
         archetype:
           $ref: "#/components/schemas/Archetype"
           description: "EPIC, TICKET, FEATURE, TASK or ISSUE"
-          type: string
         project:
           type: string
           description: "A root's project: its slug, its name or its id."
@@ -2759,22 +2883,25 @@ components:
     WorkDeleted:
       description: The entity and its subtree are gone.
       type: object
+      required: [success]
       properties:
         success:
           type: boolean
     WorkDispatchAnswer:
       description: The dispatch a press made.
       type: object
+      required: [dispatch]
       properties:
         dispatch:
           $ref: "#/components/schemas/EntityDispatchDto"
     WorkDispatchRequest:
       description: Which of the two dispatch actions to press.
       type: object
-      required:
-      - mode
+      required: [mode]
       properties:
         mode:
+          # Taken in any case, and refused in the service's own words.
+          x-qits-raw: true
           type: string
           enum: [FLOW, PHASE]
           description: "FLOW (every phase from here on) or PHASE (the next one only), in any case."
@@ -2786,12 +2913,14 @@ components:
     WorkDispatchState:
       description: What a press would start now.
       type: object
+      required: [state]
       properties:
         state:
           $ref: "#/components/schemas/EntityDispatchStateDto"
     WorkDossier:
       description: "A work entity's dossier pages, in position order."
       type: object
+      required: [pages]
       properties:
         pages:
           type: array
@@ -2801,6 +2930,7 @@ components:
       description: "One inlined figure: what it is, the URL and markdown line that\
         \ render it, and the pages that name it."
       type: object
+      required: [id, kind, mimeType, label, url, markdown, pageIds, createdAt]
       properties:
         id:
           type: string
@@ -2821,6 +2951,8 @@ components:
         createdAt:
           $ref: "#/components/schemas/Instant"
     WorkDossierAssetInline:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: A figure of the entity's refinement to copy into its dossier.
       type: object
       required:
@@ -2839,6 +2971,7 @@ components:
     WorkDossierAssetInlined:
       description: "What was inlined, and the markdown line that renders it."
       type: object
+      required: [id, kind, mimeType, label, url, markdown]
       properties:
         id:
           type: string
@@ -2855,12 +2988,15 @@ components:
     WorkDossierAssetList:
       description: "The figures a dossier inlines, by label."
       type: object
+      required: [assets]
       properties:
         assets:
           type: array
           items:
             $ref: "#/components/schemas/WorkDossierAssetEntry"
     WorkDossierPageCreate:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: "A new page, appended to the dossier."
       type: object
       required:
@@ -2876,10 +3012,13 @@ components:
     WorkDossierPageDeleted:
       description: The page is gone.
       type: object
+      required: [success]
       properties:
         success:
           type: boolean
     WorkDossierPageMove:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: Where a page should now sit.
       type: object
       required:
@@ -2890,6 +3029,8 @@ components:
           format: int32
           description: "Where it goes, counted from 0."
     WorkDossierPageWrite:
+      # A number or a boolean is taken for its text, as Jackson took it.
+      x-qits-raw: true
       description: "A retitle, a rewrite, or both — with the version the writer read."
       type: object
       properties:
@@ -2908,12 +3049,13 @@ components:
     WorkEntityWorkspaces:
       type: object
       description: The workspaces a dispatch stood on one ticket's or epic's branch.
+      required: [workId, qualifiedId, workspaces]
       properties:
         workId:
           type: string
           description: The work entity's id (UUID).
         qualifiedId:
-          type: string
+          type: [string, "null"]
           description: "The work entity's qualified id, <projectSlug>-<n>."
         workspaces:
           type: array
@@ -2923,6 +3065,7 @@ components:
     WorkList:
       description: "A project's work entities, in tree order."
       type: object
+      required: [entities]
       properties:
         entities:
           type: array
@@ -2954,6 +3097,8 @@ components:
       - INVALID
       - WONT_DO
     WorkPatch:
+      # A merge patch: absent, null and a value are three things.
+      x-qits-raw: true
       description: "A JSON merge patch (RFC 7396) of one work entity. An absent property\
         \ is left as it is; an explicit null clears it. At least one property must\
         \ be named. status, archetype, membership, supersededBy and blocked are refused\
@@ -2966,14 +3111,10 @@ components:
           type: string
           description: The label. Cannot be cleared.
         description:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The long-form Markdown body; null clears it.
         impetus:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: A ticket's impetus; null clears it.
         ticketType:
           type: string
@@ -2981,39 +3122,29 @@ components:
             \ the platform filed and will close itself, and retyping one away from\
             \ it takes it over. Cannot be cleared."
         assignee:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "Who holds an epic or a ticket: the name of a user or of a live
             agent of the project; user:<name> or agent:<name> where both have the name. Null or blank
             clears the assignee. The present holder restated is never refused."
         assigneeType:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           enum:
           - USER
           - AGENT
           - null
           description: "What assigneeId is the id of; goes with assigneeId."
         assigneeId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           format: uuid
           description: "The holder by id instead of by name; goes with assigneeType."
         expectedAssignee:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "Who holds the item now, by name, as you know it; user:<name> and agent:<name>
             say which of the two. For a holder without an id; else state expectedAssigneeId. Null is
             nobody. Ignored when the write does not change the assignee. When both are stated, both
             must fit."
         expectedAssigneeId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           format: uuid
           description: "Who holds the item now, by id, as you know it; null is nobody. A write that
             changes the assignee is a 409 when somebody else holds the item. A project agent that
@@ -3027,12 +3158,10 @@ components:
             Setting it moves the item's status to IMPLEMENTED; clearing it takes an
             IMPLEMENTED item back to IMPLEMENTING (or READY_FOR_DEV when it was never
             marked implementing).
-          type:
-          - string
-          - "null"
-          anyOf:
-          - $ref: "#/components/schemas/Instant"
-          - type: "null"
+          type: [string, "null"]
+          format: date-time
+          # As Java writes it, like Instant.
+          x-qits-raw: true
         implementingAt:
           $ref: "#/components/schemas/Instant"
           description: "A feature's or task's implementing marker (ISO-8601 instant):\
@@ -3041,11 +3170,8 @@ components:
             \ status to IMPLEMENTING when it is not already there or further. On a\
             \ task it also stamps the task's feature the first time, and moves an\
             \ epic still READY_FOR_DEV to IMPLEMENTING."
-          type: string
         acceptanceCriteria:
-          type:
-          - array
-          - "null"
+          type: [array, "null"]
           items:
             type: string
           description: "An epic's or ticket's acceptance criteria, the whole list\
@@ -3055,16 +3181,12 @@ components:
             \ freeze); from READY_FOR_DEV on a changed list is a 409, and restating\
             \ the same list passes."
         inspiredBy:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The work's inspiration, on every archetype: the id or the logical\
             \ id (<project slug>-i-<n>) of an idea of the same project; null clears it. Editable at every status. Setting,\
             \ changing or clearing it re-derives the ideas' status."
         priority:
-          type:
-          - integer
-          - "null"
+          type: [integer, "null"]
           format: int32
           description: "The ranking among siblings, on every archetype: higher sorts\
             \ first; 0 by default, so a negative priority sorts below unranked work;\
@@ -3072,9 +3194,7 @@ components:
             \ outside every scope freeze; null writes 0. PUT /projects/api/work/{qualifiedId}/priority\
             \ ranks by drop instead."
         tags:
-          type:
-          - array
-          - "null"
+          type: [array, "null"]
           items:
             $ref: "#/components/schemas/WorkTag"
           description: "The work's tags, on every archetype, the whole set: RESERVED_FOR_HUMAN\
@@ -3086,9 +3206,7 @@ components:
             \ or null clears them. An unknown tag is a 400 naming the legal ones.\
             \ A transition never changes them."
         needs:
-          type:
-          - array
-          - "null"
+          type: [array, "null"]
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What an epic, a ticket, a feature or a task waits for (qits-1903),\
@@ -3096,9 +3214,7 @@ components:
             \ it must reach. Editable at every status, outside every scope freeze;\
             \ an empty array or null clears them. A transition never changes them."
         errorIssue:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           pattern: "^[0-9a-f]{32}$"
           description: "A ticket's error issue: the qits-observability fingerprint\
             \ (32 lower-case hex digits) it was made from; null clears it. Refused\
@@ -3107,6 +3223,7 @@ components:
       description: "The siblings a drop renumbered — the moved item and every one\
         \ above it — in their new order, highest first."
       type: object
+      required: [items]
       properties:
         items:
           type: array
@@ -3115,6 +3232,7 @@ components:
     WorkPriority:
       type: object
       description: One sibling and the priority it now holds.
+      required: [qualifiedId, priority]
       properties:
         qualifiedId:
           type: string
@@ -3124,9 +3242,13 @@ components:
     WorkRefinementAnswer:
       description: A work entity's refinement room; null on a read that found none.
       type: object
+      required: [refinement]
       properties:
         refinement:
-          $ref: "#/components/schemas/RefinementDto"
+          description: Null when the item has no room.
+          oneOf:
+          - $ref: "#/components/schemas/RefinementDto"
+          - type: "null"
         technicalProcessId:
           type: string
           description: "Only when an open asked for the session too: a process that is already settled."
@@ -3142,6 +3264,8 @@ components:
           type: string
           description: "The sibling this item then sits directly below: its qualified id or its id."
     WorkStatusMove:
+      # Read as Jackson read it: every complaint has its own words.
+      x-qits-raw: true
       description: "A lifecycle move: the status to move to, and — for a move into\
         \ DROPPED — why the work is closed and what answers for it."
       type: object
@@ -3163,25 +3287,19 @@ components:
             \ by itself; INVALID — it never was a problem; WONT_DO — a decision was\
             \ taken not to do it (scratch and probe items too). Reopening (DROPPED\
             \ to REPORTED) clears it."
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           anyOf:
           - $ref: "#/components/schemas/WorkOutcome"
           - type: "null"
         supersededBy:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The item that answers for the drop, by qualified id (<projectSlug>-<n>)\
             \ or UUID: required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED,\
             \ refused with OBSOLETE, INVALID or WONT_DO and with any move not into\
             \ DROPPED. It must name an item of the same project, never the item itself.\
             \ Reopening clears it."
         reason:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "An issue's move only, written on its thread: required and\
             \ one line with OBSOLETE, and with RESOLVED from the desk or a platform\
             \ service (qits:system); optional with RESOLVED from a person (the answer).\
@@ -3194,6 +3312,7 @@ components:
     WorkWorkspaces:
       description: The workspaces a dispatch stood on a work entity's branch.
       type: object
+      required: [workspaces]
       properties:
         workspaces:
           type: array
@@ -3201,24 +3320,27 @@ components:
             $ref: "#/components/schemas/WorkspaceReferenceDto"
     WorkspaceReferenceDto:
       type: object
+      required: [agentId, workspaceRowId, repositoryId, workspaceId, branch, status]
       properties:
         agentId:
           type: string
         workspaceRowId:
-          type: integer
+          type: [integer, "null"]
           format: int64
         repositoryId:
           type: string
         workspaceId:
-          type: string
+          type: [string, "null"]
         branch:
-          type: string
+          type: [string, "null"]
         status:
-          type: string
+          type: [string, "null"]
     WrapperClosing:
       type: object
       description: "One VERIFIED ticket's wrapper branch, its ledger row and request,\
         \ and the verdict the platform's close rules hold of it now."
+      required: [ticket, branch, verdict, step, requestId, requestQualifiedId, requestState,
+        approval, version]
       properties:
         ticket:
           type: string
@@ -3239,41 +3361,30 @@ components:
           - CLOSING
           - UNPROVEN
         step:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The wrapper ledger row's step; null when there is no row
         requestId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: The request the row names; null when none
         requestQualifiedId:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: That request's qualified id
         requestState:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: That request's state
         approval:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "That request's approval state as the release-request read\
             \ derives it: NOT_REQUIRED, WAITING, APPROVED or DECLINED; null when no\
             \ request"
         version:
-          type:
-          - string
-          - "null"
+          type: [string, "null"]
           description: "The row's version (RELEASED, LIVE)"
     WrapperClosings:
       description: "Every VERIFIED ticket of a project, with where its wrapper closing\
         \ stands."
       type: object
+      required: [closings]
       properties:
         closings:
           type: array
@@ -3308,6 +3419,16 @@ paths:
           description: Not Allowed
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Report
       tags:
       - Agent Capability Controller
@@ -3391,6 +3512,10 @@ paths:
           description: Not Allowed
         "500":
           description: Credential Not Set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Resolved document
       tags:
       - Agent Configuration Controller
@@ -3503,6 +3628,16 @@ paths:
           description: Not Allowed
         "400":
           description: "The key is not env.<VAR>, or the value is blank or larger than 16 KiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Set Credential
       tags:
       - Agent Mcp Catalog Controller
@@ -3540,8 +3675,16 @@ paths:
           description: Not Allowed
         "400":
           description: "The key is not env.<VAR>, or a catalog entry still names it"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "No credential is stored under the key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Delete Credential
       tags:
       - Agent Mcp Catalog Controller
@@ -3577,6 +3720,16 @@ paths:
           description: Not Allowed
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Save
       tags:
       - Agent Mcp Catalog Controller
@@ -3603,6 +3756,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Agent Mcp Catalog Controller
@@ -3627,6 +3792,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Delete
       tags:
       - Agent Mcp Catalog Controller
@@ -3683,8 +3860,22 @@ paths:
           description: Not Authorized
         "403":
           description: "The delivery desk editing its own brief, project.delivery, or the development guide"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Update
       tags:
       - Agent Surface Configuration Controller
@@ -3712,6 +3903,12 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Agent Surface Configuration Controller
@@ -3741,6 +3938,12 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Revisions
       tags:
       - Agent Surface Configuration Controller
@@ -3769,6 +3972,12 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Development Guide Controller
@@ -3862,12 +4071,26 @@ paths:
                 $ref: "#/components/schemas/IdeaList"
         "400":
           description: "No project named, or a status naming none"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Idea Controller
       security:
@@ -3925,14 +4148,38 @@ paths:
         "400":
           description: "No project, a title, description or enabledBy breaking its\
             \ rule"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
             \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Idea Controller
       security:
@@ -4001,17 +4248,39 @@ paths:
         "400":
           description: "Not an object, empty, an unknown or server-owned property,\
             \ a null title, or a value breaking its rule"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
             \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No idea with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: A priority written on an archived or DONE idea; nothing is
             written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Idea Controller
       security:
@@ -4061,6 +4330,10 @@ paths:
                 $ref: "#/components/schemas/IdeaDetail"
         "404":
           description: No idea with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -4119,14 +4392,32 @@ paths:
                 $ref: "#/components/schemas/Idea"
         "400":
           description: No reason
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
             \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No idea with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Idea Controller
       security:
@@ -4195,16 +4486,38 @@ paths:
           description: "Both anchors or neither; an anchor naming no idea, naming\
             \ the idea itself, naming another project's idea, or naming an archived\
             \ or DONE idea"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "A plain agent (qits:agent without the desk roles) is refused\
             \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No idea with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: The idea is archived or DONE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Idea Controller
       security:
@@ -4251,8 +4564,16 @@ paths:
           description: "A plain agent (qits:agent without the desk roles) is refused\
             \ every idea write, and a desk that is not the platform's is refused outside its own project;\
             \ nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No idea with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
       tags:
@@ -4364,10 +4685,28 @@ paths:
           description: Not Authorized
         "403":
           description: "An agent or the delivery desk outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: "No project named"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "No such project, or no such repository in it"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Pitch Controller
       security:
@@ -4428,12 +4767,34 @@ paths:
           description: Not Authorized
         "403":
           description: "A caller that is not a named agent of the project, whatever its roles"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: "A field that is missing or not one of its values, or an empty html"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "No such project, or no such repository in it"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "413":
           description: "The html is too large"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Pitch Controller
       security:
@@ -4465,6 +4826,16 @@ paths:
           description: Not Authorized
         "403":
           description: "An agent or the delivery desk outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Pitch Controller
       security:
@@ -4514,8 +4885,16 @@ paths:
         "403":
           description: "A caller that is neither the pitch's agent nor holds qits:admin, qits:admin-agent or
             qits:desk-admin; or an agent or the delivery desk outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "No such pitch"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Pitch Controller
       security:
@@ -4579,14 +4958,34 @@ paths:
           description: Not Authorized
         "403":
           description: "A caller that is not the pitch's agent, whatever its roles"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: "An empty html"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "No such pitch"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "The pitch is archived"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "413":
           description: "The html is too large"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Pitch Controller
       security:
@@ -4625,6 +5024,22 @@ paths:
           description: Not Authorized
         "403":
           description: "An agent or the delivery desk outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Pitch Controller
       security:
@@ -4687,13 +5102,59 @@ paths:
         "409":
           description: The supplied slug already names another project — slugs are
             unique
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: Not Allowed. Of the delivery desks only the platform's creates
             a project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: "Refused by the git host"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Create
       tags:
       - Project Controller
@@ -4729,8 +5190,28 @@ paths:
           description: Not Authorized
         "403":
           description: "The delivery desk naming another project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Update
       tags:
       - Project Controller
@@ -4762,6 +5243,10 @@ paths:
           description: Not Allowed
         "404":
           description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Project Controller
@@ -4789,8 +5274,46 @@ paths:
                 $ref: "#/components/schemas/Response7"
         "401":
           description: Not Authorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: Not Allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: "Refused by the git host"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Delete
       tags:
       - Project Controller
@@ -4828,10 +5351,40 @@ paths:
                 $ref: "#/components/schemas/RepositoryDto"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: "Refused by the git host"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Controller
       security:
@@ -4861,6 +5414,22 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Agent Container Controller
@@ -4888,6 +5457,22 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Agent Container Controller
       security:
@@ -4916,6 +5501,34 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Ensure
       tags:
       - Agent Container Controller
@@ -4945,6 +5558,34 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Stop
       tags:
       - Agent Container Controller
@@ -4991,11 +5632,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/NamedAgentRefusal"
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Agents Controller
       security:
@@ -5007,6 +5658,7 @@ paths:
     get:
       summary: The last answer a named agent gave
       operationId: getAgentLastAnswer
+      x-qits-raw: "qits-workspaces' answer goes on as it came"
       x-qits-action:
         version: 1
         command: projects agents answer
@@ -5072,6 +5724,10 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
       tags:
       - Project Agents Controller
       security:
@@ -5088,6 +5744,7 @@ paths:
         \ that cannot reach the agent's session yet (the container stopped or starting)\
         \ is held and answered 202 STARTING, and delivered once the session is up."
       operationId: promptAgent
+      x-qits-raw: "qits-workspaces' answer goes on as it came"
       x-qits-action:
         version: 1
         command: projects agents prompt
@@ -5184,6 +5841,22 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
       tags:
       - Project Agents Controller
       security:
@@ -5231,6 +5904,28 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentRefusal"
       tags:
       - Project Agents Controller
       security:
@@ -5283,6 +5978,10 @@ paths:
           description: Not Allowed
         "404":
           description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Controller
       security:
@@ -5354,6 +6053,22 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Desk Triggers Controller
       security:
@@ -5366,6 +6081,7 @@ paths:
   /projects/api/projects/{projectId}/events:
     get:
       operationId: streamProjectEvents
+      x-qits-raw: "a stream of events"
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."
@@ -5386,6 +6102,10 @@ paths:
           description: Not Allowed
         "404":
           description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Events
       tags:
       - Project Events Controller
@@ -5399,6 +6119,7 @@ paths:
     get:
       summary: The last answer the project's front desk gave
       operationId: getFrontDeskLastAnswer
+      x-qits-raw: "qits-workspaces' answer goes on as it came"
       x-qits-action:
         version: 1
         command: projects desk answer
@@ -5457,6 +6178,10 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Front Desk Controller
       security:
@@ -5471,6 +6196,7 @@ paths:
         \ `qits help guide` and follow the brief, with the desk guide's current hash\
         \ — and a blank line, so it re-reads its guide only when that hash moved."
       operationId: promptFrontDesk
+      x-qits-raw: "qits-workspaces' answer goes on as it came"
       x-qits-action:
         version: 1
         command: projects desk prompt
@@ -5553,6 +6279,16 @@ paths:
           description: Not Authorized
         "403":
           description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Front Desk Controller
       security:
@@ -5614,10 +6350,30 @@ paths:
                 $ref: "#/components/schemas/Response3"
         "403":
           description: The delivery desk naming another project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Controller
       security:
@@ -5662,6 +6418,22 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: List
       tags:
       - Project Refinements Controller
@@ -5786,12 +6558,26 @@ paths:
             \ together with unassigned; unassigned or active\
             \ other than true; an order other than priority; a limit outside 1 to\
             \ 200; an errorIssue that is no fingerprint"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "No such project, no such parent, or no such supersededBy entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Work Controller
       security:
@@ -5836,12 +6622,26 @@ paths:
                 $ref: "#/components/schemas/WorkBriefs"
         "400":
           description: More than 200 distinct ids
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Work Controller
       security:
@@ -5901,13 +6701,27 @@ paths:
                 $ref: "#/components/schemas/OrphanedWorkList"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so it is not known which work is
             orphaned"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Work Controller
       security:
@@ -5943,10 +6757,26 @@ paths:
                 $ref: "#/components/schemas/ProjectWorkWorkspaces"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Work Workspaces Controller
       security:
@@ -6004,12 +6834,32 @@ paths:
                 $ref: "#/components/schemas/WrapperClosings"
         "404":
           description: No such project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "502":
           description: qits-release could not be read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Wrapper Closings Controller
       security:
@@ -6029,10 +6879,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: OK
@@ -6044,6 +6891,22 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Refinement Controller
@@ -6080,10 +6943,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: OK
@@ -6095,6 +6955,16 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Design Controller
       security:
@@ -6113,10 +6983,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       requestBody:
         content:
           application/json:
@@ -6134,8 +7001,28 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity, or an agent reaches another project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Design Controller
       security:
@@ -6161,10 +7048,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       requestBody:
         content:
           application/json:
@@ -6182,8 +7066,34 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity, or an agent reaches another project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "x"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleDesign"
       tags:
       - Refinement Design Controller
       security:
@@ -6222,10 +7132,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: OK
@@ -6237,6 +7144,16 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Design Controller
       security:
@@ -6271,10 +7188,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "204":
           description: No Content
@@ -6283,6 +7197,16 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery desk reaches another
             project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Design Controller
       security:
@@ -6320,10 +7244,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: The room is gone
@@ -6334,10 +7255,30 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery\
             \ desk reaches another project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No refinement with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Controller
       security:
@@ -6374,10 +7315,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: The room
@@ -6388,14 +7326,38 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery\
             \ desk reaches another project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No refinement with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "REFINEMENT_SESSIONS_FULL: the project already runs as many\
             \ refinement sessions as qits.projects.refinement-sessions-max allows;\
             \ the message names them"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Controller
       security:
@@ -6417,10 +7379,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: The room and a settled technical process id
@@ -6431,12 +7390,36 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery\
             \ desk reaches another project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No refinement with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "REFINEMENT_SESSIONS_FULL, as on ensure"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Controller
       security:
@@ -6448,6 +7431,7 @@ paths:
   /projects/api/refinements/{id}/events:
     get:
       operationId: streamRefinementEvents
+      x-qits-raw: "a stream of events"
       parameters:
       - name: id
         description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
@@ -6455,10 +7439,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: OK
@@ -6470,8 +7451,16 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "No such refinement room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Events
       tags:
       - Refinement Events Controller
@@ -6504,10 +7493,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: OK
@@ -6519,6 +7505,16 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: List
       tags:
       - Refinement Prompt Attachment Controller
@@ -6555,10 +7551,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       requestBody:
         content:
           application/json:
@@ -6577,8 +7570,28 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery desk reaches another
             project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Add
       tags:
       - Refinement Prompt Attachment Controller
@@ -6623,10 +7636,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       requestBody:
         content:
           application/json:
@@ -6645,8 +7655,28 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery desk reaches another
             project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Replace
       tags:
       - Refinement Prompt Attachment Controller
@@ -6680,10 +7710,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "204":
           description: No Content
@@ -6692,6 +7719,16 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery desk reaches another
             project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Delete
       tags:
       - Refinement Prompt Attachment Controller
@@ -6704,6 +7741,7 @@ paths:
   /projects/api/refinements/{id}/prompt-attachments/{attachmentId}/content:
     get:
       operationId: getRefinementPromptAttachmentContent
+      x-qits-raw: "an image"
       parameters:
       - name: attachmentId
         description: "The image: its id."
@@ -6717,10 +7755,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: OK
@@ -6731,6 +7766,16 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Content
       tags:
       - Refinement Prompt Attachment Controller
@@ -6769,10 +7814,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       requestBody:
         content:
           application/json:
@@ -6791,8 +7833,28 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery desk reaches another
             project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Save
       tags:
       - Refinement Prompt Draft Controller
@@ -6826,10 +7888,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: OK
@@ -6841,6 +7900,16 @@ paths:
           description: Not Authorized
         "403":
           description: "The credential is bound to another entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Refinement Prompt Draft Controller
@@ -6867,10 +7936,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "204":
           description: No Content
@@ -6879,6 +7945,16 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery desk reaches another
             project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Delete
       tags:
       - Refinement Prompt Draft Controller
@@ -6915,10 +7991,7 @@ paths:
         in: path
         required: true
         schema:
-          oneOf:
-          - type: string
-          - type: integer
-            format: int64
+          type: string
       responses:
         "200":
           description: The room
@@ -6929,10 +8002,36 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery\
             \ desk reaches another project's room"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No refinement with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Refinement Controller
       security:
@@ -6970,22 +8069,48 @@ paths:
             \ a missing required one, a value of the wrong shape, a parent of the\
             \ wrong kind, a repository outside the project; or an assignee that names no user and no live agent of the project\
             \ (the message lists the names), or one of each"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "An agent creating in a project other than its own, a plain\
             \ agent (qits:agent without the desk roles) naming inspiredBy — only the\
             \ delivery desk and admins link work to an idea — or an issue from anyone\
             \ but the delivery desk or a platform service (qits:system); nothing is\
             \ written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "The project, the parent or the repository names nothing"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "The owning epic's status freezes its scope: a node needs the\
             \ epic REPORTED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so the assignee\
             \ could not be checked; nothing is written, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -7051,9 +8176,15 @@ paths:
           content:
             application/json:
               schema:
+                # A JSON Schema, its members in their order.
+                x-qits-raw: true
                 type: object
         "404":
           description: "No such archetype, or no such door"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -7079,6 +8210,8 @@ paths:
         content:
           application/json:
             schema:
+              # The keys stand in the caller's order, and an entry's complaints are gathered.
+              x-qits-raw: true
               type: object
               additionalProperties:
                 $ref: "#/components/schemas/EntityTransition"
@@ -7089,15 +8222,25 @@ paths:
           content:
             application/json:
               schema:
+                # The keys stand in the request's order, which a Go map does not keep.
+                x-qits-raw: true
                 type: object
                 additionalProperties:
                   $ref: "#/components/schemas/TransitionedEntity"
         "400":
           description: "Every violation of the stated post-state, in one message; or an assignee that names no user and no live agent of the project\
             \ (the message lists the names), or one of each"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: An agent whose batch reaches outside its own project; nothing
             of it is written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "A status this door may not state — a ticket's DONE among them,\
             \ which the platform sets when the wrapper release request carrying its\
@@ -7107,11 +8250,37 @@ paths:
             \ assignee, and somebody else than the stated holder has the item (the message\
             \ says who), or a project agent changes it without stating\
             \ the holder"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so the assignee\
             \ could not be checked; nothing is written, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -7178,10 +8347,22 @@ paths:
         "400":
           description: "Every violation of the stated state, in one message; or an assignee that names no user and no live agent of the project\
             \ (the message lists the names), or one of each"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: An agent writing outside its own project; nothing is written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "A status this door may not state (a change to or from READY_FOR_DEV,\
             \ a jump into started work, a gated move — those go through POST /work/{qualifiedId}/status),\
@@ -7189,11 +8370,31 @@ paths:
             \ assignee, and somebody else than the stated holder has the item (the message\
             \ says who), or a project agent changes it without stating\
             \ the holder"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so the assignee\
             \ could not be checked; nothing is written, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -7246,13 +8447,25 @@ paths:
             \ archetype has no slot for, a null where the property cannot be cleared,\
             \ a value of the wrong shape; or an assignee that names no user and no live agent of the project\
             \ (the message lists the names), or one of each"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "An agent writing an entity outside its own project, or a plain\
             \ agent (qits:agent without the desk roles) naming inspiredBy, null included\
             \ — only the delivery desk and admins link work to an idea; nothing is\
             \ written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "The owning epic's status freezes what the patch touches, the\
             \ acceptance criteria are changed from READY_FOR_DEV on, or a priority\
@@ -7260,11 +8473,25 @@ paths:
             \ assignee, and somebody else than the stated holder has the item (the message\
             \ says who), or a project agent changes it without stating\
             \ the holder"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "503":
           description: "qits-idp or qits-workspaces does not answer, so the assignee\
             \ could not be checked; nothing is written, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -7296,6 +8523,10 @@ paths:
                 $ref: "#/components/schemas/TransitionedEntity"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -7353,12 +8584,36 @@ paths:
         "403":
           description: "An agent deleting an epic or a ticket, or an agent or the\
             \ delivery desk deleting outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "An issue, or a feature or a task whose epic is no longer REPORTED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -7397,12 +8652,32 @@ paths:
           description: The frame was taken (or ignored)
         "400":
           description: No waiting value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Agent Waiting Controller
       security:
@@ -7433,6 +8708,10 @@ paths:
                 $ref: "#/components/schemas/WorkAudit"
         "404":
           description: A qualified id naming no entity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -7513,15 +8792,37 @@ paths:
                 $ref: "#/components/schemas/WorkBlockAnswer"
         "400":
           description: Blocking with no reason
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: An agent blocking outside its own project; nothing is written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "A feature or a task (which runs no phase of its own), or a\
             \ status that starts no phase (VERIFIED, DONE, DROPPED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -7555,6 +8856,10 @@ paths:
                 $ref: "#/components/schemas/WorkChildren"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -7597,15 +8902,43 @@ paths:
         "400":
           description: "A body the child's create schema refuses, or one naming archetype,\
             \ parent or project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "An agent outside its own project, or a plain agent (qits:agent\
             \ without the desk roles) naming inspiredBy; nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: No entity or repository
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "A kind nothing hangs under, or a parent whose plan is frozen"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Children Controller
       security:
@@ -7636,6 +8969,10 @@ paths:
                 $ref: "#/components/schemas/WorkCommentList"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -7700,12 +9037,36 @@ paths:
                 $ref: "#/components/schemas/WorkCommentAnswer"
         "400":
           description: A blank body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvalidBody"
         "403":
           description: An agent commenting outside its own project; nothing is written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Comment Controller
       security:
@@ -7779,14 +9140,38 @@ paths:
           description: "Every complaint about the body in one message: not an object,\
             \ empty, body null or blank or not a string, a server-owned or unknown\
             \ property"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "An agent editing a comment outside its own project, or a caller\
             \ who is not the comment's author; nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, no comment with this id on its\
             \ thread"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Comment Controller
       security:
@@ -7840,11 +9225,25 @@ paths:
                 $ref: "#/components/schemas/WorkCommentDeleted"
         "403":
           description: "A plain agent, or the delivery desk on another project's entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, no comment with this id on its\
             \ thread"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Comment Controller
       security:
@@ -7876,8 +9275,16 @@ paths:
                 $ref: "#/components/schemas/WorkDispatchState"
         "403":
           description: An agent or desk reading another project's item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
       tags:
@@ -7944,19 +9351,53 @@ paths:
                 $ref: "#/components/schemas/WorkDispatchAnswer"
         "400":
           description: "A missing or unknown mode, or a delivery desk naming no rule"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "A delivery desk reaching for another project's item, or a\
             \ qits:desk-admin token without qits:desk"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "A status that starts no phase, a feature or a task, a blocked\
             \ entity, a refine press on an item with an open refinement room, a project\
             \ with no wrapper; for the delivery desk also its loop off, an item of\
             \ its project waiting for a workspace, or no target able to grant a workspace\
             \ lease"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: "A service this one needs failed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Dispatch Controller
       security:
@@ -8005,6 +9446,10 @@ paths:
                 $ref: "#/components/schemas/WorkDossier"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one with no dossier"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -8045,14 +9490,36 @@ paths:
                 $ref: "#/components/schemas/DossierPageDto"
         "400":
           description: A blank title
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvalidBody"
         "403":
           description: An agent outside its own project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one with no dossier"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "An epic past REPORTED: its plan is frozen"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Dossier Controller
       security:
@@ -8101,6 +9568,10 @@ paths:
                 $ref: "#/components/schemas/WorkDossierAssetList"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one whose dossier inlines nothing"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -8166,13 +9637,37 @@ paths:
                 $ref: "#/components/schemas/WorkDossierAssetInlined"
         "403":
           description: An agent outside its own project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one whose dossier inlines nothing,\
             \ or no such figure in its refinement"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvalidBody"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Dossier Asset Controller
       security:
@@ -8187,6 +9682,7 @@ paths:
       description: "Served under the row's own mime type with Content-Security-Policy:\
         \ sandbox, X-Content-Type-Options: nosniff and private caching, on every response."
       operationId: getWorkDossierAssetContent
+      x-qits-raw: "a figure, under its own type"
       parameters:
       - name: assetId
         in: path
@@ -8207,6 +9703,10 @@ paths:
               schema: {}
         "404":
           description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such figure in its dossier"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -8253,15 +9753,37 @@ paths:
                 $ref: "#/components/schemas/DossierPageDto"
         "400":
           description: No version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: An agent outside its own project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "A stale version (the current page is in the body), or a frozen\
             \ epic"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StalePage"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Dossier Controller
       security:
@@ -8313,6 +9835,10 @@ paths:
                 $ref: "#/components/schemas/DossierPageDto"
         "404":
           description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -8367,10 +9893,22 @@ paths:
                 $ref: "#/components/schemas/WorkDossierPageDeleted"
         "403":
           description: An agent outside its own project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: A frozen epic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
       tags:
@@ -8431,14 +9969,36 @@ paths:
                 $ref: "#/components/schemas/DossierPageDto"
         "403":
           description: An agent outside its own project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no such entity; or, without the code, no such page in its dossier"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: A frozen epic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Dossier Controller
       security:
@@ -8508,14 +10068,36 @@ paths:
           description: "Both anchors or neither; an anchor naming no entity, naming\
             \ the item itself, or naming no open sibling (another parent, another\
             \ project, an issue, a DONE or DROPPED item); or the item is an issue"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: An agent ranking outside its own project; nothing is written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: The item is DONE or DROPPED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -8575,14 +10157,38 @@ paths:
         "403":
           description: "The credential is bound to another entity, or the delivery desk reaches another
             project's entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "The entity cannot be refined now, or REFINEMENT_SESSIONS_FULL:\
             \ the project already runs as many refinement sessions as qits.projects.refinement-sessions-max\
             \ allows"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Refinement Controller
       security:
@@ -8628,10 +10234,24 @@ paths:
         "403":
           description: "The credential is bound to another entity, or an agent reaches another project's
             entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Refinement Controller
       security:
@@ -8683,11 +10303,23 @@ paths:
             \ or SUPERSEDED without supersededBy; OBSOLETE, INVALID or WONT_DO with\
             \ one; or a supersededBy naming no item, an item of another project, or\
             \ the item itself. Each names the rule"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "403":
           description: "A platform service moving an epic, or an agent or the delivery\
             \ desk moving an entity outside its own project; nothing is written"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
           description: "A move the lifecycle does not allow, a target naming no status,\
             \ an agent superseding an epic, a feature or a task whose epic is still\
@@ -8699,8 +10331,30 @@ paths:
             \ of any role may ask for: the platform sets it when the wrapper release\
             \ request carrying the ticket's branch is finalized, or about 15 minutes\
             \ after VERIFIED when no wrapper branch or request exists"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: "The service failed: a credential of an attached MCP server is not set"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -8735,6 +10389,10 @@ paths:
                 $ref: "#/components/schemas/WorkWorkspaces"
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":

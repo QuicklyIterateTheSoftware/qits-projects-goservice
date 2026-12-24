@@ -8,7 +8,6 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-projects-goservice/internal/api"
-	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
@@ -79,41 +78,6 @@ func TestRoutes(t *testing.T) {
 	}
 	if code, _ := env.Call(t, "GET", "/projects/api/no-such-thing", env.Idp.Mint(t, api.Admin), nil); code != http.StatusNotFound {
 		t.Fatalf("an unknown route: %d", code)
-	}
-}
-
-// Since qits-3396 every route of the table has its handler: none answers
-// 501 any more.
-func TestEveryRouteIsServed(t *testing.T) {
-	env := testkit.Start(t)
-	handlers := server.Handlers(env.Deps)
-	for _, table := range api.Tables {
-		for _, r := range table.Routes {
-			if handlers[r.Key()] == nil {
-				t.Errorf("%s has no handler, so it answers 501", r.Key())
-			}
-		}
-	}
-}
-
-// Each implemented handler is a route of the table: a handler under a key
-// no route has would never be served.
-func TestEveryHandlerIsARoute(t *testing.T) {
-	env := testkit.Start(t)
-	routes := map[string]bool{}
-	for _, table := range api.Tables {
-		for _, r := range table.Routes {
-			routes[r.Key()] = true
-		}
-	}
-	handlers := server.Handlers(env.Deps)
-	if len(handlers) == 0 {
-		t.Fatal("no handlers")
-	}
-	for key := range handlers {
-		if !routes[key] {
-			t.Errorf("%s is not a route", key)
-		}
 	}
 }
 

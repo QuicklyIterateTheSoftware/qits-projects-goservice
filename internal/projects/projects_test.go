@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -62,7 +63,7 @@ func create(t *testing.T, env *testkit.Env, name, slug string) projects.Project 
 
 func message(t *testing.T, raw []byte) string {
 	t.Helper()
-	var m app.Message
+	var m apigen.Refusal
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatalf("not an error body: %s", raw)
 	}
@@ -79,11 +80,11 @@ func TestCreate(t *testing.T) {
 	var out projects.CreateResponse
 	_ = json.Unmarshal(raw, &out)
 	p := out.Project
-	if p.Slug != "contract" || p.Name != "Contract project" || p.DNS == nil || p.DNS.Value != "203.0.113.9" ||
-		p.FrontDeskLifecycle != "ON_DEMAND" || p.Delivery == nil || p.Delivery.Enabled || len(p.Delivery.Approves) != 0 {
+	if p.Slug != "contract" || p.Name != "Contract project" || p.Dns == nil || p.Dns.Value != "203.0.113.9" ||
+		p.FrontDeskLifecycle.String() != "ON_DEMAND" || p.Delivery.Enabled || len(p.Delivery.Approves) != 0 {
 		t.Fatalf("project: %+v", p)
 	}
-	if out.Wrapper.Name != "contract-contract" || out.Wrapper.Archetype != "PROJECT" ||
+	if out.Wrapper.Name != "contract-contract" || out.Wrapper.Archetype.String() != "PROJECT" ||
 		out.Wrapper.CloneURL != "https://githost.example.test/git/contract/contract-contract" {
 		t.Fatalf("wrapper: %+v", out.Wrapper)
 	}
@@ -251,7 +252,7 @@ func TestDeleteKeepsTheRowWhenRepositoriesStay(t *testing.T) {
 type existingRepos struct{ failingRepos }
 
 func (existingRepos) EnsureAgentConfig(_ context.Context, projectID, _ string) (app.RepositoryRow, bool, error) {
-	return app.RepositoryRow{ID: "r1", Name: "qits-agent-config", ProjectID: projectID}, false, nil
+	return app.RepositoryRow{ID: "r1", Name: "qits-agent-config", Archetype: apigen.RepositoryArchetypeAgentConfig, ProjectID: projectID}, false, nil
 }
 
 func TestEnsureAgentConfigRepository(t *testing.T) {
@@ -261,7 +262,7 @@ func TestEnsureAgentConfigRepository(t *testing.T) {
 	path := base + "/" + p.ID + "/agent-config-repository"
 	code, raw := env.Call(t, "POST", path, admin, nil)
 	var row app.RepositoryRow
-	if err := json.Unmarshal(raw, &row); err != nil || code != 201 || row.Name != "qits-agent-config" || row.Archetype != "AGENT_CONFIG" ||
+	if err := json.Unmarshal(raw, &row); err != nil || code != 201 || row.Name != "qits-agent-config" || row.Archetype.String() != "AGENT_CONFIG" ||
 		row.ProjectID != p.ID || row.CloneURL != "https://githost.example.test/git/agents/qits-agent-config" {
 		t.Fatalf("%d %s", code, raw)
 	}

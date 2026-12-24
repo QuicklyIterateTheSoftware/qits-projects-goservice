@@ -26,7 +26,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
-	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
@@ -225,7 +224,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		})
 	}
 
-	handler := ingress.Wrap(server.New(d, &probes, api.Tables...), ingressOptions(cfg, certificate, validator, tokens, log))
+	handler := ingress.Wrap(server.New(d, &probes), ingressOptions(cfg, certificate, validator, tokens, log))
 	plain, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return err

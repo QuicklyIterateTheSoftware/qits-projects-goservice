@@ -23,58 +23,37 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// Project is a project on the wire (Java ProjectDto).
-type Project struct {
-	ID                 string          `json:"id"`
-	Name               string          `json:"name"`
-	Slug               string          `json:"slug"`
-	Description        *string         `json:"description"`
-	DNS                *DNS            `json:"dns"`
-	FrontDeskLifecycle string          `json:"frontDeskLifecycle"`
-	Delivery           *Delivery       `json:"delivery"`
-	StandingAgents     []StandingAgent `json:"standingAgents"`
-}
-
-// StandingAgent is a long-running agent declared in project.yml.
-type StandingAgent struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Surface     string `json:"surface"`
-}
-
-// DNS is a project's dns record (Java ProjectDnsRecordDto).
-type DNS struct {
-	Domain string `json:"domain"`
-	Type   string `json:"type"`
-	Value  string `json:"value"`
-}
-
-// Delivery is the front desk's delivery loop (Java ProjectDeliveryDto).
-type Delivery struct {
-	Enabled      bool     `json:"enabled"`
-	StartRefined bool     `json:"startRefined"`
-	Approves     []string `json:"approves"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Project        = apigen.ProjectDto
+	StandingAgent  = apigen.StandingAgentDto
+	DNS            = apigen.ProjectDnsRecordDto
+	Delivery       = apigen.ProjectDeliveryDto
+	CreateResponse = apigen.Response9
+)
 
 // Wire is the project row on the wire.
 func Wire(p store.Project) Project {
 	out := Project{
 		ID: p.ID, Name: p.Name, Slug: p.Slug, Description: p.Description,
-		FrontDeskLifecycle: p.FrontDeskLifecycle,
-		Delivery: &Delivery{
+		FrontDeskLifecycle: enum.Of(apigen.ParseFrontDeskLifecycle, p.FrontDeskLifecycle),
+		Delivery: Delivery{
 			Enabled: p.DeliveryEnabled, StartRefined: p.DeliveryStartRefined,
 			Approves: sortedCopy(p.DeliveryApproves),
 		},
 		StandingAgents: decodeStandingAgents(p.StandingAgents),
+		Dns:            nil,
 	}
 	if p.DnsDomain != nil && p.DnsType != nil && p.DnsValue != nil {
-		out.DNS = &DNS{Domain: *p.DnsDomain, Type: *p.DnsType, Value: *p.DnsValue}
+		out.Dns = &DNS{Domain: *p.DnsDomain, Type: enum.Of(apigen.ParseProjectDnsRecordType, *p.DnsType), Value: *p.DnsValue}
 	}
 	return out
 }
@@ -161,23 +140,7 @@ type deskCaller interface {
 }
 
 // CreateRequest is the create body (Java CreateProjectRequest).
-type CreateRequest struct {
-	Name        *string `json:"name"`
-	Slug        *string `json:"slug"`
-	Description *string `json:"description"`
-	URL         *string `json:"url"`
-	DNS         *struct {
-		Domain *string `json:"domain"`
-		Type   *string `json:"type"`
-		Value  *string `json:"value"`
-	} `json:"dns"`
-}
-
-// CreateResponse is the create answer.
-type CreateResponse struct {
-	Project Project           `json:"project"`
-	Wrapper app.RepositoryRow `json:"wrapper"`
-}
+type CreateRequest = apigen.CreateProjectRequest
 
 // The routes' slug rules (Java ProjectSlug, DnsFqdn, DnsRecordValue).
 var (
@@ -196,33 +159,27 @@ const (
 
 // Create makes a project and its wrapper, then announces ProjectCreated.
 func (s Service) Create(ctx context.Context, req CreateRequest) (CreateResponse, error) {
-	if req.Name == nil || strings.TrimSpace(*req.Name) == "" {
+	if strings.TrimSpace(req.Name) == "" {
 		return CreateResponse{}, app.Errorf(http.StatusBadRequest, "name is required")
 	}
-	if req.DNS == nil {
-		return CreateResponse{}, app.Errorf(http.StatusBadRequest, "dns is required")
-	}
-	if req.DNS.Domain == nil || req.DNS.Type == nil || req.DNS.Value == nil {
-		return CreateResponse{}, app.Errorf(http.StatusBadRequest, "dns needs a domain, a type and a value")
-	}
-	dns := DNS{Domain: *req.DNS.Domain, Type: *req.DNS.Type, Value: *req.DNS.Value}
-	if err := validateDNS(dns); err != nil {
+	dns, err := dnsOf(req.Dns)
+	if err != nil {
 		return CreateResponse{}, err
 	}
 	id := ids.New().String()
 	q := store.New(s.D.DB)
-	slug, err := s.resolveSlug(ctx, q, *req.Name, deref(req.Slug), id)
+	slug, err := s.resolveSlug(ctx, q, req.Name, req.Slug, id)
 	if err != nil {
 		return CreateResponse{}, err
 	}
 	now := s.D.Clock()
 	if err := q.InsertProject(ctx, store.InsertProjectParams{
-		ID: id, Name: *req.Name, Slug: slug, Description: req.Description,
+		ID: id, Name: req.Name, Slug: slug, Description: req.Description,
 		DnsDomain: &dns.Domain, DnsType: &dns.Type, DnsValue: &dns.Value, AnnouncedAt: &now,
 	}); err != nil {
 		return CreateResponse{}, err
 	}
-	wrapper, err := s.D.Repositories.CreateWrapper(ctx, id, slug, deref(req.URL))
+	wrapper, err := s.D.Repositories.CreateWrapper(ctx, id, slug, req.URL)
 	if err != nil {
 		// The project must not outlive a wrapper that could not be made,
 		// as the Java create rolls both back together.
@@ -273,7 +230,35 @@ func deref(s *string) string {
 	return *s
 }
 
-func validateDNS(dns DNS) error {
+// record is a dns record as it is asked for: its type is a word yet.
+type record struct{ Domain, Type, Value string }
+
+// dnsOf is the record of a create, or what it lacks.
+func dnsOf(raw json.RawMessage) (record, error) {
+	spec, err := app.Member[apigen.DnsSpec](raw, "CreateRequest", "dns")
+	if err != nil {
+		return record{}, err
+	}
+	if spec == nil {
+		return record{}, app.Errorf(http.StatusBadRequest, "dns is required")
+	}
+	var parts [3]*string
+	for i, m := range []struct {
+		name string
+		raw  json.RawMessage
+	}{{"domain", spec.Domain}, {"type", spec.Type}, {"value", spec.Value}} {
+		if parts[i], err = app.Member[string](m.raw, "", "dns."+m.name); err != nil {
+			return record{}, err
+		}
+	}
+	if parts[0] == nil || parts[1] == nil || parts[2] == nil {
+		return record{}, app.Errorf(http.StatusBadRequest, "dns needs a domain, a type and a value")
+	}
+	dns := record{Domain: *parts[0], Type: *parts[1], Value: *parts[2]}
+	return dns, validateDNS(dns)
+}
+
+func validateDNS(dns record) error {
 	if len(dns.Domain) > maxDNSLength || !fqdnPattern.MatchString(dns.Domain) {
 		return app.Errorf(http.StatusBadRequest, "Invalid dns domain '%s': must be a lowercase fully-qualified name of at least two "+
 			"dot-separated dns labels (letters, digits and inner hyphens, no leading or trailing hyphen), at most %d characters. "+
@@ -402,10 +387,6 @@ func (s Service) Delete(ctx context.Context, id string) error {
 		ProjectID: id, Slug: p.Slug, DeletedAt: events.Instant(now),
 	})
 	return nil
-}
-
-func storeList(r *http.Request, s Service) ([]store.Project, error) {
-	return store.New(s.D.DB).ListProjects(r.Context())
 }
 
 // Slugs are the slugs of the projects ids name, in one query. An id naming

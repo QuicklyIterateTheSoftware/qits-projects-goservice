@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 	"regexp"
 	"slices"
 	"strconv"
@@ -129,37 +130,35 @@ func lookupProject(ctx context.Context, q *store.Queries, named string) (store.P
 		named, strings.Join(slugs, ", "))
 }
 
-// projectPaths is where the keys of the route tables name a project.
+// projectPaths is where an operation's path names a project.
 const projectPaths = "/projects/api/projects/{"
 
-// ProjectPaths puts the project's id into the path of every route below
+// ProjectPath puts the project's id into the path of an operation below
 // /projects/{projectId}, so its handler and its checks see the id, whatever
 // the caller wrote. A name that names none stays when it could be an id: what
-// the route answers for an unknown id is its own. Any other is a 404 here.
-func ProjectPaths(d *app.Deps, routes map[string]http.Handler) {
-	for key, next := range routes {
-		_, path, _ := strings.Cut(key, " ")
-		rest, ok := strings.CutPrefix(path, projectPaths)
-		param, _, _ := strings.Cut(rest, "}")
-		if !ok || param == "project" { // those routes call Project themselves
-			continue
-		}
-		routes[key] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			named := strings.TrimSpace(r.PathValue(param))
-			p, found, err := lookupProject(r.Context(), store.New(d.DB), named)
-			if err == nil && !found && !IsToken(named) {
-				err = app.Errorf(http.StatusNotFound, "Project not found: %s", named)
-			}
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			if found {
-				r.SetPathValue(param, p.ID)
-			}
-			next.ServeHTTP(w, r)
-		})
+// the operation answers for an unknown id is its own. Any other is a 404 here.
+func ProjectPath(d *app.Deps, op apicall.Operation, next http.Handler) http.Handler {
+	_, path, _ := strings.Cut(op.Pattern, " ")
+	rest, ok := strings.CutPrefix(path, projectPaths)
+	param, _, _ := strings.Cut(rest, "}")
+	if !ok || param == "project" { // those operations call Project themselves
+		return next
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		named := strings.TrimSpace(r.PathValue(param))
+		p, found, err := lookupProject(r.Context(), store.New(d.DB), named)
+		if err == nil && !found && !IsToken(named) {
+			err = app.Errorf(http.StatusNotFound, "Project not found: %s", named)
+		}
+		if err != nil {
+			app.WriteError(w, r, d.Log, err)
+			return
+		}
+		if found {
+			r.SetPathValue(param, p.ID)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Repository finds a repository of the project by its id or its name in the

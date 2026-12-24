@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
@@ -297,13 +299,14 @@ func EndOf(phase string) string {
 	return ""
 }
 
-// PhaseRun is one phase of the dispatch (Java DispatchPhase on the wire).
-type PhaseRun struct {
-	Phase  string  `json:"phase"`
-	From   string  `json:"from"`
-	Enters *string `json:"enters"`
-	EndsIn string  `json:"endsIn"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	PhaseRun       = apigen.DispatchPhase
+	Registry       = apigen.ArchetypeRegistryDocument
+	Declared       = apigen.DeclaredArchetype
+	LegalMove      = apigen.LegalMove
+	DispatchPhases = apigen.DispatchPhases
+)
 
 // PhaseRunFrom is the phase archetype runs from status; nil for none.
 func PhaseRunFrom(archetype, status string) *PhaseRun {
@@ -314,7 +317,7 @@ func PhaseRunFrom(archetype, status string) *PhaseRun {
 	if p == "" {
 		return nil
 	}
-	run := &PhaseRun{Phase: p, From: status, EndsIn: EndOf(p)}
+	run := &PhaseRun{Phase: p, From: status, EndsIn: EndOf(p), Enters: nil}
 	if e := started[status]; e != "" {
 		run.Enters = &e
 	}
@@ -339,70 +342,38 @@ func scheduledByThePress(s string) string {
 	return s
 }
 
-// Registry is the document GET /work/archetypes serves (Java
-// ArchetypeRegistryDocument).
-type Registry struct {
-	Properties  []string   `json:"properties"`
-	ServerOwned []string   `json:"serverOwned"`
-	Archetypes  []Declared `json:"archetypes"`
-}
-
-// Declared is one archetype in the registry document.
-type Declared struct {
-	Archetype            string     `json:"archetype"`
-	Depth                int        `json:"depth"`
-	MayBeRoot            bool       `json:"mayBeRoot"`
-	Required             []string   `json:"required"`
-	RequiredAtCreate     []string   `json:"requiredAtCreate"`
-	RequiredOnTransition []string   `json:"requiredOnTransition"`
-	Permitted            []string   `json:"permitted"`
-	LegalStatuses        []string   `json:"legalStatuses"`
-	Transitions          *ojson.Map `json:"transitions"`
-	Lifecycle            []string   `json:"lifecycle"`
-	Phases               *ojson.Map `json:"phases"`
-}
-
-// LegalMove is one move in the registry document.
-type LegalMove struct {
-	To    string   `json:"to"`
-	Kind  string   `json:"kind"`
-	Gates []string `json:"gates,omitempty"`
-}
-
-// DispatchPhases are a status's next phase and the flow from it.
-type DispatchPhases struct {
-	Next *PhaseRun  `json:"next"`
-	Flow []PhaseRun `json:"flow"`
-}
-
 // Describe is the registry document.
 func Describe() Registry {
-	doc := Registry{Properties: Properties, ServerOwned: ServerOwned}
+	doc := Registry{Properties: properties(Properties), ServerOwned: properties(ServerOwned), Archetypes: []Declared{}}
 	for _, a := range Archetypes {
 		s := SpecOf(a)
 		legal := slices.Clone(s.LegalStatuses)
 		sort.Strings(legal)
-		d := Declared{
-			Archetype: a, Depth: s.Depth, MayBeRoot: s.MayBeRoot,
-			Required: InVocabularyOrder(s.Required), RequiredAtCreate: InVocabularyOrder(s.RequiredAtCreate),
-			RequiredOnTransition: RequiredOnTransition(a), Permitted: InVocabularyOrder(s.Permitted),
-			LegalStatuses: legal, Transitions: ojson.New(), Lifecycle: slices.Clone(States(a)), Phases: ojson.New(),
-		}
+		transitions, phases := ojson.New(), ojson.New()
 		for _, st := range States(a) {
 			moves := []LegalMove{}
 			for _, m := range MovesFrom(a, st) {
-				lm := LegalMove{To: m.To, Kind: m.Kind}
+				lm := LegalMove{To: m.To, Kind: enum.Of(apigen.ParseTransitionKind, m.Kind)}
 				if Gated(m.Kind) {
 					lm.Gates = GatesOn(a, m.From, m.To)
 				}
 				moves = append(moves, lm)
 			}
-			d.Transitions.Set(st, moves)
+			transitions.Set(st, moves)
 			if RunsPhases(a) {
-				d.Phases.Set(st, DispatchPhases{Next: PhaseRunFrom(a, st), Flow: FlowFrom(a, st)})
+				phases.Set(st, DispatchPhases{Next: PhaseRunFrom(a, st), Flow: FlowFrom(a, st)})
 			}
 		}
-		doc.Archetypes = append(doc.Archetypes, d)
+		doc.Archetypes = append(doc.Archetypes, Declared{
+			Archetype: enum.Of(apigen.ParseArchetype, a), Depth: int32(s.Depth), MayBeRoot: s.MayBeRoot,
+			Required: properties(InVocabularyOrder(s.Required)), RequiredAtCreate: properties(InVocabularyOrder(s.RequiredAtCreate)),
+			RequiredOnTransition: properties(RequiredOnTransition(a)), Permitted: properties(InVocabularyOrder(s.Permitted)),
+			LegalStatuses: legal, Transitions: enum.JSON(transitions), Lifecycle: slices.Clone(States(a)), Phases: enum.JSON(phases),
+		})
 	}
 	return doc
+}
+
+func properties(names []string) []apigen.EntityProperty {
+	return enum.All(apigen.ParseEntityProperty, names)
 }

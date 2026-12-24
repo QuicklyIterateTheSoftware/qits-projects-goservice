@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -25,23 +26,16 @@ import (
 // figures an epic's pages inline (Java WorkDossierAssetController,
 // DossierAssetService).
 
-// Page is a dossier page on the wire (Java DossierPageDto).
-type Page struct {
-	ID        string  `json:"id"`
-	EpicID    *string `json:"epicId"`
-	TicketID  *string `json:"ticketId"`
-	Slug      string  `json:"slug"`
-	Title     string  `json:"title"`
-	Position  int32   `json:"position"`
-	Body      string  `json:"body"`
-	Version   int64   `json:"version"`
-	CreatedAt string  `json:"createdAt"`
-	UpdatedAt string  `json:"updatedAt"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Page    = apigen.DossierPageDto
+	Asset   = apigen.WorkDossierAssetEntry
+	Inlined = apigen.WorkDossierAssetInlined
+)
 
 func pageOf(p store.DossierPage) Page {
 	return Page{ID: p.ID, EpicID: p.EpicID, TicketID: p.TicketID, Slug: p.Slug, Title: p.Title, Position: p.Position,
-		Body: p.Body, Version: p.Version, CreatedAt: events.Instant(p.CreatedAt), UpdatedAt: events.Instant(p.UpdatedAt)}
+		Body: p.Body, Version: p.Version, CreatedAt: events.Raw(p.CreatedAt), UpdatedAt: events.Raw(p.UpdatedAt)}
 }
 
 // pageSnapshot is the page as Jackson writes the Java DossierPage: the
@@ -406,28 +400,6 @@ func (s Service) figureEpic(ctx context.Context, raw string) (store.Entity, erro
 	return e, nil
 }
 
-// Asset is a figure of an epic's dossier (Java WorkDossierAssetEntry).
-type Asset struct {
-	ID        string   `json:"id"`
-	Kind      string   `json:"kind"`
-	MimeType  string   `json:"mimeType"`
-	Label     string   `json:"label"`
-	URL       string   `json:"url"`
-	Markdown  string   `json:"markdown"`
-	PageIDs   []string `json:"pageIds"`
-	CreatedAt string   `json:"createdAt"`
-}
-
-// Inlined is a figure just copied in (Java WorkDossierAssetInlined).
-type Inlined struct {
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	MimeType string `json:"mimeType"`
-	Label    string `json:"label"`
-	URL      string `json:"url"`
-	Markdown string `json:"markdown"`
-}
-
 func (s Service) assets(ctx context.Context, epic store.Entity) ([]Asset, error) {
 	q := s.q()
 	rows, err := q.ListDossierAssets(ctx, epic.ID)
@@ -444,7 +416,7 @@ func (s Service) assets(ctx context.Context, epic store.Entity) ([]Asset, error)
 			pages = []string{}
 		}
 		out[i] = Asset{ID: a.ID, Kind: a.Kind, MimeType: a.MimeType, Label: a.Label, URL: contentURL(epic.ID, a.ID),
-			Markdown: figureMarkdown(epic.ID, a), PageIDs: pages, CreatedAt: events.Instant(a.CreatedAt)}
+			Markdown: figureMarkdown(epic.ID, a), PageIds: pages, CreatedAt: events.Raw(a.CreatedAt)}
 	}
 	return out, nil
 }

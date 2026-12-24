@@ -1,78 +1,80 @@
 package pitches
 
 import (
-	"net/http"
+	"context"
+	"encoding/json"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
 const prefix = "/projects/api"
 
-// Handlers are the pitch APIs, keyed "METHOD path" as the route table names
-// them.
-func Handlers(d *app.Deps) map[string]http.Handler {
-	s := Service{D: d}
-	// answer writes out, or the error.
-	answer := func(w http.ResponseWriter, r *http.Request, status int, out any, err error) {
-		if err != nil {
-			app.WriteError(w, r, d.Log, err)
-			return
-		}
-		app.JSON(w, status, out)
+func (s Service) listPitches(ctx context.Context, call apigen.ListPitchesCall) (none apigen.ListPitchesAnswer, _ error) {
+	f := Filter{Agent: trimmed(call.Agent()), Repository: trimmed(call.Repository()), Route: trimmed(call.Route()),
+		Screenshot: trimmed(call.Screenshot()), Archived: strings.EqualFold(enum.Or(app.QueryText(ctx, "archived")), "true")}
+	list, err := s.list(ctx, caller.From(ctx), call.Project(), f)
+	if err != nil {
+		return none, err
 	}
-	h := map[string]http.HandlerFunc{
-		"GET " + prefix + "/pitches": func(w http.ResponseWriter, r *http.Request) {
-			q := r.URL.Query()
-			f := Filter{Agent: trimmed(q.Get("agent")), Repository: trimmed(q.Get("repository")), Route: trimmed(q.Get("route")),
-				Screenshot: trimmed(q.Get("screenshot")), Archived: strings.EqualFold(q.Get("archived"), "true")}
-			list, err := s.list(r.Context(), caller.From(r.Context()), q.Get("project"), f)
-			answer(w, r, http.StatusOK, map[string]any{"pitches": list}, err)
-		},
-		"GET " + prefix + "/pitches/{id}": func(w http.ResponseWriter, r *http.Request) {
-			c := caller.From(r.Context())
-			p, err := s.readable(r.Context(), c, r.PathValue("id"))
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			out, err := s.detail(r.Context(), p)
-			answer(w, r, http.StatusOK, out, err)
-		},
-		"GET " + prefix + "/pitches/{id}/versions/{number}": func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.version(r.Context(), caller.From(r.Context()), r.PathValue("id"), r.PathValue("number"))
-			answer(w, r, http.StatusOK, out, err)
-		},
-		"POST " + prefix + "/pitches": func(w http.ResponseWriter, r *http.Request) {
-			body, err := readBody(r)
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			out, err := s.create(r.Context(), caller.From(r.Context()), body)
-			answer(w, r, http.StatusCreated, out, err)
-		},
-		"POST " + prefix + "/pitches/{id}/versions": func(w http.ResponseWriter, r *http.Request) {
-			body, err := readBody(r)
-			if err != nil {
-				answer(w, r, 0, nil, err)
-				return
-			}
-			out, err := s.addVersion(r.Context(), caller.From(r.Context()), r.PathValue("id"), body)
-			answer(w, r, http.StatusCreated, out, err)
-		},
-		"POST " + prefix + "/pitches/{id}/archive": func(w http.ResponseWriter, r *http.Request) {
-			out, err := s.archive(r.Context(), caller.From(r.Context()), r.PathValue("id"))
-			answer(w, r, http.StatusOK, out, err)
-		},
+	return apigen.ListPitches200(apigen.PitchList{Pitches: list}), nil
+}
+
+func (s Service) getPitch(ctx context.Context, call apigen.GetPitchCall) (none apigen.GetPitchAnswer, _ error) {
+	c := caller.From(ctx)
+	p, err := s.readable(ctx, c, call.ID())
+	if err != nil {
+		return none, err
 	}
-	out := make(map[string]http.Handler, len(h))
-	for k, f := range h {
-		out[k] = f
+	out, err := s.detail(ctx, p)
+	if err != nil {
+		return none, err
 	}
-	return out
+	return apigen.GetPitch200(out), nil
+}
+
+func (s Service) getPitchVersion(ctx context.Context, call apigen.GetPitchVersionCall) (none apigen.GetPitchVersionAnswer, _ error) {
+	out, err := s.version(ctx, caller.From(ctx), call.ID(), call.Number())
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetPitchVersion200(out), nil
+}
+
+func (s Service) createPitch(ctx context.Context, call apigen.CreatePitchCall) (none apigen.CreatePitchAnswer, _ error) {
+	body, err := readBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := s.create(ctx, caller.From(ctx), body)
+	if err != nil {
+		return none, err
+	}
+	return apigen.CreatePitch201(out), nil
+}
+
+func (s Service) addPitchVersion(ctx context.Context, call apigen.AddPitchVersionCall) (none apigen.AddPitchVersionAnswer, _ error) {
+	body, err := readBody(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := s.addVersion(ctx, caller.From(ctx), call.ID(), body)
+	if err != nil {
+		return none, err
+	}
+	return apigen.AddPitchVersion201(out), nil
+}
+
+func (s Service) archivePitch(ctx context.Context, call apigen.ArchivePitchCall) (none apigen.ArchivePitchAnswer, _ error) {
+	out, err := s.archive(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ArchivePitch200(out), nil
 }
 
 // trimmed is v trimmed, nil when blank (Java blankToNull).
@@ -86,8 +88,8 @@ func trimmed(v string) *string {
 
 // readBody reads the body's members; nil for an absent body, a 400 for one
 // that is no object of scalars.
-func readBody(r *http.Request) (map[string]*string, error) {
-	raw, err := app.ReadBody(r)
+func readBody(read func(limit int64) (json.RawMessage, error)) (map[string]*string, error) {
+	raw, err := app.RawBody(read)
 	if err != nil {
 		return nil, err
 	}

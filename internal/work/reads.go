@@ -3,7 +3,6 @@ package work
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"sort"
 	"strconv"
@@ -11,8 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
@@ -67,7 +68,7 @@ func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, err
 			continue
 		}
 		it := r.wire(slug, now)
-		it.withNeeds(needs[id], slug)
+		withNeeds(&it, needs[id], slug)
 		out = append(out, it)
 	}
 	answered := make([]*Item, len(out))
@@ -115,14 +116,6 @@ type listQuery struct {
 	archetype, status, parent, outcome, supersededBy, tag, assignee *string
 	assigneeID                                                      *string
 	unassigned, active, order, limit, errorIssue                    *string
-}
-
-func query(r *http.Request, name string) *string {
-	if !r.URL.Query().Has(name) {
-		return nil
-	}
-	v := r.URL.Query().Get(name)
-	return &v
 }
 
 func blank(s *string) bool { return s == nil || strings.TrimSpace(*s) == "" }
@@ -249,30 +242,34 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 		}
 		found = append(found, r)
 	}
-	needs := map[string][]NeedRef{}
+	needs := map[string][]need{}
 	if len(found) > 0 {
 		if needs, err = projectNeeds(ctx, s.q(), p.ID); err != nil {
 			return nil, err
 		}
 	}
 	now := s.D.Clock()
-	out := []Summary{}
+	var rowsOut []listed
 	for _, r := range found {
 		sum := r.summary(p.Slug, now, needs[r.ID])
 		switch {
 		case holder != "" && strings.TrimSpace(deref(r.Assignee)) != holder,
 			holderID != "" && !strings.EqualFold(deref(r.AssigneeID), holderID),
-			takeable && !isTakeable(sum),
+			takeable && !isTakeable(r, sum),
 			activeOnly && (r.Status == lifecycle.Verified || r.Status == lifecycle.Done || r.Status == lifecycle.Dropped):
 			continue
 		}
-		out = append(out, sum)
+		rowsOut = append(rowsOut, listed{r, sum})
 	}
 	if lq.order != nil {
-		sort.SliceStable(out, func(i, j int) bool { return backlogLess(out[i], out[j]) })
+		sort.SliceStable(rowsOut, func(i, j int) bool { return backlogLess(rowsOut[i].row, rowsOut[j].row) })
 	}
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+	if limit > 0 && len(rowsOut) > limit {
+		rowsOut = rowsOut[:limit]
+	}
+	out := make([]Summary, len(rowsOut))
+	for i, l := range rowsOut {
+		out[i] = l.summary
 	}
 	refs := make([]itemRef, 0, 2*len(out))
 	for i := range out {
@@ -282,29 +279,35 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 	return out, nil
 }
 
+// listed is a row of the list, and what is answered for it.
+type listed struct {
+	row     *row
+	summary Summary
+}
+
 // isTakeable is Java Takeable: open, unassigned, unblocked, untagged epics
 // and tickets whose needs are met.
-func isTakeable(s Summary) bool {
+func isTakeable(r *row, s Summary) bool {
 	statuses := []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
-	return (s.Archetype == lifecycle.Epic || s.Archetype == lifecycle.Ticket) &&
-		strings.TrimSpace(deref(s.Assignee)) == "" && slices.Contains(statuses, s.Status) &&
+	return (r.Archetype == lifecycle.Epic || r.Archetype == lifecycle.Ticket) &&
+		strings.TrimSpace(deref(r.Assignee)) == "" && slices.Contains(statuses, r.Status) &&
 		(s.Blocked == nil || !*s.Blocked) &&
-		!hasTag(s.Tags, lifecycle.ReservedForHuman) && !hasTag(s.Tags, lifecycle.Condition) &&
+		!hasTag(r.Tags, lifecycle.ReservedForHuman) && !hasTag(r.Tags, lifecycle.Condition) &&
 		(s.UnmetNeeds == nil || *s.UnmetNeeds == 0)
 }
 
 // backlogLess is Java BacklogOrder: bugs first, then priority high to low,
 // then oldest, then id.
-func backlogLess(a, b Summary) bool {
-	ab, bb := a.ticketType == "BUG", b.ticketType == "BUG"
+func backlogLess(a, b *row) bool {
+	ab, bb := deref(a.TicketType) == "BUG", deref(b.TicketType) == "BUG"
 	if ab != bb {
 		return ab
 	}
 	if a.Priority != b.Priority {
 		return a.Priority > b.Priority
 	}
-	if !a.createdAt.Equal(b.createdAt) {
-		return a.createdAt.Before(b.createdAt)
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.Before(b.CreatedAt)
 	}
 	return a.ID < b.ID
 }
@@ -357,15 +360,11 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 	return out, nil
 }
 
-// Brief is one row of GET /projects/{project}/work/briefs.
-type Brief struct {
-	ID          string `json:"id"`
-	QualifiedID string `json:"qualifiedId"`
-	Archetype   string `json:"archetype"`
-	Status      string `json:"status"`
-	Title       string `json:"title"`
-	UpdatedAt   string `json:"updatedAt"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Brief  = apigen.WorkBrief
+	Ranked = apigen.WorkPriority
+)
 
 const maxBriefIDs = 200
 
@@ -410,8 +409,8 @@ func (s Service) briefs(ctx context.Context, project string, requested []string)
 	}
 	for _, n := range numbers {
 		if r, ok := byNumber[n]; ok {
-			out = append(out, Brief{ID: r.ID, QualifiedID: renderQualified(p.Slug, n), Archetype: r.Archetype,
-				Status: r.Status, Title: r.Title, UpdatedAt: events.Instant(r.UpdatedAt)})
+			out = append(out, Brief{ID: r.ID, QualifiedID: renderQualified(p.Slug, n), Archetype: enum.Of(apigen.ParseArchetype, r.Archetype),
+				Status: r.Status, Title: r.Title, UpdatedAt: events.Raw(r.UpdatedAt)})
 		}
 	}
 	return out, nil
@@ -565,12 +564,6 @@ func commentSnapshot(c store.EntityComment) string {
 		Set("createdAt", events.Instant(c.CreatedAt)).Set("updatedAt", events.Instant(c.UpdatedAt))
 	raw, _ := ojson.Marshal(m)
 	return string(raw)
-}
-
-// Ranked is one item of PUT /work/{qualifiedId}/priority's answer.
-type Ranked struct {
-	QualifiedID string `json:"qualifiedId"`
-	Priority    int32  `json:"priority"`
 }
 
 // reprioritize is PUT /work/{qualifiedId}/priority (Java

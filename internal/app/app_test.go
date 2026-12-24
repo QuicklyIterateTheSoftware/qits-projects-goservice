@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -88,10 +89,22 @@ type failing struct{}
 
 func (failing) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
-func TestReadJSON(t *testing.T) {
-	var v struct{ A int }
-	read := func(body io.Reader) error {
-		return app.ReadJSON(httptest.NewRequest("POST", "/", body), &v)
+type shape struct{ A int }
+
+// bodyOf is a call's body as an operation reads it.
+func bodyOf(body io.Reader) (v shape, err error) {
+	apicall.Handler(app.Failed(nil), func(_ context.Context, c apicall.Call) (apicall.Answer, error) {
+		v, err = app.Body(func(limit int64) (shape, error) { return apicall.Body[shape](c, limit) })
+		return apicall.Empty(http.StatusNoContent), nil
+	}).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/", body))
+	return v, err
+}
+
+func TestBody(t *testing.T) {
+	var v shape
+	read := func(body io.Reader) (err error) {
+		v, err = bodyOf(body)
+		return err
 	}
 	if err := read(strings.NewReader(`{"A":2}`)); err != nil || v.A != 2 {
 		t.Fatal(err)
@@ -122,7 +135,7 @@ func TestDeps(t *testing.T) {
 		t.Fatal("clock")
 	}
 	w := httptest.NewRecorder()
-	app.Fail(w, http.StatusTeapot, "<b>")
+	app.WriteError(w, nil, nil, app.Errorf(http.StatusTeapot, "<b>"))
 	if strings.TrimSpace(w.Body.String()) != `{"message":"<b>"}` {
 		t.Fatal(w.Body.String())
 	}
@@ -147,9 +160,7 @@ func TestReadBodyCap(t *testing.T) {
 	if _, err := app.ReadBody(over); !errors.As(err, &he) || he.Status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over the cap: %v", err)
 	}
-	var v struct{}
-	over = httptest.NewRequest("POST", "/", io.LimitReader(zeros{}, app.MaxBody+1))
-	if err := app.ReadJSON(over, &v); !errors.As(err, &he) || he.Status != http.StatusRequestEntityTooLarge {
+	if _, err := bodyOf(io.LimitReader(zeros{}, app.MaxBody+1)); !errors.As(err, &he) || he.Status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("JSON over the cap: %v", err)
 	}
 }

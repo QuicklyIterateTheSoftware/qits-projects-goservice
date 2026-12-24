@@ -12,6 +12,7 @@ package agentdefaults
 
 import (
 	"embed"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"strings"
 )
 
@@ -79,47 +80,12 @@ func Harnesses() []string { return []string{HarnessClaude, HarnessKimi} }
 // PermissionModes are the known permission modes.
 func PermissionModes() []string { return []string{SkipPermissions, Prompt} }
 
-// Attachment is a built-in MCP server on a surface (Java
-// AgentMcpAttachmentDto).
-type Attachment struct {
-	Server           string   `json:"server"`
-	NarrowProject    bool     `json:"narrowProject"`
-	NarrowRepository bool     `json:"narrowRepository"`
-	NarrowWorkspace  bool     `json:"narrowWorkspace"`
-	ReadOnly         bool     `json:"readOnly"`
-	AllowedTools     []string `json:"allowedTools"`
-}
-
-// CatalogEntry is an external MCP server of the catalog (Java
-// AgentMcpCatalogEntryDto). It never carries a credential's value.
-type CatalogEntry struct {
-	Key           string   `json:"key"`
-	DisplayName   string   `json:"displayName"`
-	URL           string   `json:"url"`
-	HeaderName    string   `json:"headerName"`
-	CredentialKey string   `json:"credentialKey"`
-	AllowedTools  []string `json:"allowedTools"`
-	AttachedBy    []string `json:"attachedBy"`
-}
-
-// Configuration is what a surface runs as (Java
-// AgentSurfaceConfigurationDto), its members in Java's order.
-type Configuration struct {
-	Surface            string         `json:"surface"`
-	Harness            string         `json:"harness"`
-	Model              string         `json:"model"`
-	Effort             string         `json:"effort"`
-	RemoteControl      bool           `json:"remoteControl"`
-	PermissionMode     string         `json:"permissionMode"`
-	ActivityTracking   bool           `json:"activityTracking"`
-	SystemPrompt       string         `json:"systemPrompt"`
-	InitialPrompt      string         `json:"initialPrompt"`
-	McpServers         []Attachment   `json:"mcpServers"`
-	ExternalMcpServers []CatalogEntry `json:"externalMcpServers"`
-	DisabledPlugins    []string       `json:"disabledPlugins"`
-	// Shipped is true when no row holds the surface: the answer is what ships.
-	Shipped bool `json:"shipped"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	Attachment    = apigen.AgentMcpAttachmentDto
+	CatalogEntry  = apigen.AgentMcpCatalogEntryDto
+	Configuration = apigen.AgentSurfaceConfigurationDto
+)
 
 // The texts the shipped surfaces carry (Java AgentSurfaceDefaults).
 var (
@@ -136,15 +102,17 @@ var (
 
 // qits is the built-in server as every shipped surface attaches it.
 func qits(readOnly bool) []Attachment {
-	return []Attachment{{Server: ServerQits, ReadOnly: readOnly, AllowedTools: []string{}}}
+	return []Attachment{{Server: ServerQits, ReadOnly: readOnly, AllowedTools: []string{},
+		NarrowProject: false, NarrowRepository: false, NarrowWorkspace: false}}
 }
 
 // surface is a shipped configuration: Claude, no model, no effort, skip
 // permissions, activity tracking on, no external servers, no disabled plugins.
 func surface(key string, remoteControl bool, systemPrompt, initialPrompt string, servers []Attachment) Configuration {
-	return Configuration{Surface: key, Harness: HarnessClaude, RemoteControl: remoteControl, PermissionMode: SkipPermissions,
+	return Configuration{Surface: key, Harness: apigen.AgentHarnessClaude, RemoteControl: remoteControl, PermissionMode: apigen.AgentPermissionModeSkipPermissions,
 		ActivityTracking: true, SystemPrompt: systemPrompt, InitialPrompt: initialPrompt, McpServers: servers,
-		ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true}
+		ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true,
+		Model: "", Effort: ""}
 }
 
 // shipped is a surface's shipped configuration; ok is false for a key that
@@ -174,7 +142,8 @@ func shipped(key string) (Configuration, bool) {
 		}
 		return c, true
 	}
-	return Configuration{}, false
+	var none Configuration
+	return none, false
 }
 
 // Shipped is what a surface reads as when no row holds it (Java
@@ -193,8 +162,9 @@ func Shipped(key string) Configuration {
 // Neutral is a surface nobody ships a default for: the harness's own
 // everything, no prompts and no servers.
 func Neutral(key string) Configuration {
-	return Configuration{Surface: key, Harness: HarnessClaude, PermissionMode: SkipPermissions, ActivityTracking: true,
-		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true}
+	return Configuration{Surface: key, Harness: apigen.AgentHarnessClaude, PermissionMode: apigen.AgentPermissionModeSkipPermissions, ActivityTracking: true,
+		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true,
+		Model: "", Effort: "", RemoteControl: false, SystemPrompt: "", InitialPrompt: ""}
 }
 
 // Rollout is one surface's previous shipped system prompts, oldest first,
@@ -287,8 +257,9 @@ func GuideKeys() []string {
 // GuideSurface is a guide part as a surface row: its text as the system
 // prompt, nothing else set (Java DevelopmentGuideDefaults.asSurface).
 func GuideSurface(key string) Configuration {
-	return Configuration{Surface: key, Harness: HarnessClaude, PermissionMode: SkipPermissions, SystemPrompt: guideShipped[key],
-		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true}
+	return Configuration{Surface: key, Harness: apigen.AgentHarnessClaude, PermissionMode: apigen.AgentPermissionModeSkipPermissions, SystemPrompt: guideShipped[key],
+		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true,
+		Model: "", Effort: "", RemoteControl: false, ActivityTracking: false, InitialPrompt: ""}
 }
 
 // GuideRollouts are the guide parts' previous texts (Java

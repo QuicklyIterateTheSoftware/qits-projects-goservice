@@ -64,22 +64,20 @@ func TestNoDoorLogsACancelledRequestAsAnError(t *testing.T) {
 	// pass asks every door and answers those that logged a failed request at level.
 	pass := func(ctx context.Context, level string) map[string]bool {
 		out := map[string]bool{}
-		for _, table := range api.Tables {
-			for _, route := range table.Routes {
-				if route.Method == "" || strings.HasSuffix(route.Path, "/events") {
-					continue // a socket, or a stream that never ends
-				}
-				log.take()
-				r := httptest.NewRequest(route.Method, pathParameter.ReplaceAllString(route.Path, "1"), strings.NewReader("{}"))
-				r.Header.Set("Authorization", "Bearer "+bearer)
-				mux.ServeHTTP(httptest.NewRecorder(), r.WithContext(ctx))
-				got := log.take()
-				if ctx.Err() != nil && strings.Contains(got, "level=ERROR") {
-					t.Errorf("%s: %s", route.Key(), got)
-				}
-				if strings.Contains(got, "level="+level+` msg="a request failed"`) {
-					out[route.Key()] = true
-				}
+		for _, route := range api.Routes {
+			if strings.HasSuffix(route.Path, "/events") {
+				continue // a stream that never ends
+			}
+			log.take()
+			r := httptest.NewRequest(route.Method, pathParameter.ReplaceAllString(route.Path, "1"), strings.NewReader("{}"))
+			r.Header.Set("Authorization", "Bearer "+bearer)
+			mux.ServeHTTP(httptest.NewRecorder(), r.WithContext(ctx))
+			got := log.take()
+			if ctx.Err() != nil && strings.Contains(got, "level=ERROR") {
+				t.Errorf("%s: %s", route.Key(), got)
+			}
+			if strings.Contains(got, "level="+level+` msg="a request failed"`) {
+				out[route.Key()] = true
 			}
 		}
 		return out

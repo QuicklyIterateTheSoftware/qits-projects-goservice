@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -67,7 +68,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 		"auditOf":       func() error { _, err := s.auditOf(gone, "e"); return err }(),
 		"threadComment": func() error { _, err := s.threadComment(gone, e, "c"); return err }(),
 		"comments":      func() error { _, err := s.comments(gone, admin, e); return err }(),
-		"reportWaiting": s.reportWaiting(gone, "e", waitingFrame{Waiting: ptr(true)}),
+		"reportWaiting": s.reportWaiting(gone, "e", true, waitingFrame{Waiting: json.RawMessage("true")}),
 		"closings":      func() error { _, err := s.wrapperClosings(gone, "p"); return err }(),
 		"projectNeeds":  func() error { _, err := projectNeeds(gone, q, "p"); return err }(),
 		"markImplement": func() error {

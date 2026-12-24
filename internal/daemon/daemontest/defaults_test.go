@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/api"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon/daemontest"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -21,7 +20,7 @@ func TestNoAPIAndADialBackBearer(t *testing.T) {
 	host := daemon.New("daemon-token", 13338, func(context.Context, string) string { return "tok-desk" }, slog.New(slog.DiscardHandler))
 	idp := testkit.NewIdp(t)
 	mux := http.NewServeMux()
-	api.Register(mux, idp.Validator(), host.Handlers(), api.Tables...)
+	host.Register(mux, idp.Validator())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	d := &daemontest.Daemon{Base: srv.URL, ProjectID: "p", Bearer: idp.Mint(t, "qits:system"), Capability: 1,

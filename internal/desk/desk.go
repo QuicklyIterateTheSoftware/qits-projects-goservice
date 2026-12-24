@@ -19,8 +19,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -369,22 +371,15 @@ func (s *Service) reconcileAndApply(ctx context.Context, projectID string, now t
 	s.apply(ctx, projectID)
 }
 
-// State is a desk as the agent-container APIs answer it (Java
-// FrontDeskState).
-type State struct {
-	RuntimeStatus       string  `json:"runtimeStatus"`
-	DaemonConnected     bool    `json:"daemonConnected"`
-	DaemonVersion       *string `json:"daemonVersion"`
-	PinnedDaemonVersion *string `json:"pinnedDaemonVersion"`
-	DaemonVersionStale  bool    `json:"daemonVersionStale"`
-	FailureDetail       *string `json:"failureDetail"`
-	TargetID            *string `json:"targetId"`
-	Lifecycle           string  `json:"lifecycle"`
-	QueuedAt            *string `json:"queuedAt"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	State = apigen.ContainerView
+)
 
 func absent(p store.Project) State {
-	return State{RuntimeStatus: "ABSENT", Lifecycle: p.FrontDeskLifecycle}
+	return State{RuntimeStatus: apigen.AgentRuntimeStatusAbsent, Lifecycle: enum.Of(apigen.ParseFrontDeskLifecycle,
+		p.FrontDeskLifecycle), DaemonConnected: false, DaemonVersion: nil, PinnedDaemonVersion: nil, DaemonVersionStale: false,
+		FailureDetail: nil, TargetID: nil, QueuedAt: nil}
 }
 
 // state is the desk's state (Java FrontDesks.state).
@@ -393,7 +388,9 @@ func (s *Service) state(p store.Project, row *store.FrontDesk) State {
 		return absent(p)
 	}
 	info, connected := s.Host.Registry.Lookup(p.ID)
-	out := State{DaemonConnected: connected, Lifecycle: p.FrontDeskLifecycle, TargetID: row.TargetID}
+	out := State{DaemonConnected: connected, Lifecycle: enum.Of(apigen.ParseFrontDeskLifecycle, p.FrontDeskLifecycle),
+		TargetID: row.TargetID, RuntimeStatus: apigen.AgentRuntimeStatus{}, DaemonVersion: nil, PinnedDaemonVersion: nil,
+		DaemonVersionStale: false, FailureDetail: nil, QueuedAt: nil}
 	if connected {
 		out.DaemonVersion = &info.DaemonVersion
 	}
@@ -401,29 +398,27 @@ func (s *Service) state(p store.Project, row *store.FrontDesk) State {
 		out.PinnedDaemonVersion = &v
 	}
 	out.DaemonVersionStale = connected && (info.DaemonVersion == "" || info.DaemonVersion != s.D.Config.Desk.AgentImageVersion)
-	if row.QueuedAt != nil {
-		out.QueuedAt = events.InstantPtr(row.QueuedAt)
-	}
+	out.QueuedAt = events.RawPtr(row.QueuedAt)
 	wanted := row.Desired == Running
 	reported := text(row.ReportedState)
 	failure := s.Host.Registry.ProvisionFailure(p.ID)
 	switch {
 	case row.FailureDetail != nil:
-		out.RuntimeStatus, out.FailureDetail = "FAILED", row.FailureDetail
+		out.RuntimeStatus, out.FailureDetail = apigen.AgentRuntimeStatusFailed, row.FailureDetail
 	case failure != "":
-		out.RuntimeStatus, out.FailureDetail = "FAILED", &failure
+		out.RuntimeStatus, out.FailureDetail = apigen.AgentRuntimeStatusFailed, &failure
 	case row.LeaseID == nil && wanted:
-		out.RuntimeStatus, out.FailureDetail = "QUEUED", row.LeaseDetail
+		out.RuntimeStatus, out.FailureDetail = apigen.AgentRuntimeStatusQueued, row.LeaseDetail
 	case row.LeaseID == nil:
-		out.RuntimeStatus = Stopped
+		out.RuntimeStatus = apigen.AgentRuntimeStatusStopped
 	case reported == systemleases.Queued:
-		out.RuntimeStatus, out.FailureDetail = "QUEUED", row.LeaseDetail
+		out.RuntimeStatus, out.FailureDetail = apigen.AgentRuntimeStatusQueued, row.LeaseDetail
 	case reported == systemleases.Granted || (reported != systemleases.Running && wanted):
-		out.RuntimeStatus = "PROVISIONING"
+		out.RuntimeStatus = apigen.AgentRuntimeStatusProvisioning
 	case reported == systemleases.Running:
-		out.RuntimeStatus = Running
+		out.RuntimeStatus = apigen.AgentRuntimeStatusRunning
 	default:
-		out.RuntimeStatus = Stopped
+		out.RuntimeStatus = apigen.AgentRuntimeStatusStopped
 	}
 	return out
 }
@@ -537,7 +532,7 @@ func (s *Service) Status(ctx context.Context, projectID string) (*string, *strin
 	if err != nil {
 		return nil, nil, false
 	}
-	return &st.RuntimeStatus, st.FailureDetail, true
+	return enum.Text(&st.RuntimeStatus), st.FailureDetail, true
 }
 
 // RoomsChanged: a room's demand or token moved (Java

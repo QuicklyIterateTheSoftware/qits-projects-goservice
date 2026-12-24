@@ -84,11 +84,3 @@ func orNull(s *string) string {
 	}
 	return *s
 }
-
-// valueOr is *s, or "" for nil.
-func valueOr(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}

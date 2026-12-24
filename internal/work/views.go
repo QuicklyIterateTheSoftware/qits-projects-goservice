@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -18,17 +20,12 @@ import (
 // The audit and the workspaces of work items (Java WorkAuditController,
 // WorkWorkspacesController, ProjectWorkWorkspacesController).
 
-// AuditEntry is one audit entry on the wire (Java AuditEntryDto).
-type AuditEntry struct {
-	ID         string  `json:"id"`
-	EntityType string  `json:"entityType"`
-	EntityID   string  `json:"entityId"`
-	EpicID     string  `json:"epicId"`
-	Operation  string  `json:"operation"`
-	ChangedBy  *string `json:"changedBy"`
-	ChangedAt  string  `json:"changedAt"`
-	Snapshot   *string `json:"snapshot"`
-}
+// The shapes of the API, as docs/openapi.yml has them.
+type (
+	AuditEntry     = apigen.AuditEntryDto
+	WorkspaceRef   = apigen.WorkspaceReferenceDto
+	WorkWorkspaces = apigen.WorkEntityWorkspaces
+)
 
 // auditOf is GET /work/{qualifiedId}/audit: a root's whole subtree, a
 // feature's or a task's own entries. A name that resolves to nothing is
@@ -61,27 +58,10 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 	}
 	out := make([]AuditEntry, len(entries))
 	for i, a := range entries {
-		out[i] = AuditEntry{ID: a.ID, EntityType: a.EntityType, EntityID: a.EntityID, EpicID: a.EpicID,
-			Operation: a.Operation, ChangedBy: a.ChangedBy, ChangedAt: events.Instant(a.ChangedAt), Snapshot: a.Snapshot}
+		out[i] = AuditEntry{ID: a.ID, EntityType: enum.Of(apigen.ParseAuditEntityType, a.EntityType), EntityID: a.EntityID, EpicID: a.EpicID,
+			Operation: enum.Of(apigen.ParseAuditOperation, a.Operation), ChangedBy: a.ChangedBy, ChangedAt: events.Raw(a.ChangedAt), Snapshot: a.Snapshot}
 	}
 	return out, nil
-}
-
-// WorkspaceRef is one agent's workspace on the wire (Java WorkspaceReferenceDto).
-type WorkspaceRef struct {
-	AgentID        string  `json:"agentId"`
-	WorkspaceRowID *int64  `json:"workspaceRowId"`
-	RepositoryID   string  `json:"repositoryId"`
-	WorkspaceID    *string `json:"workspaceId"`
-	Branch         *string `json:"branch"`
-	Status         *string `json:"status"`
-}
-
-// WorkWorkspaces is one entry of a project's workspaces.
-type WorkWorkspaces struct {
-	WorkID      string         `json:"workId"`
-	QualifiedID *string        `json:"qualifiedId"`
-	Workspaces  []WorkspaceRef `json:"workspaces"`
 }
 
 func reference(a workspaces.Agent) WorkspaceRef {
@@ -119,7 +99,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	out := []WorkWorkspaces{}
 	var asked []string
 	for _, r := range rows {
-		if dispatched(r.Archetype) {
+		if dispatched(r.Archetype.String()) {
 			asked = append(asked, r.ID)
 		}
 	}

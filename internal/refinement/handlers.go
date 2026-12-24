@@ -1,252 +1,344 @@
 package refinement
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
-	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 )
 
 const prefix = "/projects/api"
 
-// Handlers are the refinement APIs, keyed "METHOD path" as the route table
-// names them.
-func Handlers(d *app.Deps) map[string]http.Handler {
-	rooms := Rooms{D: d}
-	fail := func(w http.ResponseWriter, r *http.Request, err error) {
-		var stale staleWrite
-		if errors.As(err, &stale) {
-			app.JSON(w, http.StatusConflict, struct {
-				Message string     `json:"message"`
-				Current designView `json:"current"`
-			}{stale.msg, stale.current})
-			return
-		}
-		app.WriteError(w, r, d.Log, err)
+func (rooms Rooms) listProjectRefinements(ctx context.Context, call apigen.ListProjectRefinementsCall) (none apigen.ListProjectRefinementsAnswer, _ error) {
+	list, err := rooms.list(ctx, caller.From(ctx), call.ProjectID())
+	if err != nil {
+		return none, err
 	}
-	answer := func(w http.ResponseWriter, r *http.Request, status int, out any, err error) {
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
-		if out == nil {
-			w.WriteHeader(status)
-			return
-		}
-		app.JSON(w, status, out)
-	}
-	// room serves an API on one room: reach (or reachWrite) first, then do.
-	room := func(write bool, do func(w http.ResponseWriter, r *http.Request, room store.Refinement)) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			reach := rooms.reach
-			if write {
-				reach = rooms.reachWrite
-			}
-			found, err := reach(r.Context(), caller.From(r.Context()), r.PathValue("id"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			do(w, r, found)
-		}
-	}
-	// project reaches the room, then binds the caller to its project: the
-	// designs' writes (Java RefinementDesignController.add and update).
-	project := func(do func(w http.ResponseWriter, r *http.Request, room store.Refinement)) http.HandlerFunc {
-		return room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			if err := access.RequireProject(caller.From(r.Context()), found.ProjectID); err != nil {
-				fail(w, r, err)
-				return
-			}
-			do(w, r, found)
-		})
-	}
-	viewed := func(w http.ResponseWriter, r *http.Request, found store.Refinement, err error) {
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
-		app.JSON(w, http.StatusOK, map[string]Dto{"refinement": rooms.view(r.Context(), found)})
-	}
-	// ensured answers a room whose session was asked for. The session runs in
-	// the project's front desk, so the technical process is a settled one.
-	ensured := func(w http.ResponseWriter, r *http.Request, found store.Refinement, err error) {
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
-		app.JSON(w, http.StatusOK, struct {
-			Refinement         Dto    `json:"refinement"`
-			TechnicalProcessID string `json:"technicalProcessId"`
-		}{rooms.view(r.Context(), found), ids.New().String()})
-	}
-	// item is the work item the path names, the caller bound to it and its
-	// project (Java WorkRefinementController).
-	item := func(r *http.Request) (store.Entity, error) {
-		c := caller.From(r.Context())
-		e, err := resolve.Entity(r.Context(), rooms.q(), r.PathValue("qualifiedId"))
-		if err != nil {
-			return e, err
-		}
-		if err := access.RequireEntity(c, e.ID); err != nil {
-			return e, err
-		}
-		return e, access.RequireProject(c, e.ProjectID)
-	}
-
-	h := map[string]http.HandlerFunc{
-		"GET " + prefix + "/projects/{projectId}/refinements": func(w http.ResponseWriter, r *http.Request) {
-			list, err := rooms.list(r.Context(), caller.From(r.Context()), r.PathValue("projectId"))
-			answer(w, r, http.StatusOK, map[string][]Dto{"refinements": list}, err)
-		},
-		"POST " + prefix + "/work/{qualifiedId}/refinement": func(w http.ResponseWriter, r *http.Request) {
-			e, err := item(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			found, err := rooms.open(r.Context(), e)
-			if err != nil || !strings.EqualFold(r.URL.Query().Get("ensureSession"), "true") {
-				viewed(w, r, found, err)
-				return
-			}
-			found, err = rooms.ensure(r.Context(), found)
-			ensured(w, r, found, err)
-		},
-		"GET " + prefix + "/work/{qualifiedId}/refinement": func(w http.ResponseWriter, r *http.Request) {
-			e, err := item(r)
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			found, err := rooms.q().GetRefinementByEntity(r.Context(), e.ID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				app.JSON(w, http.StatusOK, map[string]any{"refinement": nil})
-				return
-			}
-			viewed(w, r, found, err)
-		},
-
-		"GET " + prefix + "/refinements/{id}": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			viewed(w, r, found, nil)
-		}),
-		"POST " + prefix + "/refinements/{id}/ensure": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			found, err := rooms.ensure(r.Context(), found)
-			viewed(w, r, found, err)
-		}),
-		"POST " + prefix + "/refinements/{id}/stop": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			found, err := rooms.stop(r.Context(), found)
-			viewed(w, r, found, err)
-		}),
-		"POST " + prefix + "/refinements/{id}/ensure-container": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			found, err := rooms.ensure(r.Context(), found)
-			ensured(w, r, found, err)
-		}),
-		"POST " + prefix + "/refinements/{id}/discard": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, r, http.StatusOK, map[string]bool{"success": true}, rooms.discard(r.Context(), found))
-		}),
-		"GET " + prefix + "/refinements/{id}/events": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			d.RoomHints.Stream(w, r, strconv.FormatInt(found.ID, 10))
-		}),
-
-		"GET " + prefix + "/refinements/{id}/designs": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			list, err := rooms.designs(r.Context(), found)
-			answer(w, r, http.StatusOK, map[string][]Design{"designs": list}, err)
-		}),
-		"POST " + prefix + "/refinements/{id}/designs": project(func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			var req newDesign
-			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := rooms.addDesign(r.Context(), found, req, createdBy(caller.From(r.Context())))
-			answer(w, r, http.StatusCreated, out, err)
-		}),
-		"GET " + prefix + "/refinements/{id}/designs/{designId}": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			row, err := rooms.design(r.Context(), found, r.PathValue("designId"))
-			answer(w, r, http.StatusOK, designOf(row, true, false), err)
-		}),
-		"PUT " + prefix + "/refinements/{id}/designs/{designId}": project(func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			var req designUpdate
-			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := rooms.updateDesign(r.Context(), found, r.PathValue("designId"), req)
-			answer(w, r, http.StatusOK, out, err)
-		}),
-		"DELETE " + prefix + "/refinements/{id}/designs/{designId}": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, r, http.StatusNoContent, nil, rooms.deleteDesign(r.Context(), found, r.PathValue("designId")))
-		}),
-
-		"GET " + prefix + "/refinements/{id}/prompt-draft": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			out, err := rooms.draft(r.Context(), found)
-			answer(w, r, http.StatusOK, map[string]Draft{"draft": out}, err)
-		}),
-		"PUT " + prefix + "/refinements/{id}/prompt-draft": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			var req draftWrite
-			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := rooms.saveDraft(r.Context(), found, req)
-			answer(w, r, http.StatusOK, map[string]Draft{"draft": out}, err)
-		}),
-		"DELETE " + prefix + "/refinements/{id}/prompt-draft": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, r, http.StatusNoContent, nil, rooms.deleteDraft(r.Context(), found))
-		}),
-
-		"GET " + prefix + "/refinements/{id}/prompt-attachments": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			list, err := rooms.attachments(r.Context(), found)
-			answer(w, r, http.StatusOK, map[string][]Attachment{"attachments": list}, err)
-		}),
-		"POST " + prefix + "/refinements/{id}/prompt-attachments": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			var req image
-			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := rooms.addAttachment(r.Context(), found, req)
-			answer(w, r, http.StatusCreated, out, err)
-		}),
-		"PUT " + prefix + "/refinements/{id}/prompt-attachments/{attachmentId}": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			var req image
-			if err := app.ReadJSON(r, &req); err != nil {
-				fail(w, r, err)
-				return
-			}
-			out, err := rooms.replaceAttachment(r.Context(), found, r.PathValue("attachmentId"), req)
-			answer(w, r, http.StatusOK, out, err)
-		}),
-		"GET " + prefix + "/refinements/{id}/prompt-attachments/{attachmentId}/content": room(false, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			a, err := rooms.attachment(r.Context(), found, r.PathValue("attachmentId"))
-			if err != nil {
-				fail(w, r, err)
-				return
-			}
-			w.Header().Set("Content-Type", a.MimeType)
-			w.Header().Set("Cache-Control", "no-cache")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(a.Bytes)
-		}),
-		"DELETE " + prefix + "/refinements/{id}/prompt-attachments/{attachmentId}": room(true, func(w http.ResponseWriter, r *http.Request, found store.Refinement) {
-			answer(w, r, http.StatusNoContent, nil, rooms.deleteAttachment(r.Context(), found, r.PathValue("attachmentId")))
-		}),
-	}
-	out := make(map[string]http.Handler, len(h))
-	for k, f := range h {
-		out[k] = f
-	}
-	return out
+	return apigen.ListProjectRefinements200(apigen.ListResponse{Refinements: list}), nil
 }
+
+func (rooms Rooms) startWorkRefinement(ctx context.Context, call apigen.StartWorkRefinementCall) (none apigen.StartWorkRefinementAnswer, _ error) {
+	e, err := rooms.item(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	found, err := rooms.open(ctx, e)
+	if err != nil {
+		return none, err
+	}
+	if !strings.EqualFold(enum.Or(app.QueryText(ctx, "ensureSession")), "true") {
+		return apigen.StartWorkRefinement200(apigen.WorkRefinementAnswer{Refinement: rooms.viewed(ctx, found)}), nil
+	}
+	if found, err = rooms.ensure(ctx, found); err != nil {
+		return none, err
+	}
+	return apigen.StartWorkRefinement200(apigen.WorkRefinementAnswer{Refinement: rooms.viewed(ctx, found), TechnicalProcessID: settled()}), nil
+}
+
+func (rooms Rooms) getWorkRefinement(ctx context.Context, call apigen.GetWorkRefinementCall) (none apigen.GetWorkRefinementAnswer, _ error) {
+	e, err := rooms.item(ctx, call.QualifiedID())
+	if err != nil {
+		return none, err
+	}
+	found, err := rooms.q().GetRefinementByEntity(ctx, e.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return apigen.GetWorkRefinement200(apigen.WorkRefinementAnswer{Refinement: nil}), nil
+	}
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetWorkRefinement200(apigen.WorkRefinementAnswer{Refinement: rooms.viewed(ctx, found)}), nil
+}
+
+func (rooms Rooms) getRefinement(ctx context.Context, call apigen.GetRefinementCall) (none apigen.GetRefinementAnswer, _ error) {
+	found, err := rooms.reach(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetRefinement200(apigen.RefinementResponse{Refinement: rooms.view(ctx, found)}), nil
+}
+
+func (rooms Rooms) ensureRefinementSession(ctx context.Context, call apigen.EnsureRefinementSessionCall) (none apigen.EnsureRefinementSessionAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	if found, err = rooms.ensure(ctx, found); err != nil {
+		return none, err
+	}
+	return apigen.EnsureRefinementSession200(apigen.RefinementResponse{Refinement: rooms.view(ctx, found)}), nil
+}
+
+func (rooms Rooms) stopRefinementSession(ctx context.Context, call apigen.StopRefinementSessionCall) (none apigen.StopRefinementSessionAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	if found, err = rooms.stop(ctx, found); err != nil {
+		return none, err
+	}
+	return apigen.StopRefinementSession200(apigen.RefinementResponse{Refinement: rooms.view(ctx, found)}), nil
+}
+
+func (rooms Rooms) ensureRefinementContainer(ctx context.Context, call apigen.EnsureRefinementContainerCall) (none apigen.EnsureRefinementContainerAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	if found, err = rooms.ensure(ctx, found); err != nil {
+		return none, err
+	}
+	return apigen.EnsureRefinementContainer200(apigen.ProcessResponse{Refinement: rooms.view(ctx, found), TechnicalProcessID: settled()}), nil
+}
+
+func (rooms Rooms) discardRefinement(ctx context.Context, call apigen.DiscardRefinementCall) (none apigen.DiscardRefinementAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	if err := rooms.discard(ctx, found); err != nil {
+		return none, err
+	}
+	return apigen.DiscardRefinement200(apigen.DiscardResponse{Success: true}), nil
+}
+
+// StreamRefinementEvents answers GET /projects/api/refinements/{id}/events.
+func (a API) StreamRefinementEvents(w http.ResponseWriter, r *http.Request) {
+	found, err := a.reach(r.Context(), caller.From(r.Context()), r.PathValue("id"))
+	if err != nil {
+		app.WriteError(w, r, a.D.Log, err)
+		return
+	}
+	a.D.RoomHints.Stream(w, r, strconv.FormatInt(found.ID, 10))
+}
+
+func (rooms Rooms) listRefinementDesigns(ctx context.Context, call apigen.ListRefinementDesignsCall) (none apigen.ListRefinementDesignsAnswer, _ error) {
+	found, err := rooms.reach(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	list, err := rooms.designs(ctx, found)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListRefinementDesigns200(apigen.ListResponse1{Designs: list}), nil
+}
+
+func (rooms Rooms) addRefinementDesign(ctx context.Context, call apigen.AddRefinementDesignCall) (none apigen.AddRefinementDesignAnswer, _ error) {
+	found, err := rooms.projectRoom(ctx, call.ID())
+	if err != nil {
+		return none, err
+	}
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := rooms.addDesign(ctx, found, req, createdBy(caller.From(ctx)))
+	if err != nil {
+		return none, err
+	}
+	return apigen.AddRefinementDesign201(out), nil
+}
+
+func (rooms Rooms) getRefinementDesign(ctx context.Context, call apigen.GetRefinementDesignCall) (none apigen.GetRefinementDesignAnswer, _ error) {
+	found, err := rooms.reach(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	row, err := rooms.design(ctx, found, call.DesignID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetRefinementDesign200(designOf(row, true, false)), nil
+}
+
+func (rooms Rooms) updateRefinementDesign(ctx context.Context, call apigen.UpdateRefinementDesignCall) (none apigen.UpdateRefinementDesignAnswer, _ error) {
+	found, err := rooms.projectRoom(ctx, call.ID())
+	if err != nil {
+		return none, err
+	}
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := rooms.updateDesign(ctx, found, call.DesignID(), req)
+	var stale staleWrite
+	if errors.As(err, &stale) {
+		return apigen.UpdateRefinementDesign409(apigen.StaleDesign{Message: stale.msg, Current: stale.current}), nil
+	}
+	if err != nil {
+		return none, err
+	}
+	return apigen.UpdateRefinementDesign200(out), nil
+}
+
+func (rooms Rooms) deleteRefinementDesign(ctx context.Context, call apigen.DeleteRefinementDesignCall) (none apigen.DeleteRefinementDesignAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	if err := rooms.deleteDesign(ctx, found, call.DesignID()); err != nil {
+		return none, err
+	}
+	return apigen.DeleteRefinementDesign204(), nil
+}
+
+func (rooms Rooms) getRefinementPromptDraft(ctx context.Context, call apigen.GetRefinementPromptDraftCall) (none apigen.GetRefinementPromptDraftAnswer, _ error) {
+	found, err := rooms.reach(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	out, err := rooms.draft(ctx, found)
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetRefinementPromptDraft200(apigen.DraftResponse{Draft: out}), nil
+}
+
+func (rooms Rooms) saveRefinementPromptDraft(ctx context.Context, call apigen.SaveRefinementPromptDraftCall) (none apigen.SaveRefinementPromptDraftAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := rooms.saveDraft(ctx, found, req)
+	if err != nil {
+		return none, err
+	}
+	return apigen.SaveRefinementPromptDraft200(apigen.DraftResponse{Draft: out}), nil
+}
+
+func (rooms Rooms) deleteRefinementPromptDraft(ctx context.Context, call apigen.DeleteRefinementPromptDraftCall) (none apigen.DeleteRefinementPromptDraftAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	if err := rooms.deleteDraft(ctx, found); err != nil {
+		return none, err
+	}
+	return apigen.DeleteRefinementPromptDraft204(), nil
+}
+
+func (rooms Rooms) listRefinementPromptAttachments(ctx context.Context, call apigen.ListRefinementPromptAttachmentsCall) (none apigen.ListRefinementPromptAttachmentsAnswer, _ error) {
+	found, err := rooms.reach(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	list, err := rooms.attachments(ctx, found)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListRefinementPromptAttachments200(apigen.ListResponse2{Attachments: list}), nil
+}
+
+func (rooms Rooms) addRefinementPromptAttachment(ctx context.Context, call apigen.AddRefinementPromptAttachmentCall) (none apigen.AddRefinementPromptAttachmentAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := rooms.addAttachment(ctx, found, req)
+	if err != nil {
+		return none, err
+	}
+	return apigen.AddRefinementPromptAttachment201(out), nil
+}
+
+func (rooms Rooms) replaceRefinementPromptAttachment(ctx context.Context, call apigen.ReplaceRefinementPromptAttachmentCall) (none apigen.ReplaceRefinementPromptAttachmentAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := rooms.replaceAttachment(ctx, found, call.AttachmentID(), req)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ReplaceRefinementPromptAttachment200(out), nil
+}
+
+// GetRefinementPromptAttachmentContent answers GET /projects/api/refinements/{id}/prompt-attachments/{attachmentId}/content.
+func (a API) GetRefinementPromptAttachmentContent(w http.ResponseWriter, r *http.Request) {
+	found, err := a.reach(r.Context(), caller.From(r.Context()), r.PathValue("id"))
+	if err != nil {
+		app.WriteError(w, r, a.D.Log, err)
+		return
+	}
+	image, err := a.attachment(r.Context(), found, r.PathValue("attachmentId"))
+	if err != nil {
+		app.WriteError(w, r, a.D.Log, err)
+		return
+	}
+	w.Header().Set("Content-Type", image.MimeType)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(image.Bytes)
+}
+
+func (rooms Rooms) deleteRefinementPromptAttachment(ctx context.Context, call apigen.DeleteRefinementPromptAttachmentCall) (none apigen.DeleteRefinementPromptAttachmentAnswer, _ error) {
+	found, err := rooms.reachWrite(ctx, caller.From(ctx), call.ID())
+	if err != nil {
+		return none, err
+	}
+	if err := rooms.deleteAttachment(ctx, found, call.AttachmentID()); err != nil {
+		return none, err
+	}
+	return apigen.DeleteRefinementPromptAttachment204(), nil
+}
+
+// projectRoom reaches the room, then binds the caller to its project: the
+// designs' writes (Java RefinementDesignController.add and update).
+func (rooms Rooms) projectRoom(ctx context.Context, id string) (store.Refinement, error) {
+	found, err := rooms.reach(ctx, caller.From(ctx), id)
+	if err != nil {
+		return found, err
+	}
+	return found, access.RequireProject(caller.From(ctx), found.ProjectID)
+}
+
+// item is the work item the path names, the caller bound to it and its
+// project (Java WorkRefinementController).
+func (rooms Rooms) item(ctx context.Context, named string) (store.Entity, error) {
+	c := caller.From(ctx)
+	e, err := resolve.Entity(ctx, rooms.q(), named)
+	if err != nil {
+		return e, err
+	}
+	if err := access.RequireEntity(c, e.ID); err != nil {
+		return e, err
+	}
+	return e, access.RequireProject(c, e.ProjectID)
+}
+
+// viewed is view where the document lets a room be null.
+func (rooms Rooms) viewed(ctx context.Context, room store.Refinement) *Dto {
+	dto := rooms.view(ctx, room)
+	return &dto
+}
+
+// settled is the technical process of a room whose session was asked for: the
+// session runs in the project's front desk, so it is a settled one.
+func settled() string { return ids.New().String() }
 
 // createdBy is the caller's name, "unknown" without one (Java
 // RefinementDesignController.createdBy).

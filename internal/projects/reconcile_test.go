@@ -138,12 +138,12 @@ func reconcile(t *testing.T, env *testkit.Env, id string) (int, projects.Reconci
 func TestReconcileDomain(t *testing.T) {
 	env := testkit.Start(t)
 	p := create(t, env, "Dns", "dns")
-	if code, out := reconcile(t, env, p.ID); code != 200 || out.Domain != "FAILED" || !strings.Contains(*out.DomainDetail, "No ProjectDomainRegistrar") {
+	if code, out := reconcile(t, env, p.ID); code != 200 || out.Domain.String() != "FAILED" || !strings.Contains(*out.DomainDetail, "No ProjectDomainRegistrar") {
 		t.Fatalf("no registrar: %d %+v", code, out)
 	}
 	reg := &registrar{outcome: "REGISTERED", detail: " " + strings.Repeat("x", 250)}
 	env.Deps.Registrar = reg
-	if _, out := reconcile(t, env, p.ID); out.Domain != "REGISTERED" || len([]rune(*out.DomainDetail)) != 201 {
+	if _, out := reconcile(t, env, p.ID); out.Domain.String() != "REGISTERED" || len([]rune(*out.DomainDetail)) != 201 {
 		t.Fatalf("registered: %+v", out)
 	}
 	reg.detail = ""
@@ -151,18 +151,18 @@ func TestReconcileDomain(t *testing.T) {
 		t.Fatalf("no detail: %+v", out)
 	}
 	reg.outcome = ""
-	if _, out := reconcile(t, env, p.ID); out.Domain != "FAILED" {
+	if _, out := reconcile(t, env, p.ID); out.Domain.String() != "FAILED" {
 		t.Fatalf("no outcome: %+v", out)
 	}
 	reg.err = errors.New("dns refused")
-	if _, out := reconcile(t, env, p.ID); out.Domain != "FAILED" || *out.DomainDetail != "dns refused" {
+	if _, out := reconcile(t, env, p.ID); out.Domain.String() != "FAILED" || *out.DomainDetail != "dns refused" {
 		t.Fatalf("error: %+v", out)
 	}
 	// A row with no record (an imported one).
 	if err := store.New(env.Deps.DB).InsertProject(context.Background(), store.InsertProjectParams{ID: "bare", Name: "Bare", Slug: "bare"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, out := reconcile(t, env, "bare"); out.Domain != "NOT_CONFIGURED" {
+	if _, out := reconcile(t, env, "bare"); out.Domain.String() != "NOT_CONFIGURED" {
 		t.Fatalf("no record: %+v", out)
 	}
 	if code, _ := reconcile(t, env, "nope"); code != 404 {

@@ -1,150 +1,123 @@
 package projects
 
 import (
+	"context"
 	"net/http"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 const prefix = "/projects/api"
 
-// Handlers are the project APIs, keyed "METHOD path" as the route table
-// names them.
-func Handlers(d *app.Deps, hub *hints.Hub) map[string]http.Handler {
-	s := Service{D: d}
-	h := map[string]http.HandlerFunc{
-		"POST " + prefix + "/projects": func(w http.ResponseWriter, r *http.Request) {
-			// The platform's one delivery desk creates projects, no other desk
-			// does (qits-5058). Deleting one stays an admin's.
-			if c := caller.From(r.Context()); c.IsDesk() && !c.IsPlatformDesk() {
-				app.WriteError(w, r, d.Log, app.Errorf(http.StatusForbidden, "Only the platform's delivery desk, an admin or an admin agent creates a project."))
-				return
-			}
-			var req CreateRequest
-			if err := app.ReadJSON(r, &req); err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			out, err := s.Create(r.Context(), req)
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, out)
-		},
-		"GET " + prefix + "/projects/{id}": func(w http.ResponseWriter, r *http.Request) {
-			p, err := s.Get(r.Context(), r.PathValue("id"))
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"project": Wire(p)})
-		},
-		"GET " + prefix + "/projects/{projectId}/delivery": func(w http.ResponseWriter, r *http.Request) {
-			p, err := s.Get(r.Context(), r.PathValue("projectId"))
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, Wire(p).Delivery)
-		},
-		"GET " + prefix + "/projects": func(w http.ResponseWriter, r *http.Request) {
-			s.list(w, r)
-		},
-		"PUT " + prefix + "/projects/{id}": func(w http.ResponseWriter, r *http.Request) {
-			id := r.PathValue("id")
-			var req struct {
-				Name        *string `json:"name"`
-				Description *string `json:"description"`
-			}
-			if err := app.ReadJSON(r, &req); err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			if req.Name != nil && isBlank(*req.Name) {
-				app.Fail(w, http.StatusBadRequest, "name must not be blank")
-				return
-			}
-			if err := s.requireDeskProject(r.Context(), caller.From(r.Context()), id); err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			p, err := s.Update(r.Context(), id, req.Name, req.Description)
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]any{"project": Wire(p)})
-		},
-		"POST " + prefix + "/projects/{projectId}/agent-config-repository": func(w http.ResponseWriter, r *http.Request) {
-			id := r.PathValue("projectId")
-			if err := s.requireCallerProject(r.Context(), caller.From(r.Context()), id); err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			row, created, err := s.EnsureAgentConfig(r.Context(), id)
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			status := http.StatusOK
-			if created {
-				status = http.StatusCreated
-			}
-			app.JSON(w, status, row)
-		},
-		"POST " + prefix + "/projects/{projectId}/reconcile": func(w http.ResponseWriter, r *http.Request) {
-			id := r.PathValue("projectId")
-			if err := s.requireDeskProject(r.Context(), caller.From(r.Context()), id); err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			out, err := s.Reconcile(r.Context(), id)
-			if err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, out)
-		},
-		"DELETE " + prefix + "/projects/{id}": func(w http.ResponseWriter, r *http.Request) {
-			if err := s.Delete(r.Context(), r.PathValue("id")); err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			app.JSON(w, http.StatusOK, map[string]bool{"success": true})
-		},
-		"GET " + prefix + "/projects/{projectId}/events": func(w http.ResponseWriter, r *http.Request) {
-			id := r.PathValue("projectId")
-			if _, err := s.Get(r.Context(), id); err != nil {
-				app.WriteError(w, r, d.Log, err)
-				return
-			}
-			hub.Stream(w, r, id)
-		},
+func (s Service) createProject(ctx context.Context, call apigen.CreateProjectCall) (none apigen.CreateProjectAnswer, _ error) {
+	// The platform's one delivery desk creates projects, no other desk
+	// does (qits-5058). Deleting one stays an admin's.
+	if c := caller.From(ctx); c.IsDesk() && !c.IsPlatformDesk() {
+		return none, app.Errorf(http.StatusForbidden, "Only the platform's delivery desk, an admin or an admin agent creates a project.")
 	}
-	out := make(map[string]http.Handler, len(h))
-	for k, v := range h {
-		out[k] = v
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
 	}
-	return out
+	out, err := s.Create(ctx, req)
+	if err != nil {
+		return none, err
+	}
+	return apigen.CreateProject200(out), nil
 }
 
-func (s Service) list(w http.ResponseWriter, r *http.Request) {
-	ps, err := storeList(r, s)
+func (s Service) getProject(ctx context.Context, call apigen.GetProjectCall) (none apigen.GetProjectAnswer, _ error) {
+	p, err := s.Get(ctx, call.ID())
 	if err != nil {
-		app.WriteError(w, r, s.D.Log, err)
+		return none, err
+	}
+	return apigen.GetProject200(apigen.Response6{Project: Wire(p)}), nil
+}
+
+func (s Service) getProjectDelivery(ctx context.Context, call apigen.GetProjectDeliveryCall) (none apigen.GetProjectDeliveryAnswer, _ error) {
+	p, err := s.Get(ctx, call.ProjectID())
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetProjectDelivery200(Wire(p).Delivery), nil
+}
+
+func (s Service) listProjects(ctx context.Context, call apigen.ListProjectsCall) (none apigen.ListProjectsAnswer, _ error) {
+	ps, err := store.New(s.D.DB).ListProjects(ctx)
+	if err != nil {
+		return none, err
+	}
+	entries := make([]apigen.Entry2, 0, len(ps))
+	for _, p := range ps {
+		entries = append(entries, apigen.Entry2{Project: Wire(p)})
+	}
+	return apigen.ListProjects200(apigen.Response5{Entries: entries}), nil
+}
+
+func (s Service) updateProject(ctx context.Context, call apigen.UpdateProjectCall) (none apigen.UpdateProjectAnswer, _ error) {
+	id := call.ID()
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	if req.Name != nil && isBlank(*req.Name) {
+		return none, app.Errorf(http.StatusBadRequest, "name must not be blank")
+	}
+	if err := s.requireDeskProject(ctx, caller.From(ctx), id); err != nil {
+		return none, err
+	}
+	p, err := s.Update(ctx, id, req.Name, req.Description)
+	if err != nil {
+		return none, err
+	}
+	return apigen.UpdateProject200(apigen.Response{Project: Wire(p)}), nil
+}
+
+func (s Service) ensureAgentConfigRepository(ctx context.Context, call apigen.EnsureAgentConfigRepositoryCall) (none apigen.EnsureAgentConfigRepositoryAnswer, _ error) {
+	id := call.ProjectID()
+	if err := s.requireCallerProject(ctx, caller.From(ctx), id); err != nil {
+		return none, err
+	}
+	row, created, err := s.EnsureAgentConfig(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	if created {
+		return apigen.EnsureAgentConfigRepository201(row), nil
+	}
+	return apigen.EnsureAgentConfigRepository200(row), nil
+}
+
+func (s Service) reconcileProject(ctx context.Context, call apigen.ReconcileProjectCall) (none apigen.ReconcileProjectAnswer, _ error) {
+	id := call.ProjectID()
+	if err := s.requireDeskProject(ctx, caller.From(ctx), id); err != nil {
+		return none, err
+	}
+	out, err := s.Reconcile(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ReconcileProject200(out), nil
+}
+
+func (s Service) deleteProject(ctx context.Context, call apigen.DeleteProjectCall) (none apigen.DeleteProjectAnswer, _ error) {
+	if err := s.Delete(ctx, call.ID()); err != nil {
+		return none, err
+	}
+	return apigen.DeleteProject200(apigen.Response7{Success: true}), nil
+}
+
+// StreamProjectEvents answers GET /projects/api/projects/{projectId}/events.
+func (a API) StreamProjectEvents(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("projectId")
+	if _, err := a.Get(r.Context(), id); err != nil {
+		app.WriteError(w, r, a.D.Log, err)
 		return
 	}
-	type entry struct {
-		Project Project `json:"project"`
-	}
-	entries := make([]entry, 0, len(ps))
-	for _, p := range ps {
-		entries = append(entries, entry{Project: Wire(p)})
-	}
-	app.JSON(w, http.StatusOK, map[string]any{"entries": entries})
+	a.Hub.Stream(w, r, id)
 }
 
 func isBlank(s string) bool {
