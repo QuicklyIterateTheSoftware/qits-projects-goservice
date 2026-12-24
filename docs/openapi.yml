@@ -4742,7 +4742,7 @@ paths:
           darker board header\", html:$h}' | qits pitches create"
         stdin: body
         output:
-          columns: [id, title, agent, repositoryName, repositoryId, route, screenshot, kind, viewport, colorScheme, manifestVersion, latestVersion, archivedAt, createdAt, updatedAt, note]
+          columns: [id, title, agent, repositoryName, route, screenshot, kind, viewport, colorScheme, manifestVersion, latestVersion, archivedAt, createdAt, updatedAt, note]
       requestBody:
         content:
           application/json:
@@ -4858,7 +4858,7 @@ paths:
         args:
           id: { option: --pitch }
         output:
-          columns: [id, title, agent, repositoryName, repositoryId, route, screenshot, kind, viewport, colorScheme, manifestVersion, latestVersion, archivedAt, createdAt, updatedAt, note]
+          columns: [id, title, agent, repositoryName, route, screenshot, kind, viewport, colorScheme, manifestVersion, latestVersion, archivedAt, createdAt, updatedAt, note]
       parameters:
       - name: id
         description: "The pitch: its id, passed to the service as it is."
@@ -9324,7 +9324,7 @@ paths:
           body.mode: {}
           body.rule: {}
         output:
-          columns: [dispatch.entityId, dispatch.mode, dispatch.phase, dispatch.branch, dispatch.assignee]
+          columns: [dispatch.qualifiedId, dispatch.mode, dispatch.phase, dispatch.branch, dispatch.assignee]
       parameters:
       - name: qualifiedId
         description: "The work item: its qualified id (qits-100) or its id."
