@@ -42,7 +42,8 @@ func (l *live) WantProjectAgents(ctx context.Context, id string, want workspaces
 	return out, err
 }
 
-func (l *live) ProjectAgents(context.Context, string) ([]workspaces.RunningAgent, error) {
+func (l *live) ProjectAgents(_ context.Context, project string) ([]workspaces.RunningAgent, error) {
+	l.named(project)
 	wanted, _ := l.last()
 	var out []workspaces.RunningAgent
 	for name, a := range wanted {
@@ -52,7 +53,8 @@ func (l *live) ProjectAgents(context.Context, string) ([]workspaces.RunningAgent
 	return out, l.err
 }
 
-func (l *live) ProjectAgentAnswer(_ context.Context, _, name string) (workspaces.AgentAnswer, error) {
+func (l *live) ProjectAgentAnswer(_ context.Context, project, name string) (workspaces.AgentAnswer, error) {
+	l.named(project)
 	text, at := name+" said this", "2026-01-01T00:00:00Z"
 	return workspaces.AgentAnswer{Text: &text, At: &at}, nil
 }
@@ -68,10 +70,27 @@ func (l *live) PromptProjectAgent(_ context.Context, agentID, text string) error
 	return nil
 }
 
+func (l *live) named(project string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.projects = append(l.projects, project)
+}
+
+// moved is a project whose agents run on a live one, which is only ever
+// asked for the project by its slug.
 func moved(t *testing.T) (*fixture, *live) {
 	t.Helper()
 	l := &live{}
 	f := setup(t, owned, elsewhere(&l.runner, true))
+	t.Cleanup(func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		for _, p := range l.projects {
+			if p != "alpha" {
+				t.Errorf("asked for the project %q", p)
+			}
+		}
+	})
 	f.svc.Runner = l
 	f.alwaysOn(true)
 	f.svc.Pass(bg)

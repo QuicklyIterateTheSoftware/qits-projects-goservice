@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -46,7 +47,7 @@ func (s *Service) remember(ctx context.Context, projectID string, running []work
 
 // running are the project's agents by name, as they are now.
 func (s *Service) running(ctx context.Context, projectID string) (map[string]workspaces.RunningAgent, error) {
-	list, err := s.Runner.ProjectAgents(ctx, projectID)
+	list, err := s.Runner.ProjectAgents(ctx, resolve.SlugOrID(ctx, s.q(), projectID))
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +119,7 @@ func (s *Service) lastAnswer(ctx context.Context, projectID, name string) Reply 
 	if !ok {
 		return Reply{Status: http.StatusServiceUnavailable, Message: notThere}
 	}
-	answer, err := s.Runner.ProjectAgentAnswer(ctx, projectID, name)
+	answer, err := s.Runner.ProjectAgentAnswer(ctx, resolve.SlugOrID(ctx, s.q(), projectID), name)
 	if err != nil {
 		return Reply{Status: http.StatusServiceUnavailable, Message: "The agent's answer could not be read: " + err.Error()}
 	}

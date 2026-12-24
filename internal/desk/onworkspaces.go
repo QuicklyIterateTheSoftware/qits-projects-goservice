@@ -2,12 +2,15 @@ package desk
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -16,11 +19,12 @@ import (
 // desk: it says which agents a project wants, and qits-workspaces runs them.
 // What wants them, their surfaces, rights and sessions stay decided here.
 
-// Runner runs a project's agents. *workspaces.Client is one.
+// Runner runs a project's agents; project is its slug. *workspaces.Client is
+// one.
 type Runner interface {
-	WantProjectAgents(ctx context.Context, projectID string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error)
-	ProjectAgents(ctx context.Context, projectID string) ([]workspaces.RunningAgent, error)
-	ProjectAgentAnswer(ctx context.Context, projectID, name string) (workspaces.AgentAnswer, error)
+	WantProjectAgents(ctx context.Context, project string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error)
+	ProjectAgents(ctx context.Context, project string) ([]workspaces.RunningAgent, error)
+	ProjectAgentAnswer(ctx context.Context, project, name string) (workspaces.AgentAnswer, error)
 	PromptProjectAgent(ctx context.Context, agentID, text string) error
 }
 
@@ -49,7 +53,7 @@ func (s *Service) applyOnWorkspaces(ctx context.Context, projectID string, row s
 			return true // the end of the lease calls apply again
 		}
 	}
-	want, err := s.wantedAgents(ctx, projectID, row)
+	want, keys, err := s.wantedAgents(ctx, projectID, row)
 	if err != nil {
 		s.D.Log.Warn("could not tell which agents the project wants", "project", projectID, "error", err)
 		return true
@@ -61,31 +65,20 @@ func (s *Service) applyOnWorkspaces(ctx context.Context, projectID string, row s
 		}
 		s.D.Log.Info("the project's agents move to qits-workspaces", "project", projectID, "agents", len(want.Agents))
 	}
-	running, err := s.Runner.WantProjectAgents(ctx, projectID, want)
+	running, err := s.Runner.WantProjectAgents(ctx, want.ProjectSlug, want)
 	if err != nil {
 		s.D.Log.Warn("qits-workspaces did not take the project's agents; the keeper asks again", "project", projectID, "error", err)
 		return true
 	}
 	s.remember(ctx, projectID, running)
-	s.onReport(ctx, projectID, reportOf(want, running))
+	s.onReport(ctx, projectID, reportOf(keys, running))
 	return true
 }
 
 // reportOf is what qits-workspaces said of the agents, as the desk's daemon
 // reports its sessions: by the key each session has there. So the sessions
 // and the rooms' states are kept here on either side.
-func reportOf(want workspaces.ProjectAgents, running []workspaces.RunningAgent) []daemon.ReportedState {
-	keys := map[string]string{}
-	for _, a := range want.Agents {
-		switch a.Token.Kind {
-		case refinement.TokenKind:
-			keys[a.Name] = a.Token.Entity
-		case KindNamedAgent:
-			keys[a.Name] = daemon.AgentKey(a.Name)
-		default:
-			keys[a.Name] = daemon.FrontDeskKey
-		}
-	}
+func reportOf(keys map[string]string, running []workspaces.RunningAgent) []daemon.ReportedState {
 	out := []daemon.ReportedState{}
 	for _, a := range running {
 		key, ok := keys[a.Name]
@@ -116,7 +109,7 @@ func (s *Service) letGo(ctx context.Context, projectID string) bool {
 	}
 	repository, err := s.wrapperID(ctx, p)
 	if err == nil {
-		_, err = s.Runner.WantProjectAgents(ctx, projectID, workspaces.ProjectAgents{ProjectSlug: p.Slug, RepositoryID: repository})
+		_, err = s.Runner.WantProjectAgents(ctx, p.Slug, workspaces.ProjectAgents{ProjectSlug: p.Slug, RepositoryID: repository})
 	}
 	if err != nil {
 		s.D.Log.Warn("qits-workspaces did not let the project's agents go; the keeper asks again", "project", projectID, "error", err)
@@ -149,17 +142,18 @@ type noWrapper string
 func (n noWrapper) Error() string { return "project " + string(n) + " has no wrapper repository" }
 
 // wantedAgents are the agents the project wants: the sessions the desk's
-// daemon is asked to keep, each with what its token is minted with.
-func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.FrontDesk) (workspaces.ProjectAgents, error) {
-	out := workspaces.ProjectAgents{Agents: []workspaces.ProjectAgent{}}
+// daemon is asked to keep, each with what its token is minted with. keys are
+// the keys of those sessions here, by the agent's name.
+func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.FrontDesk) (out workspaces.ProjectAgents, keys map[string]string, err error) {
+	out.Agents, keys = []workspaces.ProjectAgent{}, map[string]string{}
 	q := s.q()
 	p, err := q.GetProject(ctx, projectID)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	out.ProjectSlug = p.Slug
 	if out.RepositoryID, err = s.wrapperID(ctx, p); err != nil {
-		return out, err
+		return out, nil, err
 	}
 	// A desk nobody wants runs nothing, whatever its sessions were.
 	state := func(running bool) string {
@@ -175,32 +169,39 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 			kind = KindDelivery
 		}
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: DeskAgent.Name, Surface: deskSurface, State: state(kept),
-			SessionID: text(row.SessionID), Token: workspaces.ProjectAgentToken{Kind: kind, Context: projectID}})
+			SessionID: text(row.SessionID), Token: workspaces.ProjectAgentToken{Kind: kind, Context: p.Slug}})
+		keys[DeskAgent.Name] = daemon.FrontDeskKey
 	}
 	rooms, err := q.ListProjectRefinements(ctx, projectID)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	now := s.D.Clock()
 	for _, r := range rooms {
-		facts := s.entity(ctx, q, p, r.EntityID)
-		if facts == nil || facts.QualifiedID == nil {
+		e, err := q.GetEntity(ctx, r.EntityID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return out, nil, err // left out, its agent would be removed
+		}
+		item := resolve.ItemIn(p, e)
+		if err != nil || item.QualifiedID == "" {
 			continue // without its work item a room has no name; it is discarded with the item
 		}
-		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: roomAgent(*facts.QualifiedID),
-			Surface: roomSurface, Description: facts.Title, State: state(s.recent(r.LastDemandAt, now)), SessionID: text(r.SessionID),
-			Token: workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: itoa(int(r.ID)), Entity: r.EntityID}})
+		keys[roomAgent(item.QualifiedID)] = r.EntityID
+		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: roomAgent(item.QualifiedID),
+			Surface: roomSurface, Description: e.Title, State: state(s.recent(r.LastDemandAt, now)), SessionID: text(r.SessionID),
+			Token: workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: itoa(int(r.ID)), Entity: item.QualifiedID}})
 	}
 	agents, err := q.ListNamedAgents(ctx, projectID)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	for _, a := range agents {
 		if a.LastDemandAt == nil {
 			continue // every named agent is kept: wanted once asked for
 		}
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: a.Name, Surface: a.Surface, State: state(true),
-			SessionID: text(a.SessionID), Token: workspaces.ProjectAgentToken{Kind: KindNamedAgent, Context: projectID}})
+			SessionID: text(a.SessionID), Token: workspaces.ProjectAgentToken{Kind: KindNamedAgent, Context: p.Slug}})
+		keys[a.Name] = daemon.AgentKey(a.Name)
 	}
-	return out, nil
+	return out, keys, nil
 }

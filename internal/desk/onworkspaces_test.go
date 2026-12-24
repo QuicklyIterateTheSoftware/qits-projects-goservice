@@ -3,6 +3,7 @@ package desk_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -21,13 +23,16 @@ type runner struct {
 	mu     sync.Mutex
 	wanted []workspaces.ProjectAgents
 	err    error
+	// projects are the projects it was asked for, as they were named.
+	projects []string
 	// sessions are the sessions it reports by agent, else the one it was given.
 	sessions map[string]string
 }
 
-func (r *runner) WantProjectAgents(_ context.Context, _ string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
+func (r *runner) WantProjectAgents(_ context.Context, project string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.projects = append(r.projects, project)
 	if r.err != nil {
 		return nil, r.err
 	}
@@ -90,7 +95,7 @@ func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	f.svc.Pass(bg)
 	got, _ := r.last()
 	d := got["desk"]
-	if len(got) != 1 || d.State != "RUNNING" || d.Surface != "project.work" || d.Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "p-alpha"}) {
+	if len(got) != 1 || d.State != "RUNNING" || d.Surface != "project.work" || d.Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "alpha"}) {
 		t.Fatalf("told %+v", got)
 	}
 	if r.wanted[0].RepositoryID != "repo-1" || r.wanted[0].ProjectSlug != "alpha" {
@@ -172,5 +177,49 @@ func TestTheSessionOfADeskElsewhereIsKeptHere(t *testing.T) {
 	f.svc.Pass(bg)
 	if f.leases.Created != 0 {
 		t.Fatal("two desks at once")
+	}
+}
+
+// The statement names the project by its slug and a room's work item by its qualified id; the room
+// itself keeps its number. What is reported comes back to the room by its technical id.
+func TestTheStatementNamesItsAgentsReadably(t *testing.T) {
+	r := &runner{sessions: map[string]string{"refinement-alpha-7": "room-session"}}
+	f := setup(t, owned, elsewhere(r, true))
+	f.alwaysOn(true)
+	f.sql(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
+		values ('e-1', 'p-alpha', 'TICKET', 7, 'Export', 'e-1', 'p-alpha', 'REPORTED', now(), now())`)
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-alpha', 'e-1', 'r', 'l', now())`)
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-alpha', 'e-gone', 'r', 'l', now())`)
+	f.sql(`insert into named_agent (project_id, name, surface, last_demand_at) values ('p-alpha', 'ui-builder', 'project.ui-builder', now())
+		on conflict (project_id, name) do update set last_demand_at = now()`)
+	f.svc.Pass(bg)
+	room, err := f.q.GetRefinementByEntity(bg, "e-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.last()
+	if len(got) != 3 || r.projects[0] != "alpha" ||
+		got["desk"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "alpha"}) ||
+		got["ui-builder"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindNamedAgent, Context: "alpha"}) ||
+		got["refinement-alpha-7"].Token != (workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: fmt.Sprint(room.ID), Entity: "alpha-7"}) {
+		t.Fatalf("told %v: %+v", r.projects, got)
+	}
+	if room.SessionID == nil || *room.SessionID != "room-session" {
+		t.Fatalf("the room's session is kept as %v", room.SessionID)
+	}
+
+	// An agent left out is removed. A work item that cannot be read now is no
+	// reason to leave its room out.
+	_, before := r.last()
+	f.sql("alter table entity rename to entity_away")
+	t.Cleanup(func() { f.sql("alter table if exists entity_away rename to entity") })
+	f.svc.Pass(bg)
+	if got, n := r.last(); n != before {
+		t.Fatalf("told %+v", got)
+	}
+	f.sql("alter table entity_away rename to entity")
+	f.svc.Pass(bg)
+	if got, n := r.last(); n == before || len(got) != 3 {
+		t.Fatalf("told %d times, last %+v", n, got)
 	}
 }
