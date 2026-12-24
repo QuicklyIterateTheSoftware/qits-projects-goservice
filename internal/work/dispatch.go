@@ -635,7 +635,14 @@ func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotR
 	for i, e := range candidates {
 		items[i] = resolve.ItemIn(p, e)
 	}
-	agents := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, ids), items...)
+	// Unreadable agents are not no agents: free slots are not known, so nothing may be dispatched.
+	read, err := s.D.Agents().ReadAgents(ctx, ids)
+	if err != nil {
+		s.D.Log.Warn("could not read the agents of the project's items, so the slots are not known", "project", projectID, "error", err)
+		return r, app.Errorf(http.StatusServiceUnavailable, "The agents of this project's items could not be read from"+
+			" qits-workspaces, so the free slots are not known; nothing was dispatched. Try again.")
+	}
+	agents := workspaces.ByItem(s.D.Log, read, items...)
 	for _, e := range candidates {
 		live := theLiveOne(agents[e.ID])
 		if live == nil {

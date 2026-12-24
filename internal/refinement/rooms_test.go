@@ -338,6 +338,38 @@ func TestOpenRefusals(t *testing.T) {
 	f.refused(500, "Internal Server Error", "POST", "/work/"+far+"/refinement", f.admin, nil)
 }
 
+// An unreadable qits-workspaces is not an absent agent: no room opens beside one that may be running.
+func TestOpenRefusedWhenTheAgentsCannotBeRead(t *testing.T) {
+	f := setup(t)
+	busy := f.item("alpha", "TICKET", "busy", "REPORTED")
+	active := "ACTIVE"
+	f.agents.Agents = []workspaces.Agent{{AgentID: "a-1", Item: "busy", State: &active}}
+	f.agents.AgentsErr = errors.New("qits-workspaces is down")
+	down := "The agents of ticket busy could not be read from qits-workspaces, so it is not known whether one works it;" +
+		" no refinement room was opened. Try again."
+	f.refused(503, down, "POST", "/work/"+busy+"/refinement", f.admin, nil)
+
+	quiet := f.item("alpha", "TICKET", "quiet", "REPORTED")
+	f.agents.Agents = nil
+	f.refused(503, strings.Replace(down, "busy", "quiet", 1), "POST", "/work/"+quiet+"/refinement", f.admin, nil)
+
+	for _, qid := range []string{busy, quiet} {
+		if shown := f.must(200, "GET", "/work/"+qid+"/refinement", f.admin, nil); shown["refinement"] != nil {
+			t.Fatal("a room exists", shown)
+		}
+	}
+	var rooms int
+	if err := f.env.Deps.DB.QueryRow(context.Background(), "select count(*) from refinement").Scan(&rooms); err != nil || rooms != 0 {
+		t.Fatal("a room was inserted", rooms, err)
+	}
+
+	f.agents.AgentsErr = nil // back up: the same press now meets the running agent
+	f.agents.Agents = []workspaces.Agent{{AgentID: "a-1", Item: "busy", State: &active}}
+	f.refused(409, "Ticket busy has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
+		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
+		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
+}
+
 func TestTheCap(t *testing.T) {
 	f := setup(t)
 	var qids []string
@@ -505,10 +537,10 @@ type raceWorkspaces struct {
 	db func(string)
 }
 
-func (w raceWorkspaces) AgentsFor(_ context.Context, ids []string) []workspaces.Agent {
+func (w raceWorkspaces) ReadAgents(_ context.Context, ids []string) ([]workspaces.Agent, error) {
 	w.db("insert into refinement (entity_id, project_id, repository_id, label, created_at) values ('" + ids[0] +
 		"', 'p-alpha', 'r-wrap', 'theirs', now())")
-	return nil
+	return nil, nil
 }
 
 func TestTwoOpensRace(t *testing.T) {

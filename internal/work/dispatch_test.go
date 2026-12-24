@@ -585,6 +585,37 @@ func TestTheNoSlotRefusalBreaksTheLeasesDown(t *testing.T) {
 	f.refused(409, "No target can grant a workspace lease now (running 2, other 1, free 0 of 3).", "POST", path, desk, rule)
 }
 
+// A qits-workspaces that cannot be read leaves the free slots unknown: the desk's press is refused with
+// a 503 and dispatches nothing, where an empty answer would have let it through.
+func TestTheNoSlotRefusalHoldsWhenTheAgentsCannotBeRead(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_enabled = true where id = $1", f.alpha); err != nil {
+		t.Fatal(err)
+	}
+	f.env.Deps.Capacity = &testkit.Leases{Room: &systemleases.Capacity{Held: 3}}
+	t.Cleanup(func() { f.env.Deps.Capacity = nil })
+	run := str(f.ticket("alpha", "Running"), "id") // a running item is what makes the slots ask qits-workspaces
+	f.set(run, "assignee", "bot")
+	next := f.ticket("alpha", "Next")
+	f.ready(str(next, "qualifiedId"))
+	id := str(next, "id")
+	before := f.row(id, "status")
+	held := "HELD"
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-run", Item: run, Slot: &held}}
+	ws.AgentsErr = errors.New("qits-workspaces is down")
+
+	f.refused(503, "The agents of this project's items could not be read from qits-workspaces, so the free slots are not"+
+		" known; nothing was dispatched. Try again.", "POST", "/work/"+str(next, "qualifiedId")+"/dispatch", desk,
+		map[string]any{"mode": "FLOW", "rule": "ready-tickets"})
+	if got := f.row(id, "status"); got != before {
+		t.Fatal("the item moved", before, got)
+	}
+	if turns := ws.Turns(); len(turns) != 0 {
+		t.Fatal("a turn was handed", turns)
+	}
+}
+
 // The platform's one desk (qits-5058) writes and dispatches the items of every
 // project; scheduling another project's REFINED item stays a person's, whatever
 // start_refined says here. No other token of the platform's project does.
