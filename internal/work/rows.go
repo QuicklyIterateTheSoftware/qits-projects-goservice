@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
@@ -357,38 +358,62 @@ func qualifyNeeds(needs []need, slug string) []NeedRef {
 	return out
 }
 
-// summary is r as a list row.
+// summary is r as a list row: the fields of r.wire a row answers, built
+// without the rest of the item (the description, the criteria as JSON).
 func (r *row) summary(slug string, now time.Time, needs []need) Summary {
-	it := r.wire(slug, now)
+	e := r.Entity
 	s := Summary{
-		ID: it.ID, Archetype: it.Archetype, ProjectSlug: it.ProjectSlug, Number: it.Number, QualifiedID: it.QualifiedID,
-		Title: it.Title, Slug: it.Slug, Status: it.Status, TicketType: it.TicketType,
-		Impetus: it.Impetus, Assignee: it.Assignee, AssigneeType: it.AssigneeType, AssigneeID: it.AssigneeID, CreatedBy: it.CreatedBy, SupersededBy: it.SupersededBy,
-		Outcome: it.Outcome, RepositoryID: it.RepositoryID, RepositoryName: nil, ImplementedAt: it.ImplementedAt,
-		ImplementingAt: it.ImplementingAt, Parent: it.Parent, Position: it.Position, Priority: it.Priority,
-		CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Blocked: it.Blocked, BlockSource: it.BlockSource,
-		BlockReason: it.BlockReason, BlockedBy: it.BlockedBy, WaitingOn: it.WaitingOn, Tags: it.Tags,
+		ID: e.ID, Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), ProjectSlug: nil, Number: e.Number, QualifiedID: qualify(slug, e.Number),
+		Title: e.Title, Slug: e.Slug, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType),
+		Impetus: e.Impetus, Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
+		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, RepositoryName: nil, ImplementedAt: events.RawPtr(e.ImplementedAt),
+		ImplementingAt: events.RawPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position, Priority: e.Priority,
+		CreatedAt: events.Raw(e.CreatedAt), UpdatedAt: events.Raw(e.UpdatedAt), Tags: enum.All(apigen.ParseWorkTag, r.Tags),
 		Excerpt: nil, StatusBefore: nil, SupersededByQualifiedID: nil, ParentQualifiedID: nil, ChangedBy: nil,
 	}
+	if slug != "" {
+		s.ProjectSlug = &slug
+	}
+	if !lifecycle.RunsNoPhase(e.Archetype) {
+		b := blockOf(e, now)
+		s.Blocked, s.BlockSource, s.BlockReason, s.BlockedBy, s.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
+	}
 	if r.Archetype == lifecycle.Ticket || r.Archetype == lifecycle.Epic {
+		countExcerpt()
 		s.Excerpt = Excerpt(lead(r.Description))
 	}
 	s.Needs, s.UnmetNeeds = needsJSON(needs, slug)
 	return s
 }
 
-// lead is the first 2000 characters of a description, as Java's list
-// reads it.
+// countExcerpt is called for every excerpt a list row computes; a test
+// counts them (export_test.go).
+var countExcerpt = func() {}
+
+// lead is the first 2000 characters (code points) of a description, as
+// Java's list reads it. Text that is not UTF-8 reads as []rune reads it.
 func lead(d *string) string {
 	if d == nil {
 		return ""
 	}
-	rs := []rune(*d)
-	if len(rs) > 2000 {
-		rs = rs[:2000]
+	s := *d
+	if !utf8.ValidString(s) {
+		s = string([]rune(s))
 	}
-	return string(rs)
+	if len(s) <= leadLimit { // no more bytes than code points allowed
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == leadLimit {
+			return s[:i]
+		}
+		n++
+	}
+	return s
 }
+
+const leadLimit = 2000
 
 func qualify(slug string, number int64) *string {
 	if slug == "" {

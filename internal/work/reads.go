@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
@@ -248,52 +249,46 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 			return nil, err
 		}
 	}
+	// Every filter and the limit run on the rows; only the rows answered pay
+	// for their summary and its excerpt.
 	now := s.D.Clock()
-	var rowsOut []listed
+	var kept []*row
 	for _, r := range found {
-		sum := r.summary(p.Slug, now, needs[r.ID])
 		switch {
 		case holder != "" && strings.TrimSpace(deref(r.Assignee)) != holder,
 			holderID != "" && !strings.EqualFold(deref(r.AssigneeID), holderID),
-			takeable && !isTakeable(r, sum),
+			takeable && !isTakeable(r, now, needs[r.ID]),
 			activeOnly && (r.Status == lifecycle.Verified || r.Status == lifecycle.Done || r.Status == lifecycle.Dropped):
 			continue
 		}
-		rowsOut = append(rowsOut, listed{r, sum})
+		kept = append(kept, r)
 	}
 	if lq.order != nil {
-		sort.SliceStable(rowsOut, func(i, j int) bool { return backlogLess(rowsOut[i].row, rowsOut[j].row) })
+		sort.SliceStable(kept, func(i, j int) bool { return backlogLess(kept[i], kept[j]) })
 	}
-	if limit > 0 && len(rowsOut) > limit {
-		rowsOut = rowsOut[:limit]
+	if limit > 0 && len(kept) > limit {
+		kept = kept[:limit]
 	}
-	out := make([]Summary, len(rowsOut))
-	for i, l := range rowsOut {
-		out[i] = l.summary
-	}
-	answered := make([]*Summary, len(out))
-	for i := range out {
+	out := make([]Summary, len(kept))
+	answered := make([]*Summary, len(kept))
+	for i, r := range kept {
+		out[i] = r.summary(p.Slug, now, needs[r.ID])
 		answered[i] = &out[i]
 	}
 	s.namedRows(ctx, p, rows, answered...)
 	return out, nil
 }
 
-// listed is a row of the list, and what is answered for it.
-type listed struct {
-	row     *row
-	summary Summary
-}
-
 // isTakeable is Java Takeable: open, unassigned, unblocked, untagged epics
-// and tickets whose needs are met.
-func isTakeable(r *row, s Summary) bool {
+// and tickets whose needs are met. It reads what the row's summary would
+// answer as blocked and unmet without building the summary.
+func isTakeable(r *row, now time.Time, needs []need) bool {
 	statuses := []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
 	return (r.Archetype == lifecycle.Epic || r.Archetype == lifecycle.Ticket) &&
 		strings.TrimSpace(deref(r.Assignee)) == "" && slices.Contains(statuses, r.Status) &&
-		(s.Blocked == nil || !*s.Blocked) &&
+		(lifecycle.RunsNoPhase(r.Archetype) || !blockOf(r.Entity, now).blocked) &&
 		!hasTag(r.Tags, lifecycle.ReservedForHuman) && !hasTag(r.Tags, lifecycle.Condition) &&
-		(s.UnmetNeeds == nil || *s.UnmetNeeds == 0)
+		unmet(needs) == 0
 }
 
 // backlogLess is Java BacklogOrder: bugs first, then priority high to low,
@@ -313,12 +308,19 @@ func backlogLess(a, b *row) bool {
 }
 
 // treeOrder is the project's rows: each root oldest first, followed depth
-// first by its descendants in position order; orphans last.
+// first by its descendants in position order; orphans last. They are list
+// rows: a description is only the lead of an item the list excerpts.
 func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error) {
 	q := s.q()
-	es, err := q.ListProjectEntities(ctx, projectID)
+	read, err := q.ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
+		Excerpted: excerpted, Lead: leadLimit, ProjectID: projectID,
+	})
 	if err != nil {
 		return nil, err
+	}
+	es := make([]store.Entity, len(read))
+	for i, e := range read {
+		es[i] = listEntity(e)
 	}
 	rows, err := attach(ctx, q, es)
 	if err != nil {
@@ -358,6 +360,29 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 		}
 	}
 	return out, nil
+}
+
+// excerpted are the archetypes whose list row has an excerpt.
+var excerpted = []string{lifecycle.Ticket, lifecycle.Epic}
+
+// listEntity is the entity a list row read; an empty description is none.
+// TestListEntityCopiesEveryColumn keeps it whole.
+func listEntity(e store.ListProjectEntityRowsRow) store.Entity {
+	out := store.Entity{
+		ID: e.ID, CausationID: e.CausationID, ProjectID: e.ProjectID, Archetype: e.Archetype, Number: e.Number, Title: e.Title,
+		Slug: e.Slug, SlugScope: e.SlugScope, Description: nil, Status: e.Status, Blocked: e.Blocked, DispatchContinues: e.DispatchContinues,
+		PreApprovedBy: e.PreApprovedBy, BlockedBy: e.BlockedBy, BlockedReason: e.BlockedReason, AgentWaitingSince: e.AgentWaitingSince,
+		AgentWaitingCause: e.AgentWaitingCause, AgentWaitingOn: e.AgentWaitingOn, AgentActivityAt: e.AgentActivityAt, TicketType: e.TicketType,
+		Impetus: e.Impetus, Assignee: e.Assignee, AssigneeClaimed: e.AssigneeClaimed, CreatedBy: e.CreatedBy,
+		SupersededByEntityID: e.SupersededByEntityID, Outcome: e.Outcome, RepositoryID: e.RepositoryID, ImplementedAt: e.ImplementedAt,
+		ImplementingAt: e.ImplementingAt, InspiredBy: e.InspiredBy, RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue, Priority: e.Priority,
+		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID,
+	}
+	if e.Description != "" {
+		d := e.Description
+		out.Description = &d
+	}
+	return out
 }
 
 // The shapes of the API, as docs/openapi.yml has them.
