@@ -78,6 +78,20 @@ const (
 // Harnesses are the known harnesses.
 func Harnesses() []string { return []string{HarnessClaude, HarnessKimi, HarnessAgy} }
 
+// HarnessDisplayName is a harness's human-readable label for UIs and CLIs (qits-5187).
+func HarnessDisplayName(harness string) string {
+	switch harness {
+	case HarnessClaude:
+		return "Claude Code"
+	case HarnessKimi:
+		return "Kimi Code"
+	case HarnessAgy:
+		return "Antigravity"
+	default:
+		return harness
+	}
+}
+
 // PermissionModes are the known permission modes.
 func PermissionModes() []string { return []string{SkipPermissions, Prompt} }
 
