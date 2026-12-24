@@ -88,7 +88,8 @@ func verified(t *testing.T, repos ...string) (*platform, *Client, app.VerifiedIt
 	srv := httptest.NewServer(p)
 	t.Cleanup(srv.Close)
 	branches := fakeBranches{}
-	item := app.VerifiedItem{Archetype: "TICKET", ProjectID: "p1", WrapperRepositoryID: "wrap", WrapperBranch: b1}
+	item := app.VerifiedItem{Archetype: "TICKET", ProjectID: "p1", ProjectSlug: "p", Repositories: listed(append(repos, "wrap")...),
+		WrapperRepositoryID: "wrap", WrapperBranch: b1}
 	for _, r := range repos {
 		branches[r] = []githost.Branch{{Name: "main", Sha: "m"}, {Name: b1, Sha: "c1"}}
 		item.Branches = append(item.Branches, app.ItemBranch{RepositoryID: r, Branch: b1})
@@ -222,7 +223,8 @@ func TestAWithdrawnWrapperWhoseBranchIsGoneIsNamed(t *testing.T) {
 // it.
 func TestARefusalIsNamed(t *testing.T) {
 	p, c, item := verified(t, "sub")
-	item.Repositories = map[string]string{"sub": "qits-sub"}
+	item.Repositories["sub"] = "qits-sub"
+	c.Githost = fakeBranches{"qits-sub": {{Name: b1, Sha: "c1"}}}
 	p.answers["sub"] = answers(409, `{"message":"Repository qits-sub is archived; it cannot open or accept release requests.","code":"REPOSITORY_ARCHIVED"}`)
 	got, err := c.ReleaseVerified(context.Background(), item)
 	if err != nil || got.NothingToRelease || got.Failed || len(got.Held) != 1 || !strings.Contains(got.Held[0], "is archived") ||
@@ -315,7 +317,11 @@ func TestNewCommitsOnAReleasedBranchAreOpenWork(t *testing.T) {
 			}
 			p.requests[repo+" "+b1] = tc.request
 			gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/githost/api/repositories/"+repo+"/branches" {
+				if r.URL.RequestURI() == "/githost/api/repositories/wrap/branches?project=p" && repo != "wrap" {
+					_, _ = w.Write([]byte(`{"branches":[]}`))
+					return
+				}
+				if r.URL.RequestURI() != "/githost/api/repositories/"+repo+"/branches?project=p" {
 					answers(404, `{"error":"no-such-repository"}`)(w)
 					return
 				}

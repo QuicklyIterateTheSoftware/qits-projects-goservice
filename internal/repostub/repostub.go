@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/url"
 
-	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 )
@@ -27,11 +26,11 @@ type Stub struct {
 // CreateWrapper answers the wrapper row, as the githost would make it.
 func (s Stub) CreateWrapper(_ context.Context, projectID, slug, upstream string) (app.RepositoryRow, error) {
 	name := slug + "-" + slug
-	row := app.RepositoryRow{ID: ids.New().String(), RepositoryDto: apigen.RepositoryDto{
+	row := app.RepositoryRow{
 		Name: name, MainBranch: "main", Archetype: apigen.RepositoryArchetypeProject,
 		CloneURL:  s.GithostURL + "/git/" + url.PathEscape(slug) + "/" + url.PathEscape(name),
 		BackupURL: nil, Component: nil, LastBackup: nil,
-	}}
+	}
 	if upstream != "" {
 		row.BackupURL = &upstream
 	}
@@ -47,11 +46,11 @@ const AgentConfigName = "qits-agent-config"
 // without creating or seeding it: the stub keeps no rows, so it never
 // finds an existing one.
 func (s Stub) EnsureAgentConfig(_ context.Context, projectID, slug string) (app.RepositoryRow, bool, error) {
-	row := app.RepositoryRow{ID: ids.New().String(), RepositoryDto: apigen.RepositoryDto{
+	row := app.RepositoryRow{
 		Name: AgentConfigName, MainBranch: "main", Archetype: apigen.RepositoryArchetypeAgentConfig,
 		CloneURL:  s.GithostURL + "/git/" + url.PathEscape(slug) + "/" + AgentConfigName,
 		BackupURL: nil, Component: nil, LastBackup: nil,
-	}}
+	}
 	s.log().Warn("no agent configuration repository was created: the githost writes come with qits-3396", "project", projectID)
 	return row, true, nil
 }

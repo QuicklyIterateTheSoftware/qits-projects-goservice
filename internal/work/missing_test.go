@@ -13,15 +13,24 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// rowsDown is a githost whose repository rows fail their next reads.
+// rowsDown is a githost whose lists of repositories (fail) and single rows
+// (failRow) fail their next reads.
 type rowsDown struct {
 	app.Githost
-	fail int
+	fail, failRow int
+}
+
+func (g *rowsDown) ProjectRepositories(ctx context.Context, slug string) ([]githost.Repository, error) {
+	if g.fail > 0 {
+		g.fail--
+		return nil, errors.New("githost answered 404: <html>")
+	}
+	return g.Githost.ProjectRepositories(ctx, slug)
 }
 
 func (g *rowsDown) Repository(ctx context.Context, id string) (githost.Repository, error) {
-	if g.fail > 0 {
-		g.fail--
+	if g.failRow > 0 {
+		g.failRow--
 		return githost.Repository{}, errors.New("githost answered 404: <html>")
 	}
 	return g.Githost.Repository(ctx, id)
@@ -51,15 +60,31 @@ func TestAVerifiedItemWhoseRepositoryCannotBeRead(t *testing.T) {
 			t.Fatalf("status %s", s)
 		}
 	}
-	gh.fail = 3
-	verify()
-	if got := last(f.said(q)); len(rel.verified) != 0 || !strings.Contains(got, "`ticket/"+q+"`") || !strings.Contains(got, "no release was asked for") {
-		t.Fatalf("down: %+v, said %q", rel.verified, got)
+	for _, c := range []struct {
+		lists, rows int
+		said        string
+	}{{3, 0, "The project's repositories could not be read"}, {0, 3, "`ticket/" + q + "-x`"}} {
+		gh.fail, gh.failRow = c.lists, c.rows
+		verify()
+		if got := last(f.said(q)); len(rel.verified) != 0 || !strings.Contains(got, c.said) || !strings.Contains(got, "no release was asked for") {
+			t.Fatalf("down: %+v, said %q", rel.verified, got)
+		}
 	}
-	gh.fail = 2
+	// A project of which the githost lists nothing is one it does not know, and
+	// a repository without a project may be this one's.
+	known := gh.Githost
+	gh.Githost = &testkit.Githost{}
+	verify()
+	gh.Githost = &testkit.Githost{Repos: append(known.(*testkit.Githost).Repos[:3:3], githost.Repository{ID: "repo-nowhere"})}
+	verify()
+	if got := last(f.said(q)); len(rel.verified) != 0 || !strings.Contains(got, "`ticket/"+q+"-x`") {
+		t.Fatalf("unknown project: %+v, said %q", rel.verified, got)
+	}
+	gh.Githost = known
+	gh.fail, gh.failRow = 2, 2
 	verify()
 	if len(rel.verified) != 1 || len(rel.verified[0].Branches) != 1 || strings.Join(rel.verified[0].OutOfScope, ",") != "ticket/"+q+"-x" {
-		t.Fatalf("back again: %+v", rel.verified)
+		t.Fatalf("back again: %+v, said %q", rel.verified, f.said(q))
 	}
 }
 

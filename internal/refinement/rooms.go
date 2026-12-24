@@ -27,6 +27,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -335,23 +336,18 @@ func text(s *string) string {
 	return *s
 }
 
-// wrapperName is the name of the wrapper repository of the project with slug.
-func wrapperName(slug string) string { return slug + "-" + slug }
-
 // wrapper is the id of the project's wrapper repository, <slug>-<slug>,
 // read from the githost; a project without one is refused.
 func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
-	name := wrapperName(p.Slug)
-	repos, err := r.D.Githost.ProjectRepositories(ctx, p.ID)
+	repos, err := r.D.Githost.ProjectRepositories(ctx, p.Slug)
 	if err != nil {
 		return "", err
 	}
-	for _, repo := range repos {
-		if repo.Name != nil && *repo.Name == name {
-			return repo.ID, nil
-		}
+	wrapper, found, err := githost.Wrapper(repos, p.Slug)
+	if err == nil && !found {
+		err = conflict("Project %s has no wrapper repository (%s), so there is nothing to refine against.", p.ID, githost.WrapperName(p.Slug))
 	}
-	return "", conflict("Project %s has no wrapper repository (%s), so there is nothing to refine against.", p.ID, name)
+	return wrapper.ID, err
 }
 
 // ensure asks for the room's session (Java RefinementService.ensure): a
@@ -472,7 +468,7 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	var project, repository *string
 	slug := resolve.SlugOf(ctx, r.q(), room.ProjectID)
 	if slug != "" {
-		wrapper := wrapperName(slug)
+		wrapper := githost.WrapperName(slug)
 		project, repository = &slug, &wrapper
 	}
 	qualified := r.qualified(ctx, room.EntityID, slug)

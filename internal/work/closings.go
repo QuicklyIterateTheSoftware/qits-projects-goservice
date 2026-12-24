@@ -10,7 +10,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
-	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 )
 
@@ -109,8 +108,8 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 		return out, nil
 	}
 	slices.SortFunc(tickets, func(a, b int) int { return cmp.Compare(rows[a].Number, rows[b].Number) })
-	wrapper, _, found, err := s.wrapperOf(ctx, p.ID)
-	if err != nil && !errors.Is(err, githost.ErrNotFound) {
+	wrapper, found, err := s.repositoriesOf(p.ID).wrapper(ctx)
+	if err != nil {
 		return out, app.Errorf(http.StatusBadGateway, "The project's wrapper repository could not be read from the git host: %v", err)
 	}
 	for _, i := range tickets {
@@ -119,7 +118,7 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 		branch := branchOf(e, q)
 		var row *app.WrapperRow
 		if found {
-			if row, err = s.D.ReleasesOf().WrapperRow(ctx, p.ID, wrapper, branch); err != nil {
+			if row, err = s.D.ReleasesOf().WrapperRow(ctx, p.ID, wrapper.ID, branch); err != nil {
 				if errors.Is(err, app.ErrUnknown) {
 					return WrapperClosings{}, app.Errorf(http.StatusServiceUnavailable,
 						"qits-release is not configured, so no wrapper closing can be read.")

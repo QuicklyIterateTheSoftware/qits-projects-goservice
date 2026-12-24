@@ -15,7 +15,9 @@ import (
 const ConfigConsumer = "projects-goservice-wrapper-config"
 
 // publishCommit is the part of the githost's SCMPublishCommit read here.
-// ProjectID is the project's slug, or its id where the githost knows no slug.
+// ProjectID is the project's slug, or its id when the githost could not read
+// the slug. An event with neither (a push to /git/<id>) names no repository
+// either, and is not selected.
 type publishCommit struct {
 	ProjectID string `json:"projectId"`
 	RepoName  string `json:"repoName"`
@@ -64,12 +66,14 @@ func (s Service) wrapperMoved(ctx context.Context, ev publishCommit) error {
 	if err != nil {
 		return err
 	}
-	if ev.ProjectID != p.Slug && ev.ProjectID != p.ID {
-		return nil // another project's repository of that name
+	// Another project may have a repository of that name. An event that names no
+	// project is one to look for: what is read is this project's own file.
+	if ev.ProjectID != "" && ev.ProjectID != p.Slug && ev.ProjectID != p.ID {
+		return nil
 	}
 	wrapper, ok, err := s.wrapper(ctx, p)
 	if err != nil || !ok || ev.Branch != wrapper.Main() {
 		return err
 	}
-	return s.assertConfig(ctx, p.ID, wrapper, false)
+	return s.assertConfig(ctx, p.ID, wrapper.Main(), false)
 }

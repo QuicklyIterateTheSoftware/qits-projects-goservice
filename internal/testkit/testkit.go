@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"math/big"
@@ -375,12 +376,12 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 	}
 }
 
-// Githost is a fake githost: repositories by id, per project, and files by
-// repository and path. Err, when set, is every call's answer.
+// Githost is a fake githost: repositories by id, per project's slug, and files
+// by project, repository and path. Err, when set, is every call's answer.
 type Githost struct {
 	mu    sync.Mutex
 	Repos []githost.Repository
-	Files map[string]string // "<repoID> <path>"
+	Files map[string]string // "<slug>/<repository> <path>"
 	Err   error
 	Asked []string // what the row reads named, in order
 }
@@ -412,50 +413,54 @@ func (g *Githost) nameOf(id string) string {
 	return ""
 }
 
-// ProjectRepositories answers the project's repositories.
-func (g *Githost) ProjectRepositories(_ context.Context, project string) ([]githost.Repository, error) {
+// ProjectRepositories answers the project's repositories; as with the real
+// client, none is an unknown project.
+func (g *Githost) ProjectRepositories(_ context.Context, slug string) ([]githost.Repository, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.Asked = append(g.Asked, project)
+	g.Asked = append(g.Asked, slug)
 	if g.Err != nil {
 		return nil, g.Err
 	}
 	var out []githost.Repository
 	for _, r := range g.Repos {
-		if r.ProjectID == project {
+		if r.ProjectSlug == slug {
 			out = append(out, r)
 		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("the fake githost does not know the project " + slug)
 	}
 	return out, nil
 }
 
 // File answers a file's content, or githost.ErrNotFound.
-func (g *Githost) File(_ context.Context, repoID, _, path string) (string, error) {
+func (g *Githost) File(_ context.Context, slug, repository, _, path string) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.Err != nil {
 		return "", g.Err
 	}
-	c, ok := g.Files[repoID+" "+path]
+	c, ok := g.Files[slug+"/"+repository+" "+path]
 	if !ok {
 		return "", githost.ErrNotFound
 	}
 	return c, nil
 }
 
-// AddWrapper makes the githost know project's wrapper, <slug>-<slug>,
+// AddWrapper makes the githost know the wrapper of the project slug, <slug>-<slug>,
 // with project.yml content (none when empty).
-func (g *Githost) AddWrapper(projectID, slug, projectYML string) string {
+func (g *Githost) AddWrapper(slug, projectYML string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	id := "wrapper-" + projectID
+	id := "wrapper-" + slug
 	name := slug + "-" + slug
-	g.Repos = append(g.Repos, githost.Repository{ID: id, ProjectID: projectID, Name: &name})
+	g.Repos = append(g.Repos, githost.Repository{ID: id, ProjectSlug: slug, Name: &name})
 	if projectYML != "" {
 		if g.Files == nil {
 			g.Files = map[string]string{}
 		}
-		g.Files[id+" .config/qits/project.yml"] = projectYML
+		g.Files[slug+"/"+name+" .config/qits/project.yml"] = projectYML
 	}
 	return id
 }

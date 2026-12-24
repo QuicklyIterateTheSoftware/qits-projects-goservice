@@ -41,11 +41,13 @@ func TestTheBootPass(t *testing.T) {
 		d.Log = slog.New(slog.NewTextHandler(log, nil))
 	})
 	p := create(t, env, "Cfg", "cfg")
-	gh.AddWrapper(p.ID, "cfg", "front_desk:\n  lifecycle: ALWAYS_ON\n")
+	gh.AddWrapper("cfg", "front_desk:\n  lifecycle: ALWAYS_ON\n")
 	if err := store.New(env.Deps.DB).InsertProject(context.Background(), store.InsertProjectParams{ID: "p-dev", Name: "dev",
 		Slug: "dev"}); err != nil {
 		t.Fatal(err)
 	}
+	// Of dev the githost knows a repository, and no wrapper.
+	gh.Repos = append(gh.Repos, repositoryRow("dev", "r-dev", "api"))
 	env.Bus.Reset()
 	svc := projects.Service{D: env.Deps}
 	svc.Boot(context.Background())

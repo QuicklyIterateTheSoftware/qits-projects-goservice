@@ -15,8 +15,8 @@ import (
 // known, again for an id nobody looked up, and never fail an answer.
 func TestRepositoryNames(t *testing.T) {
 	ctx, name := context.Background(), "alpha-service"
-	gh := &testkit.Githost{Repos: []githost.Repository{{ID: "a", ProjectID: "p", Name: &name}, {ID: "bare", ProjectID: "p"},
-		{ID: "far", ProjectID: "q", Name: &name}}}
+	gh := &testkit.Githost{Repos: []githost.Repository{{ID: "a", ProjectSlug: "p", Name: &name}, {ID: "bare", ProjectSlug: "p"},
+		{ID: "far", ProjectSlug: "q", Name: &name}}}
 	d := &app.Deps{Githost: gh, Log: slog.New(slog.DiscardHandler)}
 	ask := func(want string, asked int, ids ...string) {
 		t.Helper()
@@ -37,7 +37,7 @@ func TestRepositoryNames(t *testing.T) {
 	ask("", 3, "far")
 	ask("", 3, "gone")
 	made := "alpha-new"
-	gh.Repos = append(gh.Repos, githost.Repository{ID: "new", ProjectID: "p", Name: &made})
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "new", ProjectSlug: "p", Name: &made})
 	ask(made, 4, "new", "a")
 	// A githost that fails is left alone for a while; what is known stays.
 	gh.Err = errors.New("down")

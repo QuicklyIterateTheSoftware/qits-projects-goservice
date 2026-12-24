@@ -15,6 +15,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -63,7 +64,7 @@ type (
 // target is where an item's agent works: the wrapper and its branch (Java
 // EntityWorkspaces.Target).
 type target struct {
-	repositoryID, repositoryName, branch string
+	projectSlug, repositoryID, repositoryName, branch string
 }
 
 // dispatchState is Java EntityDispatch.state.
@@ -171,7 +172,12 @@ func branchOf(e store.Entity, qualifiedID string) string {
 // findTarget is Java EntityWorkspaces.find: the wrapper and the branch, or
 // ok false when the project has no wrapper or the item no qualified id.
 func (s Service) findTarget(ctx context.Context, e store.Entity) (target, bool, error) {
-	wrapper, name, found, err := s.wrapperOf(ctx, e.ProjectID)
+	return s.targetIn(ctx, e, s.repositoriesOf(e.ProjectID))
+}
+
+// targetIn is findTarget with the repositories of e's project.
+func (s Service) targetIn(ctx context.Context, e store.Entity, repos *projectRepositories) (target, bool, error) {
+	wrapper, found, err := repos.wrapper(ctx)
 	if err != nil || !found {
 		return target{}, false, err
 	}
@@ -179,18 +185,19 @@ func (s Service) findTarget(ctx context.Context, e store.Entity) (target, bool, 
 	if q == "" {
 		return target{}, false, nil
 	}
-	return target{wrapper, name, branchOf(e, q)}, true, nil
+	return target{repos.slug, wrapper.ID, deref(wrapper.Name), branchOf(e, q)}, true, nil
 }
 
 // requireTarget is Java EntityWorkspaces.require: a project with no
 // wrapper, or an item with no qualified id, is a 409.
 func (s Service) requireTarget(ctx context.Context, e store.Entity) (target, error) {
-	wrapper, name, found, err := s.wrapperOf(ctx, e.ProjectID)
+	repos := s.repositoriesOf(e.ProjectID)
+	wrapper, found, err := repos.wrapper(ctx)
 	if err != nil {
 		return target{}, err
 	}
 	if !found {
-		return target{}, conflict("Project " + e.ProjectID + " has no wrapper repository (" + name +
+		return target{}, conflict("Project " + e.ProjectID + " has no wrapper repository (" + githost.WrapperName(repos.slug) +
 			"), so there is nothing to dispatch an agent onto.")
 	}
 	q := s.qualifiedIDOf(ctx, e)
@@ -198,27 +205,7 @@ func (s Service) requireTarget(ctx context.Context, e store.Entity) (target, err
 		return target{}, conflict(lifecycle.Noun(e.Archetype) + " " + e.ID +
 			" has no qualified id, so there is no branch to dispatch an agent onto.")
 	}
-	return target{wrapper, name, branchOf(e, q)}, nil
-}
-
-// wrapperOf is the id of the project's wrapper repository, <slug>-<slug>,
-// as the githost knows it, and the name looked for.
-func (s Service) wrapperOf(ctx context.Context, projectID string) (id, name string, found bool, err error) {
-	p, err := s.q().GetProject(ctx, projectID)
-	if err != nil {
-		return "", "", false, err
-	}
-	name = p.Slug + "-" + p.Slug
-	repos, err := s.D.Githost.ProjectRepositories(ctx, p.ID)
-	if err != nil {
-		return "", name, false, err
-	}
-	for _, r := range repos {
-		if r.Name != nil && *r.Name == name {
-			return r.ID, name, true, nil
-		}
-	}
-	return "", name, false, nil
+	return target{repos.slug, wrapper.ID, deref(wrapper.Name), branchOf(e, q)}, nil
 }
 
 // refusals of an item a press would start nothing on, in Java's order

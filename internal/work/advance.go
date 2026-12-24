@@ -352,9 +352,9 @@ func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
 // branches (<wrapper branch>-<at least one character>), in a repository
 // of the item's project (Java PhaseAdvance.inScope over
 // WorkBranches.isAgentBranch). An error is a repository the githost could
-// not read, asked for again a few times: whose it is is not known then. repo
-// is the branch's repository, when it is in scope.
-func (s Service) inScope(ctx context.Context, e store.Entity, repos *projectRepositories, wrapperBranch string, b workspaces.Branch) (ok bool, repo githost.Repository, err error) {
+// not read, or of which it names no project, asked for again a few times: whose
+// it is is not known then. repo is the branch's repository, when it is in scope.
+func (s Service) inScope(ctx context.Context, repos *projectRepositories, wrapperBranch string, b workspaces.Branch) (ok bool, repo githost.Repository, err error) {
 	prefix := wrapperBranch + "-"
 	if wrapperBranch == "" || (b.Branch != wrapperBranch && (!strings.HasPrefix(b.Branch, prefix) || len(b.Branch) == len(prefix))) {
 		return false, repo, nil
@@ -363,7 +363,7 @@ func (s Service) inScope(ctx context.Context, e store.Entity, repos *projectRepo
 	if errors.Is(err, githost.ErrNotFound) {
 		return false, repo, nil
 	}
-	return err == nil && repo.ProjectID == e.ProjectID, repo, err
+	return err == nil, repo, err
 }
 
 // noteTheReleaseThatStandsOpen says which release request still names the
@@ -377,7 +377,7 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 	}
 	repos := s.repositoriesOf(e.ProjectID)
 	for _, b := range agent.Branches {
-		ok, repo, err := s.inScope(ctx, e, repos, t.branch, b)
+		ok, repo, err := s.inScope(ctx, repos, t.branch, b)
 		if err != nil {
 			s.D.Log.Warn("a branch's repository could not be read, so no release request is looked for", "item", e.ID,
 				"branch", b.Branch, "repository", shown(b.Repository), "error", err)
@@ -493,17 +493,20 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 	if err != nil {
 		return failed(err, "The agents of this "+noun+" could not be told from others, so no release was asked for.")
 	}
-	t, found, err := s.findTarget(ctx, e)
+	repos := s.repositoriesOf(e.ProjectID)
+	if err := githost.Insist(ctx, func() error { return repos.read(ctx) }); err != nil {
+		return failed(err, "The project's repositories could not be read from the git host, so no release was asked for.")
+	}
+	t, found, err := s.targetIn(ctx, e, repos)
 	if err != nil {
 		return failed(err, "The project's repositories could not be read from the git host, so no release was asked for.")
 	}
 	if !found && len(agents) > 0 {
 		return item, app.Released{Held: []string{"The " + noun + "'s branch cannot be named, so no release was asked for."}}, false
 	}
-	slug := s.slugOf(ctx, e.ProjectID)
 	item = app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e), Archetype: e.Archetype, ProjectID: e.ProjectID,
 		WrapperRepositoryID: t.repositoryID, WrapperBranch: t.branch, ReadOnly: len(agents) == 0,
-		Repositories: map[string]string{t.repositoryID: slug + "-" + slug}}
+		ProjectSlug: repos.slug, Repositories: repos.names()}
 	if len(agents) == 0 {
 		return item, held, found
 	}
@@ -511,13 +514,12 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 	if live := theLiveOne(agents); live != nil {
 		newest = *live
 	}
-	repos := s.repositoriesOf(e.ProjectID)
 	if newest.Repository != (workspaces.Repository{}) {
 		switch wrapper, err := repos.find(ctx, newest.Repository); {
 		case err == nil:
 			item.WrapperRepositoryID = wrapper.ID
 		case errors.Is(err, githost.ErrNotFound):
-			s.D.Log.Warn("the git host does not know the repository an agent stands in; its item's wrapper is taken", "item", e.ID,
+			s.D.Log.Warn("the project has no repository as the one an agent stands in; its item's wrapper is taken", "item", e.ID,
 				"agent", newest.AgentID, "repository", shown(newest.Repository))
 		default:
 			return failed(err, "The repository the "+noun+"'s agent stands in could not be read from the git host, so no release was asked for.")
@@ -525,7 +527,7 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 	}
 	for _, a := range agents {
 		for _, b := range a.Branches {
-			in, repo, err := s.inScope(ctx, e, repos, t.branch, b)
+			in, repo, err := s.inScope(ctx, repos, t.branch, b)
 			if err != nil {
 				// Not out of scope: with every branch left out, the ticket would be DONE unreleased (qits-4626).
 				return failed(err, "The repository of `"+b.Branch+"` could not be read from the git host, so no release was asked for.")
@@ -540,7 +542,6 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 				}
 			case !slices.Contains(item.Branches, branch):
 				item.Branches = append(item.Branches, branch)
-				item.Repositories[repo.ID] = deref(repo.Name)
 			}
 		}
 	}
@@ -559,7 +560,7 @@ func (s Service) closeDelivered(ctx context.Context, e store.Entity) bool {
 	if err != nil || !ok {
 		return false
 	}
-	ended, err := s.D.ReleasesOf().WrapperEnded(ctx, e.ProjectID, t.repositoryID, t.branch)
+	ended, err := s.D.ReleasesOf().WrapperEnded(ctx, e.ProjectID, t.projectSlug, t.repositoryID, t.branch)
 	if err != nil {
 		s.D.Log.Warn("could not read how a ticket's wrapper release ended; the next interval asks again", "ticket", e.ID, "error", err)
 		return false

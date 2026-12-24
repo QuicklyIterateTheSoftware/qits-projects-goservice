@@ -70,7 +70,7 @@ func elsewhere(r *runner, on bool) func(*fixture) func(*app.Deps) {
 	return func(*fixture) func(*app.Deps) {
 		return func(d *app.Deps) {
 			name := "alpha-alpha"
-			d.Githost = &testkit.Githost{Repos: []githost.Repository{{ID: "repo-1", ProjectID: "p-alpha", Name: &name}}}
+			d.Githost = &testkit.Githost{Repos: []githost.Repository{{ID: "repo-1", ProjectSlug: "alpha", Name: &name}}}
 			if on {
 				d.Desk.(*desk.Service).Runner = r
 			}

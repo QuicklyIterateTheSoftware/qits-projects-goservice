@@ -52,7 +52,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 			_, err := s.holding(gone, &row{Entity: store.Entity{ID: "e", Status: lifecycle.Refined}})
 			return err
 		}(),
-		"wrapperOf":    func() error { _, _, _, err := s.wrapperOf(gone, "p"); return err }(),
+		"wrapper":      func() error { _, _, err := s.repositoriesOf("p").wrapper(gone); return err }(),
 		"lookup":       func() error { _, err := lookup(gone, q, lifecycle.Ticket, "e"); return err }(),
 		"loadTree":     func() error { _, err := loadTree(gone, q, "e"); return err }(),
 		"requirePiece": requirePiece(gone, q, r, lifecycle.Refined),

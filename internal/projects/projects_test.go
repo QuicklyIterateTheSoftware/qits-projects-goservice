@@ -252,7 +252,7 @@ func TestDeleteKeepsTheRowWhenRepositoriesStay(t *testing.T) {
 type existingRepos struct{ failingRepos }
 
 func (existingRepos) EnsureAgentConfig(context.Context, string, string) (app.RepositoryRow, bool, error) {
-	return app.RepositoryRow{ID: "r1", RepositoryDto: apigen.RepositoryDto{Name: "qits-agent-config", Archetype: apigen.RepositoryArchetypeAgentConfig}}, false, nil
+	return app.RepositoryRow{Name: "qits-agent-config", Archetype: apigen.RepositoryArchetypeAgentConfig}, false, nil
 }
 
 func TestEnsureAgentConfigRepository(t *testing.T) {

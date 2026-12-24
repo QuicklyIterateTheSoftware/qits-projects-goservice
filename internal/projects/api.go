@@ -86,9 +86,9 @@ func (s Service) ensureAgentConfigRepository(ctx context.Context, call apigen.En
 		return none, err
 	}
 	if created {
-		return apigen.EnsureAgentConfigRepository201(row.RepositoryDto), nil
+		return apigen.EnsureAgentConfigRepository201(row), nil
 	}
-	return apigen.EnsureAgentConfigRepository200(row.RepositoryDto), nil
+	return apigen.EnsureAgentConfigRepository200(row), nil
 }
 
 func (s Service) reconcileProject(ctx context.Context, call apigen.ReconcileProjectCall) (none apigen.ReconcileProjectAnswer, _ error) {

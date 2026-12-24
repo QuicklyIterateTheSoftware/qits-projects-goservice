@@ -47,7 +47,7 @@ func (r *releases) OpenCarrying(_ context.Context, repositoryID, branch string) 
 	return r.open, r.err
 }
 
-func (r *releases) WrapperEnded(_ context.Context, projectID, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
+func (r *releases) WrapperEnded(_ context.Context, projectID, _, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.asked = append(r.asked, projectID+" "+wrapperRepositoryID+" "+branch)
@@ -76,7 +76,7 @@ func dispatching(t *testing.T) (*fixture, *testkit.Workspaces, *releases) {
 	f.env.Deps.Releases = rel
 	gh := f.env.Deps.Githost.(*testkit.Githost)
 	name := "alpha-alpha"
-	gh.Repos = append(gh.Repos, githost.Repository{ID: "wrap-a", ProjectID: f.alpha, Name: &name})
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "wrap-a", ProjectSlug: "alpha", Name: &name})
 	return f, ws, rel
 }
 

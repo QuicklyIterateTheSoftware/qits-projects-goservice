@@ -150,7 +150,7 @@ func (b *backend) project(name, slug, state string) project {
 	id := out["project"].(map[string]any)["id"].(string)
 	// The wrapper's id is a UUID, as Java's repository rows are: a refinement room answers it.
 	wrapper := slug + "-" + slug
-	b.githost.Repos = append(b.githost.Repos, githost.Repository{ID: ids.New().String(), ProjectID: id, ProjectSlug: slug, Name: &wrapper})
+	b.githost.Repos = append(b.githost.Repos, githost.Repository{ID: ids.New().String(), ProjectSlug: slug, Name: &wrapper})
 	return project{id: id, slug: slug}
 }
 
@@ -162,7 +162,7 @@ func (b *backend) contract(tok, state string) project {
 // repo is a repository of the project, which the githost knows.
 func (b *backend) repo(p project, name, archetype string) string {
 	id := ids.New().String()
-	b.githost.Repos = append(b.githost.Repos, githost.Repository{ID: id, ProjectID: p.id, ProjectSlug: p.slug, Name: &name, Archetype: &archetype})
+	b.githost.Repos = append(b.githost.Repos, githost.Repository{ID: id, ProjectSlug: p.slug, Name: &name, Archetype: &archetype})
 	return id
 }
 
@@ -708,7 +708,7 @@ func (wrapperLedger) OpenCarrying(context.Context, string, string) (string, erro
 	return "", app.ErrUnknown
 }
 
-func (wrapperLedger) WrapperEnded(context.Context, string, string, string) (app.WrapperEnding, error) {
+func (wrapperLedger) WrapperEnded(context.Context, string, string, string, string) (app.WrapperEnding, error) {
 	return app.WrapperEnding{}, app.ErrUnknown
 }
 

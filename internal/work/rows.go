@@ -251,7 +251,7 @@ func (s Service) named(ctx context.Context, answered ...*Item) {
 		it.RelatedToQualifiedID = enum.Or(related[i])
 	}
 	for projectID, refs := range repositories {
-		s.nameRepositories(ctx, projectID, refs)
+		s.nameRepositories(ctx, s.slugOf(ctx, projectID), refs)
 	}
 }
 
@@ -278,7 +278,7 @@ func (s Service) namedRows(ctx context.Context, p store.Project, known []*row, a
 		repositories = append(repositories, repositoryRef{it.RepositoryID, &it.RepositoryName})
 	}
 	s.qualifyAll(ctx, refs)
-	s.nameRepositories(ctx, p.ID, repositories)
+	s.nameRepositories(ctx, p.Slug, repositories)
 }
 
 // repositoryRef is a repository's id in an answer, and where its name goes.
@@ -287,16 +287,16 @@ type repositoryRef struct {
 	to **string
 }
 
-// nameRepositories sets the names of the project's repositories, read once for
-// all of refs.
-func (s Service) nameRepositories(ctx context.Context, projectID string, refs []repositoryRef) {
+// nameRepositories sets the names of the repositories of the project with this
+// slug, read once for all of refs.
+func (s Service) nameRepositories(ctx context.Context, slug string, refs []repositoryRef) {
 	var ids []string
 	for _, ref := range refs {
 		if ref.id != nil && !slices.Contains(ids, *ref.id) {
 			ids = append(ids, *ref.id)
 		}
 	}
-	names := s.D.RepositoryNames(ctx, projectID, ids...)
+	names := s.D.RepositoryNames(ctx, slug, ids...)
 	for _, ref := range refs {
 		if ref.id != nil {
 			if name := names[*ref.id]; name != "" {

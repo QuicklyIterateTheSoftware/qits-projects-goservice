@@ -32,11 +32,13 @@ func TestOnlyA404ThatNamesTheThingIsMissing(t *testing.T) {
 		call  func(c *Client) error
 	}{
 		"Repository": {[]string{"no-such-repository"}, "no-such-path",
-			func(c *Client) error { _, err := c.Repository(ctx, "r"); return err }},
-		"File": {[]string{"no-such-repository", "no-such-rev", "no-such-path"}, "no-such-project",
-			func(c *Client) error { _, err := c.File(ctx, "r", "main", "p"); return err }},
-		"ListBranches": {[]string{"no-such-repository"}, "no-such-rev",
-			func(c *Client) error { _, err := c.ListBranches(ctx, "r"); return err }},
+			func(c *Client) error { _, err := c.Repository(ctx, "00000000-0000-4000-8000-000000000001"); return err }},
+		"File": {[]string{"no-such-rev", "no-such-path"}, "no-such-repository",
+			func(c *Client) error { _, err := c.File(ctx, "p", "r", "main", "p"); return err }},
+		// A branch list is asked by a name the githost gave: that the name leads
+		// nowhere does not say that there is no branch.
+		"ListBranches": {nil, "no-such-repository",
+			func(c *Client) error { _, err := c.ListBranches(ctx, "p", "r"); return err }},
 	}
 	for name, read := range reads {
 		for _, code := range read.codes {
@@ -87,9 +89,17 @@ func TestDeleteProjectRepositoriesNeedsAConfirmedAnswer(t *testing.T) {
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet {
+				// By the id: a slug the githost does not know leads to no row.
+				if r.URL.Path != "/githost/api/projects/p/repositories" {
+					_, _ = w.Write([]byte(`{"repositories":[]}`))
+					return
+				}
 				w.WriteHeader(a.listed)
 				_, _ = w.Write([]byte(a.repositories))
 				return
+			}
+			if r.URL.Path != "/githost/api/projects/s/repositories" {
+				t.Errorf("%s: deleted at %s", name, r.URL.Path)
 			}
 			w.WriteHeader(a.status)
 			_, _ = w.Write([]byte(a.body))

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -129,18 +130,18 @@ func (s *Service) letGo(ctx context.Context, projectID string) bool {
 	return true
 }
 
-// wrapperID is the id of the project's wrapper repository, <slug>-<slug>.
+// wrapperID is the id of the project's wrapper repository, <slug>-<slug>, which
+// qits-workspaces is asked with.
 func (s *Service) wrapperID(ctx context.Context, p store.Project) (string, error) {
-	repos, err := s.D.Githost.ProjectRepositories(ctx, p.ID)
+	repos, err := s.D.Githost.ProjectRepositories(ctx, p.Slug)
 	if err != nil {
 		return "", err
 	}
-	for _, r := range repos {
-		if r.Name != nil && *r.Name == p.Slug+"-"+p.Slug {
-			return r.ID, nil
-		}
+	wrapper, found, err := githost.Wrapper(repos, p.Slug)
+	if err == nil && !found {
+		err = noWrapper(p.Slug)
 	}
-	return "", noWrapper(p.Slug)
+	return wrapper.ID, err
 }
 
 type noWrapper string

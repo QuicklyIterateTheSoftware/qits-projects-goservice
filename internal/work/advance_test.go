@@ -257,7 +257,7 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 		{AgentID: "agent-40", Repository: testkit.Repo(""), Item: id, State: &old, Branches: []workspaces.Branch{{Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q}}},
 		{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, State: &live, Branches: []workspaces.Branch{
 			{Repository: testkit.Repo("wrap-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q},
-			{Repository: testkit.Repo("repo-b"), Branch: "ticket/" + q + "-x"}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q + "-"}}},
+			{Repository: testkit.Repo(f.repoB), Branch: "ticket/" + q + "-x"}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q + "-"}}},
 	}
 	rel.released = app.Released{Sentence: "Asked for the release of `ticket/" + q + "`."}
 	verify("VERIFIED")
@@ -304,7 +304,7 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 	rel.err = nil
 	beta := f.ticket("beta", "Elsewhere")
 	bid, bq := str(beta, "id"), str(beta, "qualifiedId")
-	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-50", Repository: testkit.Repo("repo-b"), Item: bid})
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-50", Repository: testkit.Repo(f.repoB), Item: bid})
 	f.set(bid, "status", "VERIFYING")
 	f.move(200, bq, f.admin, target("VERIFIED"))
 	if got := last(f.said(bq)); got != "The ticket's branch cannot be named, so no release was asked for." {

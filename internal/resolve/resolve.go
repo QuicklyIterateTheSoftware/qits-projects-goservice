@@ -183,15 +183,15 @@ func ProjectPath(d *app.Deps, op apicall.Operation, next http.Handler) http.Hand
 	})
 }
 
-// Repository finds a repository of the project by its id or its name in the
-// githost, which owns the rows.
-func Repository(ctx context.Context, repositories app.Githost, projectID, raw string) (githost.Repository, error) {
+// Repository finds a repository of the project with this slug by its id or its
+// name in the githost, which owns the rows.
+func Repository(ctx context.Context, repositories app.Githost, slug, raw string) (githost.Repository, error) {
 	named := strings.TrimSpace(raw)
 	unknown := app.Errorf(http.StatusNotFound, "The project has no repository %s.", named)
-	if !IsToken(named) || !IsToken(projectID) {
+	if !IsToken(named) || !IsToken(slug) {
 		return githost.Repository{}, unknown
 	}
-	rows, err := repositories.ProjectRepositories(ctx, projectID)
+	rows, err := repositories.ProjectRepositories(ctx, slug)
 	if err != nil {
 		return githost.Repository{}, err
 	}

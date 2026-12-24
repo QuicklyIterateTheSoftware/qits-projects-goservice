@@ -256,22 +256,29 @@ func (s Service) repositoryIn(ctx context.Context, named *string, projectID stri
 	if !resolve.IsToken(*named) {
 		return nil, app.Errorf(http.StatusNotFound, "Repository not found: %s", *named)
 	}
-	repo, err := s.D.Githost.Repository(ctx, *named)
-	if err != nil && !errors.Is(err, githost.ErrNotFound) {
+	unknown := app.Errorf(http.StatusNotFound, "Repository not found: %s", *named)
+	p, err := s.q().GetProject(ctx, projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, unknown
+	}
+	if err != nil {
 		return nil, err
 	}
-	if err == nil && repo.ProjectID != "" && repo.ProjectID == projectID {
-		return &repo.ID, nil
-	}
-	own, missing := resolve.Repository(ctx, s.D.Githost, projectID, *named)
+	own, err := resolve.Repository(ctx, s.D.Githost, p.Slug, *named)
 	var refused *app.HTTPError
 	switch {
-	case missing == nil:
+	case err == nil:
 		return &own.ID, nil
-	case !errors.As(missing, &refused):
-		return nil, missing
+	case !errors.As(err, &refused):
+		return nil, err
+	case !githost.IsID(*named):
+		return nil, unknown // no project is asked for a name of another's
+	}
+	switch _, err := s.D.Githost.Repository(ctx, *named); {
+	case errors.Is(err, githost.ErrNotFound):
+		return nil, unknown
 	case err != nil:
-		return nil, app.Errorf(http.StatusNotFound, "Repository not found: %s", *named)
+		return nil, err
 	}
 	return nil, badRequest("Repository " + *named + " is not in this entity's project")
 }

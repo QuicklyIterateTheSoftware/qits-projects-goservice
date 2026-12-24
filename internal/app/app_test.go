@@ -187,7 +187,7 @@ func TestUnsetSeams(t *testing.T) {
 	if _, err := r.OpenCarrying(ctx, "r", "b"); !errors.Is(err, app.ErrUnknown) {
 		t.Fatal("unset release requests answer", err)
 	}
-	if _, err := r.WrapperEnded(ctx, "p", "r", "b"); !errors.Is(err, app.ErrUnknown) {
+	if _, err := r.WrapperEnded(ctx, "p", "s", "r", "b"); !errors.Is(err, app.ErrUnknown) {
 		t.Fatal("unset release requests answer", err)
 	}
 	if _, err := r.WrapperRow(ctx, "p", "r", "b"); !errors.Is(err, app.ErrUnknown) {

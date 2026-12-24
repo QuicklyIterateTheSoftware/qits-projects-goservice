@@ -142,13 +142,13 @@ func TestAPatchLinksAndUnlinksAnIdea(t *testing.T) {
 func TestATaskMovesToAnotherRepositoryOfItsProject(t *testing.T) {
 	f := setup(t)
 	gh := f.env.Deps.Githost.(*testkit.Githost)
-	gh.Repos = append(gh.Repos, githost.Repository{ID: "repo-a2", ProjectID: f.alpha})
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "repo-a2", ProjectSlug: "alpha"})
 	f.epic("alpha", "Plan")
 	feat := f.child("alpha-1", "Part", nil)
 	task := f.child(str(feat, "qualifiedId"), "Do", map[string]any{"repositoryId": f.repoA})
 	if got := f.must(200, "PATCH", "/work/"+str(task, "qualifiedId"), f.admin, map[string]any{"repositoryId": "repo-a2"}); str(got, "repositoryId") != "repo-a2" {
 		t.Fatalf("moved: %v", got)
 	}
-	f.refused(400, "Repository repo-b is not in this entity's project", "POST", "/work/"+str(feat, "qualifiedId")+"/children", f.admin,
+	f.refused(400, "Repository "+f.repoB+" is not in this entity's project", "POST", "/work/"+str(feat, "qualifiedId")+"/children", f.admin,
 		map[string]any{"title": "Far", "repositoryId": f.repoB})
 }

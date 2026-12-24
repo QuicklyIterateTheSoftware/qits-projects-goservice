@@ -75,7 +75,7 @@ func TestWritesSendWhatTheGithostExpects(t *testing.T) {
 		t.Fatalf("%s", got)
 	}
 	rec, created, err := c.EnsureAgentConfig(ctx, "p")
-	if err != nil || !created || rec.ID != "r" {
+	if err != nil || !created || rec.Name == nil || *rec.Name != "n" {
 		t.Fatalf("201 is created: %+v %v %v", rec, created, err)
 	}
 }
@@ -89,18 +89,18 @@ func TestMalformedAnswersAreErrors(t *testing.T) {
 	if _, _, err := c.EnsureAgentConfig(ctx, "p"); err == nil || !strings.Contains(err.Error(), "no JSON") {
 		t.Errorf("agent-config: %v", err)
 	}
-	if _, err := c.ListBranches(ctx, "r"); err == nil || !strings.Contains(err.Error(), "no JSON") {
+	if _, err := c.ListBranches(ctx, "p", "r"); err == nil || !strings.Contains(err.Error(), "no JSON") {
 		t.Errorf("branches: %v", err)
 	}
 	c, _ = server(t, 500, `x`)
-	if _, err := c.ListBranches(ctx, "r"); err == nil || errors.Is(err, ErrNotFound) {
+	if _, err := c.ListBranches(ctx, "p", "r"); err == nil || errors.Is(err, ErrNotFound) {
 		t.Errorf("a 500: %v", err)
 	}
 	down := &Client{BaseURL: "http://127.0.0.1:1", HTTP: http.DefaultClient}
-	if _, err := down.ListBranches(ctx, "r"); err == nil {
+	if _, err := down.ListBranches(ctx, "p", "r"); err == nil {
 		t.Error("unreachable branches passed")
 	}
-	if _, err := down.Repository(ctx, "r"); err == nil {
+	if _, err := down.Repository(ctx, "00000000-0000-4000-8000-000000000001"); err == nil {
 		t.Error("unreachable repository passed")
 	}
 }

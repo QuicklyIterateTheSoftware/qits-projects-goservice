@@ -386,7 +386,10 @@ type VerifiedItem struct {
 	// OutOfScope are the branches its agents pushed outside that scope:
 	// not released, only named on the thread.
 	OutOfScope []string
-	// Repositories are the names of the repositories by id, as far as known.
+	// ProjectSlug and Repositories are the project's slug and all its
+	// repositories, their names by id, as the githost has them: "" for one
+	// without a name.
+	ProjectSlug  string
 	Repositories map[string]string
 	// Requester asks for the releases: who moved the item.
 	Requester string
@@ -488,8 +491,9 @@ type ReleaseRequests interface {
 	// "" for none.
 	OpenCarrying(ctx context.Context, repositoryID, branch string) (string, error)
 	// WrapperEnded is how the wrapper release request carrying the ticket's
-	// wrapper branch ended (Java TicketWrapperDone.settled).
-	WrapperEnded(ctx context.Context, projectID, wrapperRepositoryID, branch string) (WrapperEnding, error)
+	// wrapper branch ended (Java TicketWrapperDone.settled). qits-release is
+	// asked by the ids, the githost by the project's slug and the wrapper's name.
+	WrapperEnded(ctx context.Context, projectID, projectSlug, wrapperRepositoryID, branch string) (WrapperEnding, error)
 	// WrapperRow is the wrapper repository's ledger row for branch and the
 	// request it names; nil when there is no row. It moves nothing.
 	WrapperRow(ctx context.Context, projectID, wrapperRepositoryID, branch string) (*WrapperRow, error)
@@ -540,7 +544,7 @@ func (NoReleases) OpenCarrying(context.Context, string, string) (string, error) 
 }
 
 // WrapperEnded answers ErrUnknown.
-func (NoReleases) WrapperEnded(context.Context, string, string, string) (WrapperEnding, error) {
+func (NoReleases) WrapperEnded(context.Context, string, string, string, string) (WrapperEnding, error) {
 	return WrapperEnding{}, ErrUnknown
 }
 
@@ -566,20 +570,18 @@ func (d *Deps) Clock() time.Time {
 // Githost reads what this service needs of the githost. *githost.Client is
 // one.
 type Githost interface {
-	// Repository is a repository row; githost.ErrNotFound when there is none.
+	// Repository is the row of the repository with this id;
+	// githost.ErrNotFound when there is none.
 	Repository(ctx context.Context, repoID string) (githost.Repository, error)
-	// ProjectRepositories are a project's rows; project is its id or slug.
-	ProjectRepositories(ctx context.Context, project string) ([]githost.Repository, error)
-	// File is one text file at rev; githost.ErrNotFound when it is not there.
-	File(ctx context.Context, repoID, rev, path string) (string, error)
+	// ProjectRepositories are the rows of the project with this slug.
+	ProjectRepositories(ctx context.Context, slug string) ([]githost.Repository, error)
+	// File is one text file at rev of the project's repository with this name;
+	// githost.ErrNotFound when it is not there.
+	File(ctx context.Context, slug, repository, rev, path string) (string, error)
 }
 
-// RepositoryRow is a repository the git host made: ID is what the git host is
-// asked with, the rest what the API answers, which names the repository.
-type RepositoryRow struct {
-	ID string
-	apigen.RepositoryDto
-}
+// RepositoryRow is a repository the git host made, as the API answers it.
+type RepositoryRow = apigen.RepositoryDto
 
 // Repositories creates and removes a project's repositories: the writes the
 // githost owns since epic qits-3368. qits-3396 implements it against the
