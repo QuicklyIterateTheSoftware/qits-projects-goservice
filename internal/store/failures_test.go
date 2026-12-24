@@ -141,7 +141,6 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"LatestSurfaceChange":    func() error { return one(q.LatestSurfaceChange(gone)) },
 		"ListProjectRefinements": func() error { return one(q.ListProjectRefinements(gone, "p")) },
 		"ListRefinements":        func() error { return one(q.ListRefinements(gone)) },
-		"ListRefinementTokenIDs": func() error { return one(q.ListRefinementTokenIDs(gone)) },
 		"SetRefinementDemand":    func() error { return q.SetRefinementDemand(gone, store.SetRefinementDemandParams{}) },
 		"DeleteRefinement":       func() error { return one(q.DeleteRefinement(gone, 1)) },
 		"ProjectHasEntities":     func() error { return one(q.ProjectHasEntities(gone, "p")) },
@@ -170,7 +169,6 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"SetFrontDeskDesired":   func() error { return one(q.SetFrontDeskDesired(gone, store.SetFrontDeskDesiredParams{})) },
 		"SetFrontDeskDemand":    func() error { return q.SetFrontDeskDemand(gone, store.SetFrontDeskDemandParams{}) },
 		"SetFrontDeskSessionID": func() error { return q.SetFrontDeskSessionID(gone, store.SetFrontDeskSessionIDParams{}) },
-		"ListFrontDeskTokenIDs": func() error { return one(q.ListFrontDeskTokenIDs(gone)) },
 		"ListNamedAgents":       func() error { return one(q.ListNamedAgents(gone, "p")) },
 		"FindNamedAgentBySubject": func() error {
 			return one(q.FindNamedAgentBySubject(gone, store.FindNamedAgentBySubjectParams{}))
@@ -179,7 +177,6 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"SetNamedAgentDemand":    func() error { return q.SetNamedAgentDemand(gone, store.SetNamedAgentDemandParams{}) },
 		"SetNamedAgentSessionID": func() error { return q.SetNamedAgentSessionID(gone, store.SetNamedAgentSessionIDParams{}) },
 		"DeleteNamedAgents":      func() error { return one(q.DeleteNamedAgents(gone, "p")) },
-		"ListNamedAgentTokenIDs": func() error { return one(q.ListNamedAgentTokenIDs(gone)) },
 		"ListDeskTriggerWindows": func() error {
 			return one(q.ListDeskTriggerWindows(gone, store.ListDeskTriggerWindowsParams{}))
 		},

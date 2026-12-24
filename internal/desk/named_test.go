@@ -126,14 +126,13 @@ func TestAnnouncingAgentStates(t *testing.T) {
 }
 
 // The subjects of the tokens this service minted before qits-workspaces ran the
-// agents still name them: older comments carry them. The rows' tokens are
-// revoked with the project.
+// agents still name them: older comments carry them.
 func TestTheNamedAgentsOlderTokens(t *testing.T) {
 	f := setup(t)
 	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
 	waitFor(t, "the agent is announced starting", func() bool { return len(f.announced()) == 1 })
 	f.sql("update front_desk set token_subject = 's-desk', session_token_subject = 's-session', delivery_token_subject = 's-delivery'")
-	f.sql("update named_agent set token_id = 'old-agent', token_subject = 's-agent'")
+	f.sql("update named_agent set token_subject = 's-agent'")
 	resolve := f.env.Deps.NamedAgents.Resolve
 	for subject, want := range map[string]string{"s-agent": "ui-builder", "s-session": "desk", "s-delivery": "desk", "s-desk": "desk"} {
 		if got, ok := resolve(bg, "p-alpha", subject); !ok || got != want {
@@ -148,9 +147,6 @@ func TestTheNamedAgentsOlderTokens(t *testing.T) {
 	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
 	if list, err := f.q.ListNamedAgents(bg, "p-alpha"); err != nil || len(list) != 0 {
 		t.Fatal("the named agents went", list, err)
-	}
-	if !slices.Contains(f.tokens.Deleted, "old-agent") {
-		t.Fatal(f.tokens.Deleted)
 	}
 	waitFor(t, "the agent is announced stopped", func() bool {
 		a := f.announced()

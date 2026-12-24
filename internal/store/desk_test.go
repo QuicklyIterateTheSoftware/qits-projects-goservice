@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -69,23 +68,14 @@ func TestFrontDesks(t *testing.T) {
 		t.Fatal(got.LastDemandAt)
 	}
 
-	// The tokens an older version stored.
-	run(t, pool, "update front_desk set token_id = 't1' where project_id = 'p'")
-	run(t, pool, "update front_desk set session_token_id = 's1', delivery_token_id = 'd1' where project_id = 'q'")
-	ids, _ := q.ListFrontDeskTokenIDs(bg)
-	slices.Sort(ids)
-	if !slices.Equal(ids, []string{"d1", "s1", "t1"}) {
-		t.Fatal("every token a desk holds", ids)
-	}
-
 	_ = q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{ProjectID: "q", SessionID: ptr("sess")})
 	if got, _ := q.GetFrontDesk(bg, "q"); *got.SessionID != "sess" {
 		t.Fatal(got.SessionID)
 	}
 
-	gone, err := q.DeleteFrontDesk(bg, "q")
-	if err != nil || *gone.SessionTokenID != "s1" {
-		t.Fatal("the delete answers the row, its tokens to revoke", gone, err)
+	onWorkspaces, err := q.DeleteFrontDesk(bg, "q")
+	if err != nil || onWorkspaces {
+		t.Fatal("the delete answers whether qits-workspaces ran it", onWorkspaces, err)
 	}
 	if _, err := q.DeleteFrontDesk(bg, "q"); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
@@ -117,15 +107,12 @@ func TestNamedAgents(t *testing.T) {
 	if l, _ := q.ListNamedAgents(bg, "p"); len(l) != 2 || l[0].Name != "another" {
 		t.Fatal("by name", l)
 	}
-	run(t, pool, "update named_agent set token_id = 'n1', token_subject = 'tok-n1' where project_id = 'p' and name = 'ui-builder'")
+	run(t, pool, "update named_agent set token_subject = 'tok-n1' where project_id = 'p' and name = 'ui-builder'")
 	if got, err := q.FindNamedAgentBySubject(bg, store.FindNamedAgentBySubjectParams{ProjectID: "p", TokenSubject: ptr("tok-n1")}); err != nil || got != "ui-builder" {
 		t.Fatal(got, err)
 	}
 	if _, err := q.FindNamedAgentBySubject(bg, store.FindNamedAgentBySubjectParams{ProjectID: "q", TokenSubject: ptr("tok-n1")}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal("a subject of another project", err)
-	}
-	if ids, _ := q.ListNamedAgentTokenIDs(bg); !slices.Equal(ids, []string{"n1"}) {
-		t.Fatal(ids)
 	}
 
 	_ = q.SetNamedAgentDemand(bg, store.SetNamedAgentDemandParams{ProjectID: "p", Name: "ui-builder", LastDemandAt: ptr(at(5))})
@@ -134,7 +121,7 @@ func TestNamedAgents(t *testing.T) {
 		t.Fatal(l)
 	}
 	gone, err := q.DeleteNamedAgents(bg, "p")
-	if err != nil || len(gone) != 2 {
+	if err != nil || gone != 2 {
 		t.Fatal(gone, err)
 	}
 	if l, _ := q.ListNamedAgents(bg, "q"); len(l) != 1 {

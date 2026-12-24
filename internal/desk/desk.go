@@ -148,12 +148,6 @@ func (s *Service) ensureRow(ctx context.Context, projectID string) error {
 	return nil
 }
 
-func (s *Service) revoke(ctx context.Context, what, projectID, tokenID string) {
-	if tokenID != "" && !s.D.IdpTokensOf().Delete(ctx, tokenID) {
-		s.D.Log.Warn("could not revoke a desk token; the token reconcile reaps it", "token", what, "project", projectID)
-	}
-}
-
 // reconcileAndApply sets the desk's desired state from its demand (Java
 // FrontDesks.reconcile), then brings the project's agents in line.
 func (s *Service) reconcileAndApply(ctx context.Context, projectID string, now time.Time) {
@@ -238,23 +232,19 @@ func (s *Service) Ensure(ctx context.Context, projectID string) error {
 	return nil
 }
 
-// removeDesk deletes the row, has qits-workspaces remove the project's agents,
-// and revokes the tokens the row still holds from when this service ran the
-// desk itself.
+// removeDesk deletes the row and has qits-workspaces remove the project's
+// agents.
 func (s *Service) removeDesk(ctx context.Context, projectID string) {
-	gone, err := s.q().DeleteFrontDesk(ctx, projectID)
+	onWorkspaces, err := s.q().DeleteFrontDesk(ctx, projectID)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			s.D.Log.Warn("could not remove the front desk", "project", projectID, "error", err)
 		}
 		return
 	}
-	if gone.OnWorkspaces {
+	if onWorkspaces {
 		s.letGo(ctx, projectID)
 	}
-	s.revoke(ctx, KindDesk, projectID, text(gone.TokenID))
-	s.revoke(ctx, KindDelivery, projectID, text(gone.DeliveryTokenID))
-	s.revoke(ctx, KindSession, projectID, text(gone.SessionTokenID))
 	s.D.Log.Info("removed the front desk", "project", projectID)
 }
 

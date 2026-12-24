@@ -150,9 +150,7 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		"ListDeskTriggerWindows": func() error {
 			return one(q.ListDeskTriggerWindows(bg, store.ListDeskTriggerWindowsParams{ProjectID: "p", Limit: 5}))
 		},
-		"ListFrontDeskTokenIDs":  func() error { return one(q.ListFrontDeskTokenIDs(bg)) },
-		"ListNamedAgentTokenIDs": func() error { return one(q.ListNamedAgentTokenIDs(bg)) },
-		"ListNamedAgents":        func() error { return one(q.ListNamedAgents(bg, "p")) },
+		"ListNamedAgents": func() error { return one(q.ListNamedAgents(bg, "p")) },
 
 		"ListLiveDeskTriggerLines":            func() error { return one(q.ListLiveDeskTriggerLines(bg, "00000000-0000-4000-8000-000000000001")) },
 		"ListOpenDeskTriggerWindows":          func() error { return one(q.ListOpenDeskTriggerWindows(bg)) },
@@ -179,7 +177,6 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		"ListDesigns":            func() error { return one(q.ListDesigns(bg, 1)) },
 		"ListProjectRefinements": func() error { return one(q.ListProjectRefinements(bg, "p")) },
 		"ListPromptAttachments":  func() error { return one(q.ListPromptAttachments(bg, 1)) },
-		"ListRefinementTokenIDs": func() error { return one(q.ListRefinementTokenIDs(bg)) },
 		"ListRefinements":        func() error { return one(q.ListRefinements(bg)) },
 
 		"ListCapabilitiesNewestFirst":     func() error { return one(q.ListCapabilitiesNewestFirst(bg)) },

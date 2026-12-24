@@ -1,8 +1,8 @@
 -- The front desk, its named agents and its trigger windows (qits-3395).
 
 -- name: GetFrontDesk :one
-select project_id, desired, last_demand_at, created_at, session_id, on_workspaces, token_id, token_subject,
-    delivery_token_id, delivery_token_subject, session_token_id, session_token_subject
+select project_id, desired, last_demand_at, created_at, session_id, on_workspaces, token_subject,
+    delivery_token_subject, session_token_subject
 from front_desk where project_id = $1;
 
 -- name: InsertFrontDesk :execrows
@@ -16,7 +16,7 @@ on conflict (project_id) do nothing;
 update front_desk set desired = $2 where project_id = $1 and desired <> $2;
 
 -- name: DeleteFrontDesk :one
-delete from front_desk where project_id = $1 returning on_workspaces, token_id, delivery_token_id, session_token_id;
+delete from front_desk where project_id = $1 returning on_workspaces;
 
 -- name: SetFrontDeskDemand :exec
 -- Stamps (a time) or clears (null) when the desk was last asked for.
@@ -25,12 +25,6 @@ update front_desk set last_demand_at = $2 where project_id = $1;
 -- name: SetFrontDeskSessionID :exec
 update front_desk set session_id = $2
 where project_id = $1 and (session_id is null or session_id <> $2);
-
--- name: ListFrontDeskTokenIDs :many
--- Every token a desk holds: the desk, delivery and session tokens.
-select token_id::text from front_desk where token_id is not null
-union all select delivery_token_id::text from front_desk where delivery_token_id is not null
-union all select session_token_id::text from front_desk where session_token_id is not null;
 
 -- name: ListNamedAgents :many
 select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name;
@@ -49,11 +43,8 @@ update named_agent set last_demand_at = $3 where project_id = $1 and name = $2;
 update named_agent set session_id = $3
 where project_id = $1 and name = $2 and (session_id is null or session_id <> $3);
 
--- name: DeleteNamedAgents :many
-delete from named_agent where project_id = $1 returning token_id;
-
--- name: ListNamedAgentTokenIDs :many
-select token_id::text from named_agent where token_id is not null;
+-- name: DeleteNamedAgents :execrows
+delete from named_agent where project_id = $1;
 
 -- name: ListDeskTriggerWindows :many
 -- A project's windows, newest first.
@@ -83,35 +74,3 @@ where id = $1;
 
 -- name: SetFrontDeskOnWorkspaces :exec
 update front_desk set on_workspaces = @on_workspaces where project_id = @project_id;
-
--- name: ListMovedTokens :many
--- The tokens this service minted for the agents of the projects that
--- qits-workspaces runs, which nothing uses any more (qits-4854). What
--- qits-workspaces mints is in none of these columns.
-select t.token_id::text as token_id, t.project_id::text as project_id from (
-    select project_id, token_id from front_desk
-    union all select project_id, session_token_id from front_desk
-    union all select project_id, delivery_token_id from front_desk
-    union all select project_id, token_id from named_agent
-    union all select project_id, token_id from refinement
-) t join front_desk f on f.project_id = t.project_id and f.on_workspaces
-where t.token_id is not null
-order by t.project_id, t.token_id;
-
--- name: ClearFrontDeskToken :exec
--- Forgets a revoked token and keeps its subject, which names the author of
--- older comments; ClearNamedAgentToken and ClearRefinementToken do the same.
-update front_desk set
-    token_id = case when token_id = @token_id::text then null else token_id end,
-    token_value = case when token_id = @token_id::text then null else token_value end,
-    session_token_id = case when session_token_id = @token_id::text then null else session_token_id end,
-    session_token_value = case when session_token_id = @token_id::text then null else session_token_value end,
-    delivery_token_id = case when delivery_token_id = @token_id::text then null else delivery_token_id end,
-    delivery_token_value = case when delivery_token_id = @token_id::text then null else delivery_token_value end
-where @token_id::text in (token_id, session_token_id, delivery_token_id);
-
--- name: ClearNamedAgentToken :exec
-update named_agent set token_id = null, token_value = null where token_id = @token_id::text;
-
--- name: ClearRefinementToken :exec
-update refinement set token_id = null, token_value = null where token_id = @token_id::text;

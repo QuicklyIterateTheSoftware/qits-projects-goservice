@@ -82,6 +82,10 @@ func Attach(d *app.Deps) {
 	d.RoomHints.OnEmit = r.announceHint
 }
 
+// Room is a refinement room's row as every query of rooms answers it: without
+// the token columns, which nothing uses any more (qits-4856).
+type Room = store.GetRefinementRow
+
 func (r Rooms) q() *store.Queries { return store.New(r.D.DB) }
 
 func (r Rooms) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
@@ -104,67 +108,73 @@ func conflict(format string, args ...any) error {
 func noRoom(raw string) error { return app.Errorf(http.StatusNotFound, "No refinement %s", raw) }
 
 // get is the room with id (Java RefinementService.get).
-func (r Rooms) get(ctx context.Context, id int64) (store.Refinement, error) {
+func (r Rooms) get(ctx context.Context, id int64) (Room, error) {
 	room, err := r.q().GetRefinement(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Refinement{}, noRoom(strconv.FormatInt(id, 10))
+		return Room{}, noRoom(strconv.FormatInt(id, 10))
 	}
 	return room, err
 }
 
+// ofEntity is the room of a work item; pgx.ErrNoRows when it has none.
+func (r Rooms) ofEntity(ctx context.Context, entityID string) (Room, error) {
+	row, err := r.q().GetRefinementByEntity(ctx, entityID)
+	return Room(row), err
+}
+
 // find is the room raw names: by its own id, or by its work item, as every
 // route of a work item names one.
-func (r Rooms) find(ctx context.Context, raw string) (store.Refinement, error) {
+func (r Rooms) find(ctx context.Context, raw string) (Room, error) {
 	if id, err := strconv.ParseInt(raw, 10, 64); err == nil {
 		return r.get(ctx, id)
 	}
 	e, err := resolve.Entity(ctx, r.q(), raw)
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
-	room, err := r.q().GetRefinementByEntity(ctx, e.ID)
+	room, err := r.ofEntity(ctx, e.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Refinement{}, app.Errorf(http.StatusNotFound, "No refinement is open for %s", raw)
+		return Room{}, app.Errorf(http.StatusNotFound, "No refinement is open for %s", raw)
 	}
 	return room, err
 }
 
 // reach is the room raw names, the caller bound to its entity (Java
 // RefinementAccess.reach): 404 before 403, so an unknown id answers 404.
-func (r Rooms) reach(ctx context.Context, c caller.Caller, raw string) (store.Refinement, error) {
+func (r Rooms) reach(ctx context.Context, c caller.Caller, raw string) (Room, error) {
 	room, err := r.find(ctx, raw)
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	return room, access.RequireEntity(c, room.EntityID)
 }
 
 // reachWrite is reach, the caller also bound to the room's project (Java
 // RefinementAccess.reachWrite).
-func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (store.Refinement, error) {
+func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (Room, error) {
 	room, err := r.reach(ctx, c, raw)
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	return room, access.RequireProject(c, room.ProjectID)
 }
 
 // wanted: somebody asked for the room's session within the idle window,
 // or the idle rule is off (Java RefinementSessions.wantsRunning).
-func (r Rooms) wanted(room store.Refinement, now time.Time) bool {
+func (r Rooms) wanted(room Room, now time.Time) bool {
 	return r.D.Config.Desk.Recent(room.LastDemandAt, now)
 }
 
 // running are the project's rooms that want their session.
-func (r Rooms) running(ctx context.Context, projectID string, now time.Time) ([]store.Refinement, error) {
+func (r Rooms) running(ctx context.Context, projectID string, now time.Time) ([]Room, error) {
 	rooms, err := r.q().ListProjectRefinements(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	var out []store.Refinement
+	var out []Room
 	for _, room := range rooms {
-		if r.wanted(room, now) {
-			out = append(out, room)
+		if r.wanted(Room(room), now) {
+			out = append(out, Room(room))
 		}
 	}
 	return out, nil
@@ -247,15 +257,15 @@ func label(slug string) string {
 // open is the item's room, opened when it has none (Java
 // RefinementService.findOrCreate). An open room is asked for again when it
 // is wanted or the cap leaves room for it.
-func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, error) {
-	existing, err := r.q().GetRefinementByEntity(ctx, e.ID)
+func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
+	existing, err := r.ofEntity(ctx, e.ID)
 	switch {
 	case err == nil:
 		room := existing
 		now := r.D.Clock()
 		others, err := r.running(ctx, room.ProjectID, now)
 		if err != nil {
-			return store.Refinement{}, err
+			return Room{}, err
 		}
 		beside := 0
 		for _, o := range others {
@@ -268,11 +278,11 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 		}
 		return room, nil
 	case !errors.Is(err, pgx.ErrNoRows):
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	noun := strings.ToLower(e.Archetype)
 	if e.Archetype != lifecycle.Epic && e.Archetype != lifecycle.Ticket {
-		return store.Refinement{}, conflict("A %s runs no phase of its own, so it is not refined on its own — only an epic or a"+
+		return Room{}, conflict("A %s runs no phase of its own, so it is not refined on its own — only an epic or a"+
 			" ticket opens a refinement. Refine the epic it belongs to.", noun)
 	}
 	if e.Status != lifecycle.Reported {
@@ -280,58 +290,59 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 		if lifecycle.IsTerminal(e.Status) {
 			end = lifecycle.Finality(e.Status) + "."
 		}
-		return store.Refinement{}, conflict("%s %s is %s — only a REPORTED %s can be refined. %s", lifecycle.Noun(e.Archetype),
+		return Room{}, conflict("%s %s is %s — only a REPORTED %s can be refined. %s", lifecycle.Noun(e.Archetype),
 			r.nameOf(ctx, e), e.Status, noun, end)
 	}
 	item, err := resolve.Item(ctx, r.q(), e)
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	// An agent that cannot be read is not an agent that is absent: the guard below must not open a
 	// room beside one that may be running.
 	read, err := r.D.Agents().ReadAgents(ctx, []workspaces.Item{item})
 	if err != nil {
 		r.D.Log.Warn("could not read the agents of a work item, so no refinement room is opened", "item", e.ID, "error", err)
-		return store.Refinement{}, &app.HTTPError{Status: http.StatusServiceUnavailable,
+		return Room{}, &app.HTTPError{Status: http.StatusServiceUnavailable,
 			Message: fmt.Sprintf("The agents of %s %s could not be read from qits-workspaces, so it is not known whether one"+
 				" works it; no refinement room was opened. Try again.", strings.ToLower(lifecycle.Noun(e.Archetype)), r.nameOf(ctx, e))}
 	}
 	agents, err := workspaces.OnItem(r.D.Log, read, item)
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	for _, a := range agents {
 		if a.State != nil && *a.State == "ACTIVE" {
-			return store.Refinement{}, conflict("%s %s has a dispatched agent working it (%s, on %s), so a refinement room will"+
+			return Room{}, conflict("%s %s has a dispatched agent working it (%s, on %s), so a refinement room will"+
 				" not be opened beside it — two authors on one draft would overwrite each other. Let that run finish, or"+
 				" discard the agent, then refine.", lifecycle.Noun(e.Archetype), r.nameOf(ctx, e), a.AgentID, text(a.WrapperBranch))
 		}
 	}
 	p, err := r.project(ctx, e.ProjectID)
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	wrapper, err := r.wrapper(ctx, p)
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	now := r.D.Clock()
 	if err := r.refuseBeyondCap(ctx, p, nil, now); err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
-	room, err := r.q().InsertRefinement(ctx, store.InsertRefinementParams{EntityID: e.ID, ProjectID: p.ID,
+	row, err := r.q().InsertRefinement(ctx, store.InsertRefinementParams{EntityID: e.ID, ProjectID: p.ID,
 		RepositoryID: wrapper, Label: label(e.Slug), CreatedAt: now})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Two opens raced: the unique entity key decided, and this one adopts the winner.
-		won, err := r.q().GetRefinementByEntity(ctx, e.ID)
+		won, err := r.ofEntity(ctx, e.ID)
 		if err != nil {
-			return store.Refinement{}, err
+			return Room{}, err
 		}
 		return won, nil
 	}
 	if err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
+	room := Room(row)
 	r.D.Log.Info("opened a refinement room as a session of the project's front desk", "refinement", room.ID,
 		"entity", e.ID, "project", p.ID)
 	r.announce(ctx, room, "ROOM")
@@ -363,24 +374,24 @@ func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
 
 // ensure asks for the room's session (Java RefinementService.ensure): a
 // room not wanted yet must fit under the cap.
-func (r Rooms) ensure(ctx context.Context, room store.Refinement) (store.Refinement, error) {
+func (r Rooms) ensure(ctx context.Context, room Room) (Room, error) {
 	now := r.D.Clock()
 	if !r.wanted(room, now) {
 		p, err := r.project(ctx, room.ProjectID)
 		if err != nil {
-			return store.Refinement{}, err
+			return Room{}, err
 		}
 		if err := r.refuseBeyondCap(ctx, p, &room.ID, now); err != nil {
-			return store.Refinement{}, err
+			return Room{}, err
 		}
 	}
 	return r.stamp(ctx, room, now)
 }
 
 // stamp records that the room's session was asked for now.
-func (r Rooms) stamp(ctx context.Context, room store.Refinement, now time.Time) (store.Refinement, error) {
+func (r Rooms) stamp(ctx context.Context, room Room, now time.Time) (Room, error) {
 	if err := r.q().SetRefinementDemand(ctx, store.SetRefinementDemandParams{ID: room.ID, LastDemandAt: &now}); err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	r.D.RoomHints.Hint(strconv.FormatInt(room.ID, 10), TopicProcess)
 	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
@@ -388,23 +399,20 @@ func (r Rooms) stamp(ctx context.Context, room store.Refinement, now time.Time) 
 }
 
 // stop lets the room's session go; the room, its draft and its designs stay.
-func (r Rooms) stop(ctx context.Context, room store.Refinement) (store.Refinement, error) {
+func (r Rooms) stop(ctx context.Context, room Room) (Room, error) {
 	if err := r.q().SetRefinementDemand(ctx, store.SetRefinementDemandParams{ID: room.ID}); err != nil {
-		return store.Refinement{}, err
+		return Room{}, err
 	}
 	r.D.RoomHints.Hint(strconv.FormatInt(room.ID, 10), TopicProcess)
 	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
 	return r.get(ctx, room.ID)
 }
 
-// discard deletes the room (its draft, images and designs with it) and
-// revokes the token it still holds (Java RefinementService.discard).
-func (r Rooms) discard(ctx context.Context, room store.Refinement) error {
+// discard deletes the room (its draft, images and designs with it; Java
+// RefinementService.discard).
+func (r Rooms) discard(ctx context.Context, room Room) error {
 	if _, err := r.q().DeleteRefinement(ctx, room.ID); err != nil {
 		return err
-	}
-	if room.TokenID != nil && !r.D.IdpTokensOf().Delete(ctx, *room.TokenID) {
-		r.D.Log.Warn("could not revoke a refinement room's token; the token reconcile reaps it", "refinement", room.ID)
 	}
 	r.announce(ctx, room, "ROOM")
 	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
@@ -416,7 +424,7 @@ func (r Rooms) discard(ctx context.Context, room store.Refinement) error {
 // EntityResolutions): before a move that resolves the item, and before its
 // delete.
 func (r Rooms) DiscardOf(ctx context.Context, entityID string) {
-	room, err := r.q().GetRefinementByEntity(ctx, entityID)
+	room, err := r.ofEntity(ctx, entityID)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			r.D.Log.Warn("could not read the refinement room of a work item", "entity", entityID, "error", err)
@@ -435,7 +443,7 @@ type (
 )
 
 // view is the room as the APIs answer it (Java RefinementService.view).
-func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
+func (r Rooms) view(ctx context.Context, room Room) Dto {
 	now := r.D.Clock()
 	status := "STOPPED"
 	switch {
@@ -476,7 +484,7 @@ func (r Rooms) list(ctx context.Context, c caller.Caller, projectID string) ([]D
 	out := []Dto{}
 	for _, room := range rooms {
 		if access.SeesEntity(c, room.EntityID) {
-			out = append(out, r.view(ctx, room))
+			out = append(out, r.view(ctx, Room(room)))
 		}
 	}
 	return out, nil
@@ -498,12 +506,12 @@ func (r Rooms) announceHint(key, topic string) {
 }
 
 // announce publishes RefinementRoomChanged off the request, as Java does.
-func (r Rooms) announce(ctx context.Context, room store.Refinement, kind string) {
+func (r Rooms) announce(ctx context.Context, room Room, kind string) {
 	ctx = context.WithoutCancel(ctx)
 	go r.publish(ctx, room, kind)
 }
 
-func (r Rooms) publish(ctx context.Context, room store.Refinement, kind string) {
+func (r Rooms) publish(ctx context.Context, room Room, kind string) {
 	q := r.q()
 	slug := resolve.SlugOf(ctx, q, room.ProjectID)
 	project := slug

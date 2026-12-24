@@ -18,7 +18,7 @@ func TestRefinementRooms(t *testing.T) {
 	pool := testkit.Database(t)
 	q := store.New(pool)
 	a, err := q.InsertRefinement(bg, room("e1", "p", 2))
-	if err != nil || a.ID == 0 || a.LastDemandAt == nil || !a.LastDemandAt.Equal(at(2)) || a.TokenID != nil {
+	if err != nil || a.ID == 0 || a.LastDemandAt == nil || !a.LastDemandAt.Equal(at(2)) {
 		t.Fatal("a new room is asked for at its creation", a, err)
 	}
 	if _, err := q.InsertRefinement(bg, room("e1", "p", 3)); !errors.Is(err, pgx.ErrNoRows) {
@@ -66,14 +66,6 @@ func TestRefinementRooms(t *testing.T) {
 	}
 	if got, _ := q.GetRefinement(bg, a.ID); !got.LastDemandAt.Equal(at(9)) {
 		t.Fatal(got.LastDemandAt)
-	}
-
-	if l, _ := q.ListRefinementTokenIDs(bg); len(l) != 0 {
-		t.Fatal(l)
-	}
-	run(t, pool, "update refinement set token_id = 't1' where entity_id = 'e1'")
-	if l, _ := q.ListRefinementTokenIDs(bg); len(l) != 1 || l[0] != "t1" {
-		t.Fatal(l)
 	}
 
 	if has, err := q.ProjectHasEntities(bg, "p"); err != nil || has {

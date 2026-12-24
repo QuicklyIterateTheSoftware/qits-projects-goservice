@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -172,14 +171,10 @@ func TestADeskAbsentQueuedStoppedRemoved(t *testing.T) {
 	if got := f.status(); got != "STOPPED" {
 		t.Fatal(got)
 	}
-	// The project goes: its desk goes, and the tokens the row still holds are revoked.
-	f.sql("update front_desk set token_id = 'old-desk', session_token_id = 'old-session', delivery_token_id = 'old-delivery'")
+	// The project goes: its desk goes.
 	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
 	if got := f.status(); got != "ABSENT" {
 		t.Fatal(got)
-	}
-	if !slices.Equal(f.tokens.Deleted, []string{"old-desk", "old-delivery", "old-session"}) {
-		t.Fatal(f.tokens.Deleted)
 	}
 	// Removing what is gone is quiet.
 	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")

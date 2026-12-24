@@ -36,17 +36,6 @@ func TestADatabaseOutage(t *testing.T) {
 	}
 }
 
-func TestARevokeTheIdpRefuses(t *testing.T) {
-	f := setup(t)
-	f.ensure()
-	f.tokens.Keep = true
-	f.sql("update front_desk set session_token_id = 'old'")
-	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
-	if !strings.Contains(f.log.String(), "the token reconcile reaps it") {
-		t.Fatal(f.log.String())
-	}
-}
-
 // The idle window: demand older than it no longer wants the desk.
 func TestTheIdleWindow(t *testing.T) {
 	f := setup(t, func(*fixture) func(*app.Deps) {

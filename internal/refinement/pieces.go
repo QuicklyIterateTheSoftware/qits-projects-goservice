@@ -32,12 +32,12 @@ const (
 
 func badRequest(msg string) error { return app.Errorf(http.StatusBadRequest, "%s", msg) }
 
-func (r Rooms) hint(room store.Refinement, topic string) {
+func (r Rooms) hint(room Room, topic string) {
 	r.D.RoomHints.Hint(strconv.FormatInt(room.ID, 10), topic)
 }
 
 // inUse are the ids of the room's figures its item's dossier holds.
-func (r Rooms) inUse(ctx context.Context, room store.Refinement, sourceIDs []string) (map[string]bool, error) {
+func (r Rooms) inUse(ctx context.Context, room Room, sourceIDs []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(sourceIDs) == 0 {
 		return out, nil
@@ -78,7 +78,7 @@ type staleWrite struct {
 
 func (s staleWrite) Error() string { return s.msg }
 
-func (r Rooms) designs(ctx context.Context, room store.Refinement) ([]Design, error) {
+func (r Rooms) designs(ctx context.Context, room Room) ([]Design, error) {
 	rows, err := r.q().ListDesigns(ctx, room.ID)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (r Rooms) designs(ctx context.Context, room store.Refinement) ([]Design, er
 
 func noDesign() error { return app.Errorf(http.StatusNotFound, "No such design") }
 
-func (r Rooms) design(ctx context.Context, room store.Refinement, id string) (store.RefinementDesign, error) {
+func (r Rooms) design(ctx context.Context, room Room, id string) (store.RefinementDesign, error) {
 	d, err := r.q().GetDesign(ctx, store.GetDesignParams{RefinementIDFk: room.ID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, noDesign()
@@ -122,7 +122,7 @@ func measure(html *string) (int32, error) {
 // newDesign is the body of a new design (Java NewDesign).
 type newDesign = apigen.NewDesign
 
-func (r Rooms) addDesign(ctx context.Context, room store.Refinement, req newDesign, by string) (Design, error) {
+func (r Rooms) addDesign(ctx context.Context, room Room, req newDesign, by string) (Design, error) {
 	if wording.Strip(req.Title) == "" {
 		return Design{}, badRequest("A design needs a title.")
 	}
@@ -145,7 +145,7 @@ func (r Rooms) addDesign(ctx context.Context, room store.Refinement, req newDesi
 // absent html leaves the document as it is.
 type designUpdate = apigen.UpdateDesign
 
-func (r Rooms) updateDesign(ctx context.Context, room store.Refinement, id string, req designUpdate) (Design, error) {
+func (r Rooms) updateDesign(ctx context.Context, room Room, id string, req designUpdate) (Design, error) {
 	if wording.Strip(req.Title) == "" {
 		return Design{}, badRequest("A design needs a title.")
 	}
@@ -192,7 +192,7 @@ func (r Rooms) updateDesign(ctx context.Context, room store.Refinement, id strin
 	return designOf(saved, false, false), nil
 }
 
-func (r Rooms) deleteDesign(ctx context.Context, room store.Refinement, id string) error {
+func (r Rooms) deleteDesign(ctx context.Context, room Room, id string) error {
 	n, err := r.q().DeleteDesign(ctx, store.DeleteDesignParams{RefinementIDFk: room.ID, ID: id})
 	if err != nil {
 		return err
@@ -212,7 +212,7 @@ func draftOf(d store.RefinementPromptDraft) Draft {
 		UpdatedAt: events.Raw(d.UpdatedAt)}
 }
 
-func (r Rooms) draft(ctx context.Context, room store.Refinement) (Draft, error) {
+func (r Rooms) draft(ctx context.Context, room Room) (Draft, error) {
 	d, err := r.q().GetPromptDraft(ctx, room.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Draft{}, app.Errorf(http.StatusNotFound, "No draft")
@@ -229,7 +229,7 @@ func wellFormed(content string) bool {
 	return strings.Trim(content, " \t\r\n") == "" || json.Valid([]byte(content))
 }
 
-func (r Rooms) saveDraft(ctx context.Context, room store.Refinement, req draftWrite) (Draft, error) {
+func (r Rooms) saveDraft(ctx context.Context, room Room, req draftWrite) (Draft, error) {
 	content, err := app.Member[string](req.Content, "draftWrite", "content")
 	if err != nil {
 		return Draft{}, err
@@ -256,7 +256,7 @@ func (r Rooms) saveDraft(ctx context.Context, room store.Refinement, req draftWr
 	return draftOf(d), nil
 }
 
-func (r Rooms) deleteDraft(ctx context.Context, room store.Refinement) error {
+func (r Rooms) deleteDraft(ctx context.Context, room Room) error {
 	if err := r.q().DeletePromptDraft(ctx, room.ID); err != nil {
 		return err
 	}
@@ -277,7 +277,7 @@ func attachmentOf(a store.RefinementPromptAttachment, withBytes, inUse bool) Att
 	return out
 }
 
-func (r Rooms) attachments(ctx context.Context, room store.Refinement) ([]Attachment, error) {
+func (r Rooms) attachments(ctx context.Context, room Room) ([]Attachment, error) {
 	rows, err := r.q().ListPromptAttachments(ctx, room.ID)
 	if err != nil {
 		return nil, err
@@ -299,7 +299,7 @@ func (r Rooms) attachments(ctx context.Context, room store.Refinement) ([]Attach
 
 func noAttachment() error { return app.Errorf(http.StatusNotFound, "No such attachment") }
 
-func (r Rooms) attachment(ctx context.Context, room store.Refinement, id string) (store.RefinementPromptAttachment, error) {
+func (r Rooms) attachment(ctx context.Context, room Room, id string) (store.RefinementPromptAttachment, error) {
 	a, err := r.q().GetPromptAttachment(ctx, store.GetPromptAttachmentParams{RefinementIDFk: room.ID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, noAttachment()
@@ -368,7 +368,7 @@ func readImage(req image) (data []byte, mime string, err error) {
 	return data, mime, err
 }
 
-func (r Rooms) addAttachment(ctx context.Context, room store.Refinement, req image) (Attachment, error) {
+func (r Rooms) addAttachment(ctx context.Context, room Room, req image) (Attachment, error) {
 	data, mime, err := readImage(req)
 	if err != nil {
 		return Attachment{}, err
@@ -390,7 +390,7 @@ func (r Rooms) addAttachment(ctx context.Context, room store.Refinement, req ima
 	return attachmentOf(store.RefinementPromptAttachment(row), false, false), nil
 }
 
-func (r Rooms) replaceAttachment(ctx context.Context, room store.Refinement, id string, req image) (Attachment, error) {
+func (r Rooms) replaceAttachment(ctx context.Context, room Room, id string, req image) (Attachment, error) {
 	data, mime, err := readImage(req)
 	if err != nil {
 		return Attachment{}, err
@@ -418,7 +418,7 @@ func (r Rooms) replaceAttachment(ctx context.Context, room store.Refinement, id 
 	return attachmentOf(row, false, false), nil
 }
 
-func (r Rooms) deleteAttachment(ctx context.Context, room store.Refinement, id string) error {
+func (r Rooms) deleteAttachment(ctx context.Context, room Room, id string) error {
 	n, err := r.q().DeletePromptAttachment(ctx, store.DeletePromptAttachmentParams{RefinementIDFk: room.ID, ID: id})
 	if err != nil {
 		return err
@@ -435,7 +435,7 @@ func (r Rooms) deleteAttachment(ctx context.Context, room store.Refinement, id s
 // Figure is the epic's room's sketch (kind IMAGE) or design (DESIGN), as
 // the dossier copies it.
 func (r Rooms) Figure(ctx context.Context, epicID, sourceID, kind string) (app.Figure, error) {
-	room, err := r.q().GetRefinementByEntity(ctx, epicID)
+	room, err := r.ofEntity(ctx, epicID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return app.Figure{}, app.Errorf(http.StatusNotFound, "No refinement is open for epic %s", epicID)
 	}

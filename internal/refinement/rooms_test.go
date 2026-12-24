@@ -66,15 +66,6 @@ type fixture struct {
 	n      map[string]int64
 }
 
-// hold gives the item's room a token of its own, as the version before minted
-// it.
-func (f *fixture) hold(entityID, token string) {
-	f.t.Helper()
-	if _, err := f.env.Deps.DB.Exec(bg, "update refinement set token_id = $2 where entity_id = $1", entityID, token); err != nil {
-		f.t.Fatal(err)
-	}
-}
-
 // setup runs the service with two projects: alpha (slug alpha, wrapper
 // alpha-alpha) and beta (no wrapper).
 func setup(t *testing.T, configure ...func(*app.Deps)) *fixture {
@@ -442,13 +433,9 @@ func TestDiscard(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
 	f.open(qid)
-	f.hold("t", "tok-1")
 	f.must(200, "PUT", "/refinements/1/prompt-draft", f.admin, map[string]any{"content": "{}"})
 	if out := f.must(200, "POST", "/refinements/1/discard", f.admin, nil); out["success"] != true {
 		t.Fatal(out)
-	}
-	if gone := f.tokens.gone(); len(gone) != 1 || gone[0] != "tok-1" {
-		t.Fatal("the room's token is revoked", gone)
 	}
 	if _, err := f.q.GetPromptDraft(bg, 1); err == nil {
 		t.Fatal("the draft goes with the room")
@@ -463,11 +450,6 @@ func TestDiscard(t *testing.T) {
 	if rooms != 2 {
 		t.Fatal("the open and the discard announce the room", f.events(3))
 	}
-	// A revoke qits-idp refuses is left to the reconcile; the room still goes.
-	f.tokens.keep = true
-	again := f.open(qid)
-	f.hold("t", "tok-2")
-	f.must(200, "POST", "/refinements/"+roomID(again)+"/discard", f.admin, nil)
 	if _, err := f.q.GetRefinementByEntity(bg, "t"); err == nil {
 		t.Fatal("the room is gone")
 	}

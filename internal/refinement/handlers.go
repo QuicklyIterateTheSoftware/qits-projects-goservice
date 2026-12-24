@@ -51,7 +51,7 @@ func (rooms Rooms) getWorkRefinement(ctx context.Context, call apigen.GetWorkRef
 	if err != nil {
 		return none, err
 	}
-	found, err := rooms.q().GetRefinementByEntity(ctx, e.ID)
+	found, err := rooms.ofEntity(ctx, e.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apigen.GetWorkRefinement200(apigen.WorkRefinementAnswer{Refinement: nil}), nil
 	}
@@ -308,7 +308,7 @@ func (rooms Rooms) deleteRefinementPromptAttachment(ctx context.Context, call ap
 
 // projectRoom reaches the room, then binds the caller to its project: the
 // designs' writes (Java RefinementDesignController.add and update).
-func (rooms Rooms) projectRoom(ctx context.Context, id string) (store.Refinement, error) {
+func (rooms Rooms) projectRoom(ctx context.Context, id string) (Room, error) {
 	found, err := rooms.reach(ctx, caller.From(ctx), id)
 	if err != nil {
 		return found, err
@@ -331,7 +331,7 @@ func (rooms Rooms) item(ctx context.Context, named string) (store.Entity, error)
 }
 
 // viewed is view where the document lets a room be null.
-func (rooms Rooms) viewed(ctx context.Context, room store.Refinement) *Dto {
+func (rooms Rooms) viewed(ctx context.Context, room Room) *Dto {
 	dto := rooms.view(ctx, room)
 	return &dto
 }

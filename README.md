@@ -77,9 +77,9 @@ bytes.
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
   id, the landing app reads only qits-workspaces' processes. Storing it here would have no reader
   (qits-3455 leaves it; the cutover decides who answers that path).
-- **A room's token is minted by qits-workspaces**, as every agent's. This service still holds the ones
-  it minted before (kind `refinement`, `app.Deps.Tokens`) until the desk's keeper has revoked them: a discard revokes its room's, and at start
-  and every hour the reconcile revokes those no room holds (older than 5 minutes). The hourly sweep
+- **A room's token is minted by qits-workspaces**, as every agent's. At start and every hour
+  the reconcile revokes what is left of the ones this service minted before (kind `refinement`,
+  `app.Deps.Tokens`), older than 5 minutes. The hourly sweep
   also discards rooms whose item is gone. No answer, log or event carries a token value.
 - **The work APIs discard rooms through `app.Deps.Refinements`**: the status move to a resolved
   status and the delete. The batch transition and PUT do not, as in Java.
@@ -140,11 +140,12 @@ request; one look per project runs at a time in a process, so an older reading n
 one.
 
 **What the leased desks left** (qits-4856). Until 2026-12-23 this service ran the desks itself, in a
-container leased at qits-system. V0019 dropped the columns of those leases. The token columns of
-`front_desk`, `named_agent` and `refinement` are still read: the subjects, because older comments name
-them, and the ids, until the keeper has revoked and cleared every token. An installation whose desks are
-still leased must run the release that moves them (2026.1224.125107) before this one: no code here ends a
-lease.
+container leased at qits-system. V0019 dropped the columns of those leases. Of the token columns of
+`front_desk`, `named_agent` and `refinement` only the subjects are read, because older comments name
+them. Nothing reads or writes the ids and values (`token_id`, `token_value`, and those of the delivery
+and session token) any more; a release may drop them once no version in use selects them, the one a
+rollback goes to included. An installation whose desks are still leased must run the release that moves
+them (2026.1224.125107) before this one: no code here ends a lease.
 
 **One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
 there is no second one. `caller.IsPlatformDesk` is the rule: a token with `qits:desk` and no wider
@@ -246,12 +247,9 @@ Where it is stricter than Java, on purpose:
 **Boot and background parts** (qits-3455):
 
 - **Desk token reconcile** (Java `FrontDeskTokenReconcile`), in the keeper's first pass and hourly,
-  while qits-workspaces runs the desks: this service's older desk, delivery, session and named-agent
-  tokens that no desk or named agent row holds are revoked; one minted within 5 minutes, and any
-  token after a failed listing, is left alone. Before that, the tokens that the desk, named agent and
-  room rows still hold are revoked in every project whose agents qits-workspaces runs, and cleared from
-  the rows; the subjects stay, for older comments (qits-4854). One that qits-idp does not revoke stays
-  for the next hour.
+  while qits-workspaces runs the desks: what is left at qits-idp of the desk, delivery, session and
+  named-agent tokens this service minted itself is revoked; one minted within 5 minutes, and any token
+  after a failed listing, is left alone. One that qits-idp does not revoke stays for the next hour.
 - **Project config at boot** (Java `ProjectConfigBootPass`): each project's `project.yml` is
   re-asserted and its `ProjectChanged` restated. It runs at every boot, beside serving. A
   `project.yml` that could not be read keeps the stored configuration and is asked for again, after

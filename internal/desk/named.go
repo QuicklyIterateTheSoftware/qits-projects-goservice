@@ -221,18 +221,15 @@ func (s *Service) ListAgents(ctx context.Context, projectID string) ([]AgentView
 	return out, nil
 }
 
-// removeNamedAgents deletes the project's named agents and revokes the tokens
-// their rows still hold (Java NamedAgentHost.removeAll).
+// removeNamedAgents deletes the project's named agents (Java
+// NamedAgentHost.removeAll).
 func (s *Service) removeNamedAgents(ctx context.Context, projectID string) {
 	gone, err := s.q().DeleteNamedAgents(ctx, projectID)
 	if err != nil {
 		s.D.Log.Warn("could not remove the named agents", "project", projectID, "error", err)
 		return
 	}
-	for _, token := range gone {
-		s.revoke(ctx, KindNamedAgent, projectID, text(token))
-	}
-	if len(gone) > 0 {
+	if gone > 0 {
 		s.named.observe(ctx, projectID)
 	}
 }

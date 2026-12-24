@@ -101,32 +101,12 @@ func TestDeleteDiscardsOnlyWhenItDeletes(t *testing.T) {
 	}
 	f.must(200, "GET", "/refinements/"+id, f.admin, nil)
 	f.must(200, "GET", "/work/"+epic, f.admin, nil)
-	if gone := f.tokens.gone(); len(gone) != 0 {
-		t.Fatal("a refused delete revokes nothing", gone)
-	}
 
 	ticket := f.item("alpha", "TICKET", "t", "REPORTED")
 	tid := roomID(f.open(ticket))
-	f.hold("t", "tok-2")
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha"}, "qits:desk")
 	f.must(200, "DELETE", "/work/"+ticket, desk, nil)
 	f.refused(404, "No refinement "+tid, "GET", "/refinements/"+tid, f.admin, nil)
-	if gone := f.tokens.gone(); len(gone) != 1 || gone[0] != "tok-2" {
-		t.Fatal("the deleted ticket's room token is revoked", gone)
-	}
-}
-
-// Resolving the item revokes its room's token (Java
-// RefinementTokenTest.resolvingTheEntityRevokesItsRoomsToken).
-func TestResolvingRevokesTheRoomsToken(t *testing.T) {
-	f := setup(t)
-	qid := f.item("alpha", "TICKET", "t", "REPORTED")
-	f.open(qid)
-	f.hold("t", "tok-1")
-	f.must(200, "POST", "/work/"+qid+"/status", f.admin, statusBody("DROPPED"))
-	if gone := f.tokens.gone(); len(gone) != 1 || gone[0] != "tok-1" {
-		t.Fatal(gone)
-	}
 }
 
 // An image replaced without a label is refused and the stored one kept
@@ -168,12 +148,11 @@ func (f *fixture) refuse(table, op string) {
 }
 
 // A store that refuses a room's write answers 500, tells nothing of why, and
-// leaves the room, its token and its parts as they were.
+// leaves the room and its parts as they were.
 func TestAStoreThatRefusesTheWrite(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
 	f.open(qid)
-	f.hold("t", "tok-1")
 	design := f.must(201, "POST", "/refinements/1/designs", f.admin, map[string]any{"title": "Page", "html": "<p>"})["id"].(string)
 	image := f.must(201, "POST", "/refinements/1/prompt-attachments", f.admin,
 		map[string]any{"label": "Flow", "source": "SKETCH", "dataBase64": b64(png)})["id"].(string)
@@ -189,9 +168,6 @@ func TestAStoreThatRefusesTheWrite(t *testing.T) {
 	f.refuse("refinement", "delete")
 	broken("POST", "/refinements/1/discard", nil)
 	f.env.Deps.RoomsOf().DiscardOf(bg, "t") // logs, never fails
-	if gone := f.tokens.gone(); len(gone) != 0 {
-		t.Fatal("a room that is not deleted keeps its token", gone)
-	}
 	f.must(200, "GET", "/refinements/1", f.admin, nil)
 	f.refuse("refinement", "insert")
 	broken("POST", "/work/"+f.item("alpha", "TICKET", "u", "REPORTED")+"/refinement", nil)

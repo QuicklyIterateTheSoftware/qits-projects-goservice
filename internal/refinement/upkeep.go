@@ -8,9 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// MintGrace is how young a token no room claims may be before the
-// reconcile revokes it: the version before, which still mints them, may be
-// storing it right now (Java
+// MintGrace is how young a token may be before the reconcile revokes it (Java
 // RefinementTokenReconcile.MINT_GRACE).
 const MintGrace = 5 * time.Minute
 
@@ -26,9 +24,7 @@ func (r Rooms) Upkeep(ctx context.Context) {
 	tick := time.NewTicker(UpkeepInterval)
 	defer tick.Stop()
 	for {
-		if _, err := r.Reconcile(ctx, r.D.Clock()); err != nil {
-			r.D.Log.Warn("the refinement token reconcile failed; retried on the next interval", "error", err)
-		}
+		r.Reconcile(ctx, r.D.Clock())
 		if _, err := r.Sweep(ctx); err != nil {
 			r.D.Log.Warn("the orphaned refinement sweep failed; retried on the next interval", "error", err)
 		}
@@ -40,30 +36,26 @@ func (r Rooms) Upkeep(ctx context.Context) {
 	}
 }
 
-// Reconcile revokes the refinement tokens no room claims (Java
-// RefinementTokenReconcile.reconcile). A listing that failed revokes nothing.
-func (r Rooms) Reconcile(ctx context.Context, now time.Time) (revoked int, err error) {
+// Reconcile revokes the refinement tokens this service still has at qits-idp
+// (Java RefinementTokenReconcile.reconcile): it mints none any more, the rooms'
+// agents run on what qits-workspaces mints (qits-4856). A listing that failed
+// revokes nothing.
+func (r Rooms) Reconcile(ctx context.Context, now time.Time) (revoked int) {
 	tokens := r.D.IdpTokensOf()
-	if live, ok := tokens.List(ctx); ok {
-		claimed, err := r.q().ListRefinementTokenIDs(ctx)
-		if err != nil {
-			return 0, err
+	live, ok := tokens.List(ctx)
+	if !ok {
+		return 0
+	}
+	for _, t := range live {
+		if t.ContextKind != TokenKind || (!t.CreatedAt.IsZero() && t.CreatedAt.After(now.Add(-MintGrace))) {
+			continue
 		}
-		held := map[string]bool{}
-		for _, id := range claimed {
-			held[id] = true
-		}
-		for _, t := range live {
-			if t.ContextKind != TokenKind || held[t.TokenID] || (!t.CreatedAt.IsZero() && t.CreatedAt.After(now.Add(-MintGrace))) {
-				continue
-			}
-			if tokens.Delete(ctx, t.TokenID) {
-				r.D.Log.Info("revoked a refinement token no room claims", "token", t.TokenID, "refinement", t.ContextID)
-				revoked++
-			}
+		if tokens.Delete(ctx, t.TokenID) {
+			r.D.Log.Info("revoked a refinement token from when this service ran the rooms", "token", t.TokenID, "refinement", t.ContextID)
+			revoked++
 		}
 	}
-	return revoked, nil
+	return revoked
 }
 
 // Sweep discards the rooms whose work item is gone (Java
@@ -91,7 +83,7 @@ func (r Rooms) Sweep(ctx context.Context) (int, error) {
 				"refinement", room.ID, "entity", room.EntityID, "project", room.ProjectID)
 			continue
 		}
-		if err := r.discard(ctx, room); err != nil {
+		if err := r.discard(ctx, Room(room)); err != nil {
 			return discarded, err
 		}
 		r.D.Log.Info("discarded a refinement room: its work item no longer exists", "refinement", room.ID, "entity", room.EntityID)
