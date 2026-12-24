@@ -489,9 +489,7 @@
             "deliveries": [
               {
                 "qualifiedId": "csa-rr-1",
-                "repoId": "00000000-0000-4000-8000-000000000002",
                 "repository": "contract-suite-app",
-                "requestId": "00000000-0000-4000-8000-000000000011",
                 "step": "JOINED"
               }
             ]
@@ -524,29 +522,11 @@
                 }
               ]
             },
-            "$.deliveries[*].repoId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                }
-              ]
-            },
             "$.deliveries[*].repository": {
               "combine": "AND",
               "matchers": [
                 {
                   "match": "type"
-                }
-              ]
-            },
-            "$.deliveries[*].requestId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                 }
               ]
             },

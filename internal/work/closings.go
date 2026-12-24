@@ -40,7 +40,7 @@ type (
 // act on through WrapperEnded) over one ticket's wrapper ledger row; nil is
 // no row (or no wrapper).
 func verdictOf(row *app.WrapperRow) string {
-	if row == nil || row.RequestID == nil {
+	if row == nil || row.QualifiedID == nil {
 		return VerdictNoRequest
 	}
 	if _, ok := row.Ended(); ok {
@@ -108,7 +108,7 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 		return out, nil
 	}
 	slices.SortFunc(tickets, func(a, b int) int { return cmp.Compare(rows[a].Number, rows[b].Number) })
-	wrapper, found, err := s.repositoriesOf(p.ID).wrapper(ctx)
+	_, found, err := s.repositoriesOf(p.ID).wrapper(ctx)
 	if err != nil {
 		return out, app.Errorf(http.StatusBadGateway, "The project's wrapper repository could not be read from the git host: %v", err)
 	}
@@ -118,7 +118,7 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 		branch := branchOf(e, q)
 		var row *app.WrapperRow
 		if found {
-			if row, err = s.D.ReleasesOf().WrapperRow(ctx, p.ID, wrapper.ID, branch); err != nil {
+			if row, err = s.D.ReleasesOf().WrapperRow(ctx, p.ID, p.Slug, branch); err != nil {
 				if errors.Is(err, app.ErrUnknown) {
 					return WrapperClosings{}, app.Errorf(http.StatusServiceUnavailable,
 						"qits-release is not configured, so no wrapper closing can be read.")

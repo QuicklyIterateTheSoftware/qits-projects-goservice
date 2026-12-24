@@ -54,10 +54,10 @@ func (r *releases) WrapperEnded(_ context.Context, projectID, _, wrapperReposito
 	return r.ending, r.err
 }
 
-func (r *releases) WrapperRow(_ context.Context, projectID, wrapperRepositoryID, branch string) (*app.WrapperRow, error) {
+func (r *releases) WrapperRow(_ context.Context, projectID, projectSlug, branch string) (*app.WrapperRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.asked = append(r.asked, "row "+projectID+" "+wrapperRepositoryID+" "+branch)
+	r.asked = append(r.asked, "row "+projectID+" "+projectSlug+" "+branch)
 	return r.rows[branch], r.err
 }
 

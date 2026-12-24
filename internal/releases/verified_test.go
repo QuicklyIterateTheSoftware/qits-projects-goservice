@@ -24,6 +24,7 @@ type platform struct {
 	down     bool   // the ledger answers 502
 	project  string // the project's requests, JSON; "" answers 502
 	posts    []string
+	names    map[string]string // the repositories' names in the ledger, by id
 }
 
 func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -38,11 +39,11 @@ func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if branch != r.URL.Query().Get("branch") || r.URL.Query().Get("project") != "p1" {
 				continue
 			}
-			id, qid := "null", "null"
+			qid := "null"
 			if step != "PUSHED" {
-				id, qid = `"`+key+`"`, `"`+repo+`-rr-1"`
+				qid = `"` + repo + `-rr-1"`
 			}
-			rows = append(rows, `{"repoId":"`+repo+`","repository":"`+repo+`-name","step":"`+step+`","requestId":`+id+`,"qualifiedId":`+qid+`}`)
+			rows = append(rows, `{"repository":"`+p.names[repo]+`","step":"`+step+`","qualifiedId":`+qid+`}`)
 		}
 		_, _ = w.Write([]byte(`{"deliveries":[` + strings.Join(rows, ",") + `]}`))
 	case path == "projects/p1/release-requests" && p.project == "":
@@ -50,7 +51,7 @@ func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "projects/p1/release-requests":
 		_, _ = w.Write([]byte(`{"requests":` + p.project + `}`))
 	case strings.HasPrefix(path, "projects/p1/release-requests/"):
-		_, _ = w.Write([]byte(`{"request":` + p.requests[strings.TrimPrefix(path, "projects/p1/release-requests/")] + `}`))
+		_, _ = w.Write([]byte(`{"request":` + p.requests[strings.TrimSuffix(strings.TrimPrefix(path, "projects/p1/release-requests/"), "-rr-1")+" "+b1] + `}`))
 	default:
 		repo := strings.TrimSuffix(strings.TrimPrefix(path, "repositories/"), "/release-requests")
 		if r.Method == http.MethodGet {
@@ -90,6 +91,7 @@ func verified(t *testing.T, repos ...string) (*platform, *Client, app.VerifiedIt
 	branches := fakeBranches{}
 	item := app.VerifiedItem{Archetype: "TICKET", ProjectID: "p1", ProjectSlug: "p", Repositories: listed(append(repos, "wrap")...),
 		WrapperRepositoryID: "wrap", WrapperBranch: b1}
+	p.names = item.Repositories
 	for _, r := range repos {
 		branches[r] = []githost.Branch{{Name: "main", Sha: "m"}, {Name: b1, Sha: "c1"}}
 		item.Branches = append(item.Branches, app.ItemBranch{RepositoryID: r, Branch: b1})

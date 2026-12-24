@@ -40,15 +40,15 @@ func TestWrapperClosings(t *testing.T) {
 	if strings.TrimSpace(raw) != want {
 		t.Fatalf("no ledger rows:\n%s\nwant\n%s", raw, want)
 	}
-	if len(rel.asked) != 3 || rel.asked[0] != "row "+f.alpha+" wrap-a ticket/"+qids[0] {
+	if len(rel.asked) != 3 || rel.asked[0] != "row "+f.alpha+" alpha ticket/"+qids[0] {
 		t.Fatalf("asked %q", rel.asked)
 	}
 
-	rq, rqid, version := "rq-2", "alpha-alpha-rr-1", "2026.1214.1"
+	rqid, version := "alpha-alpha-rr-1", "2026.1214.1"
 	rel.rows = map[string]*app.WrapperRow{
-		"ticket/" + qids[1]: {Step: "JOINED", RequestID: &rq, QualifiedID: &rqid,
+		"ticket/" + qids[1]: {Step: "JOINED", QualifiedID: &rqid,
 			Request: &app.WrapperRequest{QualifiedID: rqid, State: "PENDING", ApprovalState: "NOT_REQUIRED"}},
-		"ticket/" + qids[2]: {Step: "LIVE", RequestID: &rq, QualifiedID: &rqid, Version: &version},
+		"ticket/" + qids[2]: {Step: "LIVE", QualifiedID: &rqid, Version: &version},
 	}
 	var got struct {
 		Closings []map[string]any `json:"closings"`

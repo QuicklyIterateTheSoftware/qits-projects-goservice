@@ -418,10 +418,10 @@ type WrapperRow struct {
 	// Step is the row's step: PUSHED, JOINED, MOVED, FAILED, CONFLICTED,
 	// WITHDRAWN, RELEASED or LIVE.
 	Step string
-	// RequestID and QualifiedID name the request the row names; Version is
-	// the row's version (RELEASED, LIVE). Each nil when the row has none.
-	RequestID, QualifiedID, Version *string
-	// Request is the request RequestID names; nil when the row names none or
+	// QualifiedID is the request the row names; Version is the row's version
+	// (RELEASED, LIVE). Each nil when the row has none.
+	QualifiedID, Version *string
+	// Request is the request QualifiedID names; nil when the row names none or
 	// qits-release knows it no more.
 	Request *WrapperRequest
 }
@@ -439,7 +439,7 @@ type WrapperRequest struct {
 // version; the row WITHDRAWN with its request withdrawn as the empty
 // wrapper is EMPTY. ok is false for every other row.
 func (r WrapperRow) Ended() (ending WrapperEnding, ok bool) {
-	if r.RequestID == nil {
+	if r.QualifiedID == nil {
 		return WrapperEnding{}, false
 	}
 	switch {
@@ -492,11 +492,12 @@ type ReleaseRequests interface {
 	OpenCarrying(ctx context.Context, repositoryID, branch string) (string, error)
 	// WrapperEnded is how the wrapper release request carrying the ticket's
 	// wrapper branch ended (Java TicketWrapperDone.settled). qits-release is
-	// asked by the ids, the githost by the project's slug and the wrapper's name.
+	// asked by the ids and the wrapper's name, the githost by the project's slug
+	// and that name.
 	WrapperEnded(ctx context.Context, projectID, projectSlug, wrapperRepositoryID, branch string) (WrapperEnding, error)
 	// WrapperRow is the wrapper repository's ledger row for branch and the
 	// request it names; nil when there is no row. It moves nothing.
-	WrapperRow(ctx context.Context, projectID, wrapperRepositoryID, branch string) (*WrapperRow, error)
+	WrapperRow(ctx context.Context, projectID, projectSlug, branch string) (*WrapperRow, error)
 	// RequestState is the project's release request ref names (its id or
 	// qualified id) as qits-release reads it now; nil when qits-release
 	// knows it no more. The desk reads it to drop the lines that no longer
