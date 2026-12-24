@@ -4,7 +4,6 @@
 package assignees
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -351,9 +350,8 @@ func identify(users, agents []Holder, dispatched []workspaces.LiveAgent, name st
 		return &found[0]
 	}
 	for _, a := range dispatched {
-		// One dispatched while its item's name was not known goes by the item all the same.
-		if n := cmp.Or(a.DisplayName(), item.QualifiedID); n != "" && item.Is(a.Item) {
-			return &Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, n}
+		if item.Is(strings.TrimSpace(a.EntityID)) {
+			return &Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, a.DisplayName()}
 		}
 	}
 	return nil

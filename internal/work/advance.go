@@ -351,9 +351,9 @@ func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
 // inScope: the branch is the item's wrapper branch, or one of its agent
 // branches (<wrapper branch>-<at least one character>), in a repository
 // of the item's project (Java PhaseAdvance.inScope over
-// WorkBranches.isAgentBranch). An error is a repository the githost could
-// not read, or of which it names no project, asked for again a few times: whose
-// it is is not known then. repo is the branch's repository, when it is in scope.
+// WorkBranches.isAgentBranch). An error is a repository of which it is not
+// known whose it is (projectRepositories.find). repo is the branch's
+// repository, when it is in scope.
 func (s Service) inScope(ctx context.Context, repos *projectRepositories, wrapperBranch string, b workspaces.Branch) (ok bool, repo githost.Repository, err error) {
 	prefix := wrapperBranch + "-"
 	if wrapperBranch == "" || (b.Branch != wrapperBranch && (!strings.HasPrefix(b.Branch, prefix) || len(b.Branch) == len(prefix))) {
@@ -514,16 +514,15 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 	if live := theLiveOne(agents); live != nil {
 		newest = *live
 	}
-	if newest.Repository != (workspaces.Repository{}) {
-		switch wrapper, err := repos.find(ctx, newest.Repository); {
-		case err == nil:
-			item.WrapperRepositoryID = wrapper.ID
-		case errors.Is(err, githost.ErrNotFound):
-			s.D.Log.Warn("the project has no repository as the one an agent stands in; its item's wrapper is taken", "item", e.ID,
-				"agent", newest.AgentID, "repository", shown(newest.Repository))
-		default:
-			return failed(err, "The repository the "+noun+"'s agent stands in could not be read from the git host, so no release was asked for.")
-		}
+	// One that is not known is an error, and not the item's wrapper.
+	switch wrapper, err := repos.find(ctx, newest.Repository); {
+	case err == nil:
+		item.WrapperRepositoryID = wrapper.ID
+	case errors.Is(err, githost.ErrNotFound):
+		s.D.Log.Warn("the project has no repository as the one an agent stands in; its item's wrapper is taken", "item", e.ID,
+			"agent", newest.AgentID, "repository", shown(newest.Repository))
+	default:
+		return failed(err, "The repository the "+noun+"'s agent stands in could not be read from the git host, so no release was asked for.")
 	}
 	for _, a := range agents {
 		for _, b := range a.Branches {

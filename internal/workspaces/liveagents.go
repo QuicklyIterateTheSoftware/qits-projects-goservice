@@ -16,23 +16,10 @@ type LiveAgent struct {
 	// EntityID is the qualified id of the item the agent was dispatched onto;
 	// "" for an agent that works on no one item, or when it is not known.
 	EntityID string `json:"entityId"`
-	// Item names that item as Agent.Item does.
-	Item string `json:"-"`
 	// Name and ProjectSlug are set for a standing, an ad-hoc and a project
 	// agent; a dispatched one has none.
 	Name        string `json:"name"`
 	ProjectSlug string `json:"projectSlug"`
-}
-
-// liveRow is a LiveAgent as qits-workspaces answers it.
-type liveRow struct {
-	LiveAgent
-	WorkID string `json:"workId"`
-}
-
-func (c *Client) liveOf(r liveRow) LiveAgent {
-	r.Item = c.itemOf(r.AgentID, &r.EntityID, &r.WorkID)
-	return r.LiveAgent
 }
 
 // DisplayName is what a person calls the agent: its name, else the qualified
@@ -69,7 +56,7 @@ func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgen
 		return nil, fmt.Errorf("qits-workspaces refused the list of agents with %d: %s", status, clip(body))
 	}
 	var answer struct {
-		Agents []liveRow `json:"agents"`
+		Agents []LiveAgent `json:"agents"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("qits-workspaces answered a list of agents that is unreadable: %w", err)
@@ -77,11 +64,7 @@ func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgen
 	if answer.Agents == nil {
 		return nil, fmt.Errorf("qits-workspaces answered no list of agents: %s", clip(body))
 	}
-	out := make([]LiveAgent, len(answer.Agents))
-	for i, r := range answer.Agents {
-		out[i] = c.liveOf(r)
-	}
-	return out, nil
+	return answer.Agents, nil
 }
 
 // noSuchAgent starts the message of qits-workspaces' 404 for an agent it does
@@ -100,13 +83,12 @@ func (c *Client) AgentByID(ctx context.Context, agentID string) (*LiveAgent, err
 	case status != http.StatusOK:
 		return nil, fmt.Errorf("qits-workspaces refused an agent lookup with %d: %s", status, clip(body))
 	}
-	var row liveRow
+	var row LiveAgent
 	if err := json.Unmarshal(body, &row); err != nil {
 		return nil, fmt.Errorf("qits-workspaces answered an agent lookup that is unreadable: %w", err)
 	}
 	if !strings.EqualFold(row.AgentID, agentID) {
 		return nil, fmt.Errorf("qits-workspaces answered another agent than the one asked for")
 	}
-	a := c.liveOf(row)
-	return &a, nil
+	return &row, nil
 }

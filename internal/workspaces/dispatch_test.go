@@ -122,14 +122,14 @@ func TestAgentDetails(t *testing.T) {
 				answer(500, long)(w, r)
 				return
 			}
-			answer(200, `{"entries":[{"agent":{"agentId":"a","repositoryId":"r","workId":"w","state":"OBSOLETE",`+
-				`"runState":"QUEUED","slot":"QUEUED","branches":[{"repositoryId":"r","branch":"ticket/x-1"},`+
-				`{"repositoryId":"r","branch":" "},{"branch":"no-repo"},"junk"]}}]}`)(w, r)
+			answer(200, `{"entries":[{"agent":{"agentId":"a","entityId":"x-1","state":"OBSOLETE",`+
+				`"runState":"QUEUED","slot":"QUEUED","branches":[{"repositoryName":"r","repositoryProjectSlug":"x","branch":"ticket/x-1"},`+
+				`{"repositoryName":"r","branch":" "},{"branch":"no-repo"},"junk"]}}]}`)(w, r)
 		},
 	})
 	got := c.AgentsFor(context.Background(), byID("w"))
 	if len(got) != 1 || *got[0].RunState != "QUEUED" || *got[0].Slot != "QUEUED" || got[0].Active() ||
-		len(got[0].Branches) != 2 || got[0].Branches[0] != (workspaces.Branch{Repository: workspaces.Repository{ID: "r"}, Branch: "ticket/x-1"}) ||
+		len(got[0].Branches) != 2 || got[0].Branches[0] != (workspaces.Branch{Repository: workspaces.Repository{ProjectSlug: "x", Name: "r"}, Branch: "ticket/x-1"}) ||
 		got[0].Branches[1] != (workspaces.Branch{Branch: "no-repo"}) {
 		t.Fatalf("%+v", got)
 	}

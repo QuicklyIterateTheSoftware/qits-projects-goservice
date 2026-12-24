@@ -325,6 +325,7 @@ func TestAudit(t *testing.T) {
 
 func TestWorkspaces(t *testing.T) {
 	f := setup(t)
+	f.namedRepos()
 	ws := f.workspaces()
 	ep := f.epic("alpha", "Plan")
 	feat := f.child(str(ep, "qualifiedId"), "Piece", nil)
@@ -333,14 +334,14 @@ func TestWorkspaces(t *testing.T) {
 	eid, tid := str(ep, "id"), str(tk, "id")
 	row, label, branch, active, obsolete := int64(4), str(tk, "qualifiedId"), "ticket/x", "ACTIVE", "OBSOLETE"
 	ws.Agents = []workspaces.Agent{
-		{AgentID: "a1", Repository: testkit.Repo("r"), Item: tid, WorkspaceRowID: &row, EntityID: &label, WrapperBranch: &branch, State: &active},
-		{AgentID: "a2", Repository: testkit.Repo("r"), Item: tid, State: &obsolete},
-		{AgentID: "a3", Repository: testkit.Repo("r"), Item: eid, State: &active},
-		{AgentID: "a4", Repository: testkit.Repo("r")}, // names no work item: never a link
+		{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: tid, WorkspaceRowID: &row, EntityID: &label, WrapperBranch: &branch, State: &active},
+		{AgentID: "a2", Repository: testkit.Repo(f.repoA), Item: tid, State: &obsolete},
+		{AgentID: "a3", Repository: testkit.Repo(f.repoA), Item: eid, State: &active},
+		{AgentID: "a4", Repository: testkit.Repo(f.repoA)}, // names no work item: never a link
 	}
 	code, raw := f.env.Call(t, "GET", api+"/work/"+str(tk, "qualifiedId")+"/workspaces", f.admin, nil)
-	want := `{"workspaces":[{"agentId":"a1","workspaceRowId":4,"repositoryId":"r","repositoryName":null,"workspaceId":"` + label + `","branch":"ticket/x","status":"ACTIVE"},` +
-		`{"agentId":"a2","workspaceRowId":null,"repositoryId":"r","repositoryName":null,"workspaceId":null,"branch":null,"status":"OBSOLETE"}]}` + "\n"
+	want := `{"workspaces":[{"agentId":"a1","workspaceRowId":4,"repositoryId":"repo-a","repositoryName":"alpha-service","workspaceId":"` + label + `","branch":"ticket/x","status":"ACTIVE"},` +
+		`{"agentId":"a2","workspaceRowId":null,"repositoryId":"repo-a","repositoryName":"alpha-service","workspaceId":null,"branch":null,"status":"OBSOLETE"}]}` + "\n"
 	if code != 200 || string(raw) != want {
 		t.Fatalf("%d %s", code, raw)
 	}

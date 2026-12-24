@@ -1163,6 +1163,7 @@
                   "agentId": "00000000-0000-4000-8000-0000000000a1",
                   "entityId": "contract-00000001-9",
                   "repositoryName": "invoices",
+                  "repositoryProjectSlug": "contract-qits",
                   "runState": "RUNNING",
                   "slot": "QUEUED",
                   "state": "ACTIVE"
@@ -1208,6 +1209,14 @@
               ]
             },
             "$.entries[*].agent.repositoryName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryProjectSlug": {
               "combine": "AND",
               "matchers": [
                 {
@@ -2071,11 +2080,13 @@
                   "branches": [
                     {
                       "branch": "ticket/contract-00000001-9-totals",
-                      "repositoryName": "contract-qits"
+                      "repositoryName": "contract-qits",
+                      "repositoryProjectSlug": "contract-qits"
                     }
                   ],
                   "entityId": "contract-00000001-9",
                   "repositoryName": "invoices",
+                  "repositoryProjectSlug": "contract-qits",
                   "runState": "RUNNING",
                   "slot": "HELD",
                   "state": "ACTIVE",
@@ -2089,11 +2100,13 @@
                   "branches": [
                     {
                       "branch": "ticket/contract-00000001-9-totals",
-                      "repositoryName": "contract-qits"
+                      "repositoryName": "contract-qits",
+                      "repositoryProjectSlug": "contract-qits"
                     }
                   ],
                   "entityId": "contract-00000001-9",
                   "repositoryName": "invoices",
+                  "repositoryProjectSlug": "contract-qits",
                   "runState": "RUNNING",
                   "slot": "HELD",
                   "state": "ACTIVE",
@@ -2107,11 +2120,13 @@
                   "branches": [
                     {
                       "branch": "ticket/contract-00000001-9-totals",
-                      "repositoryName": "contract-qits"
+                      "repositoryName": "contract-qits",
+                      "repositoryProjectSlug": "contract-qits"
                     }
                   ],
                   "entityId": "contract-00000001-9",
                   "repositoryName": "invoices",
+                  "repositoryProjectSlug": "contract-qits",
                   "runState": "RUNNING",
                   "slot": "HELD",
                   "state": "ACTIVE",
@@ -2203,6 +2218,20 @@
                 }
               ]
             },
+            "$.entries[*].agent.branches[*].repositoryProjectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.entries[*].agent.entityId": {
               "combine": "AND",
               "matchers": [
@@ -2218,6 +2247,20 @@
               ]
             },
             "$.entries[*].agent.repositoryName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryProjectSlug": {
               "combine": "AND",
               "matchers": [
                 {
@@ -2296,6 +2339,489 @@
                 {
                   "match": "type"
                 },
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "listAgentDispatchReferences"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "work.Service.ReconcileVerified"
+          }
+        }
+      },
+      "description": "work.Service.ReconcileVerified: listAgentDispatchReferences an agent whose repository belongs to another project",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent whose repository belongs to another project",
+          "params": {
+            "ticketQualifiedId": "contract-00000001-9"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "query": {
+            "workId": {
+              "expression": "${ticketQualifiedId}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "matchingRules": {
+          "query": {
+            "workId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/workspaces/api/agent-dispatches/references",
+        "query": {
+          "workId": [
+            "contract-00000001-9"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "entries": [
+              {
+                "agent": {
+                  "agentId": "00000000-0000-4000-8000-0000000000a1",
+                  "branches": [
+                    {
+                      "branch": "ticket/contract-00000001-9-totals",
+                      "repositoryName": "ledger",
+                      "repositoryProjectSlug": "ledger"
+                    }
+                  ],
+                  "entityId": "contract-00000001-9",
+                  "repositoryName": "ledger",
+                  "repositoryProjectSlug": "ledger"
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.entries": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.agentId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.entries[*].agent.branches": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.branches[*].branch": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.branches[*].repositoryName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.branches[*].repositoryProjectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.entityId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryProjectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "listAgentDispatchReferences"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "work.Service.ReconcileVerified"
+          }
+        }
+      },
+      "description": "work.Service.ReconcileVerified: listAgentDispatchReferences an agent whose repository cannot be looked up",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent whose repository cannot be looked up",
+          "params": {
+            "ticketQualifiedId": "contract-00000001-9"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "query": {
+            "workId": {
+              "expression": "${ticketQualifiedId}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "matchingRules": {
+          "query": {
+            "workId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/workspaces/api/agent-dispatches/references",
+        "query": {
+          "workId": [
+            "contract-00000001-9"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "entries": [
+              {
+                "agent": {
+                  "agentId": "00000000-0000-4000-8000-0000000000a1",
+                  "branches": [
+                    {
+                      "branch": "ticket/contract-00000001-9-totals"
+                    }
+                  ],
+                  "entityId": "contract-00000001-9"
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.entries": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.agentId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.entries[*].agent.branches": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.branches[*].branch": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.entityId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "listAgentDispatchReferences"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "work.Service.ReconcileVerified"
+          }
+        }
+      },
+      "description": "work.Service.ReconcileVerified: listAgentDispatchReferences an agent whose repository is gone",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent whose repository is gone",
+          "params": {
+            "ticketQualifiedId": "contract-00000001-9"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "query": {
+            "workId": {
+              "expression": "${ticketQualifiedId}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "matchingRules": {
+          "query": {
+            "workId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/workspaces/api/agent-dispatches/references",
+        "query": {
+          "workId": [
+            "contract-00000001-9"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "entries": [
+              {
+                "agent": {
+                  "agentId": "00000000-0000-4000-8000-0000000000a1",
+                  "branches": [
+                    {
+                      "branch": "ticket/contract-00000001-9-totals",
+                      "repositoryGone": true
+                    }
+                  ],
+                  "entityId": "contract-00000001-9",
+                  "repositoryGone": true
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.entries": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.agentId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.entries[*].agent.branches": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.branches[*].branch": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.branches[*].repositoryGone": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.entityId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryGone": {
+              "combine": "AND",
+              "matchers": [
                 {
                   "match": "type"
                 }

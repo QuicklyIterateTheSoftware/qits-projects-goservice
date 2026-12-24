@@ -140,16 +140,26 @@ func TestAPatchNamesTheInspiringIdea(t *testing.T) {
 	}
 }
 
+// A name is looked up in the project qits-workspaces names beside it, and an id
+// that is not known is "".
 func TestWorkspacesNameTheRepository(t *testing.T) {
 	f := setup(t)
 	f.namedRepos()
 	ws := f.workspaces()
 	id := str(f.ticket("alpha", "One"), "id")
-	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: id}, {AgentID: "a2", Repository: testkit.Repo("gone"), Item: id}}
+	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: id}, {AgentID: "a2", Repository: testkit.Repo("gone"), Item: id},
+		{AgentID: "a3", Repository: workspaces.Repository{ProjectSlug: "beta", Name: "alpha-service"}, Item: id}, {AgentID: "a4", Repository: testkit.Repo(f.repoB), Item: id},
+		{AgentID: "a5", Repository: workspaces.Repository{Name: "alpha-service"}, Item: id}}
 	check := func(got []any) {
 		t.Helper()
-		if len(got) != 2 || got[0].(map[string]any)["repositoryName"] != "alpha-service" || got[1].(map[string]any)["repositoryName"] != nil {
+		want := [][2]any{{f.repoA, "alpha-service"}, {"", nil}, {"", "alpha-service"}, {f.repoB, "beta-service"}, {f.repoA, "alpha-service"}}
+		if len(got) != len(want) {
 			t.Fatal(got)
+		}
+		for i, w := range want {
+			if r := got[i].(map[string]any); r["repositoryId"] != w[0] || r["repositoryName"] != w[1] {
+				t.Errorf("%v, want %v", r, w)
+			}
 		}
 	}
 	check(f.must(200, "GET", "/work/alpha-1/workspaces", f.admin, nil)["workspaces"].([]any))

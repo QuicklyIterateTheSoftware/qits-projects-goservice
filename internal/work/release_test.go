@@ -143,7 +143,7 @@ func TestThePassAsksAgainForAnEpicItSaidSoOf(t *testing.T) {
 	f.set(str(old, "id"), "status", "VERIFIED")
 	id, q := str(ep, "id"), str(ep, "qualifiedId")
 	oldID := str(old, "id")
-	ws.Agents = []workspaces.Agent{{AgentID: "a", Item: id}, {AgentID: "b", Item: oldID}}
+	ws.Agents = []workspaces.Agent{{AgentID: "a", Repository: testkit.Repo("wrap-a"), Item: id}, {AgentID: "b", Repository: testkit.Repo("wrap-a"), Item: oldID}}
 	rel.released = app.Released{Held: []string{"One failed."}, Failed: true}
 	f.set(id, "status", "VERIFYING")
 	f.move(200, q, f.admin, target("VERIFIED"))

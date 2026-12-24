@@ -289,10 +289,11 @@ func TestOpenRefusals(t *testing.T) {
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 	f.agents.Agents[2].WrapperBranch = nil
-	f.agents.Nameless = true // the agent is known by the item's technical id only
 	f.refused(409, "Ticket "+busy+" has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
+	f.agents.Nameless = true // whose agent it is, is not known: no room is opened
+	f.refused(500, "Internal Server Error", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 
 	far := f.item("beta", "TICKET", "far", "REPORTED")
 	// The githost lists nothing for beta: that says nothing about its wrapper.

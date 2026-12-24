@@ -20,7 +20,7 @@ func TestGone(t *testing.T) {
 	h.AddAgent(workspaces.LiveAgent{Name: "far", ProjectSlug: "beta"})
 	h.AddAgent(workspaces.LiveAgent{Name: "off", ProjectSlug: "alpha", State: "REMOVED"})
 	h.AddAgent(workspaces.LiveAgent{Name: "done", ProjectSlug: "alpha", State: "OBSOLETE"})
-	h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-7", Item: "alpha-7"})
+	h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-7"})
 	id := testkit.HolderID
 	items := map[string]struct {
 		held assignees.Held

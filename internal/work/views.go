@@ -65,30 +65,27 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 	return out, nil
 }
 
-// references are the agents of the project with this slug as the API answers
-// them. This API names a
-// repository by its id too, which the git host has for its name.
+// references are the agents of an item of the project with this slug as the API
+// answers them. This API names a repository by its id too, which the git host
+// has for its name; "" when it is not known.
 func (s Service) references(ctx context.Context, slug string, agents []workspaces.Agent) []WorkspaceRef {
-	out := make([]WorkspaceRef, len(agents))
-	var names []string
+	projectOf := func(a workspaces.Agent) string { return cmp.Or(a.Repository.ProjectSlug, slug) }
+	names := map[string][]string{} // by project
 	for _, a := range agents {
-		if n := a.Repository.Name; n != "" && !slices.Contains(names, n) {
-			names = append(names, n)
+		if p, n := projectOf(a), a.Repository.Name; n != "" && !slices.Contains(names[p], n) {
+			names[p] = append(names[p], n)
 		}
 	}
-	ids := s.D.RepositoryIDs(ctx, slug, names...)
+	ids := map[string]map[string]string{}
+	for p, wanted := range names {
+		ids[p] = s.D.RepositoryIDs(ctx, p, wanted...)
+	}
+	out := make([]WorkspaceRef, len(agents))
 	for i, a := range agents {
 		out[i] = WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID,
-			RepositoryID: cmp.Or(ids[a.Repository.Name], a.Repository.ID), RepositoryName: blankToNil(&a.Repository.Name),
+			RepositoryID: ids[projectOf(a)][a.Repository.Name], RepositoryName: blankToNil(&a.Repository.Name),
 			WorkspaceID: a.EntityID, Branch: a.WrapperBranch, Status: a.State}
 	}
-	var unnamed []repositoryRef
-	for i := range out {
-		if out[i].RepositoryName == nil {
-			unnamed = append(unnamed, repositoryRef{&out[i].RepositoryID, &out[i].RepositoryName})
-		}
-	}
-	s.nameRepositories(ctx, slug, unnamed)
 	return out
 }
 

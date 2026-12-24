@@ -13,11 +13,10 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// rowsDown is a githost whose lists of repositories (fail) and single rows
-// (failRow) fail their next reads.
+// rowsDown is a githost whose next lists of repositories fail.
 type rowsDown struct {
 	app.Githost
-	fail, failRow int
+	fail int
 }
 
 func (g *rowsDown) ProjectRepositories(ctx context.Context, slug string) ([]githost.Repository, error) {
@@ -28,15 +27,7 @@ func (g *rowsDown) ProjectRepositories(ctx context.Context, slug string) ([]gith
 	return g.Githost.ProjectRepositories(ctx, slug)
 }
 
-func (g *rowsDown) Repository(ctx context.Context, id string) (githost.Repository, error) {
-	if g.failRow > 0 {
-		g.failRow--
-		return githost.Repository{}, errors.New("githost answered 404: <html>")
-	}
-	return g.Githost.Repository(ctx, id)
-}
-
-// A branch whose repository the githost could not read is not a branch
+// A branch of which it is not known in which repository it is, is not a branch
 // outside the item's scope: the read is made again, and when it still fails
 // no release is asked for, the thread hears it, and the ticket stays
 // VERIFIED (qits-4626).
@@ -60,28 +51,30 @@ func TestAVerifiedItemWhoseRepositoryCannotBeRead(t *testing.T) {
 			t.Fatalf("status %s", s)
 		}
 	}
+	nowhere := &ws.Agents[0].Branches[1].Repository
 	for _, c := range []struct {
-		lists, rows int
-		said        string
-	}{{3, 0, "The project's repositories could not be read"}, {0, 3, "`ticket/" + q + "-x`"}} {
-		gh.fail, gh.failRow = c.lists, c.rows
+		lists  int
+		branch workspaces.Repository
+		said   string
+	}{{3, *nowhere, "The project's repositories could not be read"}, {0, workspaces.Repository{}, "`ticket/" + q + "-x`"}} {
+		gh.fail = c.lists
+		was := *nowhere
+		*nowhere = c.branch
 		verify()
+		*nowhere = was
 		if got := last(f.said(q)); len(rel.verified) != 0 || !strings.Contains(got, c.said) || !strings.Contains(got, "no release was asked for") {
 			t.Fatalf("down: %+v, said %q", rel.verified, got)
 		}
 	}
-	// A project of which the githost lists nothing is one it does not know, and
-	// a repository without a project may be this one's.
+	// A project of which the githost lists nothing is one it does not know.
 	known := gh.Githost
 	gh.Githost = &testkit.Githost{}
 	verify()
-	gh.Githost = &testkit.Githost{Repos: append(known.(*testkit.Githost).Repos[:3:3], githost.Repository{ID: "repo-nowhere"})}
-	verify()
-	if got := last(f.said(q)); len(rel.verified) != 0 || !strings.Contains(got, "`ticket/"+q+"-x`") {
+	if got := last(f.said(q)); len(rel.verified) != 0 || !strings.Contains(got, "The project's repositories could not be read") {
 		t.Fatalf("unknown project: %+v, said %q", rel.verified, got)
 	}
 	gh.Githost = known
-	gh.fail, gh.failRow = 2, 2
+	gh.fail = 2
 	verify()
 	if len(rel.verified) != 1 || len(rel.verified[0].Branches) != 1 || strings.Join(rel.verified[0].OutOfScope, ",") != "ticket/"+q+"-x" {
 		t.Fatalf("back again: %+v, said %q", rel.verified, f.said(q))

@@ -13,8 +13,7 @@ import (
 
 // itemNamed is the work item an event of qits-workspaces is about. The
 // qualified id counts; the technical id stands in for it in an event that
-// lacks it, because it is older or the name could not be looked up. It goes
-// with qits-4915.
+// lacks it, because it is older or the name could not be looked up.
 type itemNamed struct {
 	WorkQualifiedID string `json:"workQualifiedId"`
 	WorkID          string `json:"workId"`

@@ -413,6 +413,8 @@ var stateSetups = map[string]stateSetup{
 		ticket := b.ticket(p, "Checkout times out under load")
 		epic := b.epic(p, "Invoice exports", "Seeded work.")
 		idle := b.ticket(p, "Search forgets the last filter")
+		name := "invoices"
+		b.githost.Repos = append(b.githost.Repos, githost.Repository{ID: "repo-1", ProjectSlug: p.slug, Name: &name})
 		agent := func(id string, row int64, work item, branch, state string) workspaces.Agent {
 			return workspaces.Agent{AgentID: id, WorkspaceRowID: &row, Repository: testkit.Repo("repo-1"), Item: work.id,
 				WrapperBranch: &branch, State: &state}

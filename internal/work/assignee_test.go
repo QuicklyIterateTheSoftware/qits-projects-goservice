@@ -388,7 +388,7 @@ func TestIdentifyHolders(t *testing.T) {
 	add("dispatched", "tok-workspace-agent-9", false, "IMPLEMENTING")
 	add("finished", "dana", true, "VERIFIED")
 	add("done", "dana", true, "DONE")
-	h.AddAgent(workspaces.LiveAgent{AgentID: testkit.AgentID, Item: "alpha-5", EntityID: "alpha-5"})
+	h.AddAgent(workspaces.LiveAgent{AgentID: testkit.AgentID, EntityID: "alpha-5"})
 	stamps := map[string]any{}
 	for title, id := range ids {
 		stamps[title] = f.row(id, "updated_at")

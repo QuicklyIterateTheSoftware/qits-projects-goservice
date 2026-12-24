@@ -62,44 +62,44 @@ func (p *projectRepositories) names() map[string]string {
 }
 
 // find is the project's repository that r names; githost.ErrNotFound when r is
-// another project's or none. It asks again a few times: any other error means
-// that it is not known whose r is.
+// gone or another project's, so that nothing of it is this project's to
+// release. Any other error means that it is not known now which one r is, and
+// that the caller has to try later: the git host did not answer, a few times,
+// or qits-workspaces does not know the repository or still has a name it lost.
 func (p *projectRepositories) find(ctx context.Context, r workspaces.Repository) (repo githost.Repository, err error) {
+	if r.Gone {
+		return repo, githost.ErrNotFound
+	}
 	if err := githost.Insist(ctx, func() error { return p.read(ctx) }); err != nil {
 		return repo, err
 	}
-	for _, named := range []func(githost.Repository) bool{
-		func(row githost.Repository) bool { return r.Name != "" && deref(row.Name) == r.Name },
-		func(row githost.Repository) bool { return r.ID != "" && row.ID == r.ID },
-	} {
-		if i := slices.IndexFunc(p.rows, named); i >= 0 {
-			return p.rows[i], nil
-		}
+	// Before the name: two projects may each have a repository of one name.
+	if r.ProjectSlug != "" && r.ProjectSlug != p.slug {
+		return repo, githost.ErrNotFound
 	}
-	// qits-4915: without the technical id, a repository of no known name is one whose owner is not known, an error.
-	if r.ID == "" {
+	if r.Name == "" {
 		return repo, errUnnamed
 	}
-	p.s.D.Log.Warn("the project has no repository as qits-workspaces names it; it is looked up by its technical id",
-		"project", p.slug, "repository", shown(r))
-	err = githost.Insist(ctx, func() (err error) { repo, err = p.s.D.Githost.Repository(ctx, r.ID); return err })
-	switch {
-	case err != nil:
-		return githost.Repository{}, err
-	case repo.ProjectSlug == "":
-		return githost.Repository{}, errNoProject
-	case repo.ProjectSlug != p.slug:
-		return githost.Repository{}, githost.ErrNotFound
+	if i := slices.IndexFunc(p.rows, func(row githost.Repository) bool { return deref(row.Name) == r.Name }); i >= 0 {
+		return p.rows[i], nil
 	}
-	return repo, nil
+	return repo, errUnlisted
 }
 
-// errUnnamed is no githost.ErrNotFound: nothing says that the repository is gone.
-var errUnnamed = errors.New("qits-workspaces names a repository that the project does not have, and no id of it")
-
-// errNoProject is no githost.ErrNotFound either: the repository may be the
-// project's.
-var errNoProject = errors.New("the git host does not say which project the repository belongs to")
+// The two reasons why it is not known which repository is meant. They are no
+// githost.ErrNotFound: nothing says that the repository is gone.
+var (
+	errUnnamed  = errors.New("qits-workspaces does not know the repository's name now")
+	errUnlisted = errors.New("the project has no repository of the name qits-workspaces has: renamed or deleted a moment ago, or another project's")
+)
 
 // shown is r as a log names it.
-func shown(r workspaces.Repository) string { return cmp.Or(r.Name, r.ID) }
+func shown(r workspaces.Repository) string {
+	switch {
+	case r.Gone:
+		return "(deleted)"
+	case r == workspaces.Repository{}:
+		return "(not known)"
+	}
+	return cmp.Or(r.ProjectSlug, "?") + "/" + cmp.Or(r.Name, "?")
+}

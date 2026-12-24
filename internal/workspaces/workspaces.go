@@ -18,7 +18,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
@@ -30,8 +29,8 @@ type Agent struct {
 	WorkspaceRowID *int64
 	// Repository is the wrapper repository it stands in.
 	Repository Repository
-	// Item names the work item it works on: the qualified id, else the
-	// technical one (itemOf). Item.Is and ByItem compare it.
+	// Item is the qualified id of the work item it works on, "" when that is
+	// not known (itemOf). Item.Is and ByItem compare it.
 	Item string
 	// EntityID is the work item's qualified id as a label; nil for none.
 	EntityID      *string
@@ -132,8 +131,6 @@ type Client struct {
 	// HTTP makes the calls; it adds the bearer.
 	HTTP *http.Client
 	Log  *slog.Logger
-	// said are the warnings given once.
-	said sync.Map
 }
 
 // New returns a client for qits-workspaces at base, sending the bearer of
@@ -228,8 +225,7 @@ func (c *Client) agentOf(row map[string]any) (Agent, bool) {
 	if strings.TrimSpace(id) == "" {
 		return Agent{}, false
 	}
-	a := Agent{AgentID: id, Repository: c.repositoryOf(text(row["repositoryName"]), text(row["repositoryId"])),
-		Item: c.itemOf(id, text(row["entityId"]), text(row["workId"])), EntityID: text(row["entityId"]),
+	a := Agent{AgentID: id, Repository: repositoryOf(row), Item: itemOf(row), EntityID: text(row["entityId"]),
 		WrapperBranch: text(row["wrapperBranch"]), State: text(row["state"]), RunState: text(row["runState"]),
 		Slot: text(row["slot"]), Activity: text(row["activity"]), WaitingOn: text(row["waitingOn"]), Phase: text(row["phase"]),
 		StartRefusal: text(row["startRefusal"])}
@@ -237,7 +233,7 @@ func (c *Client) agentOf(row map[string]any) (Agent, bool) {
 	for _, item := range pushed {
 		b, _ := item.(map[string]any)
 		if name, _ := b["branch"].(string); strings.TrimSpace(name) != "" {
-			a.Branches = append(a.Branches, Branch{Repository: c.repositoryOf(text(b["repositoryName"]), text(b["repositoryId"])), Branch: name})
+			a.Branches = append(a.Branches, Branch{Repository: repositoryOf(b), Branch: name})
 		}
 	}
 	if n, ok := row["workspaceRowId"].(float64); ok {
@@ -255,7 +251,7 @@ func text(v any) *string {
 }
 
 // WorkOf is the work item agentID works on, as Agent.Item names it: its
-// qualified id, else its technical one; "" when it is not known.
+// qualified id; "" when it is not known.
 func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	if strings.TrimSpace(agentID) == "" {
 		return ""
@@ -281,7 +277,7 @@ func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	if answer["kind"] == kindAdhoc {
 		return "" // a person leads it, on no item
 	}
-	work := c.itemOf(agentID, text(answer["entityId"]), text(answer["workId"]))
+	work := itemOf(answer)
 	if work == "" {
 		return couldNot("it names none")
 	}

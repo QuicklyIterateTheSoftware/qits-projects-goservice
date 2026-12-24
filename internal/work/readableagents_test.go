@@ -2,6 +2,7 @@ package work_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,75 +14,78 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// What this service does about an item's agent is the same whether
-// qits-workspaces names the item by its qualified id, or, when it could not
-// be told that at the dispatch, by its technical id alone (qits-4913).
-func TestAnAgentIsItsItemsByEitherName(t *testing.T) {
-	for name, nameless := range map[string]bool{"its qualified id": false, "its technical id": true} {
-		t.Run(name, func(t *testing.T) {
-			f, ws, _ := dispatching(t)
-			ws.Nameless = nameless
-			tk, other := f.ticket("alpha", "Fix it"), f.ticket("alpha", "Another")
-			id, q := str(tk, "id"), str(tk, "qualifiedId")
-			held := "HELD"
-			ws.Agents = []workspaces.Agent{{AgentID: testkit.AgentID, Repository: testkit.Repo("wrap-a"), Item: id, Slot: &held}}
+// What this service does about an item's agent, which qits-workspaces names by
+// its qualified id (qits-4913).
+func TestAnAgentIsItsItemsByItsQualifiedID(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	tk, other := f.ticket("alpha", "Fix it"), f.ticket("alpha", "Another")
+	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	held := "HELD"
+	ws.Agents = []workspaces.Agent{{AgentID: testkit.AgentID, Repository: testkit.Repo("wrap-a"), Item: id, Slot: &held}}
 
-			for at, want := range map[string]int{q: 1, str(other, "qualifiedId"): 0} {
-				if got := f.must(200, "GET", "/work/"+at+"/workspaces", f.admin, nil)["workspaces"].([]any); len(got) != want {
-					t.Errorf("%s has the agents %v", at, got)
-				}
-			}
-			if got := f.must(200, "GET", "/projects/alpha/work/workspaces", f.admin, nil)["workspaces"].([]any); len(got) != 1 ||
-				str(got[0].(map[string]any), "qualifiedId") != q {
-				t.Errorf("the project's: %v", got)
-			}
+	for at, want := range map[string]int{q: 1, str(other, "qualifiedId"): 0} {
+		if got := f.must(200, "GET", "/work/"+at+"/workspaces", f.admin, nil)["workspaces"].([]any); len(got) != want {
+			t.Errorf("%s has the agents %v", at, got)
+		}
+	}
+	if got := f.must(200, "GET", "/projects/alpha/work/workspaces", f.admin, nil)["workspaces"].([]any); len(got) != 1 ||
+		str(got[0].(map[string]any), "qualifiedId") != q {
+		t.Errorf("the project's: %v", got)
+	}
 
-			// Pressed again, the running agent is found: the dispatch names the
-			// item, and the phase is handed to it.
-			f.set(id, "status", "READY_FOR_DEV")
-			ws.Made = workspaces.Dispatched{AgentID: testkit.AgentID, AgentLaunch: text("SKIPPED_RUNNING")}
-			f.press(200, q, "FLOW", f.admin)
-			if len(ws.Dispatches) != 1 || ws.Dispatches[0].Subject.WorkID != id || ws.Dispatches[0].Subject.QualifiedID != q {
-				t.Errorf("dispatched %+v", ws.Dispatches)
-			}
-			if turns := ws.Turns(); len(turns) != 1 || turns[0].WorkID != id || turns[0].QualifiedID != q {
-				t.Errorf("handed on: %+v", turns)
-			}
-			// It holds the project's slot.
-			r, err := work.Service{D: f.env.Deps}.Slots(context.Background(), f.alpha, "")
-			if err != nil || len(r.Running) != 1 || r.Running[0].ID != id || r.RunningAgentIDs[0] != testkit.AgentID {
-				t.Errorf("running: %+v %v", r, err)
-			}
+	// Pressed again, the running agent is found: the dispatch names the
+	// item, and the phase is handed to it.
+	f.set(id, "status", "READY_FOR_DEV")
+	ws.Made = workspaces.Dispatched{AgentID: testkit.AgentID, AgentLaunch: text("SKIPPED_RUNNING")}
+	f.press(200, q, "FLOW", f.admin)
+	if len(ws.Dispatches) != 1 || ws.Dispatches[0].Subject.WorkID != id || ws.Dispatches[0].Subject.QualifiedID != q {
+		t.Errorf("dispatched %+v", ws.Dispatches)
+	}
+	if turns := ws.Turns(); len(turns) != 1 || turns[0].WorkID != id || turns[0].QualifiedID != q {
+		t.Errorf("handed on: %+v", turns)
+	}
+	// It holds the project's slot.
+	r, err := work.Service{D: f.env.Deps}.Slots(context.Background(), f.alpha, "")
+	if err != nil || len(r.Running) != 1 || r.Running[0].ID != id || r.RunningAgentIDs[0] != testkit.AgentID {
+		t.Errorf("running: %+v %v", r, err)
+	}
 
-			for _, items := range ws.Asked {
-				for _, i := range items {
-					if i.ID == "" || i.QualifiedID == "" {
-						t.Errorf("asked for %+v", i)
-					}
-				}
+	for _, items := range ws.Asked {
+		for _, i := range items {
+			if i.ID == "" || i.QualifiedID == "" {
+				t.Errorf("asked for %+v", i)
 			}
+		}
+	}
 
-			// A busy agent keeps its ticket from DONE.
-			busy := "BUSY"
-			ws.Agents[0].Activity = &busy
-			f.env.Deps.Releases.(*releases).released = app.Released{NothingToRelease: true}
-			f.set(id, "status", "VERIFIED")
-			svc := work.Service{D: f.env.Deps}
-			svc.ReconcileVerified(context.Background())
-			if s := f.status(q); s != "VERIFIED" {
-				t.Errorf("done beside its busy agent: %s", s)
-			}
-			ws.Agents[0].Activity = nil
-			svc.ReconcileVerified(context.Background())
-			if s := f.status(q); s != "DONE" {
-				t.Errorf("not done: %s", s)
-			}
-		})
+	// A busy agent keeps its ticket from DONE.
+	busy := "BUSY"
+	ws.Agents[0].Activity = &busy
+	f.env.Deps.Releases.(*releases).released = app.Released{NothingToRelease: true}
+	f.set(id, "status", "VERIFIED")
+	svc := work.Service{D: f.env.Deps}
+	svc.ReconcileVerified(context.Background())
+	if s := f.status(q); s != "VERIFIED" {
+		t.Errorf("done beside its busy agent: %s", s)
+	}
+	ws.Agents[0].Activity = nil
+	svc.ReconcileVerified(context.Background())
+	if s := f.status(q); s != "DONE" {
+		t.Errorf("not done: %s", s)
+	}
+
+	// An agent whose item is not known is not no agent.
+	ws.Nameless = true
+	f.set(id, "status", "VERIFIED")
+	svc.ReconcileVerified(context.Background())
+	if s := f.status(q); s != "VERIFIED" {
+		t.Errorf("done beside an agent of an unknown item: %s", s)
 	}
 }
 
 // A repository's name is looked up in the project of the item: another
-// project's repository of the same name is not meant. No technical id is there.
+// project's repository of the same name is not meant. The name comes alone here,
+// as from a qits-workspaces from before the project's slug.
 func TestABranchsRepositoryIsTheProjects(t *testing.T) {
 	pause := githost.InsistPause
 	githost.InsistPause = time.Millisecond
@@ -121,8 +125,89 @@ func TestABranchsRepositoryIsTheProjects(t *testing.T) {
 	}
 }
 
-// The author's item is stored by its id, whichever name qits-workspaces has
-// for it; an item nobody knows is not stored.
+// Whose a repository is decides whether an item is released and closed. Gone, or
+// another project's, whatever its name: nothing of it is the item's to release.
+// Not known: nothing is asked for and nothing closed, and once it is known the
+// next pass goes on.
+func TestWhoseARepositoryIs(t *testing.T) {
+	pause := githost.InsistPause
+	githost.InsistPause = time.Millisecond
+	t.Cleanup(func() { githost.InsistPause = pause })
+	type repository = workspaces.Repository
+	const outside, later = "outside", "later"
+	for name, c := range map[string]struct {
+		named repository
+		want  string // the repository's id, outside or later
+	}{
+		"gone":                              {repository{Gone: true}, outside},
+		"another project's":                 {repository{ProjectSlug: "beta", Name: "ledger"}, outside},
+		"another project's of a known name": {repository{ProjectSlug: "beta", Name: "api"}, outside},
+		"another project's without a name":  {repository{ProjectSlug: "beta"}, outside},
+		"the project's":                     {repository{ProjectSlug: "alpha", Name: "api"}, "api-a"},
+		"the project's, not in its list":    {repository{ProjectSlug: "alpha", Name: "renamed"}, later},
+		"the project's without a name":      {repository{ProjectSlug: "alpha"}, later},
+		"a name alone":                      {repository{Name: "api"}, "api-a"},
+		"a name alone, not in the list":     {repository{Name: "renamed"}, later},
+		"nothing":                           {repository{}, later},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ws, rel := dispatching(t)
+			gh := f.env.Deps.Githost.(*testkit.Githost)
+			api := "api"
+			gh.Repos = append(gh.Repos, githost.Repository{ID: "api-b", ProjectSlug: "beta", Name: &api},
+				githost.Repository{ID: "api-a", ProjectSlug: "alpha", Name: &api}, githost.Repository{ID: "bare", ProjectSlug: "alpha"})
+			wrapper := repository{ProjectSlug: "alpha", Name: "alpha-alpha"}
+			svc := work.Service{D: f.env.Deps}
+			for _, of := range []string{"the branch", "the agent"} {
+				tk := f.ticket("alpha", "Fix it")
+				id, q := str(tk, "id"), str(tk, "qualifiedId")
+				agent, branch, wantWrapper := wrapper, c.named, "wrap-a"
+				if of == "the agent" {
+					agent, branch = c.named, wrapper
+					if c.want == "api-a" {
+						wantWrapper = c.want
+					}
+				}
+				ws.Agents = []workspaces.Agent{{AgentID: "a", Repository: agent, Item: q,
+					Branches: []workspaces.Branch{{Repository: branch, Branch: "ticket/" + q}}}}
+				rel.verified = nil
+				rel.released = app.Released{NothingToRelease: true} // it closes once it is asked
+				f.set(id, "status", "VERIFYING")
+				f.move(200, q, f.admin, target("VERIFIED"))
+				if c.want == later {
+					svc.ReconcileVerified(context.Background())
+					if said := f.said(q); f.status(q) != "VERIFIED" || len(rel.verified) != 0 || len(said) != 1 ||
+						!strings.Contains(said[0], "no release was asked for") || !strings.HasSuffix(said[0], asksAgain) {
+						t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, said)
+					}
+					ws.Agents[0].Repository, ws.Agents[0].Branches[0].Repository = wrapper, wrapper
+					if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
+						t.Fatalf("%s: once known: closed %d, %s", of, n, f.status(q))
+					}
+					continue
+				}
+				if len(rel.verified) != 1 || f.status(q) != "DONE" {
+					t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, f.said(q))
+				}
+				got, out := rel.verified[0], ""
+				var in []app.ItemBranch
+				switch {
+				case of == "the agent":
+					in = []app.ItemBranch{{RepositoryID: "wrap-a", Branch: "ticket/" + q}}
+				case c.want == outside:
+					out = "ticket/" + q
+				default:
+					in = []app.ItemBranch{{RepositoryID: c.want, Branch: "ticket/" + q}}
+				}
+				if got.WrapperRepositoryID != wantWrapper || !slices.Equal(got.Branches, in) || strings.Join(got.OutOfScope, ",") != out {
+					t.Errorf("%s: asked %+v", of, got)
+				}
+			}
+		})
+	}
+}
+
+// The author's item is stored by its id; an item nobody knows is not stored.
 func TestACommentStoresItsAuthorsItemByID(t *testing.T) {
 	f := setup(t)
 	ws := f.workspaces()
@@ -132,9 +217,8 @@ func TestACommentStoresItsAuthorsItemByID(t *testing.T) {
 	for _, c := range []struct {
 		named string
 		want  any
-	}{{q, id}, {id, id}, {"alpha-99", nil}, {"00000000-0000-4000-8000-0000000000ff", nil}, {"", nil}} {
+	}{{q, id}, {"alpha-99", nil}, {"00000000-0000-4000-8000-0000000000ff", nil}, {"", nil}} {
 		ws.Works = map[string]string{agentA: c.named}
-		ws.Nameless = true // answered as written here
 		cm := comment(f.must(200, "POST", "/work/"+q+"/comments", agent, map[string]any{"body": "x"}))
 		var stored *string
 		if err := f.env.Deps.DB.QueryRow(context.Background(), "select author_work_id from entity_comment where id = $1", str(cm, "id")).Scan(&stored); err != nil {

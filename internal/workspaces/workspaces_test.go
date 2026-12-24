@@ -79,11 +79,11 @@ func TestAgentsFor(t *testing.T) {
 			var entries []map[string]any
 			for _, id := range ids {
 				entries = append(entries, map[string]any{"agent": map[string]any{
-					"agentId": "a-" + id, "repositoryId": "r", "repositoryName": "x-x", "workId": id, "entityId": "x-1",
+					"agentId": "a-" + id, "repositoryName": "x-x", "entityId": "x-1",
 					"wrapperBranch": "ticket/x-1", "state": "ACTIVE", "workspaceRowId": 7}})
 			}
 			entries = append(entries,
-				map[string]any{"agent": map[string]any{"agentId": "", "repositoryId": "r"}},
+				map[string]any{"agent": map[string]any{"agentId": "", "repositoryName": "r"}},
 				map[string]any{"other": 1})
 			raw, _ := json.Marshal(map[string]any{"entries": entries})
 			_, _ = w.Write(raw)
@@ -127,12 +127,12 @@ func TestWorkOf(t *testing.T) {
 		"GET /workspaces/api/agents/fox":  answer(200, `{"agentId":"fox","kind":"ADHOC","workId":"","entityId":null}`),
 	})
 	ctx := context.Background()
-	for id, want := range map[string]string{"a1": "x-1", "a5": "w5", "a2": "", "a3": "", "a4": "", "gone": "", "": "", "fox": ""} {
+	for id, want := range map[string]string{"a1": "x-1", "a5": "", "a2": "", "a3": "", "a4": "", "gone": "", "": "", "fox": ""} {
 		log := logged(c)
 		if got := c.WorkOf(ctx, id); got != want {
 			t.Fatalf("%s: %q", id, got)
 		}
-		if warned := strings.Contains(log.String(), "could not find"); warned != (id == "a2" || id == "a3" || id == "a4") {
+		if warned := strings.Contains(log.String(), "could not find"); warned != (id == "a2" || id == "a5" || id == "a3" || id == "a4") {
 			t.Errorf("%s: %s", id, log)
 		}
 	}

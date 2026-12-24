@@ -8,13 +8,13 @@ import (
 )
 
 // qits-workspaces names a work item by its qualified id (entityId) and a
-// repository by its name within the item's project. Until qits-4915 drops the
-// technical ids from its answers, they stand in where the readable name is
-// missing: the two functions below, itemOf and repositoryOf, are the only
-// place that reads them. Item.name is what an item is called in a request.
+// repository by its project's slug and its name. What it does not know it
+// leaves out, and nothing here stands in for that. Item.name is what an item
+// is called in a request.
 
 // Item is a work item of this service: the id it is stored under, and its
-// qualified id; "" for an item without one.
+// qualified id. Every item has one; "" is one that could not be read now, and
+// no agent is told to be that item's.
 type Item struct {
 	ID, QualifiedID string
 }
@@ -23,17 +23,20 @@ type Item struct {
 // id, else, for an item without one, its id.
 func (i Item) name() string { return cmp.Or(i.QualifiedID, i.ID) }
 
-// Is: named, as Agent.Item or an event has it, is this item.
+// Is: named, as Agent.Item has it, is this item.
 func (i Item) Is(named string) bool {
-	return named != "" && (named == i.ID || strings.EqualFold(named, i.QualifiedID))
+	return named != "" && strings.EqualFold(named, i.QualifiedID)
 }
 
-// Repository is a repository as qits-workspaces names it: Name is its name in
-// the project of the agent's work item, "" when it could not be looked up.
+// Repository is a repository as qits-workspaces names it, up to ten minutes
+// old. The zero Repository is one of which nothing is known now: that is no
+// answer that there is none.
 type Repository struct {
-	Name string
-	// ID is only for a repository that its name does not find (qits-4915).
-	ID string
+	// ProjectSlug is the project it belongs to, and Name its name in there.
+	// A qits-workspaces from before the slug answers the name alone.
+	ProjectSlug, Name string
+	// Gone: the git host has no such repository any more.
+	Gone bool
 }
 
 // ByItem are the agents of each of items, by the item's ID, in their order.
@@ -68,46 +71,21 @@ func OnItem(log *slog.Logger, agents []Agent, item Item) ([]Agent, error) {
 	return on, nil
 }
 
-// itemOf is the work item an agent works on: its qualified id, else, for an
-// agent dispatched while qits-projects could not be asked, the technical id;
-// "" for an agent of no item. The fallback is logged once for each agent.
-func (c *Client) itemOf(agentID string, entityID, workID *string) string {
-	if named := trimmed(entityID); named != "" {
-		return named
-	}
-	// qits-4915: goes with workId. Until then no agent may lack its entityId.
-	id := trimmed(workID)
-	if id != "" {
-		c.once("item "+agentID, "qits-workspaces names no qualified id for an agent's work item; it is known by its technical id",
-			"agent", agentID, "work", id)
-	}
-	return id
-}
+// itemOf is the qualified id of the work item an agent works on; "" for an
+// agent of no item, and when it is not known.
+func itemOf(row map[string]any) string { return trimmed(row["entityId"]) }
 
-// repositoryOf is a repository of an agent's row; the zero Repository when the
-// row names none. A missing name is logged once for each repository.
-func (c *Client) repositoryOf(name, id *string) Repository {
-	r := Repository{Name: trimmed(name), ID: trimmed(id)} // qits-4915: ID goes with repositoryId
-	if r.Name == "" && r.ID != "" {
-		c.once("repository "+r.ID, "qits-workspaces names no repository name; the repository is known by its technical id", "repository", r.ID)
-	}
-	return r
-}
-
-// once logs a warning the first time it is called with key.
-func (c *Client) once(key, message string, args ...any) {
-	if _, said := c.said.LoadOrStore(key, true); !said {
-		c.log().Warn(message, args...)
-	}
+// repositoryOf is the repository of an agent's row, or of a branch's in it.
+func repositoryOf(row map[string]any) Repository {
+	gone, _ := row["repositoryGone"].(bool)
+	return Repository{ProjectSlug: trimmed(row["repositoryProjectSlug"]), Name: trimmed(row["repositoryName"]), Gone: gone}
 }
 
 func (c *Client) log() *slog.Logger { return cmp.Or(c.Log, silent) }
 
 var silent = slog.New(slog.DiscardHandler)
 
-func trimmed(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return strings.TrimSpace(*s)
+func trimmed(v any) string {
+	s, _ := v.(string)
+	return strings.TrimSpace(s)
 }

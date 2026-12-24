@@ -125,7 +125,8 @@ func dispatching(t *testing.T) (*fixture, *testkit.Workspaces, *releases) {
 	f.env.Deps.Dispatch = ws
 	f.env.Deps.Releases = rel
 	gh := f.env.Deps.Githost.(*testkit.Githost)
-	name := "alpha-alpha"
+	name, repoA, repoB := "alpha-alpha", "repo-a", "repo-b"
+	gh.Repos[0].Name, gh.Repos[1].Name = &repoA, &repoB
 	gh.Repos = append(gh.Repos, githost.Repository{ID: "wrap-a", ProjectSlug: "alpha", Name: &name})
 	return f, ws, rel
 }
