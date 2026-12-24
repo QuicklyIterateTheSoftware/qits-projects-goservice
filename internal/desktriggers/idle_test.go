@@ -120,27 +120,20 @@ func TestNineItemsAtOnceStartOneTurn(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	f.taking()
-	ctx, cancel := context.WithCancel(bg)
-	done := make(chan struct{})
-	go func() { f.s.Keep(ctx, time.Hour); close(done) }()
+	f.moves(1)
+	f.woken()
+	// The other eight, each with a pass of its own, as several processes make them.
 	var all sync.WaitGroup
-	for n := range int64(9) {
-		ev := f.frame("EntityTransitioned", verified("p1", n+1, "Fix", "dana"))
+	for n := range int64(8) {
+		ev := f.frame("EntityTransitioned", verified("p1", n+2, "Fix", "dana"))
 		all.Go(func() {
 			if err := f.s.OnFrame(bg, ev); err != nil {
 				t.Error(err)
 			}
+			f.s.Pass(bg)
 		})
 	}
 	all.Wait()
-	// A second service, as beside a deployment, passes meanwhile too.
-	other := desktriggers.New(f.env.Deps)
-	other.Prompter = f.p
-	for range 5 {
-		other.Pass(bg)
-	}
-	cancel()
-	<-done
 	f.s.Pass(bg) // the desk reads idle all this time: it never said busy
 	if len(f.p.prompts) != 1 {
 		t.Fatalf("%d turns", len(f.p.prompts))
@@ -148,11 +141,8 @@ func TestNineItemsAtOnceStartOneTurn(t *testing.T) {
 	f.taking()
 	f.ends(time.Second)
 	f.woken()
-	if len(f.p.prompts) > 2 {
-		t.Fatalf("%d turns", len(f.p.prompts))
-	}
-	if n := strings.Count(strings.Join(f.p.prompts, ""), "\n- qits-"); n != 9 {
-		t.Fatalf("%d of the nine reached the desk: %v", n, f.p.prompts)
+	if len(f.p.prompts) != 2 || strings.Count(f.p.prompts[1], "\n- qits-") != 8 {
+		t.Fatalf("%d turns: %v", len(f.p.prompts), f.p.prompts)
 	}
 }
 
@@ -317,5 +307,21 @@ func TestAnAnswerWhoseTransactionIsGoneIsKept(t *testing.T) {
 	f.pass(time.Hour)
 	if w := f.only("p1"); len(f.p.prompts) != 1 || w.State != desktriggers.Delivered || w.Attempts != 1 {
 		t.Fatalf("%v %+v", f.p.prompts, w)
+	}
+}
+
+// Any number of processes at once type one window once.
+func TestManyPassesAtOnceTypeAMessageOnce(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "qits")
+	f.taking()
+	f.moves(1)
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() { f.s.Pass(bg) })
+	}
+	all.Wait()
+	if len(f.p.prompts) != 1 || f.only("p1").State != desktriggers.Delivered {
+		t.Fatalf("%v %+v", f.p.prompts, f.only("p1"))
 	}
 }
