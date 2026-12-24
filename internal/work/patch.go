@@ -362,12 +362,12 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	}
 	if owner != nil {
 		if w.touchesScope() {
-			if err := requireReported(*owner); err != nil {
+			if err := s.requireReported(ctx, *owner); err != nil {
 				return nil, err
 			}
 		}
 		if w.touchesMarker() {
-			if err := requireBeingImplemented(*owner); err != nil {
+			if err := s.requireBeingImplemented(ctx, *owner); err != nil {
 				return nil, err
 			}
 		}
@@ -406,7 +406,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 			return nil, badRequest(strings.Join(why, "; "))
 		}
 		if !slices.Equal(w.criteria, r.Criteria) {
-			if err := requireCriteriaEditable(r.Entity); err != nil {
+			if err := s.requireCriteriaEditable(ctx, r.Entity); err != nil {
 				return nil, err
 			}
 			r.Criteria = slices.Clone(w.criteria)
@@ -423,7 +423,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		r.InspiredBy, r.InspiredNumber = &idea.ID, &idea.Number
 	}
 	if w.touchesPriority {
-		if err := requireRankable(r.Entity); err != nil {
+		if err := s.requireRankable(ctx, r.Entity); err != nil {
 			return nil, err
 		}
 		r.Priority = 0
@@ -439,7 +439,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	if w.implementingAt != nil {
 		r.ImplementingAt = w.implementingAt
 		if piece {
-			if err := advanceTo(r, lifecycle.Implementing); err != nil {
+			if err := s.advanceTo(ctx, r, lifecycle.Implementing); err != nil {
 				return nil, err
 			}
 		}
@@ -456,7 +456,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	case w.implementedAt != nil:
 		r.ImplementedAt = w.implementedAt
 		if piece {
-			if err := advanceTo(r, lifecycle.Implemented); err != nil {
+			if err := s.advanceTo(ctx, r, lifecycle.Implemented); err != nil {
 				return nil, err
 			}
 		}
@@ -569,9 +569,9 @@ func equalEntity(x, y store.Entity) bool {
 
 // advanceTo moves a plan piece forward to target, unless it is there or
 // past it; a DROPPED piece takes no marker.
-func advanceTo(r *row, target string) error {
+func (s Service) advanceTo(ctx context.Context, r *row, target string) error {
 	if r.Status == lifecycle.Dropped {
-		return conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " is DROPPED: it was decided against, so it takes no marker." +
+		return conflict(lifecycle.Noun(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " is DROPPED: it was decided against, so it takes no marker." +
 			" Reopen it first if the work is to be done after all.")
 	}
 	if lifecycle.WalkIndex(r.Status) >= 0 && lifecycle.IsAtOrPast(r.Status, target) {
@@ -598,7 +598,7 @@ func (s Service) markImplementing(ctx context.Context, task *row, epic *store.En
 		before := f.Status
 		f.ImplementingAt = &at
 		if f.Status != lifecycle.Dropped {
-			_ = advanceTo(f, lifecycle.Implementing)
+			_ = s.advanceTo(ctx, f, lifecycle.Implementing)
 		}
 		f.UpdatedAt = now
 		if err := save(ctx, q, f.Entity); err != nil {

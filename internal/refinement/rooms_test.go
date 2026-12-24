@@ -309,10 +309,10 @@ func TestOpenRefusals(t *testing.T) {
 	f.refused(409, "A feature runs no phase of its own, so it is not refined on its own — only an epic or a ticket opens a"+
 		" refinement. Refine the epic it belongs to.", "POST", "/work/"+feature+"/refinement", f.admin, nil)
 	refined := f.item("alpha", "TICKET", "refined", "REFINED")
-	f.refused(409, "Ticket refined is REFINED — only a REPORTED ticket can be refined. Move it back to REPORTED to reopen its scope.",
+	f.refused(409, "Ticket "+refined+" is REFINED — only a REPORTED ticket can be refined. Move it back to REPORTED to reopen its scope.",
 		"POST", "/work/"+refined+"/refinement", f.admin, nil)
 	done := f.item("alpha", "EPIC", "done", "DONE")
-	f.refused(409, "Epic done is DONE — only a REPORTED epic can be refined. DONE is final and has no exits — a follow-up is a"+
+	f.refused(409, "Epic "+done+" is DONE — only a REPORTED epic can be refined. DONE is final and has no exits — a follow-up is a"+
 		" new ticket or epic, which may refer to the done one.", "POST", "/work/"+done+"/refinement", f.admin, nil)
 
 	busy := f.item("alpha", "TICKET", "busy", "REPORTED")
@@ -322,12 +322,12 @@ func TestOpenRefusals(t *testing.T) {
 	f.open(busy) // an agent no longer active, or of another item, refuses nothing
 	f.must(200, "POST", "/refinements/1/discard", f.admin, nil)
 	f.agents.Agents = append(f.agents.Agents, workspaces.Agent{AgentID: "a-1", Item: workID, WrapperBranch: &branch, State: &active})
-	f.refused(409, "Ticket busy has a dispatched agent working it (a-1, on ticket/alpha-4), so a refinement room will not be"+
+	f.refused(409, "Ticket "+busy+" has a dispatched agent working it (a-1, on ticket/alpha-4), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 	f.agents.Agents[2].WrapperBranch = nil
 	f.agents.Nameless = true // the agent is known by the item's technical id only
-	f.refused(409, "Ticket busy has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
+	f.refused(409, "Ticket "+busy+" has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 
@@ -336,7 +336,7 @@ func TestOpenRefusals(t *testing.T) {
 	f.refused(500, "Internal Server Error", "POST", "/work/"+far+"/refinement", f.admin, nil)
 	api := "api"
 	f.gh.Repos = append(f.gh.Repos, githost.Repository{ID: "r-api", ProjectSlug: "beta", Name: &api})
-	f.refused(409, "Project p-beta has no wrapper repository (beta-beta), so there is nothing to refine against.",
+	f.refused(409, "Project beta has no wrapper repository (beta-beta), so there is nothing to refine against.",
 		"POST", "/work/"+far+"/refinement", f.admin, nil)
 	f.gh.Err = errors.New("githost down")
 	f.refused(500, "Internal Server Error", "POST", "/work/"+far+"/refinement", f.admin, nil)
@@ -349,13 +349,13 @@ func TestOpenRefusedWhenTheAgentsCannotBeRead(t *testing.T) {
 	active := "ACTIVE"
 	f.agents.Agents = []workspaces.Agent{{AgentID: "a-1", Item: "busy", State: &active}}
 	f.agents.AgentsErr = errors.New("qits-workspaces is down")
-	down := "The agents of ticket busy could not be read from qits-workspaces, so it is not known whether one works it;" +
+	down := "The agents of ticket " + busy + " could not be read from qits-workspaces, so it is not known whether one works it;" +
 		" no refinement room was opened. Try again."
 	f.refused(503, down, "POST", "/work/"+busy+"/refinement", f.admin, nil)
 
 	quiet := f.item("alpha", "TICKET", "quiet", "REPORTED")
 	f.agents.Agents = nil
-	f.refused(503, strings.Replace(down, "busy", "quiet", 1), "POST", "/work/"+quiet+"/refinement", f.admin, nil)
+	f.refused(503, strings.Replace(down, busy, quiet, 1), "POST", "/work/"+quiet+"/refinement", f.admin, nil)
 
 	for _, qid := range []string{busy, quiet} {
 		if shown := f.must(200, "GET", "/work/"+qid+"/refinement", f.admin, nil); shown["refinement"] != nil {
@@ -369,7 +369,7 @@ func TestOpenRefusedWhenTheAgentsCannotBeRead(t *testing.T) {
 
 	f.agents.AgentsErr = nil // back up: the same press now meets the running agent
 	f.agents.Agents = []workspaces.Agent{{AgentID: "a-1", Item: "busy", State: &active}}
-	f.refused(409, "Ticket busy has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
+	f.refused(409, "Ticket "+busy+" has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 }

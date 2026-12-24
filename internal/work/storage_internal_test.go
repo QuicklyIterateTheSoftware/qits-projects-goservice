@@ -55,7 +55,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 		"wrapper":      func() error { _, _, err := s.repositoriesOf("p").wrapper(gone); return err }(),
 		"lookup":       func() error { _, err := lookup(gone, q, lifecycle.Ticket, "e"); return err }(),
 		"loadTree":     func() error { _, err := loadTree(gone, q, "e"); return err }(),
-		"requirePiece": requirePiece(gone, q, r, lifecycle.Refined),
+		"requirePiece": s.requirePiece(gone, q, r, lifecycle.Refined),
 		"auditRoot":    func() error { _, err := auditRoot(gone, q, "e"); return err }(),
 		"move": func() error {
 			_, err := s.move(gone, lifecycle.Ticket, "e", "", lifecycle.Refined, mover{}, dropOutcome{})
@@ -84,7 +84,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 		"requireTarget":   func() error { _, err := s.requireTarget(gone, e); return err }(),
 		"findTarget":      func() error { _, _, err := s.findTarget(gone, e); return err }(),
 		"insertComment":   s.insertComment(gone, q, store.EntityComment{ID: "c", EntityID: "e"}, nil, nil),
-		"requireWritable": requireWritable(gone, q, e),
+		"requireWritable": s.requireWritable(gone, q, e),
 	} {
 		var he *app.HTTPError
 		if err == nil || (errors.As(err, &he) && he.Status != http.StatusInternalServerError) {

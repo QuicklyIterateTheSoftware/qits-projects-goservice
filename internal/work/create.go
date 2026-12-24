@@ -442,7 +442,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 			}
 		}
 		if owner.Archetype == lifecycle.Epic {
-			if err := requireReported(owner); err != nil {
+			if err := s.requireReported(ctx, owner); err != nil {
 				return nil, err
 			}
 		}

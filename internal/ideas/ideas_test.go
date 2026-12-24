@@ -69,6 +69,12 @@ func (f *fixture) refused(want int, message, method, path, bearer string, body a
 	}
 }
 
+// name is the logical id of the idea with id, as every text names it.
+func (f *fixture) name(id string) string {
+	f.t.Helper()
+	return f.must(200, "GET", "/ideas/"+id, f.admin, nil)["qualifiedId"].(string)
+}
+
 func (f *fixture) idea(title string, extra ...string) string {
 	f.t.Helper()
 	b := map[string]any{"project": "alpha", "title": title}
@@ -155,7 +161,7 @@ func TestCreateRefusals(t *testing.T) {
 		{map[string]any{"project": "alpha", "title": "x", "enabledBy": " "}, 400, "enabledBy must not be blank; null clears it"},
 		{map[string]any{"project": "alpha", "title": "x", "enabledBy": "nope"}, 400, "enabledBy names no idea: nope"},
 		{map[string]any{"project": "alpha", "title": "x", "enabledBy": other}, 400, "enabledBy must name an idea of the same project: " + other + " is another project's"},
-		{map[string]any{"project": "alpha", "title": "x", "enabledBy": second}, 400, "enabledBy is one layer deep: idea " + second + " is itself enabled by " + first},
+		{map[string]any{"project": "alpha", "title": "x", "enabledBy": second}, 400, "enabledBy is one layer deep: idea " + second + " is itself enabled by " + f.name(first)},
 	} {
 		f.refused(c.status, c.msg, "POST", "/ideas", f.admin, c.body)
 	}
@@ -225,7 +231,7 @@ func TestPatch(t *testing.T) {
 		{`{"title":" "}`, 400, "title is required"},
 		{`{"description":"` + strings.Repeat("b", 601) + `"}`, 400, "description has 601 characters; at most 600 keeps an idea short"},
 		{`{"enabledBy":"` + b + `"}`, 400, "an idea cannot be enabled by itself"},
-		{`{"enabledBy":"` + f.idea("C") + `"}`, 400, "enabledBy is one layer deep: idea " + a + " already enables other ideas, so it is not enabled by one"},
+		{`{"enabledBy":"` + f.idea("C") + `"}`, 400, "enabledBy is one layer deep: idea " + f.name(a) + " already enables other ideas, so it is not enabled by one"},
 	} {
 		target := b
 		if strings.Contains(c.msg, "already enables") {
@@ -236,7 +242,7 @@ func TestPatch(t *testing.T) {
 	f.refused(404, "Idea not found: nope", "PATCH", "/ideas/nope", f.desk, map[string]any{"title": "x"})
 	f.refused(403, "The delivery desk may write only the entities of its own project.", "PATCH", "/ideas/"+a, f.beta, map[string]any{"title": "x"})
 	f.must(200, "POST", "/ideas/"+a+"/archive", f.desk, map[string]any{"reason": "gone"})
-	f.refused(409, "The priority of idea "+a+" is not written: it is archived, and an archived or DONE idea takes no part in an order",
+	f.refused(409, "The priority of idea "+f.name(a)+" is not written: it is archived, and an archived or DONE idea takes no part in an order",
 		"PATCH", "/ideas/"+a, f.desk, map[string]any{"priority": 1})
 }
 
@@ -300,10 +306,10 @@ func TestReprioritize(t *testing.T) {
 	f.refused(400, "a reprioritize must be a JSON object", "PUT", "/ideas/"+a+"/priority", f.desk, json.RawMessage(`[]`))
 	f.refused(400, "The anchor names no idea: nope", "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": "nope"})
 	f.refused(400, "The anchor is the idea itself: an idea is not moved relative to itself", "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": a})
-	f.refused(400, "The anchor "+other+" is not a rankable idea beside "+a+": it must be an idea of the same project, neither archived nor DONE",
+	f.refused(400, "The anchor "+f.name(other)+" is not a rankable idea beside "+f.name(a)+": it must be an idea of the same project, neither archived nor DONE",
 		"PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": other})
 	f.must(200, "POST", "/ideas/"+b+"/archive", f.desk, map[string]any{"reason": "x"})
-	f.refused(409, "The priority of idea "+b+" is not written: it is archived, and an archived or DONE idea takes no part in an order",
+	f.refused(409, "The priority of idea "+f.name(b)+" is not written: it is archived, and an archived or DONE idea takes no part in an order",
 		"PUT", "/ideas/"+b+"/priority", f.desk, map[string]any{"above": a})
 	f.refused(404, "Idea not found: nope", "PUT", "/ideas/nope/priority", f.desk, map[string]any{"above": a})
 }
@@ -366,7 +372,7 @@ func TestInspiredWork(t *testing.T) {
 	if status() != "DONE" {
 		t.Fatal(status())
 	}
-	f.refused(409, "The priority of idea "+idea+" is not written: it is DONE, and an archived or DONE idea takes no part in an order",
+	f.refused(409, "The priority of idea "+f.name(idea)+" is not written: it is DONE, and an archived or DONE idea takes no part in an order",
 		"PATCH", "/ideas/"+idea, f.desk, map[string]any{"priority": 1})
 }
 
@@ -388,7 +394,7 @@ func TestLogicalIDs(t *testing.T) {
 		t.Fatalf("%v", b)
 	}
 	// A create that fails after its number is taken leaves a gap.
-	f.refused(400, "enabledBy is one layer deep: idea alpha-i-2 is itself enabled by "+a["id"].(string), "POST", "/ideas", f.admin,
+	f.refused(400, "enabledBy is one layer deep: idea alpha-i-2 is itself enabled by alpha-i-1", "POST", "/ideas", f.admin,
 		map[string]any{"project": "alpha", "title": "x", "enabledBy": "alpha-i-2"})
 	f.refused(400, "enabledBy names no idea: alpha-i-99", "POST", "/ideas", f.admin, map[string]any{"project": "alpha", "title": "x", "enabledBy": "alpha-i-99"})
 	f.refused(400, "enabledBy must name an idea of the same project: beta-i-1 is another project's", "POST", "/ideas", f.admin,

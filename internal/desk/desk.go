@@ -509,7 +509,7 @@ func (s *Service) Stop(ctx context.Context, projectID string) (State, error) {
 	}
 	if p.FrontDeskLifecycle == AlwaysOn {
 		return State{}, &app.HTTPError{Status: http.StatusConflict, Code: "FRONT_DESK_ALWAYS_ON",
-			Message: "FRONT_DESK_ALWAYS_ON: project " + projectID + " declares front_desk.lifecycle ALWAYS_ON in its" +
+			Message: "FRONT_DESK_ALWAYS_ON: project " + p.Slug + " declares front_desk.lifecycle ALWAYS_ON in its" +
 				" project.yml, so its desk is kept up; change the declaration to stop it"}
 	}
 	if _, ok, err := s.deskOf(ctx, projectID); err != nil || !ok {

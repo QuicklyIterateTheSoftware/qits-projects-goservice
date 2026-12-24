@@ -262,10 +262,14 @@ func TestClassifyingADaemonAnswer(t *testing.T) {
 			t.Error(c, got)
 		}
 	}
-	if got := desk.Unreachable("p", &daemon.Unreachable{NoTunnel: true}); got.Message != "No front desk daemon is connected for project p." {
+}
+
+func TestADeskOutOfReachIsNamedByItsProjectsSlug(t *testing.T) {
+	f := setup(t)
+	if got := f.svc.Unreachable("p-alpha", &daemon.Unreachable{NoTunnel: true}); got.Message != "No front desk daemon is connected for project alpha." {
 		t.Fatal(got)
 	}
-	if got := desk.Unreachable("p", errors.New("reset")); got.Status != 503 || got.Message != "The project's front desk could not be reached." {
+	if got := f.svc.Unreachable("p-alpha", errors.New("reset")); got.Status != 503 || got.Message != "The project's front desk could not be reached." {
 		t.Fatal(got)
 	}
 }

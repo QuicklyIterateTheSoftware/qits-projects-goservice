@@ -49,10 +49,10 @@ func TestStatusWalksAnEpicAndCarriesItsPlan(t *testing.T) {
 	fq, tq := str(feat, "qualifiedId"), str(task, "qualifiedId")
 	machine := f.env.Idp.Mint(t, "qits:admin")
 
-	f.refused(409, "Feature "+str(feat, "id")+" does not move on its own while its epic "+eid+
+	f.refused(409, "Feature "+f.name(str(feat, "id"))+" does not move on its own while its epic "+f.name(eid)+
 		" is REPORTED: the plan is still a draft — edit the feature or remove it, and its status moves to REFINED with the epic's.",
 		"POST", "/work/"+fq+"/status", f.admin, target("REFINED"))
-	f.refused(409, "Epic "+eid+" cannot move to REFINED: ACCEPTANCE_CRITERIA: it has no acceptance criteria — write them first"+
+	f.refused(409, "Epic "+f.name(eid)+" cannot move to REFINED: ACCEPTANCE_CRITERIA: it has no acceptance criteria — write them first"+
 		" (acceptanceCriteria: the qits MCP server's work_update, qits work update or PATCH /work/{qualifiedId})",
 		"POST", "/work/alpha-1/status", f.admin, target("REFINED"))
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It does what it says."}})
@@ -95,17 +95,17 @@ func TestStatusWalksAnEpicAndCarriesItsPlan(t *testing.T) {
 	}
 
 	// Scheduling is a person's, and the epic's alone.
-	f.refused(409, "Feature "+str(feat, "id")+" is not scheduled on its own: its epic "+eid+
+	f.refused(409, "Feature "+f.name(str(feat, "id"))+" is not scheduled on its own: its epic "+f.name(eid)+
 		" is REFINED — schedule the epic, and its move to READY_FOR_DEV carries the feature with it.",
 		"POST", "/work/"+fq+"/status", f.admin, target("READY_FOR_DEV"))
-	f.refused(409, "Epic "+eid+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person;"+
+	f.refused(409, "Epic "+f.name(eid)+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person;"+
 		" test-subject is a machine credential — a person schedules it from the board, the Schedule tab or their own qits CLI, or an ad-hoc agent it is assigned to does",
 		"POST", "/work/alpha-1/status", machine, target("READY_FOR_DEV"))
 	f.move(200, "alpha-1", f.admin, target("READY_FOR_DEV"))
 	if f.status(fq) != "READY_FOR_DEV" || f.status(tq) != "READY_FOR_DEV" {
 		t.Fatal("scheduling carries the plan")
 	}
-	f.refused(409, "Feature "+str(feat, "id")+" is not unscheduled on its own while its epic "+eid+
+	f.refused(409, "Feature "+f.name(str(feat, "id"))+" is not unscheduled on its own while its epic "+f.name(eid)+
 		" is READY_FOR_DEV — unschedule the epic, and its move back to REFINED carries the feature with it.",
 		"POST", "/work/"+fq+"/status", f.admin, target("REFINED"))
 	f.move(200, "alpha-1", f.admin, target("REFINED"))
@@ -131,10 +131,10 @@ func TestStatusWalksAnEpicAndCarriesItsPlan(t *testing.T) {
 		t.Fatalf("carried: %v %v", fr, tr)
 	}
 
-	f.refused(409, "Epic "+eid+" cannot move to VERIFIED: CHILDREN_VERIFIED: 2 pieces are not verified yet: "+tq+" (IMPLEMENTED), "+fq+
+	f.refused(409, "Epic "+f.name(eid)+" cannot move to VERIFIED: CHILDREN_VERIFIED: 2 pieces are not verified yet: "+tq+" (IMPLEMENTED), "+fq+
 		" (IMPLEMENTED) — verify or drop them first, tasks before features", "POST", "/work/alpha-1/status", f.admin, target("VERIFIED"))
 	f.move(200, tq, f.admin, target("VERIFIED"))
-	f.refused(409, "Epic "+eid+" cannot move to VERIFIED: CHILDREN_VERIFIED: a piece is not verified yet: "+fq+
+	f.refused(409, "Epic "+f.name(eid)+" cannot move to VERIFIED: CHILDREN_VERIFIED: a piece is not verified yet: "+fq+
 		" (IMPLEMENTED) — verify or drop it first, tasks before features", "POST", "/work/alpha-1/status", f.admin, target("VERIFIED"))
 	f.move(200, fq, f.admin, target("VERIFIED"))
 	f.move(200, "alpha-1", f.admin, target("VERIFYING"))
@@ -155,7 +155,7 @@ func TestStatusDropsReopensAndSupersedes(t *testing.T) {
 	f.ticket("beta", "Far")
 	agent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 
-	f.refused(409, "Epic "+eid+" is REPORTED, a draft with no frozen scope to supersede — edit it, or drop it.",
+	f.refused(409, "Epic "+f.name(eid)+" is REPORTED, a draft with no frozen scope to supersede — edit it, or drop it.",
 		"POST", "/work/alpha-1/status", f.admin, target("SUPERSEDED"))
 	f.refused(409, "SUPERSEDED is an operation on a plan, not a status an agent claims — a person supersedes an epic from the board.",
 		"POST", "/work/alpha-1/status", agent, target("SUPERSEDED"))
@@ -242,11 +242,11 @@ func TestStatusRolesAndRules(t *testing.T) {
 	f.refused(403, "An agent may write only the entities of its own project.", "POST", "/work/alpha-1/status", stranger, target("REFINED"))
 	f.refused(403, "The delivery desk may write only the entities of its own project.", "POST", "/work/alpha-2/status", otherDesk, target("REFINED"))
 	f.refused(400, "reason belongs to an issue's move; this is a TICKET", "POST", "/work/alpha-2/status", f.admin, map[string]any{"target": "REFINED", "reason": ""})
-	f.refused(409, "Ticket "+tid+": "+strings.TrimSuffix(ticketDone, ".")+".", "POST", "/work/alpha-2/status", system, target("DONE"))
+	f.refused(409, "Ticket "+f.name(tid)+": "+strings.TrimSuffix(ticketDone, ".")+".", "POST", "/work/alpha-2/status", system, target("DONE"))
 
 	// A condition closes straight to DONE, by a person or its desk.
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"tags": []string{"CONDITION"}})
-	f.refused(409, "Ticket "+tid+" cannot move to DONE: CONDITION_MET: closing a condition to DONE needs a person or the delivery desk;"+
+	f.refused(409, "Ticket "+f.name(tid)+" cannot move to DONE: CONDITION_MET: closing a condition to DONE needs a person or the delivery desk;"+
 		" test-subject is neither — ask the desk with an @desk comment", "POST", "/work/alpha-2/status", agent, target("DONE"))
 	f.move(200, "alpha-2", f.admin, target("DONE"))
 	f.refused(409, "A ticket cannot move from DONE to DONE: DONE is final and has no exits — a follow-up is a new ticket or epic, which may refer to the done one",
@@ -260,16 +260,16 @@ func TestStatusRolesAndRules(t *testing.T) {
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 	f.move(200, "alpha-1", agent, target("REFINED"))
 	f.refused(409, "A task cannot move from REFINED to DONE", "POST", "/work/"+str(task, "qualifiedId")+"/status", f.admin, target("DONE"))
-	f.refused(409, "Feature "+fid+" cannot move to DONE: CHILDREN_CLOSED: closing to DONE needs a person or the delivery desk; test-subject is neither"+
+	f.refused(409, "Feature "+f.name(fid)+" cannot move to DONE: CHILDREN_CLOSED: closing to DONE needs a person or the delivery desk; test-subject is neither"+
 		" — a person closes it from the board or their own qits CLI, or the project's desk does; a child is not closed yet: "+
 		str(task, "qualifiedId")+" (REFINED) — close or drop it first", "POST", "/work/"+fq+"/status", agent, target("DONE"))
 	f.move(200, str(task, "qualifiedId"), f.admin, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	f.move(200, fq, desk, target("DONE"))
-	f.refused(409, "Feature "+str(lone, "id")+" cannot move to DONE: CHILDREN_CLOSED: "+str(lone, "qualifiedId")+
+	f.refused(409, "Feature "+f.name(str(lone, "id"))+" cannot move to DONE: CHILDREN_CLOSED: "+str(lone, "qualifiedId")+
 		" has no children — closing to DONE needs at least one closed child", "POST", "/work/"+str(lone, "qualifiedId")+"/status", f.admin, target("DONE"))
 	// The desk schedules only under start_refined (TestStatusDeskSchedules).
-	f.refused(409, "Epic "+str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id")+" cannot move to READY_FOR_DEV: PERSON_APPROVAL:"+
+	f.refused(409, "Epic "+f.name(str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id"))+" cannot move to READY_FOR_DEV: PERSON_APPROVAL:"+
 		" scheduling (REFINED → READY_FOR_DEV) needs a person; test-subject is a machine credential — the delivery desk"+
 		" schedules only under front_desk.delivery.start_refined", "POST", "/work/alpha-1/status", desk, target("READY_FOR_DEV"))
 }
@@ -284,7 +284,7 @@ func TestStatusProjectAgentSchedules(t *testing.T) {
 	tid := str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id")
 	f.move(200, "alpha-1", f.admin, target("REFINED"))
 	pa := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-bob"}, "qits:agent")
-	head := "Ticket " + tid + " cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person;" +
+	head := "Ticket " + f.name(tid) + " cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person;" +
 		" tok-project-agent-alpha-bob is a machine credential — "
 	f.refused(409, head+"a project agent schedules only under front_desk.delivery.start_refined", "POST", "/work/alpha-1/status", pa, target("READY_FOR_DEV"))
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.alpha); err != nil {
@@ -309,7 +309,7 @@ func TestStatusDeskSchedules(t *testing.T) {
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{}})
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	other := f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:desk")
-	no := "Ticket " + tid + " cannot move to READY_FOR_DEV: "
+	no := "Ticket " + f.name(tid) + " cannot move to READY_FOR_DEV: "
 	criteria := "ACCEPTANCE_CRITERIA: it has no acceptance criteria — write them first (acceptanceCriteria: the qits MCP server's" +
 		" work_update, qits work update or PATCH /work/{qualifiedId})"
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.beta); err != nil {
@@ -334,7 +334,7 @@ func TestStatusDeskSchedules(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_enabled = true where id = $1", f.alpha); err != nil {
 		t.Fatal(err)
 	}
-	f.refused(409, "Ticket "+tid+" is assigned to `bob`, so no agent is dispatched onto it. Clear its assignee to hand it to an agent, then dispatch.",
+	f.refused(409, "Ticket "+f.name(tid)+" is assigned to `bob`, so no agent is dispatched onto it. Clear its assignee to hand it to an agent, then dispatch.",
 		"POST", "/work/alpha-1/dispatch", desk, map[string]any{"mode": "FLOW", "rule": "ready-tickets"})
 	if len(ws.Dispatches) != 0 {
 		t.Fatalf("dispatched: %v", ws.Dispatches)
@@ -363,7 +363,7 @@ func TestStatusAdminAgentSchedulesOnlyItsOwn(t *testing.T) {
 	}
 	refused := func(ref, id, bearer, why string) {
 		t.Helper()
-		f.refused(409, "Ticket "+id+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; "+
+		f.refused(409, "Ticket "+f.name(id)+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; "+
 			"tok-workspace-agent-x is a machine credential — "+why, "POST", "/work/"+ref+"/status", bearer, target("READY_FOR_DEV"))
 	}
 	const notItsOwn = "an ad-hoc agent schedules only its own project's items assigned to its name, red-fox"
@@ -391,7 +391,7 @@ func TestStatusAdhocAgentSchedules(t *testing.T) {
 		"ticketType": "BUG", "impetus": "i", "acceptanceCriteria": []string{"It works."}})
 	tid := str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id")
 	f.move(200, "alpha-1", f.admin, target("REFINED"))
-	no := "Ticket " + tid + " cannot move to READY_FOR_DEV: "
+	no := "Ticket " + f.name(tid) + " cannot move to READY_FOR_DEV: "
 	head := "PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; tok-workspace-agent-x is a machine credential — "
 	notItsOwn := head + "an ad-hoc agent schedules only its own project's items assigned to its name, red-fox"
 	machine := head + "a person schedules it from the board, the Schedule tab or their own qits CLI, or an ad-hoc agent it is assigned to does"

@@ -89,7 +89,7 @@ func TestDossierPages(t *testing.T) {
 
 	// The scope freezes past REPORTED.
 	f.set(epic["id"].(string), "status", "REFINED")
-	frozen := "The scope of epic " + epic["id"].(string) + " is frozen: it is REFINED, and scope is editable only at REPORTED." +
+	frozen := "The scope of epic " + f.name(epic["id"].(string)) + " is frozen: it is REFINED, and scope is editable only at REPORTED." +
 		" Move the epic back to REPORTED to reopen its scope."
 	f.refused(409, frozen, "POST", d, f.admin, map[string]any{"title": "Late"})
 	f.refused(409, frozen, "PUT", d+"/scope-2", f.admin, map[string]any{"version": 0})

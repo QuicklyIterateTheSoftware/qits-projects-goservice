@@ -38,7 +38,7 @@ func (p Prompter) Prompt(ctx context.Context, projectID, text string) desktrigge
 			itoa(cut.Status) + ", but its answer could not be read; its transcript is asked before this is typed again."}
 	}
 	if err != nil {
-		return desktriggers.Outcome{Kind: desktriggers.PromptUnreachable, Detail: unreachable(projectID, err).Message}
+		return desktriggers.Outcome{Kind: desktriggers.PromptUnreachable, Detail: p.S.unreachable(ctx, projectID, err).Message}
 	}
 	r := classify(deskPrompt, false, a)
 	if r.Verbatim == nil {
@@ -95,7 +95,7 @@ func (p Prompter) Turn(ctx context.Context, projectID, marker string, commandID 
 	raw, _ := json.Marshal(req)
 	a, err := p.S.Host.Post(ctx, projectID, deskTurn, raw)
 	if err != nil {
-		return desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: unreachable(projectID, err).Message}
+		return desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: p.S.unreachable(ctx, projectID, err).Message}
 	}
 	if a.Status == http.StatusNotFound && !hasReason(a.Body) {
 		return desktriggers.Reading{Kind: desktriggers.TurnTooOld}
@@ -127,7 +127,7 @@ func (p Prompter) Submit(ctx context.Context, projectID string) string {
 	}
 	a, err := p.S.Host.Post(ctx, projectID, deskSubmit, []byte("{}"))
 	if err != nil {
-		return unreachable(projectID, err).Message
+		return p.S.unreachable(ctx, projectID, err).Message
 	}
 	var node map[string]any
 	parsed := json.Unmarshal(a.Body, &node) == nil && node != nil

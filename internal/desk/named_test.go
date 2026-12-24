@@ -103,7 +103,7 @@ func TestTheAgentsWithNoDaemon(t *testing.T) {
 	// No daemon: the last answers are a 503.
 	for _, name := range []string{"desk", "ui-builder"} {
 		code, body := f.call("GET", "/projects/p-alpha/agents/"+name+"/last-answer", f.admin, nil)
-		if code != 503 || body["reason"] != "No front desk daemon is connected for project p-alpha." {
+		if code != 503 || body["reason"] != "No front desk daemon is connected for project alpha." {
 			t.Fatal(name, code, body)
 		}
 	}
@@ -332,7 +332,7 @@ func TestThePromptRefusals(t *testing.T) {
 	}
 	// No daemon: the desk is unreachable.
 	if code, out := f.call("POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]any{"text": "x"}); code != 503 ||
-		out["reason"] != "No front desk daemon is connected for project p-alpha." {
+		out["reason"] != "No front desk daemon is connected for project alpha." {
 		t.Fatal(code, out)
 	}
 	// Another project's desk is refused.

@@ -15,6 +15,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -536,7 +537,7 @@ func (s Service) applyTransition(ctx context.Context, stated []keyed, judged map
 				criteria = []string{}
 			}
 			if !slices.Equal(criteria, rows[k.key].Criteria) {
-				if err := requireCriteriaEditable(rows[k.key].Entity); err != nil {
+				if err := s.requireCriteriaEditable(ctx, rows[k.key].Entity); err != nil {
 					return err
 				}
 			}
@@ -736,7 +737,7 @@ func (s Service) validateTransition(ctx context.Context, q *store.Queries, state
 				parent = parents[*p]
 			}
 			if parent != nil && parent.ProjectID != r.ProjectID {
-				out = append(out, k.key+" is in project "+r.ProjectID+" and "+*p+" is in project "+parent.ProjectID+
+				out = append(out, k.key+" is in project "+resolve.SlugOrID(ctx, q, r.ProjectID)+" and "+*p+" is in project "+resolve.SlugOrID(ctx, q, parent.ProjectID)+
 					" — a transition does not move work between projects")
 			}
 		}

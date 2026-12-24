@@ -211,6 +211,14 @@ func (r Rooms) qualifiedOrID(ctx context.Context, entityID string, p store.Proje
 	return entityID
 }
 
+// nameOf is the item's qualified id, or its id when it has none.
+func (r Rooms) nameOf(ctx context.Context, e store.Entity) string {
+	if item := resolve.ItemIn(store.Project{Slug: resolve.SlugOf(ctx, r.q(), e.ProjectID)}, e); item.QualifiedID != "" {
+		return item.QualifiedID
+	}
+	return e.ID
+}
+
 // qualified is the entity's qualified id; nil when the entity cannot be
 // read, has no number or its project no slug (Java
 // RefinementSessions.qualifiedIdOf).
@@ -271,7 +279,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 			end = lifecycle.Finality(e.Status) + "."
 		}
 		return store.Refinement{}, conflict("%s %s is %s — only a REPORTED %s can be refined. %s", lifecycle.Noun(e.Archetype),
-			e.ID, e.Status, noun, end)
+			r.nameOf(ctx, e), e.Status, noun, end)
 	}
 	item, err := resolve.Item(ctx, r.q(), e)
 	if err != nil {
@@ -284,7 +292,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 		r.D.Log.Warn("could not read the agents of a work item, so no refinement room is opened", "item", e.ID, "error", err)
 		return store.Refinement{}, &app.HTTPError{Status: http.StatusServiceUnavailable,
 			Message: fmt.Sprintf("The agents of %s %s could not be read from qits-workspaces, so it is not known whether one"+
-				" works it; no refinement room was opened. Try again.", strings.ToLower(lifecycle.Noun(e.Archetype)), e.ID)}
+				" works it; no refinement room was opened. Try again.", strings.ToLower(lifecycle.Noun(e.Archetype)), r.nameOf(ctx, e))}
 	}
 	agents, err := workspaces.OnItem(r.D.Log, read, item)
 	if err != nil {
@@ -294,7 +302,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 		if a.State != nil && *a.State == "ACTIVE" {
 			return store.Refinement{}, conflict("%s %s has a dispatched agent working it (%s, on %s), so a refinement room will"+
 				" not be opened beside it — two authors on one draft would overwrite each other. Let that run finish, or"+
-				" discard the agent, then refine.", lifecycle.Noun(e.Archetype), e.ID, a.AgentID, text(a.WrapperBranch))
+				" discard the agent, then refine.", lifecycle.Noun(e.Archetype), r.nameOf(ctx, e), a.AgentID, text(a.WrapperBranch))
 		}
 	}
 	p, err := r.project(ctx, e.ProjectID)
@@ -347,7 +355,7 @@ func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
 	}
 	wrapper, found, err := githost.Wrapper(repos, p.Slug)
 	if err == nil && !found {
-		err = conflict("Project %s has no wrapper repository (%s), so there is nothing to refine against.", p.ID, githost.WrapperName(p.Slug))
+		err = conflict("Project %s has no wrapper repository (%s), so there is nothing to refine against.", p.Slug, githost.WrapperName(p.Slug))
 	}
 	return wrapper.ID, err
 }

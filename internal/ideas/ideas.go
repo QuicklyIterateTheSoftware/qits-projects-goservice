@@ -368,14 +368,18 @@ func requireEnabler(ctx context.Context, q *store.Queries, idea store.Idea, targ
 		return badRequest("enabledBy must name an idea of the same project: " + named + " is another project's")
 	}
 	if t.EnabledBy != nil {
-		return badRequest("enabledBy is one layer deep: idea " + named + " is itself enabled by " + *t.EnabledBy)
+		by := *t.EnabledBy
+		if enabling, err := q.GetIdea(ctx, by); err == nil {
+			by = nameOf(ctx, q, enabling)
+		}
+		return badRequest("enabledBy is one layer deep: idea " + named + " is itself enabled by " + by)
 	}
 	enables, err := q.IdeaEnablesAny(ctx, &idea.ID)
 	if err != nil {
 		return err
 	}
 	if enables {
-		return badRequest("enabledBy is one layer deep: idea " + idea.ID + " already enables other ideas, so it is not enabled by one")
+		return badRequest("enabledBy is one layer deep: idea " + nameOf(ctx, q, idea) + " already enables other ideas, so it is not enabled by one")
 	}
 	return nil
 }
@@ -385,7 +389,7 @@ func rankable(i store.Idea) bool { return !i.Archived && i.Status != Done }
 
 // requireRankable is the 409 for a priority written on an idea that takes
 // no part in an order.
-func requireRankable(i store.Idea) error {
+func requireRankable(ctx context.Context, q *store.Queries, i store.Idea) error {
 	if rankable(i) {
 		return nil
 	}
@@ -394,7 +398,16 @@ func requireRankable(i store.Idea) error {
 		state = "archived"
 	}
 	return app.Errorf(http.StatusConflict, "The priority of idea %s is not written: it is %s, and an archived or DONE idea takes no part in an order",
-		i.ID, state)
+		nameOf(ctx, q, i), state)
+}
+
+// nameOf is the idea's logical id, or its id when its project's slug cannot be
+// read.
+func nameOf(ctx context.Context, q *store.Queries, i store.Idea) string {
+	if named := resolve.QualifiedIdea(resolve.SlugOf(ctx, q, i.ProjectID), i.Number); named != nil {
+		return *named
+	}
+	return i.ID
 }
 
 // order is the listing's order: priority descending, null last, then
@@ -552,7 +565,7 @@ func (s Service) update(ctx context.Context, id string, e edit, by *string) (sto
 		}
 		before := idea
 		if e.writesPriority() {
-			if err := requireRankable(idea); err != nil {
+			if err := requireRankable(ctx, q, idea); err != nil {
 				return err
 			}
 			idea.Priority = e.priority
@@ -667,7 +680,7 @@ func (s Service) reprioritize(ctx context.Context, id, anchorID string, below bo
 		if err != nil {
 			return err
 		}
-		if err := requireRankable(item); err != nil {
+		if err := requireRankable(ctx, q, item); err != nil {
 			return err
 		}
 		aid, found, err := resolve.IdeaID(ctx, q, anchorID)
@@ -685,7 +698,7 @@ func (s Service) reprioritize(ctx context.Context, id, anchorID string, below bo
 			return badRequest("The anchor is the idea itself: an idea is not moved relative to itself")
 		}
 		if anchor.ProjectID != item.ProjectID || !rankable(anchor) {
-			return badRequest("The anchor " + anchor.ID + " is not a rankable idea beside " + item.ID +
+			return badRequest("The anchor " + nameOf(ctx, q, anchor) + " is not a rankable idea beside " + nameOf(ctx, q, item) +
 				": it must be an idea of the same project, neither archived nor DONE")
 		}
 		all, err := q.ListProjectIdeas(ctx, store.ListProjectIdeasParams{ProjectID: item.ProjectID})
