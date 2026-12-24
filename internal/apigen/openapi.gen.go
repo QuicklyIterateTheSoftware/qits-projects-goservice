@@ -559,8 +559,11 @@ type ContainerView struct {
 	DaemonVersionStale  bool               `json:"daemonVersionStale"`
 	FailureDetail       *string            `json:"failureDetail"`
 	TargetID            *UUID              `json:"targetId"`
-	Lifecycle           FrontDeskLifecycle `json:"lifecycle"`
-	QueuedAt            json.RawMessage    `json:"queuedAt"`
+	// The name of the target targetId names; null when targetId is, or its name could not be
+	// read.
+	TargetName *string            `json:"targetName"`
+	Lifecycle  FrontDeskLifecycle `json:"lifecycle"`
+	QueuedAt   json.RawMessage    `json:"queuedAt"`
 }
 
 // CreateProjectRequest is the document's schema.
@@ -881,17 +884,21 @@ type EntityBlock struct {
 
 // EntityDispatchDto is the document's schema.
 type EntityDispatchDto struct {
-	EntityID       string       `json:"entityId"`
+	EntityID string `json:"entityId"`
+	// The qualified id of the dispatched work item (qits-100).
+	QualifiedID    string       `json:"qualifiedId"`
 	Archetype      string       `json:"archetype"`
 	Phase          string       `json:"phase"`
 	Mode           DispatchMode `json:"mode"`
 	AgentID        string       `json:"agentId"`
 	WorkspaceRowID *int64       `json:"workspaceRowId"`
 	RepositoryID   string       `json:"repositoryId"`
-	Branch         string       `json:"branch"`
-	Fresh          bool         `json:"fresh"`
-	AgentLaunch    *string      `json:"agentLaunch"`
-	Assignee       *string      `json:"assignee"`
+	// The repository's name.
+	RepositoryName string  `json:"repositoryName"`
+	Branch         string  `json:"branch"`
+	Fresh          bool    `json:"fresh"`
+	AgentLaunch    *string `json:"agentLaunch"`
+	Assignee       *string `json:"assignee"`
 }
 
 // EntityDispatchStateDto is the document's schema.
@@ -1052,25 +1059,27 @@ type EntitySummary struct {
 	// The qualified id of the item supersededBy names.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
 	// The qualified id of the parent.
-	ParentQualifiedID *string         `json:"parentQualifiedId"`
-	Outcome           *WorkOutcome    `json:"outcome"`
-	RepositoryID      *string         `json:"repositoryId"`
-	ImplementedAt     json.RawMessage `json:"implementedAt"`
-	ImplementingAt    json.RawMessage `json:"implementingAt"`
-	Parent            *string         `json:"parent"`
-	Position          *int32          `json:"position"`
-	Priority          int32           `json:"priority"`
-	CreatedAt         Instant         `json:"createdAt"`
-	UpdatedAt         Instant         `json:"updatedAt"`
-	ChangedBy         *string         `json:"changedBy"`
-	Blocked           *bool           `json:"blocked,omitempty"`
-	BlockSource       string          `json:"blockSource,omitempty"`
-	BlockReason       string          `json:"blockReason,omitempty"`
-	BlockedBy         string          `json:"blockedBy,omitempty"`
-	WaitingOn         string          `json:"waitingOn,omitempty"`
-	Tags              []WorkTag       `json:"tags"`
-	Needs             json.RawMessage `json:"needs,omitempty"`
-	UnmetNeeds        *int32          `json:"unmetNeeds,omitempty"`
+	ParentQualifiedID *string      `json:"parentQualifiedId"`
+	Outcome           *WorkOutcome `json:"outcome"`
+	RepositoryID      *string      `json:"repositoryId"`
+	// The repository's name; null when there is no repository, or its name could not be read.
+	RepositoryName *string         `json:"repositoryName"`
+	ImplementedAt  json.RawMessage `json:"implementedAt"`
+	ImplementingAt json.RawMessage `json:"implementingAt"`
+	Parent         *string         `json:"parent"`
+	Position       *int32          `json:"position"`
+	Priority       int32           `json:"priority"`
+	CreatedAt      Instant         `json:"createdAt"`
+	UpdatedAt      Instant         `json:"updatedAt"`
+	ChangedBy      *string         `json:"changedBy"`
+	Blocked        *bool           `json:"blocked,omitempty"`
+	BlockSource    string          `json:"blockSource,omitempty"`
+	BlockReason    string          `json:"blockReason,omitempty"`
+	BlockedBy      string          `json:"blockedBy,omitempty"`
+	WaitingOn      string          `json:"waitingOn,omitempty"`
+	Tags           []WorkTag       `json:"tags"`
+	Needs          json.RawMessage `json:"needs,omitempty"`
+	UnmetNeeds     *int32          `json:"unmetNeeds,omitempty"`
 }
 
 // OrphanedWork: A work item whose holder is gone, as the work list shows it.
@@ -1098,25 +1107,27 @@ type OrphanedWork struct {
 	// The qualified id of the item supersededBy names.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
 	// The qualified id of the parent.
-	ParentQualifiedID *string         `json:"parentQualifiedId"`
-	Outcome           *WorkOutcome    `json:"outcome"`
-	RepositoryID      *string         `json:"repositoryId"`
-	ImplementedAt     json.RawMessage `json:"implementedAt"`
-	ImplementingAt    json.RawMessage `json:"implementingAt"`
-	Parent            *string         `json:"parent"`
-	Position          *int32          `json:"position"`
-	Priority          int32           `json:"priority"`
-	CreatedAt         Instant         `json:"createdAt"`
-	UpdatedAt         Instant         `json:"updatedAt"`
-	ChangedBy         *string         `json:"changedBy"`
-	Blocked           *bool           `json:"blocked,omitempty"`
-	BlockSource       string          `json:"blockSource,omitempty"`
-	BlockReason       string          `json:"blockReason,omitempty"`
-	BlockedBy         string          `json:"blockedBy,omitempty"`
-	WaitingOn         string          `json:"waitingOn,omitempty"`
-	Tags              []WorkTag       `json:"tags"`
-	Needs             json.RawMessage `json:"needs,omitempty"`
-	UnmetNeeds        *int32          `json:"unmetNeeds,omitempty"`
+	ParentQualifiedID *string      `json:"parentQualifiedId"`
+	Outcome           *WorkOutcome `json:"outcome"`
+	RepositoryID      *string      `json:"repositoryId"`
+	// The repository's name; null when there is no repository, or its name could not be read.
+	RepositoryName *string         `json:"repositoryName"`
+	ImplementedAt  json.RawMessage `json:"implementedAt"`
+	ImplementingAt json.RawMessage `json:"implementingAt"`
+	Parent         *string         `json:"parent"`
+	Position       *int32          `json:"position"`
+	Priority       int32           `json:"priority"`
+	CreatedAt      Instant         `json:"createdAt"`
+	UpdatedAt      Instant         `json:"updatedAt"`
+	ChangedBy      *string         `json:"changedBy"`
+	Blocked        *bool           `json:"blocked,omitempty"`
+	BlockSource    string          `json:"blockSource,omitempty"`
+	BlockReason    string          `json:"blockReason,omitempty"`
+	BlockedBy      string          `json:"blockedBy,omitempty"`
+	WaitingOn      string          `json:"waitingOn,omitempty"`
+	Tags           []WorkTag       `json:"tags"`
+	Needs          json.RawMessage `json:"needs,omitempty"`
+	UnmetNeeds     *int32          `json:"unmetNeeds,omitempty"`
 	// When the platform first saw that the holder is gone; null when it has not seen it yet.
 	HolderGoneSince json.RawMessage `json:"holderGoneSince"`
 }
@@ -2287,9 +2298,11 @@ type TransitionedEntity struct {
 	// The qualified id of the item supersededBy names.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
 	// The qualified id of the parent.
-	ParentQualifiedID  *string         `json:"parentQualifiedId"`
-	Outcome            *WorkOutcome    `json:"outcome"`
-	RepositoryID       *string         `json:"repositoryId"`
+	ParentQualifiedID *string      `json:"parentQualifiedId"`
+	Outcome           *WorkOutcome `json:"outcome"`
+	RepositoryID      *string      `json:"repositoryId"`
+	// The repository's name; null when there is no repository, or its name could not be read.
+	RepositoryName     *string         `json:"repositoryName"`
 	ImplementedAt      json.RawMessage `json:"implementedAt"`
 	ImplementingAt     json.RawMessage `json:"implementingAt"`
 	Parent             *string         `json:"parent"`
@@ -2306,12 +2319,14 @@ type TransitionedEntity struct {
 	WaitingOn          string          `json:"waitingOn,omitempty"`
 	InspiredBy         string          `json:"inspiredBy,omitempty"`
 	// The inspiring idea's logical id (<project slug>-i-<n>); absent when inspiredBy is.
-	InspiredByQualifiedID string          `json:"inspiredByQualifiedId,omitempty"`
-	Tags                  []WorkTag       `json:"tags"`
-	RelatedTo             string          `json:"relatedTo,omitempty"`
-	ErrorIssue            string          `json:"errorIssue,omitempty"`
-	Needs                 json.RawMessage `json:"needs,omitempty"`
-	UnmetNeeds            *int32          `json:"unmetNeeds,omitempty"`
+	InspiredByQualifiedID string    `json:"inspiredByQualifiedId,omitempty"`
+	Tags                  []WorkTag `json:"tags"`
+	RelatedTo             string    `json:"relatedTo,omitempty"`
+	// The qualified id of the item relatedTo names; absent when relatedTo is.
+	RelatedToQualifiedID string          `json:"relatedToQualifiedId,omitempty"`
+	ErrorIssue           string          `json:"errorIssue,omitempty"`
+	Needs                json.RawMessage `json:"needs,omitempty"`
+	UnmetNeeds           *int32          `json:"unmetNeeds,omitempty"`
 }
 
 // UUID is the document's schema.
@@ -2676,9 +2691,11 @@ type WorkWorkspaces struct {
 
 // WorkspaceReferenceDto is the document's schema.
 type WorkspaceReferenceDto struct {
-	AgentID        string  `json:"agentId"`
-	WorkspaceRowID *int64  `json:"workspaceRowId"`
-	RepositoryID   string  `json:"repositoryId"`
+	AgentID        string `json:"agentId"`
+	WorkspaceRowID *int64 `json:"workspaceRowId"`
+	RepositoryID   string `json:"repositoryId"`
+	// The repository's name; null when it could not be read.
+	RepositoryName *string `json:"repositoryName"`
 	WorkspaceID    *string `json:"workspaceId"`
 	Branch         *string `json:"branch"`
 	Status         *string `json:"status"`

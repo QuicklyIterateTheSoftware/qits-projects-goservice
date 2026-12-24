@@ -32,6 +32,8 @@ type Leases struct {
 	// Room is the workspace capacity Capacity answers; nil answers an
 	// error.
 	Room *systemleases.Capacity
+	// Machines are the targets Targets answers.
+	Machines []systemleases.Target
 }
 
 func (l *Leases) init() {
@@ -186,8 +188,15 @@ func (l *Leases) Capacity(context.Context, string) (*systemleases.Capacity, erro
 	return &c, nil
 }
 
-// Targets is none.
-func (l *Leases) Targets(context.Context) ([]systemleases.Target, error) { return nil, l.Err }
+// Targets are Machines.
+func (l *Leases) Targets(context.Context) ([]systemleases.Target, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.Err != nil {
+		return nil, l.Err
+	}
+	return l.Machines, nil
+}
 
 // Set moves a lease's state and detail.
 func (l *Leases) Set(id, state, detail string) {

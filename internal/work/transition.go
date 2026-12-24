@@ -324,16 +324,21 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	}
 	answer := ojson.New()
 	now := s.D.Clock()
-	for _, w := range done.written {
-		it := w.r.wire(s.slugOf(ctx, w.r.ProjectID), now)
-		s.named(ctx, &it)
+	items := make([]Item, len(done.written))
+	answered := make([]*Item, len(done.written))
+	for i, w := range done.written {
+		items[i] = w.r.wire(s.slugOf(ctx, w.r.ProjectID), now)
 		before := w.before
-		it.StatusBefore, it.ChangedBy = &before, by
+		items[i].StatusBefore, items[i].ChangedBy = &before, by
+		answered[i] = &items[i]
+	}
+	s.named(ctx, answered...)
+	for i, w := range done.written {
 		key := w.r.ID
 		if k, ok := asSent[key]; ok {
 			key = k
 		}
-		answer.Set(key, it)
+		answer.Set(key, items[i])
 	}
 	return answer, nil
 }

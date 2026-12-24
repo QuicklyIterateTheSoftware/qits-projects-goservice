@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -65,7 +66,7 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 }
 
 func reference(a workspaces.Agent) WorkspaceRef {
-	return WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID, RepositoryID: a.RepositoryID,
+	return WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID, RepositoryID: a.RepositoryID, RepositoryName: nil,
 		WorkspaceID: a.EntityID, Branch: a.WrapperBranch, Status: a.State}
 }
 
@@ -86,13 +87,29 @@ func (s Service) workspacesOf(ctx context.Context, e store.Entity) []WorkspaceRe
 			out = append(out, reference(a))
 		}
 	}
+	s.nameWorkspaces(ctx, e.ProjectID, out)
 	return out
+}
+
+// nameWorkspaces sets the repositories' names on workspaces of the project.
+func (s Service) nameWorkspaces(ctx context.Context, projectID string, workspaces ...[]WorkspaceRef) {
+	var refs []repositoryRef
+	for _, ws := range workspaces {
+		for i := range ws {
+			refs = append(refs, repositoryRef{&ws[i].RepositoryID, &ws[i].RepositoryName})
+		}
+	}
+	s.nameRepositories(ctx, projectID, refs)
 }
 
 // projectWorkspaces is GET /projects/{project}/work/workspaces: one entry
 // per epic or ticket that has agents, in the listing's tree order.
 func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkWorkspaces, error) {
-	rows, err := s.list(ctx, project, listQuery{})
+	p, err := s.resolveProject(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.list(ctx, p.ID, listQuery{})
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +129,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 			byID[*a.WorkID] = append(byID[*a.WorkID], reference(a))
 		}
 	}
+	s.nameWorkspaces(ctx, p.ID, slices.Collect(maps.Values(byID))...)
 	for _, r := range rows {
 		if refs, ok := byID[r.ID]; ok {
 			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: refs})

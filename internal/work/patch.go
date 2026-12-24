@@ -343,7 +343,8 @@ type moved struct {
 // implementing mark.
 func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, needs []stated, by *string) (*row, error) {
 	q := s.q()
-	r := &row{Entity: cur.Entity, Criteria: slices.Clone(cur.Criteria), Tags: slices.Clone(cur.Tags), Parent: cur.Parent, Position: cur.Position}
+	r := &row{Entity: cur.Entity, Criteria: slices.Clone(cur.Criteria), Tags: slices.Clone(cur.Tags), Parent: cur.Parent, Position: cur.Position,
+		InspiredNumber: cur.InspiredNumber}
 	var owner *store.Entity
 	root := r.ID
 	if lifecycle.FreezeOwner(r.Archetype) != "" {

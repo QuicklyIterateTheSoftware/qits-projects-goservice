@@ -212,7 +212,7 @@ func (r *row) wire(slug string, now time.Time) Item {
 		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug,
 		Description: e.Description, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType), Impetus: e.Impetus,
 		Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
-		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, ImplementedAt: events.RawPtr(e.ImplementedAt),
+		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, RepositoryName: nil, ImplementedAt: events.RawPtr(e.ImplementedAt),
 		ImplementingAt: events.RawPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
 		Priority: e.Priority, CreatedAt: events.Raw(e.CreatedAt), UpdatedAt: events.Raw(e.UpdatedAt),
 		InspiredBy: enum.Or(e.InspiredBy), Tags: enum.All(apigen.ParseWorkTag, append([]string{}, r.Tags...)), RelatedTo: enum.Or(e.RelatedTo), ErrorIssue: enum.Or(e.ErrorIssue),
@@ -234,14 +234,76 @@ func (r *row) wire(slug string, now time.Time) Item {
 	return it
 }
 
-// named reads the qualified ids of the items the answer names by id: a parent
-// and a successor. One that cannot be read stays null, as without a slug.
+// named reads the names of what the answers name by id: the qualified ids of a
+// parent, a successor and a related item, and the repository's name. One that
+// cannot be read stays null or absent, as without a slug.
 func (s Service) named(ctx context.Context, answered ...*Item) {
-	refs := make([]itemRef, 0, 2*len(answered))
-	for _, it := range answered {
-		refs = append(refs, itemRef{it.Parent, &it.ParentQualifiedID}, itemRef{it.SupersededBy, &it.SupersededByQualifiedID})
+	refs := make([]itemRef, 0, 3*len(answered))
+	related := make([]*string, len(answered))
+	repositories := map[string][]repositoryRef{}
+	for i, it := range answered {
+		refs = append(refs, itemRef{it.Parent, &it.ParentQualifiedID}, itemRef{it.SupersededBy, &it.SupersededByQualifiedID},
+			itemRef{blankToNil(&it.RelatedTo), &related[i]})
+		repositories[it.ProjectID] = append(repositories[it.ProjectID], repositoryRef{it.RepositoryID, &it.RepositoryName})
 	}
 	s.qualifyAll(ctx, refs)
+	for i, it := range answered {
+		it.RelatedToQualifiedID = enum.Or(related[i])
+	}
+	for projectID, refs := range repositories {
+		s.nameRepositories(ctx, projectID, refs)
+	}
+}
+
+// namedRows is named for rows of the project's list. known are rows already
+// read: what they name costs no query.
+func (s Service) namedRows(ctx context.Context, p store.Project, known []*row, answered ...*Summary) {
+	numbers := make(map[string]int64, len(known))
+	for _, r := range known {
+		numbers[r.ID] = r.Number
+	}
+	var refs []itemRef
+	repositories := make([]repositoryRef, 0, len(answered))
+	for _, it := range answered {
+		for _, ref := range []itemRef{{it.Parent, &it.ParentQualifiedID}, {it.SupersededBy, &it.SupersededByQualifiedID}} {
+			if ref.id == nil {
+				continue
+			}
+			if n, ok := numbers[*ref.id]; ok {
+				*ref.to = qualify(p.Slug, n)
+			} else {
+				refs = append(refs, ref)
+			}
+		}
+		repositories = append(repositories, repositoryRef{it.RepositoryID, &it.RepositoryName})
+	}
+	s.qualifyAll(ctx, refs)
+	s.nameRepositories(ctx, p.ID, repositories)
+}
+
+// repositoryRef is a repository's id in an answer, and where its name goes.
+type repositoryRef struct {
+	id *string
+	to **string
+}
+
+// nameRepositories sets the names of the project's repositories, read once for
+// all of refs.
+func (s Service) nameRepositories(ctx context.Context, projectID string, refs []repositoryRef) {
+	var ids []string
+	for _, ref := range refs {
+		if ref.id != nil && !slices.Contains(ids, *ref.id) {
+			ids = append(ids, *ref.id)
+		}
+	}
+	names := s.D.RepositoryNames(ctx, projectID, ids...)
+	for _, ref := range refs {
+		if ref.id != nil {
+			if name := names[*ref.id]; name != "" {
+				*ref.to = &name
+			}
+		}
+	}
 }
 
 // itemRef is an item's id in an answer, and where its qualified id goes.
@@ -302,7 +364,7 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 		ID: it.ID, Archetype: it.Archetype, ProjectSlug: it.ProjectSlug, Number: it.Number, QualifiedID: it.QualifiedID,
 		Title: it.Title, Slug: it.Slug, Status: it.Status, TicketType: it.TicketType,
 		Impetus: it.Impetus, Assignee: it.Assignee, AssigneeType: it.AssigneeType, AssigneeID: it.AssigneeID, CreatedBy: it.CreatedBy, SupersededBy: it.SupersededBy,
-		Outcome: it.Outcome, RepositoryID: it.RepositoryID, ImplementedAt: it.ImplementedAt,
+		Outcome: it.Outcome, RepositoryID: it.RepositoryID, RepositoryName: nil, ImplementedAt: it.ImplementedAt,
 		ImplementingAt: it.ImplementingAt, Parent: it.Parent, Position: it.Position, Priority: it.Priority,
 		CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Blocked: it.Blocked, BlockSource: it.BlockSource,
 		BlockReason: it.BlockReason, BlockedBy: it.BlockedBy, WaitingOn: it.WaitingOn, Tags: it.Tags,

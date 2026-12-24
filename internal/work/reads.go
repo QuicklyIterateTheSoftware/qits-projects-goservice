@@ -271,11 +271,11 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 	for i, l := range rowsOut {
 		out[i] = l.summary
 	}
-	refs := make([]itemRef, 0, 2*len(out))
+	answered := make([]*Summary, len(out))
 	for i := range out {
-		refs = append(refs, itemRef{out[i].Parent, &out[i].ParentQualifiedID}, itemRef{out[i].SupersededBy, &out[i].SupersededByQualifiedID})
+		answered[i] = &out[i]
 	}
-	s.qualifyAll(ctx, refs)
+	s.namedRows(ctx, p, rows, answered...)
 	return out, nil
 }
 

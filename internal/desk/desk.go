@@ -379,7 +379,7 @@ type (
 func absent(p store.Project) State {
 	return State{RuntimeStatus: apigen.AgentRuntimeStatusAbsent, Lifecycle: enum.Of(apigen.ParseFrontDeskLifecycle,
 		p.FrontDeskLifecycle), DaemonConnected: false, DaemonVersion: nil, PinnedDaemonVersion: nil, DaemonVersionStale: false,
-		FailureDetail: nil, TargetID: nil, QueuedAt: nil}
+		FailureDetail: nil, TargetID: nil, TargetName: nil, QueuedAt: nil}
 }
 
 // state is the desk's state (Java FrontDesks.state).
@@ -389,7 +389,7 @@ func (s *Service) state(p store.Project, row *store.FrontDesk) State {
 	}
 	info, connected := s.Host.Registry.Lookup(p.ID)
 	out := State{DaemonConnected: connected, Lifecycle: enum.Of(apigen.ParseFrontDeskLifecycle, p.FrontDeskLifecycle),
-		TargetID: row.TargetID, RuntimeStatus: apigen.AgentRuntimeStatus{}, DaemonVersion: nil, PinnedDaemonVersion: nil,
+		TargetID: row.TargetID, TargetName: nil, RuntimeStatus: apigen.AgentRuntimeStatus{}, DaemonVersion: nil, PinnedDaemonVersion: nil,
 		DaemonVersionStale: false, FailureDetail: nil, QueuedAt: nil}
 	if connected {
 		out.DaemonVersion = &info.DaemonVersion
@@ -440,6 +440,28 @@ func (s *Service) Get(ctx context.Context, projectID string) (State, error) {
 		return s.runnerState(ctx, p, row), nil
 	}
 	return s.state(p, &row), nil
+}
+
+// targetNameWait is how long an answer waits for its target's name.
+const targetNameWait = 2 * time.Second
+
+// container is st as the API answers it: with the name of its target, which
+// qits-system knows. A name that cannot be read stays null.
+func (s *Service) container(ctx context.Context, st State) apigen.AgentContainerResponse {
+	if st.TargetID != nil && s.Leases != nil {
+		limited, stop := context.WithTimeout(ctx, targetNameWait)
+		defer stop()
+		targets, err := s.Leases.Targets(limited)
+		if err != nil {
+			s.D.Log.Warn("could not read the name of a desk's target", "target", *st.TargetID, "error", err)
+		}
+		for _, t := range targets {
+			if t.ID == *st.TargetID && t.Name != "" {
+				st.TargetName = &t.Name
+			}
+		}
+	}
+	return apigen.AgentContainerResponse{Container: st}
 }
 
 // Ensure wants the project's desk up now (Java FrontDesks.ensure).
