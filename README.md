@@ -359,16 +359,17 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   the description states how many. The service resolves the issue when none is left. When somebody else
   closes it, its items are left alone until their status or their holder changes. The desk hears a
   person's answer, never what the service writes on the issue itself.
-- **Taking over** (qits-5035): a PATCH, a PUT and a transition entry may state who holds the item now, in
-  `expectedAssigneeId` or, for a holder without an id, `expectedAssignee`; null is nobody. When the write
-  changes the assignee and the statement does not fit, it is a 409 with `"error": "ASSIGNEE_CHANGED"`
-  that names the present holder, and nothing is written. A name is compared with the stored one, so a
-  holder that is gone can be stated. The query parameter `overwriteAssignee=true` (qits-5133; `qits work
-  update --overwrite-assignee`) says that the writer means to give the item away, whoever holds it; a
-  holder stated beside it must still be the present one. A project agent that sends neither expects
-  nobody, but it may always give away its own item. Of two writers that state the same holder at the
-  same time one wins: the write locks the item and is judged again when its holder changed. No other
-  write touches the assignee.
+- **Taking over** (qits-5035, qits-5133): a PATCH, a PUT or a transition that gives a held item to
+  somebody else, or to nobody, says that it means to, whoever writes, the holder too. The query parameter
+  `overwriteAssignee=true` (`qits work update --overwrite-assignee`) says so for whoever holds it. A
+  body that states the present holder says so too: `expectedAssigneeId` or, for a holder without an id,
+  `expectedAssignee`; null is nobody. A name is compared with the stored one, so a holder that is gone
+  can be stated. Else it is a 409 and nothing is written: `"error": "ASSIGNEE_HELD"` when the write says
+  nothing, and `ASSIGNEE_CHANGED` when it states another holder, also beside `overwriteAssignee`. The
+  message and `holder` say who holds it, and `sendAgainWith` is the parameter that lets the same request
+  through. An item nobody holds, and the present holder restated, need nothing. Of two writers that state
+  the same holder at the same time one wins: the write locks the item and is judged again when its
+  holder changed. No other write touches the assignee.
 - **The names** come from qits-idp (`GET /idp/api/user-subjects`) and qits-workspaces (`GET
   /workspaces/api/agents?state=ACTIVE`). An answer is used for 3 seconds; a name it does not have is
   asked for again. An agent dispatched onto an item is called by the item's qualified id.

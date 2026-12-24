@@ -406,7 +406,7 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 		}
 		k.e.holder = k.e.stated.against(heldBy(*cur))
 		judged[cur.ID] = heldBy(*cur)
-		if err := s.requireExpected(ctx, c, *cur, k.e.holder, k.e.expected); err != nil {
+		if err := s.requireExpected(ctx, *cur, k.e.holder, k.e.expected); err != nil {
 			return nil, err
 		}
 	}
@@ -442,7 +442,7 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 			return nil, err
 		}
 		// The name restated can be a new agent's: a change, seen only now.
-		if err := s.requireExpected(ctx, c, *cur, k.e.holder, k.e.expected); err != nil {
+		if err := s.requireExpected(ctx, *cur, k.e.holder, k.e.expected); err != nil {
 			return nil, err
 		}
 	}

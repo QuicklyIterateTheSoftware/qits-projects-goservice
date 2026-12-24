@@ -61,7 +61,7 @@ func (d changer) write(f *fixture, bearer string, members map[string]any) (int, 
 
 // overwrite is a write that says it means to take the item from its holder.
 func (d changer) overwrite(f *fixture, bearer string, members map[string]any) (int, map[string]any) {
-	return d.ask(f, bearer, "?overwriteAssignee=true", members)
+	return d.ask(f, bearer, overwrite, members)
 }
 
 func (f *fixture) send(method, path, bearer string, body any) (int, map[string]any) {
@@ -69,6 +69,22 @@ func (f *fixture) send(method, path, bearer string, body any) (int, map[string]a
 	var got map[string]any
 	_ = json.Unmarshal(raw, &got)
 	return code, got
+}
+
+// wayOut is how the refusal of a wrong statement ends.
+func wayOut(isHeld bool, stated map[string]any) string {
+	var names []string
+	for _, name := range []string{"expectedAssignee", "expectedAssigneeId"} {
+		if _, ok := stated[name]; ok {
+			names = append(names, name)
+		}
+	}
+	without := "send the same update without " + strings.Join(names, " and ")
+	if !isHeld {
+		return ", so nothing was changed. To assign it, " + without + "."
+	}
+	return ", so nothing was changed. Ask the holder first. To hand it over on purpose, " + without +
+		" and with ?overwriteAssignee=true (qits work update: --overwrite-assignee)."
 }
 
 func TestTheExpectedHolder(t *testing.T) {
@@ -136,8 +152,8 @@ func TestTheExpectedHolder(t *testing.T) {
 					}
 					want := c.refused
 					if code == 409 {
-						want = "alpha-1 " + want
-						if got["error"] != work.AssigneeChanged {
+						want = "alpha-1 " + want + wayOut(c.name != nil, c.expected)
+						if got["error"] != work.AssigneeChanged || got["holder"] != c.name || got["sendAgainWith"] != nil {
 							t.Errorf("%s: %v", c.why, got)
 						}
 					}
@@ -180,10 +196,60 @@ func TestTheExpectedHolderIsIgnoredWithoutAChange(t *testing.T) {
 	}
 }
 
-// A project agent has to state another holder; its own item, and one that
-// nobody holds, it writes without.
-func TestAProjectAgentStatesTheHolder(t *testing.T) {
-	const how = "alpha-1 is assigned to dana. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee"
+// Whoever writes, a held item is given away only on purpose: people, the
+// desk, a service, an agent, and the holder. What the refusal says to send makes
+// the same request go through.
+func TestAHeldItemIsNotOverwrittenByAccident(t *testing.T) {
+	dana, fox := testkit.HolderID("dana"), testkit.HolderID("red-fox")
+	for _, d := range changers {
+		t.Run(d.name, func(t *testing.T) {
+			f := setup(t)
+			id := str(f.ticket("alpha", "Bug"), "id")
+			f.holders()
+			writers := map[string]string{"a person": f.admin, "the desk": f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk-admin"), "the holder": f.projectAgent("red-fox", fox),
+				"another agent": f.projectAgent("blue-owl", testkit.HolderID("blue-owl"))}
+			if d.name == "patch" {
+				writers["a service"] = f.env.Idp.Mint(t, "qits:system")
+			}
+			for _, now := range []struct {
+				why           string
+				name, typ, id any
+			}{
+				{"a user", "dana", "USER", dana}, {"an agent", "red-fox", "AGENT", fox},
+				{"an agent that is gone", "gone", "AGENT", testkit.HolderID("gone")}, {"an old name without an id", "gone", nil, nil},
+				{"a name of a user and an agent", "both", "AGENT", testkit.HolderID("agent both")}, {"an old name of both", "both", nil, nil},
+			} {
+				for who, bearer := range writers {
+					other := "dana"
+					if now.name == other {
+						other = "red-fox"
+					}
+					for _, to := range []any{other, nil} {
+						why := fmt.Sprintf("%s takes it from %s, to %v", who, now.why, to)
+						f.store(id, now.name, now.typ, now.id)
+						f.env.Bus.Reset()
+						code, got := d.write(f, bearer, map[string]any{"assignee": to})
+						want := heldRefusal("alpha-1", now.name.(string))
+						if code != 409 || got["message"] != want || got["error"] != work.AssigneeHeld || got["holder"] != now.name {
+							t.Fatalf("%s: %d %v", why, code, got)
+						}
+						if f.row(id, "assignee") != now.name || len(f.assigned()) != 0 {
+							t.Fatalf("%s: a refused write wrote", why)
+						}
+						if code, got := d.ask(f, bearer, "?"+str(got, "sendAgainWith"), map[string]any{"assignee": to}); code != 200 ||
+							got["assignee"] != to || len(f.assigned()) != 1 {
+							t.Fatalf("%s, sent again: %d %v", why, code, got)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// Nothing is needed for an item nobody holds and for the present holder
+// restated. An older CLI states the holder: that is on purpose too.
+func TestWhatNeedsNoOverwrite(t *testing.T) {
 	dana := testkit.HolderID("dana")
 	for _, d := range changers {
 		t.Run(d.name, func(t *testing.T) {
@@ -197,14 +263,7 @@ func TestAProjectAgentStatesTheHolder(t *testing.T) {
 					t.Fatalf("%v: %d %v", m, code, got)
 				}
 			}
-			take := map[string]any{"assignee": "red-fox"}
-			ok(take, "red-fox")
-			ok(map[string]any{"assignee": "dana"}, "dana") // given away
-			for _, m := range []map[string]any{take, {"assignee": nil}} {
-				if code, got := d.write(f, fox, m); code != 409 || got["message"] != how || got["error"] != work.AssigneeChanged {
-					t.Fatalf("%v: %d %v", m, code, got)
-				}
-			}
+			ok(map[string]any{"assignee": "dana"}, "dana")
 			ok(map[string]any{"assignee": "dana"}, "dana") // restated
 
 			// Taken over: the event says who had it and who took it.
@@ -215,17 +274,13 @@ func TestAProjectAgentStatesTheHolder(t *testing.T) {
 				events[0]["changedBy"] != "tok-project-agent-alpha-red-fox" || str(events[0], "changedByName") != "red-fox" {
 				t.Fatalf("announced %v", events)
 			}
-			// Stated, the statement counts, also for its own item.
-			if code, got := d.write(f, fox, map[string]any{"assignee": nil, "expectedAssignee": "dana"}); code != 409 ||
-				got["message"] != "alpha-1 is assigned to red-fox now, not to dana" {
-				t.Fatalf("%d %v", code, got)
-			}
+			ok(map[string]any{"assignee": nil, "expectedAssignee": "red-fox"}, nil)
 			ok(map[string]any{"assignee": nil}, nil)
 
 			// The name of a holder that is gone can be a new agent's by now:
 			// to restate it gives the item to that one.
 			f.store(id, "both", "AGENT", testkit.HolderID("gone"))
-			if code, got := d.write(f, fox, map[string]any{"assignee": "agent:both"}); code != 409 || got["error"] != work.AssigneeChanged {
+			if code, got := d.write(f, fox, map[string]any{"assignee": "agent:both"}); code != 409 || got["error"] != work.AssigneeHeld {
 				t.Fatalf("%d %v", code, got)
 			}
 			ok(map[string]any{"assignee": "agent:both", "expectedAssigneeId": testkit.HolderID("gone")}, "both")
@@ -300,7 +355,10 @@ func TestOneOfManyTakersGetsTheItem(t *testing.T) {
 	}
 	f.env.Deps.Assignees = h.Directory()
 	for round := range 12 {
-		held := round%2 == 1
+		held, code := round%2 == 1, work.AssigneeHeld // what the losers are told
+		if held {
+			code = work.AssigneeChanged
+		}
 		members := func(i int) map[string]any {
 			m := map[string]any{"assignee": names[i]}
 			if held {
@@ -328,8 +386,8 @@ func TestOneOfManyTakersGetsTheItem(t *testing.T) {
 		close(start)
 		wg.Wait()
 		winner := ""
-		for i, code := range codes {
-			if code == 200 {
+		for i, status := range codes {
+			if status == 200 {
 				if winner != "" {
 					t.Fatalf("round %d: %s and %s both got it", round, winner, names[i])
 				}
@@ -339,10 +397,10 @@ func TestOneOfManyTakersGetsTheItem(t *testing.T) {
 		if winner == "" || f.row(id, "assignee") != winner {
 			t.Fatalf("round %d: %q won, %v has it: %v", round, winner, f.row(id, "assignee"), answers)
 		}
-		for i, code := range codes {
-			if code != 200 && (code != 409 || answers[i]["error"] != work.AssigneeChanged ||
+		for i, status := range codes {
+			if status != 200 && (status != 409 || answers[i]["error"] != code ||
 				!strings.HasPrefix(str(answers[i], "message"), "alpha-1 is assigned to "+winner)) {
-				t.Errorf("round %d: %s got %d %v", round, names[i], code, answers[i])
+				t.Errorf("round %d: %s got %d %v", round, names[i], status, answers[i])
 			}
 		}
 		if got := f.assigned(); len(got) != 1 || got[0]["assignee"] != winner {
@@ -403,21 +461,29 @@ func TestAnOvertakenWriteIsJudgedAgain(t *testing.T) {
 		}
 		// The statement was true when it was read.
 		f.store(id, "dana", "USER", testkit.HolderID("dana"))
-		over(f.admin, map[string]any{"assignee": "red-fox", "expectedAssignee": "dana"})
-		if code != 409 || got["message"] != "alpha-1 is assigned to both now, not to dana" || f.row(id, "assignee") != "both" {
+		stated := map[string]any{"assignee": "red-fox", "expectedAssignee": "dana"}
+		over(f.admin, stated)
+		if code != 409 || got["message"] != "alpha-1 is assigned to both now, not to dana"+wayOut(true, stated) || f.row(id, "assignee") != "both" {
 			t.Errorf("%s stated: %d %v", d.name, code, got)
 		}
 		// The agent's own item is not its own any more.
 		f.store(id, "red-fox", "AGENT", testkit.HolderID("red-fox"))
-		over(fox, map[string]any{"assignee": nil})
+		over(fox, map[string]any{"assignee": nil, "expectedAssignee": "red-fox"})
 		if code != 409 || got["error"] != work.AssigneeChanged || f.row(id, "assignee") != "both" {
 			t.Errorf("%s of its own: %d %v", d.name, code, got)
 		}
-		// Without a statement the last write wins, and names the right one before it.
-		f.store(id, "dana", "USER", testkit.HolderID("dana"))
+		// Nobody held it when the write came: it does not take it from the new holder.
+		f.store(id, nil, nil, nil)
 		over(f.admin, map[string]any{"assignee": "red-fox"})
+		if code != 409 || got["error"] != work.AssigneeHeld || got["holder"] != "both" || f.row(id, "assignee") != "both" {
+			t.Errorf("%s unstated: %d %v", d.name, code, got)
+		}
+		// With overwriteAssignee the last write wins, and names the right holder before it.
+		f.store(id, "dana", "USER", testkit.HolderID("dana"))
+		f.env.Bus.Reset()
+		f.overtaken(id, func() { code, got = d.overwrite(f, f.admin, map[string]any{"assignee": "red-fox"}) })
 		if events := f.assigned(); code != 200 || got["assignee"] != "red-fox" || len(events) != 1 || events[0]["previousAssignee"] != "both" {
-			t.Errorf("%s unstated: %d %v %v", d.name, code, got, events)
+			t.Errorf("%s overwriting: %d %v %v", d.name, code, got, events)
 		}
 	}
 }

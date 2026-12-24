@@ -40,7 +40,7 @@ func TestAPatchWritesAndClearsTheNamedFields(t *testing.T) {
 	f.refused(400, "title cannot be cleared", "PATCH", "/work/alpha-1", f.admin, map[string]any{"title": nil})
 
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "ann"})
-	if got := f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "  "}); got["assignee"] != nil {
+	if got := f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, map[string]any{"assignee": "  "}); got["assignee"] != nil {
 		t.Fatalf("a blank assignee unassigns: %v", got)
 	}
 

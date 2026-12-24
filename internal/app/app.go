@@ -610,6 +610,9 @@ type HTTPError struct {
 	// Missing, when set, names the thing a 404 says is not there ({"code": Missing}): callers end
 	// what they hold for it on that code, so a 404 for any other reason leaves it out (qits-4385).
 	Missing string
+	// Holder and SendAgainWith go with the Code of a write that would take a work item from its
+	// holder: who that is, and the query parameter with which the same request goes through.
+	Holder, SendAgainWith string
 }
 
 // NoSuchEntity is the Missing of a work item's 404.
@@ -625,7 +628,7 @@ func Errorf(status int, format string, args ...any) *HTTPError {
 // refusal is the body of the answer.
 func (e *HTTPError) refusal() apigen.Refusal {
 	if e.Code != "" {
-		return apigen.Refusal{Message: e.Message, Error: e.Code}
+		return apigen.Refusal{Message: e.Message, Error: e.Code, Holder: e.Holder, SendAgainWith: e.SendAgainWith}
 	}
 	return apigen.Refusal{Message: e.Message, Code: e.Missing}
 }

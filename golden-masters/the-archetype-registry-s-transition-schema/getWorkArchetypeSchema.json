@@ -95,7 +95,7 @@
         "string",
         "null"
       ],
-      "description": "Who holds it now, by id, as its writer knows it; null is nobody. A write that changes the assignee is a 409 when somebody else holds the item. A project agent has to state it to change the assignee of an item that somebody else holds."
+      "description": "Who holds it now, by id, as its writer knows it; null is nobody. A write that changes the assignee is a 409 when somebody else holds the item. To take an item from its holder, state them here or send the query parameter overwriteAssignee=true."
     },
     "membership": {
       "type": "object",

@@ -12,7 +12,6 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
-	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -210,9 +209,13 @@ func (c holderChange) apply(r *store.Entity) {
 // holds: the calling agent holds e.
 func (m mover) holds(e store.Entity) bool { return heldBy(e).isAgent(m.agentID, m.agentName) }
 
-// AssigneeChanged is the code of the 409 of a write whose writer did not know
-// who holds the item now.
-const AssigneeChanged = "ASSIGNEE_CHANGED"
+// The codes of the 409 of a write that would take an item from its holder: its
+// writer states another holder than the present one, or does not say that it
+// means to (qits-5133).
+const (
+	AssigneeChanged = "ASSIGNEE_CHANGED"
+	AssigneeHeld    = "ASSIGNEE_HELD"
+)
 
 // expectation is who the writer of an assignee says holds the item now
 // (qits-5035). A nil name or id that was given says nobody.
@@ -282,8 +285,8 @@ func (e expectation) fitsName(cur held) bool {
 	return typ != "" && cur.typ == nil && name == strings.TrimSpace(deref(cur.name))
 }
 
-// refusal says who holds item and, when the writer stated somebody, whom. An
-// id is never shown.
+// refusal says who holds item and, when the writer stated somebody, whom, and
+// how the write would go through. An id is never shown.
 func (e expectation) refusal(item string, cur held) string {
 	now, expected := "nobody", ""
 	if !blank(cur.name) {
@@ -298,32 +301,50 @@ func (e expectation) refusal(item string, cur held) string {
 	case e.id != nil:
 		expected = ", not to the holder that " + wireExpectedID + " names"
 	}
-	return item + " is assigned to " + now + " now" + expected
+	stated := wireExpectedName
+	switch {
+	case e.hasName && e.hasID:
+		stated += " and " + wireExpectedID
+	case e.hasID:
+		stated = wireExpectedID
+	}
+	out := item + " is assigned to " + now + " now" + expected + ", so nothing was changed. "
+	if blank(cur.name) {
+		return out + "To assign it, send the same update without " + stated + "."
+	}
+	return out + "Ask the holder first. To hand it over on purpose, send the same update without " + stated + " and with " + overwriteWay + "."
 }
 
+// overwriteParam makes a write go through that the holder's 409 refused.
+const (
+	overwriteParam = "overwriteAssignee=true"
+	overwriteWay   = "?" + overwriteParam + " (qits work update: --overwrite-assignee)"
+)
+
 // requireExpected: a write that changes who holds cur is a 409 when its
-// writer states another holder than the present one. A project agent that
-// states nothing expects nobody, unless it holds the item itself or says that
-// it overwrites; for everybody else the statement is optional.
-func (s Service) requireExpected(ctx context.Context, c caller.Caller, cur store.Entity, change holderChange, e expectation) error {
+// writer states another holder than the present one, and when somebody holds
+// the item and the writer neither states them nor says that it overwrites.
+// That is so for everybody, also for the holder.
+func (s Service) requireExpected(ctx context.Context, cur store.Entity, change holderChange, e expectation) error {
 	now := heldBy(cur)
 	if !change.changes(now) {
 		return nil
 	}
-	var why string
+	refused := &app.HTTPError{Status: http.StatusConflict, Holder: strings.TrimSpace(deref(now.name))}
 	switch {
 	case e.given():
 		if e.fits(now) {
 			return nil
 		}
-		why = e.refusal(s.nameOf(ctx, cur), now)
-	case e.overwrite || !c.IsProjectAgent() || blank(now.name) || now.isAgent(agentOf(c), s.projectAgentName(ctx, c, cur.ProjectID)):
+		refused.Code, refused.Message = AssigneeChanged, e.refusal(s.nameOf(ctx, cur), now)
+	case e.overwrite || blank(now.name):
 		return nil
 	default:
-		why = s.nameOf(ctx, cur) + " is assigned to " + *now.name + ". To change that, ask the holder first, then state who holds it now in " +
-			wireExpectedID + " or " + wireExpectedName
+		refused.Code, refused.SendAgainWith = AssigneeHeld, overwriteParam
+		refused.Message = s.nameOf(ctx, cur) + " is assigned to " + refused.Holder + ", so nothing was changed. Ask the holder first. " +
+			"To hand it over on purpose, send the same update with " + overwriteWay + "."
 	}
-	return &app.HTTPError{Status: http.StatusConflict, Code: AssigneeChanged, Message: why}
+	return refused
 }
 
 // errHolderMoved: the item got another holder between the judgement of a
