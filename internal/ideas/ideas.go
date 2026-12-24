@@ -55,7 +55,6 @@ func badRequest(msg string) error { return &app.HTTPError{Status: http.StatusBad
 type Idea struct {
 	ID                   string  `json:"id"`
 	QualifiedID          *string `json:"qualifiedId"`
-	ProjectID            string  `json:"projectId"`
 	ProjectSlug          *string `json:"projectSlug"`
 	Title                string  `json:"title"`
 	Description          *string `json:"description"`
@@ -114,7 +113,7 @@ func wire(i store.Idea, slug string, n numbers) Idea {
 	if slug != "" {
 		project = &slug
 	}
-	return Idea{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), ProjectID: i.ProjectID, ProjectSlug: project, Title: i.Title,
+	return Idea{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), ProjectSlug: project, Title: i.Title,
 		Description: i.Description, EnabledBy: i.EnabledBy, EnabledByQualifiedID: n.qualified(slug, i.EnabledBy),
 		Status: i.Status, Archived: i.Archived, ArchiveReason: i.ArchiveReason, ArchivedAt: events.InstantPtr(i.ArchivedAt),
 		Priority: i.Priority, CreatedAt: events.Instant(i.CreatedAt), UpdatedAt: events.Instant(i.UpdatedAt)}
@@ -538,7 +537,7 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 		enablerQID = enabler.QualifiedID
 	}
 	w := wire(i, slug, nil)
-	return Detail{ID: w.ID, QualifiedID: w.QualifiedID, ProjectID: w.ProjectID, ProjectSlug: w.ProjectSlug, Title: w.Title, Description: w.Description,
+	return Detail{ID: w.ID, QualifiedID: w.QualifiedID, ProjectID: i.ProjectID, ProjectSlug: w.ProjectSlug, Title: w.Title, Description: w.Description,
 		EnabledBy: w.EnabledBy, EnabledByQualifiedID: enablerQID, EnabledByIdea: enabler, Status: w.Status, Archived: w.Archived, ArchiveReason: w.ArchiveReason, ArchivedAt: w.ArchivedAt,
 		Priority: w.Priority, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt, Inspired: inspired, Enables: enables}, nil
 }

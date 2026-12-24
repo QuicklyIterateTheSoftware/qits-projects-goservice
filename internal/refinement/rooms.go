@@ -435,13 +435,10 @@ func (r Rooms) mint(ctx context.Context, room store.Refinement) store.Refinement
 
 // Dto is a room as the APIs answer it (Java RefinementDto).
 type Dto struct {
-	ID           int64   `json:"id"`
-	EntityID     string  `json:"entityId"`
-	QualifiedID  *string `json:"qualifiedId"`
-	EpicID       string  `json:"epicId"`
-	ProjectID    string  `json:"projectId"`
-	ProjectSlug  *string `json:"projectSlug"`
-	RepositoryID string  `json:"repositoryId"`
+	ID          int64   `json:"id"`
+	EntityID    string  `json:"entityId"`
+	QualifiedID *string `json:"qualifiedId"`
+	ProjectSlug *string `json:"projectSlug"`
 	// RepositoryName is the project's wrapper's: a room has no other.
 	RepositoryName *string `json:"repositoryName"`
 	Label          string  `json:"label"`
@@ -481,8 +478,8 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	if qualified != nil {
 		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
 	}
-	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified, EpicID: room.EntityID,
-		ProjectID: room.ProjectID, ProjectSlug: project, RepositoryID: room.RepositoryID, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
+	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified,
+		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Instant(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
 		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/", AgentID: agent}
 }

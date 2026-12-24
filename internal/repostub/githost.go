@@ -43,7 +43,6 @@ func toRow(rec githost.RepositoryRecord) app.RepositoryRow {
 		ID:        rec.ID,
 		BackupURL: rec.BackupURL,
 		Component: rec.Component,
-		ProjectID: rec.ProjectID,
 	}
 	if rec.Name != nil {
 		row.Name = *rec.Name

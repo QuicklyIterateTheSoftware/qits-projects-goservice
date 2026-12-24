@@ -27,7 +27,7 @@ type Stub struct {
 func (s Stub) CreateWrapper(_ context.Context, projectID, slug, upstream string) (app.RepositoryRow, error) {
 	name := slug + "-" + slug
 	row := app.RepositoryRow{
-		ID: ids.New().String(), Name: name, MainBranch: "main", Archetype: "PROJECT", ProjectID: projectID,
+		ID: ids.New().String(), Name: name, MainBranch: "main", Archetype: "PROJECT",
 		CloneURL: s.GithostURL + "/git/" + url.PathEscape(slug) + "/" + url.PathEscape(name),
 	}
 	if upstream != "" {
@@ -46,7 +46,7 @@ const AgentConfigName = "qits-agent-config"
 // finds an existing one.
 func (s Stub) EnsureAgentConfig(_ context.Context, projectID, slug string) (app.RepositoryRow, bool, error) {
 	row := app.RepositoryRow{
-		ID: ids.New().String(), Name: AgentConfigName, MainBranch: "main", Archetype: "AGENT_CONFIG", ProjectID: projectID,
+		ID: ids.New().String(), Name: AgentConfigName, MainBranch: "main", Archetype: "AGENT_CONFIG",
 		CloneURL: s.GithostURL + "/git/" + url.PathEscape(slug) + "/" + AgentConfigName,
 	}
 	s.log().Warn("no agent configuration repository was created: the githost writes come with qits-3396", "project", projectID)

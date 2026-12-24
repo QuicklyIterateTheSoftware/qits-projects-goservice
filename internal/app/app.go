@@ -570,13 +570,13 @@ type Githost interface {
 // RepositoryRow is a repository as the Java service answers it (Java
 // RepositoryDto).
 type RepositoryRow struct {
-	ID         string  `json:"id"`
+	// ID is what the githost is asked with; the answer names the repository.
+	ID         string  `json:"-"`
 	Name       string  `json:"name"`
 	BackupURL  *string `json:"backupUrl"`
 	MainBranch string  `json:"mainBranch"`
 	Archetype  string  `json:"archetype"`
 	Component  *string `json:"component"`
-	ProjectID  string  `json:"projectId"`
 	LastBackup *string `json:"lastBackup"`
 	CloneURL   string  `json:"cloneUrl"`
 }

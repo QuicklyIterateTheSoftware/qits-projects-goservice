@@ -64,7 +64,7 @@ func TestEpicResolutionDiscardsTheRoom(t *testing.T) {
 		}
 		f.refused(404, "No refinement "+id, "GET", "/refinements/"+id, f.admin, nil)
 		for _, r := range f.must(200, "GET", "/projects/p-alpha/refinements", f.admin, nil)["refinements"].([]any) {
-			if r.(map[string]any)["epicId"] == successor {
+			if r.(map[string]any)["entityId"] == successor {
 				t.Fatal("the successor has no room of its own", r)
 			}
 		}
