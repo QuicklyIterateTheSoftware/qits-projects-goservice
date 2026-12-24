@@ -138,6 +138,11 @@ func TestAWriteReplacesTheSurfaceAndLeavesARevision(t *testing.T) {
 		len(out["mcpServers"].([]any)) != 0 || out["disabledPlugins"] == nil || len(out["disabledPlugins"].([]any)) != 0 {
 		t.Fatal(code, out)
 	}
+	// AGY is persisted through V0019's check constraint on agent_surface_configuration.
+	code, out = f.call("PUT", "/agent-surfaces/project.desk", f.admin, map[string]any{"harness": "AGY", "model": "gemini-4-neon", "effort": "high", "permissionMode": "SKIP_PERMISSIONS"})
+	if code != 200 || out["harness"] != "AGY" || out["model"] != "gemini-4-neon" || out["effort"] != "high" {
+		t.Fatal(code, out)
+	}
 	// Disabled plugins are trimmed, deduplicated, sorted, persisted, and included in revision snapshots.
 	withPlugins := work("with plugins")
 	withPlugins["disabledPlugins"] = []any{" beta ", "alpha", "beta", " alpha "}
@@ -190,10 +195,10 @@ func TestAWriteRefusesWhatNoLaunchCarries(t *testing.T) {
 		body any
 		want string
 	}{
-		{nil, "Unknown harness: null (known: CLAUDE, KIMI)"},
-		{"null", "Unknown harness: null (known: CLAUDE, KIMI)"},
-		{with("harness", "claude"), "Unknown harness: claude (known: CLAUDE, KIMI)"},
-		{with("harness", " "), "Unknown harness:   (known: CLAUDE, KIMI)"},
+		{nil, "Unknown harness: null (known: CLAUDE, KIMI, AGY)"},
+		{"null", "Unknown harness: null (known: CLAUDE, KIMI, AGY)"},
+		{with("harness", "claude"), "Unknown harness: claude (known: CLAUDE, KIMI, AGY)"},
+		{with("harness", " "), "Unknown harness:   (known: CLAUDE, KIMI, AGY)"},
 		{with("permissionMode", nil), "Unknown permission mode: null (known: SKIP_PERMISSIONS, PROMPT)"},
 		{with("mcpServers", []any{map[string]any{"server": "repository"}}), "Unknown MCP server: repository (known: qits)"},
 		{with("mcpServers", []any{map[string]any{}}), "Unknown MCP server: null (known: qits)"},

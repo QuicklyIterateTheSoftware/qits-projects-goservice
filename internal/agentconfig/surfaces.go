@@ -294,7 +294,7 @@ func parseEnum(v *string, known []string) (string, bool) {
 func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (Configuration, error) {
 	harness, ok := parseEnum(r.Harness, agentdefaults.Harnesses())
 	if !ok {
-		return Configuration{}, badRequest("Unknown harness: " + orNull(r.Harness) + " (known: CLAUDE, KIMI)")
+		return Configuration{}, badRequest("Unknown harness: " + orNull(r.Harness) + " (known: CLAUDE, KIMI, AGY)")
 	}
 	mode, ok := parseEnum(r.PermissionMode, agentdefaults.PermissionModes())
 	if !ok {

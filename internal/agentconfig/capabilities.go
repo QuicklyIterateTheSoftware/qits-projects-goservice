@@ -21,14 +21,20 @@ type (
 // shippedCapability is a harness nobody reported (Java
 // AgentCapabilityDefaults.shipped): not authenticated, because nobody looked.
 func shippedCapability(harness string) Capability {
-	claude := harness == agentdefaults.HarnessClaude
-	c := Capability{Harness: harness, Models: []string{}, EffortSupported: claude, EffortLevels: []string{},
+	c := Capability{Harness: harness, Models: []string{}, EffortSupported: false, EffortLevels: []string{},
 		AuthDetail: "No container has reported; nobody has checked whether this harness is signed in.",
 		Shipped:    true, OtherImageVersions: []ImageVersion{},
 		ImageVersion: "", HarnessVersion: "", ModelsEnumerated: false, Authenticated: false, ProbeFailed: false, ProbeDetail: "", ReportedBy: "", ReportedAt: nil}
-	if claude {
+	switch harness {
+	case agentdefaults.HarnessClaude:
+		c.EffortSupported = true
 		c.Models = []string{"opus", "sonnet", "haiku", "fable"}
 		c.EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+	case agentdefaults.HarnessAgy: // qits-5160: Antigravity, shaped like Claude
+		c.EffortSupported = true
+		c.Models = []string{"gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen",
+			"gemini-pro-orchestrator", "claude-opus-5-5", "claude-sonnet-5-5"}
+		c.EffortLevels = []string{"none", "low", "medium", "high", "xhigh", "max"}
 	}
 	return c
 }
@@ -81,7 +87,10 @@ type CapabilityReport = apigen.CapabilityReportRequest
 
 // Record writes a report, one row per (harness, image version): a
 // container restarting on the same build replaces its own row. It answers
-// the number of rows written; an unknown harness writes none.
+// the number of rows written. A harness this build does not know yet — one a
+// newer image probes — is skipped with a warning rather than refusing the
+// report, so the harnesses it does know are still recorded (qits-5160); a
+// report entry naming no harness at all is malformed and still refused.
 func (s Service) Record(ctx context.Context, r CapabilityReport) (int, error) {
 	if len(r.Capabilities) == 0 {
 		return 0, badRequest("A capability report must name at least one harness")
@@ -92,11 +101,17 @@ func (s Service) Record(ctx context.Context, r CapabilityReport) (int, error) {
 		reporter = wording.Trim(r.ReportedBy)
 	}
 	now := s.D.Clock()
+	written := 0
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		for _, h := range r.Capabilities {
+			if wording.Blank(h.Harness) {
+				return badRequest("A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)")
+			}
 			harness, ok := parseEnum(h.Harness, agentdefaults.Harnesses())
 			if !ok {
-				return badRequest("Unknown harness in capability report: " + orNull(h.Harness) + " (known: CLAUDE, KIMI)")
+				s.log().Warn("skipping an unknown harness in a capability report", "harness", *h.Harness,
+					"reportedBy", reporter, "imageVersion", image)
+				continue
 			}
 			levels := []string{}
 			if enum.Or(h.EffortSupported) {
@@ -109,13 +124,14 @@ func (s Service) Record(ctx context.Context, r CapabilityReport) (int, error) {
 				ProbeDetail: h.ProbeDetail, ReportedBy: reporter, ReportedAt: now}); err != nil {
 				return err
 			}
+			written++
 		}
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	return len(r.Capabilities), nil
+	return written, nil
 }
 
 // nullsSpelled is a list as Java's String.join writes it: a null as "null".

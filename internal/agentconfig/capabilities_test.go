@@ -30,6 +30,11 @@ func TestNothingReportedAnswersTheShippedCatalogue(t *testing.T) {
 	if kimi["harness"] != "KIMI" || len(kimi["models"].([]any)) != 0 || kimi["effortSupported"] != false || kimi["shipped"] != true {
 		t.Fatal(kimi)
 	}
+	if agy := harnessOf(out, 2); agy["harness"] != "AGY" || agy["shipped"] != true || agy["effortSupported"] != true ||
+		strings.Join(asStrings(agy["effortLevels"]), ",") != "none,low,medium,high,xhigh,max" ||
+		!strings.HasPrefix(strings.Join(asStrings(agy["models"]), ","), "gemini-4-neon,") {
+		t.Fatal(agy)
+	}
 }
 
 func TestTheNewestReportWins(t *testing.T) {
@@ -75,8 +80,8 @@ func TestAReportNamesKnownHarnesses(t *testing.T) {
 	}{
 		{nil, "A capability report must name at least one harness"},
 		{report("1"), "A capability report must name at least one harness"},
-		{report("1", map[string]any{"harness": "claude"}), "Unknown harness in capability report: claude (known: CLAUDE, KIMI)"},
-		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{}), "Unknown harness in capability report: null (known: CLAUDE, KIMI)"},
+		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{}), "A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)"},
+		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{"harness": " "}), "A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)"},
 	} {
 		if code, out := f.call("PUT", "/agent-capabilities", f.admin, c.body); code != 400 || out["message"] != c.want {
 			t.Errorf("%v: %d %v", c.body, code, out)
@@ -84,6 +89,21 @@ func TestAReportNamesKnownHarnesses(t *testing.T) {
 	}
 	// A refused report writes nothing, not even its valid harnesses.
 	if _, out := f.call("GET", "/agent-capabilities", f.admin, nil); harnessOf(out, 0)["shipped"] != true {
+		t.Fatal(out)
+	}
+}
+
+// A harness a newer image probes and this build does not know is skipped, not
+// refused: the harnesses it knows are still recorded (qits-5160).
+func TestAnUnknownHarnessIsSkipped(t *testing.T) {
+	f := setup(t)
+	code, out := f.call("PUT", "/agent-capabilities", f.admin, report("1",
+		map[string]any{"harness": "FUTURE"}, map[string]any{"harness": "claude"}, map[string]any{"harness": "AGY", "harnessVersion": "1.6.4"}))
+	if code != 200 || out["recorded"] != float64(1) {
+		t.Fatal(code, out)
+	}
+	_, out = f.call("GET", "/agent-capabilities", f.admin, nil)
+	if a := harnessOf(out, 2); a["harness"] != "AGY" || a["shipped"] != false || a["harnessVersion"] != "1.6.4" {
 		t.Fatal(out)
 	}
 }

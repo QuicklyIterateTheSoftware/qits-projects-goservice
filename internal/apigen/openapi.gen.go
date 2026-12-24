@@ -51,6 +51,7 @@ type AgentHarness struct{ isAgentHarness string }
 var (
 	AgentHarnessClaude = AgentHarness{"CLAUDE"}
 	AgentHarnessKimi   = AgentHarness{"KIMI"}
+	AgentHarnessAgy    = AgentHarness{"AGY"}
 )
 
 // ParseAgentHarness is the AgentHarness that s names, or an *apicall.EnumError.
@@ -60,6 +61,8 @@ func ParseAgentHarness(s string) (AgentHarness, error) {
 		return AgentHarnessClaude, nil
 	case "KIMI":
 		return AgentHarnessKimi, nil
+	case "AGY":
+		return AgentHarnessAgy, nil
 	}
 	return AgentHarness{}, &apicall.EnumError{Enum: "AgentHarness", Value: s}
 }
@@ -1171,7 +1174,7 @@ type GuideVariantsResponse struct {
 
 // HarnessCapabilityReport is the document's schema.
 type HarnessCapabilityReport struct {
-	// CLAUDE or KIMI
+	// CLAUDE, KIMI or AGY. A harness this service does not know is skipped, not refused.
 	Harness *string `json:"harness"`
 	// What the binary answers for --version. Empty when unread.
 	HarnessVersion string `json:"harnessVersion,omitempty"`

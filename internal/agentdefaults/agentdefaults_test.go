@@ -203,7 +203,7 @@ func TestRollouts(t *testing.T) {
 
 func TestVocabulary(t *testing.T) {
 	if !slices.Equal(BuiltInServers(), []string{"qits"}) || !slices.Equal(ReservedServerKeys(), []string{"repository", "observability", "actions", "qits"}) ||
-		!slices.Equal(Harnesses(), []string{"CLAUDE", "KIMI"}) || !slices.Equal(PermissionModes(), []string{"SKIP_PERMISSIONS", "PROMPT"}) {
+		!slices.Equal(Harnesses(), []string{"CLAUDE", "KIMI", "AGY"}) || !slices.Equal(PermissionModes(), []string{"SKIP_PERMISSIONS", "PROMPT"}) {
 		t.Fatal("the vocabulary moved")
 	}
 }
