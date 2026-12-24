@@ -70,6 +70,7 @@ components:
       enum:
       - CLAUDE
       - KIMI
+      - AGY
     AgentHarnessCapabilityDto:
       type: object
       required: [harness, imageVersion, harnessVersion, models, modelsEnumerated, effortSupported,
@@ -1236,7 +1237,8 @@ components:
       properties:
         harness:
           type: [string, "null"]
-          description: CLAUDE or KIMI
+          description: CLAUDE, KIMI or AGY. A harness this service does not know is skipped,
+            not refused.
         harnessVersion:
           type: string
           description: What the binary answers for --version. Empty when unread.

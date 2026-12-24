@@ -70,12 +70,13 @@ func ReservedServerKeys() []string {
 const (
 	HarnessClaude   = "CLAUDE"
 	HarnessKimi     = "KIMI"
+	HarnessAgy      = "AGY"
 	SkipPermissions = "SKIP_PERMISSIONS"
 	Prompt          = "PROMPT"
 )
 
 // Harnesses are the known harnesses.
-func Harnesses() []string { return []string{HarnessClaude, HarnessKimi} }
+func Harnesses() []string { return []string{HarnessClaude, HarnessKimi, HarnessAgy} }
 
 // PermissionModes are the known permission modes.
 func PermissionModes() []string { return []string{SkipPermissions, Prompt} }

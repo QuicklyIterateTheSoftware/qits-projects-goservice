@@ -41,6 +41,38 @@
       "reportedAt": null,
       "shipped": true,
       "otherImageVersions": []
+    },
+    {
+      "harness": "AGY",
+      "imageVersion": "",
+      "harnessVersion": "",
+      "models": [
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-helium",
+        "gemini-4-hydrogen",
+        "gemini-pro-orchestrator",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "modelsEnumerated": false,
+      "effortSupported": true,
+      "effortLevels": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "authenticated": false,
+      "authDetail": "No container has reported; nobody has checked whether this harness is signed in.",
+      "probeFailed": false,
+      "probeDetail": "",
+      "reportedBy": "",
+      "reportedAt": null,
+      "shipped": true,
+      "otherImageVersions": []
     }
   ]
 }
