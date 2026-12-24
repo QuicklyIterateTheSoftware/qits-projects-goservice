@@ -306,6 +306,17 @@ A Go service that uses Postgres uses sqlc on pgx. No ORM.
 - Commit the generated code. CI fails when it is stale: run `sqlc generate` again.
 - The CI image and the workspace image carry `sqlc`.
 
+## See what a program you start does
+
+In a workspace, `qits-with-telemetry <program> [<argument>...]` runs one program and sends its traces and
+logs to qits-observability, for example `qits-with-telemetry go run .`. It prints the `qits observe query`
+call that shows them. Use it to follow a service you started by hand, not for tests. The program needs an
+OpenTelemetry SDK that speaks OTLP over HTTP. `qits-with-telemetry --help` has the rest.
+
+It is off unless you ask for it. Everybody who may read the project can read the records, for 24 hours.
+Known forms of secrets are masked, a secret in a sentence and customer data are not: never use it with
+real customer data.
+
 ## Verify each deliverable on the running platform
 
 For every deliverable, check it on the live platform, as far as is sensibly
