@@ -85,7 +85,7 @@ func TestResolve(t *testing.T) {
 	if _, err := resolve.Project(gone, q, "alpha"); err == nil || status(err) != 0 {
 		t.Fatal(err)
 	}
-	for named, want := range map[string]string{"p-1": "p-1", "alpha": "p-1", "Alpha": "Alpha", "gone": "gone", "a b": "a b", "": ""} {
+	for named, want := range map[string]string{"p-1": "p-1", "alpha": "p-1", "Alpha": "", "gone": "", "a b": "", "": ""} {
 		if id, err := resolve.ProjectID(bg, q, named); err != nil || id != want {
 			t.Fatal(named, id, err)
 		}

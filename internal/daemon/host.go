@@ -68,7 +68,7 @@ type Host struct {
 	Elsewhere func(ctx context.Context, projectID string) bool
 
 	// ProjectID is the id of the project the proxy's path names, by its id or
-	// its slug; the name itself when it names none. Nil takes only ids.
+	// its slug; empty when there is none. Nil takes only ids.
 	ProjectID func(ctx context.Context, name string) (string, error)
 
 	log *slog.Logger
@@ -201,7 +201,8 @@ const (
 	msgUnreachable  = "The project agent could not be reached."
 )
 
-// projectID is the id of the project name names in the proxy's path. A
+// projectID is the id of the project name names in the proxy's path, empty when
+// there is none. A
 // connected daemon's is known without a look-up, so an open page keeps its desk
 // while the database is away.
 func (h *Host) projectID(ctx context.Context, name string) (string, error) {
@@ -238,6 +239,10 @@ func (h *Host) Container() http.Handler {
 		if !c.HasAny(caller.System, caller.Admin, caller.AdminAgent) && !(c.Has(caller.DeskAdmin) && c.CoversProject(projectID)) {
 			h.log.Info("refused the project daemon proxy", "subject", c.Subject(), "project", projectID)
 			respond(w, http.StatusForbidden, msgNotYours)
+			return
+		}
+		if projectID == "" {
+			respond(w, http.StatusNotFound, "No project has the id or slug '"+named+"'.")
 			return
 		}
 		if h.Elsewhere != nil && h.Elsewhere(r.Context(), projectID) {
