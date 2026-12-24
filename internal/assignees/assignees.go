@@ -12,17 +12,12 @@ import (
 	"sync"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// The types of a holder.
-const (
-	User  = "USER"
-	Agent = "AGENT"
-)
-
 // Types are the types of a holder.
-var Types = []string{User, Agent}
+var Types = []string{apigen.AssigneeTypeUser.String(), apigen.AssigneeTypeAgent.String()}
 
 // The prefixes that say which of the two a name means.
 const (
@@ -155,7 +150,7 @@ func peopleOf(rows []Person) []Holder {
 	out := make([]Holder, 0, len(rows))
 	for _, p := range rows {
 		if p.Username != "" && p.Subject != "" {
-			out = append(out, Holder{User, p.Subject, p.Username})
+			out = append(out, Holder{apigen.AssigneeTypeUser.String(), p.Subject, p.Username})
 		}
 	}
 	return out
@@ -200,7 +195,7 @@ func machinesOf(rows []workspaces.LiveAgent) []Holder {
 	var out []Holder
 	for _, a := range rows {
 		if n := a.DisplayName(); n != "" {
-			out = append(out, Holder{Agent, a.AgentID, n})
+			out = append(out, Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, n})
 		}
 	}
 	return out
@@ -210,7 +205,7 @@ func machinesOf(rows []workspaces.LiveAgent) []Holder {
 // "" for none.
 func SplitName(stated string) (typ, name string) {
 	stated = strings.TrimSpace(stated)
-	for prefix, t := range map[string]string{userPrefix: User, agentPrefix: Agent} {
+	for prefix, t := range map[string]string{userPrefix: apigen.AssigneeTypeUser.String(), agentPrefix: apigen.AssigneeTypeAgent.String()} {
 		if len(stated) >= len(prefix) && strings.EqualFold(stated[:len(prefix)], prefix) {
 			return t, strings.TrimSpace(stated[len(prefix):])
 		}
@@ -239,12 +234,12 @@ func named(all []Holder, name string) []Holder {
 // candidates are all who could be meant: users, agents, or both when typ is
 // "".
 func (d *Directory) candidates(ctx context.Context, p Project, typ string, fresh bool) (users, agents []Holder, err error) {
-	if typ != Agent {
+	if typ != apigen.AssigneeTypeAgent.String() {
 		if users, err = d.people(ctx, fresh); err != nil {
 			return nil, nil, err
 		}
 	}
-	if typ != User {
+	if typ != apigen.AssigneeTypeUser.String() {
 		if agents, err = d.machines(ctx, p.Slug, fresh); err != nil {
 			return nil, nil, err
 		}
@@ -271,9 +266,9 @@ func (d *Directory) ByName(ctx context.Context, p Project, stated string) (Holde
 	case len(u)+len(a) == 0:
 		what := "neither a user nor a live agent of " + p.Slug
 		switch typ {
-		case User:
+		case apigen.AssigneeTypeUser.String():
 			what = "no user"
-		case Agent:
+		case apigen.AssigneeTypeAgent.String():
 			what = "no live agent of " + p.Slug
 		}
 		return Holder{}, &Refused{"assignee " + name + " is " + what + ". " + valid(typ, p, users, agents)}
@@ -283,7 +278,7 @@ func (d *Directory) ByName(ctx context.Context, p Project, stated string) (Holde
 		return Holder{}, &Refused{"assignee " + name + " names more than one user: " + names(u) + ". Write the name exactly"}
 	case len(a) > 1:
 		return Holder{}, &Refused{"assignee " + name + " names more than one live agent of " + p.Slug +
-			": state assigneeType " + Agent + " and the agent's id as assigneeId"}
+			": state assigneeType " + apigen.AssigneeTypeAgent.String() + " and the agent's id as assigneeId"}
 	}
 	return append(u, a...)[0], nil
 }
@@ -291,7 +286,7 @@ func (d *Directory) ByName(ctx context.Context, p Project, stated string) (Holde
 // ByID is the user with that subject, or the agent of p with that id that is
 // not removed.
 func (d *Directory) ByID(ctx context.Context, p Project, typ, id string) (Holder, error) {
-	if typ == Agent {
+	if typ == apigen.AssigneeTypeAgent.String() {
 		return d.agentByID(ctx, p, id)
 	}
 	var users []Holder
@@ -304,7 +299,7 @@ func (d *Directory) ByID(ctx context.Context, p Project, typ, id string) (Holder
 			return users[i], nil
 		}
 	}
-	return Holder{}, &Refused{"assigneeId names no user. " + valid(User, p, users, nil)}
+	return Holder{}, &Refused{"assigneeId names no user. " + valid(apigen.AssigneeTypeUser.String(), p, users, nil)}
 }
 
 func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder, error) {
@@ -316,13 +311,13 @@ func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder
 		return Holder{}, &Unavailable{"qits-workspaces", err}
 	}
 	if a != nil && !a.Removed() && a.DisplayName() != "" && a.Of(p.Slug) {
-		return Holder{Agent, a.AgentID, a.DisplayName()}, nil
+		return Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, a.DisplayName()}, nil
 	}
 	agents, err := d.machines(ctx, p.Slug, false)
 	if err != nil {
 		return Holder{}, err
 	}
-	return Holder{}, &Refused{"assigneeId names no agent of " + p.Slug + " that still exists. " + valid(Agent, p, nil, agents)}
+	return Holder{}, &Refused{"assigneeId names no agent of " + p.Slug + " that still exists. " + valid(apigen.AssigneeTypeAgent.String(), p, nil, agents)}
 }
 
 // Identify is who an item's old assignee, a name without an id, means now;
@@ -358,7 +353,7 @@ func identify(users, agents []Holder, dispatched []workspaces.LiveAgent, name st
 	for _, a := range dispatched {
 		// One dispatched while its item's name was not known goes by the item all the same.
 		if n := cmp.Or(a.DisplayName(), item.QualifiedID); n != "" && item.Is(a.Item) {
-			return &Holder{Agent, a.AgentID, n}
+			return &Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, n}
 		}
 	}
 	return nil
@@ -367,10 +362,10 @@ func identify(users, agents []Holder, dispatched []workspaces.LiveAgent, name st
 // valid lists the names that can be stated.
 func valid(typ string, p Project, users, agents []Holder) string {
 	var out []string
-	if typ != Agent {
+	if typ != apigen.AssigneeTypeAgent.String() {
 		out = append(out, "Users: "+names(users))
 	}
-	if typ != User {
+	if typ != apigen.AssigneeTypeUser.String() {
 		out = append(out, "Live agents of "+p.Slug+": "+names(agents))
 	}
 	return strings.Join(out, ". ")

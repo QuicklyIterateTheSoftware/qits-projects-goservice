@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -37,12 +38,15 @@ func TestWorkWithoutADatabase(t *testing.T) {
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
 	q := s.q()
-	e := store.Entity{ID: "e", ProjectID: "p", Archetype: lifecycle.Ticket, Number: 1}
+	e := store.Entity{ID: "e", ProjectID: "p", Archetype: apigen.ArchetypeTicket.String(), Number: 1}
 	r := &row{Entity: e}
 	admin := caller.Self("dev")
 	for name, err := range map[string]error{
-		"get":           func() error { _, err := s.get(gone, e); return err }(),
-		"children":      func() error { _, err := s.children(gone, store.Entity{ID: "e", Archetype: lifecycle.Epic}); return err }(),
+		"get": func() error { _, err := s.get(gone, e); return err }(),
+		"children": func() error {
+			_, err := s.children(gone, store.Entity{ID: "e", Archetype: apigen.ArchetypeEpic.String()})
+			return err
+		}(),
 		"list":          func() error { _, err := s.list(gone, "p", listQuery{}); return err }(),
 		"briefs":        func() error { _, err := s.briefs(gone, "p", []string{"e"}); return err }(),
 		"treeOrder":     func() error { _, err := s.treeOrder(gone, "p"); return err }(),
@@ -53,12 +57,12 @@ func TestWorkWithoutADatabase(t *testing.T) {
 			return err
 		}(),
 		"wrapper":      func() error { _, _, err := s.repositoriesOf("p").wrapper(gone); return err }(),
-		"lookup":       func() error { _, err := lookup(gone, q, lifecycle.Ticket, "e"); return err }(),
+		"lookup":       func() error { _, err := lookup(gone, q, apigen.ArchetypeTicket.String(), "e"); return err }(),
 		"loadTree":     func() error { _, err := loadTree(gone, q, "e"); return err }(),
 		"requirePiece": s.requirePiece(gone, q, r, lifecycle.Refined),
 		"auditRoot":    func() error { _, err := auditRoot(gone, q, "e"); return err }(),
 		"move": func() error {
-			_, err := s.move(gone, lifecycle.Ticket, "e", "", lifecycle.Refined, mover{}, dropOutcome{})
+			_, err := s.move(gone, apigen.ArchetypeTicket.String(), "e", "", lifecycle.Refined, mover{}, dropOutcome{})
 			return err
 		}(),
 		"replaceNeeds":  func() error { _, err := s.replaceNeeds(gone, r, nil, nil); return err }(),
@@ -77,7 +81,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 		}(),
 		"openIssue":       func() error { _, err := Issues{S: s}.OpenIssue(gone, "p", "t", "d"); return err }(),
 		"resolveIssue":    Issues{S: s}.ResolveIssue(gone, "p-1", "r"),
-		"remove":          s.remove(gone, admin, store.Entity{ID: "e", Archetype: lifecycle.Feature}),
+		"remove":          s.remove(gone, admin, store.Entity{ID: "e", Archetype: apigen.ArchetypeFeature.String()}),
 		"reprioritize":    func() error { _, err := s.reprioritize(gone, admin, e, ptr("x"), nil); return err }(),
 		"workspaces":      func() error { _, err := s.projectWorkspaces(gone, "p"); return err }(),
 		"setColumn":       func() error { _, err := s.setColumn(gone, "e", nil, func(*row) {}); return err }(),

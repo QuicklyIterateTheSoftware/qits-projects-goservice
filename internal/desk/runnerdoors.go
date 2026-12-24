@@ -10,7 +10,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
-	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -102,10 +101,10 @@ func (s *Service) prompt(ctx context.Context, projectID, name, said string) Repl
 	case err != nil:
 		return Reply{Status: http.StatusServiceUnavailable, Message: "The project's agent could not be told: " + err.Error()}
 	}
-	out := apigen.NamedAgentPromptResponse{CommandID: nil, State: agentStarting, Delivered: false, Queued: true, Position: nil}
+	out := apigen.NamedAgentPromptResponse{CommandID: nil, State: apigen.NamedAgentStateStarting.String(), Delivered: false, Queued: true, Position: nil}
 	if running, err := s.running(ctx, projectID); err == nil {
 		if a, ok := running[name]; ok {
-			out.CommandID, out.State = a.CommandID, stateOf(a)
+			out.CommandID, out.State = a.CommandID, stateOf(a).String()
 		}
 	}
 	raw, err := json.Marshal(out)
@@ -142,18 +141,18 @@ func (s *Service) lastAnswer(ctx context.Context, projectID, name string) Reply 
 }
 
 // stateOf is a running agent's state as the named agents' door words it.
-func stateOf(a workspaces.RunningAgent) string {
+func stateOf(a workspaces.RunningAgent) apigen.NamedAgentState {
 	switch {
 	case a.RunState == Stopped:
-		return agentStopped
+		return apigen.NamedAgentStateStopped
 	case a.StartRefusal != nil:
-		return agentFailed
+		return apigen.NamedAgentStateFailed
 	case a.RunState != Running || a.CommandID == nil:
-		return agentStarting
+		return apigen.NamedAgentStateStarting
 	case busy(text(a.Activity)):
-		return agentBusy
+		return apigen.NamedAgentStateBusy
 	}
-	return agentIdle
+	return apigen.NamedAgentStateIdle
 }
 
 // Prompter is the desk trigger sweep's way into a project's desk (Java
@@ -196,7 +195,7 @@ func (p Prompter) Turn(ctx context.Context, projectID string) desktriggers.Readi
 	case a.MessageUnheard:
 		var r desktriggers.Reading
 		// An idle session that does not take it is an outage the sweep files; one that is not up yet is not idle.
-		if stateOf(a) == agentIdle {
+		if stateOf(a) == apigen.NamedAgentStateIdle {
 			r.IdleSince = a.WaitingSince
 		}
 		return r
@@ -220,7 +219,7 @@ func (p Prompter) Rest(ctx context.Context, projectID string) desktriggers.Rest 
 		return desktriggers.Rest{}
 	}
 	switch stateOf(a) {
-	case agentIdle, agentBusy: // its session is up
+	case apigen.NamedAgentStateIdle, apigen.NamedAgentStateBusy: // its session is up
 		return desktriggers.Rest{Idle: a.WaitingSince != nil || text(a.Activity) == activityIdle, Since: a.WaitingSince}
 	}
 	return desktriggers.Rest{}
@@ -234,9 +233,9 @@ func (s *Service) runnerViews(ctx context.Context, projectID string) ([]AgentVie
 	}
 	out := make([]AgentView, 0, len(Agents))
 	for _, a := range Agents {
-		v := AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, agentStopped), SessionID: nil, CommandID: nil}
+		v := AgentView{Name: a.Name, Surface: a.Surface, State: apigen.NamedAgentStateStopped, SessionID: nil, CommandID: nil}
 		if r, ok := running[a.Name]; ok {
-			v.State, v.SessionID, v.CommandID, v.AgentID = enum.Of(apigen.ParseNamedAgentState, stateOf(r)), r.SessionID, r.CommandID, r.AgentID
+			v.State, v.SessionID, v.CommandID, v.AgentID = stateOf(r), r.SessionID, r.CommandID, r.AgentID
 		}
 		out = append(out, v)
 	}
@@ -257,9 +256,9 @@ func (s *Service) runnerState(ctx context.Context, p store.Project, row store.Ge
 	var detail *string
 	for _, a := range running {
 		switch stateOf(a) {
-		case agentIdle, agentBusy:
+		case apigen.NamedAgentStateIdle, apigen.NamedAgentStateBusy:
 			return Running, nil
-		case agentFailed:
+		case apigen.NamedAgentStateFailed:
 			detail = a.StartRefusal
 		}
 	}

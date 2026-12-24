@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
@@ -37,13 +38,13 @@ func TestRegistryMatchesTheGoldenMaster(t *testing.T) {
 }
 
 func TestWordHelpers(t *testing.T) {
-	if w, ok := ParseTag(" reserved-for-human "); !ok || w != ReservedForHuman {
+	if w, ok := ParseTag(" reserved-for-human "); !ok || w != apigen.WorkTagReservedForHuman.String() {
 		t.Fatal(w, ok)
 	}
 	if _, ok := ParseTag("x"); ok {
 		t.Fatal("x is no tag")
 	}
-	if got := OrderTags([]string{Condition, ReservedForHuman, Condition}); !slices.Equal(got, Tags) {
+	if got := OrderTags([]string{apigen.WorkTagCondition.String(), apigen.WorkTagReservedForHuman.String(), apigen.WorkTagCondition.String()}); !slices.Equal(got, Tags) {
 		t.Fatal(got)
 	}
 	if w, ok := ParseOutcome("wont_do"); !ok || w != "WONT_DO" {
@@ -55,28 +56,28 @@ func TestWordHelpers(t *testing.T) {
 	if !OutcomeNamesSuccessor("DUPLICATE") || OutcomeNamesSuccessor("INVALID") {
 		t.Fatal("successor outcomes")
 	}
-	if Noun(Epic) != "Epic" || Noun("") != "" || Article(Epic) != "an" || Article(Task) != "a" || Article("") != "a" {
+	if Noun(apigen.ArchetypeEpic.String()) != "Epic" || Noun("") != "" || Article(apigen.ArchetypeEpic.String()) != "an" || Article(apigen.ArchetypeTask.String()) != "a" || Article("") != "a" {
 		t.Fatal("nouns")
 	}
-	if ParentKind(Task) != Feature || ParentKind(Feature) != Epic || ParentKind(Ticket) != "" {
+	if ParentKind(apigen.ArchetypeTask.String()) != apigen.ArchetypeFeature.String() || ParentKind(apigen.ArchetypeFeature.String()) != apigen.ArchetypeEpic.String() || ParentKind(apigen.ArchetypeTicket.String()) != "" {
 		t.Fatal("parents")
 	}
-	if ChildKind(Epic) != Feature || ChildKind(Feature) != Task || ChildKind(Task) != "" {
+	if ChildKind(apigen.ArchetypeEpic.String()) != apigen.ArchetypeFeature.String() || ChildKind(apigen.ArchetypeFeature.String()) != apigen.ArchetypeTask.String() || ChildKind(apigen.ArchetypeTask.String()) != "" {
 		t.Fatal("children")
 	}
-	if FreezeOwner(Task) != Epic || FreezeOwner(Ticket) != "" {
+	if FreezeOwner(apigen.ArchetypeTask.String()) != apigen.ArchetypeEpic.String() || FreezeOwner(apigen.ArchetypeTicket.String()) != "" {
 		t.Fatal("owners")
 	}
-	if !RunsNoPhase(Issue) || RunsNoPhase(Ticket) || !HasNeeds(Task) || HasNeeds(Issue) || !HasErrorIssue(Ticket) {
+	if !RunsNoPhase(apigen.ArchetypeIssue.String()) || RunsNoPhase(apigen.ArchetypeTicket.String()) || !HasNeeds(apigen.ArchetypeTask.String()) || HasNeeds(apigen.ArchetypeIssue.String()) || !HasErrorIssue(apigen.ArchetypeTicket.String()) {
 		t.Fatal("kinds")
 	}
-	if Initial(Issue) != Open || Initial(Epic) != Reported || !IsTerminal(Done) || IsTerminal(Dropped) {
+	if Initial(apigen.ArchetypeIssue.String()) != Open || Initial(apigen.ArchetypeEpic.String()) != Reported || !IsTerminal(Done) || IsTerminal(Dropped) {
 		t.Fatal("states")
 	}
 	if Finality(Done) != "DONE is final and has no exits — a follow-up is a new ticket or epic, which may refer to the done one" {
 		t.Fatal(Finality(Done))
 	}
-	if !IsStatus(Open) || IsStatus("X") || !IsLegalStatus(Issue, Open) || IsLegalStatus(Epic, Open) {
+	if !IsStatus(Open) || IsStatus("X") || !IsLegalStatus(apigen.ArchetypeIssue.String(), Open) || IsLegalStatus(apigen.ArchetypeEpic.String(), Open) {
 		t.Fatal("legal")
 	}
 	if !IsNeedable(Done) || IsNeedable(Open) {
@@ -85,7 +86,7 @@ func TestWordHelpers(t *testing.T) {
 	if PhaseStartedBy(Reported) != PhaseRefine || StartedStatusOf(ReadyForDev) != Implementing || EndOf("x") != "" {
 		t.Fatal("phases")
 	}
-	if PhaseRunFrom(Epic, "") != nil || PhaseRunFrom(Epic, Done) != nil || PhaseRunFrom(Task, Reported) != nil {
+	if PhaseRunFrom(apigen.ArchetypeEpic.String(), "") != nil || PhaseRunFrom(apigen.ArchetypeEpic.String(), Done) != nil || PhaseRunFrom(apigen.ArchetypeTask.String(), Reported) != nil {
 		t.Fatal("no phase")
 	}
 }
@@ -105,7 +106,7 @@ func TestNeedReached(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	got := Validate(Ticket, map[string]bool{PropTitle: true, PropRelatedTo: true}, "OPEN", true)
+	got := Validate(apigen.ArchetypeTicket.String(), map[apigen.EntityProperty]bool{apigen.EntityPropertyTitle: true, apigen.EntityPropertyRelatedTo: true}, "OPEN", true)
 	want := []string{
 		"a TICKET requires status, and none was given",
 		"a TICKET requires ticket type, and none was given",
@@ -116,26 +117,26 @@ func TestValidate(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}
-	ok := Validate(Ticket, map[string]bool{PropTitle: true, PropTicketType: true, PropStatus: true, PropSupersededBy: true}, Dropped, false)
+	ok := Validate(apigen.ArchetypeTicket.String(), map[apigen.EntityProperty]bool{apigen.EntityPropertyTitle: true, apigen.EntityPropertyTicketType: true, apigen.EntityPropertyStatus: true, apigen.EntityPropertySupersededBy: true}, Dropped, false)
 	if len(ok) != 0 {
 		t.Fatal(ok)
 	}
 }
 
 func TestGates(t *testing.T) {
-	if g := GatesOn(Ticket, Implemented, Verified); !slices.Equal(g, []string{GateQualityChecks}) {
+	if g := GatesOn(apigen.ArchetypeTicket.String(), Implemented, Verified); !slices.Equal(g, []string{GateQualityChecks}) {
 		t.Fatal(g)
 	}
-	if g := GatesOn(Epic, Refined, ReadyForDev); !slices.Equal(g, []string{GateAcceptanceCriteria, GatePersonApproval}) {
+	if g := GatesOn(apigen.ArchetypeEpic.String(), Refined, ReadyForDev); !slices.Equal(g, []string{GateAcceptanceCriteria, GatePersonApproval}) {
 		t.Fatal(g)
 	}
-	if g := GatesOn(Feature, Dropped, Verified); len(g) != 0 {
+	if g := GatesOn(apigen.ArchetypeFeature.String(), Dropped, Verified); len(g) != 0 {
 		t.Fatal(g)
 	}
-	if _, ok := MoveOf(Task, Reported, Done); ok {
+	if _, ok := MoveOf(apigen.ArchetypeTask.String(), Reported, Done); ok {
 		t.Fatal("a task does not close")
 	}
-	if MovesFrom(Issue, Reported) != nil || MovesFrom(Epic, Open) != nil {
+	if MovesFrom(apigen.ArchetypeIssue.String(), Reported) != nil || MovesFrom(apigen.ArchetypeEpic.String(), Open) != nil {
 		t.Fatal("cross moves")
 	}
 }

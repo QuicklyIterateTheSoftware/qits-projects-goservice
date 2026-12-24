@@ -234,7 +234,7 @@ func (r *row) wire(slug string, now time.Time) Item {
 		b := blockOf(e, now)
 		it.Blocked, it.BlockSource, it.BlockReason, it.BlockedBy, it.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
 	}
-	if lifecycle.SpecOf(e.Archetype).Permits(lifecycle.PropAcceptanceCriteria) {
+	if lifecycle.SpecOf(e.Archetype).Permits(apigen.EntityPropertyAcceptanceCriteria) {
 		it.AcceptanceCriteria = enum.JSON(append([]string{}, r.Criteria...))
 	}
 	return it
@@ -385,7 +385,7 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 		b := blockOf(e, now)
 		s.Blocked, s.BlockSource, s.BlockReason, s.BlockedBy, s.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
 	}
-	if r.Archetype == lifecycle.Ticket || r.Archetype == lifecycle.Epic {
+	if r.Archetype == apigen.ArchetypeTicket.String() || r.Archetype == apigen.ArchetypeEpic.String() {
 		countExcerpt()
 		s.Excerpt = Excerpt(lead(r.Description))
 	}

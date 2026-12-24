@@ -72,9 +72,9 @@ func reportOf(keys map[string]string, running []workspaces.RunningAgent) []repor
 		}
 		state := a.RunState
 		if state == Running && a.CommandID == nil {
-			state = agentStarting
+			state = apigen.NamedAgentStateStarting.String()
 		} else if state != Running && state != Stopped {
-			state = agentStarting // QUEUED: it waits for the workspace
+			state = apigen.NamedAgentStateStarting.String() // QUEUED: it waits for the workspace
 		}
 		out = append(out, reported{key: key, state: state, commandID: text(a.CommandID), sessionID: text(a.SessionID),
 			detail: text(a.StartRefusal)})
@@ -149,7 +149,7 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 		}
 		return Stopped
 	}
-	kept := p.FrontDeskLifecycle == AlwaysOn || p.DeliveryEnabled
+	kept := p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled
 	if kept || text(row.SessionID) != "" {
 		kind := KindSession
 		if p.DeliveryEnabled {

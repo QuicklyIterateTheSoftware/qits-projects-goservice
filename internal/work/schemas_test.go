@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
@@ -27,11 +28,11 @@ func golden(t *testing.T, path string) string {
 
 func TestTicketSchemasMatchTheGoldenMasters(t *testing.T) {
 	for door, file := range map[string]string{
-		doorCreate:     "the-archetype-registry/getWorkArchetypeSchema.json",
-		doorUpdate:     "the-archetype-registry-s-update-schema/getWorkArchetypeSchema.json",
-		doorTransition: "the-archetype-registry-s-transition-schema/getWorkArchetypeSchema.json",
+		apigen.GetWorkArchetypeSchemaDoorCreate.String():     "the-archetype-registry/getWorkArchetypeSchema.json",
+		apigen.GetWorkArchetypeSchemaDoorUpdate.String():     "the-archetype-registry-s-update-schema/getWorkArchetypeSchema.json",
+		apigen.GetWorkArchetypeSchemaDoorTransition.String(): "the-archetype-registry-s-transition-schema/getWorkArchetypeSchema.json",
 	} {
-		got, err := ojson.Marshal(Schema(lifecycle.Ticket, door))
+		got, err := ojson.Marshal(Schema(apigen.ArchetypeTicket.String(), door))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,14 +44,14 @@ func TestTicketSchemasMatchTheGoldenMasters(t *testing.T) {
 
 func TestEverySchemaIsAnObjectSchema(t *testing.T) {
 	for _, a := range lifecycle.Archetypes {
-		for _, d := range []string{doorCreate, doorUpdate, doorTransition} {
+		for _, d := range []string{apigen.GetWorkArchetypeSchemaDoorCreate.String(), apigen.GetWorkArchetypeSchemaDoorUpdate.String(), apigen.GetWorkArchetypeSchemaDoorTransition.String()} {
 			raw, err := ojson.Marshal(Schema(a, d))
 			if err != nil || !strings.Contains(string(raw), `"title":"`+a+" "+d+`"`) {
 				t.Fatalf("%s %s: %s %v", a, d, raw, err)
 			}
 		}
 	}
-	feature, _ := ojson.Marshal(Schema(lifecycle.Feature, doorTransition))
+	feature, _ := ojson.Marshal(Schema(apigen.ArchetypeFeature.String(), apigen.GetWorkArchetypeSchemaDoorTransition.String()))
 	if !strings.Contains(string(feature), `"required":["title","status","membership"]`) ||
 		!strings.Contains(string(feature), `"The id of an EPIC (its UUID)."`) {
 		t.Fatal(string(feature))
@@ -68,33 +69,33 @@ func TestCreateRefusalMessages(t *testing.T) {
 	for _, c := range []struct {
 		archetype, body, want string
 	}{
-		{lifecycle.Feature, `{"project":"p","parent":"x","title":"t"}`, "project is not taken: a FEATURE is never a root — name its parent (The id of an EPIC — its UUID or its qualified id (<projectSlug>-<n>).)"},
-		{lifecycle.Ticket, `{"parent":"x"}`, "parent is not taken: a TICKET is a root — name its project"},
-		{lifecycle.Epic, `{"dependsOn":"x"}`, dependsOnRetired},
-		{lifecycle.Issue, `{"needs":[]}`, "a ISSUE has no needs"},
-		{lifecycle.Epic, `{"errorIssue":"x"}`, "errorIssue is a ticket's alone: a EPIC is made from no error issue"},
-		{lifecycle.Epic, `{"slug":"x"}`, "slug is server-owned and never written"},
-		{lifecycle.Epic, `{"priority":1}`, "priority is not written at create: a new item starts at 0; rank it through PATCH /projects/api/work/{qualifiedId} or PUT /projects/api/work/{qualifiedId}/priority"},
-		{lifecycle.Epic, `{"outcome":"X"}`, "outcome is not written at create: it is stated with a move into DROPPED, through POST /projects/api/work/{qualifiedId}/status"},
-		{lifecycle.Issue, `{"inspiredBy":"x"}`, "unknown property: inspiredBy"},
-		{lifecycle.Feature, `{"assignee":"x"}`, "a FEATURE has no assignee"},
-		{lifecycle.Epic, `{"status":"x"}`, "status is not written at create: a new EPIC is REPORTED, and moves through POST /projects/api/work/{qualifiedId}/status"},
-		{lifecycle.Epic, `{"supersededBy":"x"}`, "supersededBy is not written at create: it is stated with a move into DROPPED, through POST /projects/api/work/{qualifiedId}/status"},
-		{lifecycle.Task, `{"implementedAt":"x"}`, "implementedAt is not written at create: the marker moves only while the epic is READY_FOR_DEV or IMPLEMENTING, and a create needs it REPORTED"},
-		{lifecycle.Epic, `{"tags":"x"}`, "tags must be an array of tags (RESERVED_FOR_HUMAN, CONDITION), or null"},
-		{lifecycle.Epic, `{"tags":["A",1]}`, "Unknown tags: A, 1 — tags must be one of RESERVED_FOR_HUMAN, CONDITION"},
-		{lifecycle.Epic, `{"tags":["A"]}`, "Unknown tag: A — tags must be one of RESERVED_FOR_HUMAN, CONDITION"},
-		{lifecycle.Epic, `{"needs":{}}`, "needs must be an array of needs, such as {item, status}, or null"},
-		{lifecycle.Epic, `{"needs":[1,{"item":"a","x":1}]}`, "needs[0] must be an object {item, status}; needs[1].x is not a member of a need: item and status; releaseRequest; repository, branch and project; or at"},
-		{lifecycle.Epic, `{"needs":[{"item":"a","at":"b"},{"releaseRequest":1},{"at":"x","branch":"y"}]}`, "needs[0] names more than one kind of need; state each as an entry of its own; needs[1].releaseRequest must be a string; needs[2] names more than one kind of need; state each as an entry of its own"},
-		{lifecycle.Epic, `{"acceptanceCriteria":[1]}`, "acceptanceCriteria must be an array of strings"},
-		{lifecycle.Epic, `{"acceptanceCriteria":[" ","a\nb","a. b. c","a b c d e f g h i j k l m n o p q r s t u"]}`, "acceptanceCriteria[0] is blank; acceptanceCriteria[1] contains a line break; one criterion is one line; acceptanceCriteria[2] has 2 '.' characters; at most one, so one criterion is one sentence; acceptanceCriteria[3] has 20 whitespace characters; fewer than 20 keeps it short"},
-		{lifecycle.Ticket, `{"errorIssue":1}`, "errorIssue must be a string, or null to clear it"},
-		{lifecycle.Ticket, `{"errorIssue":"x"}`, "errorIssue must be an error issue's fingerprint, 32 lower-case hex digits: x"},
-		{lifecycle.Epic, `{"title":1}`, "title must be a string"},
-		{lifecycle.Ticket, `{"ticketType":"X"}`, "ticketType must be one of [BUG, IMPROVEMENT, MAINTENANCE]: X"},
-		{lifecycle.Epic, `{"title":"  "}`, "title must not be blank"},
-		{lifecycle.Epic, `{}`, "title is required"},
+		{apigen.ArchetypeFeature.String(), `{"project":"p","parent":"x","title":"t"}`, "project is not taken: a FEATURE is never a root — name its parent (The id of an EPIC — its UUID or its qualified id (<projectSlug>-<n>).)"},
+		{apigen.ArchetypeTicket.String(), `{"parent":"x"}`, "parent is not taken: a TICKET is a root — name its project"},
+		{apigen.ArchetypeEpic.String(), `{"dependsOn":"x"}`, dependsOnRetired},
+		{apigen.ArchetypeIssue.String(), `{"needs":[]}`, "a ISSUE has no needs"},
+		{apigen.ArchetypeEpic.String(), `{"errorIssue":"x"}`, "errorIssue is a ticket's alone: a EPIC is made from no error issue"},
+		{apigen.ArchetypeEpic.String(), `{"slug":"x"}`, "slug is server-owned and never written"},
+		{apigen.ArchetypeEpic.String(), `{"priority":1}`, "priority is not written at create: a new item starts at 0; rank it through PATCH /projects/api/work/{qualifiedId} or PUT /projects/api/work/{qualifiedId}/priority"},
+		{apigen.ArchetypeEpic.String(), `{"outcome":"X"}`, "outcome is not written at create: it is stated with a move into DROPPED, through POST /projects/api/work/{qualifiedId}/status"},
+		{apigen.ArchetypeIssue.String(), `{"inspiredBy":"x"}`, "unknown property: inspiredBy"},
+		{apigen.ArchetypeFeature.String(), `{"assignee":"x"}`, "a FEATURE has no assignee"},
+		{apigen.ArchetypeEpic.String(), `{"status":"x"}`, "status is not written at create: a new EPIC is REPORTED, and moves through POST /projects/api/work/{qualifiedId}/status"},
+		{apigen.ArchetypeEpic.String(), `{"supersededBy":"x"}`, "supersededBy is not written at create: it is stated with a move into DROPPED, through POST /projects/api/work/{qualifiedId}/status"},
+		{apigen.ArchetypeTask.String(), `{"implementedAt":"x"}`, "implementedAt is not written at create: the marker moves only while the epic is READY_FOR_DEV or IMPLEMENTING, and a create needs it REPORTED"},
+		{apigen.ArchetypeEpic.String(), `{"tags":"x"}`, "tags must be an array of tags (RESERVED_FOR_HUMAN, CONDITION), or null"},
+		{apigen.ArchetypeEpic.String(), `{"tags":["A",1]}`, "Unknown tags: A, 1 — tags must be one of RESERVED_FOR_HUMAN, CONDITION"},
+		{apigen.ArchetypeEpic.String(), `{"tags":["A"]}`, "Unknown tag: A — tags must be one of RESERVED_FOR_HUMAN, CONDITION"},
+		{apigen.ArchetypeEpic.String(), `{"needs":{}}`, "needs must be an array of needs, such as {item, status}, or null"},
+		{apigen.ArchetypeEpic.String(), `{"needs":[1,{"item":"a","x":1}]}`, "needs[0] must be an object {item, status}; needs[1].x is not a member of a need: item and status; releaseRequest; repository, branch and project; or at"},
+		{apigen.ArchetypeEpic.String(), `{"needs":[{"item":"a","at":"b"},{"releaseRequest":1},{"at":"x","branch":"y"}]}`, "needs[0] names more than one kind of need; state each as an entry of its own; needs[1].releaseRequest must be a string; needs[2] names more than one kind of need; state each as an entry of its own"},
+		{apigen.ArchetypeEpic.String(), `{"acceptanceCriteria":[1]}`, "acceptanceCriteria must be an array of strings"},
+		{apigen.ArchetypeEpic.String(), `{"acceptanceCriteria":[" ","a\nb","a. b. c","a b c d e f g h i j k l m n o p q r s t u"]}`, "acceptanceCriteria[0] is blank; acceptanceCriteria[1] contains a line break; one criterion is one line; acceptanceCriteria[2] has 2 '.' characters; at most one, so one criterion is one sentence; acceptanceCriteria[3] has 20 whitespace characters; fewer than 20 keeps it short"},
+		{apigen.ArchetypeTicket.String(), `{"errorIssue":1}`, "errorIssue must be a string, or null to clear it"},
+		{apigen.ArchetypeTicket.String(), `{"errorIssue":"x"}`, "errorIssue must be an error issue's fingerprint, 32 lower-case hex digits: x"},
+		{apigen.ArchetypeEpic.String(), `{"title":1}`, "title must be a string"},
+		{apigen.ArchetypeTicket.String(), `{"ticketType":"X"}`, "ticketType must be one of [BUG, IMPROVEMENT, MAINTENANCE]: X"},
+		{apigen.ArchetypeEpic.String(), `{"title":"  "}`, "title must not be blank"},
+		{apigen.ArchetypeEpic.String(), `{}`, "title is required"},
 	} {
 		got := strings.Join(createRefusals(c.archetype, body(c.body)), "; ")
 		if !strings.Contains(got, c.want) {

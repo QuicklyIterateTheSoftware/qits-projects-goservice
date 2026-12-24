@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -310,7 +311,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 	if err != nil {
 		return Item{}, err
 	}
-	if archetype == lifecycle.Issue && !isDeskCaller(c) && !c.Has(caller.System) {
+	if archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.Has(caller.System) {
 		return Item{}, forbidden("Only the delivery desk or a platform service (qits:system) creates an issue.")
 	}
 	spec := lifecycle.SpecOf(archetype)
@@ -359,7 +360,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 	}
 	if pk := lifecycle.ParentKind(archetype); parent != nil && parent.Archetype != pk {
 		article := "a "
-		if pk == lifecycle.Epic {
+		if pk == apigen.ArchetypeEpic.String() {
 			article = "an "
 		}
 		refused = append(refused, "a "+archetype+"'s parent must be "+article+pk+": "+deref(text(body, wireParent))+" is a "+parent.Archetype)
@@ -414,9 +415,12 @@ type newRow struct {
 }
 
 // intake are the create's required texts, in Java's order and words.
-var intake = []struct{ prop, label string }{
-	{lifecycle.PropTitle, "title"}, {lifecycle.PropImpetus, "impetus"},
-	{lifecycle.PropTicketType, "type"}, {lifecycle.PropRepositoryID, "repositoryId"},
+var intake = []struct {
+	prop  apigen.EntityProperty
+	label string
+}{
+	{apigen.EntityPropertyTitle, "title"}, {apigen.EntityPropertyImpetus, "impetus"},
+	{apigen.EntityPropertyTicketType, "type"}, {apigen.EntityPropertyRepositoryID, "repositoryId"},
 }
 
 // insert is Java WorkEntityService.create: the row, its edge and its
@@ -426,9 +430,9 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	if spec.MayBeRoot && strings.TrimSpace(under) == "" {
 		return nil, badRequest("projectId is required")
 	}
-	values := map[string]*string{
-		lifecycle.PropTitle: w.title, lifecycle.PropImpetus: w.impetus,
-		lifecycle.PropTicketType: w.ticketType, lifecycle.PropRepositoryID: w.repositoryID,
+	values := map[apigen.EntityProperty]*string{
+		apigen.EntityPropertyTitle: w.title, apigen.EntityPropertyImpetus: w.impetus,
+		apigen.EntityPropertyTicketType: w.ticketType, apigen.EntityPropertyRepositoryID: w.repositoryID,
 	}
 	for _, f := range intake {
 		if slices.Contains(spec.RequiredAtCreate, f.prop) && blankToNil(values[f.prop]) == nil {
@@ -461,7 +465,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 				return nil, err
 			}
 		}
-		if owner.Archetype == lifecycle.Epic {
+		if owner.Archetype == apigen.ArchetypeEpic.String() {
 			if err := s.requireReported(ctx, owner); err != nil {
 				return nil, err
 			}
@@ -492,7 +496,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	if w.tags != nil {
 		r.Tags = w.tags
 	}
-	if spec.Permits(lifecycle.PropCreatedBy) {
+	if spec.Permits(apigen.EntityPropertyCreatedBy) {
 		r.CreatedBy = by
 	}
 	if w.inspiredBy != nil {
@@ -510,7 +514,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		if err != nil || rel.ProjectID != projectID || rel.ID == id {
 			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
 		}
-		if archetype == lifecycle.Issue {
+		if archetype == apigen.ArchetypeIssue.String() {
 			if err := s.requireIssueRelatedNeedsMet(ctx, q, rel); err != nil {
 				return nil, err
 			}
@@ -518,7 +522,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		r.RelatedTo = w.relatedTo
 	}
 	if w.errorIssue != nil {
-		if archetype != lifecycle.Ticket {
+		if archetype != apigen.ArchetypeTicket.String() {
 			return nil, badRequest(errorIssueNotPermitted(archetype))
 		}
 		if !errorIssueShape.MatchString(*w.errorIssue) {
@@ -608,23 +612,23 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 }
 
 // present are the registry properties the row holds (Java EntityState.of).
-func present(r *row) map[string]bool {
+func present(r *row) map[apigen.EntityProperty]bool {
 	e := r.Entity
 	has := func(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
-	return map[string]bool{
-		lifecycle.PropTitle: strings.TrimSpace(e.Title) != "", lifecycle.PropSlug: true,
-		lifecycle.PropDescription: has(e.Description), lifecycle.PropStatus: e.Status != "",
-		lifecycle.PropTicketType: e.TicketType != nil, lifecycle.PropImpetus: has(e.Impetus),
-		lifecycle.PropAssignee: has(e.Assignee), lifecycle.PropCreatedBy: has(e.CreatedBy),
-		lifecycle.PropSupersededBy: has(e.SupersededByEntityID), lifecycle.PropRepositoryID: has(e.RepositoryID),
-		lifecycle.PropImplementedAt: e.ImplementedAt != nil, lifecycle.PropImplementingAt: e.ImplementingAt != nil,
-		lifecycle.PropAcceptanceCriteria: len(r.Criteria) > 0, lifecycle.PropRelatedTo: has(e.RelatedTo),
+	return map[apigen.EntityProperty]bool{
+		apigen.EntityPropertyTitle: strings.TrimSpace(e.Title) != "", apigen.EntityPropertySlug: true,
+		apigen.EntityPropertyDescription: has(e.Description), apigen.EntityPropertyStatus: e.Status != "",
+		apigen.EntityPropertyTicketType: e.TicketType != nil, apigen.EntityPropertyImpetus: has(e.Impetus),
+		apigen.EntityPropertyAssignee: has(e.Assignee), apigen.EntityPropertyCreatedBy: has(e.CreatedBy),
+		apigen.EntityPropertySupersededBy: has(e.SupersededByEntityID), apigen.EntityPropertyRepositoryID: has(e.RepositoryID),
+		apigen.EntityPropertyImplementedAt: e.ImplementedAt != nil, apigen.EntityPropertyImplementingAt: e.ImplementingAt != nil,
+		apigen.EntityPropertyAcceptanceCriteria: len(r.Criteria) > 0, apigen.EntityPropertyRelatedTo: has(e.RelatedTo),
 	}
 }
 
 // requireShortIssue: an issue's description holds at most 280 characters.
 func requireShortIssue(e store.Entity) error {
-	if e.Archetype == lifecycle.Issue && e.Description != nil && utf8.RuneCountInString(*e.Description) > lifecycle.IssueDescriptionLimit {
+	if e.Archetype == apigen.ArchetypeIssue.String() && e.Description != nil && utf8.RuneCountInString(*e.Description) > lifecycle.IssueDescriptionLimit {
 		return badRequest("An issue's description holds at most 280 characters. Put the analysis on the related work item.")
 	}
 	return nil

@@ -281,7 +281,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
 		return Room{}, err
 	}
 	noun := strings.ToLower(e.Archetype)
-	if e.Archetype != lifecycle.Epic && e.Archetype != lifecycle.Ticket {
+	if e.Archetype != apigen.ArchetypeEpic.String() && e.Archetype != apigen.ArchetypeTicket.String() {
 		return Room{}, conflict("A %s runs no phase of its own, so it is not refined on its own — only an epic or a"+
 			" ticket opens a refinement. Refine the epic it belongs to.", noun)
 	}

@@ -66,10 +66,10 @@ func (w edit) touchesScope() bool {
 }
 
 // editable are the names a patch writes, and their registry property.
-func editable(name string) (string, bool) {
+func editable(name string) (apigen.EntityProperty, bool) {
 	s, ok := slotByWire(name)
 	if !ok || isMove(s.prop) {
-		return "", false
+		return apigen.EntityProperty{}, false
 	}
 	return s.prop, true
 }
@@ -105,7 +105,7 @@ func readPatch(archetype string, body ojson.Object, needRefusals []string, whyEx
 		name, v := m.Name, m.Value
 		prop, isEditable := editable(name)
 		switch {
-		case archetype == lifecycle.Issue && (name == wireInspiredBy || name == wirePriority):
+		case archetype == apigen.ArchetypeIssue.String() && (name == wireInspiredBy || name == wirePriority):
 			add(name + " is not a property of an issue")
 		case name == wireInspiredBy:
 			add(inspiredByRefusal(v))
@@ -140,7 +140,7 @@ func readPatch(archetype string, body ojson.Object, needRefusals []string, whyEx
 			if s, _ := slotByWire(name); !s.clearable {
 				add(name + " cannot be cleared")
 			}
-		case prop == lifecycle.PropAcceptanceCriteria:
+		case prop == apigen.EntityPropertyAcceptanceCriteria:
 			add(listRefusal(name, v))
 		case ojson.Kind(v) != "string":
 			add(name + " must be a string")
@@ -213,7 +213,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	if err := access.RequireProject(c, cur.ProjectID); err != nil {
 		return Item{}, err
 	}
-	if cur.Archetype == lifecycle.Issue && !isDeskCaller(c) && !c.Has(caller.Admin) {
+	if cur.Archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.Has(caller.Admin) {
 		return Item{}, forbidden("Only the delivery desk or a person edits an issue.")
 	}
 	if perr == nil && body.Has(wireInspiredBy) {
@@ -358,7 +358,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		if err != nil {
 			return nil, err
 		}
-		if o.Archetype == lifecycle.Epic {
+		if o.Archetype == apigen.ArchetypeEpic.String() {
 			owner = &o
 		}
 	}
@@ -471,7 +471,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		if err != nil || rel.ProjectID != r.ProjectID || rel.ID == r.ID {
 			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
 		}
-		if r.Archetype == lifecycle.Issue {
+		if r.Archetype == apigen.ArchetypeIssue.String() {
 			if err := s.requireIssueRelatedNeedsMet(ctx, q, rel); err != nil {
 				return nil, err
 			}
@@ -542,7 +542,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	if statusBefore != r.Status {
 		movedRows = append(movedRows, moved{r, statusBefore})
 	}
-	if r.Archetype == lifecycle.Task && w.implementingAt != nil {
+	if r.Archetype == apigen.ArchetypeTask.String() && w.implementingAt != nil {
 		more, err := s.markImplementing(ctx, r, owner, *w.implementingAt, by)
 		if err != nil {
 			return nil, err
@@ -550,7 +550,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		movedRows = append(movedRows, more...)
 	}
 	s.announceMoves(ctx, movedRows, by)
-	if r.Archetype == lifecycle.Task && w.implementingAt != nil {
+	if r.Archetype == apigen.ArchetypeTask.String() && w.implementingAt != nil {
 		s.startEpic(ctx, owner, by)
 	}
 	s.publishAssigned(ctx, c, r.Entity, holderBefore)
@@ -624,7 +624,7 @@ func (s Service) startEpic(ctx context.Context, epic *store.Entity, by *string) 
 	if epic == nil || !PhaseImplementStarts(epic.Status) {
 		return
 	}
-	res, err := s.move(ctx, lifecycle.Epic, epic.ID, epic.Status, lifecycle.StartedStatusOf(epic.Status), mover{name: by}, dropOutcome{})
+	res, err := s.move(ctx, apigen.ArchetypeEpic.String(), epic.ID, epic.Status, lifecycle.StartedStatusOf(epic.Status), mover{name: by}, dropOutcome{})
 	if err != nil {
 		s.D.Log.Warn("could not start the epic's implementation", "epic", epic.ID, "error", err)
 		return

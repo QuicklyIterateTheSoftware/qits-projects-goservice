@@ -9,24 +9,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
-)
-
-// The verdicts of the wrapper-closings read (Java TicketWrapperDone.Verdict,
-// qits-1873).
-const (
-	// VerdictNoRequest: no wrapper, no ledger row, or a row naming no
-	// request (PUSHED). Nothing carries the wrapper branch toward a release.
-	VerdictNoRequest = "NO_REQUEST"
-	// VerdictInFlight: the row names a request whose delivery has not ended.
-	VerdictInFlight = "IN_FLIGHT"
-	// VerdictClosing: the ledger states the ending (app.WrapperRow.Ended):
-	// the platform moves the ticket to DONE.
-	VerdictClosing = "CLOSING"
-	// VerdictUnproven: the row ended (app.WrapperRow.RowEnded) without the
-	// ledger proving an ending; only the git host can still close it.
-	VerdictUnproven = "UNPROVEN"
 )
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -39,22 +22,22 @@ type (
 // (app.WrapperRow.Ended, the rules closeIfDelivered and ReconcileVerified
 // act on through WrapperEnded) over one ticket's wrapper ledger row; nil is
 // no row (or no wrapper).
-func verdictOf(row *app.WrapperRow) string {
+func verdictOf(row *app.WrapperRow) apigen.WrapperClosingVerdict {
 	if row == nil || row.QualifiedID == nil {
-		return VerdictNoRequest
+		return apigen.WrapperClosingVerdictNoRequest
 	}
 	if _, ok := row.Ended(); ok {
-		return VerdictClosing
+		return apigen.WrapperClosingVerdictClosing
 	}
 	if row.RowEnded() {
-		return VerdictUnproven
+		return apigen.WrapperClosingVerdictUnproven
 	}
-	return VerdictInFlight
+	return apigen.WrapperClosingVerdictInFlight
 }
 
 // closingOf is the answer's row for a ticket at branch with its ledger row.
 func closingOf(ticket, branch string, row *app.WrapperRow) WrapperClosing {
-	c := WrapperClosing{Ticket: ticket, Branch: branch, Verdict: enum.Of(apigen.ParseWrapperClosingVerdict, verdictOf(row)),
+	c := WrapperClosing{Ticket: ticket, Branch: branch, Verdict: verdictOf(row),
 		Step: nil, RequestQualifiedID: nil, RequestState: nil, Approval: nil, Version: nil}
 	if row == nil {
 		return c
@@ -100,7 +83,7 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 	}
 	var tickets []int
 	for i, e := range rows {
-		if e.Archetype == lifecycle.Ticket && e.Status == lifecycle.Verified && e.Number >= 1 {
+		if e.Archetype == apigen.ArchetypeTicket.String() && e.Status == lifecycle.Verified && e.Number >= 1 {
 			tickets = append(tickets, i)
 		}
 	}

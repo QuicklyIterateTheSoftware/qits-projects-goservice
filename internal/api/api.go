@@ -126,7 +126,7 @@ var Routes = []Route{
 	// ensureAgentConfigRepository are here although they also create or remove
 	// repositories: the Go service will ask the githost for that part.
 	op(apigen.OpCreateProject, Admin, AdminAgent, Desk),
-	op(apigen.OpGetProject, Admin, AdminAgent, DeskAdmin, Agent),
+	op(apigen.OpGetProject, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpListProjects, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpGetProjectDelivery, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpUpdateProject, Admin, AdminAgent, DeskAdmin, Desk),

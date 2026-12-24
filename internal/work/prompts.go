@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
@@ -43,7 +44,7 @@ func hashNote(hash string) string {
 // ticket.
 func phaseTurn(e store.Entity, phase, qualifiedID, hash string) string {
 	var turn string
-	if e.Archetype == lifecycle.Ticket {
+	if e.Archetype == apigen.ArchetypeTicket.String() {
 		switch phase {
 		case lifecycle.PhaseRefine:
 			turn = refineTicket(e, qualifiedID)

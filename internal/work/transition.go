@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
@@ -414,7 +415,7 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 	known := map[named]*string{} // each repository is looked up once
 	for _, k := range stated {
 		cur := current[k.key]
-		if cur == nil || k.e == nil || k.e.archetype == nil || !lifecycle.SpecOf(*k.e.archetype).Permits(lifecycle.PropRepositoryID) {
+		if cur == nil || k.e == nil || k.e.archetype == nil || !lifecycle.SpecOf(*k.e.archetype).Permits(apigen.EntityPropertyRepositoryID) {
 			// An archetype with no repository is the transition's own 400.
 			continue
 		}
@@ -618,7 +619,7 @@ func writeEntry(r *row, e *entry) {
 	r.Outcome = e.outcome
 	r.RepositoryID = blankToNil(e.repoID)
 	r.ImplementedAt = e.implementedAt
-	if !spec.Permits(lifecycle.PropImplementingAt) {
+	if !spec.Permits(apigen.EntityPropertyImplementingAt) {
 		r.ImplementingAt = nil
 	}
 	criteria := e.criteria
@@ -628,14 +629,14 @@ func writeEntry(r *row, e *entry) {
 	if !slices.Equal(criteria, r.Criteria) {
 		r.Criteria = slices.Clone(criteria)
 	}
-	if !spec.Permits(lifecycle.PropCreatedBy) {
+	if !spec.Permits(apigen.EntityPropertyCreatedBy) {
 		r.CreatedBy = nil
 	}
 	r.SlugScope = r.ProjectID
 	if e.parent != nil {
 		r.SlugScope = *e.parent
 	}
-	if a != lifecycle.Ticket {
+	if a != apigen.ArchetypeTicket.String() {
 		r.ErrorIssue = nil
 	}
 }
@@ -643,7 +644,7 @@ func writeEntry(r *row, e *entry) {
 func refuseIssues(stated []keyed, rows map[string]*row) error {
 	var refused []string
 	for _, k := range stated {
-		if *k.e.archetype == lifecycle.Issue || (rows[k.key] != nil && rows[k.key].Archetype == lifecycle.Issue) {
+		if *k.e.archetype == apigen.ArchetypeIssue.String() || (rows[k.key] != nil && rows[k.key].Archetype == apigen.ArchetypeIssue.String()) {
 			refused = append(refused, k.key)
 		}
 	}
@@ -662,7 +663,7 @@ func refuseTicketDone(stated []keyed, rows map[string]*row) error {
 		if word != lifecycle.Done || word == r.Status {
 			continue
 		}
-		if r.Archetype == lifecycle.Ticket || *k.e.archetype == lifecycle.Ticket {
+		if r.Archetype == apigen.ArchetypeTicket.String() || *k.e.archetype == apigen.ArchetypeTicket.String() {
 			refused = append(refused, k.key+" would move from "+r.Status+" to DONE")
 		}
 	}
@@ -773,22 +774,22 @@ func propertyViolations(e *entry, r *row) []string {
 	a := *e.archetype
 	spec := lifecycle.SpecOf(a)
 	has := func(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
-	present := map[string]bool{
-		lifecycle.PropTitle: has(e.title), lifecycle.PropDescription: has(e.description),
-		lifecycle.PropTicketType: has(e.ticketType), lifecycle.PropImpetus: has(e.impetus),
-		lifecycle.PropAssignee: e.stated.names(), lifecycle.PropSupersededBy: has(e.supersededBy),
-		lifecycle.PropRepositoryID: has(e.repoID), lifecycle.PropImplementedAt: e.implementedAt != nil,
-		lifecycle.PropAcceptanceCriteria: len(e.criteria) > 0, lifecycle.PropSlug: strings.TrimSpace(r.Slug) != "",
-		lifecycle.PropCreatedBy: spec.Permits(lifecycle.PropCreatedBy) && has(r.CreatedBy),
-		lifecycle.PropStatus:    has(e.status),
+	present := map[apigen.EntityProperty]bool{
+		apigen.EntityPropertyTitle: has(e.title), apigen.EntityPropertyDescription: has(e.description),
+		apigen.EntityPropertyTicketType: has(e.ticketType), apigen.EntityPropertyImpetus: has(e.impetus),
+		apigen.EntityPropertyAssignee: e.stated.names(), apigen.EntityPropertySupersededBy: has(e.supersededBy),
+		apigen.EntityPropertyRepositoryID: has(e.repoID), apigen.EntityPropertyImplementedAt: e.implementedAt != nil,
+		apigen.EntityPropertyAcceptanceCriteria: len(e.criteria) > 0, apigen.EntityPropertySlug: strings.TrimSpace(r.Slug) != "",
+		apigen.EntityPropertyCreatedBy: spec.Permits(apigen.EntityPropertyCreatedBy) && has(r.CreatedBy),
+		apigen.EntityPropertyStatus:    has(e.status),
 	}
 	status := deref(blankToNil(e.status))
 	out := lifecycle.Validate(a, present, status, false)
-	if spec.Permits(lifecycle.PropAcceptanceCriteria) {
+	if spec.Permits(apigen.EntityPropertyAcceptanceCriteria) {
 		out = append(out, criteriaRefusals("acceptanceCriteria", e.criteria)...)
 	}
 	if status == "" {
-		out = append(out, lifecycle.MissingRequired(a, lifecycle.PropStatus))
+		out = append(out, lifecycle.MissingRequired(a, apigen.EntityPropertyStatus))
 	}
 	return out
 }

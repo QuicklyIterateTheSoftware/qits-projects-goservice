@@ -17,7 +17,6 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -45,17 +44,6 @@ import (
 // The state is read from qits-release, never taken from an event: right after
 // the write, on each event about the request or the branch, and by a sweep, for
 // the events that are missed. A need that is MET stays met.
-
-// The kinds and states, as they are stored.
-var (
-	kindRequest = apigen.NeedKindReleaseRequest.String()
-	kindBranch  = apigen.NeedKindBranch.String()
-	kindDate    = apigen.NeedKindDate.String()
-
-	needOpen       = apigen.NeedStateOpen.String()
-	needMet        = apigen.NeedStateMet.String()
-	needImpossible = apigen.NeedStateImpossible.String()
-)
 
 // The states of qits-release that matter here.
 const (
@@ -229,7 +217,7 @@ func (o *outsideNeeds) request(ctx context.Context, ref string) (outsideNeed, er
 	if r == nil {
 		return outsideNeed{refusal: "." + needRequest + " " + ref + " is not a release request of this platform"}, nil
 	}
-	return outsideNeed{row: store.WorkNeedOutside{Kind: kindRequest, Key: "release-request " + r.QualifiedID, ReleaseRequest: &r.QualifiedID,
+	return outsideNeed{row: store.WorkNeedOutside{Kind: apigen.NeedKindReleaseRequest.String(), Key: "release-request " + r.QualifiedID, ReleaseRequest: &r.QualifiedID,
 		CurrentStatus: r.State}}, nil
 }
 
@@ -247,7 +235,7 @@ func (o *outsideNeeds) branch(ctx context.Context, e outsideEntry) (outsideNeed,
 		project = o.projectID
 	}
 	held, err := o.existing(ctx, func(n store.WorkNeedOutside) bool {
-		return n.Kind == kindBranch && *n.Branch == e.branch && (*n.Repository == e.repository || *n.RepositoryID == e.repository) &&
+		return n.Kind == apigen.NeedKindBranch.String() && *n.Branch == e.branch && (*n.Repository == e.repository || *n.RepositoryID == e.repository) &&
 			(*n.ProjectID == project || *n.ProjectSlug == project)
 	})
 	if err != nil {
@@ -278,7 +266,7 @@ func (o *outsideNeeds) branch(ctx context.Context, e outsideEntry) (outsideNeed,
 	if name == "" {
 		name = repo.ID
 	}
-	return outsideNeed{row: store.WorkNeedOutside{Kind: kindBranch, Key: "branch " + e.branch + " in " + repo.ID, ProjectID: &p.ID,
+	return outsideNeed{row: store.WorkNeedOutside{Kind: apigen.NeedKindBranch.String(), Key: "branch " + e.branch + " in " + repo.ID, ProjectID: &p.ID,
 		ProjectSlug: &p.Slug, RepositoryID: &repo.ID, Repository: &name, Branch: &e.branch}}, nil
 }
 
@@ -293,7 +281,7 @@ func dateNeed(at string) outsideNeed {
 			" 2026-12-25T12:34:00+01:00"}
 	}
 	t = t.UTC().Truncate(time.Microsecond)
-	return outsideNeed{row: store.WorkNeedOutside{Kind: kindDate, Key: "date " + events.Instant(t), DueAt: &t}}
+	return outsideNeed{row: store.WorkNeedOutside{Kind: apigen.NeedKindDate.String(), Key: "date " + events.Instant(t), DueAt: &t}}
 }
 
 // unread is the answer when a service that has to say what a need names does
@@ -355,7 +343,7 @@ func withOutside(all map[string][]need, rows []store.WorkNeedOutside) map[string
 // outsideRef is the row as an answer has it.
 func outsideRef(r store.WorkNeedOutside) NeedRef {
 	n := NeedRef{ID: r.Key, QualifiedID: r.ReleaseRequest, Title: capital(outsideWords(r)), CurrentStatus: r.CurrentStatus,
-		Status: wantedOf(r), Met: r.State == needMet, Kind: enum.Of(apigen.ParseNeedKind, r.Kind), State: enum.Of(apigen.ParseNeedState, r.State),
+		Status: wantedOf(r), Met: r.State == apigen.NeedStateMet.String(), Kind: enum.Of(apigen.ParseNeedKind, r.Kind), State: enum.Of(apigen.ParseNeedState, r.State),
 		Reason: deref(r.Reason), ReleaseRequest: deref(r.ReleaseRequest), Project: deref(r.ProjectSlug), Repository: deref(r.Repository),
 		Branch: deref(r.Branch), At: r.DueAt}
 	if r.DueAt != nil {
@@ -367,9 +355,9 @@ func outsideRef(r store.WorkNeedOutside) NeedRef {
 
 func wantedOf(r store.WorkNeedOutside) string {
 	switch r.Kind {
-	case kindRequest:
+	case apigen.NeedKindReleaseRequest.String():
 		return requestFinalized
-	case kindBranch:
+	case apigen.NeedKindBranch.String():
 		return branchLive
 	}
 	return events.Instant(*r.DueAt)
@@ -378,13 +366,13 @@ func wantedOf(r store.WorkNeedOutside) string {
 // outsideWords is the need in words, in a sentence.
 func outsideWords(r store.WorkNeedOutside) string {
 	switch r.Kind {
-	case kindRequest:
+	case apigen.NeedKindReleaseRequest.String():
 		out := "release request " + *r.ReleaseRequest
 		if r.Follows != nil {
 			out += " (now " + *r.Follows + ")"
 		}
 		return out
-	case kindBranch:
+	case apigen.NeedKindBranch.String():
 		return "branch " + *r.Branch + " in " + *r.ProjectSlug + "/" + *r.Repository
 	}
 	return "date " + dateWords(*r.DueAt)
@@ -429,15 +417,15 @@ type reading struct {
 // readNeed reads the state of r. An error says nothing about it.
 func (s Service) readNeed(ctx context.Context, r store.WorkNeedOutside, now time.Time) (reading, error) {
 	switch r.Kind {
-	case kindRequest:
+	case apigen.NeedKindReleaseRequest.String():
 		return s.readRequest(ctx, *r.ReleaseRequest)
-	case kindBranch:
+	case apigen.NeedKindBranch.String():
 		return s.readBranch(ctx, r)
 	}
 	if now.Before(*r.DueAt) {
-		return reading{state: needOpen}, nil
+		return reading{state: apigen.NeedStateOpen.String()}, nil
 	}
-	return reading{state: needMet}, nil
+	return reading{state: apigen.NeedStateMet.String()}, nil
 }
 
 func (s Service) readRequest(ctx context.Context, ref string) (reading, error) {
@@ -446,7 +434,7 @@ func (s Service) readRequest(ctx context.Context, ref string) (reading, error) {
 		return reading{}, err
 	}
 	if first == nil {
-		return reading{state: needImpossible, reason: "qits-release knows no release request " + ref + " any more"}, nil
+		return reading{state: apigen.NeedStateImpossible.String(), reason: "qits-release knows no release request " + ref + " any more"}, nil
 	}
 	at := first
 	var out reading
@@ -466,20 +454,20 @@ func (s Service) readRequest(ctx context.Context, ref string) (reading, error) {
 		out.follows = &at.QualifiedID
 		name = "release request " + first.QualifiedID + " was replaced by " + at.QualifiedID + ", which"
 	}
-	out.state, out.current = needOpen, at.State
+	out.state, out.current = apigen.NeedStateOpen.String(), at.State
 	switch at.State {
 	case requestFinalized:
 		for _, b := range first.Branches {
 			if out.follows != nil && b != "main" && !slices.Contains(at.Branches, b) {
-				out.state, out.reason = needImpossible, name+" was released without its branch "+b
+				out.state, out.reason = apigen.NeedStateImpossible.String(), name+" was released without its branch "+b
 				return out, nil
 			}
 		}
-		out.state = needMet
+		out.state = apigen.NeedStateMet.String()
 	case requestWithdrawn:
-		out.state, out.reason = needImpossible, name+" was withdrawn"+quotedDetail(at.Detail)
+		out.state, out.reason = apigen.NeedStateImpossible.String(), name+" was withdrawn"+quotedDetail(at.Detail)
 	case requestObsolete:
-		out.state, out.reason = needImpossible, name+" is obsolete, and no other one took its branches over"
+		out.state, out.reason = apigen.NeedStateImpossible.String(), name+" is obsolete, and no other one took its branches over"
 	}
 	return out, nil
 }
@@ -511,17 +499,17 @@ func (s Service) readBranch(ctx context.Context, r store.WorkNeedOutside) (readi
 	if err != nil {
 		return reading{}, err
 	}
-	out := reading{state: needOpen, current: b.Step}
+	out := reading{state: apigen.NeedStateOpen.String(), current: b.Step}
 	switch {
 	case b.Step == branchLive:
-		out.state = needMet
+		out.state = apigen.NeedStateMet.String()
 	case b.Step == branchWithdrawn:
-		out.state, out.reason = needImpossible, "branch "+*r.Branch+" was withdrawn from its release request"
+		out.state, out.reason = apigen.NeedStateImpossible.String(), "branch "+*r.Branch+" was withdrawn from its release request"
 		if b.Request != "" {
 			out.reason = "branch " + *r.Branch + " was withdrawn from release request " + b.Request
 		}
 	case b.Dropped:
-		out.state, out.reason = needImpossible, "branch "+*r.Branch+" was deleted before it was released"
+		out.state, out.reason = apigen.NeedStateImpossible.String(), "branch "+*r.Branch+" was deleted before it was released"
 	}
 	return out, nil
 }
@@ -592,7 +580,7 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 		var ended []store.WorkNeedOutside
 		for _, r := range rows {
 			n, ok := read[r.Key]
-			if !ok || r.State == needMet {
+			if !ok || r.State == apigen.NeedStateMet.String() {
 				continue
 			}
 			before := r.State
@@ -609,9 +597,9 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 				return err
 			}
 			switch {
-			case n.state == needMet:
+			case n.state == apigen.NeedStateMet.String():
 				met = append(met, r)
-			case n.state == needImpossible && before != needImpossible:
+			case n.state == apigen.NeedStateImpossible.String() && before != apigen.NeedStateImpossible.String():
 				ended = append(ended, r)
 			}
 		}
@@ -667,7 +655,7 @@ func (s Service) publishMet(ctx context.Context, e store.Entity, r store.WorkNee
 		NeededQualifiedID: r.ReleaseRequest, Status: wantedOf(r), NeededStatus: r.CurrentStatus, AllMet: allMet, MetAt: events.Instant(now),
 		Kind: r.Kind, ReleaseRequest: deref(r.ReleaseRequest), NeededProject: deref(r.ProjectSlug), Repository: deref(r.Repository),
 		Branch: deref(r.Branch)}
-	if r.Kind == kindDate {
+	if r.Kind == apigen.NeedKindDate.String() {
 		ev.NeededStatus, ev.At = ev.Status, ev.Status
 	}
 	s.D.Publisher().Publish(ctx, events.NameWorkNeedMet, now, ev)
@@ -683,7 +671,7 @@ func (s Service) readStatedNeeds(ctx context.Context, id string, needs []stated)
 	rows, err := s.q().ListOutsideNeedsOf(ctx, []string{id})
 	all := false
 	if err == nil {
-		rows = slices.DeleteFunc(rows, func(r store.WorkNeedOutside) bool { return r.State == needMet })
+		rows = slices.DeleteFunc(rows, func(r store.WorkNeedOutside) bool { return r.State == apigen.NeedStateMet.String() })
 		all, err = s.checkNeeds(ctx, rows, true)
 	}
 	if err != nil {
@@ -744,9 +732,9 @@ func metText(e store.Entity, last []store.WorkNeedOutside) string {
 	parts := make([]string, len(last))
 	for i, r := range last {
 		switch r.Kind {
-		case kindRequest:
+		case apigen.NeedKindReleaseRequest.String():
 			parts[i] = outsideWords(r) + " is FINALIZED"
-		case kindBranch:
+		case apigen.NeedKindBranch.String():
 			parts[i] = outsideWords(r) + " is live"
 		default:
 			parts[i] = "the " + outsideWords(r) + " has passed"
@@ -784,7 +772,7 @@ func (s Service) tellAllMetByItem(ctx context.Context, id string) {
 			return err
 		}
 		untold := slices.ContainsFunc(rows, func(r store.WorkNeedOutside) bool { return r.ToldAt == nil })
-		person := deref(e.AssigneeType) == assignees.User && strings.TrimSpace(deref(e.Assignee)) != ""
+		person := deref(e.AssigneeType) == apigen.AssigneeTypeUser.String() && strings.TrimSpace(deref(e.Assignee)) != ""
 		if len(rows) > 0 && !untold || len(rows) == 0 && !person {
 			return nil
 		}

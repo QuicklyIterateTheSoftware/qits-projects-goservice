@@ -63,7 +63,7 @@ func (s Service) owned(ctx context.Context, raw string) (store.Entity, error) {
 	if err != nil {
 		return store.Entity{}, err
 	}
-	if e.Archetype != lifecycle.Epic && e.Archetype != lifecycle.Ticket {
+	if e.Archetype != apigen.ArchetypeEpic.String() && e.Archetype != apigen.ArchetypeTicket.String() {
 		return store.Entity{}, app.Errorf(http.StatusNotFound, "A %s has no dossier: %s", strings.ToLower(lifecycle.Noun(e.Archetype)), raw)
 	}
 	return e, nil
@@ -111,7 +111,7 @@ func (s Service) requireWritable(ctx context.Context, q *store.Queries, owner st
 	if err != nil {
 		return err
 	}
-	if row.Archetype == lifecycle.Epic {
+	if row.Archetype == apigen.ArchetypeEpic.String() {
 		return s.requireReported(ctx, row)
 	}
 	return nil
@@ -140,7 +140,7 @@ func (s Service) dossierWrite(ctx context.Context, owner store.Entity, fn func(q
 
 func ownerKeys(owner store.Entity) (epic, ticket *string) {
 	id := owner.ID
-	if owner.Archetype == lifecycle.Epic {
+	if owner.Archetype == apigen.ArchetypeEpic.String() {
 		return &id, nil
 	}
 	return nil, &id
@@ -332,7 +332,7 @@ func figureMarkdown(epicID string, a store.DossierAsset) string {
 // (Java DossierAssetService.syncReferences); a figure no page references
 // any more is deleted. A ticket's pages reference no figure.
 func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageID, body string) error {
-	if owner.Archetype != lifecycle.Epic {
+	if owner.Archetype != apigen.ArchetypeEpic.String() {
 		return nil
 	}
 	var named []string
@@ -394,7 +394,7 @@ func (s Service) figureEpic(ctx context.Context, raw string) (store.Entity, erro
 	if err != nil {
 		return store.Entity{}, err
 	}
-	if e.Archetype != lifecycle.Epic {
+	if e.Archetype != apigen.ArchetypeEpic.String() {
 		return store.Entity{}, app.Errorf(http.StatusNotFound, "A %s's dossier inlines no figures: %s", strings.ToLower(lifecycle.Noun(e.Archetype)), raw)
 	}
 	return e, nil

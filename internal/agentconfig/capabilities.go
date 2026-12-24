@@ -26,11 +26,11 @@ func shippedCapability(harness string) Capability {
 		Shipped:    true, OtherImageVersions: []ImageVersion{},
 		ImageVersion: "", HarnessVersion: "", ModelsEnumerated: false, Authenticated: false, ProbeFailed: false, ProbeDetail: "", ReportedBy: "", ReportedAt: nil}
 	switch harness {
-	case agentdefaults.HarnessClaude:
+	case apigen.AgentHarnessClaude.String():
 		c.EffortSupported = true
 		c.Models = []string{"opus", "sonnet", "haiku", "fable"}
 		c.EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
-	case agentdefaults.HarnessAgy: // qits-5160: Antigravity, shaped like Claude
+	case apigen.AgentHarnessAgy.String(): // qits-5160: Antigravity, shaped like Claude
 		c.EffortSupported = true
 		c.Models = []string{"gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen",
 			"gemini-pro-orchestrator", "claude-opus-5-5", "claude-sonnet-5-5"}

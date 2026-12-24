@@ -319,7 +319,7 @@ func orphanIssueOf(ctx context.Context, q *store.Queries, projectID string) (ope
 func (s Service) openOrphanIssue(ctx context.Context, p store.Project, items int) (*store.OrphanedWorkIssue, error) {
 	title, text := OrphanIssueTitle, s.orphanIssueText(p.Slug, items)
 	made := &store.OrphanedWorkIssue{ProjectID: p.ID, Items: int32(items)}
-	r, err := s.insert(ctx, Issues{S: s}.self(), lifecycle.Issue, p.ID, newRow{title: &title, description: &text,
+	r, err := s.insert(ctx, Issues{S: s}.self(), apigen.ArchetypeIssue.String(), p.ID, newRow{title: &title, description: &text,
 		also: func(q *store.Queries, id string) error {
 			made.IssueID = id
 			return q.InsertOrphanedWorkIssue(ctx, store.InsertOrphanedWorkIssueParams(*made))
@@ -327,7 +327,7 @@ func (s Service) openOrphanIssue(ctx context.Context, p store.Project, items int
 	if err != nil {
 		return nil, err
 	}
-	s.hint(p.ID, hints.TopicOf(lifecycle.Issue))
+	s.hint(p.ID, hints.TopicOf(apigen.ArchetypeIssue.String()))
 	s.D.Log.Info("filed an issue about orphaned work", "issue", s.nameOf(ctx, r.Entity), "items", items)
 	return made, nil
 }
@@ -362,7 +362,7 @@ func (s Service) recountOrphanIssue(ctx context.Context, p store.Project, issue 
 		return q.SetOrphanedWorkIssueItems(ctx, store.SetOrphanedWorkIssueItemsParams{ProjectID: p.ID, IssueID: issue.IssueID, Items: int32(items)})
 	})
 	if err == nil {
-		s.hint(p.ID, hints.TopicOf(lifecycle.Issue))
+		s.hint(p.ID, hints.TopicOf(apigen.ArchetypeIssue.String()))
 	}
 	return err
 }

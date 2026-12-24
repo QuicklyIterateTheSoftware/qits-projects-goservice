@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -52,7 +52,7 @@ func (s Service) afterTransition(ctx context.Context, moved store.Entity, before
 		s.deliver(ctx, e, by, false)
 		return
 	}
-	if e.Blocked || hasTag(r.Tags, lifecycle.ReservedForHuman) || hasTag(r.Tags, lifecycle.Condition) {
+	if e.Blocked || hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) || hasTag(r.Tags, apigen.WorkTagCondition.String()) {
 		return
 	}
 	held, err := s.holding(ctx, r)
@@ -143,7 +143,7 @@ func (s Service) takenFromItsAgent(ctx context.Context, e store.Entity) (bool, e
 	switch {
 	case e.AssigneeID == nil || !e.AssigneeClaimed:
 		return false, nil
-	case deref(e.AssigneeType) != assignees.Agent:
+	case deref(e.AssigneeType) != apigen.AssigneeTypeAgent.String():
 		return true, nil
 	}
 	agents, err := s.D.Agents().ReadAgents(ctx, []workspaces.Item{s.itemOf(ctx, e)})
@@ -419,12 +419,12 @@ func (s Service) deliver(ctx context.Context, e store.Entity, by string, again b
 	item, answer, ok := s.verifiedItem(ctx, e)
 	if item.ReadOnly && !again {
 		text := "No agent is working on this " + strings.ToLower(e.Archetype) + ", so no release was asked for."
-		if e.Archetype == lifecycle.Ticket {
+		if e.Archetype == apigen.ArchetypeTicket.String() {
 			text = "No agent is working on this ticket, so no release was asked for. With no wrapper branch, the platform" +
 				" moves it to DONE about 15 minutes from now."
 		}
 		s.say(ctx, e, text, &author)
-		if e.Archetype != lifecycle.Ticket {
+		if e.Archetype != apigen.ArchetypeTicket.String() {
 			return false
 		}
 	}
@@ -553,7 +553,7 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 // TicketWrapperDone.verified). It answers whether it moved: an unread ending
 // leaves the ticket to the next interval.
 func (s Service) closeDelivered(ctx context.Context, e store.Entity) bool {
-	if e.Archetype != lifecycle.Ticket {
+	if e.Archetype != apigen.ArchetypeTicket.String() {
 		return false
 	}
 	t, ok, err := s.findTarget(ctx, e)
@@ -595,7 +595,7 @@ func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool
 		}
 	}
 	name := platform
-	res, err := s.move(ctx, lifecycle.Ticket, e.ID, lifecycle.Verified, lifecycle.Done, mover{name: &name}, dropOutcome{})
+	res, err := s.move(ctx, apigen.ArchetypeTicket.String(), e.ID, lifecycle.Verified, lifecycle.Done, mover{name: &name}, dropOutcome{})
 	if err != nil || res == nil {
 		if err != nil {
 			s.D.Log.Warn("a ticket's release ended but it could not be moved to DONE", "ticket", e.ID, "error", err)
@@ -648,7 +648,7 @@ func (s Service) resumeHeld(ctx context.Context, id, by string) bool {
 	}
 	e := r.Entity
 	if lifecycle.RunsNoPhase(e.Archetype) || e.Status != lifecycle.Refined || !e.DispatchContinues || e.PreApprovedBy == nil ||
-		e.Blocked || hasTag(r.Tags, lifecycle.ReservedForHuman) || hasTag(r.Tags, lifecycle.Condition) {
+		e.Blocked || hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) || hasTag(r.Tags, apigen.WorkTagCondition.String()) {
 		return false
 	}
 	if held, err := s.holding(ctx, r); err != nil || len(held) > 0 {

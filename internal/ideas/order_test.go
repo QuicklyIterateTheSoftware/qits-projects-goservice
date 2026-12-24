@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -33,10 +34,10 @@ func TestDerive(t *testing.T) {
 		in   []string
 		want string
 	}{
-		{nil, Planned},
-		{[]string{"DROPPED"}, Planned},
-		{[]string{"DONE", "DROPPED"}, Done},
-		{[]string{"DONE", "REPORTED"}, Queued},
+		{nil, apigen.IdeaStatusPlanned.String()},
+		{[]string{"DROPPED"}, apigen.IdeaStatusPlanned.String()},
+		{[]string{"DONE", "DROPPED"}, apigen.IdeaStatusDone.String()},
+		{[]string{"DONE", "REPORTED"}, apigen.IdeaStatusQueued.String()},
 	} {
 		if got := Derive(c.in); got != c.want {
 			t.Errorf("%v: %s", c.in, got)

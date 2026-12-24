@@ -47,7 +47,7 @@ var (
 )
 
 // DefaultConfig is an absent or empty project.yml.
-var DefaultConfig = Config{SupportsEnvironments: true, FrontDeskLifecycle: lifecycleOnDem}
+var DefaultConfig = Config{SupportsEnvironments: true, FrontDeskLifecycle: apigen.FrontDeskLifecycleOnDemand.String()}
 
 // Approvable are the approval requirements the desk may satisfy.
 var Approvable = []string{"artifact-declarations", "automation", "config-directory", "contract", "manual-review", "no-changes"}
@@ -257,12 +257,9 @@ func invalid(key, expected string, got any) error {
 // The outcomes of re-asserting a project's dns record (Java
 // ProjectReconciliation.DomainOutcome).
 const (
-	DomainRegistered    = "REGISTERED"
-	DomainNotConfigured = "NOT_CONFIGURED"
-	DomainFailed        = "FAILED"
-	noRegistrar         = "No ProjectDomainRegistrar is wired in this deployment, so no record was registered."
-	noRecord            = "This project stores no dns record, so there is no domain to register."
-	maxDetail           = 200
+	noRegistrar = "No ProjectDomainRegistrar is wired in this deployment, so no record was registered."
+	noRecord    = "This project stores no dns record, so there is no domain to register."
+	maxDetail   = 200
 )
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -289,17 +286,17 @@ func (s Service) Reconcile(ctx context.Context, id string) (Reconciliation, erro
 
 func (s Service) assertDomain(ctx context.Context, p store.Project) Reconciliation {
 	if p.DnsDomain == nil {
-		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainNotConfigured), DomainDetail: brief(noRecord)}
+		return Reconciliation{Domain: apigen.DomainOutcomeNotConfigured, DomainDetail: brief(noRecord)}
 	}
 	if s.D.Registrar == nil {
-		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainFailed), DomainDetail: brief(noRegistrar)}
+		return Reconciliation{Domain: apigen.DomainOutcomeFailed, DomainDetail: brief(noRegistrar)}
 	}
 	outcome, detail, err := s.D.Registrar.RegisterNow(ctx, p.ID, p.Slug, *p.DnsDomain, deref(p.DnsType), deref(p.DnsValue))
 	switch {
 	case err != nil:
-		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainFailed), DomainDetail: brief(err.Error())}
+		return Reconciliation{Domain: apigen.DomainOutcomeFailed, DomainDetail: brief(err.Error())}
 	case outcome == "":
-		return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, DomainFailed), DomainDetail: brief("The registrar answered with no outcome.")}
+		return Reconciliation{Domain: apigen.DomainOutcomeFailed, DomainDetail: brief("The registrar answered with no outcome.")}
 	}
 	return Reconciliation{Domain: enum.Of(apigen.ParseDomainOutcome, outcome), DomainDetail: brief(detail)}
 }

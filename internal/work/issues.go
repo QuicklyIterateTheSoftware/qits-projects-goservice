@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
@@ -25,7 +26,7 @@ func (i Issues) self() caller.Caller { return caller.Self(IssuePrincipal) }
 // OpenIssue files an OPEN issue in the project and answers its qualified
 // id.
 func (i Issues) OpenIssue(ctx context.Context, projectID, title, description string) (string, error) {
-	raw, err := json.Marshal(map[string]string{"archetype": lifecycle.Issue, "project": projectID, "title": title,
+	raw, err := json.Marshal(map[string]string{"archetype": apigen.ArchetypeIssue.String(), "project": projectID, "title": title,
 		"description": description})
 	if err != nil {
 		return "", err
