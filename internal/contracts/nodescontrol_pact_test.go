@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"testing"
 
-	nodescontrolgoldenmasters "qits.wohlben.eu/nodes-control-golden-masters"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
+	nodescontrolgm "qits.wohlben.eu/qits-projects-goservice/internal/contracts/foreign/nodescontrol"
 	"qits.wohlben.eu/qits-projects-goservice/internal/nodescontrol"
 )
 
 // nodesControl are the golden masters of the nodes control service.
 func nodesControl(t *testing.T) *contracts.GoldenMasters {
-	return contracts.MustReadGoldenMasters(t, nodescontrolgoldenmasters.FS, "nodes-control-goservice")
+	return contracts.MustReadGoldenMasters(t, nodescontrolgm.FS, "nodes-control-goservice")
 }
 
 // nodesControlPact is this service's one call to the nodes control service,
