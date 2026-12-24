@@ -202,7 +202,7 @@ func TestOpenShowAndList(t *testing.T) {
 		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED",
 		// No lease client is wired in this unit test.
 		"deskDetail": "no qits-system is configured to grant a desk slot",
-		"deskBase":   "/projects/container/p-alpha/"}
+		"deskBase":   "/projects/container/alpha/"}
 	for k, v := range want {
 		if room[k] != v {
 			t.Errorf("%s: %v, want %v", k, room[k], v)

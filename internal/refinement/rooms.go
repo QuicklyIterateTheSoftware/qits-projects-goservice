@@ -10,6 +10,7 @@
 package refinement
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,6 +26,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -479,7 +481,7 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified,
 		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Raw(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
-		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/", AgentID: enum.Or(agent),
+		DeskStatus: desk, DeskDetail: detail, DeskBase: daemon.ContainerPrefix + cmp.Or(slug, room.ProjectID) + "/", AgentID: enum.Or(agent),
 		AgentActivity: nil}
 }
 

@@ -1990,7 +1990,9 @@ type RefinementDto struct {
 	CommandID      *string `json:"commandId"`
 	DeskStatus     *string `json:"deskStatus"`
 	DeskDetail     *string `json:"deskDetail"`
-	DeskBase       string  `json:"deskBase"`
+	// The address of the project's desk below this service, /projects/container/{project}/, the
+	// project named by its slug
+	DeskBase string `json:"deskBase"`
 	// The session's agent at qits-workspaces while that service runs it, else absent: its
 	// terminal and chat are under /workspaces/agent/{agentId}/ then, not under deskBase
 	AgentID string `json:"agentId,omitempty"`
