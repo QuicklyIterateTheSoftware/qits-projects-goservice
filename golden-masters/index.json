@@ -1233,7 +1233,6 @@
             ],
             "instants": [
               "$.messages[*].openedAt",
-              "$.messages[*].closesAt",
               "$.messages[*].closedAt",
               "$.messages[*].acceptedAt",
               "$.messages[*].events[*].occurredAt"
@@ -1270,7 +1269,6 @@
             ],
             "instants": [
               "$.messages[*].openedAt",
-              "$.messages[*].closesAt",
               "$.messages[*].closedAt",
               "$.messages[*].acceptedAt",
               "$.messages[*].events[*].occurredAt"

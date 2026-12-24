@@ -654,7 +654,7 @@ components:
       description: "One desk trigger window of the project: what it collected, the\
         \ message it became and how its delivery to the delivery desk went."
       type: object
-      required: [id, state, openedAt, closesAt, closedAt, acceptedAt, attempts, lastStatus,
+      required: [id, state, openedAt, closedAt, acceptedAt, attempts, lastStatus,
         lastDetail, commandId, queuePosition, sentAt, nudgedAt, confirmedAt, issue, message, events]
       properties:
         id:
@@ -669,10 +669,6 @@ components:
         openedAt:
           $ref: "#/components/schemas/Instant"
           description: When the first trigger opened the window
-        closesAt:
-          $ref: "#/components/schemas/Instant"
-          description: "Always openedAt, and to be removed: a window has no time to close\
-            \ at. It goes to the desk as soon as the desk is idle"
         closedAt:
           description: When it was closed, to be sent to the desk; null while OPEN
           type: [string, "null"]

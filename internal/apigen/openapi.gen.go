@@ -676,9 +676,6 @@ type DeskTriggerMessage struct {
 	State string `json:"state"`
 	// When the first trigger opened the window
 	OpenedAt Instant `json:"openedAt"`
-	// Always openedAt, and to be removed: a window has no time to close at. It goes to the desk
-	// as soon as the desk is idle
-	ClosesAt Instant `json:"closesAt"`
 	// When it was closed, to be sent to the desk; null while OPEN
 	ClosedAt json.RawMessage `json:"closedAt"`
 	// When the desk's daemon took the message; null until it did
