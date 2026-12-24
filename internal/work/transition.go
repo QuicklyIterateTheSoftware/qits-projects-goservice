@@ -205,7 +205,7 @@ func readEntries(raw []byte) ([]keyed, error) {
 
 // put is PUT /work/{qualifiedId}: the transition of one entry, keyed by the
 // row's id.
-func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw []byte) (Item, error) {
+func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw []byte, overwrite bool) (Item, error) {
 	e, err := readEntry(json.RawMessage(strings.TrimSpace(string(raw))))
 	if err != nil {
 		return Item{}, err
@@ -216,7 +216,7 @@ func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw
 	if e == nil {
 		return Item{}, badRequest("a PUT must state the entity: a JSON object")
 	}
-	out, err := s.transition(ctx, c, []keyed{{row.ID, e}})
+	out, err := s.transition(ctx, c, []keyed{{row.ID, e}}, overwrite)
 	if err != nil {
 		return Item{}, err
 	}
@@ -226,7 +226,7 @@ func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw
 
 // transition is POST /work/transition (Java WorkEntityDoors.transition over
 // EntityTransitionService): the answer is keyed as the request was.
-func (s Service) transition(ctx context.Context, c caller.Caller, request []keyed) (*ojson.Map, error) {
+func (s Service) transition(ctx context.Context, c caller.Caller, request []keyed, overwrite bool) (*ojson.Map, error) {
 	var stated []keyed
 	asSent := map[string]string{}
 	if len(request) > maxNamed {
@@ -260,6 +260,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 			}
 			asSent[id] = k.key
 			if k.e != nil {
+				k.e.expected.overwrite = overwrite
 				for _, p := range []**string{&k.e.parent, &k.e.supersededBy} {
 					if *p != nil && strings.TrimSpace(**p) != "" {
 						r, err := idOf(*p)

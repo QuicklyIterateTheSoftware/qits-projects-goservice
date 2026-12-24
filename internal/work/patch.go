@@ -194,13 +194,14 @@ func readPatch(archetype string, body ojson.Object, needRefusals []string, whyEx
 }
 
 // patch is PATCH /work/{qualifiedId} (Java WorkEntityDoors.patch).
-func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []byte) (Item, error) {
-	return judgedAgain(func() (Item, error) { return s.patchOnce(ctx, c, id, raw) })
+func (s Service) patch(ctx context.Context, c caller.Caller, id string, raw []byte, overwrite bool) (Item, error) {
+	return judgedAgain(func() (Item, error) { return s.patchOnce(ctx, c, id, raw, overwrite) })
 }
 
-func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw []byte) (Item, error) {
+func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw []byte, overwrite bool) (Item, error) {
 	body, perr := ojson.Members(raw)
 	expected, body, whyExpected := splitExpected(body)
+	expected.overwrite = overwrite
 	cur, err := loadOne(ctx, s.q(), id)
 	if err != nil {
 		return Item{}, err
