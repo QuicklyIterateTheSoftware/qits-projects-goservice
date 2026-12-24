@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"testing"
 
@@ -210,5 +212,31 @@ func TestPaddedJSON(t *testing.T) {
 	}
 	if got := testkit.PaddedJSON(`{"a":1}`, 3); got != `{"a":1}` {
 		t.Fatalf("%q", got)
+	}
+}
+
+// A closed fake idp answers nothing and keeps its port: were the port free,
+// another test's server could take it and answer in the idp's place, which
+// the gate reads as a refusal (qits-5101).
+func TestAClosedIdpAnswersNothingAndKeepsItsPort(t *testing.T) {
+	idp := testkit.NewIdp(t)
+	discovery := idp.URL + "/.well-known/openid-configuration"
+	res, err := http.Get(discovery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	idp.Close()
+	if res, err := http.Get(discovery); err == nil {
+		res.Body.Close()
+		t.Fatalf("a closed idp answered %d", res.StatusCode)
+	}
+	u, err := url.Parse(idp.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, err := net.Listen("tcp", u.Host); err == nil {
+		l.Close()
+		t.Fatal("another server can take a closed idp's port")
 	}
 }
