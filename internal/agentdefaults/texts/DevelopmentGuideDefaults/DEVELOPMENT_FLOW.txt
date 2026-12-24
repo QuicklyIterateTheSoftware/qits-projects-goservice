@@ -228,6 +228,10 @@ an SPA, a docs repo, the wrapper — is finalized at the release itself, because
 nothing will ever deploy it. So `main` moves last, and merged is not released: a
 branch that merged proves nothing until its version is live.
 
+To coordinate a deployment with other work, make it manual with `qits release-request hold-deploy`:
+the release is published, but deploys only when an agent, the desk or a person starts it
+(`qits deployments requests approve`); it is not a review, which happens on the release request.
+
 ## Libraries pull their consumers along
 
 When a library releases, you do not go around updating the things that depend on
