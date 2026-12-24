@@ -281,7 +281,7 @@ func TestTheDeskAnswersUnderItsProjectsSlug(t *testing.T) {
 	routes := &daemontest.Routes{}
 	routes.Set("GET agent-sessions", 200, `{"sessions":[]}`)
 	f.connect(daemon.SessionsCapability, routes)
-	for name, want := range map[string]int{"alpha": 200, "p-alpha": 200, "beta": 502} {
+	for name, want := range map[string]int{"alpha": 200, "p-alpha": 200, "beta": 404} {
 		req, _ := http.NewRequestWithContext(bg, http.MethodGet, f.env.URL+"/projects/container/"+name+"/agent-sessions", nil)
 		req.Header.Set("Authorization", "Bearer "+f.admin)
 		res, err := http.DefaultClient.Do(req)

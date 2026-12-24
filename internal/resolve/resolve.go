@@ -127,11 +127,11 @@ func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, 
 }
 
 // ProjectID is the id of the project named names by its id or its slug, in
-// this order; named itself when it names none, whose answer is the caller's.
+// this order; empty when it names none, whose answer is the caller's.
 func ProjectID(ctx context.Context, q *store.Queries, named string) (string, error) {
 	p, found, err := projectByToken(ctx, q, named)
 	if err != nil || !found {
-		return named, err
+		return "", err
 	}
 	return p.ID, nil
 }

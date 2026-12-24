@@ -687,6 +687,8 @@ func TestTheProxyTakesTheProjectsSlug(t *testing.T) {
 			return project, nil
 		case "broken":
 			return "", broken
+		case "nobody":
+			return "", nil
 		}
 		return name, nil
 	}
@@ -749,7 +751,7 @@ func TestTheProxyTakesTheProjectsSlug(t *testing.T) {
 		{"a desk admin of the project", deskAdmin(project), "alpha", 204},
 		{"a desk admin of another project", deskAdmin("p2"), "alpha", 403},
 		{"a desk admin and a slug of no project", deskAdmin(project), "nobody", 403},
-		{"a slug of no project", admin, "nobody", 502},
+		{"a slug of no project", admin, "nobody", 404},
 		{"a slug that cannot be looked up", admin, "broken", 500},
 	} {
 		if got := call(c.bearer, "GET", "/projects/container/"+c.name+"/x"); got != c.want {
