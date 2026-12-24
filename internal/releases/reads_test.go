@@ -13,7 +13,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // branchesErr is a githost whose branch list answers err for a repository.
@@ -278,7 +277,7 @@ func TestReleaseVerifiedAsksOncePerExistingBranch(t *testing.T) {
 		Archetype:           "TICKET",
 		WrapperRepositoryID: "wrap",
 		WrapperBranch:       "ticket/qits-1",
-		Branches: []workspaces.Branch{
+		Branches: []app.ItemBranch{
 			{RepositoryID: "sub", Branch: "ticket/qits-1"},
 			{RepositoryID: "sub", Branch: "ticket/qits-1"}, // twice: asked once
 			{RepositoryID: "sub", Branch: "ticket/qits-gone"},
@@ -325,7 +324,7 @@ func TestReleaseVerifiedAnswersWhatQitsReleaseRefuses(t *testing.T) {
 	rec.unasked = true
 	ctx := context.Background()
 	item := func(repo string) app.VerifiedItem {
-		return app.VerifiedItem{Archetype: "EPIC", Branches: []workspaces.Branch{{RepositoryID: repo, Branch: "ticket/qits-1"}}}
+		return app.VerifiedItem{Archetype: "EPIC", Branches: []app.ItemBranch{{RepositoryID: repo, Branch: "ticket/qits-1"}}}
 	}
 	// 409 and the branch already rides an open request: that request is the answer.
 	got, err := c.ReleaseVerified(ctx, item("conflict"))
@@ -360,7 +359,7 @@ func TestReleaseVerifiedWithoutAGithostAsksEveryBranch(t *testing.T) {
 	rec.unasked = true
 	got, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{
 		WrapperRepositoryID: "w", WrapperBranch: "ticket/qits-1",
-		Branches: []workspaces.Branch{{RepositoryID: "a", Branch: "b"}},
+		Branches: []app.ItemBranch{{RepositoryID: "a", Branch: "b"}},
 	})
 	if err != nil || got.NothingToRelease || rec.posts() != 1 {
 		t.Fatalf("%+v %v %v", got, err, rec.seen)
@@ -373,7 +372,7 @@ func TestReleaseVerifiedWithoutAGithostAsksEveryBranch(t *testing.T) {
 func TestReleaseVerifiedWhenTheGithostCannotListBranches(t *testing.T) {
 	quick(t)
 	item := app.VerifiedItem{Archetype: "TICKET", WrapperRepositoryID: "w", WrapperBranch: "t",
-		Branches: []workspaces.Branch{{RepositoryID: "a", Branch: "b"}}}
+		Branches: []app.ItemBranch{{RepositoryID: "a", Branch: "b"}}}
 	for name, errs := range map[string]map[string]error{
 		"both":        {"a": errors.New("down"), "w": errors.New("down")},
 		"the wrapper": {"w": errors.New("down")},

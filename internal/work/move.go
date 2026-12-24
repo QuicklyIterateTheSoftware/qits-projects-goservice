@@ -102,8 +102,19 @@ func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
 		m.unknown = true
 		return m
 	}
-	if a != nil && c.Claim(caller.ClaimProject) == a.ProjectID {
-		m.adhoc, m.project, m.agentName, m.agentID = true, a.ProjectID, a.Name, id
+	if a == nil {
+		return m
+	}
+	// The token names the project by its id, qits-workspaces by its slug.
+	p, err := s.q().GetProjectBySlug(ctx, a.ProjectSlug)
+	if err != nil {
+		s.D.Log.Warn("could not find the project of an ad-hoc agent, so it does not schedule", "agent", id, "project", a.ProjectSlug,
+			"error", err)
+		m.unknown = !errors.Is(err, pgx.ErrNoRows)
+		return m
+	}
+	if c.Claim(caller.ClaimProject) == p.ID {
+		m.adhoc, m.project, m.agentName, m.agentID = true, p.ID, a.Name, id
 	}
 	return m
 }

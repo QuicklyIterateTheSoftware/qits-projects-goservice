@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
@@ -27,8 +28,11 @@ import (
 type Agent struct {
 	AgentID        string
 	WorkspaceRowID *int64
-	RepositoryID   string
-	WorkID         *string
+	// Repository is the wrapper repository it stands in.
+	Repository Repository
+	// Item names the work item it works on: the qualified id, else the
+	// technical one (itemOf). Item.Is and ByItem compare it.
+	Item string
 	// EntityID is the work item's qualified id as a label; nil for none.
 	EntityID      *string
 	WrapperBranch *string
@@ -47,7 +51,8 @@ type Agent struct {
 
 // Branch is one branch an agent pushed, in a repository.
 type Branch struct {
-	RepositoryID, Branch string
+	Repository Repository
+	Branch     string
 }
 
 // The agent slots (Java WorkspaceAgentDispatch.Agent).
@@ -125,6 +130,8 @@ type Client struct {
 	// HTTP makes the calls; it adds the bearer.
 	HTTP *http.Client
 	Log  *slog.Logger
+	// said are the warnings given once.
+	said sync.Map
 }
 
 // New returns a client for qits-workspaces at base, sending the bearer of
@@ -132,9 +139,6 @@ type Client struct {
 func New(base string, tokens httpx.TokenSource, log *slog.Logger) *Client {
 	base = strings.TrimRight(base, "/")
 	t := &httpx.Transport{Tokens: tokens, AllowedHosts: []string{base}}
-	if log == nil {
-		log = slog.New(slog.DiscardHandler)
-	}
 	return &Client{BaseURL: base, HTTP: &http.Client{Transport: t, Timeout: time.Minute}, Log: log}
 }
 
@@ -146,7 +150,7 @@ func (c *Client) AgentsFor(ctx context.Context, workIDs []string) []Agent {
 	for _, chunk := range chunksOf(workIDs) {
 		agents, err := c.lookup(ctx, chunk)
 		if err != nil {
-			c.Log.Warn("could not read the agents of work items, so none are reported for them", "count", len(chunk), "error", err)
+			c.log().Warn("could not read the agents of work items, so none are reported for them", "count", len(chunk), "error", err)
 		}
 		out = append(out, agents...)
 	}
@@ -202,31 +206,32 @@ func (c *Client) lookup(ctx context.Context, chunk []string) ([]Agent, error) {
 	}
 	var out []Agent
 	for _, e := range answer.Entries {
-		if a, ok := agentOf(e.Agent); ok {
-			out = append(out, a)
+		a, ok := c.agentOf(e.Agent)
+		if !ok {
+			c.log().Warn("qits-workspaces answered an agent without an id; it is not counted", "count", len(chunk))
+			continue
 		}
+		out = append(out, a)
 	}
 	return out, nil
 }
 
-// agentOf reads one agent row; false without an agentId or a repositoryId.
-func agentOf(row map[string]any) (Agent, bool) {
+// agentOf reads one agent row; false without an agentId.
+func (c *Client) agentOf(row map[string]any) (Agent, bool) {
 	id, _ := row["agentId"].(string)
-	repo, isString := row["repositoryId"].(string)
-	if strings.TrimSpace(id) == "" || !isString {
+	if strings.TrimSpace(id) == "" {
 		return Agent{}, false
 	}
-	a := Agent{AgentID: id, RepositoryID: repo, WorkID: text(row["workId"]), EntityID: text(row["entityId"]),
+	a := Agent{AgentID: id, Repository: c.repositoryOf(text(row["repositoryName"]), text(row["repositoryId"])),
+		Item: c.itemOf(id, text(row["entityId"]), text(row["workId"])), EntityID: text(row["entityId"]),
 		WrapperBranch: text(row["wrapperBranch"]), State: text(row["state"]), RunState: text(row["runState"]),
 		Slot: text(row["slot"]), Activity: text(row["activity"]), WaitingOn: text(row["waitingOn"]), Phase: text(row["phase"]),
 		StartRefusal: text(row["startRefusal"])}
 	pushed, _ := row["branches"].([]any)
 	for _, item := range pushed {
 		b, _ := item.(map[string]any)
-		repo, okRepo := b["repositoryId"].(string)
-		name, _ := b["branch"].(string)
-		if okRepo && strings.TrimSpace(name) != "" {
-			a.Branches = append(a.Branches, Branch{RepositoryID: repo, Branch: name})
+		if name, _ := b["branch"].(string); strings.TrimSpace(name) != "" {
+			a.Branches = append(a.Branches, Branch{Repository: c.repositoryOf(text(b["repositoryName"]), text(b["repositoryId"])), Branch: name})
 		}
 	}
 	if n, ok := row["workspaceRowId"].(float64); ok {
@@ -243,13 +248,14 @@ func text(v any) *string {
 	return nil
 }
 
-// WorkOf is the work item agentID works on; "" when it is not known.
+// WorkOf is the work item agentID works on, as Agent.Item names it: its
+// qualified id, else its technical one; "" when it is not known.
 func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	if strings.TrimSpace(agentID) == "" {
 		return ""
 	}
 	couldNot := func(reason string, args ...any) string {
-		c.Log.Warn("could not find the work item of an agent; its comment names none", append([]any{"agent", agentID, "reason", reason}, args...)...)
+		c.log().Warn("could not find the work item of an agent; its comment names none", append([]any{"agent", agentID, "reason", reason}, args...)...)
 		return ""
 	}
 	status, body, err := c.do(ctx, agentTimeout, http.MethodGet, "/workspaces/api/agents/"+url.PathEscape(agentID), nil)
@@ -257,7 +263,7 @@ func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	case err != nil:
 		return couldNot("the call failed", "error", err)
 	case status == http.StatusNotFound:
-		c.Log.Debug("qits-workspaces knows no such agent", "agent", agentID)
+		c.log().Debug("qits-workspaces knows no such agent", "agent", agentID)
 		return ""
 	case status/100 != 2:
 		return couldNot("refused", "status", status, "body", clip(body))
@@ -266,17 +272,17 @@ func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return couldNot("an answer that is no JSON", "error", err)
 	}
-	work, _ := answer["workId"].(string)
-	if strings.TrimSpace(work) == "" {
-		return couldNot("no workId", "body", clip(body))
+	work := c.itemOf(agentID, text(answer["entityId"]), text(answer["workId"]))
+	if work == "" {
+		return couldNot("it names none")
 	}
 	return work
 }
 
 // AdhocAgent is an agent a person leads from a terminal (qits-4755).
 type AdhocAgent struct {
-	// Name is what a work item's assignee calls it; ProjectID its project.
-	Name, ProjectID string
+	// Name is what a work item's assignee calls it; ProjectSlug its project.
+	Name, ProjectSlug string
 }
 
 // The words of qits-workspaces an ad-hoc agent is known by.
@@ -299,11 +305,11 @@ func (c *Client) AdhocAgent(ctx context.Context, agentID string) (*AdhocAgent, e
 		return nil, fmt.Errorf("qits-workspaces refused an agent lookup with %d: %s", status, clip(body))
 	}
 	var a struct {
-		AgentID   string `json:"agentId"`
-		State     string `json:"state"`
-		Kind      string `json:"kind"`
-		Name      string `json:"name"`
-		ProjectID string `json:"projectId"`
+		AgentID     string `json:"agentId"`
+		State       string `json:"state"`
+		Kind        string `json:"kind"`
+		Name        string `json:"name"`
+		ProjectSlug string `json:"projectSlug"`
 	}
 	if err := json.Unmarshal(body, &a); err != nil {
 		return nil, fmt.Errorf("qits-workspaces answered an agent lookup that is unreadable: %w", err)
@@ -314,10 +320,10 @@ func (c *Client) AdhocAgent(ctx context.Context, agentID string) (*AdhocAgent, e
 	if a.Kind != kindAdhoc || a.State != stateActive {
 		return nil, nil
 	}
-	if a.Name == "" || a.ProjectID == "" {
+	if a.Name == "" || a.ProjectSlug == "" {
 		return nil, fmt.Errorf("qits-workspaces names no name or no project of the ad-hoc agent %s", agentID)
 	}
-	return &AdhocAgent{Name: a.Name, ProjectID: a.ProjectID}, nil
+	return &AdhocAgent{Name: a.Name, ProjectSlug: a.ProjectSlug}, nil
 }
 
 // The outcomes of a turn (Java WorkspaceAgentTurns.Outcome).
@@ -354,7 +360,7 @@ func (c *Client) Turn(ctx context.Context, workID, text string) Turn {
 		CompactFirst bool   `json:"compactFirst"`
 	}{workID, text, false})
 	couldNot := func(reason string) Turn {
-		c.Log.Warn("could not tell the agent of a work item what happened; the transition stands", "work", workID, "reason", reason)
+		c.log().Warn("could not tell the agent of a work item what happened; the transition stands", "work", workID, "reason", reason)
 		return Turn{Outcome: CouldNot, Detail: reason}
 	}
 	status, raw, err := c.do(ctx, deliveryTimeout, http.MethodPost, "/workspaces/api/agent-dispatches/delivery", body)
@@ -370,7 +376,7 @@ func (c *Client) Turn(ctx context.Context, workID, text string) Turn {
 	}
 	detail, _ := answer["detail"].(string)
 	if id, _ := answer["agentId"].(string); strings.TrimSpace(id) == "" {
-		c.Log.Debug("the work item has no agent, so the turn was not delivered", "work", workID)
+		c.log().Debug("the work item has no agent, so the turn was not delivered", "work", workID)
 		return Turn{Outcome: NoAgent, Detail: detail}
 	}
 	outcome := ""
@@ -384,7 +390,7 @@ func (c *Client) Turn(ctx context.Context, workID, text string) Turn {
 	default:
 		return couldNot("qits-workspaces neither delivered, launched nor resumed: " + clip(raw))
 	}
-	c.Log.Info("qits-workspaces took the turn", "work", workID, "agent", answer["agentId"], "outcome", outcome)
+	c.log().Info("qits-workspaces took the turn", "work", workID, "agent", answer["agentId"], "outcome", outcome)
 	return Turn{Outcome: outcome, Detail: detail}
 }
 
@@ -406,7 +412,6 @@ type Subject struct {
 type Dispatched struct {
 	AgentID        string
 	WorkspaceRowID *int64
-	RepositoryID   *string
 	Fresh          bool
 	AgentLaunch    *string
 }
@@ -464,7 +469,7 @@ func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch strin
 	if strings.TrimSpace(id) == "" {
 		return Dispatched{}, failed("qits-workspaces answered no agent id: " + string(raw))
 	}
-	out := Dispatched{AgentID: id, RepositoryID: text(answer.Agent["repositoryId"]), Fresh: answer.Fresh == true}
+	out := Dispatched{AgentID: id, Fresh: answer.Fresh == true}
 	if n, ok := answer.Agent["workspaceRowId"].(float64); ok {
 		v := int64(n)
 		out.WorkspaceRowID = &v
@@ -473,7 +478,7 @@ func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch strin
 		launch := fmt.Sprint(answer.AgentLaunch)
 		out.AgentLaunch = &launch
 	}
-	c.Log.Info("qits-workspaces dispatched an agent", "agent", id, "branch", wrapperBranch, "fresh", out.Fresh)
+	c.log().Info("qits-workspaces dispatched an agent", "agent", id, "branch", wrapperBranch, "fresh", out.Fresh)
 	return out, nil
 }
 
@@ -498,7 +503,7 @@ func (c *Client) EntityChanged(ctx context.Context, s Signal) {
 	}
 	body, _ := json.Marshal(m)
 	couldNot := func(reason string, args ...any) {
-		c.Log.Warn("could not tell the agent of a work item its new state; the item stands as written",
+		c.log().Warn("could not tell the agent of a work item its new state; the item stands as written",
 			append([]any{"work", s.WorkID, "reason", reason}, args...)...)
 	}
 	status, raw, err := c.do(ctx, entityTimeout, http.MethodPost, "/workspaces/api/agent-dispatches/entity", body)
@@ -508,7 +513,7 @@ func (c *Client) EntityChanged(ctx context.Context, s Signal) {
 	case status/100 != 2:
 		couldNot("refused", "status", status, "body", clip(raw))
 	default:
-		c.Log.Debug("told the agent of a work item its new state", "work", s.WorkID)
+		c.log().Debug("told the agent of a work item its new state", "work", s.WorkID)
 	}
 }
 

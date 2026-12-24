@@ -31,6 +31,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // Java's settings, at their shipped values.
@@ -269,8 +270,16 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 		return store.Refinement{}, conflict("%s %s is %s — only a REPORTED %s can be refined. %s", lifecycle.Noun(e.Archetype),
 			e.ID, e.Status, noun, end)
 	}
-	for _, a := range r.D.Agents().AgentsFor(ctx, []string{e.ID}) {
-		if a.State != nil && *a.State == "ACTIVE" && a.WorkID != nil && *a.WorkID == e.ID {
+	item, err := resolve.Item(ctx, r.q(), e)
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	agents, err := workspaces.OnItem(r.D.Log, r.D.Agents().AgentsFor(ctx, []string{e.ID}), item)
+	if err != nil {
+		return store.Refinement{}, err
+	}
+	for _, a := range agents {
+		if a.State != nil && *a.State == "ACTIVE" {
 			return store.Refinement{}, conflict("%s %s has a dispatched agent working it (%s, on %s), so a refinement room will"+
 				" not be opened beside it — two authors on one draft would overwrite each other. Let that run finish, or"+
 				" discard the agent, then refine.", lifecycle.Noun(e.Archetype), e.ID, a.AgentID, text(a.WrapperBranch))

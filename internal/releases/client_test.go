@@ -11,7 +11,6 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 type fakeBranches map[string][]githost.Branch
@@ -261,7 +260,7 @@ func TestReleaseVerifiedOrdersWrapperLast(t *testing.T) {
 		Archetype:           "TICKET",
 		WrapperRepositoryID: "wrap",
 		WrapperBranch:       "ticket/qits-1",
-		Branches: []workspaces.Branch{
+		Branches: []app.ItemBranch{
 			{RepositoryID: "wrap", Branch: "ticket/qits-1"},
 			{RepositoryID: "sub", Branch: "ticket/qits-1"},
 		},

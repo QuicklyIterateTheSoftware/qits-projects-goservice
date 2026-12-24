@@ -14,7 +14,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/releases"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	releasegoldenmasters "qits.wohlben.eu/qits-release-golden-masters"
 )
 
@@ -184,7 +183,7 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 			Body: []byte(`{"branch":"` + askedBranch + `","priority":"MEDIUM"}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &releases.Client{BaseURL: base, HTTP: &http.Client{Transport: nothingYet{}}}
-				got, err := c.ReleaseVerified(ctx, app.VerifiedItem{Branches: []workspaces.Branch{{RepositoryID: op.Params["repoId"], Branch: askedBranch}}})
+				got, err := c.ReleaseVerified(ctx, app.VerifiedItem{Branches: []app.ItemBranch{{RepositoryID: op.Params["repoId"], Branch: askedBranch}}})
 				if err == nil && (got.Failed || !strings.HasPrefix(got.Sentence, "Asked qits-release")) {
 					err = fmt.Errorf("the ask reads %+v", got)
 				}

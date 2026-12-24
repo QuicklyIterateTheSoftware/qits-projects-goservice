@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -18,8 +19,8 @@ const asksAgain = "The platform asks again every 10 minutes."
 func verifiedTicket(f *fixture, agents *[]workspaces.Agent) (id, q string, verify func()) {
 	tk := f.ticket("alpha", "Fix it")
 	id, q = str(tk, "id"), str(tk, "qualifiedId")
-	*agents = append(*agents, workspaces.Agent{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, Branches: []workspaces.Branch{
-		{RepositoryID: "wrap-a", Branch: "ticket/" + q}, {RepositoryID: "repo-a", Branch: "ticket/" + q}}})
+	*agents = append(*agents, workspaces.Agent{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, Branches: []workspaces.Branch{
+		{Repository: testkit.Repo("wrap-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q}}})
 	return id, q, func() {
 		f.t.Helper()
 		f.set(id, "status", "VERIFYING")
@@ -142,7 +143,7 @@ func TestThePassAsksAgainForAnEpicItSaidSoOf(t *testing.T) {
 	f.set(str(old, "id"), "status", "VERIFIED")
 	id, q := str(ep, "id"), str(ep, "qualifiedId")
 	oldID := str(old, "id")
-	ws.Agents = []workspaces.Agent{{AgentID: "a", WorkID: &id}, {AgentID: "b", WorkID: &oldID}}
+	ws.Agents = []workspaces.Agent{{AgentID: "a", Item: id}, {AgentID: "b", Item: oldID}}
 	rel.released = app.Released{Held: []string{"One failed."}, Failed: true}
 	f.set(id, "status", "VERIFYING")
 	f.move(200, q, f.admin, target("VERIFIED"))

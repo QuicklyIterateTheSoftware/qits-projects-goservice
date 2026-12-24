@@ -202,7 +202,7 @@ func TestADispatchedAgentHoldsItsItem(t *testing.T) {
 	o.store(id, "tok-workspace-agent-0194c0de-0000-7000-8000-000000000001", nil, nil)
 	o.set(id, "assignee_claimed", false)
 	want(t, o.listed("alpha"), "alpha-1 -")
-	o.h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-1", WorkID: id})
+	o.h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-1", Item: "alpha-1"})
 	want(t, o.listed("alpha"), "")
 	o.h.SetAgentState("alpha-1", "REMOVED")
 	o.sweep(0)

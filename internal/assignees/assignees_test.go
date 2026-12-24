@@ -18,9 +18,9 @@ var alpha = assignees.Project{ID: "p-alpha", Slug: "alpha"}
 
 func roster() *testkit.Holders {
 	h := testkit.NewHolders("dana", "Eve", "both")
-	h.AddAgent(workspaces.LiveAgent{Name: "red-fox", ProjectID: "p-alpha", ProjectSlug: "alpha"})
+	h.AddAgent(workspaces.LiveAgent{Name: "red-fox", ProjectSlug: "alpha"})
 	h.AddAgent(workspaces.LiveAgent{Name: "both", AgentID: testkit.HolderID("agent both"), ProjectSlug: "alpha"})
-	h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-7", WorkID: "w-7"})
+	h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-7", Item: "alpha-7"})
 	h.AddAgent(workspaces.LiveAgent{Name: "far", ProjectSlug: "beta"})
 	h.AddAgent(workspaces.LiveAgent{Name: "gone", ProjectSlug: "alpha", State: "REMOVED"})
 	h.AddAgent(workspaces.LiveAgent{Name: "done", ProjectSlug: "alpha", State: "OBSOLETE"})
@@ -132,7 +132,7 @@ func TestASystemThatIsDown(t *testing.T) {
 	}
 	_, err = d.ByID(t.Context(), alpha, "AGENT", testkit.HolderID("red-fox"))
 	expect("qits-workspaces", err)
-	_, err = d.Identify(t.Context(), alpha, "dana", "w", false)
+	_, err = d.Identify(t.Context(), alpha, "dana", workspaces.Item{ID: "w"}, false)
 	expect("qits-workspaces", err)
 	if _, err := d.ByName(t.Context(), alpha, "user:dana"); err != nil {
 		t.Error(err)
@@ -179,20 +179,23 @@ func TestTheCache(t *testing.T) {
 }
 
 func TestIdentify(t *testing.T) {
-	d := roster().Directory()
+	h := roster()
+	h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("alpha-9"), Item: "w-9"})
+	d := h.Directory()
 	for _, c := range []struct {
-		name, work string
-		dispatched bool
-		want       string
+		name, work, qualified string
+		dispatched            bool
+		want                  string
 	}{
-		{"dana", "w-1", false, "dana"},
-		{"red-fox", "w-1", false, "red-fox"},
-		{"both", "w-1", false, ""},
-		{"tok-workspace-agent-1", "w-7", true, "alpha-7"},
-		{"tok-workspace-agent-1", "w-7", false, ""},
-		{"tok-workspace-agent-1", "w-8", true, ""},
+		{"dana", "w-1", "alpha-1", false, "dana"},
+		{"red-fox", "w-1", "alpha-1", false, "red-fox"},
+		{"both", "w-1", "alpha-1", false, ""},
+		{"tok-workspace-agent-1", "w-7", "alpha-7", true, "alpha-7"},
+		{"tok-workspace-agent-1", "w-7", "alpha-7", false, ""},
+		{"tok-workspace-agent-1", "w-8", "alpha-8", true, ""},
+		{"tok-workspace-agent-1", "w-9", "alpha-9", true, "alpha-9"}, // known by its technical id only
 	} {
-		got, err := d.Identify(t.Context(), alpha, c.name, c.work, c.dispatched)
+		got, err := d.Identify(t.Context(), alpha, c.name, workspaces.Item{ID: c.work, QualifiedID: c.qualified}, c.dispatched)
 		if err != nil || (got == nil) != (c.want == "") || got != nil && (got.Name != c.want || got.ID != testkit.HolderID(c.want)) {
 			t.Errorf("%+v: %+v %v", c, got, err)
 		}

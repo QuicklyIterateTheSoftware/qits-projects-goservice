@@ -1,9 +1,9 @@
 package work
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -65,9 +65,30 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 	return out, nil
 }
 
-func reference(a workspaces.Agent) WorkspaceRef {
-	return WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID, RepositoryID: a.RepositoryID, RepositoryName: nil,
-		WorkspaceID: a.EntityID, Branch: a.WrapperBranch, Status: a.State}
+// references are the agents as the API answers them. This API names a
+// repository by its id too, which the git host has for its name.
+func (s Service) references(ctx context.Context, projectID string, agents []workspaces.Agent) []WorkspaceRef {
+	out := make([]WorkspaceRef, len(agents))
+	var names []string
+	for _, a := range agents {
+		if n := a.Repository.Name; n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	ids := s.D.RepositoryIDs(ctx, projectID, names...)
+	for i, a := range agents {
+		out[i] = WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID,
+			RepositoryID: cmp.Or(ids[a.Repository.Name], a.Repository.ID), RepositoryName: blankToNil(&a.Repository.Name),
+			WorkspaceID: a.EntityID, Branch: a.WrapperBranch, Status: a.State}
+	}
+	var unnamed []repositoryRef
+	for i := range out {
+		if out[i].RepositoryName == nil {
+			unnamed = append(unnamed, repositoryRef{&out[i].RepositoryID, &out[i].RepositoryName})
+		}
+	}
+	s.nameRepositories(ctx, projectID, unnamed)
+	return out
 }
 
 // dispatched: only epics and tickets get agents.
@@ -78,28 +99,10 @@ func dispatched(archetype string) bool {
 // workspacesOf is GET /work/{qualifiedId}/workspaces: the agents that stood
 // on e, in qits-workspaces' order; none for another archetype.
 func (s Service) workspacesOf(ctx context.Context, e store.Entity) []WorkspaceRef {
-	out := []WorkspaceRef{}
 	if !dispatched(e.Archetype) {
-		return out
+		return []WorkspaceRef{}
 	}
-	for _, a := range s.D.Agents().AgentsFor(ctx, []string{e.ID}) {
-		if a.WorkID != nil && *a.WorkID == e.ID {
-			out = append(out, reference(a))
-		}
-	}
-	s.nameWorkspaces(ctx, e.ProjectID, out)
-	return out
-}
-
-// nameWorkspaces sets the repositories' names on workspaces of the project.
-func (s Service) nameWorkspaces(ctx context.Context, projectID string, workspaces ...[]WorkspaceRef) {
-	var refs []repositoryRef
-	for _, ws := range workspaces {
-		for i := range ws {
-			refs = append(refs, repositoryRef{&ws[i].RepositoryID, &ws[i].RepositoryName})
-		}
-	}
-	s.nameRepositories(ctx, projectID, refs)
+	return s.references(ctx, e.ProjectID, s.agentsFor(ctx, e))
 }
 
 // projectWorkspaces is GET /projects/{project}/work/workspaces: one entry
@@ -115,24 +118,20 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	}
 	out := []WorkWorkspaces{}
 	var asked []string
+	var items []workspaces.Item
 	for _, r := range rows {
 		if dispatched(r.Archetype.String()) {
 			asked = append(asked, r.ID)
+			items = append(items, workspaces.Item{ID: r.ID, QualifiedID: deref(r.QualifiedID)})
 		}
 	}
 	if len(asked) == 0 {
 		return out, nil
 	}
-	byID := map[string][]WorkspaceRef{}
-	for _, a := range s.D.Agents().AgentsFor(ctx, asked) {
-		if a.WorkID != nil && slices.Contains(asked, *a.WorkID) {
-			byID[*a.WorkID] = append(byID[*a.WorkID], reference(a))
-		}
-	}
-	s.nameWorkspaces(ctx, p.ID, slices.Collect(maps.Values(byID))...)
+	byID := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, asked), items...)
 	for _, r := range rows {
-		if refs, ok := byID[r.ID]; ok {
-			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: refs})
+		if agents, ok := byID[r.ID]; ok {
+			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: s.references(ctx, p.ID, agents)})
 		}
 	}
 	return out, nil

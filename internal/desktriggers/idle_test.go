@@ -105,6 +105,7 @@ func TestWhatEndsTheCollecting(t *testing.T) {
 		{map[string]any{"agentId": "a", "activity": "IDLE", "waitingSince": "2026-12-08T10:00:00Z"}, true},
 		{map[string]any{"agentId": "a", "activity": "BUSY"}, false},
 		{map[string]any{"agentId": "a", "activity": "IDLE", "waitingSince": "2026-12-08T10:00:00Z", "workId": "e-1"}, false},
+		{map[string]any{"agentId": "a", "activity": "IDLE", "waitingSince": "2026-12-08T10:00:00Z", "workQualifiedId": "qits-1"}, false},
 		{"odd", false},
 	} {
 		f.on("AgentActivityChanged", c.payload)

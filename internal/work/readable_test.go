@@ -145,7 +145,7 @@ func TestWorkspacesNameTheRepository(t *testing.T) {
 	f.namedRepos()
 	ws := f.workspaces()
 	id := str(f.ticket("alpha", "One"), "id")
-	ws.Agents = []workspaces.Agent{{AgentID: "a1", RepositoryID: f.repoA, WorkID: &id}, {AgentID: "a2", RepositoryID: "gone", WorkID: &id}}
+	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: id}, {AgentID: "a2", Repository: testkit.Repo("gone"), Item: id}}
 	check := func(got []any) {
 		t.Helper()
 		if len(got) != 2 || got[0].(map[string]any)["repositoryName"] != "alpha-service" || got[1].(map[string]any)["repositoryName"] != nil {

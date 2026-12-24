@@ -5,6 +5,7 @@ package testkit
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -22,6 +23,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -353,6 +355,16 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 	if configure != nil {
 		configure(d)
 	}
+	if w, ok := d.Workspaces.(*Workspaces); ok {
+		w.itemName = func(id string) (name string) {
+			_ = d.DB.QueryRow(context.Background(), "select p.slug || '-' || e.number from entity e join project p on p.id = e.project_id where e.id = $1",
+				id).Scan(&name)
+			return name
+		}
+		if g, ok := d.Githost.(*Githost); ok {
+			w.repositoryName = g.nameOf
+		}
+	}
 	var probes health.Registry
 	probes.AddReadiness("database", d.DB.Ping)
 	srv := httptest.NewServer(server.New(d, &probes))
@@ -387,6 +399,17 @@ func (g *Githost) Repository(_ context.Context, id string) (githost.Repository, 
 		}
 	}
 	return githost.Repository{}, githost.ErrNotFound
+}
+
+func (g *Githost) nameOf(id string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, r := range g.Repos {
+		if r.ID == id && r.Name != nil {
+			return *r.Name
+		}
+	}
+	return ""
 }
 
 // ProjectRepositories answers the project's repositories.
@@ -445,8 +468,15 @@ const AgentID = "00000000-0000-4000-8000-000000000041"
 type Workspaces struct {
 	mu sync.Mutex
 	// Agents are every agent; AgentsFor answers those of the asked work
-	// items, and a nil WorkID always.
+	// items, and one without an Item always. A test may give the Item and the
+	// repositories by their ids: the answer names them readably, as
+	// qits-workspaces does, unless Nameless.
 	Agents []workspaces.Agent
+	// Nameless is a qits-workspaces that could not look any name up.
+	Nameless bool
+	// itemName and repositoryName are the readable names of the service's own
+	// rows and of the fake githost's; "" for none.
+	itemName, repositoryName func(id string) string
 	// AgentsErr fails ReadAgents.
 	AgentsErr error
 	// Works maps an agent id to its work item.
@@ -512,14 +542,39 @@ func (w *Workspaces) AgentsFor(_ context.Context, workIDs []string) []workspaces
 	var out []workspaces.Agent
 	for _, a := range w.Agents {
 		for _, id := range workIDs {
-			if a.WorkID == nil || *a.WorkID == id {
-				out = append(out, a)
+			if a.Item == "" || a.Item == id || a.Item == w.name(w.itemName, id) {
+				out = append(out, w.readable(a))
 				break
 			}
 		}
 	}
 	return out
 }
+
+func (w *Workspaces) name(of func(string) string, id string) string {
+	if of == nil || w.Nameless {
+		return ""
+	}
+	return of(id)
+}
+
+// readable is a as qits-workspaces answers it.
+func (w *Workspaces) readable(a workspaces.Agent) workspaces.Agent {
+	a.Item = cmp.Or(w.name(w.itemName, a.Item), a.Item)
+	repository := func(r workspaces.Repository) workspaces.Repository {
+		r.Name = cmp.Or(r.Name, w.name(w.repositoryName, r.ID))
+		return r
+	}
+	a.Repository = repository(a.Repository)
+	a.Branches = slices.Clone(a.Branches)
+	for i := range a.Branches {
+		a.Branches[i].Repository = repository(a.Branches[i].Repository)
+	}
+	return a
+}
+
+// Repo is the repository with this id, for an agent of Workspaces.
+func Repo(id string) workspaces.Repository { return workspaces.Repository{ID: id} }
 
 // ReadAgents is AgentsFor, or AgentsErr.
 func (w *Workspaces) ReadAgents(ctx context.Context, workIDs []string) ([]workspaces.Agent, error) {
@@ -533,7 +588,7 @@ func (w *Workspaces) ReadAgents(ctx context.Context, workIDs []string) ([]worksp
 func (w *Workspaces) WorkOf(_ context.Context, agentID string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.Works[agentID]
+	return cmp.Or(w.name(w.itemName, w.Works[agentID]), w.Works[agentID])
 }
 
 // AdhocAgent answers the agent from Adhoc, or AdhocErr.

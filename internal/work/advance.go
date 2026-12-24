@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -149,9 +150,10 @@ func (s Service) takenFromItsAgent(ctx context.Context, e store.Entity) (bool, e
 	if err != nil {
 		return false, err
 	}
-	return !slices.ContainsFunc(agents, func(a workspaces.Agent) bool {
-		return a.WorkID != nil && *a.WorkID == e.ID && strings.EqualFold(a.AgentID, *e.AssigneeID)
-	}), nil
+	if agents, err = s.agentsOn(ctx, e, agents); err != nil {
+		return false, err
+	}
+	return !slices.ContainsFunc(agents, func(a workspaces.Agent) bool { return strings.EqualFold(a.AgentID, *e.AssigneeID) }), nil
 }
 
 // turnComment is Java PhaseAdvance.comment.
@@ -312,13 +314,29 @@ func (s Service) agentsOf(ctx context.Context, e store.Entity) []workspaces.Agen
 	if s.D.Dispatch == nil {
 		return nil
 	}
-	var out []workspaces.Agent
-	for _, a := range s.D.Agents().AgentsFor(ctx, []string{e.ID}) {
-		if a.WorkID != nil && *a.WorkID == e.ID {
-			out = append(out, a)
-		}
+	return s.agentsFor(ctx, e)
+}
+
+// agentsFor are the agents of e as far as they are known; what is not is a warning.
+func (s Service) agentsFor(ctx context.Context, e store.Entity) []workspaces.Agent {
+	out, err := s.agentsOn(ctx, e, s.D.Agents().AgentsFor(ctx, []string{e.ID}))
+	if err != nil {
+		s.D.Log.Warn("could not tell all the agents that work on an item; the others are not counted", "item", e.ID, "error", err)
 	}
 	return out
+}
+
+// agentsOn are those of agents, asked for e, that work on it; an error when it
+// is not known of each of them.
+func (s Service) agentsOn(ctx context.Context, e store.Entity, agents []workspaces.Agent) ([]workspaces.Agent, error) {
+	if len(agents) == 0 {
+		return nil, nil
+	}
+	item, err := resolve.Item(ctx, s.q(), e)
+	if err != nil {
+		return nil, err
+	}
+	return workspaces.OnItem(s.D.Log, agents, item)
 }
 
 func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
@@ -333,20 +351,19 @@ func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
 // inScope: the branch is the item's wrapper branch, or one of its agent
 // branches (<wrapper branch>-<at least one character>), in a repository
 // of the item's project (Java PhaseAdvance.inScope over
-// WorkBranches.isAgentBranch). An error is a repository row the githost could
-// not read, asked for again a few times: whose it is is not known then. name
-// is the repository's, when it is in scope.
-func (s Service) inScope(ctx context.Context, e store.Entity, wrapperBranch string, b workspaces.Branch) (ok bool, name string, err error) {
+// WorkBranches.isAgentBranch). An error is a repository the githost could
+// not read, asked for again a few times: whose it is is not known then. repo
+// is the branch's repository, when it is in scope.
+func (s Service) inScope(ctx context.Context, e store.Entity, repos *projectRepositories, wrapperBranch string, b workspaces.Branch) (ok bool, repo githost.Repository, err error) {
 	prefix := wrapperBranch + "-"
 	if wrapperBranch == "" || (b.Branch != wrapperBranch && (!strings.HasPrefix(b.Branch, prefix) || len(b.Branch) == len(prefix))) {
-		return false, "", nil
+		return false, repo, nil
 	}
-	var repo githost.Repository
-	err = githost.Insist(ctx, func() (err error) { repo, err = s.D.Githost.Repository(ctx, b.RepositoryID); return err })
+	repo, err = repos.find(ctx, b.Repository)
 	if errors.Is(err, githost.ErrNotFound) {
-		return false, "", nil
+		return false, repo, nil
 	}
-	return err == nil && repo.ProjectID == e.ProjectID, deref(repo.Name), err
+	return err == nil && repo.ProjectID == e.ProjectID, repo, err
 }
 
 // noteTheReleaseThatStandsOpen says which release request still names the
@@ -358,15 +375,18 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 	if agent == nil {
 		return
 	}
+	repos := s.repositoriesOf(e.ProjectID)
 	for _, b := range agent.Branches {
-		if ok, _, err := s.inScope(ctx, e, t.branch, b); err != nil {
+		ok, repo, err := s.inScope(ctx, e, repos, t.branch, b)
+		if err != nil {
 			s.D.Log.Warn("a branch's repository could not be read, so no release request is looked for", "item", e.ID,
-				"branch", b.Branch, "repository", b.RepositoryID, "error", err)
-			continue
-		} else if !ok {
+				"branch", b.Branch, "repository", shown(b.Repository), "error", err)
 			continue
 		}
-		open, err := s.D.ReleasesOf().OpenCarrying(ctx, b.RepositoryID, b.Branch)
+		if !ok {
+			continue
+		}
+		open, err := s.D.ReleasesOf().OpenCarrying(ctx, repo.ID, b.Branch)
 		if err != nil {
 			s.D.Log.Info("the release requests were not asked which one carries an item's branch", "item", e.ID,
 				"branch", b.Branch, "error", err)
@@ -469,7 +489,10 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 	if err != nil {
 		return failed(err, "The agents of this "+noun+" could not be read from qits-workspaces, so no release was asked for.")
 	}
-	agents := slices.DeleteFunc(read, func(a workspaces.Agent) bool { return a.WorkID == nil || *a.WorkID != e.ID })
+	agents, err := s.agentsOn(ctx, e, read)
+	if err != nil {
+		return failed(err, "The agents of this "+noun+" could not be told from others, so no release was asked for.")
+	}
 	t, found, err := s.findTarget(ctx, e)
 	if err != nil {
 		return failed(err, "The project's repositories could not be read from the git host, so no release was asked for.")
@@ -488,26 +511,36 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 	if live := theLiveOne(agents); live != nil {
 		newest = *live
 	}
-	if strings.TrimSpace(newest.RepositoryID) != "" {
-		item.WrapperRepositoryID = newest.RepositoryID
+	repos := s.repositoriesOf(e.ProjectID)
+	if newest.Repository != (workspaces.Repository{}) {
+		switch wrapper, err := repos.find(ctx, newest.Repository); {
+		case err == nil:
+			item.WrapperRepositoryID = wrapper.ID
+		case errors.Is(err, githost.ErrNotFound):
+			s.D.Log.Warn("the git host does not know the repository an agent stands in; its item's wrapper is taken", "item", e.ID,
+				"agent", newest.AgentID, "repository", shown(newest.Repository))
+		default:
+			return failed(err, "The repository the "+noun+"'s agent stands in could not be read from the git host, so no release was asked for.")
+		}
 	}
 	for _, a := range agents {
 		for _, b := range a.Branches {
-			in, name, err := s.inScope(ctx, e, t.branch, b)
+			in, repo, err := s.inScope(ctx, e, repos, t.branch, b)
 			if err != nil {
 				// Not out of scope: with every branch left out, the ticket would be DONE unreleased (qits-4626).
 				return failed(err, "The repository of `"+b.Branch+"` could not be read from the git host, so no release was asked for.")
 			}
+			branch := app.ItemBranch{RepositoryID: repo.ID, Branch: b.Branch}
 			switch {
 			case !in:
 				s.D.Log.Warn("an agent reported a branch outside its scope; not released", "item", e.ID, "agent", a.AgentID,
-					"branch", b.Branch, "repository", b.RepositoryID)
+					"branch", b.Branch, "repository", shown(b.Repository))
 				if !slices.Contains(item.OutOfScope, b.Branch) {
 					item.OutOfScope = append(item.OutOfScope, b.Branch)
 				}
-			case !slices.Contains(item.Branches, b):
-				item.Branches = append(item.Branches, b)
-				item.Repositories[b.RepositoryID] = name
+			case !slices.Contains(item.Branches, branch):
+				item.Branches = append(item.Branches, branch)
+				item.Repositories[repo.ID] = deref(repo.Name)
 			}
 		}
 	}
@@ -546,12 +579,15 @@ func (s Service) closeDelivered(ctx context.Context, e store.Entity) bool {
 // its time.
 func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool {
 	agents, err := s.D.Agents().ReadAgents(ctx, []string{e.ID})
+	if err == nil {
+		agents, err = s.agentsOn(ctx, e, agents)
+	}
 	if err != nil {
 		s.D.Log.Warn("a ticket's agents could not be read before its DONE; the next interval asks again", "ticket", e.ID, "error", err)
 		return false
 	}
 	for _, a := range agents {
-		if why := a.Unfinished(); why != "" && a.WorkID != nil && *a.WorkID == e.ID {
+		if why := a.Unfinished(); why != "" {
 			s.D.Log.Info("a ticket has nothing left to release, but its agent is not finished; the next interval asks again",
 				"ticket", e.ID, "agent", a.AgentID, "why", why)
 			return false

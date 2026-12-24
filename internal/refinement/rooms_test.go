@@ -317,15 +317,16 @@ func TestOpenRefusals(t *testing.T) {
 
 	busy := f.item("alpha", "TICKET", "busy", "REPORTED")
 	active, obsolete, branch, workID, elsewhere := "ACTIVE", "OBSOLETE", "ticket/alpha-4", "busy", "other"
-	f.agents.Agents = []workspaces.Agent{{AgentID: "old", WorkID: &workID, State: &obsolete},
-		{AgentID: "far", WorkID: &elsewhere, State: &active}}
+	f.agents.Agents = []workspaces.Agent{{AgentID: "old", Item: workID, State: &obsolete},
+		{AgentID: "far", Item: elsewhere, State: &active}}
 	f.open(busy) // an agent no longer active, or of another item, refuses nothing
 	f.must(200, "POST", "/refinements/1/discard", f.admin, nil)
-	f.agents.Agents = append(f.agents.Agents, workspaces.Agent{AgentID: "a-1", WorkID: &workID, WrapperBranch: &branch, State: &active})
+	f.agents.Agents = append(f.agents.Agents, workspaces.Agent{AgentID: "a-1", Item: workID, WrapperBranch: &branch, State: &active})
 	f.refused(409, "Ticket busy has a dispatched agent working it (a-1, on ticket/alpha-4), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 	f.agents.Agents[2].WrapperBranch = nil
+	f.agents.Nameless = true // the agent is known by the item's technical id only
 	f.refused(409, "Ticket busy has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)

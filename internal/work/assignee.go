@@ -8,11 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -417,8 +420,15 @@ func (s Service) identify(ctx context.Context, r store.ListUnidentifiedHoldersRo
 	if err != nil {
 		return 0, err
 	}
+	e, err := s.q().GetEntity(ctx, r.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
 	in := assignees.Project{ID: project.ID, Slug: project.Slug}
-	h, err := s.D.Assignees.Identify(ctx, in, r.Assignee, r.ID, !r.AssigneeClaimed)
+	h, err := s.D.Assignees.Identify(ctx, in, r.Assignee, resolve.ItemIn(project, e), !r.AssigneeClaimed)
 	if err != nil {
 		var down *assignees.Unavailable
 		if errors.As(err, &down) {

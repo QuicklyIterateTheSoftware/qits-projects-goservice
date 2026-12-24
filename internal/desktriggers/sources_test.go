@@ -232,6 +232,40 @@ func TestWaitBroken(t *testing.T) {
 	}
 }
 
+// The events of qits-workspaces are read by their readable ids; the technical
+// ones stand in where those are missing (qits-4913).
+func TestTheWorkspacesEventsNameThingsReadably(t *testing.T) {
+	for name, ids := range map[string]map[string]any{
+		"both":      {"workId": "e-1", "workQualifiedId": "qits-4", "projectId": "p1", "projectSlug": "qits"},
+		"readable":  {"workQualifiedId": "qits-4", "projectSlug": "qits"},
+		"technical": {"workId": "e-1", "projectId": "p1"},
+		"unknown":   {"workQualifiedId": "qits-99", "projectSlug": "qits"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _, _ := slotted(t)
+			f.item("e-1", 4, "IMPLEMENTING", false)
+			event := func(fields map[string]any) map[string]any {
+				for k, v := range ids {
+					fields[k] = v
+				}
+				return fields
+			}
+			f.on("DeskWaitClosed", event(map[string]any{"waitId": "w-1", "label": "ci", "state": "MATCHED"}))
+			f.on("AgentWaitClosed", event(map[string]any{"agentId": "agent-1", "waitId": "w-2", "state": "BROKEN", "label": "ci"}))
+			f.on("AgentObsolete", event(map[string]any{"agentId": "agent-2"}))
+			got := strings.Join(f.said("p1"), "\n")
+			for _, line := range []string{"w-1", "wait-broken qits-4 ", "capacity-opened qits-4 "} {
+				if want := name != "unknown" || line == "w-1"; strings.Contains(got, line) != want {
+					t.Errorf("%q is said: %v\n%s", line, !want, got)
+				}
+			}
+			if name == "unknown" && (!strings.Contains(got, "wait-broken agent agent-1 ") || !strings.Contains(f.log.String(), "does not know")) {
+				t.Errorf("an unknown item: %s", got)
+			}
+		})
+	}
+}
+
 // target-oom-killed: one trigger for each project whose work ran there; the
 // desk's window says a kill once.
 func TestTargetOomKilled(t *testing.T) {
@@ -484,7 +518,7 @@ func TestRequestFailed(t *testing.T) {
 	}
 	active, obsolete := "ACTIVE", "OBSOLETE"
 	e3, e4 := "e-3", "e-4"
-	ws.Agents = []workspaces.Agent{{AgentID: "a-3", WorkID: &e3, State: &active}, {AgentID: "a-4", WorkID: &e4, State: &obsolete}}
+	ws.Agents = []workspaces.Agent{{AgentID: "a-3", Item: e3, State: &active}, {AgentID: "a-4", Item: e4, State: &obsolete}}
 
 	f.on("ReleaseRequestStateChanged", stateChanged("qits", "REJECTED", "build\nred", "main"))
 	f.on("ReleaseRequestStateChanged", stateChanged("p1", "CONFLICTED", nil, "main", "maintenance/bump-1"))

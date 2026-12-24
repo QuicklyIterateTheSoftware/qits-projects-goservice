@@ -28,7 +28,7 @@ func slotted(t *testing.T) (*fixture, *testkit.Workspaces, *testkit.Leases) {
 		f.now.Add(-30*time.Minute), f.now.Add(-time.Hour-5*time.Minute), f.now.Add(-2*time.Hour))
 	ws := f.env.Deps.Workspaces.(*testkit.Workspaces)
 	held, run := "HELD", "e-run"
-	ws.Agents = []workspaces.Agent{{AgentID: "agent-run", WorkID: &run, Slot: &held}}
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-run", Item: run, Slot: &held}}
 	f.env.Deps.Dispatch = ws
 	room := &testkit.Leases{Room: &systemleases.Capacity{Grantable: 1}}
 	f.env.Deps.Capacity = room
@@ -86,7 +86,7 @@ func TestCapacityOpened(t *testing.T) {
 	f.item("e-4", 8, "IMPLEMENTING", false)
 	queued, wait := "QUEUED", "e-4"
 	ws := f.env.Deps.Workspaces.(*testkit.Workspaces)
-	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-w", WorkID: &wait, Slot: &queued})
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-w", Item: wait, Slot: &queued})
 	f.on("AgentObsolete", left("agent-j", "e-1", "", ""))
 	ws.Agents = ws.Agents[:1]
 	f.exec("update project set delivery_enabled = false where id = 'p1'")
@@ -129,7 +129,7 @@ func TestTheSlotsSection(t *testing.T) {
 	f, ws, room := slotted(t)
 	f.item("e-4", 8, "IMPLEMENTING", false)
 	queued, wait := "QUEUED", "e-4"
-	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-w", WorkID: &wait, Slot: &queued})
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-w", Item: wait, Slot: &queued})
 	room.Room = nil
 	section := func() string {
 		f.t.Helper()
@@ -200,7 +200,7 @@ func TestTheSlotsSectionBreaksTheLeasesDown(t *testing.T) {
 	}
 	f.item("e-ask", 6, "IMPLEMENTING", true)
 	ask, yielded := "e-ask", "YIELDED"
-	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-ask", WorkID: &ask, Slot: &held, RunState: &yielded})
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-ask", Item: ask, Slot: &held, RunState: &yielded})
 	if got := f.s.Slots(wy); got != "Slots: running 1, yielded 1, other 1, free 0 of 3" {
 		t.Fatal(got)
 	}

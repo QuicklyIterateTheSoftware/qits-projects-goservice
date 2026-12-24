@@ -420,7 +420,7 @@ var stateSetups = map[string]stateSetup{
 		epic := b.epic(p, "Invoice exports", "Seeded work.")
 		idle := b.ticket(p, "Search forgets the last filter")
 		agent := func(id string, row int64, work item, branch, state string) workspaces.Agent {
-			return workspaces.Agent{AgentID: id, WorkspaceRowID: &row, RepositoryID: "repo-1", WorkID: &work.id,
+			return workspaces.Agent{AgentID: id, WorkspaceRowID: &row, Repository: testkit.Repo("repo-1"), Item: work.id,
 				WrapperBranch: &branch, State: &state}
 		}
 		b.agents.Agents = []workspaces.Agent{

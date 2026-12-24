@@ -40,17 +40,25 @@ func agentOf(c caller.Caller) string {
 	return ""
 }
 
-// authorWork is the work item the caller's agent works on, asked of
-// qits-workspaces; nil for none (Java CallerAgents.workOf).
+// authorWork is the id of the work item the caller's agent works on, which a
+// comment is stored with; nil for none (Java CallerAgents.workOf).
+// qits-workspaces names the item, and this service's own rows say its id.
 func (s Service) authorWork(ctx context.Context, c caller.Caller) *string {
 	a := agentOf(c)
 	if a == "" {
 		return nil
 	}
-	if w := s.D.Agents().WorkOf(ctx, a); w != "" {
-		return &w
+	w := s.D.Agents().WorkOf(ctx, a)
+	if w == "" {
+		return nil
 	}
-	return nil
+	e, err := resolve.Entity(ctx, s.q(), w)
+	if err != nil {
+		s.D.Log.Warn("could not find the work item qits-workspaces names for an agent; its comment names none", "agent", a, "work", w,
+			"error", err)
+		return nil
+	}
+	return &e.ID
 }
 
 // isAuthor: the caller wrote cm. A caller is exactly one comment author: its

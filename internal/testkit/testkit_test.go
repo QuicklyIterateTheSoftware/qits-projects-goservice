@@ -151,7 +151,7 @@ func TestTheFakeGithost(t *testing.T) {
 func TestTheFakeWorkspaces(t *testing.T) {
 	w1, w2 := "w1", "w2"
 	ws := &testkit.Workspaces{
-		Agents: []workspaces.Agent{{AgentID: "a1", WorkID: &w1}, {AgentID: "a2", WorkID: &w2}, {AgentID: "free"}},
+		Agents: []workspaces.Agent{{AgentID: "a1", Item: w1}, {AgentID: "a2", Item: w2}, {AgentID: "free"}},
 		Works:  map[string]string{"a1": "w1"},
 	}
 	var ids []string

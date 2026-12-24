@@ -20,7 +20,7 @@ func TestGone(t *testing.T) {
 	h.AddAgent(workspaces.LiveAgent{Name: "far", ProjectSlug: "beta"})
 	h.AddAgent(workspaces.LiveAgent{Name: "off", ProjectSlug: "alpha", State: "REMOVED"})
 	h.AddAgent(workspaces.LiveAgent{Name: "done", ProjectSlug: "alpha", State: "OBSOLETE"})
-	h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-7", WorkID: "w7"})
+	h.AddAgent(workspaces.LiveAgent{EntityID: "alpha-7", Item: "alpha-7"})
 	id := testkit.HolderID
 	items := map[string]struct {
 		held assignees.Held
@@ -36,7 +36,7 @@ func TestGone(t *testing.T) {
 		"old name":                {assignees.Held{Name: "helper"}, true},
 		"old name of a user":      {assignees.Held{Name: "dana"}, false},
 		"old name of two":         {assignees.Held{Name: "both"}, true},
-		"w7":                      {assignees.Held{Name: "tok-workspace-agent-1", Dispatched: true}, false},
+		"w7":                      {assignees.Held{QualifiedID: "alpha-7", Name: "tok-workspace-agent-1", Dispatched: true}, false},
 		"token of an agent gone":  {assignees.Held{Name: "tok-workspace-agent-2", Dispatched: true}, true},
 		"claimed name like token": {assignees.Held{Name: "tok-workspace-agent-1"}, true},
 	}

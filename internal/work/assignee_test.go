@@ -16,7 +16,7 @@ import (
 // alpha the agents red-fox and both, of beta the agent far.
 func (f *fixture) holders() *testkit.Holders {
 	h := testkit.NewHolders("dana", "both")
-	h.AddAgent(workspaces.LiveAgent{Name: "red-fox", ProjectID: f.alpha, ProjectSlug: "alpha"})
+	h.AddAgent(workspaces.LiveAgent{Name: "red-fox", ProjectSlug: "alpha"})
 	h.AddAgent(workspaces.LiveAgent{Name: "both", AgentID: testkit.HolderID("agent both"), ProjectSlug: "alpha"})
 	h.AddAgent(workspaces.LiveAgent{Name: "far", ProjectSlug: "beta"})
 	f.env.Deps.Assignees = h.Directory()
@@ -376,7 +376,7 @@ func TestIdentifyHolders(t *testing.T) {
 	add("dispatched", "tok-workspace-agent-9", false, "IMPLEMENTING")
 	add("finished", "dana", true, "VERIFIED")
 	add("done", "dana", true, "DONE")
-	h.AddAgent(workspaces.LiveAgent{AgentID: testkit.AgentID, WorkID: ids["dispatched"], EntityID: "alpha-5"})
+	h.AddAgent(workspaces.LiveAgent{AgentID: testkit.AgentID, Item: "alpha-5", EntityID: "alpha-5"})
 	stamps := map[string]any{}
 	for title, id := range ids {
 		stamps[title] = f.row(id, "updated_at")

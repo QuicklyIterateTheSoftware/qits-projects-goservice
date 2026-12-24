@@ -238,7 +238,7 @@ func TestOneOfManyTakersGetsTheItem(t *testing.T) {
 	names := make([]string, takers)
 	for i := range takers {
 		names[i] = fmt.Sprintf("taker-%d", i)
-		h.AddAgent(workspaces.LiveAgent{Name: names[i], ProjectID: f.alpha, ProjectSlug: "alpha"})
+		h.AddAgent(workspaces.LiveAgent{Name: names[i], ProjectSlug: "alpha"})
 		bearers[i] = f.projectAgent(names[i], testkit.HolderID(names[i]))
 	}
 	f.env.Deps.Assignees = h.Directory()
@@ -401,7 +401,7 @@ func TestATakenItemsAgentIsNotSentOn(t *testing.T) {
 	f.holders()
 	f.set(id, "status", "IMPLEMENTING")
 	f.press(200, q, "FLOW", f.admin)
-	ws.Agents = []workspaces.Agent{{AgentID: testkit.AgentID, RepositoryID: "wrap-a", WorkID: &id}}
+	ws.Agents = []workspaces.Agent{{AgentID: testkit.AgentID, Repository: testkit.Repo("wrap-a"), Item: id}}
 	foxID := testkit.HolderID("red-fox")
 	fox := f.projectAgent("red-fox", foxID)
 

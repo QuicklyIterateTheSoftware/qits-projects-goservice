@@ -6,6 +6,7 @@ package resolve
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"qits.wohlben.eu/qits-integrations-golib/apicall"
 	"regexp"
@@ -17,6 +18,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // token is what an id, a slug, a qualified id and a repository's name look
@@ -87,6 +89,26 @@ func lookupEntity(ctx context.Context, q *store.Queries, raw string) (store.Enti
 		return store.Entity{}, false, nil
 	}
 	return e, err == nil, err
+}
+
+// Item is e as qits-workspaces names it: by its id and its qualified id. An
+// error says that the qualified id could not be read, so that no agent of e is
+// taken for another item's.
+func Item(ctx context.Context, q *store.Queries, e store.Entity) (workspaces.Item, error) {
+	p, err := q.GetProject(ctx, e.ProjectID)
+	if err != nil {
+		return workspaces.Item{}, fmt.Errorf("the project of work item %s could not be read: %w", e.ID, err)
+	}
+	return ItemIn(p, e), nil
+}
+
+// ItemIn is Item for an item of p.
+func ItemIn(p store.Project, e store.Entity) workspaces.Item {
+	i := workspaces.Item{ID: e.ID}
+	if named := Qualified(p.Slug, e.Number); named != nil && e.Number >= 1 {
+		i.QualifiedID = *named
+	}
+	return i
 }
 
 // Project finds a project by its id, its slug or its name, in this order: an

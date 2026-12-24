@@ -9,6 +9,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -39,8 +40,8 @@ func TestAVerifiedItemWhoseRepositoryCannotBeRead(t *testing.T) {
 	f.env.Deps.Githost = gh
 	tk := f.ticket("alpha", "Fix it")
 	id, q := str(tk, "id"), str(tk, "qualifiedId")
-	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, Branches: []workspaces.Branch{
-		{RepositoryID: "repo-a", Branch: "ticket/" + q}, {RepositoryID: "repo-nowhere", Branch: "ticket/" + q + "-x"}}}}
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, Branches: []workspaces.Branch{
+		{Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-nowhere"), Branch: "ticket/" + q + "-x"}}}}
 	rel.released = app.Released{Sentence: "Asked."}
 	verify := func() {
 		t.Helper()

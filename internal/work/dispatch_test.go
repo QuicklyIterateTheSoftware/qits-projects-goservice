@@ -445,12 +445,12 @@ func TestTheDesksPress(t *testing.T) {
 	// An item of the project whose agent waits for a workspace refuses
 	// the next press.
 	queued := "QUEUED"
-	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, Slot: &queued}}
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, Slot: &queued}}
 	third := f.ticket("alpha", "Third")
 	f.refused(409, "1 of this project's items waits for a workspace: "+q+". Dispatch again once its lease is granted.",
 		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
 	nid := str(next, "id")
-	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-42", RepositoryID: "wrap-a", WorkID: &nid, Slot: &queued})
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-42", Repository: testkit.Repo("wrap-a"), Item: nid, Slot: &queued})
 	f.refused(409, "2 of this project's items wait for a workspace: "+q+", "+nq+". Dispatch again once their leases are granted.",
 		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
 
@@ -458,7 +458,7 @@ func TestTheDesksPress(t *testing.T) {
 	// the refusing targets' reasons; one free passes; an unreadable one
 	// passes, as above.
 	held := "HELD"
-	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, Slot: &held}}
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, Slot: &held}}
 	room := &testkit.Leases{Room: &systemleases.Capacity{Grantable: -1, Targets: []systemleases.TargetCapacity{
 		{Name: "lab", Detail: "target lab has no free WORKSPACE slot"}, {Name: "ws", Detail: "offline"},
 		{Name: "quiet"}, {Name: "big", Grantable: 1, Detail: "fine"}}}}
@@ -570,12 +570,12 @@ func TestTheNoSlotRefusalBreaksTheLeasesDown(t *testing.T) {
 	t.Cleanup(func() { f.env.Deps.Capacity = nil })
 
 	// One delivery agent, an item-less one, a lease nobody here knows.
-	ws.Agents = []workspaces.Agent{{AgentID: "agent-run", WorkID: &run, Slot: &held},
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-run", Item: run, Slot: &held},
 		{AgentID: "agent-loose", Slot: &held}}
 	f.refused(409, "No target can grant a workspace lease now (running 1, other 2, free 0 of 3).", "POST", path, desk, rule)
 
 	// A yielded agent on a blocked item still holds its lease.
-	asker := workspaces.Agent{AgentID: "agent-ask", WorkID: &asking, Slot: &held, RunState: &yielded}
+	asker := workspaces.Agent{AgentID: "agent-ask", Item: asking, Slot: &held, RunState: &yielded}
 	ws.Agents = append(ws.Agents, asker)
 	f.refused(409, "No target can grant a workspace lease now (running 1, yielded 1, other 1, free 0 of 3).", "POST", path, desk, rule)
 

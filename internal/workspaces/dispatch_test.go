@@ -23,7 +23,7 @@ func TestDispatch(t *testing.T) {
 	ctx := context.Background()
 	s := workspaces.Subject{WorkID: "w1", QualifiedID: "qits-7", Title: "T \"q\"", Status: "IMPLEMENTING", Archetype: "TICKET"}
 	got, err := c.Dispatch(ctx, "r1", "ticket/qits-7", s, "go")
-	if err != nil || got.AgentID != "a1" || *got.WorkspaceRowID != 41 || *got.RepositoryID != "r1" || !got.Fresh ||
+	if err != nil || got.AgentID != "a1" || *got.WorkspaceRowID != 41 || !got.Fresh ||
 		*got.AgentLaunch != "SCHEDULED" {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -120,7 +120,8 @@ func TestAgentDetails(t *testing.T) {
 	})
 	got := c.AgentsFor(context.Background(), []string{"w"})
 	if len(got) != 1 || *got[0].RunState != "QUEUED" || *got[0].Slot != "QUEUED" || got[0].Active() ||
-		len(got[0].Branches) != 1 || got[0].Branches[0] != (workspaces.Branch{RepositoryID: "r", Branch: "ticket/x-1"}) {
+		len(got[0].Branches) != 2 || got[0].Branches[0] != (workspaces.Branch{Repository: workspaces.Repository{ID: "r"}, Branch: "ticket/x-1"}) ||
+		got[0].Branches[1] != (workspaces.Branch{Branch: "no-repo"}) {
 		t.Fatalf("%+v", got)
 	}
 	if c.AgentsFor(context.Background(), []string{"long"}) != nil {

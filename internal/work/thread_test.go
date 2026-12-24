@@ -333,10 +333,10 @@ func TestWorkspaces(t *testing.T) {
 	eid, tid := str(ep, "id"), str(tk, "id")
 	row, label, branch, active, obsolete := int64(4), str(tk, "qualifiedId"), "ticket/x", "ACTIVE", "OBSOLETE"
 	ws.Agents = []workspaces.Agent{
-		{AgentID: "a1", RepositoryID: "r", WorkID: &tid, WorkspaceRowID: &row, EntityID: &label, WrapperBranch: &branch, State: &active},
-		{AgentID: "a2", RepositoryID: "r", WorkID: &tid, State: &obsolete},
-		{AgentID: "a3", RepositoryID: "r", WorkID: &eid, State: &active},
-		{AgentID: "a4", RepositoryID: "r"}, // names no work item: never a link
+		{AgentID: "a1", Repository: testkit.Repo("r"), Item: tid, WorkspaceRowID: &row, EntityID: &label, WrapperBranch: &branch, State: &active},
+		{AgentID: "a2", Repository: testkit.Repo("r"), Item: tid, State: &obsolete},
+		{AgentID: "a3", Repository: testkit.Repo("r"), Item: eid, State: &active},
+		{AgentID: "a4", Repository: testkit.Repo("r")}, // names no work item: never a link
 	}
 	code, raw := f.env.Call(t, "GET", api+"/work/"+str(tk, "qualifiedId")+"/workspaces", f.admin, nil)
 	want := `{"workspaces":[{"agentId":"a1","workspaceRowId":4,"repositoryId":"r","repositoryName":null,"workspaceId":"` + label + `","branch":"ticket/x","status":"ACTIVE"},` +

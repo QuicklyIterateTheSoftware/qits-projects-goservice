@@ -123,7 +123,7 @@ func (h *Holders) LiveAgents(_ context.Context, slug string) ([]workspaces.LiveA
 	h.agentReads = append(h.agentReads, slug)
 	var out []workspaces.LiveAgent
 	for _, a := range h.agents {
-		if a.State == "ACTIVE" && (a.ProjectSlug == "" && a.EntityID == "" || a.Of("-", slug)) {
+		if a.State == "ACTIVE" && (a.ProjectSlug == "" && a.EntityID == "" || a.Of(slug)) {
 			out = append(out, a)
 		}
 	}

@@ -346,7 +346,7 @@ func TestStatusDeskSchedules(t *testing.T) {
 func TestStatusAdminAgentSchedulesOnlyItsOwn(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	const fox, worker = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e", "01a2a244-0000-7585-aee6-2c7d6b450b3e"
-	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "red-fox", ProjectID: f.alpha}}
+	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "red-fox", ProjectSlug: "alpha"}}
 	as := func(id string) string {
 		return f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": id, "context_kind": "workspace-admin",
 			"sub": "tok-workspace-agent-x"}, "qits:agent", "qits:admin-agent")
@@ -382,7 +382,7 @@ func TestStatusAdminAgentSchedulesOnlyItsOwn(t *testing.T) {
 func TestStatusAdhocAgentSchedules(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	const fox, worker = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e", "01a2a244-0000-7585-aee6-2c7d6b450b3e"
-	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "red-fox", ProjectID: f.alpha}}
+	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "red-fox", ProjectSlug: "alpha"}}
 	as := func(id, project string, roles ...string) string {
 		return f.env.Idp.MintClaims(t, map[string]any{"project": project, "agent": id, "context_kind": "workspace",
 			"sub": "tok-workspace-agent-x"}, append(roles, "qits:agent")...)
@@ -408,9 +408,9 @@ func TestStatusAdhocAgentSchedules(t *testing.T) {
 	refused(machine, as("red-fox", f.alpha)) // no agent id
 	f.refused(403, "An agent may write only the entities of its own project.", "POST", "/work/alpha-1/status", as(fox, f.beta), target("READY_FOR_DEV"))
 	// An agent of another project, whatever its token says.
-	ws.Adhoc[fox] = workspaces.AdhocAgent{Name: "red-fox", ProjectID: f.beta}
+	ws.Adhoc[fox] = workspaces.AdhocAgent{Name: "red-fox", ProjectSlug: "beta"}
 	refused(machine, as(fox, f.alpha))
-	ws.Adhoc[fox] = workspaces.AdhocAgent{Name: "red-fox", ProjectID: f.alpha}
+	ws.Adhoc[fox] = workspaces.AdhocAgent{Name: "red-fox", ProjectSlug: "alpha"}
 
 	ws.AdhocErr = errors.New("down")
 	refused(head+"only an ad-hoc agent schedules an item assigned to it, and qits-workspaces did not say whether this is one; try again", as(fox, f.alpha))

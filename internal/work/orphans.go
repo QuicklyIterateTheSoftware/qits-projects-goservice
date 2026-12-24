@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -54,7 +55,7 @@ func (s Service) orphans(ctx context.Context, p store.Project) ([]store.Entity, 
 	rows = slices.DeleteFunc(rows, func(e store.Entity) bool { return !permitsHolder(e.Archetype) })
 	asked := make([]assignees.Held, len(rows))
 	for i, e := range rows {
-		asked[i] = assignees.Held{WorkID: e.ID, Type: deref(e.AssigneeType), ID: deref(e.AssigneeID),
+		asked[i] = assignees.Held{WorkID: e.ID, QualifiedID: resolve.ItemIn(p, e).QualifiedID, Type: deref(e.AssigneeType), ID: deref(e.AssigneeID),
 			Name: deref(e.Assignee), Dispatched: !e.AssigneeClaimed}
 	}
 	gone, err := s.D.Assignees.Gone(ctx, assignees.Project{ID: p.ID, Slug: p.Slug}, asked)

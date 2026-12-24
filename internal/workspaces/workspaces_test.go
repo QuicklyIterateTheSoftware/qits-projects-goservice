@@ -70,12 +70,11 @@ func TestAgentsFor(t *testing.T) {
 			var entries []map[string]any
 			for _, id := range ids {
 				entries = append(entries, map[string]any{"agent": map[string]any{
-					"agentId": "a-" + id, "repositoryId": "r", "workId": id, "entityId": "x-1",
+					"agentId": "a-" + id, "repositoryId": "r", "repositoryName": "x-x", "workId": id, "entityId": "x-1",
 					"wrapperBranch": "ticket/x-1", "state": "ACTIVE", "workspaceRowId": 7}})
 			}
 			entries = append(entries,
 				map[string]any{"agent": map[string]any{"agentId": "", "repositoryId": "r"}},
-				map[string]any{"agent": map[string]any{"agentId": "no-repo"}},
 				map[string]any{"other": 1})
 			raw, _ := json.Marshal(map[string]any{"entries": entries})
 			_, _ = w.Write(raw)
@@ -86,7 +85,7 @@ func TestAgentsFor(t *testing.T) {
 		t.Fatalf("none asked: %v", got)
 	}
 	got := c.AgentsFor(ctx, []string{"w1", "w1", " ", "w2"})
-	if len(got) != 2 || got[0].AgentID != "a-w1" || *got[0].WorkID != "w1" || *got[0].WorkspaceRowID != 7 ||
+	if len(got) != 2 || got[0].AgentID != "a-w1" || got[0].Item != "x-1" || got[0].Repository.Name != "x-x" || *got[0].WorkspaceRowID != 7 ||
 		*got[0].State != "ACTIVE" || *got[0].EntityID != "x-1" || *got[0].WrapperBranch != "ticket/x-1" {
 		t.Fatalf("agents: %+v", got)
 	}
@@ -110,14 +109,15 @@ func TestAgentsFor(t *testing.T) {
 
 func TestWorkOf(t *testing.T) {
 	c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
-		"GET /workspaces/api/agents/a1":   answer(200, `{"agentId":"a1","workId":"w1"}`),
-		"GET /workspaces/api/agents/a2":   answer(200, `{"agentId":"a2"}`),
+		"GET /workspaces/api/agents/a1":   answer(200, `{"agentId":"a1","workId":"w1","entityId":"x-1"}`),
+		"GET /workspaces/api/agents/a2":   answer(200, `{"agentId":"a2","workId":"","entityId":null}`),
+		"GET /workspaces/api/agents/a5":   answer(200, `{"agentId":"a5","workId":"w5","entityId":null}`),
 		"GET /workspaces/api/agents/a3":   answer(200, `nope`),
 		"GET /workspaces/api/agents/a4":   answer(503, `down`),
 		"GET /workspaces/api/agents/gone": answer(404, ``),
 	})
 	ctx := context.Background()
-	for id, want := range map[string]string{"a1": "w1", "a2": "", "a3": "", "a4": "", "gone": "", "": ""} {
+	for id, want := range map[string]string{"a1": "x-1", "a5": "w5", "a2": "", "a3": "", "a4": "", "gone": "", "": ""} {
 		if got := c.WorkOf(ctx, id); got != want {
 			t.Fatalf("%s: %q", id, got)
 		}
@@ -126,18 +126,19 @@ func TestWorkOf(t *testing.T) {
 
 func TestAdhocAgent(t *testing.T) {
 	c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
-		"GET /workspaces/api/agents/fox":      answer(200, `{"agentId":"fox","state":"ACTIVE","kind":"ADHOC","name":"red-fox","projectId":"p"}`),
-		"GET /workspaces/api/agents/removed":  answer(200, `{"agentId":"removed","state":"REMOVED","kind":"ADHOC","name":"red-fox","projectId":"p"}`),
-		"GET /workspaces/api/agents/work":     answer(200, `{"agentId":"work","state":"ACTIVE","kind":"WORK","projectId":"p"}`),
+		"GET /workspaces/api/agents/fox":      answer(200, `{"agentId":"fox","state":"ACTIVE","kind":"ADHOC","name":"red-fox","projectId":"p","projectSlug":"alpha"}`),
+		"GET /workspaces/api/agents/removed":  answer(200, `{"agentId":"removed","state":"REMOVED","kind":"ADHOC","name":"red-fox","projectId":"p","projectSlug":"alpha"}`),
+		"GET /workspaces/api/agents/work":     answer(200, `{"agentId":"work","state":"ACTIVE","kind":"WORK","projectId":"p","projectSlug":"alpha"}`),
 		"GET /workspaces/api/agents/old":      answer(200, `{"agentId":"old","state":"ACTIVE"}`),
 		"GET /workspaces/api/agents/gone":     answer(404, ``),
-		"GET /workspaces/api/agents/nameless": answer(200, `{"agentId":"nameless","state":"ACTIVE","kind":"ADHOC","projectId":"p"}`),
-		"GET /workspaces/api/agents/other":    answer(200, `{"agentId":"fox","state":"ACTIVE","kind":"ADHOC","name":"red-fox","projectId":"p"}`),
+		"GET /workspaces/api/agents/nameless": answer(200, `{"agentId":"nameless","state":"ACTIVE","kind":"ADHOC","projectId":"p","projectSlug":"alpha"}`),
+		"GET /workspaces/api/agents/homeless": answer(200, `{"agentId":"homeless","state":"ACTIVE","kind":"ADHOC","name":"red-fox","projectId":"p"}`),
+		"GET /workspaces/api/agents/other":    answer(200, `{"agentId":"fox","state":"ACTIVE","kind":"ADHOC","name":"red-fox","projectId":"p","projectSlug":"alpha"}`),
 		"GET /workspaces/api/agents/junk":     answer(200, `nope`),
 		"GET /workspaces/api/agents/down":     answer(503, `down`),
 	})
 	ctx := context.Background()
-	if got, err := c.AdhocAgent(ctx, "fox"); err != nil || got == nil || *got != (workspaces.AdhocAgent{Name: "red-fox", ProjectID: "p"}) {
+	if got, err := c.AdhocAgent(ctx, "fox"); err != nil || got == nil || *got != (workspaces.AdhocAgent{Name: "red-fox", ProjectSlug: "alpha"}) {
 		t.Fatalf("fox: %+v %v", got, err)
 	}
 	for _, id := range []string{"removed", "work", "old", "gone"} {
@@ -145,7 +146,7 @@ func TestAdhocAgent(t *testing.T) {
 			t.Fatalf("%s: %+v %v", id, got, err)
 		}
 	}
-	for _, id := range []string{"nameless", "other", "junk", "down"} {
+	for _, id := range []string{"nameless", "homeless", "other", "junk", "down"} {
 		if got, err := c.AdhocAgent(ctx, id); err == nil || got != nil {
 			t.Fatalf("%s: %+v %v", id, got, err)
 		}

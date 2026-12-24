@@ -11,7 +11,7 @@ import (
 func TestLiveAgents(t *testing.T) {
 	f := &fake{}
 	reply := answer(200, `{"agents":[{"agentId":"a1","state":"ACTIVE","workId":"w1","entityId":"alpha-b-7"},`+
-		`{"agentId":"a2","state":"ACTIVE","kind":"STANDING","name":"developer","projectId":"p","projectSlug":"alpha-b"}]}`)
+		`{"agentId":"a2","state":"ACTIVE","kind":"STANDING","name":"developer","projectSlug":"alpha-b"}]}`)
 	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
 		"GET /workspaces/api/agents": func(w http.ResponseWriter, r *http.Request) { reply(w, r) },
 	})
@@ -23,11 +23,11 @@ func TestLiveAgents(t *testing.T) {
 		t.Fatalf("asked %q", f.seen[0])
 	}
 	for _, a := range got {
-		if !a.Of("p", "alpha-b") || a.Of("q", "alpha") {
+		if !a.Of("alpha-b") || a.Of("alpha") {
 			t.Errorf("the project of %+v", a)
 		}
 	}
-	if (workspaces.LiveAgent{}).Of("", "") {
+	if (workspaces.LiveAgent{}).Of("") {
 		t.Error("an agent of no project")
 	}
 	reply = answer(200, `nope`)

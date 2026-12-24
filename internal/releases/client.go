@@ -21,7 +21,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // BranchLister checks whether a branch exists on the githost.
@@ -220,7 +219,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	left := false
 	for _, t := range targets {
 		head, exists := heads[t]
-		exists = exists || c.Githost == nil && slices.Contains(item.Branches, workspaces.Branch{RepositoryID: t.repoID, Branch: t.branch})
+		exists = exists || c.Githost == nil && slices.Contains(item.Branches, app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch})
 		row, err := rowOf(t)
 		var where standing
 		var qid string

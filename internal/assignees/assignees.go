@@ -4,6 +4,7 @@
 package assignees
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -314,7 +315,7 @@ func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder
 	if err != nil {
 		return Holder{}, &Unavailable{"qits-workspaces", err}
 	}
-	if a != nil && !a.Removed() && a.DisplayName() != "" && a.Of(p.ID, p.Slug) {
+	if a != nil && !a.Removed() && a.DisplayName() != "" && a.Of(p.Slug) {
 		return Holder{Agent, a.AgentID, a.DisplayName()}, nil
 	}
 	agents, err := d.machines(ctx, p.Slug, false)
@@ -327,26 +328,26 @@ func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder
 // Identify is who an item's old assignee, a name without an id, means now;
 // nil for nobody, or when it is not clear. An assignee a dispatch wrote is
 // the agent's token subject, which names nobody: it means the live agent of
-// the item workID.
-func (d *Directory) Identify(ctx context.Context, p Project, name, workID string, dispatched bool) (*Holder, error) {
+// the item.
+func (d *Directory) Identify(ctx context.Context, p Project, name string, item workspaces.Item, dispatched bool) (*Holder, error) {
 	users, agents, err := d.candidates(ctx, p, "", false)
 	if err != nil {
 		return nil, err
 	}
 	if !dispatched {
-		return identify(users, agents, nil, name, workID), nil
+		return identify(users, agents, nil, name, item), nil
 	}
 	rows, err := d.live(ctx, p.Slug, false)
 	if err != nil {
 		return nil, err
 	}
-	return identify(users, agents, rows, name, workID), nil
+	return identify(users, agents, rows, name, item), nil
 }
 
 // identify is the one user or agent with that name, else the agent of
-// dispatched that was sent onto the item workID; nil for nobody, or when the
+// dispatched that was sent onto the item; nil for nobody, or when the
 // name is not clear.
-func identify(users, agents []Holder, dispatched []workspaces.LiveAgent, name, workID string) *Holder {
+func identify(users, agents []Holder, dispatched []workspaces.LiveAgent, name string, item workspaces.Item) *Holder {
 	name = strings.TrimSpace(name)
 	if found := append(named(users, name), named(agents, name)...); len(found) > 0 {
 		if len(found) > 1 {
@@ -355,8 +356,9 @@ func identify(users, agents []Holder, dispatched []workspaces.LiveAgent, name, w
 		return &found[0]
 	}
 	for _, a := range dispatched {
-		if a.WorkID != "" && a.WorkID == workID && a.DisplayName() != "" {
-			return &Holder{Agent, a.AgentID, a.DisplayName()}
+		// One dispatched while its item's name was not known goes by the item all the same.
+		if n := cmp.Or(a.DisplayName(), item.QualifiedID); n != "" && item.Is(a.Item) {
+			return &Holder{Agent, a.AgentID, n}
 		}
 	}
 	return nil

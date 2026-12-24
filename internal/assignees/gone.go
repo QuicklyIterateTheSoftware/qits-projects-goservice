@@ -10,7 +10,8 @@ import (
 
 // Held is a work item and who holds it, as the item names the holder.
 type Held struct {
-	WorkID string
+	// WorkID is the item's id, QualifiedID its name, "" for none.
+	WorkID, QualifiedID string
 	// Type and ID are "" for a name from before the ids.
 	Type, ID, Name string
 	// Dispatched: a dispatch wrote the assignee, so a name without an id is
@@ -64,7 +65,7 @@ func (d *Directory) Gone(ctx context.Context, p Project, items []Held) (map[stri
 			if h.Dispatched {
 				sent = live
 			}
-			if identify(people, machines, sent, h.Name, h.WorkID) == nil {
+			if identify(people, machines, sent, h.Name, workspaces.Item{ID: h.WorkID, QualifiedID: h.QualifiedID}) == nil {
 				out[h.WorkID] = true
 			}
 			continue

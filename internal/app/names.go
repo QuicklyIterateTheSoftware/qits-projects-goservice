@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 )
@@ -25,15 +27,22 @@ type repositoryNames struct {
 type projectNames struct {
 	// names are by repository id; "" for an id that has no name.
 	names map[string]string
+	// sought are the names somebody looked up, found or not.
+	sought map[string]bool
 	// until is when they are read again; failed says that the last read failed.
 	until  time.Time
 	failed bool
 }
 
-// knows tells whether every id was looked up.
-func (p projectNames) knows(ids []string) bool {
+// knows tells whether every id and every name was looked up.
+func (p projectNames) knows(ids, names []string) bool {
 	for _, id := range ids {
 		if _, ok := p.names[id]; !ok {
+			return false
+		}
+	}
+	for _, name := range names {
+		if !p.sought[name] {
 			return false
 		}
 	}
@@ -45,26 +54,46 @@ func (p projectNames) knows(ids []string) bool {
 // that cannot be read is missing, or is the one last read. To act on a name,
 // ask the githost.
 func (d *Deps) RepositoryNames(ctx context.Context, projectID string, ids ...string) map[string]string {
-	if len(ids) == 0 || d.Githost == nil {
+	return d.repositoryNames(ctx, projectID, ids, nil)
+}
+
+// RepositoryIDs are the ids of the repositories of the project with these
+// names, by name, for an answer to show: as RepositoryNames reads them.
+func (d *Deps) RepositoryIDs(ctx context.Context, projectID string, names ...string) map[string]string {
+	out := map[string]string{}
+	for id, name := range d.repositoryNames(ctx, projectID, nil, names) {
+		if slices.Contains(names, name) {
+			out[name] = id
+		}
+	}
+	return out
+}
+
+func (d *Deps) repositoryNames(ctx context.Context, projectID string, ids, names []string) map[string]string {
+	if len(ids)+len(names) == 0 || d.Githost == nil {
 		return nil
 	}
 	d.names.mu.Lock()
 	had := d.names.byProject[projectID]
 	d.names.mu.Unlock()
-	if time.Now().Before(had.until) && (had.failed || had.knows(ids)) {
+	if time.Now().Before(had.until) && (had.failed || had.knows(ids, names)) {
 		return had.names
 	}
 	limited, stop := context.WithTimeout(ctx, namesWait)
 	defer stop()
 	repos, err := d.Githost.ProjectRepositories(limited, projectID)
-	read := projectNames{names: had.names, until: time.Now().Add(namesRetry), failed: true}
+	read := projectNames{names: had.names, sought: had.sought, until: time.Now().Add(namesRetry), failed: true}
 	if err != nil {
 		if ctx.Err() != nil {
 			return had.names // the caller left: that says nothing of the githost
 		}
 		d.Log.Warn("could not read the names of a project's repositories", "project", projectID, "error", err)
 	} else {
-		read = projectNames{names: make(map[string]string, len(repos)+len(ids)), until: time.Now().Add(namesFresh)}
+		read = projectNames{names: make(map[string]string, len(repos)+len(ids)), sought: map[string]bool{}, until: time.Now().Add(namesFresh)}
+		maps.Copy(read.sought, had.sought)
+		for _, name := range names {
+			read.sought[name] = true
+		}
 		for id := range had.names { // one looked up before stays looked up
 			read.names[id] = ""
 		}

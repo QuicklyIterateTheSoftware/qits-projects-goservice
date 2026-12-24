@@ -12,7 +12,6 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // platform is qits-release as far as a VERIFIED item's branches go: its
@@ -92,7 +91,7 @@ func verified(t *testing.T, repos ...string) (*platform, *Client, app.VerifiedIt
 	item := app.VerifiedItem{Archetype: "TICKET", ProjectID: "p1", WrapperRepositoryID: "wrap", WrapperBranch: b1}
 	for _, r := range repos {
 		branches[r] = []githost.Branch{{Name: "main", Sha: "m"}, {Name: b1, Sha: "c1"}}
-		item.Branches = append(item.Branches, workspaces.Branch{RepositoryID: r, Branch: b1})
+		item.Branches = append(item.Branches, app.ItemBranch{RepositoryID: r, Branch: b1})
 	}
 	return p, &Client{BaseURL: srv.URL, HTTP: srv.Client(), Githost: branches}, item
 }

@@ -144,7 +144,8 @@ type Workspaces interface {
 	// ReadAgents is AgentsFor for a caller that must tell no agent from an
 	// answer it did not get.
 	ReadAgents(ctx context.Context, workIDs []string) ([]workspaces.Agent, error)
-	// WorkOf is the work item an agent works on; "" when not known.
+	// WorkOf is the work item an agent works on, by its qualified id or its
+	// technical one; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
 	// AdhocAgent is the active ad-hoc agent of that id; nil when it is none.
 	AdhocAgent(ctx context.Context, agentID string) (*workspaces.AdhocAgent, error)
@@ -367,6 +368,11 @@ type Released struct {
 	NothingToRelease bool
 }
 
+// ItemBranch is a branch of a work item, in the repository with this id.
+type ItemBranch struct {
+	RepositoryID, Branch string
+}
+
 // VerifiedItem is a work item that reached VERIFIED, and what its agents
 // pushed.
 type VerifiedItem struct {
@@ -376,7 +382,7 @@ type VerifiedItem struct {
 	// Branches are the branches its agents pushed in its scope: the
 	// wrapper branch or <wrapper branch>-*, in a repository of its project.
 	// The ones the githost lists in that scope are qits-release's to add.
-	Branches []workspaces.Branch
+	Branches []ItemBranch
 	// OutOfScope are the branches its agents pushed outside that scope:
 	// not released, only named on the thread.
 	OutOfScope []string

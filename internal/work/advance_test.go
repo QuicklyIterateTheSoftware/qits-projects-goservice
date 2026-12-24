@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -151,7 +152,7 @@ func TestARefinedFlowRun(t *testing.T) {
 	}
 	// No pre-approval and a live agent: the thread says the run waits.
 	f.set(id, "status", "REPORTED")
-	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id}}
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id}}
 	f.move(200, q, f.admin, target("REFINED"))
 	if f.status(q) != "REFINED" || last(f.said(q)) != "Refined; waiting for a person to schedule it (READY_FOR_DEV)." {
 		t.Fatalf("waits: %s %q", f.status(q), f.said(q))
@@ -253,10 +254,10 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 
 	old, live := "OBSOLETE", "ACTIVE"
 	ws.Agents = []workspaces.Agent{
-		{AgentID: "agent-40", RepositoryID: "", WorkID: &id, State: &old, Branches: []workspaces.Branch{{RepositoryID: "repo-a", Branch: "ticket/" + q}}},
-		{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, State: &live, Branches: []workspaces.Branch{
-			{RepositoryID: "wrap-a", Branch: "ticket/" + q}, {RepositoryID: "repo-a", Branch: "ticket/" + q},
-			{RepositoryID: "repo-b", Branch: "ticket/" + q + "-x"}, {RepositoryID: "repo-a", Branch: "ticket/" + q + "-"}}},
+		{AgentID: "agent-40", Repository: testkit.Repo(""), Item: id, State: &old, Branches: []workspaces.Branch{{Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q}}},
+		{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, State: &live, Branches: []workspaces.Branch{
+			{Repository: testkit.Repo("wrap-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q},
+			{Repository: testkit.Repo("repo-b"), Branch: "ticket/" + q + "-x"}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q + "-"}}},
 	}
 	rel.released = app.Released{Sentence: "Asked for the release of `ticket/" + q + "`."}
 	verify("VERIFIED")
@@ -303,7 +304,7 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 	rel.err = nil
 	beta := f.ticket("beta", "Elsewhere")
 	bid, bq := str(beta, "id"), str(beta, "qualifiedId")
-	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-50", RepositoryID: "repo-b", WorkID: &bid})
+	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-50", Repository: testkit.Repo("repo-b"), Item: bid})
 	f.set(bid, "status", "VERIFYING")
 	f.move(200, bq, f.admin, target("VERIFIED"))
 	if got := last(f.said(bq)); got != "The ticket's branch cannot be named, so no release was asked for." {
@@ -318,9 +319,9 @@ func TestTheReleaseThatStandsOpen(t *testing.T) {
 	f, ws, rel := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
 	id, q := str(tk, "id"), str(tk, "qualifiedId")
-	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", RepositoryID: "wrap-a", WorkID: &id, Branches: []workspaces.Branch{
-		{RepositoryID: "wrap-a", Branch: "ticket/" + q}, {RepositoryID: "repo-a", Branch: "ticket/" + q + "-api"},
-		{RepositoryID: "repo-a", Branch: "unrelated"}}}}
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, Branches: []workspaces.Branch{
+		{Repository: testkit.Repo("wrap-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q + "-api"},
+		{Repository: testkit.Repo("repo-a"), Branch: "unrelated"}}}}
 	rel.open = "qits-release-rr-3"
 	ws.Outcome = workspaces.NoAgent
 	f.set(id, "status", "VERIFIED")

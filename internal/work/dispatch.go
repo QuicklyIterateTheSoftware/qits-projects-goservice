@@ -627,17 +627,21 @@ func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotR
 	if len(ids) == 0 {
 		return r, nil
 	}
-	active := map[string]workspaces.Agent{}
-	for _, a := range s.D.Agents().AgentsFor(ctx, ids) {
-		if _, seen := active[deref(a.WorkID)]; a.Active() && a.WorkID != nil && !seen {
-			active[*a.WorkID] = a
-		}
+	p, err := s.q().GetProject(ctx, projectID)
+	if err != nil {
+		return r, err
 	}
+	items := make([]workspaces.Item, len(candidates))
+	for i, e := range candidates {
+		items[i] = resolve.ItemIn(p, e)
+	}
+	agents := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, ids), items...)
 	for _, e := range candidates {
-		a, ok := active[e.ID]
-		if !ok {
+		live := theLiveOne(agents[e.ID])
+		if live == nil {
 			continue
 		}
+		a := *live
 		switch a.SlotOrFallback() {
 		case workspaces.SlotHeld:
 			if yielded(a) {
