@@ -249,7 +249,8 @@ admits `desk`; its line drops once qits-release's read of the request shows it g
 PENDING and FOLDED, on another fold, or the requirement no longer open), `request-failed`
 (qits-release's ReleaseRequestStateChanged into REJECTED, CONFLICTED, SOURCE_MISSING or FAILED, unless an ACTIVE
 agent of qits-workspaces owns a work item a `ticket/`, `epic/` or `external/` branch of the request
-names; its line drops once the request is gone, has left that state or is on another fold) and
+names, or, said in the line, whether one does could not be read; its line drops once the request is
+gone, has left that state or is on another fold) and
 `request-stalled` (qits-release's ReleaseRequestStalled, which qits-release publishes once when a
 request has sat in PENDING or FOLDED for 2 hours, or in READY or RELEASED for 1 hour; the line names
 the state, how long and the detail, and drops once the request is gone, has left that state or is
@@ -485,10 +486,16 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
   and `…/delivery`.
 - **The answers of qits-workspaces are read by readable ids** (qits-4913, `internal/workspaces/readable.go`):
   an agent's item by its qualified id, a repository by its name within the item's project, a project by
-  its slug. The requests still send technical ids. An answer without the readable one is read by
+  its slug. An answer without the readable one is read by
   the technical one, with a warning, until qits-4915 drops those. What is stored, and what this API
   answers, keeps its ids: they are looked up here. An agent that names another item than it was asked
   for is a warning, and keeps a ticket from DONE.
+- **qits-workspaces is asked and told by readable ids** (qits-4936): an item by its qualified id
+  (`workspaces.Item`), a project by its slug, also in the statement of a project's agents. An item goes
+  by its technical id only while its project's slug cannot be read. Still technical: the `repositoryId`
+  of a dispatch and of that statement (no field names a repository by name and project), an agent's
+  id, and a refinement room's number as its token's context. A refusal (400, 404), a 503 and an answer
+  without its list are "not known", never "no agent": a ticket stays open and its slot taken.
 - `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
   nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
   nothing either. To connect qits-release, it must answer four calls:
@@ -522,7 +529,7 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
 - The githost reads (the wrapper's id, a branch's repository) through `app.Deps.Githost`: a project by
   its slug, a repository by the project's slug and its name together (qits-4951). A repository goes by
   its id only when the project's list does not hold it, or holds it without a name. The ids of the
-  rows stay the stored ones, and the ones qits-release and qits-workspaces are asked by.
+  rows stay the stored ones, and the ones qits-release is asked by.
 - A thing is missing only when its service's 404 names it by a code (qits-4626): the githost's
   `no-such-rev` and `no-such-path` of a file, `no-such-repository` of a repository's id and
   `no-such-project` of a removal (when it also lists no repository of the project's id), qits-release's

@@ -17,9 +17,18 @@ import (
 // workspacesClient is the call site of the calls to qits-workspaces.
 const workspacesClient = "internal/workspaces.Client.do"
 
+// technicalID is the id a readable one is sent in place of.
+const technicalID = "00000000-0000-4000-8000-000000000001"
+
+// ticketOf is the item of a state that names it by its qualified id.
+func ticketOf(op contracts.Operation) workspaces.Item {
+	return workspaces.Item{ID: technicalID, QualifiedID: op.Params["ticketQualifiedId"]}
+}
+
 // workspacesPact binds the agents of a work item with the ids they are joined by
 // (qits-4870): the readable ones, since the technical ids leave the answers with
-// qits-4915, and what this service falls back to is in no pact. It binds what says who a work item can be assigned to, and the
+// qits-4915, and what this service falls back to is in no pact. The requests name
+// items by their qualified ids and projects by their slugs (qits-4936). It binds what says who a work item can be assigned to, and the
 // fields that say whether an agent is ad-hoc, on which
 // the permission to schedule hangs (qits-4863). qits-workspaces records no ad-hoc
 // agent for getAgent, only a standing one: the pact binds where the kind stands,
@@ -30,7 +39,9 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice")
 	return gm.Pact(t, "qits-projects-goservice", nil,
 		// The agents of a work item: the item they stand on, their wrapper, and
-		// the branches they pushed.
+		// the branches they pushed. Asked by the technical id, as for an item
+		// whose qualified id is not known: only this state records branches, and
+		// it does not know the item by the other.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a project with agents bound to work items",
 			OperationID: "listAgentDispatchReferences", Client: workspacesClient,
 			Consumes: []string{"entries[].agent.agentId", "entries[].agent.workspaceRowId", "entries[].agent.repositoryName",
@@ -40,7 +51,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 			AnyLength: []string{"entries[].agent.branches"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
-				got, err := c.ReadAgents(ctx, []string{op.Params["bugTicketId"]})
+				got, err := c.ReadAgents(ctx, []workspaces.Item{{ID: op.Params["bugTicketId"]}})
 				if err != nil {
 					return err
 				}
@@ -65,7 +76,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return nil
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "a wrapper repository and a ticket to dispatch",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "a wrapper repository and a ticket to dispatch by its qualified id",
 			OperationID: "dispatchAgent", Client: workspacesClient,
 			Consumes: []string{"agent.agentId", "fresh", "agentLaunch"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
@@ -75,14 +86,14 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
 				got, err := c.Dispatch(ctx, op.Params["repositoryId"], op.Params["wrapperBranch"], workspaces.Subject{
-					WorkID: op.Params["ticketId"], QualifiedID: op.Params["ticketQualifiedId"], Title: ask.EntityTitle,
+					WorkID: technicalID, QualifiedID: op.Params["ticketQualifiedId"], Title: ask.EntityTitle,
 					Status: ask.EntityStatus, Archetype: "TICKET"}, ask.Instruction)
 				if err == nil && (got.AgentID == "" || got.AgentLaunch == nil) {
 					err = fmt.Errorf("the dispatch reads %+v", got)
 				}
 				return err
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "an agent working on a ticket",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "an agent working on a ticket asked for by its qualified id",
 			OperationID: "deliverAgentTurn", Client: workspacesClient,
 			Consumes: []string{"agentId", "delivered", "launched", "resumed", "detail"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
@@ -91,27 +102,27 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 					return err
 				}
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
-				if got := c.Turn(ctx, op.Params["ticketId"], ask.Text); !got.Spoken() {
+				if got := c.Turn(ctx, ticketOf(op), ask.Text); !got.Spoken() {
 					return fmt.Errorf("the turn reads %+v", got)
 				}
 				return nil
 			}},
 		// Whose agent runs already, as each press and each release asks it.
-		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "an agent working on a ticket",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "an agent working on a ticket asked for by its qualified id",
 			OperationID: "listAgentDispatchReferences", Client: workspacesClient,
 			Consumes: []string{"entries[].agent.agentId", "entries[].agent.entityId", "entries[].agent.repositoryName", "entries[].agent.state",
 				"entries[].agent.runState", "entries[].agent.slot"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
-				got, err := c.ReadAgents(ctx, []string{op.Params["ticketId"]})
-				if err == nil && (len(got) != 1 || !got[0].Active() || got[0].Item == "" || got[0].Item == op.Params["ticketId"] ||
+				got, err := c.ReadAgents(ctx, []workspaces.Item{ticketOf(op)})
+				if err == nil && (len(got) != 1 || !got[0].Active() || got[0].Item != op.Params["ticketQualifiedId"] ||
 					got[0].Repository.Name == "") {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err
 			}},
 		// The new state of an item, for its agent.
-		contracts.GoldenRow{Trigger: contracts.OnOperation("setWorkStatus"), State: "an agent working on a ticket",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("setWorkStatus"), State: "an agent working on a ticket asked for by its qualified id",
 			OperationID: "markAgentDispatchEntity", Client: workspacesClient,
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				var ask struct{ Title, Status string }
@@ -119,7 +130,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 					return err
 				}
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
-				c.EntityChanged(ctx, workspaces.Signal{WorkID: op.Params["ticketId"], Title: ask.Title, Status: ask.Status})
+				c.EntityChanged(ctx, workspaces.Signal{WorkID: technicalID, QualifiedID: op.Params["ticketQualifiedId"], Title: ask.Title, Status: ask.Status})
 				return nil
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("setWorkStatus"), State: "a running standing agent",
@@ -137,9 +148,11 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a project with agents starting up",
 			OperationID: "listAgents", Client: workspacesClient,
 			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].entityId"},
-			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+			// Recorded with the technical id; this service asks by the slug.
+			Query: map[string]string{"projectId": "contract-qits", "state": "ACTIVE"},
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
-				got, err := c.LiveAgents(ctx, op.Params["projectId"])
+				got, err := c.LiveAgents(ctx, "contract-qits")
 				if err != nil {
 					return err
 				}
@@ -187,7 +200,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}},
 		// A project's agents in qits-workspaces (qits-4854).
-		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: "a project with no agents of its own",
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: "a project with no agents of its own named by its slug",
 			OperationID: "putProjectAgents", Client: workspacesClient,
 			// The other fields are read too, but are null in a recorded agent that was only just created,
 			// which the kit cannot match in a list of two; listProjectAgents below binds them.
@@ -203,29 +216,29 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 					return err
 				}
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
-				got, err := c.WantProjectAgents(ctx, op.Params["projectId"], want)
+				got, err := c.WantProjectAgents(ctx, op.Params["projectSlug"], want)
 				if err == nil && len(got) != len(want.Agents) {
 					err = fmt.Errorf("wanted %d agents, read %+v", len(want.Agents), got)
 				}
 				return err
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a project with a running desk",
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a project with a running desk named by its slug",
 			OperationID: "listProjectAgents", Client: workspacesClient,
 			Consumes: []string{"[].agentId", "[].name", "[].runState", "[].sessionId", "[].commandId", "[].tokenSubject", "[].activity",
 				"[].messageUnheard", "[].startRefusal"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
-				got, err := c.ProjectAgents(ctx, op.Params["projectId"])
+				got, err := c.ProjectAgents(ctx, op.Params["projectSlug"])
 				if err == nil && (len(got) != 1 || got[0].Name != "desk" || got[0].TokenSubject == nil) {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("getAgentLastAnswer"), State: "a project with a running desk",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("getAgentLastAnswer"), State: "a project with a running desk named by its slug",
 			OperationID: "getProjectAgentLastAnswer", Client: workspacesClient, Consumes: []string{"sessionId", "text", "at"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
-				got, err := c.ProjectAgentAnswer(ctx, op.Params["projectId"], "desk")
+				got, err := c.ProjectAgentAnswer(ctx, op.Params["projectSlug"], "desk")
 				if err == nil && (got.Text == nil || got.At == nil) {
 					err = fmt.Errorf("read %+v", got)
 				}

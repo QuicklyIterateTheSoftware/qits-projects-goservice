@@ -108,10 +108,11 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "a project with no agents of its own",
+          "name": "a project with no agents of its own named by its slug",
           "params": {
-            "projectId": "00000000-0000-4000-8000-00000000000e",
-            "repositoryId": "00000000-0000-4000-8000-000000000013"
+            "projectSlug": "contract-qits",
+            "repositoryId": "00000000-0000-4000-8000-000000000013",
+            "ticketQualifiedId": "contract-00000001-9"
           }
         }
       ],
@@ -125,7 +126,7 @@
                 "state": "RUNNING",
                 "surface": "project.work",
                 "token": {
-                  "context": "00000000-0000-4000-8000-00000000000e",
+                  "context": "contract-qits",
                   "kind": "desk-delivery"
                 }
               },
@@ -135,12 +136,12 @@
                 "surface": "epic.chat",
                 "token": {
                   "context": "7",
-                  "entity": "00000000-0000-4000-8000-000000000001",
+                  "entity": "contract-00000001-9",
                   "kind": "refinement"
                 }
               }
             ],
-            "projectSlug": "contract",
+            "projectSlug": "contract-qits",
             "repositoryId": "00000000-0000-4000-8000-000000000013"
           },
           "contentType": "application/json",
@@ -149,7 +150,15 @@
         "generators": {
           "body": {
             "$.agents[0].token.context": {
-              "expression": "${projectId}",
+              "expression": "${projectSlug}",
+              "type": "ProviderState"
+            },
+            "$.agents[1].token.entity": {
+              "expression": "${ticketQualifiedId}",
+              "type": "ProviderState"
+            },
+            "$.projectSlug": {
+              "expression": "${projectSlug}",
               "type": "ProviderState"
             },
             "$.repositoryId": {
@@ -158,7 +167,7 @@
             }
           },
           "path": {
-            "expression": "/workspaces/api/projects/${projectId}/agents",
+            "expression": "/workspaces/api/projects/${projectSlug}/agents",
             "type": "ProviderState"
           }
         },
@@ -170,6 +179,22 @@
         "matchingRules": {
           "body": {
             "$.agents[0].token.context": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.agents[1].token.entity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.projectSlug": {
               "combine": "AND",
               "matchers": [
                 {
@@ -196,7 +221,7 @@
           }
         },
         "method": "PUT",
-        "path": "/workspaces/api/projects/00000000-0000-4000-8000-00000000000e/agents"
+        "path": "/workspaces/api/projects/contract-qits/agents"
       },
       "response": {
         "body": {
@@ -303,17 +328,16 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "a project with a running desk",
+          "name": "a project with a running desk named by its slug",
           "params": {
-            "projectId": "00000000-0000-4000-8000-00000000000e",
-            "repositoryId": "00000000-0000-4000-8000-000000000013"
+            "projectSlug": "contract-qits"
           }
         }
       ],
       "request": {
         "generators": {
           "path": {
-            "expression": "/workspaces/api/projects/${projectId}/agents",
+            "expression": "/workspaces/api/projects/${projectSlug}/agents",
             "type": "ProviderState"
           }
         },
@@ -328,7 +352,7 @@
           }
         },
         "method": "GET",
-        "path": "/workspaces/api/projects/00000000-0000-4000-8000-00000000000e/agents"
+        "path": "/workspaces/api/projects/contract-qits/agents"
       },
       "response": {
         "body": {
@@ -559,10 +583,9 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "an agent working on a ticket",
+          "name": "an agent working on a ticket asked for by its qualified id",
           "params": {
-            "agentId": "00000000-0000-4000-8000-0000000000a1",
-            "ticketId": "00000000-0000-4000-8000-000000000001"
+            "ticketQualifiedId": "contract-00000001-9"
           }
         }
       ],
@@ -571,7 +594,7 @@
           "content": {
             "compactFirst": false,
             "text": "The ticket moved to REVIEW.",
-            "workId": "00000000-0000-4000-8000-000000000001"
+            "workId": "contract-00000001-9"
           },
           "contentType": "application/json",
           "encoded": false
@@ -579,7 +602,7 @@
         "generators": {
           "body": {
             "$.workId": {
-              "expression": "${ticketId}",
+              "expression": "${ticketQualifiedId}",
               "type": "ProviderState"
             }
           }
@@ -700,10 +723,9 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "a wrapper repository and a ticket to dispatch",
+          "name": "a wrapper repository and a ticket to dispatch by its qualified id",
           "params": {
             "repositoryId": "00000000-0000-4000-8000-000000000014",
-            "ticketId": "00000000-0000-4000-8000-000000000001",
             "ticketQualifiedId": "contract-00000001-9",
             "wrapperBranch": "ticket/contract-00000001-9"
           }
@@ -718,8 +740,8 @@
             "entityTitle": "Fix it",
             "instruction": "Fix contract-00000001-9.",
             "repositoryId": "00000000-0000-4000-8000-000000000014",
-            "ticketId": "00000000-0000-4000-8000-000000000001",
-            "workId": "00000000-0000-4000-8000-000000000001",
+            "ticketId": "contract-00000001-9",
+            "workId": "contract-00000001-9",
             "wrapperBranch": "ticket/contract-00000001-9"
           },
           "contentType": "application/json",
@@ -736,11 +758,11 @@
               "type": "ProviderState"
             },
             "$.ticketId": {
-              "expression": "${ticketId}",
+              "expression": "${ticketQualifiedId}",
               "type": "ProviderState"
             },
             "$.workId": {
-              "expression": "${ticketId}",
+              "expression": "${ticketQualifiedId}",
               "type": "ProviderState"
             },
             "$.wrapperBranch": {
@@ -881,10 +903,9 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "an agent working on a ticket",
+          "name": "an agent working on a ticket asked for by its qualified id",
           "params": {
-            "agentId": "00000000-0000-4000-8000-0000000000a1",
-            "ticketId": "00000000-0000-4000-8000-000000000001"
+            "ticketQualifiedId": "contract-00000001-9"
           }
         }
       ],
@@ -892,7 +913,7 @@
         "generators": {
           "query": {
             "workId": {
-              "expression": "${ticketId}",
+              "expression": "${ticketQualifiedId}",
               "type": "ProviderState"
             }
           }
@@ -913,7 +934,7 @@
         "path": "/workspaces/api/agent-dispatches/references",
         "query": {
           "workId": [
-            "00000000-0000-4000-8000-000000000001"
+            "contract-00000001-9"
           ]
         }
       },
@@ -1038,17 +1059,16 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "a project with a running desk",
+          "name": "a project with a running desk named by its slug",
           "params": {
-            "projectId": "00000000-0000-4000-8000-00000000000e",
-            "repositoryId": "00000000-0000-4000-8000-000000000013"
+            "projectSlug": "contract-qits"
           }
         }
       ],
       "request": {
         "generators": {
           "path": {
-            "expression": "/workspaces/api/projects/${projectId}/agents/desk/last-answer",
+            "expression": "/workspaces/api/projects/${projectSlug}/agents/desk/last-answer",
             "type": "ProviderState"
           }
         },
@@ -1063,7 +1083,7 @@
           }
         },
         "method": "GET",
-        "path": "/workspaces/api/projects/00000000-0000-4000-8000-00000000000e/agents/desk/last-answer"
+        "path": "/workspaces/api/projects/contract-qits/agents/desk/last-answer"
       },
       "response": {
         "body": {
@@ -1453,31 +1473,11 @@
         }
       ],
       "request": {
-        "generators": {
-          "query": {
-            "projectId": {
-              "expression": "${projectId}",
-              "type": "ProviderState"
-            }
-          }
-        },
-        "matchingRules": {
-          "query": {
-            "projectId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          }
-        },
         "method": "GET",
         "path": "/workspaces/api/agents",
         "query": {
           "projectId": [
-            "00000000-0000-4000-8000-00000000000e"
+            "contract-qits"
           ],
           "state": [
             "ACTIVE"
@@ -1741,10 +1741,9 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "an agent working on a ticket",
+          "name": "an agent working on a ticket asked for by its qualified id",
           "params": {
-            "agentId": "00000000-0000-4000-8000-0000000000a1",
-            "ticketId": "00000000-0000-4000-8000-000000000001"
+            "ticketQualifiedId": "contract-00000001-9"
           }
         }
       ],
@@ -1754,7 +1753,7 @@
             "blocked": false,
             "status": "IMPLEMENTING",
             "title": "Invoice totals are off by one cent",
-            "workId": "00000000-0000-4000-8000-000000000001"
+            "workId": "contract-00000001-9"
           },
           "contentType": "application/json",
           "encoded": false
@@ -1762,7 +1761,7 @@
         "generators": {
           "body": {
             "$.workId": {
-              "expression": "${ticketId}",
+              "expression": "${ticketQualifiedId}",
               "type": "ProviderState"
             }
           }
