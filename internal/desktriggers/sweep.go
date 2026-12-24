@@ -327,7 +327,7 @@ func (s *Service) warn(err error, msg string, args ...any) {
 }
 
 // window is a window's row, as every query of whole windows selects it.
-type window = store.GetDeskTriggerWindowRow
+type window = store.DeskTriggerWindow
 
 // locked runs fn on the window under its row lock, then saves it when fn
 // answers true. A window that is gone runs nothing.

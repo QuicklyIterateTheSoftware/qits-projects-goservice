@@ -363,7 +363,7 @@ func TestWithoutAPrompter(t *testing.T) {
 func TestTheMessage(t *testing.T) {
 	f := setup(t)
 	at := time.Date(2026, 12, 8, 10, 0, 0, 999, time.UTC)
-	w := store.GetDeskTriggerWindowRow{ID: "w", OpenedAt: at}
+	w := store.DeskTriggerWindow{ID: "w", OpenedAt: at}
 	label := "Go on."
 	waits := map[string][]store.DeskTriggerEvent{"wait": {{ItemRef: "w-1", Label: &label}}}
 	if got := f.s.Message("qits", "h", w, waits, "Slots: running 1"); got != "A wait you declared has closed. "+guide.Pointer("h")+

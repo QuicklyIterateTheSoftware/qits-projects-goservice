@@ -127,7 +127,6 @@ type DeskTriggerWindow struct {
 	ID              string
 	ProjectID       string
 	OpenedAt        time.Time
-	ClosesAt        time.Time
 	State           string
 	Message         *string
 	ClosedAt        *time.Time
