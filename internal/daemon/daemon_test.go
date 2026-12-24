@@ -675,6 +675,119 @@ func TestTheProxyPipesAWebSocket(t *testing.T) {
 	}
 }
 
+// The address names the project by its slug as well (qits-4866). The daemon
+// knows its base path by the project's id, told at the container's start, so
+// it is asked at that path whichever name the caller wrote.
+func TestTheProxyTakesTheProjectsSlug(t *testing.T) {
+	e := start(t)
+	broken := errors.New("no database")
+	e.host.ProjectID = func(_ context.Context, name string) (string, error) {
+		switch name {
+		case "alpha":
+			return project, nil
+		case "broken":
+			return "", broken
+		}
+		return name, nil
+	}
+	var elsewhere []string
+	e.host.Elsewhere = func(_ context.Context, id string) bool {
+		elsewhere = append(elsewhere, id)
+		return id == "p3"
+	}
+	type took struct{ method, uri string }
+	seen := make(chan took, 20)
+	d := e.daemon(t, e.system(t), 1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- took{r.Method, r.RequestURI}
+		if r.Header.Get("Upgrade") == "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer ws.CloseNow()
+		if typ, msg, err := ws.Read(r.Context()); err == nil {
+			_ = ws.Write(r.Context(), typ, append([]byte("echo "), msg...))
+		}
+	}))
+	d.Connect(t)
+	d.Next(t)
+	call := func(bearer, method, path string) int {
+		req, _ := http.NewRequest(method, e.url+path, nil)
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	admin := e.idp.Person(t, "qits:admin")
+	for _, name := range []string{"p1", "alpha"} {
+		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+			if got := call(admin, method, "/projects/container/"+name+"/a%2Fb/c?x=1%2F2"); got != 204 {
+				t.Fatal(name, method, got)
+			}
+			if got := <-seen; got != (took{method, "/projects/container/p1/a%2Fb/c?x=1%2F2"}) {
+				t.Fatal(name, got)
+			}
+		}
+	}
+	deskAdmin := func(of string) string {
+		return e.idp.MintClaims(t, map[string]any{"project": of}, "qits:desk-admin")
+	}
+	for _, c := range []struct {
+		what, bearer, name string
+		want               int
+	}{
+		{"no bearer", "", "alpha", 401},
+		{"an agent", e.idp.MintClaims(t, map[string]any{"project": project}, "qits:agent"), "alpha", 403},
+		{"a desk admin of the project", deskAdmin(project), "alpha", 204},
+		{"a desk admin of another project", deskAdmin("p2"), "alpha", 403},
+		{"a desk admin and a slug of no project", deskAdmin(project), "nobody", 403},
+		{"a slug of no project", admin, "nobody", 502},
+		{"a slug that cannot be looked up", admin, "broken", 500},
+	} {
+		if got := call(c.bearer, "GET", "/projects/container/"+c.name+"/x"); got != c.want {
+			t.Errorf("%s: %d, want %d", c.what, got, c.want)
+		}
+	}
+	// A connected daemon is reached by the id with no look-up at all.
+	e.host.ProjectID = func(context.Context, string) (string, error) { return "", broken }
+	if got := call(admin, "GET", "/projects/container/p1/x"); got != 204 {
+		t.Fatal(got)
+	}
+	e.host.ProjectID = func(context.Context, string) (string, error) { return "p3", nil }
+	if got := call(admin, "GET", "/projects/container/gamma/x"); got != 409 || elsewhere[len(elsewhere)-1] != "p3" {
+		t.Fatal(got, elsewhere)
+	}
+	e.host.ProjectID = func(context.Context, string) (string, error) { return project, nil }
+	for len(seen) > 0 {
+		<-seen
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.url, "http")+"/projects/container/alpha/terminal/commands/c1",
+		&websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + admin}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	if err := ws.Write(ctx, websocket.MessageText, []byte("hi")); err != nil {
+		t.Fatal(err)
+	}
+	if _, msg, err := ws.Read(ctx); err != nil || string(msg) != "echo hi" {
+		t.Fatal(string(msg), err)
+	}
+	if got := <-seen; got.uri != "/projects/container/p1/terminal/commands/c1" {
+		t.Fatal(got)
+	}
+}
+
 func TestProtocolHelpers(t *testing.T) {
 	if daemon.AgentKey("ui-builder") != "agent:ui-builder" || !daemon.ValidName("ui-builder") || daemon.ValidName("UI") ||
 		daemon.ValidName(strings.Repeat("a", 33)) {

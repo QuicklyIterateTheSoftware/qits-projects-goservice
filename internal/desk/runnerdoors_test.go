@@ -243,15 +243,17 @@ func TestTheAgentsElsewhereAreKnownByTheirTokens(t *testing.T) {
 
 func TestTheOldAddressSaysWhereTheAgentsAre(t *testing.T) {
 	f, _ := moved(t)
-	req, _ := http.NewRequestWithContext(bg, http.MethodGet, f.env.URL+"/projects/container/p-alpha/agent-sessions", nil)
-	req.Header.Set("Authorization", "Bearer "+f.admin)
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	body, _ := io.ReadAll(res.Body)
-	if res.StatusCode != http.StatusConflict || !strings.Contains(string(body), "qits agents list") {
-		t.Fatalf("%d %s", res.StatusCode, body)
+	for _, name := range []string{"p-alpha", "alpha"} {
+		req, _ := http.NewRequestWithContext(bg, http.MethodGet, f.env.URL+"/projects/container/"+name+"/agent-sessions", nil)
+		req.Header.Set("Authorization", "Bearer "+f.admin)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusConflict || !strings.Contains(string(body), "qits agents list") {
+			t.Fatalf("%d %s", res.StatusCode, body)
+		}
 	}
 }
