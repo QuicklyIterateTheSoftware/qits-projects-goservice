@@ -1119,7 +1119,7 @@ components:
           format: uuid
           description: "Who holds the item now, by id, as you know it; null is nobody. A write that
             changes the assignee is a 409 when somebody else holds the item. A project agent that
-            states nothing expects nobody, unless it holds the item itself."
+            states nothing expects nobody, unless it holds the item itself or sends overwriteAssignee."
         supersededBy:
           type: string
           description: "The item that answers for the drop, by qualified id or UUID."
@@ -3040,10 +3040,12 @@ components:
     WorkPatch:
       # A merge patch: absent, null and a value are three things.
       x-qits-raw: true
-      description: "A JSON merge patch (RFC 7396) of one work entity. An absent property\
+      description: "A JSON merge patch (RFC 7396) of one work item. The fields differ for each\
+        \ type: `qits work details --entity <id>` shows the item's type, and `qits work schema\
+        \ --archetype <type> --for update` its fields. An absent property\
         \ is left as it is; an explicit null clears it. At least one property must\
         \ be named. status, archetype, membership, supersededBy and blocked are refused\
-        \ with the door that moves them; slug and createdBy are server-owned; any\
+        \ with the API that moves them; slug and createdBy are server-owned; any\
         \ other property is refused as unknown. A property the entity's archetype\
         \ has no slot for is refused (impetus on an epic)."
       type: object
@@ -3089,7 +3091,7 @@ components:
           format: uuid
           description: "Who holds the item now, by id, as you know it; null is nobody. A write that
             changes the assignee is a 409 when somebody else holds the item. A project agent that
-            states nothing expects nobody, unless it holds the item itself."
+            states nothing expects nobody, unless it holds the item itself or sends overwriteAssignee."
         repositoryId:
           type: string
           description: "A task's repository, by name or id, in the task's project. Cannot be cleared."
@@ -7902,17 +7904,33 @@ paths:
         \ Built from the archetype registry and the same property table the doors\
         \ validate with. The archetype is case-insensitive."
       operationId: getWorkArchetypeSchema
+      x-qits-action:
+        version: 1
+        command: work schema
+        summary: "The JSON schema of what a write of a work item takes, for one type."
+        notes:
+        - "Each type has its own fields. `qits work details --entity <id>` shows an item's type."
+        examples:
+        - "qits work schema --archetype ticket --for update"
+        - "qits work schema --archetype epic --for create"
+        args:
+          archetype: { option: --archetype }
+          door: { option: --for }
       parameters:
       - name: archetype
+        description: "The type of the item, in any case."
         in: path
         required: true
         schema:
-          type: string
+          $ref: "#/components/schemas/Archetype"
       - name: door
+        description: "The write: create a new item, update some fields, or transition, which states the
+          whole item (`qits work transition` and `qits work replace`)."
         in: path
         required: true
         schema:
           type: string
+          enum: [create, update, transition]
       responses:
         "200":
           description: The schema
@@ -7949,6 +7967,13 @@ paths:
         \ qualified ids or UUIDs; an id naming nothing is one of the violations in\
         \ the 400. Answers each entity in the merged shape, keyed as the request was."
       operationId: transitionWork
+      parameters:
+      - name: overwriteAssignee
+        description: "Give items that somebody holds to somebody else, or to nobody, on purpose. Ask the
+          holder first."
+        in: query
+        schema:
+          type: boolean
       requestBody:
         content:
           application/json:
@@ -7992,7 +8017,7 @@ paths:
             \ READY_FOR_DEV on; or ASSIGNEE_CHANGED in error: the write changes the\
             \ assignee, and somebody else than the stated holder has the item (the message\
             \ says who), or a project agent changes it without stating\
-            \ the holder"
+            \ the holder or overwriteAssignee"
           content:
             application/json:
               schema:
@@ -8064,6 +8089,7 @@ paths:
           replace"
         args:
           qualifiedId: { option: --entity }
+          overwriteAssignee: {}
         stdin: body
         output:
           columns: [qualifiedId, archetype, status, outcome, blocked, unmetNeeds, tags, assignee, title, updatedAt]
@@ -8074,6 +8100,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: overwriteAssignee
+        description: "Give an item that somebody holds to somebody else, or to nobody, on purpose. Ask the
+          holder first."
+        in: query
+        schema:
+          type: boolean
       requestBody:
         content:
           application/json:
@@ -8112,7 +8144,7 @@ paths:
             \ or a changed acceptance-criteria list from READY_FOR_DEV on; or ASSIGNEE_CHANGED in error: the write changes the\
             \ assignee, and somebody else than the stated holder has the item (the message\
             \ says who), or a project agent changes it without stating\
-            \ the holder"
+            \ the holder or overwriteAssignee"
           content:
             application/json:
               schema:
@@ -8161,6 +8193,35 @@ paths:
         \ the assignee are editable at every status, outside every freeze. Answers\
         \ the entity in the merged shape."
       operationId: patchWork
+      x-qits-action:
+        version: 1
+        command: work update
+        summary: "Edit a work item's fields."
+        notes:
+        - "Reads a JSON merge patch on stdin and sends it unchanged: a property left out stays as it
+          is, null clears it. Status and archetype are not edited here; see `qits work status` and
+          `qits work transition`."
+        - "The fields differ for each type: `qits work details --entity <id>` shows the item's type,
+          and `qits work schema --archetype <type> --for update` its fields."
+        - "The assignee is set with \"assignee\". When somebody holds the item, ask them first. Then add
+          --overwrite-assignee to give it to somebody else, or to nobody with null."
+        - "needs is the whole list: it replaces what the item needed, and [] or null clears it."
+        - "Refusals: 400 a patch it does not take, 403 your roles or another project, 404 an item it
+          does not know, 409 a field that the item's status freezes, or an assignee that somebody
+          else holds, 503 the assignee could not be checked: try again."
+        examples:
+        - "qits work --entity qits-100 update </dev/null"
+        - "echo '{\"title\":\"The log view stops at 64 KiB\"}' | qits work --entity qits-100 update"
+        - "echo '{\"assignee\":\"dana\"}' | qits work update --entity qits-100"
+        - "echo '{\"assignee\":null}' | qits work update --entity qits-100 --overwrite-assignee -o json"
+        - "echo '{\"needs\":[{\"item\":\"qits-90\",\"status\":\"VERIFIED\"}]}' | qits work --entity
+          qits-100 update"
+        args:
+          qualifiedId: { option: --entity }
+          overwriteAssignee: {}
+        stdin: body
+        output:
+          columns: [qualifiedId, archetype, status, outcome, blocked, unmetNeeds, tags, assignee, title, updatedAt]
       parameters:
       - name: qualifiedId
         description: "The work item: its qualified id (qits-100) or its id."
@@ -8168,6 +8229,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: overwriteAssignee
+        description: "Give an item that somebody holds to somebody else, or to nobody, on purpose. Ask the
+          holder first."
+        in: query
+        schema:
+          type: boolean
       requestBody:
         content:
           application/merge-patch+json:
@@ -8215,7 +8282,7 @@ paths:
             \ is written on a DONE or DROPPED entity; or ASSIGNEE_CHANGED in error: the write changes the\
             \ assignee, and somebody else than the stated holder has the item (the message\
             \ says who), or a project agent changes it without stating\
-            \ the holder"
+            \ the holder or overwriteAssignee"
           content:
             application/json:
               schema:

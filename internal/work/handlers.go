@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
@@ -35,6 +36,15 @@ func (s Service) createWork(ctx context.Context, call apigen.CreateWorkCall) (no
 	return apigen.CreateWork201(it), nil
 }
 
+// given is a switch of the query: not there is off, and a value that is
+// neither true nor false is a 400.
+func given(on *bool, err error) (bool, error) {
+	if err != nil {
+		return false, badRequest(err.Error())
+	}
+	return on != nil && *on, nil
+}
+
 func (s Service) getWork(ctx context.Context, call apigen.GetWorkCall) (none apigen.GetWorkAnswer, _ error) {
 	e, err := s.resolve(ctx, call.QualifiedID())
 	if err != nil {
@@ -56,7 +66,11 @@ func (s Service) patchWork(ctx context.Context, call apigen.PatchWorkCall) (none
 	if err != nil {
 		return none, err
 	}
-	it, err := s.patch(ctx, caller.From(ctx), e.ID, raw)
+	overwrite, err := given(call.OverwriteAssignee())
+	if err != nil {
+		return none, err
+	}
+	it, err := s.patch(ctx, caller.From(ctx), e.ID, raw, overwrite)
 	if err != nil {
 		return none, err
 	}
@@ -207,7 +221,11 @@ func (s Service) putWork(ctx context.Context, call apigen.PutWorkCall) (none api
 	if err != nil {
 		return none, err
 	}
-	it, err := s.put(ctx, caller.From(ctx), e, raw)
+	overwrite, err := given(call.OverwriteAssignee())
+	if err != nil {
+		return none, err
+	}
+	it, err := s.put(ctx, caller.From(ctx), e, raw, overwrite)
 	if err != nil {
 		return none, err
 	}
@@ -223,7 +241,11 @@ func (s Service) transitionWork(ctx context.Context, call apigen.TransitionWorkC
 	if err != nil {
 		return none, err
 	}
-	out, err := s.transition(ctx, caller.From(ctx), entries)
+	overwrite, err := given(call.OverwriteAssignee())
+	if err != nil {
+		return none, err
+	}
+	out, err := s.transition(ctx, caller.From(ctx), entries, overwrite)
 	if err != nil {
 		return none, err
 	}
@@ -359,13 +381,23 @@ func (s Service) listWorkArchetypes(ctx context.Context, call apigen.ListWorkArc
 	return apigen.ListWorkArchetypes200(lifecycle.Describe()), nil
 }
 
+// asSent is the text of an enum's parameter, also of a value the enum does not
+// have: the caller reads it in any case and refuses it in its own words.
+func asSent[T interface{ String() string }](v T, err error) string {
+	var other *apicall.EnumError
+	if errors.As(err, &other) {
+		return other.Value
+	}
+	return v.String()
+}
+
 func (s Service) getWorkArchetypeSchema(ctx context.Context, call apigen.GetWorkArchetypeSchemaCall) (none apigen.GetWorkArchetypeSchemaAnswer, _ error) {
-	raw := call.Archetype()
+	raw := asSent(call.Archetype())
 	a := strings.ToUpper(strings.TrimSpace(raw))
 	if !lifecycle.IsArchetype(a) {
 		return none, app.Errorf(http.StatusNotFound, "No such archetype: %s", raw)
 	}
-	rawDoor := call.Door()
+	rawDoor := asSent(call.Door())
 	door := strings.ToLower(strings.TrimSpace(rawDoor))
 	if door != doorCreate && door != doorUpdate && door != doorTransition {
 		return none, app.Errorf(http.StatusNotFound, "No schema for door %s: it is create, update or transition", rawDoor)

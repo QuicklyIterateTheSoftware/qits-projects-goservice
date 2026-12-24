@@ -32,24 +32,36 @@ func (f *fixture) projectAgent(name, id string) string {
 		"sub": "tok-project-agent-alpha-" + name, "agent": id}, "qits:agent")
 }
 
-// changers are the writes of an existing item's assignee, as bearer.
-var changers = []struct {
-	name  string
-	write func(f *fixture, bearer string, members map[string]any) (int, map[string]any)
-}{
-	{"patch", func(f *fixture, bearer string, m map[string]any) (int, map[string]any) {
-		return f.send("PATCH", "/work/alpha-1", bearer, m)
+// changers are the writes of an existing item's assignee, as bearer. query is
+// "" or begins with a question mark.
+var changers = []changer{
+	{"patch", func(f *fixture, bearer, query string, m map[string]any) (int, map[string]any) {
+		return f.send("PATCH", "/work/alpha-1"+query, bearer, m)
 	}},
-	{"put", func(f *fixture, bearer string, m map[string]any) (int, map[string]any) {
-		return f.send("PUT", "/work/alpha-1", bearer, ticketState("REPORTED", m))
+	{"put", func(f *fixture, bearer, query string, m map[string]any) (int, map[string]any) {
+		return f.send("PUT", "/work/alpha-1"+query, bearer, ticketState("REPORTED", m))
 	}},
-	{"transition", func(f *fixture, bearer string, m map[string]any) (int, map[string]any) {
-		code, got := f.send("POST", "/work/transition", bearer, map[string]any{"alpha-1": ticketState("REPORTED", m)})
+	{"transition", func(f *fixture, bearer, query string, m map[string]any) (int, map[string]any) {
+		code, got := f.send("POST", "/work/transition"+query, bearer, map[string]any{"alpha-1": ticketState("REPORTED", m)})
 		if row, ok := got["alpha-1"].(map[string]any); ok {
 			return code, row
 		}
 		return code, got
 	}},
+}
+
+type changer struct {
+	name string
+	ask  func(f *fixture, bearer, query string, members map[string]any) (int, map[string]any)
+}
+
+func (d changer) write(f *fixture, bearer string, members map[string]any) (int, map[string]any) {
+	return d.ask(f, bearer, "", members)
+}
+
+// overwrite is a write that says it means to take the item from its holder.
+func (d changer) overwrite(f *fixture, bearer string, members map[string]any) (int, map[string]any) {
+	return d.ask(f, bearer, "?overwriteAssignee=true", members)
 }
 
 func (f *fixture) send(method, path, bearer string, body any) (int, map[string]any) {
@@ -222,6 +234,51 @@ func TestAProjectAgentStatesTheHolder(t *testing.T) {
 			ok(map[string]any{"assignee": "dana"}, "dana")
 			if f.row(id, "assignee_id::text") != dana {
 				t.Fatal("no id")
+			}
+		})
+	}
+}
+
+// overwriteAssignee gives an item away on purpose, whoever holds it; a holder
+// stated beside it must be the present one all the same.
+func TestOverwriteTheHolder(t *testing.T) {
+	dana := testkit.HolderID("dana")
+	for _, d := range changers {
+		t.Run(d.name, func(t *testing.T) {
+			f := setup(t)
+			id := str(f.ticket("alpha", "Bug"), "id")
+			f.holders()
+			fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
+			for _, bearer := range []string{f.admin, fox} {
+				for _, to := range []any{"red-fox", nil} {
+					f.store(id, "dana", "USER", dana)
+					f.env.Bus.Reset()
+					code, got := d.overwrite(f, bearer, map[string]any{"assignee": to})
+					events := f.assigned()
+					if code != 200 || got["assignee"] != to || len(events) != 1 || events[0]["previousAssigneeId"] != dana {
+						t.Fatalf("to %v: %d %v %v", to, code, got, events)
+					}
+				}
+			}
+			f.store(id, "gone", nil, nil)
+			if code, got := d.overwrite(f, fox, map[string]any{"assignee": "red-fox"}); code != 200 || got["assignee"] != "red-fox" {
+				t.Fatalf("from a holder that is gone: %d %v", code, got)
+			}
+			f.store(id, nil, nil, nil)
+			if code, got := d.overwrite(f, fox, map[string]any{"assignee": "red-fox"}); code != 200 || got["assignee"] != "red-fox" {
+				t.Fatalf("from nobody: %d %v", code, got)
+			}
+			if code, got := d.overwrite(f, f.admin, map[string]any{"assignee": nil, "expectedAssignee": "dana"}); code != 409 ||
+				got["error"] != work.AssigneeChanged || f.row(id, "assignee") != "red-fox" {
+				t.Fatalf("a wrong holder stated: %d %v", code, got)
+			}
+			// Off, it is as if it were not there; it has no other value.
+			f.store(id, "dana", "USER", dana)
+			if code, got := d.ask(f, fox, "?overwriteAssignee=false", map[string]any{"assignee": "red-fox"}); code != 409 {
+				t.Fatalf("off: %d %v", code, got)
+			}
+			if code, got := d.ask(f, f.admin, "?overwriteAssignee=perhaps", map[string]any{"assignee": "red-fox"}); code != 400 {
+				t.Fatalf("no boolean: %d %v", code, got)
 			}
 		})
 	}

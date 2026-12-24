@@ -2527,11 +2527,13 @@ func (e *WorkOutcome) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// WorkPatch: A JSON merge patch (RFC 7396) of one work entity. An absent property is left as
-// it is; an explicit null clears it. At least one property must be named. status, archetype,
-// membership, supersededBy and blocked are refused with the door that moves them; slug and
-// createdBy are server-owned; any other property is refused as unknown. A property the
-// entity's archetype has no slot for is refused (impetus on an epic).
+// WorkPatch: A JSON merge patch (RFC 7396) of one work item. The fields differ for each type:
+// `qits work details --entity <id>` shows the item's type, and `qits work schema --archetype
+// <type> --for update` its fields. An absent property is left as it is; an explicit null
+// clears it. At least one property must be named. status, archetype, membership, supersededBy
+// and blocked are refused with the API that moves them; slug and createdBy are server-owned;
+// any other property is refused as unknown. A property the entity's archetype has no slot for
+// is refused (impetus on an epic).
 type WorkPatch = json.RawMessage
 
 // WorkPriorities: The siblings a drop renumbered — the moved item and every one above it
@@ -6034,14 +6036,58 @@ var OpGetWorkArchetypeSchema = apicall.Operation{ID: "getWorkArchetypeSchema", P
 // GetWorkArchetypeSchemaCall is a call of getWorkArchetypeSchema.
 type GetWorkArchetypeSchemaCall struct{ isGetWorkArchetypeSchemaCall apicall.Call }
 
-// Archetype is the path parameter archetype.
-func (c GetWorkArchetypeSchemaCall) Archetype() string {
-	return c.isGetWorkArchetypeSchemaCall.Text("path", "archetype")
+// Archetype is the path parameter archetype. The type of the item, in any case.
+func (c GetWorkArchetypeSchemaCall) Archetype() (Archetype, error) {
+	return apicall.Required(c.isGetWorkArchetypeSchemaCall, "path", "archetype", ParseArchetype)
 }
 
-// Door is the path parameter door.
-func (c GetWorkArchetypeSchemaCall) Door() string {
-	return c.isGetWorkArchetypeSchemaCall.Text("path", "door")
+// GetWorkArchetypeSchemaDoor is the document's schema.
+type GetWorkArchetypeSchemaDoor struct{ isGetWorkArchetypeSchemaDoor string }
+
+// The values of GetWorkArchetypeSchemaDoor. There are no others: the zero GetWorkArchetypeSchemaDoor is no value, and is not written.
+var (
+	GetWorkArchetypeSchemaDoorCreate     = GetWorkArchetypeSchemaDoor{"create"}
+	GetWorkArchetypeSchemaDoorUpdate     = GetWorkArchetypeSchemaDoor{"update"}
+	GetWorkArchetypeSchemaDoorTransition = GetWorkArchetypeSchemaDoor{"transition"}
+)
+
+// ParseGetWorkArchetypeSchemaDoor is the GetWorkArchetypeSchemaDoor that s names, or an *apicall.EnumError.
+func ParseGetWorkArchetypeSchemaDoor(s string) (GetWorkArchetypeSchemaDoor, error) {
+	switch s {
+	case "create":
+		return GetWorkArchetypeSchemaDoorCreate, nil
+	case "update":
+		return GetWorkArchetypeSchemaDoorUpdate, nil
+	case "transition":
+		return GetWorkArchetypeSchemaDoorTransition, nil
+	}
+	return GetWorkArchetypeSchemaDoor{}, &apicall.EnumError{Enum: "GetWorkArchetypeSchemaDoor", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero GetWorkArchetypeSchemaDoor.
+func (e GetWorkArchetypeSchemaDoor) String() string { return e.isGetWorkArchetypeSchemaDoor }
+
+// IsZero reports whether e is no value.
+func (e GetWorkArchetypeSchemaDoor) IsZero() bool { return e == GetWorkArchetypeSchemaDoor{} }
+
+// MarshalText refuses the zero GetWorkArchetypeSchemaDoor.
+func (e GetWorkArchetypeSchemaDoor) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "GetWorkArchetypeSchemaDoor"}
+	}
+	return []byte(e.isGetWorkArchetypeSchemaDoor), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *GetWorkArchetypeSchemaDoor) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseGetWorkArchetypeSchemaDoor(string(text))
+	return err
+}
+
+// Door is the path parameter door. The write: create a new item, update some fields, or
+// transition, which states the whole item (`qits work transition` and `qits work replace`).
+func (c GetWorkArchetypeSchemaCall) Door() (GetWorkArchetypeSchemaDoor, error) {
+	return apicall.Required(c.isGetWorkArchetypeSchemaCall, "path", "door", ParseGetWorkArchetypeSchemaDoor)
 }
 
 // GetWorkArchetypeSchemaAnswer is an answer of getWorkArchetypeSchema. Only the functions below make one.
@@ -6077,6 +6123,12 @@ var OpTransitionWork = apicall.Operation{ID: "transitionWork", Pattern: "POST /p
 
 // TransitionWorkCall is a call of transitionWork.
 type TransitionWorkCall struct{ isTransitionWorkCall apicall.Call }
+
+// OverwriteAssignee is the query parameter overwriteAssignee. Give items that somebody holds
+// to somebody else, or to nobody, on purpose. Ask the holder first.
+func (c TransitionWorkCall) OverwriteAssignee() (*bool, error) {
+	return apicall.Optional(c.isTransitionWorkCall, "query", "overwriteAssignee", apicall.Bool)
+}
 
 // Body is the call's body, of at most limit bytes.
 func (c TransitionWorkCall) Body(limit int64) (json.RawMessage, error) {
@@ -6117,7 +6169,8 @@ func TransitionWork403(body Refusal) TransitionWorkAnswer {
 // finalized, or about 15 minutes after VERIFIED when no wrapper branch or request exists —
 // or a changed acceptance-criteria list from READY_FOR_DEV on; or ASSIGNEE_CHANGED in error:
 // the write changes the assignee, and somebody else than the stated holder has the item (the
-// message says who), or a project agent changes it without stating the holder
+// message says who), or a project agent changes it without stating the holder or
+// overwriteAssignee
 func TransitionWork409(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(409, body)}
 }
@@ -6157,6 +6210,12 @@ type PutWorkCall struct{ isPutWorkCall apicall.Call }
 // or its id.
 func (c PutWorkCall) QualifiedID() string { return c.isPutWorkCall.Text("path", "qualifiedId") }
 
+// OverwriteAssignee is the query parameter overwriteAssignee. Give an item that somebody
+// holds to somebody else, or to nobody, on purpose. Ask the holder first.
+func (c PutWorkCall) OverwriteAssignee() (*bool, error) {
+	return apicall.Optional(c.isPutWorkCall, "query", "overwriteAssignee", apicall.Bool)
+}
+
 // Body is the call's body, of at most limit bytes.
 func (c PutWorkCall) Body(limit int64) (EntityTransition, error) {
 	return apicall.Body[EntityTransition](c.isPutWorkCall, limit)
@@ -6192,7 +6251,7 @@ func PutWork404(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(
 // /work/{qualifiedId}/status), or a changed acceptance-criteria list from READY_FOR_DEV on;
 // or ASSIGNEE_CHANGED in error: the write changes the assignee, and somebody else than the
 // stated holder has the item (the message says who), or a project agent changes it without
-// stating the holder
+// stating the holder or overwriteAssignee
 func PutWork409(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(409, body)} }
 
 // PutWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee could
@@ -6218,6 +6277,12 @@ type PatchWorkCall struct{ isPatchWorkCall apicall.Call }
 // QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
 // or its id.
 func (c PatchWorkCall) QualifiedID() string { return c.isPatchWorkCall.Text("path", "qualifiedId") }
+
+// OverwriteAssignee is the query parameter overwriteAssignee. Give an item that somebody
+// holds to somebody else, or to nobody, on purpose. Ask the holder first.
+func (c PatchWorkCall) OverwriteAssignee() (*bool, error) {
+	return apicall.Optional(c.isPatchWorkCall, "query", "overwriteAssignee", apicall.Bool)
+}
 
 // Body is the call's body, of at most limit bytes.
 func (c PatchWorkCall) Body(limit int64) (WorkPatch, error) {
@@ -6259,7 +6324,7 @@ func PatchWork404(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall
 // acceptance criteria are changed from READY_FOR_DEV on, or a priority is written on a DONE
 // or DROPPED entity; or ASSIGNEE_CHANGED in error: the write changes the assignee, and
 // somebody else than the stated holder has the item (the message says who), or a project
-// agent changes it without stating the holder
+// agent changes it without stating the holder or overwriteAssignee
 func PatchWork409(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(409, body)} }
 
 // PatchWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee

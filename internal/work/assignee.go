@@ -219,6 +219,9 @@ const AssigneeChanged = "ASSIGNEE_CHANGED"
 type expectation struct {
 	name, id       *string
 	hasName, hasID bool
+	// overwrite: the writer means to take the item from whoever holds it
+	// (qits-5133). A stated holder must be the present one all the same.
+	overwrite bool
 }
 
 // splitExpected takes the expectation out of body: the members left are what
@@ -300,8 +303,8 @@ func (e expectation) refusal(item string, cur held) string {
 
 // requireExpected: a write that changes who holds cur is a 409 when its
 // writer states another holder than the present one. A project agent that
-// states nothing expects nobody, unless it holds the item itself; for
-// everybody else the statement is optional.
+// states nothing expects nobody, unless it holds the item itself or says that
+// it overwrites; for everybody else the statement is optional.
 func (s Service) requireExpected(ctx context.Context, c caller.Caller, cur store.Entity, change holderChange, e expectation) error {
 	now := heldBy(cur)
 	if !change.changes(now) {
@@ -314,7 +317,7 @@ func (s Service) requireExpected(ctx context.Context, c caller.Caller, cur store
 			return nil
 		}
 		why = e.refusal(s.nameOf(ctx, cur), now)
-	case !c.IsProjectAgent() || blank(now.name) || now.isAgent(agentOf(c), s.projectAgentName(ctx, c, cur.ProjectID)):
+	case e.overwrite || !c.IsProjectAgent() || blank(now.name) || now.isAgent(agentOf(c), s.projectAgentName(ctx, c, cur.ProjectID)):
 		return nil
 	default:
 		why = s.nameOf(ctx, cur) + " is assigned to " + *now.name + ". To change that, ask the holder first, then state who holds it now in " +

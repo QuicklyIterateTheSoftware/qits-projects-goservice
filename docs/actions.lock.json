@@ -795,9 +795,33 @@
           ],
           "type": "string",
           "required": true
+        },
+        {
+          "names": [
+            "--overwrite-assignee"
+          ],
+          "type": "boolean"
         }
       ],
       "stdin": "json"
+    },
+    "work schema": {
+      "args": [
+        {
+          "names": [
+            "--archetype"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--for"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
     },
     "work unblock": {
       "args": [
@@ -815,6 +839,24 @@
           "type": "string"
         }
       ]
+    },
+    "work update": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--overwrite-assignee"
+          ],
+          "type": "boolean"
+        }
+      ],
+      "stdin": "json"
     }
   }
 }
