@@ -34,6 +34,7 @@ func (s *Service) Pass(ctx context.Context) {
 	}
 	s.sweep(ctx)
 	s.reapTokensIfDue(ctx, s.D.Clock())
+	s.readCatalogue(ctx, s.D.Clock())
 }
 
 // sweep makes the desks every project wants and brings each desk in line

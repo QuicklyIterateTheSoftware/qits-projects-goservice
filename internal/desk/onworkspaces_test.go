@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -52,6 +53,9 @@ func (r *runner) ProjectAgentAnswer(context.Context, string, string) (workspaces
 	return workspaces.AgentAnswer{}, nil
 }
 func (r *runner) PromptProjectAgent(context.Context, string, string) error { return nil }
+func (r *runner) WorkspaceHarnesses(context.Context, int64) (apigen.CapabilityReportRequest, error) {
+	return apigen.CapabilityReportRequest{}, nil
+}
 
 func (r *runner) set(err error) {
 	r.mu.Lock()

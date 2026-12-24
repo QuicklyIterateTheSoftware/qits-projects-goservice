@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -24,6 +25,7 @@ type Runner interface {
 	ProjectAgents(ctx context.Context, project string) ([]workspaces.RunningAgent, error)
 	ProjectAgentAnswer(ctx context.Context, project, name string) (workspaces.AgentAnswer, error)
 	PromptProjectAgent(ctx context.Context, agentID, text string) error
+	WorkspaceHarnesses(ctx context.Context, workspace int64) (apigen.CapabilityReportRequest, error)
 }
 
 // roomAgentPrefix goes before a work item's qualified id in the name of its

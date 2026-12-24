@@ -48,6 +48,8 @@ type Service struct {
 	named *namedStates
 	// reapedAt is when the keeper last reaped tokens.
 	reapedAt time.Time
+	// catalogueDue is when the keeper next reads a project's harness report.
+	catalogueDue map[string]time.Time
 }
 
 // Attach builds the desks on d and wires them into d (the desk seam and the

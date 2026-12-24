@@ -126,7 +126,9 @@ of them. It starts no container, takes no lease and mints no token for them (qit
    takes it; an agent that qits-workspaces has not started yet is a 503.
 
 **The keeper.** Runs at start and every `QITS_PROJECTS_DESK_SWEEP_INTERVAL`: it tells qits-workspaces the
-agents of every project again and reads their state. The desk has no timer of its own (owner ruling):
+agents of every project again and reads their state. Hourly for each project, and five minutes after a
+read that gave none, it reads the harness report of the workspace its agents run in
+(`GET /workspaces/container/{id}/agents/available`) into the harness catalogue (`internal/desk/catalogue.go`). The desk has no timer of its own (owner ruling):
 nothing prompts it on a schedule.
 
 **Named agents**: `desk` (surface `project.work`, the desk's own session) and `ui-builder` (surface
