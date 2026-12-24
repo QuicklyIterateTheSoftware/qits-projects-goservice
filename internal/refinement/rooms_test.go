@@ -197,8 +197,8 @@ func TestOpenShowAndList(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "export-invoices", "REPORTED")
 	room := f.open(qid)
-	want := map[string]any{"id": 1.0, "entityId": "export-invoices", "epicId": "export-invoices", "projectId": "p-alpha",
-		"repositoryId": "r-wrap", "label": "refining-export-invoices", "runtimeStatus": "STARTING", "runtimeError": nil,
+	want := map[string]any{"id": 1.0, "entityId": "export-invoices", "projectSlug": "alpha",
+		"label": "refining-export-invoices", "runtimeStatus": "STARTING", "runtimeError": nil,
 		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED",
 		// No lease client is wired in this unit test.
 		"deskDetail": "no qits-system is configured to grant a desk slot",

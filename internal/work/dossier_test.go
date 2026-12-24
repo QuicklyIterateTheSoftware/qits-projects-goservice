@@ -27,7 +27,7 @@ func TestDossierPages(t *testing.T) {
 	qid := epic["qualifiedId"].(string)
 	d := "/work/" + qid + "/dossier"
 	made := f.must(201, "POST", d, f.admin, map[string]any{"title": "Scope", "body": "In."})
-	if made["slug"] != "scope" || made["position"] != 0.0 || made["version"] != 0.0 || made["ticketId"] != nil || made["epicId"] != epic["id"] {
+	if made["slug"] != "scope" || made["position"] != 0.0 || made["version"] != 0.0 {
 		t.Fatalf("%v", made)
 	}
 	f.must(201, "POST", d, f.admin, map[string]any{"title": "Scope"})

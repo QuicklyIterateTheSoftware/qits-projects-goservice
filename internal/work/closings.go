@@ -56,11 +56,11 @@ func verdictOf(row *app.WrapperRow) string {
 // closingOf is the answer's row for a ticket at branch with its ledger row.
 func closingOf(ticket, branch string, row *app.WrapperRow) WrapperClosing {
 	c := WrapperClosing{Ticket: ticket, Branch: branch, Verdict: enum.Of(apigen.ParseWrapperClosingVerdict, verdictOf(row)),
-		Step: nil, RequestID: nil, RequestQualifiedID: nil, RequestState: nil, Approval: nil, Version: nil}
+		Step: nil, RequestQualifiedID: nil, RequestState: nil, Approval: nil, Version: nil}
 	if row == nil {
 		return c
 	}
-	c.Step, c.RequestID, c.Version = &row.Step, row.RequestID, row.Version
+	c.Step, c.Version = &row.Step, row.Version
 	c.RequestQualifiedID = row.QualifiedID
 	if r := row.Request; r != nil {
 		if r.QualifiedID != "" {

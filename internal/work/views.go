@@ -58,7 +58,7 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 	}
 	out := make([]AuditEntry, len(entries))
 	for i, a := range entries {
-		out[i] = AuditEntry{ID: a.ID, EntityType: enum.Of(apigen.ParseAuditEntityType, a.EntityType), EntityID: a.EntityID, EpicID: a.EpicID,
+		out[i] = AuditEntry{ID: a.ID, EntityType: enum.Of(apigen.ParseAuditEntityType, a.EntityType),
 			Operation: enum.Of(apigen.ParseAuditOperation, a.Operation), ChangedBy: a.ChangedBy, ChangedAt: events.Raw(a.ChangedAt), Snapshot: a.Snapshot}
 	}
 	return out, nil
@@ -114,7 +114,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	}
 	for _, r := range rows {
 		if refs, ok := byID[r.ID]; ok {
-			out = append(out, WorkWorkspaces{WorkID: r.ID, QualifiedID: r.QualifiedID, Workspaces: refs})
+			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: refs})
 		}
 	}
 	return out, nil

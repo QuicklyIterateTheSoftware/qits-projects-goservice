@@ -462,8 +462,8 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	if qualified != nil {
 		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
 	}
-	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified, EpicID: room.EntityID,
-		ProjectID: room.ProjectID, ProjectSlug: project, RepositoryID: room.RepositoryID, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
+	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified,
+		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Raw(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
 		DeskStatus: desk, DeskDetail: detail, DeskBase: "/projects/container/" + room.ProjectID + "/", AgentID: enum.Or(agent),
 		AgentActivity: nil}

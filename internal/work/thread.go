@@ -18,6 +18,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -141,7 +142,7 @@ func (s Service) commentsWire(ctx context.Context, c caller.Caller, projectID st
 				names[*cm.Author] = name
 			}
 		}
-		out[i] = Comment{ID: cm.ID, EntityID: cm.EntityID, Author: cm.Author, AuthorName: name, Body: cm.Body,
+		out[i] = Comment{ID: cm.ID, Author: cm.Author, AuthorName: name, Body: cm.Body,
 			CreatedAt: events.Raw(cm.CreatedAt), UpdatedAt: events.Raw(cm.UpdatedAt), Editable: isAuthor(c, cm),
 			AuthorAgentOf: nil}
 		if cm.AuthorWorkID != nil {
@@ -471,6 +472,6 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 		s.D.Agents().EntityChanged(ctx, signalOf(written.Entity, b))
 		s.noteTheRoom(ctx, written.Entity)
 	}
-	return Block{EntityID: written.ID, Archetype: enum.Of(apigen.ParseArchetype, written.Archetype), Status: written.Status, Blocked: b.blocked,
+	return Block{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), written.ProjectID), written.Number), Archetype: enum.Of(apigen.ParseArchetype, written.Archetype), Status: written.Status, Blocked: b.blocked,
 		BlockSource: enum.Or(b.source), BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy)}, nil
 }

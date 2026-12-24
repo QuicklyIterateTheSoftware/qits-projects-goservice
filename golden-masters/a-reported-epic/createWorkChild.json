@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-2",
   "title": "CSV export",
   "slug": "csv-export",
-  "slugScope": "00000000-0000-4000-8000-000000000001",
   "description": "Stream a date range of invoices as CSV.",
   "status": "REPORTED",
   "statusBefore": null,

@@ -34,7 +34,7 @@ type (
 )
 
 func pageOf(p store.DossierPage) Page {
-	return Page{ID: p.ID, EpicID: p.EpicID, TicketID: p.TicketID, Slug: p.Slug, Title: p.Title, Position: p.Position,
+	return Page{ID: p.ID, Slug: p.Slug, Title: p.Title, Position: p.Position,
 		Body: p.Body, Version: p.Version, CreatedAt: events.Raw(p.CreatedAt), UpdatedAt: events.Raw(p.UpdatedAt)}
 }
 

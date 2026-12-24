@@ -312,16 +312,12 @@ components:
       - DOSSIER_PAGE
     AuditEntryDto:
       type: object
-      required: [id, entityType, entityId, epicId, operation, changedBy, changedAt, snapshot]
+      required: [id, entityType, operation, changedBy, changedAt, snapshot]
       properties:
         id:
           type: string
         entityType:
           $ref: "#/components/schemas/AuditEntityType"
-        entityId:
-          type: string
-        epicId:
-          type: string
         operation:
           $ref: "#/components/schemas/AuditOperation"
         changedBy:
@@ -408,12 +404,9 @@ components:
             \ the retired ones."
     CommentDto:
       type: object
-      required: [id, entityId, author, authorName, authorAgentOf, body, createdAt, updatedAt,
-        editable]
+      required: [id, author, authorName, authorAgentOf, body, createdAt, updatedAt, editable]
       properties:
         id:
-          type: string
-        entityId:
           type: string
         author:
           type: [string, "null"]
@@ -824,14 +817,10 @@ components:
       - FAILED
     DossierPageDto:
       type: object
-      required: [id, epicId, ticketId, slug, title, position, body, version, createdAt, updatedAt]
+      required: [id, slug, title, position, body, version, createdAt, updatedAt]
       properties:
         id:
           type: string
-        epicId:
-          type: [string, "null"]
-        ticketId:
-          type: [string, "null"]
         slug:
           type: string
         title:
@@ -882,10 +871,11 @@ components:
       type: object
       description: "An entity's block flag as the write left it, with its archetype\
         \ and status."
-      required: [entityId, archetype, status, blocked]
+      required: [qualifiedId, archetype, status, blocked]
       properties:
-        entityId:
-          type: string
+        qualifiedId:
+          type: [string, "null"]
+          description: "The item's qualified id, <projectSlug>-<n>."
         archetype:
           $ref: "#/components/schemas/Archetype"
         status:
@@ -934,10 +924,12 @@ components:
           type: [string, "null"]
     EntityDispatchStateDto:
       type: object
-      required: [entityId, archetype, status, nextPhase, blocked, dispatchable, mode, preApprovedBy]
+      required: [qualifiedId, archetype, status, nextPhase, blocked, dispatchable, mode,
+        preApprovedBy]
       properties:
-        entityId:
-          type: string
+        qualifiedId:
+          type: [string, "null"]
+          description: "The item's qualified id, <projectSlug>-<n>."
         archetype:
           type: string
         status:
@@ -987,18 +979,16 @@ components:
       - AGENT
     EntitySummary:
       type: object
-      required: [id, archetype, projectId, projectSlug, number, qualifiedId, title, excerpt, slug,
-        slugScope, status, statusBefore, ticketType, impetus, assignee, assigneeType, assigneeId,
-        createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
-        implementedAt, implementingAt, parent, position, priority, createdAt, updatedAt, changedBy,
-        tags]
+      required: [id, archetype, projectSlug, number, qualifiedId, title, excerpt, slug, status,
+        statusBefore, ticketType, impetus, assignee, assigneeType, assigneeId, createdBy,
+        supersededBy, supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
+        implementedAt, implementingAt, parent, position, priority, createdAt, updatedAt,
+        changedBy, tags]
       properties:
         id:
           type: string
         archetype:
           $ref: "#/components/schemas/Archetype"
-        projectId:
-          type: string
         projectSlug:
           type: [string, "null"]
           description: "The project's slug."
@@ -1012,8 +1002,6 @@ components:
         excerpt:
           type: [string, "null"]
         slug:
-          type: string
-        slugScope:
           type: string
         status:
           type: string
@@ -1324,9 +1312,8 @@ components:
     Idea:
       description: "An idea of a project. Its status is derived, never written."
       type: object
-      required: [id, qualifiedId, projectId, projectSlug, title, description, enabledBy,
-        enabledByQualifiedId, status, archived, archiveReason, archivedAt, priority, createdAt,
-        updatedAt]
+      required: [id, qualifiedId, projectSlug, title, description, enabledBy, enabledByQualifiedId,
+        status, archived, archiveReason, archivedAt, priority, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -1334,8 +1321,6 @@ components:
           type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
             \ per project and never reused. Every idea API takes it beside the id."
-        projectId:
-          type: string
         projectSlug:
           type: [string, "null"]
           description: "The project's slug."
@@ -2192,9 +2177,9 @@ components:
           type: string
     RefinementDto:
       type: object
-      required: [id, entityId, qualifiedId, epicId, projectId, projectSlug, repositoryId,
-        repositoryName, label, runtimeStatus, runtimeError, agentActivity, createdAt, sessionId,
-        commandId, deskStatus, deskDetail, deskBase]
+      required: [id, entityId, qualifiedId, projectSlug, repositoryName, label, runtimeStatus,
+        runtimeError, agentActivity, createdAt, sessionId, commandId, deskStatus, deskDetail,
+        deskBase]
       properties:
         id:
           type: integer
@@ -2204,15 +2189,9 @@ components:
         qualifiedId:
           type: [string, "null"]
           description: "The qualified id of the room's work item (qits-100)."
-        epicId:
-          type: string
-        projectId:
-          type: string
         projectSlug:
           type: [string, "null"]
           description: "The project's slug."
-        repositoryId:
-          type: string
         repositoryName:
           type: [string, "null"]
           description: "The name of the project's wrapper repository."
@@ -2263,11 +2242,8 @@ components:
       - AGENT_CONFIG
     RepositoryDto:
       type: object
-      required: [id, name, backupUrl, mainBranch, archetype, component, projectId, lastBackup,
-        cloneUrl]
+      required: [name, backupUrl, mainBranch, archetype, component, lastBackup, cloneUrl]
       properties:
-        id:
-          type: string
         name:
           type: string
         backupUrl:
@@ -2278,8 +2254,6 @@ components:
           $ref: "#/components/schemas/RepositoryArchetype"
         component:
           type: [string, "null"]
-        projectId:
-          type: string
         lastBackup:
           description: When the last backup ran; null before the first.
           type: [string, "null"]
@@ -2454,10 +2428,10 @@ components:
     TransitionedEntity:
       type: object
       required: [id, archetype, projectId, projectSlug, number, qualifiedId, title, slug,
-        slugScope, description, status, statusBefore, ticketType, impetus, assignee, assigneeType,
-        assigneeId, createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId, outcome,
-        repositoryId, implementedAt, implementingAt, parent, position, priority, createdAt,
-        updatedAt, changedBy, tags]
+        description, status, statusBefore, ticketType, impetus, assignee, assigneeType,
+        assigneeId, createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId,
+        outcome, repositoryId, implementedAt, implementingAt, parent, position, priority,
+        createdAt, updatedAt, changedBy, tags]
       properties:
         id:
           type: string
@@ -2476,8 +2450,6 @@ components:
         title:
           type: string
         slug:
-          type: string
-        slugScope:
           type: string
         description:
           type: [string, "null"]
@@ -2677,11 +2649,8 @@ components:
     WorkBrief:
       type: object
       description: "One work item, in brief."
-      required: [id, qualifiedId, archetype, status, title, updatedAt]
+      required: [qualifiedId, archetype, status, title, updatedAt]
       properties:
-        id:
-          type: string
-          description: The entity's UUID.
         qualifiedId:
           type: string
           description: "<project-slug>-<number>, e.g. qits-12."
@@ -3049,11 +3018,8 @@ components:
     WorkEntityWorkspaces:
       type: object
       description: The workspaces a dispatch stood on one ticket's or epic's branch.
-      required: [workId, qualifiedId, workspaces]
+      required: [qualifiedId, workspaces]
       properties:
-        workId:
-          type: string
-          description: The work entity's id (UUID).
         qualifiedId:
           type: [string, "null"]
           description: "The work entity's qualified id, <projectSlug>-<n>."
@@ -3339,8 +3305,7 @@ components:
       type: object
       description: "One VERIFIED ticket's wrapper branch, its ledger row and request,\
         \ and the verdict the platform's close rules hold of it now."
-      required: [ticket, branch, verdict, step, requestId, requestQualifiedId, requestState,
-        approval, version]
+      required: [ticket, branch, verdict, step, requestQualifiedId, requestState, approval, version]
       properties:
         ticket:
           type: string
@@ -3363,9 +3328,6 @@ components:
         step:
           type: [string, "null"]
           description: The wrapper ledger row's step; null when there is no row
-        requestId:
-          type: [string, "null"]
-          description: The request the row names; null when none
         requestQualifiedId:
           type: [string, "null"]
           description: That request's qualified id

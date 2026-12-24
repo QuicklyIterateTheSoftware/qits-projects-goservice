@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-1",
   "title": "Export invoices for the accountants",
   "slug": "export-invoices-for-the-accountants",
-  "slugScope": "00000000-0000-4000-8000-00000000000e",
   "description": "## Why\nAccounting copies every invoice into their tool by hand, about 400 a quarter.\n\n## What\n- a **CSV export** of a date range, in the column order the tool imports\n- a **PDF export** of one invoice, for the audit folder\n\n## Example\n```\nGET /billing/api/invoices/export?from=2026-10-01&to=2026-12-31&format=csv\n```\n",
   "status": "IMPLEMENTING",
   "statusBefore": null,

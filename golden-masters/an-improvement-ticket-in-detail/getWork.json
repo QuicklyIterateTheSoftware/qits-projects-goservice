@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-10",
   "title": "Remember the last export format",
   "slug": "remember-the-last-export-format",
-  "slugScope": "00000000-0000-4000-8000-00000000000e",
   "description": "Keep the chosen export format per user and preselect it next time.",
   "status": "REFINED",
   "statusBefore": null,

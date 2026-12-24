@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-5",
   "title": "PDF export",
   "slug": "pdf-export",
-  "slugScope": "00000000-0000-4000-8000-000000000005",
   "description": "Render one invoice as an A4 PDF, in the same layout as the printed one.",
   "status": "IMPLEMENTING",
   "statusBefore": null,

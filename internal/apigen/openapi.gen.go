@@ -399,8 +399,6 @@ func (e *AuditEntityType) UnmarshalText(text []byte) (err error) {
 type AuditEntryDto struct {
 	ID         string          `json:"id"`
 	EntityType AuditEntityType `json:"entityType"`
-	EntityID   string          `json:"entityId"`
-	EpicID     string          `json:"epicId"`
 	Operation  AuditOperation  `json:"operation"`
 	ChangedBy  *string         `json:"changedBy"`
 	ChangedAt  Instant         `json:"changedAt"`
@@ -540,9 +538,8 @@ type CatalogListResponse struct {
 
 // CommentDto is the document's schema.
 type CommentDto struct {
-	ID       string  `json:"id"`
-	EntityID string  `json:"entityId"`
-	Author   *string `json:"author"`
+	ID     string  `json:"id"`
+	Author *string `json:"author"`
 	// How people know the author: the username, or the name of the desk or agent. Null when
 	// nobody knows it.
 	AuthorName    *string `json:"authorName"`
@@ -839,8 +836,6 @@ func (e *DomainOutcome) UnmarshalText(text []byte) (err error) {
 // DossierPageDto is the document's schema.
 type DossierPageDto struct {
 	ID        string  `json:"id"`
-	EpicID    *string `json:"epicId"`
-	TicketID  *string `json:"ticketId"`
 	Slug      string  `json:"slug"`
 	Title     string  `json:"title"`
 	Position  int32   `json:"position"`
@@ -868,9 +863,10 @@ type DraftResponse struct {
 
 // EntityBlock: An entity's block flag as the write left it, with its archetype and status.
 type EntityBlock struct {
-	EntityID  string    `json:"entityId"`
-	Archetype Archetype `json:"archetype"`
-	Status    string    `json:"status"`
+	// The item's qualified id, <projectSlug>-<n>.
+	QualifiedID *string   `json:"qualifiedId"`
+	Archetype   Archetype `json:"archetype"`
+	Status      string    `json:"status"`
 	// The effective block: an explicit block, or the agent session waiting for a person past the
 	// debounce
 	Blocked bool `json:"blocked"`
@@ -900,7 +896,8 @@ type EntityDispatchDto struct {
 
 // EntityDispatchStateDto is the document's schema.
 type EntityDispatchStateDto struct {
-	EntityID      string        `json:"entityId"`
+	// The item's qualified id, <projectSlug>-<n>.
+	QualifiedID   *string       `json:"qualifiedId"`
 	Archetype     string        `json:"archetype"`
 	Status        string        `json:"status"`
 	NextPhase     *string       `json:"nextPhase"`
@@ -1034,7 +1031,6 @@ func (e *AssigneeType) UnmarshalText(text []byte) (err error) {
 type EntitySummary struct {
 	ID        string    `json:"id"`
 	Archetype Archetype `json:"archetype"`
-	ProjectID string    `json:"projectId"`
 	// The project's slug.
 	ProjectSlug  *string     `json:"projectSlug"`
 	Number       int64       `json:"number"`
@@ -1042,7 +1038,6 @@ type EntitySummary struct {
 	Title        string      `json:"title"`
 	Excerpt      *string     `json:"excerpt"`
 	Slug         string      `json:"slug"`
-	SlugScope    string      `json:"slugScope"`
 	Status       string      `json:"status"`
 	StatusBefore *string     `json:"statusBefore"`
 	TicketType   *TicketType `json:"ticketType"`
@@ -1082,7 +1077,6 @@ type EntitySummary struct {
 type OrphanedWork struct {
 	ID        string    `json:"id"`
 	Archetype Archetype `json:"archetype"`
-	ProjectID string    `json:"projectId"`
 	// The project's slug.
 	ProjectSlug  *string     `json:"projectSlug"`
 	Number       int64       `json:"number"`
@@ -1090,7 +1084,6 @@ type OrphanedWork struct {
 	Title        string      `json:"title"`
 	Excerpt      *string     `json:"excerpt"`
 	Slug         string      `json:"slug"`
-	SlugScope    string      `json:"slugScope"`
 	Status       string      `json:"status"`
 	StatusBefore *string     `json:"statusBefore"`
 	TicketType   *TicketType `json:"ticketType"`
@@ -1276,7 +1269,6 @@ type Idea struct {
 	// The idea's logical id: <project slug>-i-<n>, n counting up per project and never reused.
 	// Every idea API takes it beside the id.
 	QualifiedID *string `json:"qualifiedId"`
-	ProjectID   string  `json:"projectId"`
 	// The project's slug.
 	ProjectSlug *string `json:"projectSlug"`
 	// One line: no line break, at most one '.', fewer than 20 whitespace characters.
@@ -1972,11 +1964,8 @@ type RefinementDto struct {
 	EntityID string `json:"entityId"`
 	// The qualified id of the room's work item (qits-100).
 	QualifiedID *string `json:"qualifiedId"`
-	EpicID      string  `json:"epicId"`
-	ProjectID   string  `json:"projectId"`
 	// The project's slug.
-	ProjectSlug  *string `json:"projectSlug"`
-	RepositoryID string  `json:"repositoryId"`
+	ProjectSlug *string `json:"projectSlug"`
 	// The name of the project's wrapper repository.
 	RepositoryName *string `json:"repositoryName"`
 	Label          string  `json:"label"`
@@ -2068,13 +2057,11 @@ func (e *RepositoryArchetype) UnmarshalText(text []byte) (err error) {
 
 // RepositoryDto is the document's schema.
 type RepositoryDto struct {
-	ID         string              `json:"id"`
 	Name       string              `json:"name"`
 	BackupURL  *string             `json:"backupUrl"`
 	MainBranch string              `json:"mainBranch"`
 	Archetype  RepositoryArchetype `json:"archetype"`
 	Component  *string             `json:"component"`
-	ProjectID  string              `json:"projectId"`
 	// When the last backup ran; null before the first.
 	LastBackup json.RawMessage `json:"lastBackup"`
 	CloneURL   string          `json:"cloneUrl"`
@@ -2285,7 +2272,6 @@ type TransitionedEntity struct {
 	QualifiedID  *string     `json:"qualifiedId"`
 	Title        string      `json:"title"`
 	Slug         string      `json:"slug"`
-	SlugScope    string      `json:"slugScope"`
 	Description  *string     `json:"description"`
 	Status       string      `json:"status"`
 	StatusBefore *string     `json:"statusBefore"`
@@ -2390,8 +2376,6 @@ type WorkBlockRequest struct {
 
 // WorkBrief: One work item, in brief.
 type WorkBrief struct {
-	// The entity's UUID.
-	ID string `json:"id"`
 	// <project-slug>-<number>, e.g. qits-12.
 	QualifiedID string `json:"qualifiedId"`
 	// The item's archetype.
@@ -2531,8 +2515,6 @@ type WorkDossierPageWrite = json.RawMessage
 
 // WorkEntityWorkspaces: The workspaces a dispatch stood on one ticket's or epic's branch.
 type WorkEntityWorkspaces struct {
-	// The work entity's id (UUID).
-	WorkID string `json:"workId"`
 	// The work entity's qualified id, <projectSlug>-<n>.
 	QualifiedID *string `json:"qualifiedId"`
 	// Its workspaces, live and resolved alike; never empty.
@@ -2765,8 +2747,6 @@ type WrapperClosing struct {
 	Verdict WrapperClosingVerdict `json:"verdict"`
 	// The wrapper ledger row's step; null when there is no row
 	Step *string `json:"step"`
-	// The request the row names; null when none
-	RequestID *string `json:"requestId"`
 	// That request's qualified id
 	RequestQualifiedID *string `json:"requestQualifiedId"`
 	// That request's state

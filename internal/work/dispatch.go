@@ -18,6 +18,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -86,7 +87,7 @@ func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchSta
 		return DispatchState{}, err
 	}
 	b := blockOf(r.Entity, s.D.Clock())
-	out := DispatchState{EntityID: r.ID, Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
+	out := DispatchState{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), r.ProjectID), r.Number), Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
 		Dispatchable: flowRuns && !r.Blocked && !hasTag(r.Tags, lifecycle.ReservedForHuman) && !claimed(r.Entity) &&
 			!hasTag(r.Tags, lifecycle.Condition) && len(held) == 0 && room == nil,
 		PreApprovedBy: r.PreApprovedBy, BlockSource: enum.Or(b.source), BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy),

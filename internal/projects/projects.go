@@ -202,7 +202,7 @@ func (s Service) Create(ctx context.Context, req CreateRequest) (CreateResponse,
 		ProjectID: p.ID, Slug: p.Slug, ProjectName: p.Name, SupportsEnvironments: p.SupportsEnvironments,
 		Names: decodeNames(p.NameSources), CreatedAt: events.Instant(now),
 	})
-	return CreateResponse{Project: Wire(p), Wrapper: wrapper}, nil
+	return CreateResponse{Project: Wire(p), Wrapper: wrapper.RepositoryDto}, nil
 }
 
 // firstConfig reads the new wrapper's project.yml, so that ProjectCreated

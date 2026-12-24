@@ -171,8 +171,8 @@ func TestProjectCreatedCarriesTheNames(t *testing.T) {
 // madeRepos makes every wrapper as the repository "made".
 type madeRepos struct{ failingRepos }
 
-func (madeRepos) CreateWrapper(_ context.Context, projectID, slug, _ string) (app.RepositoryRow, error) {
-	return app.RepositoryRow{ID: "made", Name: slug + "-" + slug, MainBranch: "main", Archetype: apigen.RepositoryArchetypeProject, ProjectID: projectID}, nil
+func (madeRepos) CreateWrapper(_ context.Context, _, slug, _ string) (app.RepositoryRow, error) {
+	return app.RepositoryRow{ID: "made", RepositoryDto: apigen.RepositoryDto{Name: slug + "-" + slug, MainBranch: "main", Archetype: apigen.RepositoryArchetypeProject}}, nil
 }
 
 func wrapperRow(projectID, id, name string) githost.Repository {

@@ -409,7 +409,7 @@ func (s Service) briefs(ctx context.Context, project string, requested []string)
 	}
 	for _, n := range numbers {
 		if r, ok := byNumber[n]; ok {
-			out = append(out, Brief{ID: r.ID, QualifiedID: renderQualified(p.Slug, n), Archetype: enum.Of(apigen.ParseArchetype, r.Archetype),
+			out = append(out, Brief{QualifiedID: renderQualified(p.Slug, n), Archetype: enum.Of(apigen.ParseArchetype, r.Archetype),
 				Status: r.Status, Title: r.Title, UpdatedAt: events.Raw(r.UpdatedAt)})
 		}
 	}

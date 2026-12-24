@@ -251,8 +251,8 @@ func TestDeleteKeepsTheRowWhenRepositoriesStay(t *testing.T) {
 
 type existingRepos struct{ failingRepos }
 
-func (existingRepos) EnsureAgentConfig(_ context.Context, projectID, _ string) (app.RepositoryRow, bool, error) {
-	return app.RepositoryRow{ID: "r1", Name: "qits-agent-config", Archetype: apigen.RepositoryArchetypeAgentConfig, ProjectID: projectID}, false, nil
+func (existingRepos) EnsureAgentConfig(context.Context, string, string) (app.RepositoryRow, bool, error) {
+	return app.RepositoryRow{ID: "r1", RepositoryDto: apigen.RepositoryDto{Name: "qits-agent-config", Archetype: apigen.RepositoryArchetypeAgentConfig}}, false, nil
 }
 
 func TestEnsureAgentConfigRepository(t *testing.T) {
@@ -263,7 +263,7 @@ func TestEnsureAgentConfigRepository(t *testing.T) {
 	code, raw := env.Call(t, "POST", path, admin, nil)
 	var row app.RepositoryRow
 	if err := json.Unmarshal(raw, &row); err != nil || code != 201 || row.Name != "qits-agent-config" || row.Archetype.String() != "AGENT_CONFIG" ||
-		row.ProjectID != p.ID || row.CloneURL != "https://githost.example.test/git/agents/qits-agent-config" {
+		strings.Contains(string(raw), p.ID) || row.CloneURL != "https://githost.example.test/git/agents/qits-agent-config" {
 		t.Fatalf("%d %s", code, raw)
 	}
 	if code, _ := env.Call(t, "POST", base+"/nope/agent-config-repository", admin, nil); code != 404 {

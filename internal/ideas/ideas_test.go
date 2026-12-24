@@ -103,13 +103,13 @@ func TestCreateAndRead(t *testing.T) {
 	f := setup(t)
 	raw := f.raw(201, "POST", "/ideas", f.desk, map[string]any{"projectId": "p-alpha", "title": "Faster builds",
 		"description": "  Cache the dependencies.\n\n\nShare it.  "})
-	if keys(raw) != "id,qualifiedId,projectId,projectSlug,title,description,enabledBy,enabledByQualifiedId,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt" {
+	if keys(raw) != "id,qualifiedId,projectSlug,title,description,enabledBy,enabledByQualifiedId,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt" {
 		t.Fatal(keys(raw))
 	}
 	var made map[string]any
 	_ = json.Unmarshal(raw, &made)
 	id := made["id"].(string)
-	if made["projectId"] != "p-alpha" || made["status"] != "PLANNED" || made["description"] != "Cache the dependencies.\n\n\nShare it." {
+	if made["projectSlug"] != "alpha" || made["status"] != "PLANNED" || made["description"] != "Cache the dependencies.\n\n\nShare it." {
 		t.Fatalf("%s", raw)
 	}
 	if got := f.env.Bus.Names(); len(got) != 1 || got[0] != "IdeaCreated" {

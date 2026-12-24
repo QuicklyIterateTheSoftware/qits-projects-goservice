@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-1",
   "title": "remove toggle checkout-v2",
   "slug": "remove-toggle-checkout-v2",
-  "slugScope": "00000000-0000-4000-8000-000000000001",
   "description": "Toggle `checkout-v2` is declared in qits-toggles-service. Delete its declaration and release qits-toggles-service.",
   "status": "REPORTED",
   "statusBefore": null,

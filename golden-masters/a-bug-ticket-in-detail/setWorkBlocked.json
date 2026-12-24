@@ -1,6 +1,6 @@
 {
   "block": {
-    "entityId": "00000000-0000-4000-8000-000000000001",
+    "qualifiedId": "contract-00000001-9",
     "archetype": "TICKET",
     "status": "IMPLEMENTING",
     "blocked": false

@@ -209,7 +209,7 @@ func (r *row) wire(slug string, now time.Time) Item {
 	e := r.Entity
 	it := Item{
 		ID: e.ID, Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), ProjectID: e.ProjectID, Number: e.Number,
-		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug, SlugScope: e.SlugScope,
+		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug,
 		Description: e.Description, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType), Impetus: e.Impetus,
 		Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
 		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, ImplementedAt: events.RawPtr(e.ImplementedAt),
@@ -299,8 +299,8 @@ func qualifyNeeds(needs []need, slug string) []NeedRef {
 func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 	it := r.wire(slug, now)
 	s := Summary{
-		ID: it.ID, Archetype: it.Archetype, ProjectID: it.ProjectID, ProjectSlug: it.ProjectSlug, Number: it.Number, QualifiedID: it.QualifiedID,
-		Title: it.Title, Slug: it.Slug, SlugScope: it.SlugScope, Status: it.Status, TicketType: it.TicketType,
+		ID: it.ID, Archetype: it.Archetype, ProjectSlug: it.ProjectSlug, Number: it.Number, QualifiedID: it.QualifiedID,
+		Title: it.Title, Slug: it.Slug, Status: it.Status, TicketType: it.TicketType,
 		Impetus: it.Impetus, Assignee: it.Assignee, AssigneeType: it.AssigneeType, AssigneeID: it.AssigneeID, CreatedBy: it.CreatedBy, SupersededBy: it.SupersededBy,
 		Outcome: it.Outcome, RepositoryID: it.RepositoryID, ImplementedAt: it.ImplementedAt,
 		ImplementingAt: it.ImplementingAt, Parent: it.Parent, Position: it.Position, Priority: it.Priority,

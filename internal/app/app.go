@@ -567,10 +567,12 @@ type Githost interface {
 	File(ctx context.Context, repoID, rev, path string) (string, error)
 }
 
-// The shapes of the API, as docs/openapi.yml has them.
-type (
-	RepositoryRow = apigen.RepositoryDto
-)
+// RepositoryRow is a repository the git host made: ID is what the git host is
+// asked with, the rest what the API answers, which names the repository.
+type RepositoryRow struct {
+	ID string
+	apigen.RepositoryDto
+}
 
 // Repositories creates and removes a project's repositories: the writes the
 // githost owns since epic qits-3368. qits-3396 implements it against the

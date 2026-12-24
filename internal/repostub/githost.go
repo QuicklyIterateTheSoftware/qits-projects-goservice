@@ -44,13 +44,9 @@ func (g GithostRepositories) DeleteProjectRepositories(ctx context.Context, proj
 // archetype made. The repository exists by now, so a record that names none, or
 // one docs/openapi.yml does not have, does not fail the answer.
 func toRow(rec githost.RepositoryRecord, made apigen.RepositoryArchetype) app.RepositoryRow {
-	row := app.RepositoryRow{
-		ID:        rec.ID,
-		BackupURL: rec.BackupURL,
-		Component: rec.Component,
-		ProjectID: rec.ProjectID,
-		Name:      "", MainBranch: "", Archetype: made, LastBackup: nil, CloneURL: "",
-	}
+	row := app.RepositoryRow{ID: rec.ID, RepositoryDto: apigen.RepositoryDto{Name: "", BackupURL: rec.BackupURL, MainBranch: "",
+		Archetype: made, Component: rec.Component, LastBackup: nil, CloneURL: ""}}
+
 	if rec.Name != nil {
 		row.Name = *rec.Name
 	}

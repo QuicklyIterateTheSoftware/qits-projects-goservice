@@ -1,7 +1,6 @@
 {
   "briefs": [
     {
-      "id": "00000000-0000-4000-8000-000000000002",
       "qualifiedId": "contract-00000001-2",
       "archetype": "TICKET",
       "status": "REPORTED",
@@ -9,7 +8,6 @@
       "updatedAt": "2026-01-01T00:00:00Z"
     },
     {
-      "id": "00000000-0000-4000-8000-000000000003",
       "qualifiedId": "contract-00000001-1",
       "archetype": "EPIC",
       "status": "REFINED",
