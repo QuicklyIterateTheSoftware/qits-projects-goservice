@@ -51,6 +51,26 @@ update desk_trigger_window w set state = 'OWED', closed_at = sqlc.arg(at)
 where w.id = sqlc.arg(id) and w.state = 'OPEN' and not exists (
     select 1 from desk_trigger_window o where o.project_id = w.project_id and o.state in ('OWED', 'SENT', 'QUEUED'));
 
+-- name: ListUnmatchedDeskTriggerLines :many
+-- The window's live lines of the sources, comments apart, whose event no wait
+-- of the desk is known to have matched.
+select e.id, e.occurred_at, e.admitted_at from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.window_id = sqlc.arg(window_id) and e.dropped_at is null and e.comment_id is null
+    and e.source = any(sqlc.arg(sources)::text[]) and not exists (
+        select 1 from desk_trigger_event m join desk_trigger_window mw on mw.id = m.window_id
+        where m.source = 'wait' and mw.project_id = w.project_id and m.cause like '% by event ' || e.event_id::text);
+
+-- name: MoveDeskTriggerLines :exec
+update desk_trigger_event set window_id = sqlc.arg(window_id) where id = any(sqlc.arg(ids)::uuid[]);
+
+-- name: FindToldWaitWindow :one
+-- The window by which the desk was told, or is being told, that a wait of its
+-- own matched the event.
+select w.id from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.source = 'wait' and w.project_id = sqlc.arg(project_id) and w.state in ('OWED', 'SENT', 'QUEUED', 'DELIVERED')
+    and e.cause like '% by event ' || sqlc.arg(event_id)::text
+order by e.admitted_at limit 1;
+
 -- name: LastDeskTriggerTaken :one
 -- When the desk last took a message, and when it was seen to have it. An OWED
 -- one it may have taken (qits-4770) is looked for before it is typed again.

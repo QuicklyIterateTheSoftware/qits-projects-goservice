@@ -205,6 +205,27 @@ func (q *Queries) FindOpenDeskTriggerIssue(ctx context.Context, arg FindOpenDesk
 	return i, err
 }
 
+const findToldWaitWindow = `-- name: FindToldWaitWindow :one
+select w.id from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.source = 'wait' and w.project_id = $1 and w.state in ('OWED', 'SENT', 'QUEUED', 'DELIVERED')
+    and e.cause like '% by event ' || $2::text
+order by e.admitted_at limit 1
+`
+
+type FindToldWaitWindowParams struct {
+	ProjectID string
+	EventID   string
+}
+
+// The window by which the desk was told, or is being told, that a wait of its
+// own matched the event.
+func (q *Queries) FindToldWaitWindow(ctx context.Context, arg FindToldWaitWindowParams) (string, error) {
+	row := q.db.QueryRow(ctx, findToldWaitWindow, arg.ProjectID, arg.EventID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getDeskTriggerWindow = `-- name: GetDeskTriggerWindow :one
 select id, project_id, opened_at, closes_at, state, message, closed_at, attempts, last_attempt_at, last_status, last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at, queue_seen_at from desk_trigger_window where id = $1
 `
@@ -441,6 +462,47 @@ func (q *Queries) ListUnconfirmedDeskTriggerWindowIDs(ctx context.Context) ([]st
 	return items, nil
 }
 
+const listUnmatchedDeskTriggerLines = `-- name: ListUnmatchedDeskTriggerLines :many
+select e.id, e.occurred_at, e.admitted_at from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.window_id = $1 and e.dropped_at is null and e.comment_id is null
+    and e.source = any($2::text[]) and not exists (
+        select 1 from desk_trigger_event m join desk_trigger_window mw on mw.id = m.window_id
+        where m.source = 'wait' and mw.project_id = w.project_id and m.cause like '% by event ' || e.event_id::text)
+`
+
+type ListUnmatchedDeskTriggerLinesParams struct {
+	WindowID string
+	Sources  []string
+}
+
+type ListUnmatchedDeskTriggerLinesRow struct {
+	ID         string
+	OccurredAt time.Time
+	AdmittedAt time.Time
+}
+
+// The window's live lines of the sources, comments apart, whose event no wait
+// of the desk is known to have matched.
+func (q *Queries) ListUnmatchedDeskTriggerLines(ctx context.Context, arg ListUnmatchedDeskTriggerLinesParams) ([]ListUnmatchedDeskTriggerLinesRow, error) {
+	rows, err := q.db.Query(ctx, listUnmatchedDeskTriggerLines, arg.WindowID, arg.Sources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnmatchedDeskTriggerLinesRow
+	for rows.Next() {
+		var i ListUnmatchedDeskTriggerLinesRow
+		if err := rows.Scan(&i.ID, &i.OccurredAt, &i.AdmittedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDeskTriggerWindow = `-- name: LockDeskTriggerWindow :one
 select id, project_id, opened_at, closes_at, state, message, closed_at, attempts, last_attempt_at, last_status, last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at, queue_seen_at from desk_trigger_window where id = $1 for update
 `
@@ -486,6 +548,20 @@ func (q *Queries) LockOpenDeskTriggerWindow(ctx context.Context, projectID strin
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const moveDeskTriggerLines = `-- name: MoveDeskTriggerLines :exec
+update desk_trigger_event set window_id = $1 where id = any($2::uuid[])
+`
+
+type MoveDeskTriggerLinesParams struct {
+	WindowID string
+	Ids      []string
+}
+
+func (q *Queries) MoveDeskTriggerLines(ctx context.Context, arg MoveDeskTriggerLinesParams) error {
+	_, err := q.db.Exec(ctx, moveDeskTriggerLines, arg.WindowID, arg.Ids)
+	return err
 }
 
 const openDeskTriggerWindow = `-- name: OpenDeskTriggerWindow :execrows
