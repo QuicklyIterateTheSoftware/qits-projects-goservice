@@ -140,13 +140,11 @@ request; one look per project runs at a time in a process, so an older reading n
 one.
 
 **What the leased desks left** (qits-4856). Until 2026-12-23 this service ran the desks itself, in a
-container leased at qits-system. Nothing reads or writes these columns any more; the next release may
-drop them: `front_desk.queued_at`, `placed_at`, `spec_json`, `spec_hash`, `reported_state`,
-`reported_spec_hash`, `reported_at`, `failure_detail`, `roll_requested_at`, `lease_id`, `target_id`,
-`adopted_volume` and `lease_detail`, `named_agent.pending_prompt`, and the table `legacy_placement`. The
-token columns of `front_desk`, `named_agent` and `refinement` are still read: the subjects, because older
-comments name them, and the ids, until the keeper has revoked and cleared every token. An installation whose desks are still leased must run the
-release that moves them before this one: no code here ends a lease.
+container leased at qits-system. V0019 dropped the columns of those leases. The token columns of
+`front_desk`, `named_agent` and `refinement` are still read: the subjects, because older comments name
+them, and the ids, until the keeper has revoked and cleared every token. An installation whose desks are
+still leased must run the release that moves them (2026.1224.125107) before this one: no code here ends a
+lease.
 
 **One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
 there is no second one. `caller.IsPlatformDesk` is the rule: a token with `qits:desk` and no wider

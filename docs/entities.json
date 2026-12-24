@@ -843,16 +843,6 @@
       "operations": []
     },
     {
-      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.LegacyPlacement",
-      "table": "legacy_placement",
-      "marking": "technical",
-      "reason": "Left from the retired front-desk runner. Nothing reads or writes it any more; a later release drops it",
-      "projectionOf": null,
-      "knownGap": null,
-      "dtos": [],
-      "operations": []
-    },
-    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.NamedAgent",
       "table": "named_agent",
       "marking": "domain",

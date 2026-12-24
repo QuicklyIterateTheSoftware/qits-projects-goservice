@@ -1,8 +1,6 @@
 -- The front desk, its named agents and its trigger windows (qits-3395).
 
 -- name: GetFrontDesk :one
--- No query names what the leased desks left (README, qits-4856), so the next
--- release can drop those columns while this one still runs.
 select project_id, desired, last_demand_at, created_at, session_id, on_workspaces, token_id, token_subject,
     delivery_token_id, delivery_token_subject, session_token_id, session_token_subject
 from front_desk where project_id = $1;

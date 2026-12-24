@@ -132,8 +132,6 @@ type GetFrontDeskRow struct {
 }
 
 // The front desk, its named agents and its trigger windows (qits-3395).
-// No query names what the leased desks left (README, qits-4856), so the next
-// release can drop those columns while this one still runs.
 func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (GetFrontDeskRow, error) {
 	row := q.db.QueryRow(ctx, getFrontDesk, projectID)
 	var i GetFrontDeskRow

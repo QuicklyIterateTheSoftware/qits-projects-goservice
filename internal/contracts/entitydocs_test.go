@@ -73,8 +73,6 @@ var entityDocs = entitydocs.Options{
 			"reported them; listAgents shows their state"),
 		"desk_trigger_window": entitydocs.Domain("listDeskTriggerMessages"),
 		"desk_trigger_event":  entitydocs.Domain("listDeskTriggerMessages"),
-		"legacy_placement": entitydocs.Technical("Left from the retired front-desk runner. Nothing reads or " +
-			"writes it any more; a later release drops it"),
 	},
 }
 

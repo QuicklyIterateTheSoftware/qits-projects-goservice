@@ -257,17 +257,9 @@ type FrontDesk struct {
 	ProjectID            string
 	Desired              string
 	LastDemandAt         *time.Time
-	QueuedAt             *time.Time
-	PlacedAt             *time.Time
 	TokenID              *string
 	TokenValue           *string
 	TokenSubject         *string
-	SpecJson             []byte
-	SpecHash             *string
-	ReportedState        *string
-	ReportedSpecHash     *string
-	ReportedAt           *time.Time
-	FailureDetail        *string
 	CreatedAt            time.Time
 	DeliveryTokenID      *string
 	DeliveryTokenValue   *string
@@ -275,12 +267,7 @@ type FrontDesk struct {
 	SessionTokenID       *string
 	SessionTokenValue    *string
 	SessionTokenSubject  *string
-	RollRequestedAt      *time.Time
 	SessionID            *string
-	LeaseID              *string
-	TargetID             *string
-	AdoptedVolume        *string
-	LeaseDetail          *string
 	OnWorkspaces         bool
 }
 
@@ -306,25 +293,16 @@ type IdeaNumberSequence struct {
 	NextNumber int64
 }
 
-type LegacyPlacement struct {
-	ProjectID   string
-	OldRunnerID string
-	EngineID    *string
-	Hostname    *string
-	RunnerName  *string
-}
-
 type NamedAgent struct {
-	ProjectID     string
-	Name          string
-	Surface       string
-	SessionID     *string
-	TokenID       *string
-	TokenValue    *string
-	TokenSubject  *string
-	LastDemandAt  *time.Time
-	PendingPrompt *string
-	CreatedAt     time.Time
+	ProjectID    string
+	Name         string
+	Surface      string
+	SessionID    *string
+	TokenID      *string
+	TokenValue   *string
+	TokenSubject *string
+	LastDemandAt *time.Time
+	CreatedAt    time.Time
 }
 
 type OrphanedWork struct {
