@@ -426,10 +426,12 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   `expectedAssigneeId` or, for a holder without an id, `expectedAssignee`; null is nobody. When the write
   changes the assignee and the statement does not fit, it is a 409 with `"error": "ASSIGNEE_CHANGED"`
   that names the present holder, and nothing is written. A name is compared with the stored one, so a
-  holder that is gone can be stated. A project agent that states nothing expects nobody, but it may
-  always give away its own item. Of two writers that state the same holder at the same time one wins:
-  the write locks the item and is judged again when its holder changed. No other write touches the
-  assignee.
+  holder that is gone can be stated. The query parameter `overwriteAssignee=true` (qits-5133; `qits work
+  update --overwrite-assignee`) says that the writer means to give the item away, whoever holds it; a
+  holder stated beside it must still be the present one. A project agent that sends neither expects
+  nobody, but it may always give away its own item. Of two writers that state the same holder at the
+  same time one wins: the write locks the item and is judged again when its holder changed. No other
+  write touches the assignee.
 - **The names** come from qits-idp (`GET /idp/api/user-subjects`) and qits-workspaces (`GET
   /workspaces/api/agents?state=ACTIVE`). An answer is used for 3 seconds; a name it does not have is
   asked for again. An agent dispatched onto an item is called by the item's qualified id.
