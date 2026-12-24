@@ -77,11 +77,23 @@ func (s *Service) OnFrame(ctx context.Context, f eventstream.Frame) error {
 				"error", err)
 			continue
 		}
+		for i := range triggers {
+			triggers[i].shared = namesSeveral(f)
+		}
 		if err := s.admitAll(ctx, src, triggers, now); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// namesSeveral: the event is about more than one item, as the
+// EntityTransitioned of an epic with its features is.
+func namesSeveral(f eventstream.Frame) bool {
+	var e struct {
+		Entities []struct{} `json:"entities"`
+	}
+	return f.Decode(&e) == nil && len(e.Entities) > 1
 }
 
 func (s *Service) admitAll(ctx context.Context, src Source, triggers []Trigger, now time.Time) error {
@@ -178,8 +190,10 @@ func (s *Service) admissible(ctx context.Context, src Source, t Trigger) (Trigge
 //
 // It opens a window when there is none (Java DeskTriggerWindows.admit). A
 // repeat is one line, and a line some earlier window holds is not admitted
-// again: the window opened for it is removed. It answers the window the line
-// is in, "" for none.
+// again: the window opened for it is removed. Nor does the desk hear of an
+// event by which a message before told it that its wait matched: that line is
+// kept beside the wait's, dropped. It answers the window the line is in, "" for
+// none that is still to be sent.
 func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Time) (string, error) {
 	at := now.UTC().Truncate(time.Microsecond)
 	windowOf := t.deskProjectID
@@ -212,15 +226,38 @@ func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Tim
 		if src.RequestedByDesk() {
 			label = block(t.Label, turnMax)
 		}
-		n, err := q.AdmitDeskTriggerEvent(ctx, store.AdmitDeskTriggerEventParams{ID: ids.New().String(), WindowID: id,
+		// Read under the open window's lock: a wait still in there is told
+		// together with this line.
+		into, told := id, false
+		if !src.RequestedByDesk() && !t.shared {
+			before, err := q.FindToldWaitWindow(ctx, store.FindToldWaitWindowParams{ProjectID: windowOf, EventID: t.EventID})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				into, told = before, true
+			}
+		}
+		line := ids.New().String()
+		n, err := q.AdmitDeskTriggerEvent(ctx, store.AdmitDeskTriggerEventParams{ID: line, WindowID: into,
 			Source: src.ID(), ItemRef: oneLine(t.ItemRef, lineMax), ItemID: optional(t.ItemID), Label: optional(label),
 			Cause: optional(oneLine(t.Cause, lineMax)), CommentID: optional(t.CommentID), EventID: t.EventID,
 			OccurredAt: when.UTC().Truncate(time.Microsecond), AdmittedAt: at, ProjectID: &t.ProjectID})
 		if err != nil {
 			return err
 		}
-		if n == 0 && opened {
+		if n == 1 && told {
+			reason := toldByWait
+			if _, err := q.DropDeskTriggerLine(ctx, store.DropDeskTriggerLineParams{ID: line, DroppedAt: &at, DroppedReason: &reason}); err != nil {
+				return err
+			}
+			s.D.Log.Info("a desk trigger line was left out: a wait of the desk told its event", "window", into, "item", t.ItemRef)
+		}
+		if opened && (n == 0 || told) {
 			return q.DeleteDeskTriggerWindow(ctx, id)
+		}
+		if told {
+			return nil
 		}
 		windowID = id
 		return nil

@@ -131,6 +131,7 @@ func setup(t *testing.T) *fixture {
 	})
 	f.s = desktriggers.New(f.env.Deps)
 	f.s.Prompter = f.p
+	f.s.Gather = 0 // waits_test.go is about it
 	f.s.Issues = work.Issues{S: work.Service{D: f.env.Deps}}
 	return f
 }
