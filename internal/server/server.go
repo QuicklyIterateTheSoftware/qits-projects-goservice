@@ -60,7 +60,11 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	ops, failed := api.Mux(mux), app.Failed(d.Log)
 	gate := api.Gate(guard, func(op apicall.Operation, next http.Handler) http.Handler {
 		next = resolve.ProjectPath(d, op, next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { next.ServeHTTP(w, app.WithRequest(r)) })
+		h := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { next.ServeHTTP(w, app.WithRequest(r)) }))
+		if writesItsOwnAnswer[op.ID] {
+			return h
+		}
+		return compressJSON(h)
 	})
 	apigen.RegisterDevelopmentGuideController(ops, guide.API{Service: guide.Service{D: d}}, gate, failed, wire)
 	projectsAPI := projects.API{Service: projects.Service{D: d}, Hub: d.Hints}

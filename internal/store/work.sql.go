@@ -1128,6 +1128,125 @@ func (q *Queries) ListProjectEntities(ctx context.Context, projectID string) ([]
 	return items, nil
 }
 
+const listProjectEntityRows = `-- name: ListProjectEntityRows :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
+    coalesce(left(case when archetype = any($1::text[]) then description end,
+        (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * $2::int), '')::text as description,
+    status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
+    agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
+    created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+from entity where project_id = $3 order by created_at, id
+`
+
+type ListProjectEntityRowsParams struct {
+	Excerpted []string
+	Lead      int32
+	ProjectID string
+}
+
+type ListProjectEntityRowsRow struct {
+	ID                   string
+	CausationID          *string
+	ProjectID            string
+	Archetype            string
+	Number               int64
+	Title                string
+	Slug                 string
+	SlugScope            string
+	Description          string
+	Status               string
+	Blocked              bool
+	DispatchContinues    bool
+	PreApprovedBy        *string
+	BlockedBy            *string
+	BlockedReason        *string
+	AgentWaitingSince    *time.Time
+	AgentWaitingCause    *string
+	AgentWaitingOn       *string
+	AgentActivityAt      *time.Time
+	TicketType           *string
+	Impetus              *string
+	Assignee             *string
+	AssigneeClaimed      bool
+	CreatedBy            *string
+	SupersededByEntityID *string
+	Outcome              *string
+	RepositoryID         *string
+	ImplementedAt        *time.Time
+	ImplementingAt       *time.Time
+	InspiredBy           *string
+	RelatedTo            *string
+	ErrorIssue           *string
+	Priority             int32
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	AssigneeType         *string
+	AssigneeID           *string
+}
+
+// ListProjectEntities as the list of a project reads it (qits-5108): the
+// description only of the archetypes it excerpts (empty for the others), and
+// of it only the first @lead characters the excerpt reads. A SQL_ASCII
+// database counts bytes, so there it is the bytes they can take.
+func (q *Queries) ListProjectEntityRows(ctx context.Context, arg ListProjectEntityRowsParams) ([]ListProjectEntityRowsRow, error) {
+	rows, err := q.db.Query(ctx, listProjectEntityRows, arg.Excerpted, arg.Lead, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectEntityRowsRow
+	for rows.Next() {
+		var i ListProjectEntityRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectNeeds = `-- name: ListProjectNeeds :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
        e.title, e.archetype, e.status as current_status, e.number, e.project_id
