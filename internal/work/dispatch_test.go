@@ -172,8 +172,7 @@ func TestDispatchRefusals(t *testing.T) {
 
 	f.set(id, "assignee", "dana")
 	f.set(id, "assignee_claimed", true)
-	f.refused(409, "Ticket "+f.name(id)+" is assigned to `dana`, so no agent is dispatched onto it. Clear its assignee to hand it to an"+
-		" agent, then dispatch.", "POST", path, f.admin, flow)
+	f.refused(409, "Ticket "+f.name(id)+" is assigned to `dana`, so no agent is dispatched onto it. Ask the holder, clear the assignee ({\"assignee\":null} with `qits work update --overwrite-assignee`), then dispatch.", "POST", path, f.admin, flow)
 	f.set(id, "assignee_claimed", false)
 
 	other := f.ticket("alpha", "First")

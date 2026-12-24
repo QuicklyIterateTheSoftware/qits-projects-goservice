@@ -334,7 +334,7 @@ func TestStatusDeskSchedules(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_enabled = true where id = $1", f.alpha); err != nil {
 		t.Fatal(err)
 	}
-	f.refused(409, "Ticket "+f.name(tid)+" is assigned to `bob`, so no agent is dispatched onto it. Clear its assignee to hand it to an agent, then dispatch.",
+	f.refused(409, "Ticket "+f.name(tid)+" is assigned to `bob`, so no agent is dispatched onto it. Ask the holder, clear the assignee ({\"assignee\":null} with `qits work update --overwrite-assignee`), then dispatch.",
 		"POST", "/work/alpha-1/dispatch", desk, map[string]any{"mode": "FLOW", "rule": "ready-tickets"})
 	if len(ws.Dispatches) != 0 {
 		t.Fatalf("dispatched: %v", ws.Dispatches)
