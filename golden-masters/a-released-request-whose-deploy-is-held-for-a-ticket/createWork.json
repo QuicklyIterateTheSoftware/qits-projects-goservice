@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-2",
   "title": "Deploy held: contract-service@2026.101.100400 in dev",
   "slug": "deploy-held-contract-service-2026-101-100400-in-dev",
-  "slugScope": "00000000-0000-4000-8000-000000000001",
   "description": "contract-service-rr-1 was held by dana.weber for a person's approval; nothing deploys until then. Approve: qits deployments requests approve --request 00000000-0000-4000-8000-000000000005 (or decline).",
   "status": "OPEN",
   "statusBefore": null,

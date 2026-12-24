@@ -2,8 +2,6 @@
   "pages": [
     {
       "id": "00000000-0000-4000-8000-000000000012",
-      "epicId": null,
-      "ticketId": "00000000-0000-4000-8000-000000000001",
       "slug": "reproduction",
       "title": "Reproduction",
       "position": 0,
@@ -14,8 +12,6 @@
     },
     {
       "id": "00000000-0000-4000-8000-000000000013",
-      "epicId": null,
-      "ticketId": "00000000-0000-4000-8000-000000000001",
       "slug": "affected-invoices",
       "title": "Affected invoices",
       "position": 1,

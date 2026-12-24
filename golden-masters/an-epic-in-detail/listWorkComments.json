@@ -3,7 +3,6 @@
     {
       "comment": {
         "id": "00000000-0000-4000-8000-000000000012",
-        "entityId": "00000000-0000-4000-8000-000000000005",
         "author": "dana.weber",
         "authorName": "dana.weber",
         "authorAgentOf": null,
@@ -16,7 +15,6 @@
     {
       "comment": {
         "id": "00000000-0000-4000-8000-000000000013",
-        "entityId": "00000000-0000-4000-8000-000000000005",
         "author": "qits-agent",
         "authorName": "qits-agent",
         "authorAgentOf": null,
@@ -29,7 +27,6 @@
     {
       "comment": {
         "id": "00000000-0000-4000-8000-000000000014",
-        "entityId": "00000000-0000-4000-8000-000000000005",
         "author": "dana.weber",
         "authorName": "dana.weber",
         "authorAgentOf": null,

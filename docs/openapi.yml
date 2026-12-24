@@ -298,10 +298,6 @@ components:
           type: string
         entityType:
           $ref: "#/components/schemas/AuditEntityType"
-        entityId:
-          type: string
-        epicId:
-          type: string
         operation:
           $ref: "#/components/schemas/AuditOperation"
         changedBy:
@@ -388,8 +384,6 @@ components:
       type: object
       properties:
         id:
-          type: string
-        entityId:
           type: string
         author:
           type: string
@@ -785,10 +779,6 @@ components:
       properties:
         id:
           type: string
-        epicId:
-          type: string
-        ticketId:
-          type: string
         slug:
           type: string
         title:
@@ -834,8 +824,9 @@ components:
       description: "An entity's block flag as the write left it, with its archetype\
         \ and status."
       properties:
-        entityId:
+        qualifiedId:
           type: string
+          description: "The item's qualified id, <projectSlug>-<n>."
         archetype:
           $ref: "#/components/schemas/Archetype"
         status:
@@ -883,8 +874,9 @@ components:
     EntityDispatchStateDto:
       type: object
       properties:
-        entityId:
+        qualifiedId:
           type: string
+          description: "The item's qualified id, <projectSlug>-<n>."
         archetype:
           type: string
         status:
@@ -937,8 +929,6 @@ components:
           type: string
         archetype:
           $ref: "#/components/schemas/Archetype"
-        projectId:
-          type: string
         projectSlug:
           type: string
           description: "The project's slug."
@@ -952,8 +942,6 @@ components:
         excerpt:
           type: string
         slug:
-          type: string
-        slugScope:
           type: string
         status:
           type: string
@@ -1260,8 +1248,6 @@ components:
           - "null"
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
             \ per project and never reused. Every idea API takes it beside the id."
-        projectId:
-          type: string
         projectSlug:
           type:
           - string
@@ -2152,15 +2138,9 @@ components:
         qualifiedId:
           type: string
           description: "The qualified id of the room's work item (qits-100)."
-        epicId:
-          type: string
-        projectId:
-          type: string
         projectSlug:
           type: string
           description: "The project's slug."
-        repositoryId:
-          type: string
         repositoryName:
           type: string
           description: "The name of the project's wrapper repository."
@@ -2211,8 +2191,6 @@ components:
     RepositoryDto:
       type: object
       properties:
-        id:
-          type: string
         name:
           type: string
         backupUrl:
@@ -2222,8 +2200,6 @@ components:
         archetype:
           $ref: "#/components/schemas/RepositoryArchetype"
         component:
-          type: string
-        projectId:
           type: string
         lastBackup:
           $ref: "#/components/schemas/LastBackupDto"
@@ -2384,8 +2360,6 @@ components:
         title:
           type: string
         slug:
-          type: string
-        slugScope:
           type: string
         description:
           type: string
@@ -2559,16 +2533,12 @@ components:
       type: object
       description: "One work item, in brief."
       required:
-      - id
       - qualifiedId
       - archetype
       - status
       - title
       - updatedAt
       properties:
-        id:
-          type: string
-          description: The entity's UUID.
         qualifiedId:
           type: string
           description: "<project-slug>-<number>, e.g. qits-12."
@@ -2909,9 +2879,6 @@ components:
       type: object
       description: The workspaces a dispatch stood on one ticket's or epic's branch.
       properties:
-        workId:
-          type: string
-          description: The work entity's id (UUID).
         qualifiedId:
           type: string
           description: "The work entity's qualified id, <projectSlug>-<n>."
@@ -3243,11 +3210,6 @@ components:
           - string
           - "null"
           description: The wrapper ledger row's step; null when there is no row
-        requestId:
-          type:
-          - string
-          - "null"
-          description: The request the row names; null when none
         requestQualifiedId:
           type:
           - string

@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-1",
   "title": "Lift the runner lease",
   "slug": "lift-the-runner-lease",
-  "slugScope": "00000000-0000-4000-8000-000000000001",
   "description": "The CI runner's lease on target one is stuck; a person lifts it.",
   "status": "RESOLVED",
   "statusBefore": "OPEN",

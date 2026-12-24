@@ -7,7 +7,6 @@
   "qualifiedId": "contract-00000001-9",
   "title": "Invoice totals are off by one cent",
   "slug": "invoice-totals-are-off-by-one-cent",
-  "slugScope": "00000000-0000-4000-8000-00000000000e",
   "description": "## Cause\nEach line is rounded before the sum, so rounding errors add up.\n\n## Fix\nSum the exact amounts and round **once**, half up:\n```java\ntotal = lines.stream().map(Line::amount).reduce(ZERO, BigDecimal::add)\n    .setScale(2, RoundingMode.HALF_UP);\n```\n",
   "status": "IMPLEMENTING",
   "statusBefore": null,
