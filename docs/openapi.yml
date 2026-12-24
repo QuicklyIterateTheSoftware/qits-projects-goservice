@@ -646,7 +646,9 @@ components:
         droppedReason:
           type: [string, "null"]
           description: "Why it was dropped: resolved (what it reported is over) or\
-            \ superseded (a newer line of the same request in the window says it);\
+            \ superseded (a newer line of the same request in the window says it)\
+            \ or wait (a wait of the desk had already told it of the event, in this\
+            \ window);\
             \ null while it is live"
     DeskTriggerMessage:
       description: "One desk trigger window of the project: what it collected, the\

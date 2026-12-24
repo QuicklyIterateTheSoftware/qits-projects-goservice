@@ -219,6 +219,11 @@ floor under a lost signal. A window closes only while no other one of the projec
 QUEUED and a turn ended after the last message was taken, so that a burst starts one turn, though the
 desk still reads idle just after a message; a desk that shows no turn holds the next one up for
 `_CONFIRM_WITHIN`. A desk that is stopped or being made again is not idle: its window stays open.
+An event that a wait of the desk matches comes in one message with that wait (qits-5096): a
+`work-verified`, `issue-answered` (not a comment), `request-failed` or `target-connectivity` line stays
+back until the `DeskWaitClosed` whose `matchedEventId` is its event is there, or until 19 s after the
+event; the other lines of its window go at once. A line that comes after such a wait was told is kept in
+the wait's window, dropped with the reason `wait`.
 The sweep closes the window into one message (OWED), drops the lines that no longer hold (REDUNDANT
 when none is left), types it into the desk (`front-desk/prompt`) while it holds the window's lock, so
 that two replicas type it once, confirms it through `front-desk/turn`, sends one lone Enter

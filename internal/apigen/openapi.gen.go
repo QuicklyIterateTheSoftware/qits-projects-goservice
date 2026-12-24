@@ -660,7 +660,8 @@ type DeskTriggerEvent struct {
 	// When the sweep dropped it from the message because it no longer held; null while it is live
 	DroppedAt json.RawMessage `json:"droppedAt"`
 	// Why it was dropped: resolved (what it reported is over) or superseded (a newer line of the
-	// same request in the window says it); null while it is live
+	// same request in the window says it) or wait (a wait of the desk had already told it of the
+	// event, in this window); null while it is live
 	DroppedReason *string `json:"droppedReason"`
 }
 
