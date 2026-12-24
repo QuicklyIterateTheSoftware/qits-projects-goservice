@@ -170,21 +170,21 @@ func TestAnUnreachableOrMalformedBaseIsAnError(t *testing.T) {
 
 func TestADeliveryReadWithoutAProjectDoesNotNameOne(t *testing.T) {
 	rec, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
-		"GET /release/api/branch-deliveries": say(200, `{"deliveries":[{"repoId":"other","step":"LIVE"}]}`),
+		"GET /release/api/branch-deliveries": say(200, `{"deliveries":[{"repository":"other","step":"LIVE","qualifiedId":"other-rr-1"}]}`),
 	})
 	row, err := c.WrapperRow(context.Background(), "", "w", "b")
 	if err != nil || row != nil {
 		t.Fatalf("a row of another repository answered: %+v, %v", row, err)
 	}
-	if rec.seen[0] != "GET /release/api/branch-deliveries?branch=b&repository=w" {
+	if rec.seen[0] != "GET /release/api/branch-deliveries?branch=b&repository=w-w" {
 		t.Fatalf("asked %q", rec.seen[0])
 	}
 }
 
 func TestWrapperEndedOfAWithdrawnRowNeedsItsRequest(t *testing.T) {
 	_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
-		"GET /release/api/branch-deliveries":              say(200, `{"deliveries":[{"repoId":"w","step":"WITHDRAWN","requestId":"rq","qualifiedId":"w-rr-1"}]}`),
-		"GET /release/api/projects/p/release-requests/rq": say(502, "bad gateway"),
+		"GET /release/api/branch-deliveries":                  say(200, `{"deliveries":[{"repository":"w-w","step":"WITHDRAWN","qualifiedId":"w-rr-1"}]}`),
+		"GET /release/api/projects/p/release-requests/w-rr-1": say(502, "bad gateway"),
 	})
 	if _, err := c.WrapperEnded(context.Background(), "p", "w", "w", "b"); err == nil || !strings.Contains(err.Error(), "502") {
 		t.Fatalf("a request that cannot be read ended the wrapper: %v", err)
@@ -478,7 +478,7 @@ func TestOnlyA404ThatNamesTheRequestIsUnknown(t *testing.T) {
 		"the code with a 500":            {500, `{"code":"NO_SUCH_RELEASE_REQUEST"}`, false},
 	} {
 		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
-			"GET /release/api/branch-deliveries":              say(200, `{"deliveries":[{"repoId":"w","step":"WITHDRAWN","requestId":"rq"}]}`),
+			"GET /release/api/branch-deliveries":              say(200, `{"deliveries":[{"repository":"w-w","step":"WITHDRAWN","qualifiedId":"rq"}]}`),
 			"GET /release/api/projects/p/release-requests/rq": say(a.status, a.body),
 		})
 		if got, err := c.RequestState(ctx, "p", "rq"); got != nil || (err == nil) != a.gone {
@@ -517,8 +517,10 @@ func (g *catalog) Repository(_ context.Context, id string) (githost.Repository, 
 
 // The branches are read by the project and the name the git host has now: not
 // another project's repository of that name, and not the name the ledger had. A
-// repository the project's list does not hold is gone only when the git host
-// says so of its id; a name that leads nowhere holds the ticket (qits-4951).
+// repository an agent named and the project's list does not hold is gone only
+// when the git host says so of its id; a name that leads nowhere holds the ticket
+// (qits-4951). A repository that only the ledger names, by a name the project has
+// no more, is found by the branch (qits-4922).
 func TestTheBranchesAreTheProjectsRepositorys(t *testing.T) {
 	quick(t)
 	const branch = "ticket/qits-1"
@@ -528,7 +530,7 @@ func TestTheBranchesAreTheProjectsRepositorys(t *testing.T) {
 		return app.VerifiedItem{Archetype: "TICKET", ProjectID: "p1", ProjectSlug: "one", Repositories: names, Again: true,
 			WrapperRepositoryID: "w", WrapperBranch: branch}
 	}
-	ledger := say(200, `{"deliveries":[{"repoId":"r","repository":"old-api","step":"PUSHED"}]}`)
+	ledger := say(200, `{"deliveries":[{"repository":"old-api","step":"PUSHED"}]}`)
 	for name, tc := range map[string]struct {
 		names         map[string]string
 		branches      map[string][]githost.Branch
@@ -536,6 +538,7 @@ func TestTheBranchesAreTheProjectsRepositorys(t *testing.T) {
 		nothing       bool
 		failed        bool
 		asked, notice string
+		reported      bool // an agent of the item reported the branch in r
 	}{
 		"its branch is there": {names: map[string]string{"r": "api"}, branches: map[string][]githost.Branch{"one/api": pushed, "two/api": {}},
 			asked: "one/api", notice: "No release request carries"},
@@ -543,10 +546,13 @@ func TestTheBranchesAreTheProjectsRepositorys(t *testing.T) {
 			asked: "one/api", nothing: true},
 		"it has no name": {names: map[string]string{"r": ""}, branches: map[string][]githost.Branch{"one/r": pushed},
 			asked: "one/r", notice: "No release request carries"},
-		"its name leads nowhere":            {names: map[string]string{"r": "api"}, asked: "one/api", failed: true, notice: "could not be read"},
-		"deleted":                           {rows: map[string]error{"r": githost.ErrNotFound}, asked: "row r", nothing: true},
-		"not listed, but there":             {asked: "row r", failed: true, notice: "could not be read"},
-		"not listed, and nobody can say so": {rows: map[string]error{"r": errors.New("down")}, asked: "row r", failed: true, notice: "could not be read"},
+		"its name leads nowhere": {names: map[string]string{"r": "api"}, asked: "one/api", failed: true, notice: "could not be read"},
+		"only the ledger names it, and it is gone": {names: map[string]string{"o": "other"}, branches: map[string][]githost.Branch{"one/other": {{Name: "main"}}},
+			asked: "one/other", nothing: true},
+		"only the ledger names it, and one cannot be read": {names: map[string]string{"o": "other"}, asked: "one/other", failed: true, notice: "could not be read"},
+		"deleted":                           {reported: true, rows: map[string]error{"r": githost.ErrNotFound}, asked: "row r", nothing: true},
+		"not listed, but there":             {reported: true, asked: "row r", failed: true, notice: "could not be read"},
+		"not listed, and nobody can say so": {reported: true, rows: map[string]error{"r": errors.New("down")}, asked: "row r", failed: true, notice: "could not be read"},
 	} {
 		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
 			"GET /release/api/branch-deliveries":                ledger,
@@ -564,10 +570,34 @@ func TestTheBranchesAreTheProjectsRepositorys(t *testing.T) {
 		tc.branches["one/one-one"] = nil
 		gh := &catalog{branches: tc.branches, rows: tc.rows}
 		c.Githost = gh
-		got, err := c.ReleaseVerified(context.Background(), item(tc.names))
+		it := item(tc.names)
+		if tc.reported {
+			it.Branches = []app.ItemBranch{{RepositoryID: "r", Branch: branch}}
+		}
+		got, err := c.ReleaseVerified(context.Background(), it)
 		if err != nil || got.NothingToRelease != tc.nothing || got.Failed != tc.failed || !strings.Contains(strings.Join(got.Held, ""), tc.notice) ||
 			!slices.Contains(gh.asked, tc.asked) || slices.Contains(gh.asked, "two/api") || slices.Contains(gh.asked, "one/old-api") {
 			t.Errorf("%s: %+v %v, asked %v", name, got, err, gh.asked)
+		}
+	}
+}
+
+// A ledger row that does not say whose it is, or which request it is about,
+// decides nothing: the repository's own requests do (qits-4922).
+func TestAnUnclearLedgerRowLeavesItToTheRequests(t *testing.T) {
+	for name, rows := range map[string]string{
+		"no qualified id":            `{"repository":"api","step":"LIVE","requestId":"rq","qualifiedId":null}`,
+		"two repositories, one name": `{"repository":"api","step":"LIVE","qualifiedId":"a-rr-1"},{"repository":"api","step":"PUSHED","qualifiedId":null}`,
+	} {
+		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+			"GET /release/api/branch-deliveries":               say(200, `{"deliveries":[`+rows+`]}`),
+			"GET /release/api/repositories/r/release-requests": say(200, `{"requests":[{"qualifiedId":"api-rr-7","state":"FOLDED","sources":[{"name":"b"}]}]}`),
+		})
+		c.Githost = branchesErr{rows: map[string][]githost.Branch{"api": {{Name: "b", Sha: "c1"}}}}
+		got, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{ProjectID: "p1", ProjectSlug: "one", Repositories: map[string]string{"r": "api"},
+			Branches: []app.ItemBranch{{RepositoryID: "r", Branch: "b"}}})
+		if err != nil || got.NothingToRelease || got.Failed || !strings.Contains(got.Sentence, "`api-rr-7`") {
+			t.Errorf("%s: %+v %v", name, got, err)
 		}
 	}
 }

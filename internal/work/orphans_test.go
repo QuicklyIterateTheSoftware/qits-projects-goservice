@@ -45,7 +45,7 @@ func (o *orphanage) item(project, title, holder string) string {
 
 func (o *orphanage) give(q string, holder any) {
 	o.t.Helper()
-	o.must(200, "PATCH", "/work/"+q, o.admin, map[string]any{"assignee": holder})
+	o.must(200, "PATCH", "/work/"+q+overwrite, o.admin, map[string]any{"assignee": holder})
 }
 
 func (o *orphanage) after(d time.Duration) {

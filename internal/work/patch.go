@@ -239,7 +239,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	}
 	if w.stated.any {
 		w.holder = w.stated.against(heldBy(cur.Entity))
-		if err := s.requireExpected(ctx, c, cur.Entity, w.holder, expected); err != nil {
+		if err := s.requireExpected(ctx, cur.Entity, w.holder, expected); err != nil {
 			return Item{}, err
 		}
 	}
@@ -254,7 +254,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 			return Item{}, err
 		}
 		// The name restated can be a new agent's: a change, seen only now.
-		if err := s.requireExpected(ctx, c, cur.Entity, w.holder, expected); err != nil {
+		if err := s.requireExpected(ctx, cur.Entity, w.holder, expected); err != nil {
 			return Item{}, err
 		}
 	}

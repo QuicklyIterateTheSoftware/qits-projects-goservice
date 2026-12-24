@@ -20,17 +20,17 @@ func TestWrapperRowEnded(t *testing.T) {
 		ok   bool
 	}{
 		{"no request named", app.WrapperRow{Step: "LIVE", Version: ptr("v")}, app.WrapperEnding{}, false},
-		{"live, the request's own qualified id", app.WrapperRow{Step: "LIVE", RequestID: ptr("r"), QualifiedID: ptr("row-1"), Version: ptr("2026.1.1"),
+		{"live, the request's own qualified id", app.WrapperRow{Step: "LIVE", QualifiedID: ptr("row-1"), Version: ptr("2026.1.1"),
 			Request: &app.WrapperRequest{QualifiedID: "req-1"}}, app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "req-1", Version: "2026.1.1"}, true},
-		{"live, the row's qualified id without a request", app.WrapperRow{Step: "LIVE", RequestID: ptr("r"), QualifiedID: ptr("row-1")},
+		{"live, the row's qualified id without a request", app.WrapperRow{Step: "LIVE", QualifiedID: ptr("row-1")},
 			app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "row-1"}, true},
-		{"live with nothing named", app.WrapperRow{Step: "LIVE", RequestID: ptr("r")}, app.WrapperEnding{Ending: "FINALIZED"}, true},
-		{"withdrawn as the empty wrapper", app.WrapperRow{Step: "WITHDRAWN", RequestID: ptr("r"),
+		{"withdrawn with no request named", app.WrapperRow{Step: "WITHDRAWN"}, app.WrapperEnding{}, false},
+		{"withdrawn as the empty wrapper", app.WrapperRow{Step: "WITHDRAWN", QualifiedID: ptr("r"),
 			Request: &app.WrapperRequest{QualifiedID: "req-2", State: "WITHDRAWN", WithdrawnEmpty: true}}, app.WrapperEnding{Ending: "EMPTY", QualifiedID: "req-2"}, true},
-		{"withdrawn by a person", app.WrapperRow{Step: "WITHDRAWN", RequestID: ptr("r"),
+		{"withdrawn by a person", app.WrapperRow{Step: "WITHDRAWN", QualifiedID: ptr("r"),
 			Request: &app.WrapperRequest{State: "WITHDRAWN"}}, app.WrapperEnding{}, false},
-		{"withdrawn, request unknown", app.WrapperRow{Step: "WITHDRAWN", RequestID: ptr("r")}, app.WrapperEnding{}, false},
-		{"released is not live yet", app.WrapperRow{Step: "RELEASED", RequestID: ptr("r")}, app.WrapperEnding{}, false},
+		{"withdrawn, request unknown", app.WrapperRow{Step: "WITHDRAWN", QualifiedID: ptr("r")}, app.WrapperEnding{}, false},
+		{"released is not live yet", app.WrapperRow{Step: "RELEASED", QualifiedID: ptr("r")}, app.WrapperEnding{}, false},
 	} {
 		got, ok := c.row.Ended()
 		if got != c.want || ok != c.ok {

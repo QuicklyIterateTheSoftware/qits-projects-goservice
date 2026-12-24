@@ -1888,6 +1888,12 @@ type Refusal struct {
 	Message string `json:"message"`
 	Error   string `json:"error,omitempty"`
 	Code    string `json:"code,omitempty"`
+	// Who holds the item, by name: with ASSIGNEE_HELD, and with ASSIGNEE_CHANGED unless nobody
+	// does.
+	Holder string `json:"holder,omitempty"`
+	// With ASSIGNEE_HELD: the query parameter (name=value) with which the same request goes
+	// through.
+	SendAgainWith string `json:"sendAgainWith,omitempty"`
 }
 
 // RefinementDto is the document's schema.
@@ -6168,9 +6174,9 @@ func TransitionWork403(body Refusal) TransitionWorkAnswer {
 // them, which the platform sets when the wrapper release request carrying its branch is
 // finalized, or about 15 minutes after VERIFIED when no wrapper branch or request exists —
 // or a changed acceptance-criteria list from READY_FOR_DEV on; or ASSIGNEE_CHANGED in error:
-// the write changes the assignee, and somebody else than the stated holder has the item (the
-// message says who), or a project agent changes it without stating the holder or
-// overwriteAssignee
+// the write changes the assignee, and somebody else than the stated holder has the item; or
+// ASSIGNEE_HELD: it takes the item from its holder without overwriteAssignee=true and without
+// stating them. The message says who holds it
 func TransitionWork409(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(409, body)}
 }
@@ -6250,8 +6256,8 @@ func PutWork404(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(
 // READY_FOR_DEV, a jump into started work, a gated move — those go through POST
 // /work/{qualifiedId}/status), or a changed acceptance-criteria list from READY_FOR_DEV on;
 // or ASSIGNEE_CHANGED in error: the write changes the assignee, and somebody else than the
-// stated holder has the item (the message says who), or a project agent changes it without
-// stating the holder or overwriteAssignee
+// stated holder has the item; or ASSIGNEE_HELD: it takes the item from its holder without
+// overwriteAssignee=true and without stating them. The message says who holds it
 func PutWork409(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(409, body)} }
 
 // PutWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee could
@@ -6323,8 +6329,9 @@ func PatchWork404(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall
 // PatchWork409 answers 409. The owning epic's status freezes what the patch touches, the
 // acceptance criteria are changed from READY_FOR_DEV on, or a priority is written on a DONE
 // or DROPPED entity; or ASSIGNEE_CHANGED in error: the write changes the assignee, and
-// somebody else than the stated holder has the item (the message says who), or a project
-// agent changes it without stating the holder or overwriteAssignee
+// somebody else than the stated holder has the item; or ASSIGNEE_HELD: it takes the item from
+// its holder without overwriteAssignee=true and without stating them. The message says who
+// holds it
 func PatchWork409(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(409, body)} }
 
 // PatchWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee

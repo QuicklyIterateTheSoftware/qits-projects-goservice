@@ -224,7 +224,7 @@ func (s Service) refuseHeld(ctx context.Context, r *row) error {
 	}
 	if claimed(r.Entity) {
 		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is assigned to `" + *r.Assignee + "`, so no agent is dispatched onto it." +
-			" Clear its assignee to hand it to an agent, then dispatch.")
+			" Ask the holder, clear the assignee ({\"assignee\":null} with `qits work update --overwrite-assignee`), then dispatch.")
 	}
 	return s.refuseConditionOrNeeds(ctx, r)
 }
