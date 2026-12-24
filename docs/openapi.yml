@@ -1174,8 +1174,10 @@ components:
             states nothing expects nobody, unless it holds the item itself."
         supersededBy:
           type: string
+          description: "The item that answers for the drop, by qualified id or UUID."
         repositoryId:
           type: string
+          description: "A task's repository, by name or id, in the task's project."
         implementedAt:
           $ref: "#/components/schemas/Instant"
         acceptanceCriteria:
@@ -1707,6 +1709,7 @@ components:
       properties:
         parent:
           type: string
+          description: "The parent, by qualified id or UUID."
         position:
           type: integer
           format: int32
@@ -6505,7 +6508,8 @@ paths:
           $ref: "#/components/schemas/WorkOutcome"
         name: outcome
         in: query
-      - name: parent
+      - description: Only the children of this entity (qualified id or UUID).
+        name: parent
         in: query
         schema:
           type: string

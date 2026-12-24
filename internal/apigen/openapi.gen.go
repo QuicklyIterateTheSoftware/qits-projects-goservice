@@ -1511,6 +1511,7 @@ type McpAttachmentRequest struct {
 
 // Membership is the document's schema.
 type Membership struct {
+	// The parent, by qualified id or UUID.
 	Parent   string `json:"parent,omitempty"`
 	Position *int32 `json:"position,omitempty"`
 }
@@ -5039,7 +5040,8 @@ func (c ListProjectWorkCall) Outcome() (WorkOutcome, error) {
 	return apicall.OrZero(c.isListProjectWorkCall, "query", "outcome", ParseWorkOutcome)
 }
 
-// Parent is the query parameter parent.
+// Parent is the query parameter parent. Only the children of this entity (qualified id or
+// UUID).
 func (c ListProjectWorkCall) Parent() string { return c.isListProjectWorkCall.Text("query", "parent") }
 
 // HasParent reports whether the call has the parameter parent, be it empty.
