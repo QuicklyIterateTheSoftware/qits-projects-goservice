@@ -54,6 +54,10 @@ type Config struct {
 	// ReleaseURL is qits-release's origin (QITS_PROJECTS_RELEASE_URL,
 	// else https://release.qits.<QITS_DOMAIN>).
 	ReleaseURL string
+	// NodesURL is the nodes control service's origin
+	// (QITS_PROJECTS_NODES_URL, else https://nodes.<QITS_DOMAIN>). Without
+	// either it is "": the service is not asked, and the start goes on.
+	NodesURL string
 	// Domain is the platform's domain (QITS_DOMAIN). The guide writes it as
 	// "<domain>"; empty leaves the placeholder.
 	Domain string
@@ -160,6 +164,9 @@ func Load() (Config, error) {
 	if c.ReleaseURL, err = origin("QITS_PROJECTS_RELEASE_URL", "release", c.Domain); err != nil {
 		return Config{}, err
 	}
+	if c.NodesURL, err = nodesOrigin(c.Domain); err != nil {
+		return Config{}, err
+	}
 	if c.OrphanSweepInterval, err = duration("QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL", 5*time.Minute); err != nil {
 		return Config{}, err
 	}
@@ -233,6 +240,19 @@ func origin(name, app, domain string) (string, error) {
 		return "", fmt.Errorf("missing required settings: %s (or QITS_DOMAIN)", name)
 	}
 	return "https://" + app + ".qits." + domain, nil
+}
+
+// nodesOrigin is the nodes control service's origin; "" without a setting and
+// a domain. It has a landing host of its own, not one under qits.<domain>.
+func nodesOrigin(domain string) (string, error) {
+	const name = "QITS_PROJECTS_NODES_URL"
+	switch {
+	case get(name, "") != "":
+		return origin(name, "", domain)
+	case domain == "":
+		return "", nil
+	}
+	return "https://nodes." + domain, nil
 }
 
 func get(name, def string) string {

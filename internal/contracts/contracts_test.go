@@ -411,7 +411,7 @@ func TestOpenAPI(t *testing.T) {
 // providers' golden masters (their modules in go.mod): the platform
 // libraries' kits, and the calls to qits-idp's tokens API.
 func ownPacts(t *testing.T) []contracts.ConsumerPact {
-	return []contracts.ConsumerPact{
+	return contracts.Merge(t,
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{Discover: auth.PactDiscover, JWKS: auth.PactJWKS, Mint: auth.PactMint,
 			// The gate (qits-3260): a caller's client pair, and a qits_tok_ value.
 			Grant: auth.PactGrant, IntrospectToken: auth.PactIntrospectToken}),
@@ -422,7 +422,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 				{ConsumerID: desktriggers.ConsumerID, Names: []string{"AgentActivityChanged", "DeskWaitClosed", "EntityTransitioned",
 					"EntityCommented", "ReleaseRequestThreadCommented", "ApprovalRequirementChanged", "ReleaseRequestStateChanged",
 					"ReleaseRequestStalled", "TargetOomKilled", "ErrorIssueOpened", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
-					"TargetMaintenanceStarted", "TargetMaintenanceEnded"}},
+					"TargetMaintenanceStarted", "TargetMaintenanceEnded", desktriggers.NameNodeDirectConnectionSuggested}},
 				{ConsumerID: internalcert.ListenerID, Names: internalcert.Events}}}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		idpTokensPact(t),
@@ -430,7 +430,9 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		githostPact(t),
 		releasePact(t),
 		workspacesPact(t),
-	}
+		nodesControlPact(t),
+		nodesEventPact(t),
+	)
 }
 
 func TestOwnPacts(t *testing.T) {

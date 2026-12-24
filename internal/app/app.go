@@ -73,6 +73,12 @@ type Deps struct {
 	// Capacity reads the targets' workspace capacity (qits-system); nil is
 	// unknown.
 	Capacity systemleases.CapacityReader
+	// Suggestions reads the state of each direct connection that the nodes
+	// control service suggests, by its id; nil is unknown, and the desk is
+	// told of each.
+	Suggestions interface {
+		SuggestionStates(ctx context.Context) (map[string]string, error)
+	}
 	// Releases is what the phase advance asks the release requests, which
 	// qits-release owns (epic qits-3367); nil is NoReleases, which knows
 	// nothing.

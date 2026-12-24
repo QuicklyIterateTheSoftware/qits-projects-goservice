@@ -192,7 +192,10 @@ as events rather than Java's scan: a flip of whether a target is reachable, an u
 online, and a maintenance start or end, one line each, for the platform's delivery desk; a
 disconnect inside a maintenance window says so and that it is not an outage, one after the window
 is an outage; what it knows of a target survives a restart in its own lines' causes; only the
-newest line about a target holds in a window) and
+newest line about a target holds in a window), `connection-suggested` (the nodes control service's
+NodeDirectConnectionSuggested, qits-4986: a node could call another one without a gateway; its line
+drops once the suggestion is decided or gone, and stays when that cannot be read within 2 s,
+`internal/nodescontrol`) and
 `capacity-opened` (AgentObsolete, and AgentRemoved for DISCARDED or UNKNOWN_TO_DAEMON, when the
 project then has a free workspace slot and nothing waits; its lines drop once the slots are known
 and closed), `approval-needed` (qits-release's ApprovalRequirementChanged: a requirement OPEN that
@@ -547,6 +550,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Default `https://system.qits.<QITS_DOMAIN>`. |
+| `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
 | `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a typed one may wait for its turn. Defaults `30s`, `4h`, `60s`. |

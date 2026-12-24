@@ -271,6 +271,26 @@ it, and a hand-written pin is overwritten by the next one.
   pact, replays `golden-masters/`, and holds `docs/openapi.yml` to the routes. The
   qits-integrations-golib README says how to adopt it. Rewrite golden masters and pacts with
   `QITS_GOLDEN_UPDATE=true`.
+- Contract tests run in your container as in CI. To test against a repository that is not
+  released yet, name its checkout. In the consumer, write its pacts from the provider's
+  golden masters:
+
+      work=$(go run qits.<domain>/qits-integrations-golib/contracts/localmasters@latest <provider checkout>) &&
+        GOWORK=$work QITS_GOLDEN_UPDATE=true go test -run '^TestOwnPacts$' ./internal/contracts
+
+  In the provider, verify them:
+
+      QITS_DEPLOYED_PACTS_DIR=<consumer checkout>/pacts go test -run '^TestConsumerPacts$' ./internal/contracts
+
+  Use absolute paths. For an npm consumer, link the recordings, until the next `npm ci`:
+
+      d=node_modules/@qits/<provider>-golden-masters/golden-masters
+      rm -rf $d && ln -s <provider checkout>/golden-masters $d
+
+  Never commit an override: a release uses released recordings only, and refuses a `go.work`,
+  `replace` or `file:` that leaves the checkout. So release the provider first.
+
+  These tests need gcc, so Go builds with CGO here. Set `CGO_ENABLED=0` for a static binary.
 - Dependency bumps move internal `qits.<domain>/` modules only, never third-party ones.
 
 ## Go services on Postgres

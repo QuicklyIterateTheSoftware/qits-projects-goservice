@@ -164,12 +164,12 @@ func TestGuide(t *testing.T) {
 	}
 	rolls := GuideRollouts()
 	if len(rolls) != 6 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 18 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 4 ||
+		len(rolls[3].Previous) != 19 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 4 ||
 		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 4 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
-	for i, name := range map[int]string{2: "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", 3: "QITS_5120_PREVIOUS_DEVELOPMENT_FLOW",
+	for i, name := range map[int]string{2: "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", 3: "QITS_5150_PREVIOUS_DEVELOPMENT_FLOW",
 		4: "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE", 5: "QITS_5133_PREVIOUS_ADHOC_GUIDE"} {
 		if last := rolls[i].Previous; last[len(last)-1] != guideText(name) {
 			t.Errorf("%s does not roll forward", name)

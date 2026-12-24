@@ -21,6 +21,7 @@ func set(t *testing.T) {
 	t.Setenv("QITS_PROJECTS_WORKSPACES_URL", "")
 	t.Setenv("QITS_PROJECTS_RELEASE_URL", "")
 	t.Setenv("QITS_PROJECTS_SYSTEM_URL", "")
+	t.Setenv("QITS_PROJECTS_NODES_URL", "")
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -139,6 +140,30 @@ func TestLoadWorkspaces(t *testing.T) {
 	t.Setenv("QITS_DOMAIN", "")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_WORKSPACES_URL") {
 		t.Fatalf("no workspaces: %v", err)
+	}
+}
+
+// The nodes control service: its own setting, else derived from the domain,
+// else none, which does not stop the start.
+func TestLoadNodes(t *testing.T) {
+	set(t)
+	for _, c := range []struct{ setting, domain, want string }{
+		{"", "example.test", "https://nodes.example.test"},
+		{"http://nodes.local:8080/", "example.test", "http://nodes.local:8080"},
+		{"", "", ""},
+	} {
+		t.Setenv("QITS_PROJECTS_NODES_URL", c.setting)
+		for _, name := range []string{"GITHOST", "WORKSPACES", "RELEASE", "SYSTEM"} {
+			t.Setenv("QITS_PROJECTS_"+name+"_URL", "http://x")
+		}
+		t.Setenv("QITS_DOMAIN", c.domain)
+		if got, err := Load(); err != nil || got.NodesURL != c.want {
+			t.Errorf("%+v: %q %v", c, got.NodesURL, err)
+		}
+	}
+	t.Setenv("QITS_PROJECTS_NODES_URL", "ftp://x")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_NODES_URL") {
+		t.Fatal(err)
 	}
 }
 
