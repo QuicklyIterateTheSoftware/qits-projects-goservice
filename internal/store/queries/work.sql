@@ -29,6 +29,20 @@ select * from entity where id = any(@ids::text[]) order by created_at, id;
 -- name: ListProjectEntities :many
 select * from entity where project_id = $1 order by created_at, id;
 
+-- name: ListProjectEntityRows :many
+-- ListProjectEntities as the list of a project reads it (qits-5108): the
+-- description only of the archetypes it excerpts (empty for the others), and
+-- of it only the first @lead characters the excerpt reads. A SQL_ASCII
+-- database counts bytes, so there it is the bytes they can take.
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
+    coalesce(left(case when archetype = any(@excerpted::text[]) then description end,
+        (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * @lead::int), '')::text as description,
+    status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
+    agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
+    created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+from entity where project_id = @project_id order by created_at, id;
+
 -- name: ListProjectRoots :many
 -- A project's roots but its issues: the siblings a root's priority ranks among.
 select e.* from entity e

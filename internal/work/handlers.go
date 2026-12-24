@@ -125,11 +125,37 @@ func (s Service) listProjectWork(ctx context.Context, call apigen.ListProjectWor
 		assignee: app.QueryText(ctx, "assignee"), assigneeID: app.QueryText(ctx, wireAssigneeID), unassigned: app.QueryText(ctx, "unassigned"), active: app.QueryText(ctx, "active"),
 		order: app.QueryText(ctx, "order"), limit: app.QueryText(ctx, "limit"), errorIssue: app.QueryText(ctx, "errorIssue"),
 	}
+	release, err := listBuilds.acquire(ctx)
+	if err != nil {
+		return none, err
+	}
 	rows, err := s.list(ctx, call.Project(), lq)
+	release()
 	if err != nil {
 		return none, err
 	}
 	return apigen.ListProjectWork200(apigen.WorkList{Entities: rows}), nil
+}
+
+// maxListBuilds is how many listProjectWork answers are built at once. A
+// whole project's list reads every item with its description; a burst of
+// callers waits its turn rather than holding them all at once (qits-5108).
+const maxListBuilds = 2
+
+var listBuilds = make(buildSlots, maxListBuilds)
+
+// buildSlots is a counting semaphore.
+type buildSlots chan struct{}
+
+// acquire takes a place, waiting for one until ctx ends: a caller that leaves
+// while it waits takes none and gets ctx's error. release gives it back.
+func (s buildSlots) acquire(ctx context.Context) (release func(), _ error) {
+	select {
+	case s <- struct{}{}:
+		return func() { <-s }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (s Service) listWrapperClosings(ctx context.Context, call apigen.ListWrapperClosingsCall) (none apigen.ListWrapperClosingsAnswer, _ error) {
