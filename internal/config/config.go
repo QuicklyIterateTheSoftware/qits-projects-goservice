@@ -98,7 +98,7 @@ type Desk struct {
 	// so that no garbage collection takes it: nothing is launched from it any
 	// more, qits-workspaces pins what it launches (qits-4854). It is the
 	// PROJECT_AGENT_IMAGE build argument of docker/Dockerfile, which
-	// qits-maintenance bumps when qits-projects-daemon releases (qits-3926).
+	// qits-maintenance bumps when qits-workspace-godaemon releases (qits-3926).
 	// It is not a setting: QITS_PROJECTS_AGENT_IMAGE_VERSION is retired and
 	// only warned about.
 	AgentImageVersion string

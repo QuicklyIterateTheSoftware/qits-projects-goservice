@@ -4,8 +4,8 @@
 //
 // The pin is the Dockerfile's PROJECT_AGENT_IMAGE build argument, because an
 // ARG image default in docker/ is a line qits-maintenance's bump train
-// already moves when the image releases (as it moves qits-projects-daemon's
-// BASE). Reading it from the embedded file keeps one source: the line the
+// already moves when the image releases (as it moves qits-workspace-godaemon's
+// WORKSPACE_BASE). Reading it from the embedded file keeps one source: the line the
 // train edits is the version this binary reports.
 package docker
 
