@@ -110,7 +110,10 @@ func errorLabel(opened errorIssueOpened, firstSeen time.Time) string {
 // ASCII space; control, line/paragraph separator, and Unicode format
 // characters (such as NUL, ESC, zero-width space, bidi overrides, BOM) are
 // removed; the result is trimmed and capped at detailMax runes.
-func errorText(value string) string {
+func errorText(value string) string { return plain(value, detailMax) }
+
+// plain is errorText with a cap of max runes.
+func plain(value string, max int) string {
 	var collapsed strings.Builder
 	inSpace := false
 	for _, r := range value {
@@ -131,7 +134,7 @@ func errorText(value string) string {
 		}
 		cleaned.WriteRune(r)
 	}
-	return capped(strings.TrimSpace(cleaned.String()), detailMax)
+	return capped(strings.TrimSpace(cleaned.String()), max)
 }
 
 func (errorOpened) Render(projectSlug string, events []store.DeskTriggerEvent) string {

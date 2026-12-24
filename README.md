@@ -189,7 +189,10 @@ as events rather than Java's scan: a flip of whether a target is reachable, an u
 online, and a maintenance start or end, one line each, for the platform's delivery desk; a
 disconnect inside a maintenance window says so and that it is not an outage, one after the window
 is an outage; what it knows of a target survives a restart in its own lines' causes; only the
-newest line about a target holds in a window) and
+newest line about a target holds in a window), `connection-suggested` (the nodes control service's
+NodeDirectConnectionSuggested, qits-4986: a node could call another one without a gateway; its line
+drops once the suggestion is decided or gone, and stays when that cannot be read within 2 s; nothing
+reads it until nodes-control-goservice is released, as the client needs a pact from its golden masters) and
 `capacity-opened` (AgentObsolete, and AgentRemoved for DISCARDED or UNKNOWN_TO_DAEMON, when the
 project then has a free workspace slot and nothing waits; its lines drop once the slots are known
 and closed), `approval-needed` (qits-release's ApprovalRequirementChanged: a requirement OPEN that

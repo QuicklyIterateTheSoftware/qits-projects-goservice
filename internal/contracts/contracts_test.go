@@ -422,7 +422,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 				{ConsumerID: desktriggers.ConsumerID, Names: []string{"AgentActivityChanged", "DeskWaitClosed", "EntityTransitioned",
 					"EntityCommented", "ReleaseRequestThreadCommented", "ApprovalRequirementChanged", "ReleaseRequestStateChanged",
 					"ReleaseRequestStalled", "TargetOomKilled", "ErrorIssueOpened", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
-					"TargetMaintenanceStarted", "TargetMaintenanceEnded"}},
+					"TargetMaintenanceStarted", "TargetMaintenanceEnded", desktriggers.NameNodeDirectConnectionSuggested}},
 				{ConsumerID: internalcert.ListenerID, Names: internalcert.Events}}}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		idpTokensPact(t),
