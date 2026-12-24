@@ -1,12 +1,14 @@
 {
   "dispatch": {
     "entityId": "00000000-0000-4000-8000-000000000002",
+    "qualifiedId": "contract-00000001-1",
     "archetype": "TICKET",
     "phase": "verify",
     "mode": "PHASE",
     "agentId": "00000000-0000-4000-8000-000000000003",
     "workspaceRowId": 41,
     "repositoryId": "00000000-0000-4000-8000-000000000004",
+    "repositoryName": "contract-00000001-contract-00000001",
     "branch": "ticket/contract-00000001-1",
     "fresh": true,
     "agentLaunch": "SCHEDULED",
