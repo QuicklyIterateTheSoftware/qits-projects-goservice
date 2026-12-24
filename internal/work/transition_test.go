@@ -215,7 +215,7 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 	got = out[str(a, "id")].(map[string]any)
-	if got["archetype"] != "EPIC" || got["parent"] != nil || got["slugScope"] != f.alpha || got["acceptanceCriteria"] == nil {
+	if got["archetype"] != "EPIC" || got["parent"] != nil || f.row(str(a, "id"), "slug_scope") != f.alpha || got["acceptanceCriteria"] == nil {
 		t.Fatalf("promoted: %v", got)
 	}
 	if p := f.must(200, "GET", "/work/"+str(b, "id"), f.admin, nil)["position"]; p != 0.0 {

@@ -16,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -25,7 +26,6 @@ import (
 // Comment is one comment on the wire (Java CommentDto).
 type Comment struct {
 	ID            string  `json:"id"`
-	EntityID      string  `json:"entityId"`
 	Author        *string `json:"author"`
 	AuthorName    *string `json:"authorName"`
 	AuthorAgentOf *string `json:"authorAgentOf"`
@@ -146,7 +146,7 @@ func (s Service) commentsWire(ctx context.Context, c caller.Caller, projectID st
 				names[*cm.Author] = name
 			}
 		}
-		out[i] = Comment{ID: cm.ID, EntityID: cm.EntityID, Author: cm.Author, AuthorName: name, Body: cm.Body,
+		out[i] = Comment{ID: cm.ID, Author: cm.Author, AuthorName: name, Body: cm.Body,
 			CreatedAt: events.Instant(cm.CreatedAt), UpdatedAt: events.Instant(cm.UpdatedAt), Editable: isAuthor(c, cm)}
 		if cm.AuthorWorkID != nil {
 			if q, ok := agents[*cm.AuthorWorkID]; ok {
@@ -377,7 +377,7 @@ func (s Service) deleteComment(ctx context.Context, c caller.Caller, e store.Ent
 
 // Block is POST /work/{qualifiedId}/blocked's answer (Java EntityBlocks.Blocked).
 type Block struct {
-	EntityID    string  `json:"entityId"`
+	QualifiedID *string `json:"qualifiedId"`
 	Archetype   string  `json:"archetype"`
 	Status      string  `json:"status"`
 	Blocked     bool    `json:"blocked"`
@@ -486,6 +486,6 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 		s.D.Agents().EntityChanged(ctx, signalOf(written.Entity, b))
 		s.noteTheRoom(ctx, written.Entity)
 	}
-	return Block{EntityID: written.ID, Archetype: written.Archetype, Status: written.Status, Blocked: b.blocked,
+	return Block{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), written.ProjectID), written.Number), Archetype: written.Archetype, Status: written.Status, Blocked: b.blocked,
 		BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy}, nil
 }

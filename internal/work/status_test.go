@@ -67,7 +67,7 @@ func TestStatusWalksAnEpicAndCarriesItsPlan(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}
-	want := "id archetype projectId projectSlug number qualifiedId title slug slugScope description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags"
+	want := "id archetype projectId projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags"
 	if got := strings.Join(keys(raw), " "); got != want {
 		t.Fatalf("keys: %s", got)
 	}

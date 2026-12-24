@@ -22,8 +22,6 @@ import (
 type AuditEntry struct {
 	ID         string  `json:"id"`
 	EntityType string  `json:"entityType"`
-	EntityID   string  `json:"entityId"`
-	EpicID     string  `json:"epicId"`
 	Operation  string  `json:"operation"`
 	ChangedBy  *string `json:"changedBy"`
 	ChangedAt  string  `json:"changedAt"`
@@ -61,7 +59,7 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 	}
 	out := make([]AuditEntry, len(entries))
 	for i, a := range entries {
-		out[i] = AuditEntry{ID: a.ID, EntityType: a.EntityType, EntityID: a.EntityID, EpicID: a.EpicID,
+		out[i] = AuditEntry{ID: a.ID, EntityType: a.EntityType,
 			Operation: a.Operation, ChangedBy: a.ChangedBy, ChangedAt: events.Instant(a.ChangedAt), Snapshot: a.Snapshot}
 	}
 	return out, nil
@@ -79,7 +77,6 @@ type WorkspaceRef struct {
 
 // WorkWorkspaces is one entry of a project's workspaces.
 type WorkWorkspaces struct {
-	WorkID      string         `json:"workId"`
 	QualifiedID *string        `json:"qualifiedId"`
 	Workspaces  []WorkspaceRef `json:"workspaces"`
 }
@@ -134,7 +131,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	}
 	for _, r := range rows {
 		if refs, ok := byID[r.ID]; ok {
-			out = append(out, WorkWorkspaces{WorkID: r.ID, QualifiedID: r.QualifiedID, Workspaces: refs})
+			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: refs})
 		}
 	}
 	return out, nil

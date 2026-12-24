@@ -42,7 +42,6 @@ type WrapperClosing struct {
 	Branch             string  `json:"branch"`
 	Verdict            string  `json:"verdict"`
 	Step               *string `json:"step"`
-	RequestID          *string `json:"requestId"`
 	RequestQualifiedID *string `json:"requestQualifiedId"`
 	RequestState       *string `json:"requestState"`
 	Approval           *string `json:"approval"`
@@ -72,7 +71,7 @@ func closingOf(ticket, branch string, row *app.WrapperRow) WrapperClosing {
 	if row == nil {
 		return c
 	}
-	c.Step, c.RequestID, c.Version = &row.Step, row.RequestID, row.Version
+	c.Step, c.Version = &row.Step, row.Version
 	c.RequestQualifiedID = row.QualifiedID
 	if r := row.Request; r != nil {
 		if r.QualifiedID != "" {

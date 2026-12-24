@@ -58,11 +58,11 @@ func TestComments(t *testing.T) {
 	}
 	var answer map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &answer)
-	if k := strings.Join(keys(answer["comment"]), ","); k != "id,entityId,author,authorName,authorAgentOf,body,createdAt,updatedAt,editable" {
+	if k := strings.Join(keys(answer["comment"]), ","); k != "id,author,authorName,authorAgentOf,body,createdAt,updatedAt,editable" {
 		t.Fatalf("shape: %s", k)
 	}
 	mine := comment(f.must(200, "GET", "/work/"+tq+"/comments", f.admin, nil)["entries"].([]any)[0].(map[string]any))
-	if mine["author"] != "dev" || mine["authorName"] != "dev" || mine["editable"] != true || mine["authorAgentOf"] != nil || mine["entityId"] != tid {
+	if mine["author"] != "dev" || mine["authorName"] != "dev" || mine["editable"] != true || mine["authorAgentOf"] != nil {
 		t.Fatalf("comment: %v", mine)
 	}
 	if names := strings.Join(f.env.Bus.Names(), ","); names != "EntityCommented" {
@@ -215,7 +215,7 @@ func TestBlocked(t *testing.T) {
 
 	f.env.Bus.Reset()
 	code, raw := f.env.Call(t, "POST", api+"/work/"+tq+"/blocked", f.admin, map[string]any{"blocked": true, "reason": " Waiting for the database team. "})
-	if code != 200 || string(raw) != `{"block":{"entityId":"`+tid+`","archetype":"TICKET","status":"REPORTED","blocked":true,"blockSource":"EXPLICIT","blockReason":"Waiting for the database team.","blockedBy":"dev"}}`+"\n" {
+	if code != 200 || string(raw) != `{"block":{"qualifiedId":"`+tq+`","archetype":"TICKET","status":"REPORTED","blocked":true,"blockSource":"EXPLICIT","blockReason":"Waiting for the database team.","blockedBy":"dev"}}`+"\n" {
 		t.Fatalf("block: %d %s", code, raw)
 	}
 	if names := strings.Join(f.env.Bus.Names(), ","); names != "EntityBlockChanged" {
@@ -294,7 +294,7 @@ func TestAudit(t *testing.T) {
 	code, raw := f.env.Call(t, "GET", api+"/work/"+tq+"/audit", f.admin, nil)
 	var got struct{ Entries []json.RawMessage }
 	_ = json.Unmarshal(raw, &got)
-	if code != 200 || len(got.Entries) != 1 || strings.Join(keys(got.Entries[0]), ",") != "id,entityType,entityId,epicId,operation,changedBy,changedAt,snapshot" {
+	if code != 200 || len(got.Entries) != 1 || strings.Join(keys(got.Entries[0]), ",") != "id,entityType,operation,changedBy,changedAt,snapshot" {
 		t.Fatalf("%d %s", code, raw)
 	}
 	ep := f.epic("alpha", "Plan")
@@ -305,7 +305,7 @@ func TestAudit(t *testing.T) {
 		t.Fatalf("epic: %d", n)
 	}
 	fe := f.must(200, "GET", "/work/"+str(feat, "id")+"/audit", f.admin, nil)["entries"].([]any)
-	if len(fe) != 1 || str(fe[0].(map[string]any), "entityType") != "FEATURE" || str(fe[0].(map[string]any), "epicId") != str(ep, "id") {
+	if len(fe) != 1 || str(fe[0].(map[string]any), "entityType") != "FEATURE" || !strings.HasPrefix(str(fe[0].(map[string]any), "snapshot"), `{"id":"`+str(feat, "id")+`"`) {
 		t.Fatalf("feature: %v", fe)
 	}
 	// History outlives a delete; a qualified id naming nothing is a 404.
@@ -351,7 +351,7 @@ func TestWorkspaces(t *testing.T) {
 
 	ws.Asked = nil
 	got := f.must(200, "GET", "/projects/alpha/work/workspaces", f.admin, nil)["workspaces"].([]any)
-	if len(got) != 2 || str(got[0].(map[string]any), "workId") != eid || str(got[1].(map[string]any), "qualifiedId") != label ||
+	if len(got) != 2 || str(got[0].(map[string]any), "qualifiedId") != str(ep, "qualifiedId") || str(got[1].(map[string]any), "qualifiedId") != label ||
 		len(got[1].(map[string]any)["workspaces"].([]any)) != 2 {
 		t.Fatalf("project: %v", got)
 	}

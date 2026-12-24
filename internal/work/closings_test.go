@@ -34,9 +34,9 @@ func TestWrapperClosings(t *testing.T) {
 	// Nothing on the ledger yet: NO_REQUEST, every member null but the names.
 	raw := f.raw(200, "/projects/alpha/wrapper-closings")
 	want := `{"closings":[` +
-		`{"ticket":"` + qids[0] + `","branch":"ticket/` + qids[0] + `","verdict":"NO_REQUEST","step":null,"requestId":null,"requestQualifiedId":null,"requestState":null,"approval":null,"version":null},` +
-		`{"ticket":"` + qids[1] + `","branch":"ticket/` + qids[1] + `","verdict":"NO_REQUEST","step":null,"requestId":null,"requestQualifiedId":null,"requestState":null,"approval":null,"version":null},` +
-		`{"ticket":"` + qids[2] + `","branch":"ticket/` + qids[2] + `","verdict":"NO_REQUEST","step":null,"requestId":null,"requestQualifiedId":null,"requestState":null,"approval":null,"version":null}]}`
+		`{"ticket":"` + qids[0] + `","branch":"ticket/` + qids[0] + `","verdict":"NO_REQUEST","step":null,"requestQualifiedId":null,"requestState":null,"approval":null,"version":null},` +
+		`{"ticket":"` + qids[1] + `","branch":"ticket/` + qids[1] + `","verdict":"NO_REQUEST","step":null,"requestQualifiedId":null,"requestState":null,"approval":null,"version":null},` +
+		`{"ticket":"` + qids[2] + `","branch":"ticket/` + qids[2] + `","verdict":"NO_REQUEST","step":null,"requestQualifiedId":null,"requestState":null,"approval":null,"version":null}]}`
 	if strings.TrimSpace(raw) != want {
 		t.Fatalf("no ledger rows:\n%s\nwant\n%s", raw, want)
 	}
@@ -63,7 +63,7 @@ func TestWrapperClosings(t *testing.T) {
 	if strings.Join(verdicts, ", ") != qids[0]+" NO_REQUEST, "+qids[1]+" IN_FLIGHT, "+qids[2]+" CLOSING" {
 		t.Fatalf("verdicts %v", verdicts)
 	}
-	if c := got.Closings[1]; c["step"] != "JOINED" || c["requestId"] != rq || c["requestQualifiedId"] != rqid ||
+	if c := got.Closings[1]; c["step"] != "JOINED" || c["requestQualifiedId"] != rqid ||
 		c["requestState"] != "PENDING" || c["approval"] != "NOT_REQUIRED" || c["version"] != nil {
 		t.Fatalf("in flight: %v", c)
 	}

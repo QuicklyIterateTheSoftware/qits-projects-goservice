@@ -101,7 +101,7 @@ func (q *Queries) DeleteTags(ctx context.Context, entityID string) error {
 }
 
 const entityBriefs = `-- name: EntityBriefs :many
-select id, number, archetype, status, title, updated_at from entity
+select number, archetype, status, title, updated_at from entity
 where project_id = $1 and number = any($2::bigint[])
 `
 
@@ -111,7 +111,6 @@ type EntityBriefsParams struct {
 }
 
 type EntityBriefsRow struct {
-	ID        string
 	Number    int64
 	Archetype string
 	Status    string
@@ -129,7 +128,6 @@ func (q *Queries) EntityBriefs(ctx context.Context, arg EntityBriefsParams) ([]E
 	for rows.Next() {
 		var i EntityBriefsRow
 		if err := rows.Scan(
-			&i.ID,
 			&i.Number,
 			&i.Archetype,
 			&i.Status,

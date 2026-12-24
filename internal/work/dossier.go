@@ -27,20 +27,18 @@ import (
 
 // Page is a dossier page on the wire (Java DossierPageDto).
 type Page struct {
-	ID        string  `json:"id"`
-	EpicID    *string `json:"epicId"`
-	TicketID  *string `json:"ticketId"`
-	Slug      string  `json:"slug"`
-	Title     string  `json:"title"`
-	Position  int32   `json:"position"`
-	Body      string  `json:"body"`
-	Version   int64   `json:"version"`
-	CreatedAt string  `json:"createdAt"`
-	UpdatedAt string  `json:"updatedAt"`
+	ID        string `json:"id"`
+	Slug      string `json:"slug"`
+	Title     string `json:"title"`
+	Position  int32  `json:"position"`
+	Body      string `json:"body"`
+	Version   int64  `json:"version"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
 }
 
 func pageOf(p store.DossierPage) Page {
-	return Page{ID: p.ID, EpicID: p.EpicID, TicketID: p.TicketID, Slug: p.Slug, Title: p.Title, Position: p.Position,
+	return Page{ID: p.ID, Slug: p.Slug, Title: p.Title, Position: p.Position,
 		Body: p.Body, Version: p.Version, CreatedAt: events.Instant(p.CreatedAt), UpdatedAt: events.Instant(p.UpdatedAt)}
 }
 

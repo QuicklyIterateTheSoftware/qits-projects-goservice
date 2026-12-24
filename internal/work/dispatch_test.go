@@ -481,7 +481,7 @@ func TestDispatchState(t *testing.T) {
 	id, q := str(tk, "id"), str(tk, "qualifiedId")
 	own := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 	code, raw := f.env.Call(t, "GET", api+"/work/"+q+"/dispatch", own, nil)
-	want := `{"state":{"entityId":"` + id + `","archetype":"TICKET","status":"REPORTED","nextPhase":"refine","blocked":false,` +
+	want := `{"state":{"qualifiedId":"` + q + `","archetype":"TICKET","status":"REPORTED","nextPhase":"refine","blocked":false,` +
 		`"dispatchable":true,"mode":"FLOW","preApprovedBy":null}}`
 	if code != 200 || strings.TrimSpace(string(raw)) != want {
 		t.Fatalf("%d\n%s\nwant\n%s", code, raw, want)

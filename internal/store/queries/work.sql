@@ -80,7 +80,7 @@ delete from entity where id = $1;
 select slug from entity where slug_scope = $1;
 
 -- name: EntityBriefs :many
-select id, number, archetype, status, title, updated_at from entity
+select number, archetype, status, title, updated_at from entity
 where project_id = $1 and number = any(@numbers::bigint[]);
 
 -- name: ListCriteria :many

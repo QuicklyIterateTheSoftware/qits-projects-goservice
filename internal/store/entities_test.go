@@ -302,12 +302,12 @@ func TestEntityLists(t *testing.T) {
 	}
 	got := map[int64]string{}
 	for _, b := range briefs {
-		if b.Archetype != "TICKET" || b.Status != "REPORTED" || b.Title != "title "+b.ID {
+		if b.Archetype != "TICKET" || b.Status != "REPORTED" || (b.Title != "title a" && b.Title != "title c") {
 			t.Fatalf("%+v", b)
 		}
-		got[b.Number] = b.ID
+		got[b.Number] = b.Title
 	}
-	if len(got) != 2 || got[1] != "a" || got[3] != "c" {
+	if len(got) != 2 || got[1] != "title a" || got[3] != "title c" {
 		t.Fatal(got)
 	}
 }

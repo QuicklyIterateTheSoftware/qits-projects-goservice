@@ -359,7 +359,6 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 
 // Brief is one row of GET /projects/{project}/work/briefs.
 type Brief struct {
-	ID          string `json:"id"`
 	QualifiedID string `json:"qualifiedId"`
 	Archetype   string `json:"archetype"`
 	Status      string `json:"status"`
@@ -410,7 +409,7 @@ func (s Service) briefs(ctx context.Context, project string, requested []string)
 	}
 	for _, n := range numbers {
 		if r, ok := byNumber[n]; ok {
-			out = append(out, Brief{ID: r.ID, QualifiedID: renderQualified(p.Slug, n), Archetype: r.Archetype,
+			out = append(out, Brief{QualifiedID: renderQualified(p.Slug, n), Archetype: r.Archetype,
 				Status: r.Status, Title: r.Title, UpdatedAt: events.Instant(r.UpdatedAt)})
 		}
 	}

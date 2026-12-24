@@ -16,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -69,7 +70,7 @@ type Dispatch struct {
 // DispatchState is what a press would start now (Java
 // EntityDispatchStateDto); the block's details only when set.
 type DispatchState struct {
-	EntityID      string  `json:"entityId"`
+	QualifiedID   *string `json:"qualifiedId"`
 	Archetype     string  `json:"archetype"`
 	Status        string  `json:"status"`
 	NextPhase     *string `json:"nextPhase"`
@@ -110,7 +111,7 @@ func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchSta
 		return DispatchState{}, err
 	}
 	b := blockOf(r.Entity, s.D.Clock())
-	out := DispatchState{EntityID: r.ID, Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
+	out := DispatchState{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), r.ProjectID), r.Number), Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
 		Dispatchable: flowRuns && !r.Blocked && !hasTag(r.Tags, lifecycle.ReservedForHuman) && !claimed(r.Entity) &&
 			!hasTag(r.Tags, lifecycle.Condition) && len(held) == 0 && room == nil,
 		PreApprovedBy: r.PreApprovedBy, BlockSource: b.source, BlockReason: b.reason, BlockedBy: b.blockedBy,
