@@ -5213,6 +5213,7 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+        - qits:system
         - qits:agent
     delete:
       operationId: deleteProject
