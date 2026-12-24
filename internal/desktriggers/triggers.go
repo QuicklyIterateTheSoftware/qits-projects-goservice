@@ -41,6 +41,11 @@ const (
 	DefaultGiveUp        = 4 * time.Hour
 	DefaultConfirmWithin = 60 * time.Second
 	DefaultIdleWithin    = 3 * time.Minute
+	// DefaultGather is just under the 20 s in which an event must reach an idle
+	// desk. A wait's line comes 10 to 20 s after the event it matched: twice
+	// 5 to 10 s, for qits-workspaces to read that and for this service to read
+	// DeskWaitClosed.
+	DefaultGather = 19 * time.Second
 )
 
 // Trigger is one thing the desk should hear about, as a source read
@@ -66,6 +71,9 @@ type Trigger struct {
 	// Principal is who caused it; the listener drops a trigger the desk
 	// caused itself.
 	Principal string
+	// shared: the event names further items, so a wait it matched may be
+	// about another one; the listener sets it.
+	shared bool
 }
 
 // Source is one kind of thing the desk is told about (Java
@@ -115,6 +123,9 @@ type Service struct {
 	// how long a typed one may wait for its turn; IdleWithin how long an idle
 	// desk may hold a prompt before it counts as lost.
 	GiveUp, ConfirmWithin, IdleWithin time.Duration
+	// Gather is how long after its event a line stays back for the wait that
+	// may match the same event (qits-5096).
+	Gather time.Duration
 	// wake holds what Wake asked for and Keep has not done yet.
 	wake chan struct{}
 }
@@ -123,7 +134,8 @@ type Service struct {
 func New(d *app.Deps) *Service {
 	cfg := d.Config.Desk
 	s := &Service{D: d, wake: make(chan struct{}, 1), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
-		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin)}
+		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin),
+		Gather: DefaultGather}
 	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{},
 		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, oomKilled{},
 		errorOpened{}, waitBroken{}, newTargetConnectivity(d), capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d},

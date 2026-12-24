@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
+	"qits.wohlben.eu/qits-integrations-golib/ids"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -316,6 +317,8 @@ type deskWaitClosed struct {
 	EventName string `json:"eventName"`
 	Turn      string `json:"turn"`
 	ClosedAt  string `json:"closedAt"`
+
+	MatchedEventID string `json:"matchedEventId"`
 }
 
 func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
@@ -358,6 +361,10 @@ func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 		turn += "."
 	}
 	cause := "wait \"" + oneLine(c.Label, detailMax) + "\" " + oneLine(c.State, detailMax)
+	if matched, err := ids.Parse(c.MatchedEventID); err == nil && c.State == "MATCHED" {
+		// Read by ListUnmatchedDeskTriggerLines and FindToldWaitWindow.
+		cause += " by event " + matched.String()
+	}
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.WaitID, ItemID: c.WaitID, Cause: cause, Label: turn, EventID: id,
 		OccurredAt: occurred(c.ClosedAt, f), Principal: cause}}, nil
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-integrations-golib/ids"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
@@ -29,6 +30,10 @@ const (
 
 // resolved is the dropped_reason of a line that no longer holds.
 const resolved = "resolved"
+
+// toldByWait is the dropped_reason of a line whose event a wait of the desk
+// matched, as a message before this line told it.
+const toldByWait = "wait"
 
 // OutcomeKind is what became of a prompt.
 type OutcomeKind int
@@ -137,11 +142,15 @@ func (s *Service) Keep(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		s.Pass(ctx)
+		var due <-chan time.Time
+		if left := s.Pass(ctx); left > 0 {
+			due = time.After(left)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.wake:
+		case <-due:
 		case <-t.C:
 		}
 	}
@@ -149,10 +158,11 @@ func (s *Service) Keep(ctx context.Context, interval time.Duration) {
 
 // Pass confirms the typed windows, closes the open window of each desk that
 // is ready for a message, and delivers the oldest owed window of each
-// project. One window's failure is logged and the rest go on.
-func (s *Service) Pass(ctx context.Context) {
+// project. One window's failure is logged and the rest go on. It answers in how
+// long a line it left to gather is due, 0 for none.
+func (s *Service) Pass(ctx context.Context) time.Duration {
 	if s.Prompter == nil {
-		return
+		return 0
 	}
 	now := s.D.Clock()
 	q := s.q()
@@ -164,8 +174,13 @@ func (s *Service) Pass(ctx context.Context) {
 	}
 	open, err := q.ListOpenDeskTriggerWindows(ctx)
 	s.warn(err, "the desk trigger sweep could not list the open windows")
+	var due time.Duration
 	for _, w := range open {
-		s.warn(s.close(ctx, w.ID, w.ProjectID, now), "a desk trigger window could not be closed", "window", w.ID)
+		left, err := s.close(ctx, w.ID, w.ProjectID, now)
+		s.warn(err, "a desk trigger window could not be closed", "window", w.ID)
+		if left > 0 && (due == 0 || left < due) {
+			due = left
+		}
 	}
 	owed, err := q.ListOwedDeskTriggerWindows(ctx)
 	s.warn(err, "the desk trigger sweep could not list the owed windows")
@@ -176,6 +191,7 @@ func (s *Service) Pass(ctx context.Context) {
 			s.warn(s.deliver(ctx, w.ID, w.ProjectID, now), "a desk trigger window could not be delivered", "window", w.ID)
 		}
 	}
+	return due
 }
 
 // ready: the desk is idle, and not only because it has not yet reported the
@@ -200,18 +216,108 @@ func (s *Service) ready(ctx context.Context, projectID string, now time.Time) (b
 	return rest.Since != nil && rest.Since.After(taken) || !now.Before(taken.Add(s.ConfirmWithin)), nil
 }
 
+// awaited are the sources whose events the desk's own waits are on: an item
+// that moves, a request that fails, a target that goes or comes. Everything
+// else, as a comment, never stays back.
+var awaited = []string{workVerified{}.ID(), issueAnswered{}.ID(), requestFailed{}.ID(), (*targetConnectivity)(nil).ID()}
+
+// afterRead is the least a line stays back once it is admitted. After an
+// outage its event is old, and the wait's stands right behind it in the log.
+const afterRead = 3 * time.Second
+
+// gathering is what of a window stays back for a wait of the desk.
+type gathering struct {
+	lines []string
+	// all: the window holds nothing else.
+	all bool
+	// since is when the first of the lines was admitted; left is in how long the
+	// next of them is due.
+	since time.Time
+	left  time.Duration
+}
+
+// gather finds the lines whose event a wait of the desk may yet match: they
+// stay back until Gather after that event, or until the wait's line is there,
+// with which they go in one message (qits-5096).
+func (s *Service) gather(ctx context.Context, q *store.Queries, id string, now time.Time) (gathering, error) {
+	var g gathering
+	lines, err := q.ListUnmatchedDeskTriggerLines(ctx, store.ListUnmatchedDeskTriggerLinesParams{WindowID: id, Sources: awaited})
+	if err != nil {
+		return g, err
+	}
+	for _, l := range lines {
+		due := l.AdmittedAt.Add(min(afterRead, s.Gather))
+		if byEvent := l.OccurredAt.Add(s.Gather); byEvent.After(due) {
+			due = byEvent
+		}
+		if last := l.AdmittedAt.Add(s.Gather); due.After(last) {
+			due = last // an event from the future
+		}
+		left := due.Sub(now)
+		if left <= 0 {
+			continue
+		}
+		g.lines = append(g.lines, l.ID)
+		if g.since.IsZero() || l.AdmittedAt.Before(g.since) {
+			g.since = l.AdmittedAt
+		}
+		if g.left == 0 || left < g.left {
+			g.left = left
+		}
+	}
+	if len(g.lines) > 0 {
+		live, err := q.ListLiveDeskTriggerLines(ctx, id)
+		if err != nil {
+			return g, err
+		}
+		g.all = len(live) <= len(g.lines)
+	}
+	return g, nil
+}
+
 // close closes the OPEN window of a desk that is ready for it: from here on
 // further triggers open the next one, which waits until this one is taken.
-func (s *Service) close(ctx context.Context, id, projectID string, now time.Time) error {
-	ready, err := s.ready(ctx, projectID, now)
-	if err != nil || !ready {
-		return err
+// Lines that still gather move on to that next one; it answers in how long the
+// first of them is due.
+func (s *Service) close(ctx context.Context, id, projectID string, now time.Time) (time.Duration, error) {
+	g, err := s.gather(ctx, s.q(), id, now)
+	if err != nil || g.all {
+		return g.left, err
 	}
-	n, err := s.q().CloseDeskTriggerWindow(ctx, store.CloseDeskTriggerWindowParams{ID: id, At: &now})
-	if n > 0 {
-		s.D.Log.Info("a desk trigger window closed; owed to the desk", "window", id, "project", projectID)
+	if ready, err := s.ready(ctx, projectID, now); err != nil || !ready {
+		return g.left, err
 	}
-	return err
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		// No line is admitted while the window is locked.
+		open, err := q.LockOpenDeskTriggerWindow(ctx, projectID)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && open != id {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if g, err = s.gather(ctx, q, id, now); err != nil || g.all {
+			return err
+		}
+		n, err := q.CloseDeskTriggerWindow(ctx, store.CloseDeskTriggerWindowParams{ID: id, At: &now})
+		if err != nil || n == 0 {
+			return err
+		}
+		s.D.Log.Info("a desk trigger window closed; owed to the desk", "window", id, "project", projectID, "gathering", len(g.lines))
+		if len(g.lines) == 0 {
+			return nil
+		}
+		next := ids.New().String()
+		n, err = q.OpenDeskTriggerWindow(ctx, store.OpenDeskTriggerWindowParams{ID: next, ProjectID: projectID, OpenedAt: g.since})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errors.New("another window opened while this one closed")
+		}
+		return q.MoveDeskTriggerLines(ctx, store.MoveDeskTriggerLinesParams{WindowID: next, Ids: g.lines})
+	})
+	return g.left, err
 }
 
 func (s *Service) warn(err error, msg string, args ...any) {
