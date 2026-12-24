@@ -16,7 +16,7 @@
       "nudgedAt": null,
       "confirmedAt": null,
       "issue": null,
-      "message": "You are the delivery desk of project contract-00000001. Run `qits help guide` and follow your brief. Its guide-hash is 0000000000000000: re-read the guide only when that differs from the hash you last read. Then act on what happened below. (desk trigger 00000000-0000-4000-8000-000000000002, 2026-01-01T00:00:00Z to 2026-01-01T00:00:00Z)\n\nComments to @desk:\n- contract-00000001-1 (Desk mentions carry their comment; from contract-seeder)",
+      "message": "You are the delivery desk of project contract-00000001. Run `qits help guide` and follow your brief. Its guide-hash is 0000000000000000: re-read the guide only when that differs from the hash you last read. Then act on what happened below. (desk trigger 00000000-0000-4000-8000-000000000002, since 2026-01-01T00:00:00Z)\n\nComments to @desk:\n- contract-00000001-1 (Desk mentions carry their comment; from contract-seeder)",
       "events": [
         {
           "source": "desk-mentioned",
