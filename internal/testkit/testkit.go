@@ -60,11 +60,15 @@ type Idp struct {
 	// Grants and Introspections count the calls to those two APIs; Grants
 	// leaves out the service's own client.
 	Grants, Introspections atomic.Int32
-	srv                    *httptest.Server
+	away                   atomic.Bool
 }
 
-// Close stops the fake idp before the test ends: idp out of reach.
-func (i *Idp) Close() { i.srv.Close() }
+// Close takes the fake idp out of reach before the test ends: from then on
+// every request to it ends in a dropped connection, with no answer. It keeps
+// its port until the test's cleanup. A freed port goes to any other test's
+// server, in this process or in a package tested beside it, and that
+// server's 404 is a verdict to the gate: 401, not 503 (qits-5101).
+func (i *Idp) Close() { i.away.Store(true) }
 
 // The credentials the fake idp knows for the gate.
 const (
@@ -93,9 +97,13 @@ func NewIdp(t testing.TB) *Idp {
 	}
 	idp := &Idp{key: key}
 	mux := http.NewServeMux()
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if idp.away.Load() {
+			panic(http.ErrAbortHandler) // drops the connection, unlogged
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(srv.Close)
-	idp.srv = srv
 	idp.URL = srv.URL + "/idp"
 	mux.HandleFunc("GET /idp/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": idp.URL, "jwks_uri": idp.URL + "/jwks"})
