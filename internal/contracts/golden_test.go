@@ -19,7 +19,6 @@ var served = []string{
 	// qits-3396: dispatch and the agent's waits.
 	"dispatchWork", "getWorkDispatch", "reportWorkAgentWaiting",
 	// qits-3395: the desk, its triggers and the named agents.
-	"getFrontDesk", "stopFrontDesk", "deleteFrontDesk", "ensureFrontDesk",
 	"promptFrontDesk", "getFrontDeskLastAnswer", "listAgents", "promptAgent",
 	"startAgent", "getAgentLastAnswer", "listLaunchPins", "listDeskTriggerMessages",
 	// qits-3390: projects, the reconcile, the guide.

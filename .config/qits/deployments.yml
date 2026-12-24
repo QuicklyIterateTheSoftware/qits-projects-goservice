@@ -10,8 +10,7 @@
 # Cutover to projects.qits.<domain> (qits-3397): this Go service is now the sole qits-projects.
 host: projects
 
-# The Java service's prefix: /projects/api (REST), /projects/q (health, OpenAPI), and the desk
-# daemon's sockets and proxy under /projects/daemon and /projects/container.
+# The Java service's prefix: /projects/api (REST), /projects/q (health, OpenAPI).
 routes: /projects
 
 # PRIVATE, as the Java service: served by the private edges only.
@@ -22,7 +21,7 @@ health_path: /projects/q/health/ready
 # TLS OF ITS OWN (qits-3260). The deployer hands the service the platform certificate and names it
 # in QITS_TLS_CERT_FILE and QITS_TLS_KEY_FILE. With both set, the service serves TLS on 443 and
 # checks every caller itself, as the edge does, on 443 and on 8080: Bearer JWT, Bearer or Basic
-# qits_tok_ (agents', desk daemons' and CI runs' tokens), a Basic client id and secret, which it
+# qits_tok_ (agents' and CI runs' tokens), a Basic client id and secret, which it
 # spends at idp, and a browser WebSocket's bearer subprotocol. Only health stays open (README,
 # "Direct ingress"). The edge still owns the name and proxies to 8080 with a bearer, so callers
 # see no change.

@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
@@ -126,9 +125,6 @@ var insecure = &http.Client{Transport: &http.Transport{
 	ForceAttemptHTTP2: true,
 }}
 
-// http1 is for WebSocket upgrades, which need HTTP/1.1.
-var http1 = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-
 type reply struct {
 	code   int
 	header http.Header
@@ -166,24 +162,6 @@ func basic(user, password string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
 }
 
-// dial opens a WebSocket and returns the HTTP status of the handshake (101
-// when it was upgraded).
-func dial(t *testing.T, url string, header http.Header, subprotocols ...string) int {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	url = "ws" + strings.TrimPrefix(url, "http")
-	ws, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: http1, HTTPHeader: header, Subprotocols: subprotocols})
-	if err == nil {
-		ws.CloseNow()
-		return http.StatusSwitchingProtocols
-	}
-	if res == nil {
-		t.Fatalf("%s: %v", url, err)
-	}
-	return res.StatusCode
-}
-
 // Every caller of the service, in the credential form its code sends, on
 // both ports, with the gate on.
 func TestDirectIngressAdmitsEveryCaller(t *testing.T) {
@@ -208,8 +186,7 @@ func TestDirectIngressAdmitsEveryCaller(t *testing.T) {
 
 		// No credential on any other path: 401 at the gate, with both
 		// challenges. The edge asks a credential for the API document too.
-		for _, p := range []string{"/projects/q/openapi", "/projects/api/projects", "/projects/api/work/qits-1",
-			"/projects/daemon/7", "/projects/daemon/stream/no-such-nonce", "/projects/container/7/commands"} {
+		for _, p := range []string{"/projects/q/openapi", "/projects/api/projects", "/projects/api/work/qits-1"} {
 			r := send(t, "GET", base+p, nil)
 			ch := strings.Join(r.header.Values("WWW-Authenticate"), " | ")
 			if r.code != http.StatusUnauthorized || !strings.Contains(ch, "Bearer") || !strings.Contains(ch, "Basic") {
@@ -219,8 +196,8 @@ func TestDirectIngressAdmitsEveryCaller(t *testing.T) {
 
 		// Services (qits-workspaces, qits-agents, qits-ci, qits-maintenance,
 		// qits-orchestrator): a qits:system JWT. The landing app: a person's
-		// JWT from a page under the domain. The qits CLI, agents and the desk
-		// daemon: a JWT or a qits_tok_. A tool: a client pair.
+		// JWT from a page under the domain. The qits CLI and agents: a
+		// JWT or a qits_tok_. A tool: a client pair.
 		for name, h := range map[string]map[string]string{
 			"system JWT":       {"Authorization": "Bearer " + system},
 			"person JWT":       {"Authorization": "Bearer " + person, "Origin": page},
@@ -260,30 +237,6 @@ func TestDirectIngressAdmitsEveryCaller(t *testing.T) {
 			if r := send(t, "GET", base+"/projects/api/projects", map[string]string{"Authorization": authorization}); r.code != http.StatusUnauthorized {
 				t.Fatalf("%s %s: %d", base, name, r.code)
 			}
-		}
-
-		// The desk daemon's control socket: a qits:system JWT is upgraded; a
-		// qits_tok_ passes the gate and meets the route's own check (403: it
-		// is not the token this project's desk holds). The dial-back carries
-		// a bearer too and reaches its route (no such nonce).
-		if code := dial(t, base+"/projects/daemon/7", http.Header{"Authorization": {"Bearer " + system}}); code != http.StatusSwitchingProtocols {
-			t.Fatalf("%s control socket, system: %d", base, code)
-		}
-		if code := dial(t, base+"/projects/daemon/7", http.Header{"Authorization": {"Bearer " + testkit.LiveToken}}); code != http.StatusForbidden {
-			t.Fatalf("%s control socket, qits_tok_: %d", base, code)
-		}
-		if code := dial(t, base+"/projects/daemon/stream/no-such-nonce", http.Header{"Authorization": {"Bearer " + testkit.LiveToken}}); code == http.StatusUnauthorized ||
-			code == http.StatusSwitchingProtocols {
-			t.Fatalf("%s dial-back, qits_tok_: %d", base, code)
-		}
-		// A browser WebSocket offers its bearer as a subprotocol: the gate
-		// takes it from a page under the domain (the route then answers: no
-		// desk is connected) and refuses it from any other page.
-		if code := dial(t, base+"/projects/container/7/terminal", http.Header{"Origin": {page}}, auth.WebSocketBearerMarker, person); code == http.StatusUnauthorized || code == http.StatusForbidden {
-			t.Fatalf("%s browser WebSocket: %d", base, code)
-		}
-		if code := dial(t, base+"/projects/container/7/terminal", http.Header{"Origin": {"https://evil.example"}}, auth.WebSocketBearerMarker, person); code != http.StatusForbidden {
-			t.Fatalf("%s browser WebSocket from a foreign page: %d", base, code)
 		}
 
 		// CORS: preflight before the gate; a foreign page gets no CORS header.

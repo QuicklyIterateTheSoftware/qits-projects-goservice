@@ -30,34 +30,10 @@ var bg = context.Background()
 // tokens is a fake qits-idp tokens API: it records what it was asked.
 type tokens struct {
 	mu        sync.Mutex
-	n         int
-	fail      bool
 	keep      bool // Delete answers false
 	live      []idptokens.Live
 	listFails bool
-	minted    []string // contextId of each commission
-	claims    []map[string]string
 	deleted   []string
-	// before, when set, runs inside Commission before it answers.
-	before func()
-}
-
-func (k *tokens) Commission(_ context.Context, kind, contextID string, claims map[string]string, gitRefs []string) (idptokens.Issued, error) {
-	k.mu.Lock()
-	before := k.before
-	if k.fail || kind != refinement.TokenKind || gitRefs == nil || len(gitRefs) != 0 {
-		k.mu.Unlock()
-		return idptokens.Issued{}, errors.New("refused")
-	}
-	k.n++
-	n := k.n
-	k.minted = append(k.minted, contextID)
-	k.claims = append(k.claims, claims)
-	k.mu.Unlock()
-	if before != nil {
-		before()
-	}
-	return idptokens.Issued{TokenID: fmt.Sprintf("tok-%d", n), Token: fmt.Sprintf("qits_tok_%d", n), Subject: fmt.Sprintf("sub-%d", n)}, nil
 }
 
 func (k *tokens) Delete(_ context.Context, id string) bool {
@@ -88,6 +64,15 @@ type fixture struct {
 	tokens *tokens
 	admin  string
 	n      map[string]int64
+}
+
+// hold gives the item's room a token of its own, as the version before minted
+// it.
+func (f *fixture) hold(entityID, token string) {
+	f.t.Helper()
+	if _, err := f.env.Deps.DB.Exec(bg, "update refinement set token_id = $2 where entity_id = $1", entityID, token); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 // setup runs the service with two projects: alpha (slug alpha, wrapper
@@ -201,7 +186,7 @@ func TestOpenShowAndList(t *testing.T) {
 		"label": "refining-export-invoices", "runtimeStatus": "STARTING", "runtimeError": nil,
 		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED",
 		// No lease client is wired in this unit test.
-		"deskDetail": "no qits-system is configured to grant a desk slot",
+		"deskDetail": nil,
 		"deskBase":   "/projects/container/alpha/"}
 	for k, v := range want {
 		if room[k] != v {
@@ -211,28 +196,15 @@ func TestOpenShowAndList(t *testing.T) {
 	if _, err := time.Parse(time.RFC3339Nano, room["createdAt"].(string)); err != nil {
 		t.Fatal(err)
 	}
-	row, _ := f.q.GetRefinement(bg, 1)
-	if row.TokenID == nil || *row.TokenID != "tok-1" || *row.TokenValue != "qits_tok_1" || *row.TokenSubject != "sub-1" {
-		t.Fatal("the room holds its own token", row)
-	}
-	if f.tokens.minted[0] != "1" || f.tokens.claims[0]["project"] != "p-alpha" || f.tokens.claims[0]["entity"] != "export-invoices" {
-		t.Fatal(f.tokens.minted, f.tokens.claims)
-	}
-	if strings.Contains(fmt.Sprint(room), "qits_tok") {
-		t.Fatal("no answer carries the token", room)
-	}
 	ev := f.events(1)
 	if len(ev) != 1 || ev[0]["kind"] != "ROOM" || ev[0]["projectId"] != "alpha" || ev[0]["qualifiedId"] != qid ||
 		ev[0]["workId"] != "export-invoices" || ev[0]["refinementId"] != 1.0 || ev[0]["eventId"] == "" {
 		t.Fatal(ev)
 	}
-	if raw, _ := json.Marshal(ev); strings.Contains(string(raw), "qits_tok") {
-		t.Fatal("no event carries the token", ev)
-	}
 
 	again := f.open(qid)
-	if again["id"] != 1.0 || len(f.tokens.minted) != 1 {
-		t.Fatal("an open room is answered again, with its token", again, f.tokens.minted)
+	if again["id"] != 1.0 {
+		t.Fatal("an open room is answered again", again)
 	}
 	if got := f.must(200, "GET", "/work/"+qid+"/refinement", f.admin, nil)["refinement"].(map[string]any); got["id"] != 1.0 {
 		t.Fatal(got)
@@ -470,6 +442,7 @@ func TestDiscard(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
 	f.open(qid)
+	f.hold("t", "tok-1")
 	f.must(200, "PUT", "/refinements/1/prompt-draft", f.admin, map[string]any{"content": "{}"})
 	if out := f.must(200, "POST", "/refinements/1/discard", f.admin, nil); out["success"] != true {
 		t.Fatal(out)
@@ -493,45 +466,11 @@ func TestDiscard(t *testing.T) {
 	// A revoke qits-idp refuses is left to the reconcile; the room still goes.
 	f.tokens.keep = true
 	again := f.open(qid)
+	f.hold("t", "tok-2")
 	f.must(200, "POST", "/refinements/"+roomID(again)+"/discard", f.admin, nil)
 	if _, err := f.q.GetRefinementByEntity(bg, "t"); err == nil {
 		t.Fatal("the room is gone")
 	}
-}
-
-// A room whose token could not be minted opens anyway; the next open mints it.
-func TestATokenMintedLater(t *testing.T) {
-	f := setup(t)
-	f.tokens.fail = true
-	qid := f.item("alpha", "TICKET", "t", "REPORTED")
-	f.open(qid)
-	if row, _ := f.q.GetRefinement(bg, 1); row.TokenID != nil {
-		t.Fatal(row)
-	}
-	f.tokens.fail = false
-	f.open(qid)
-	if row, _ := f.q.GetRefinement(bg, 1); row.TokenID == nil || *row.TokenID != "tok-1" {
-		t.Fatal(row)
-	}
-
-	// Another writer stored a token first: the one just minted is revoked.
-	other := f.item("alpha", "TICKET", "u", "REPORTED")
-	f.tokens.fail = true
-	room := f.open(other)
-	f.tokens.fail = false
-	f.tokens.before = func() {
-		_, _ = f.env.Deps.DB.Exec(bg, "update refinement set token_id = 'theirs' where entity_id = 'u'")
-	}
-	f.must(200, "POST", "/refinements/"+roomID(room)+"/ensure", f.admin, nil)
-	if row, _ := f.q.GetRefinementByEntity(bg, "u"); *row.TokenID != "theirs" {
-		t.Fatal(row)
-	}
-	if gone := f.tokens.gone(); len(gone) != 1 || gone[0] != "tok-2" {
-		t.Fatal(gone)
-	}
-	// The room went meanwhile: the token is revoked and the room answered as it was.
-	f.must(200, "POST", "/refinements/"+roomID(room)+"/discard", f.admin, nil)
-	f.tokens.before = nil
 }
 
 // raceWorkspaces opens the item's room in SQL while the open asks for its
@@ -560,9 +499,6 @@ func TestTwoOpensRace(t *testing.T) {
 	room := f.open(qid)
 	if room["label"] != "theirs" || room["runtimeStatus"] != "STOPPED" {
 		t.Fatal("the loser adopts the winner's room", room)
-	}
-	if row, _ := f.q.GetRefinement(bg, 1); row.TokenID == nil {
-		t.Fatal("the adopted room gets its token", row)
 	}
 }
 

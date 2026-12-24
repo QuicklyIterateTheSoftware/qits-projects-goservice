@@ -7,11 +7,5 @@ exceptions:
     reason: the OpenAPI document
   - route: GET /q/health/started
     reason: a health probe
-  - route: /projects/daemon/{projectId}
-    reason: the web socket of a desk's daemon
-  - route: /projects/daemon/stream/
-    reason: the streams a desk's daemon dials back for
-  - route: /projects/container/
-    reason: the proxy to a desk's daemon
   - file: internal/api/api.go
     reason: it hands on the operations the generated code registers, one of them under a pattern of its own

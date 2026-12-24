@@ -5,26 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/daemon/daemontest"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
-	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The desk's states (qits-3395), seeded as Java's ProviderStates seeds them.
-
-// What Java's fake daemon answers (ProviderStates FRONT_DESK_PROMPTED and its kin): the daemon's
-// own contract's shapes, fixed so the recording is stable.
-const (
-	frontDeskPrompted = `{"commandId":"desk-command-1","state":"RUNNING","delivered":true,"queued":false,"position":null}`
-	frontDeskAnswer   = `{"commandId":"desk-command-1","sessionId":"desk-session-1","state":"RUNNING",` +
-		`"text":"Two tickets are ready for dev.","at":"2026-01-01T00:00:00Z"}`
-	namedAgentsListed = `{"agents":[{"name":"ui-builder","key":"agent:ui-builder","surface":"project.ui-builder",` +
-		`"state":"RUNNING","commandId":"ui-builder-command-1","sessionId":"ui-builder-session-1"}]}`
-	namedAgentPrompted = `{"commandId":"ui-builder-command-1","state":"IDLE","delivered":true,"queued":false,"position":null}`
-	namedAgentAnswer   = `{"commandId":"ui-builder-command-1","sessionId":"ui-builder-session-1","state":"IDLE",` +
-		`"text":"Pitched one snapshot: the header without its banner.","at":"2026-01-01T00:00:00Z"}`
-)
 
 // The fixed rows of the trigger states (ProviderStates DESK_TRIGGER_WINDOW and its kin).
 const (
@@ -37,25 +22,6 @@ var deskTriggerOpened = time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
 
 // deskOf is the backend's desk service.
 func (b *backend) deskOf() *desk.Service { return b.env.Deps.Desk.(*desk.Service) }
-
-// daemon connects a fake daemon for the project, as qits:system, answering routes, and waits
-// until the service holds it.
-func (b *backend) daemon(t testing.TB, projectID string, capability int, routes *daemontest.Routes) {
-	t.Helper()
-	d := &daemontest.Daemon{Base: b.env.URL, ProjectID: projectID, Bearer: b.env.Idp.Mint(t, "qits:system"),
-		Capability: capability, API: routes}
-	if code := d.Connect(t); code != 101 {
-		t.Fatalf("seeding: the fake daemon was refused %d", code)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if info, ok := b.deskOf().Host.Registry.Lookup(projectID); ok && info.CapabilityVersion == capability {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("seeding: the service never held the fake daemon")
-}
 
 // window writes a DELIVERED desk trigger window and its lines, as Java writes them straight to the
 // two tables; the message is rendered as DeskTriggerMessage.render renders it.
@@ -88,14 +54,43 @@ const (
 	runnerRoom    = "48550000-0000-4000-8000-000000000003"
 )
 
-// elsewhere is a fake qits-workspaces that runs these agents; nothing is asked of it but who they are.
+// elsewhere is a fake qits-workspaces that runs these agents, each answering the text its name
+// has in texts.
 type elsewhere struct {
 	desk.Runner
 	agents []workspaces.RunningAgent
+	texts  map[string]string
 }
 
 func (e elsewhere) ProjectAgents(context.Context, string) ([]workspaces.RunningAgent, error) {
 	return e.agents, nil
+}
+
+func (e elsewhere) ProjectAgentAnswer(_ context.Context, _, name string) (workspaces.AgentAnswer, error) {
+	return workspaces.AgentAnswer{Text: str(e.texts[name]), At: str("2026-01-01T00:00:00Z"), SessionID: str(name + "-session-1")}, nil
+}
+
+func (e elsewhere) PromptProjectAgent(context.Context, string, string) error { return nil }
+
+func (e elsewhere) WantProjectAgents(context.Context, string, workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
+	return e.agents, nil
+}
+
+// runs makes a fake qits-workspaces run the project's desk and UI builder.
+func (b *backend) runs(projectID string, names ...string) {
+	ids := map[string]string{"desk": runnerDesk, "ui-builder": runnerBuilder}
+	e := elsewhere{texts: map[string]string{"desk": "Two tickets are ready for dev.",
+		"ui-builder": "Pitched one snapshot: the header without its banner."}}
+	for _, name := range names {
+		e.agents = append(e.agents, workspaces.RunningAgent{AgentID: ids[name], Name: name, RunState: "RUNNING",
+			SessionID: str(name + "-session-1"), CommandID: str(name + "-command-1"), Activity: str("IDLE")})
+	}
+	b.deskOf().Runner = e
+	for _, name := range names {
+		b.sql("insert into runner_agent (project_id, name, agent_id) values ($1, $2, $3)", projectID, name, ids[name])
+	}
+	b.sql(`insert into front_desk (project_id, desired, on_workspaces) values ($1, 'RUNNING', true)
+		on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, projectID)
 }
 
 func init() {
@@ -117,37 +112,16 @@ func init() {
 			delete(s.params, "designId")
 			return s
 		},
-		"a-project-whose-front-desk-can-be-leased": func(t testing.TB, b *backend, state string) seeded {
-			tok := token()
-			p := b.contract(tok, state)
-			version := token()
-			d := b.env.Deps
-			d.Config.Domain = "contract.example.test"
-			d.Config.Desk.AgentImageRepo = "registry.qits.contract.example.test/qits/project-agent"
-			d.Config.Desk.AgentImageVersion = version
-			d.Config.Desk.DaemonAPIToken = "qits-projects-daemon"
-			d.Tokens = &testkit.Tokens{}
-			b.leases.Detail = "no target has a free DESK slot"
-			return seeded{params("projectId", p.id), []string{tok, version}}
-		},
 		"a-project-whose-front-desk-is-running": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
-			routes := &daemontest.Routes{}
-			routes.Set("POST front-desk/prompt", 200, frontDeskPrompted)
-			routes.Set("GET front-desk/last-answer", 200, frontDeskAnswer)
-			b.daemon(t, p.id, 3, routes)
+			b.runs(p.id, "desk")
 			return seeded{params("projectId", p.id), []string{tok}}
 		},
 		"a-project-whose-named-agent-is-running": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
-			routes := &daemontest.Routes{}
-			routes.Set("GET named-agents", 200, namedAgentsListed)
-			routes.Set("POST named-agents/ui-builder/prompt", 200, namedAgentPrompted)
-			routes.Set("GET named-agents/ui-builder/last-answer", 200, namedAgentAnswer)
-			routes.Set("GET front-desk/last-answer", 200, frontDeskAnswer)
-			b.daemon(t, p.id, 4, routes)
+			b.runs(p.id, "desk", "ui-builder")
 			return seeded{params("projectId", p.id, "name", "ui-builder"), []string{tok}}
 		},
 		"a-project-whose-desk-received-a-trigger-message": func(t testing.TB, b *backend, state string) seeded {

@@ -3,7 +3,6 @@ module qits.wohlben.eu/qits-projects-goservice
 go 1.27.0
 
 require (
-	github.com/coder/websocket v1.8.16
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pact-foundation/pact-go/v2 v2.9.1
@@ -16,7 +15,6 @@ require (
 	qits.wohlben.eu/qits-integrations-golib v0.20261224.92552
 	qits.wohlben.eu/qits-release-golden-masters v0.20261224.3455
 	qits.wohlben.eu/qits-system-golden-masters v0.20261224.2216
-	qits.wohlben.eu/qits-workspace-daemon-golden-masters v0.20261224.11347
 	qits.wohlben.eu/qits-workspaces-golden-masters v0.20261224.52610
 )
 

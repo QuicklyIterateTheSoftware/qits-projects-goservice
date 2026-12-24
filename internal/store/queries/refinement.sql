@@ -20,20 +20,12 @@ select * from refinement where project_id = $1 order by created_at, id;
 -- name: ListRefinements :many
 select * from refinement order by id;
 
--- name: ListRefinementsWithoutToken :many
-select * from refinement where token_id is null order by id;
-
 -- name: ListRefinementTokenIDs :many
 select token_id::text from refinement where token_id is not null;
 
 -- name: SetRefinementDemand :exec
 -- Stamps (a time) or clears (null) when the session was last asked for.
 update refinement set last_demand_at = $2 where id = $1;
-
--- name: StoreRefinementToken :execrows
--- Stores a minted token on a room that holds none yet.
-update refinement set token_id = $2, token_value = $3, token_subject = $4
-where id = $1 and token_id is null;
 
 -- name: DeleteRefinement :execrows
 delete from refinement where id = $1;

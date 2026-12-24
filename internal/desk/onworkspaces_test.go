@@ -4,16 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
-	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -56,6 +53,12 @@ func (r *runner) ProjectAgentAnswer(context.Context, string, string) (workspaces
 }
 func (r *runner) PromptProjectAgent(context.Context, string, string) error { return nil }
 
+func (r *runner) set(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.err = err
+}
+
 // last is what it was told last, by agent; asked how often it was told.
 func (r *runner) last() (map[string]workspaces.ProjectAgent, int) {
 	r.mu.Lock()
@@ -69,16 +72,13 @@ func (r *runner) last() (map[string]workspaces.ProjectAgent, int) {
 	return out, len(r.wanted)
 }
 
-// elsewhere runs the project's agents on r; off, the project has the desk this service leased until
-// now, and f.svc.Runner = r moves it.
-func elsewhere(r *runner, on bool) func(*fixture) func(*app.Deps) {
+// elsewhere runs the project's agents on r.
+func elsewhere(r desk.Runner) func(*fixture) func(*app.Deps) {
 	return func(*fixture) func(*app.Deps) {
 		return func(d *app.Deps) {
 			name := "alpha-alpha"
 			d.Githost = &testkit.Githost{Repos: []githost.Repository{{ID: "repo-1", ProjectSlug: "alpha", Name: &name}}}
-			if on {
-				d.Desk.(*desk.Service).Runner = r
-			}
+			d.Desk.(*desk.Service).Runner = r
 		}
 	}
 }
@@ -90,7 +90,7 @@ func (f *fixture) alwaysOn(delivery bool) {
 
 func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	r := &runner{}
-	f := setup(t, owned, elsewhere(r, true))
+	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
 	f.svc.Pass(bg)
 	got, _ := r.last()
@@ -100,9 +100,6 @@ func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	}
 	if r.wanted[0].RepositoryName != "alpha-alpha" || r.wanted[0].ProjectSlug != "alpha" {
 		t.Fatalf("told %+v", r.wanted[0])
-	}
-	if f.leases.Created != 0 {
-		t.Fatal("it leased a desk of its own as well")
 	}
 	// Delivery goes off: the desk loses its rights with the same statement.
 	f.alwaysOn(false)
@@ -116,7 +113,7 @@ func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 // repository, or none, is worse than none.
 func TestWithoutAWrapperNothingIsStated(t *testing.T) {
 	r := &runner{}
-	f := setup(t, owned, elsewhere(r, true))
+	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
 	f.env.Deps.Githost.(*testkit.Githost).Repos[0].Name = nil
 	f.svc.Pass(bg)
@@ -125,71 +122,22 @@ func TestWithoutAWrapperNothingIsStated(t *testing.T) {
 	}
 }
 
-// During a deploy the version before runs beside a new process, and would take a moved desk back.
-func TestANewProcessMovesNoDeskYet(t *testing.T) {
-	r := &runner{}
-	f := setup(t, owned, elsewhere(r, false))
-	f.alwaysOn(false)
-	f.svc.Pass(bg)
-	lease := f.lease()
-	f.svc.Runner = r
-	f.svc.SetStarted(f.env.Deps.Clock().Add(-time.Minute))
-	f.svc.Pass(bg)
-	if _, n := r.last(); n != 0 || slices.Contains(f.leases.Ended, lease) {
-		t.Fatalf("qits-workspaces was told %d times, ended %v", n, f.leases.Ended)
-	}
-	f.svc.SetStarted(f.env.Deps.Clock().Add(-4 * time.Minute))
-	f.svc.Pass(bg)
-	if !slices.Contains(f.leases.Ended, lease) {
-		t.Fatal("a process up for a while does not move the desk")
-	}
-	// One that has moved is kept in line at once: a restart leaves no gap.
-	f.svc.Pass(bg)
-	f.svc.SetStarted(f.env.Deps.Clock())
-	_, before := r.last()
-	f.svc.Pass(bg)
-	if _, after := r.last(); before == 0 || after <= before {
-		t.Fatalf("told %d times before the restart, %d after", before, after)
-	}
-}
-
-func TestTheOldDeskEndsBeforeTheNewOneStarts(t *testing.T) {
-	r := &runner{}
-	f := setup(t, owned, elsewhere(r, false))
-	f.alwaysOn(false)
-	f.svc.Pass(bg)
-	lease := f.lease()
-	f.sql("update front_desk set session_id = 'the-session' where project_id = 'p-alpha'")
-
-	f.leases.Linger = true
-	f.svc.Runner = r
-	f.svc.Pass(bg)
-	if !slices.Contains(f.leases.Ended, lease) {
-		t.Fatalf("the old lease was not ended: %v", f.leases.Ended)
-	}
-	if _, n := r.last(); n != 0 || f.row().LeaseID == nil {
-		t.Fatalf("two desks at once: qits-workspaces was told %d times while the old lease ends", n)
-	}
-	f.svc.Observe(systemleases.Lease{ID: lease, State: systemleases.Ended})
-	got, _ := r.last()
-	if got["desk"].SessionID != "the-session" || got["desk"].State != "RUNNING" {
-		t.Fatalf("the desk does not go on with its session: %+v", got)
-	}
-}
-
 func TestTheSessionOfADeskElsewhereIsKeptHere(t *testing.T) {
 	r := &runner{sessions: map[string]string{"desk": "newer-session"}}
-	f := setup(t, owned, elsewhere(r, true))
+	f := setup(t, elsewhere(r))
 	f.alwaysOn(false)
 	f.svc.Pass(bg)
 	if s := f.row().SessionID; s == nil || *s != "newer-session" {
 		t.Fatalf("the desk's session is kept as %v", s)
 	}
-	// Not reachable is no reason for a desk of its own.
-	r.err = errors.New("not reachable")
+	// Not reachable, it is asked again, and what is known of the desk stays.
+	_, before := r.last()
+	r.set(errors.New("not reachable"))
 	f.svc.Pass(bg)
-	if f.leases.Created != 0 {
-		t.Fatal("two desks at once")
+	r.set(nil)
+	f.svc.Pass(bg)
+	if _, n := r.last(); n != before+1 || *f.row().SessionID != "newer-session" {
+		t.Fatalf("told %d times, then %d", before, n)
 	}
 }
 
@@ -197,7 +145,7 @@ func TestTheSessionOfADeskElsewhereIsKeptHere(t *testing.T) {
 // itself keeps its number. What is reported comes back to the room by its technical id.
 func TestTheStatementNamesItsAgentsReadably(t *testing.T) {
 	r := &runner{sessions: map[string]string{"refinement-alpha-7": "room-session"}}
-	f := setup(t, owned, elsewhere(r, true))
+	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
 	f.sql(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
 		values ('e-1', 'p-alpha', 'TICKET', 7, 'Export', 'e-1', 'p-alpha', 'REPORTED', now(), now())`)

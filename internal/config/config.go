@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -91,11 +90,13 @@ type Desk struct {
 	// (QITS_PROJECTS_AGENT_IMAGE_REPO, default
 	// registry.qits.<QITS_DOMAIN>/qits/workspace).
 	AgentImageRepo string
-	// AgentImageVersion is the desk image's pinned version: the
+	// AgentImageVersion is a pinned version of the image, which /pins lists
+	// so that no garbage collection takes it: nothing is launched from it any
+	// more, qits-workspaces pins what it launches (qits-4854). It is the
 	// PROJECT_AGENT_IMAGE build argument of docker/Dockerfile, which
 	// qits-maintenance bumps when qits-projects-daemon releases (qits-3926).
 	// It is not a setting: QITS_PROJECTS_AGENT_IMAGE_VERSION is retired and
-	// only warned about. Empty (tests only), no desk is leased.
+	// only warned about.
 	AgentImageVersion string
 	// RefinementImageRepo and RefinementImageVersion are the refinement
 	// image's pin, which /pins lists (QITS_PROJECTS_REFINEMENT_IMAGE_REPO,
@@ -103,50 +104,11 @@ type Desk struct {
 	// QITS_PROJECTS_REFINEMENT_IMAGE_VERSION).
 	RefinementImageRepo    string
 	RefinementImageVersion string
-	// GoModulePrefix is QITS_GO_MODULE_PREFIX, empty when unset: the prefix
-	// the sources' go.mod files carry, on a platform of another domain than
-	// theirs (qits-4823). A desk is told it where it is not the domain's.
-	GoModulePrefix string
-	// DaemonAPIToken is the bearer this service presents to a desk daemon
-	// (QITS_PROJECTS_DAEMON_API_TOKEN, default qits-projects-daemon).
-	DaemonAPIToken string
-	// DaemonAPIPort and HooksPort are the daemon's ports
-	// (QITS_PROJECTS_DAEMON_API_PORT 13338, QITS_PROJECTS_DAEMON_HOOKS_PORT
-	// 13337).
-	DaemonAPIPort int
-	HooksPort     int
-	// ConfigurationPath is where the daemon writes the agent configuration
-	// document (QITS_PROJECTS_AGENT_CONFIGURATION_PATH, default
-	// /tmp/qits/agent-configuration.json; empty sends no document).
-	ConfigurationPath string
-	// Timezone, User, Memory, Cpus and PidsLimit shape the container
-	// (QITS_PROJECTS_AGENT_TIMEZONE, _USER (default 1000), _MEMORY_LIMIT
-	// (2g), _CPUS, _PIDS_LIMIT). OomScoreAdj is 800
-	// (QITS_PROJECTS_AGENT_OOM_SCORE_ADJ).
-	Timezone    string
-	User        string
-	Memory      string
-	Cpus        string
-	PidsLimit   *int64
-	OomScoreAdj int
-	// GitName and GitEmail are the desk's git identity
-	// (QITS_PROJECTS_GIT_NAME, default qits; QITS_PROJECTS_GIT_EMAIL,
-	// default qits@local).
-	GitName  string
-	GitEmail string
-	// TrustAnchors is the PEM the desk trusts beyond the system roots
-	// (QITS_TRUST_ANCHORS); it never enters the spec's hash.
-	TrustAnchors string
 	// IdleTimeout is how long a desk, a named agent or a refinement room
 	// stays wanted after its last use (QITS_PROJECTS_AGENT_IDLE_TIMEOUT,
 	// default 4h). Zero or less there disables the idle rule: it is kept
 	// as Never. Unset (0) here is the default; read it through Recent.
 	IdleTimeout time.Duration
-	// QuietWindow is how long a running desk must have been quiet before
-	// a changed spec rolls it unasked (QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW,
-	// default 30m). Zero or less there is Never: such a desk rolls only
-	// when asked. Unset (0) here is the default.
-	QuietWindow time.Duration
 	// SweepInterval is how often the keeper runs
 	// (QITS_PROJECTS_DESK_SWEEP_INTERVAL, default 1m).
 	SweepInterval time.Duration
@@ -207,35 +169,12 @@ func Load() (Config, error) {
 	return c, nil
 }
 
-// goPrefixRule is a prefix QITS_GO_MODULE_PREFIX takes, the rule of
-// qits-artifacts and qits-release: qits.<a domain of two labels or more>, as
-// every source names its modules.
-var goPrefixRule = regexp.MustCompile(`^qits(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){2,}$`)
-
 // loadDesk reads the desk's settings.
 func loadDesk(domain string) (Desk, error) {
 	d := Desk{
 		AgentImageRepo:         get("QITS_PROJECTS_AGENT_IMAGE_REPO", "registry.qits."+domain+"/qits/workspace"),
 		RefinementImageRepo:    get("QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "registry.qits."+domain+"/qits/workspace"),
 		RefinementImageVersion: get("QITS_PROJECTS_REFINEMENT_IMAGE_VERSION", ""),
-		DaemonAPIToken:         get("QITS_PROJECTS_DAEMON_API_TOKEN", "qits-projects-daemon"),
-		Timezone:               get("QITS_PROJECTS_AGENT_TIMEZONE", ""),
-		User:                   get("QITS_PROJECTS_AGENT_USER", "1000"),
-		Memory:                 get("QITS_PROJECTS_AGENT_MEMORY_LIMIT", "2g"),
-		Cpus:                   get("QITS_PROJECTS_AGENT_CPUS", ""),
-		GitName:                get("QITS_PROJECTS_GIT_NAME", "qits"),
-		GitEmail:               get("QITS_PROJECTS_GIT_EMAIL", "qits@local"),
-		TrustAnchors:           strings.TrimSpace(os.Getenv("QITS_TRUST_ANCHORS")),
-		ConfigurationPath:      "/tmp/qits/agent-configuration.json",
-	}
-	if v, set := os.LookupEnv("QITS_PROJECTS_AGENT_CONFIGURATION_PATH"); set {
-		d.ConfigurationPath = strings.TrimSpace(v)
-	}
-	// Set but blank is refused too: it is a value that went missing.
-	if v, set := os.LookupEnv("QITS_GO_MODULE_PREFIX"); set {
-		if d.GoModulePrefix = strings.TrimSpace(v); !goPrefixRule.MatchString(d.GoModulePrefix) {
-			return Desk{}, fmt.Errorf("QITS_GO_MODULE_PREFIX %q is not a module prefix such as qits.example.org", v)
-		}
 	}
 	var err error
 	if d.AgentImageVersion, err = docker.ProjectAgentVersion(); err != nil {
@@ -245,30 +184,7 @@ func loadDesk(domain string) (Desk, error) {
 		slog.Warn(RetiredAgentImageVersion+" is retired and ignored: the desk image is the pin in docker/Dockerfile; delete the deployment setting",
 			"set", v, "pinned", d.AgentImageVersion)
 	}
-	for _, n := range []struct {
-		name string
-		into *int
-		def  int
-	}{{"QITS_PROJECTS_DAEMON_API_PORT", &d.DaemonAPIPort, 13338}, {"QITS_PROJECTS_DAEMON_HOOKS_PORT", &d.HooksPort, 13337},
-		{"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ", &d.OomScoreAdj, 800}} {
-		if *n.into, err = number(n.name, n.def); err != nil {
-			return Desk{}, err
-		}
-	}
-	if d.DaemonAPIPort < 1 || d.DaemonAPIPort > 65535 || d.HooksPort < 1 || d.HooksPort > 65535 {
-		return Desk{}, fmt.Errorf("QITS_PROJECTS_DAEMON_API_PORT and QITS_PROJECTS_DAEMON_HOOKS_PORT are ports: 1 to 65535")
-	}
-	if v := get("QITS_PROJECTS_AGENT_PIDS_LIMIT", ""); v != "" {
-		pids, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || pids < 1 {
-			return Desk{}, fmt.Errorf("QITS_PROJECTS_AGENT_PIDS_LIMIT: %q is not a positive number", v)
-		}
-		d.PidsLimit = &pids
-	}
 	if d.IdleTimeout, err = switchable("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", DefaultIdleTimeout); err != nil {
-		return Desk{}, err
-	}
-	if d.QuietWindow, err = switchable("QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW", DefaultQuietWindow); err != nil {
 		return Desk{}, err
 	}
 	if d.SweepInterval, err = duration("QITS_PROJECTS_DESK_SWEEP_INTERVAL", time.Minute); err != nil {
@@ -304,19 +220,6 @@ func boolean(name string, def bool) (bool, error) {
 	return b, nil
 }
 
-// number is an integer setting.
-func number(name string, def int) (int, error) {
-	v := get(name, "")
-	if v == "" {
-		return def, nil
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil {
-		return 0, fmt.Errorf("%s: %q is not a number", name, v)
-	}
-	return n, nil
-}
-
 // origin is the setting's value, else https://<app>.qits.<domain>.
 func origin(name, app, domain string) (string, error) {
 	if v := get(name, ""); v != "" {
@@ -342,11 +245,8 @@ func get(name, def string) string {
 // Never is a duration setting of zero or less: the rule it sets is off.
 const Never time.Duration = -1
 
-// The defaults of IdleTimeout and QuietWindow.
-const (
-	DefaultIdleTimeout = 4 * time.Hour
-	DefaultQuietWindow = 30 * time.Minute
-)
+// DefaultIdleTimeout is IdleTimeout when it is not set.
+const DefaultIdleTimeout = 4 * time.Hour
 
 // switchable is a duration setting whose zero or less is Never.
 func switchable(name string, def time.Duration) (time.Duration, error) {
@@ -377,9 +277,6 @@ func orDefault(d, def time.Duration) time.Duration {
 
 // Idle is the idle timeout; 0 when the idle rule is off.
 func (d Desk) Idle() time.Duration { return orDefault(d.IdleTimeout, DefaultIdleTimeout) }
-
-// Quiet is the quiet window; 0 when no desk is ever quiet.
-func (d Desk) Quiet() time.Duration { return orDefault(d.QuietWindow, DefaultQuietWindow) }
 
 // Recent: t is set and within the idle timeout, or the idle rule is off.
 func (d Desk) Recent(t *time.Time, now time.Time) bool {

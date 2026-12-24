@@ -7,7 +7,8 @@ import (
 )
 
 // TokenMintGrace is how young a token no desk claims may be before the
-// reconcile revokes it: a desk may be storing it right now (Java
+// reconcile revokes it: the version before, which still mints them, may be
+// storing it right now (Java
 // FrontDeskTokenReconcile.MINT_GRACE).
 const TokenMintGrace = 5 * time.Minute
 
@@ -20,9 +21,9 @@ const TokenReapInterval = time.Hour
 // FrontDeskTokenReconcile.reconcile). A listing that failed revokes nothing;
 // a token minted within TokenMintGrace is left alone.
 //
-// Java also clears and revokes the desk token of a desk that holds no
-// lease. Here a lease's end clears and revokes it already, and the keeper's
-// listing catches an end it missed, so that half is not ported.
+// This service mints none any more (qits-4856): qits-workspaces mints what its
+// agents run on. The rows keep the last ones until their columns go; from then
+// on nothing holds them, and this reaps them.
 func (s *Service) ReapTokens(ctx context.Context, now time.Time) (int, error) {
 	tokens := s.D.IdpTokensOf()
 	live, ok := tokens.List(ctx)

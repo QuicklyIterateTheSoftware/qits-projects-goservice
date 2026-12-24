@@ -2,12 +2,9 @@ package desk_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 )
@@ -16,16 +13,15 @@ import (
 // once at its first pass and then hourly; young ones, other kinds and a
 // failed listing are left alone (Java FrontDeskTokenReconcile).
 func TestTheKeeperReapsUnclaimedTokens(t *testing.T) {
-	f := setup(t, owned)
+	f := setup(t, elsewhere(&runner{}))
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	f.env.Deps.Now = func() time.Time { return now }
-	f.sql("update project set front_desk_lifecycle = 'ALWAYS_ON', delivery_enabled = true where id = 'p-alpha'")
-	f.env.Deps.Desks().ProjectChanged(bg, "p-alpha")
-	row := f.row()
+	f.ensure()
+	f.sql("update front_desk set session_token_id = 'held-session', delivery_token_id = 'held-delivery'")
 	old := now.Add(-time.Hour)
 	f.tokens.Live = []idptokens.Live{
-		{TokenID: *row.SessionTokenID, ContextKind: desk.KindSession, CreatedAt: old},
-		{TokenID: *row.DeliveryTokenID, ContextKind: desk.KindDelivery, CreatedAt: old},
+		{TokenID: "held-session", ContextKind: desk.KindSession, CreatedAt: old},
+		{TokenID: "held-delivery", ContextKind: desk.KindDelivery, CreatedAt: old},
 		{TokenID: "lost-desk", ContextKind: desk.KindDesk, ContextID: "p-alpha", CreatedAt: old},
 		{TokenID: "lost-agent", ContextKind: desk.KindNamedAgent},
 		{TokenID: "young", ContextKind: desk.KindDesk, CreatedAt: now.Add(-time.Minute)},
@@ -50,23 +46,5 @@ func TestTheKeeperReapsUnclaimedTokens(t *testing.T) {
 	f.env.Deps.DB.Close()
 	if _, err := f.svc.ReapTokens(bg, now); err == nil {
 		t.Fatal("no database")
-	}
-}
-
-// A quiet window no shorter than the activity rollup's horizon is named at
-// start (Java AgentActivityHorizonAudit); a shorter one is not.
-func TestTheHorizonWarning(t *testing.T) {
-	const warning = "is not shorter than the activity rollup's horizon"
-	f := setup(t, func(*fixture) func(*app.Deps) {
-		return func(d *app.Deps) {
-			d.Config.Desk.QuietWindow = daemon.StaleActivityTTL
-			desk.Attach(d, nil)
-		}
-	})
-	if !strings.Contains(f.log.String(), warning) {
-		t.Fatal("not named")
-	}
-	if g := setup(t); strings.Contains(g.log.String(), warning) {
-		t.Fatal("the default is named")
 	}
 }

@@ -1,12 +1,12 @@
 // Package docker carries the service's build file into the binary for the
-// one pin it declares for the code: the qits/workspace image every desk
-// and project agent is started from (qits-3926, qits-4214).
+// one pin it declares for the code: the qits/workspace image that
+// GET /pins reports (qits-3926, qits-4214).
 //
 // The pin is the Dockerfile's PROJECT_AGENT_IMAGE build argument, because an
 // ARG image default in docker/ is a line qits-maintenance's bump train
 // already moves when the image releases (as it moves qits-projects-daemon's
 // BASE). Reading it from the embedded file keeps one source: the line the
-// train edits is the version this binary launches.
+// train edits is the version this binary reports.
 package docker
 
 import (

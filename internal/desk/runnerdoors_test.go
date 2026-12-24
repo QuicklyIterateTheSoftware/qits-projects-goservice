@@ -3,8 +3,6 @@ package desk_test
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +27,8 @@ func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
 	subject := "tok-" + a.Name + "-elsewhere"
 	a.TokenSubject, a.MessageUnheard, a.WaitingSince = &subject, l.unheard, l.idle
 	if l.activity != "" {
-		a.Activity = &l.activity
+		activity := l.activity
+		a.Activity = &activity
 	}
 	return a
 }
@@ -81,7 +80,7 @@ func (l *live) named(project string) {
 func moved(t *testing.T) (*fixture, *live) {
 	t.Helper()
 	l := &live{}
-	f := setup(t, owned, elsewhere(&l.runner, true))
+	f := setup(t, elsewhere(l))
 	t.Cleanup(func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -91,7 +90,6 @@ func moved(t *testing.T) (*fixture, *live) {
 			}
 		}
 	})
-	f.svc.Runner = l
 	f.alwaysOn(true)
 	f.svc.Pass(bg)
 	return f, l
@@ -189,8 +187,13 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	if got["text"] != "desk said this" || got["state"] != "BUSY" || got["commandId"] != "cmd-desk" {
 		t.Fatalf("%v", got)
 	}
-	f.must(200, "POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
-	if len(l.told["id-desk"]) != 1 {
+	// Queued until its session took it, and the answer names the command it goes to.
+	code, raw := f.env.Call(t, "POST", api+"/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
+	if code != 200 || string(raw) != `{"commandId":"cmd-desk","state":"BUSY","delivered":false,"queued":true,"position":null}` {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if got := l.told["id-desk"]; len(got) != 1 || !strings.HasPrefix(got[0], "Run `qits help guide` and follow your brief. Its guide-hash is ") ||
+		!strings.HasSuffix(got[0], "\n\nhello") {
 		t.Fatalf("told %v", l.told)
 	}
 	// Asked for, the ui-builder is wanted, and told at once: qits-workspaces keeps it until it is up.
@@ -198,7 +201,7 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	if got := l.told["id-ui-builder"]; len(got) != 1 || got[0] != "draw" {
 		t.Fatalf("told %v", l.told)
 	}
-	if got := f.container("GET", ""); got["runtimeStatus"] != "RUNNING" || got["failureDetail"] != nil {
+	if got := f.status(); got != "RUNNING" {
 		t.Fatalf("the desk reads %v", got)
 	}
 	agents := f.must(200, "GET", "/projects/p-alpha/agents", f.admin, nil)["agents"].([]any)
@@ -218,10 +221,10 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-8"); got != nil {
 		t.Fatalf("a room without an agent has %v", *got)
 	}
-	// Back on its own container, the project names no agent elsewhere.
+	// Not told of its agents, qits-workspaces runs none of them.
 	f.sql("update front_desk set on_workspaces = false where project_id = 'p-alpha'")
 	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-7"); got != nil {
-		t.Fatalf("a room on the desk's own container has %v", *got)
+		t.Fatalf("a room nobody runs has %v", *got)
 	}
 }
 
@@ -235,25 +238,34 @@ func TestTheAgentsElsewhereAreKnownByTheirTokens(t *testing.T) {
 		t.Fatalf("a stranger is %q", name)
 	}
 	// Its desk deleted, the token is nobody's.
-	f.must(204, "DELETE", "/projects/p-alpha/agent-container", f.admin, nil)
+	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
 	if name, ok := named.Resolve(bg, "p-alpha", "tok-desk-elsewhere"); ok {
 		t.Fatalf("a token of an agent that is gone is %q", name)
 	}
 }
 
-func TestTheOldAddressSaysWhereTheAgentsAre(t *testing.T) {
-	f, _ := moved(t)
-	for _, name := range []string{"p-alpha", "alpha"} {
-		req, _ := http.NewRequestWithContext(bg, http.MethodGet, f.env.URL+"/projects/container/"+name+"/agent-sessions", nil)
-		req.Header.Set("Authorization", "Bearer "+f.admin)
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
+// Told, but not to be read back, a prompt is still taken; a refusal is passed on.
+func TestAPromptIsTakenWhateverIsReadAfter(t *testing.T) {
+	f, l := moved(t)
+	l.err = errors.New("not reachable")
+	got := f.must(200, "POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
+	if got["commandId"] != nil || got["state"] != "STARTING" || got["queued"] != true || len(l.told["id-desk"]) != 1 {
+		t.Fatal(got, l.told)
+	}
+	for want, err := range map[int]error{409: &workspaces.Refused{Status: 409, Message: "removed"}, 503: errors.New("connection reset")} {
+		l.tellErr = err
+		if code, body := f.call("POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"}); code != want {
+			t.Error(want, code, body)
 		}
-		body, _ := io.ReadAll(res.Body)
-		_ = res.Body.Close()
-		if res.StatusCode != http.StatusConflict || !strings.Contains(string(body), "qits agents list") {
-			t.Fatalf("%d %s", res.StatusCode, body)
-		}
+	}
+}
+
+// Before qits-workspaces was told of the agents, the sweep reads no desk and hands it nothing.
+func TestASweepWithoutADesk(t *testing.T) {
+	f := setup(t)
+	p := desk.Prompter{S: f.svc}
+	if p.Rest(bg, "p-alpha").Idle || p.Turn(bg, "p-alpha", "m", nil).Kind != desktriggers.TurnUnknown ||
+		p.Prompt(bg, "p-alpha", "x").Kind != desktriggers.PromptUnreachable || p.Submit(bg, "p-alpha") == "" {
+		t.Fatal("a desk that does not run is read")
 	}
 }

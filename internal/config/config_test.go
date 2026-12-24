@@ -145,13 +145,8 @@ func TestLoadWorkspaces(t *testing.T) {
 // deskNames are every desk setting, unset by deskEnv.
 var deskNames = []string{"QITS_PROJECTS_SYSTEM_URL", "QITS_PROJECTS_AGENT_IMAGE_REPO",
 	"QITS_PROJECTS_AGENT_IMAGE_VERSION", "QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "QITS_PROJECTS_REFINEMENT_IMAGE_VERSION",
-	"QITS_PROJECTS_DAEMON_API_TOKEN", "QITS_PROJECTS_DAEMON_API_PORT", "QITS_PROJECTS_DAEMON_HOOKS_PORT",
-	"QITS_PROJECTS_AGENT_CONFIGURATION_PATH", "QITS_PROJECTS_AGENT_TIMEZONE", "QITS_PROJECTS_AGENT_USER",
-	"QITS_PROJECTS_AGENT_MEMORY_LIMIT", "QITS_PROJECTS_AGENT_CPUS", "QITS_PROJECTS_AGENT_PIDS_LIMIT",
-	"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ", "QITS_PROJECTS_GIT_NAME", "QITS_PROJECTS_GIT_EMAIL", "QITS_TRUST_ANCHORS",
 	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL",
-	"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", "QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN",
-	"QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW"}
+	"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", "QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN"}
 
 func deskEnv(t *testing.T) {
 	t.Helper()
@@ -171,28 +166,8 @@ func TestTheDeskDefaults(t *testing.T) {
 	d := c.Desk
 	if d.SystemURL != "https://system.qits.example.test" || d.AgentImageRepo != "registry.qits.example.test/qits/workspace" ||
 		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != pinned(t) ||
-		d.DaemonAPIToken != "qits-projects-daemon" || d.DaemonAPIPort != 13338 || d.HooksPort != 13337 ||
-		d.ConfigurationPath != "/tmp/qits/agent-configuration.json" || d.User != "1000" || d.Memory != "2g" ||
-		d.PidsLimit != nil || d.OomScoreAdj != 800 || d.GitName != "qits" || d.GitEmail != "qits@local" ||
 		d.IdleTimeout != 4*time.Hour || d.SweepInterval != time.Minute ||
 		d.TriggerSweepInterval != 30*time.Second || d.TriggerGiveUp != 4*time.Hour || d.TriggerConfirmWithin != time.Minute || d.TriggerIdleWithin != 3*time.Minute {
-		t.Fatalf("%+v", d)
-	}
-}
-
-func TestTheDeskSettings(t *testing.T) {
-	deskEnv(t)
-	t.Setenv("QITS_PROJECTS_AGENT_PIDS_LIMIT", "64")
-	t.Setenv("QITS_PROJECTS_AGENT_CONFIGURATION_PATH", "")
-	t.Setenv("QITS_PROJECTS_DAEMON_API_PORT", "9000")
-	t.Setenv("QITS_TRUST_ANCHORS", " pem ")
-	c, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := c.Desk
-	if d.SystemURL != "https://system.qits.example.test" || *d.PidsLimit != 64 || d.ConfigurationPath != "" ||
-		d.DaemonAPIPort != 9000 || d.TrustAnchors != "pem" {
 		t.Fatalf("%+v", d)
 	}
 }
@@ -227,12 +202,9 @@ func TestTheDeskImageIsThePinNotASetting(t *testing.T) {
 }
 
 func TestBadDeskSettings(t *testing.T) {
-	for name, value := range map[string]string{"QITS_PROJECTS_AGENT_PIDS_LIMIT": "0",
-		"QITS_PROJECTS_DAEMON_API_PORT": "x", "QITS_PROJECTS_DAEMON_HOOKS_PORT": "70000",
-		"QITS_PROJECTS_AGENT_OOM_SCORE_ADJ": "high", "QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
+	for name, value := range map[string]string{"QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
 		"QITS_PROJECTS_DESK_SWEEP_INTERVAL": "-1s", "QITS_PROJECTS_SYSTEM_URL": "ftp://x",
-		"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL": "0s", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP": "soon",
-		"QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW": "later"} {
+		"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL": "0s", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP": "soon"} {
 		deskEnv(t)
 		t.Setenv(name, value)
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
@@ -241,27 +213,26 @@ func TestBadDeskSettings(t *testing.T) {
 	}
 }
 
-// Zero or less turns the idle rule and the quiet roll off (Java
-// RecentUseDemand and FrontDeskSpecRoll.quiet); unset is the default.
+// Zero or less turns the idle rule off (Java RecentUseDemand); unset is the
+// default.
 func TestZeroDisables(t *testing.T) {
 	for v, want := range map[string]time.Duration{"0": Never, "PT0S": Never, "-1h": Never, "2h": 2 * time.Hour, "": DefaultIdleTimeout} {
 		deskEnv(t)
 		t.Setenv("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", v)
-		t.Setenv("QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW", v)
 		c, err := Load()
-		if err != nil || c.Desk.IdleTimeout != want || (v != "" && c.Desk.QuietWindow != want) {
-			t.Fatalf("%q: %v %v %v", v, c.Desk.IdleTimeout, c.Desk.QuietWindow, err)
+		if err != nil || c.Desk.IdleTimeout != want {
+			t.Fatalf("%q: %v %v", v, c.Desk.IdleTimeout, err)
 		}
 	}
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	old := now.Add(-5 * time.Hour)
 	var unset Desk
-	if unset.Idle() != DefaultIdleTimeout || unset.Quiet() != DefaultQuietWindow || unset.Recent(&old, now) ||
+	if unset.Idle() != DefaultIdleTimeout || unset.Recent(&old, now) ||
 		unset.Recent(nil, now) || !unset.IdleFloor(now).Equal(now.Add(-DefaultIdleTimeout)) {
 		t.Fatal("unset is the default")
 	}
-	off := Desk{IdleTimeout: Never, QuietWindow: Never}
-	if off.Idle() != 0 || off.Quiet() != 0 || !off.Recent(&old, now) || off.Recent(nil, now) || off.IdleFloor(now).Unix() != 0 {
+	off := Desk{IdleTimeout: Never}
+	if off.Idle() != 0 || !off.Recent(&old, now) || off.Recent(nil, now) || off.IdleFloor(now).Unix() != 0 {
 		t.Fatal("off never expires")
 	}
 	set := Desk{IdleTimeout: 6 * time.Hour}
@@ -298,26 +269,5 @@ func TestTheIngressSettings(t *testing.T) {
 			t.Fatalf("%s: %v", k, err)
 		}
 		t.Setenv(k, "")
-	}
-}
-
-// The Go module prefix is empty unless it is set (qits-4830), and a value that
-// could make foreign modules the platform's own stops the start.
-func TestGoModulePrefix(t *testing.T) {
-	set(t)
-	t.Setenv("QITS_GO_MODULE_PREFIX", "") // restores the caller's value after the test
-	os.Unsetenv("QITS_GO_MODULE_PREFIX")
-	if c, err := Load(); err != nil || c.Desk.GoModulePrefix != "" {
-		t.Fatalf("unset: %q, %v", c.Desk.GoModulePrefix, err)
-	}
-	t.Setenv("QITS_GO_MODULE_PREFIX", " qits.a-b.example.org ")
-	if c, err := Load(); err != nil || c.Desk.GoModulePrefix != "qits.a-b.example.org" {
-		t.Fatalf("set: %q, %v", c.Desk.GoModulePrefix, err)
-	}
-	for _, bad := range []string{"", " ", "github.com", "qits.org", "qits.example.org/", "qits.Example.org", "qits.example.org,github.com", "qits.*.org"} {
-		t.Setenv("QITS_GO_MODULE_PREFIX", bad)
-		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_GO_MODULE_PREFIX") {
-			t.Errorf("%q: %v, want an error that names the setting", bad, err)
-		}
 	}
 }

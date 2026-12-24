@@ -35,7 +35,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/docs"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
-	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -424,12 +423,10 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 					"EntityCommented", "ReleaseRequestThreadCommented", "ApprovalRequirementChanged", "ReleaseRequestStateChanged",
 					"ReleaseRequestStalled", "TargetOomKilled", "ErrorIssueOpened", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
 					"TargetMaintenanceStarted", "TargetMaintenanceEnded"}},
-				{ConsumerID: desk.LeaseConsumerID, Names: []string{"TargetLeaseChanged"}},
 				{ConsumerID: internalcert.ListenerID, Names: internalcert.Events}}}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		idpTokensPact(t),
 		systemLeasesPact(t),
-		daemonPact(t),
 		githostPact(t),
 		releasePact(t),
 		workspacesPact(t),

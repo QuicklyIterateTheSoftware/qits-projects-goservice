@@ -505,46 +505,6 @@ func (q *Queries) ListRefinements(ctx context.Context) ([]Refinement, error) {
 	return items, nil
 }
 
-const listRefinementsWithoutToken = `-- name: ListRefinementsWithoutToken :many
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_id, token_value, token_subject, last_demand_at, session_id, session_state, session_detail, session_command_id from refinement where token_id is null order by id
-`
-
-func (q *Queries) ListRefinementsWithoutToken(ctx context.Context) ([]Refinement, error) {
-	rows, err := q.db.Query(ctx, listRefinementsWithoutToken)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Refinement
-	for rows.Next() {
-		var i Refinement
-		if err := rows.Scan(
-			&i.ID,
-			&i.EntityID,
-			&i.ProjectID,
-			&i.RepositoryID,
-			&i.Label,
-			&i.CreatedAt,
-			&i.CausationID,
-			&i.TokenID,
-			&i.TokenValue,
-			&i.TokenSubject,
-			&i.LastDemandAt,
-			&i.SessionID,
-			&i.SessionState,
-			&i.SessionDetail,
-			&i.SessionCommandID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const projectHasEntities = `-- name: ProjectHasEntities :one
 select exists (select 1 from entity where project_id = $1)
 `
@@ -656,32 +616,6 @@ type SetRefinementDemandParams struct {
 func (q *Queries) SetRefinementDemand(ctx context.Context, arg SetRefinementDemandParams) error {
 	_, err := q.db.Exec(ctx, setRefinementDemand, arg.ID, arg.LastDemandAt)
 	return err
-}
-
-const storeRefinementToken = `-- name: StoreRefinementToken :execrows
-update refinement set token_id = $2, token_value = $3, token_subject = $4
-where id = $1 and token_id is null
-`
-
-type StoreRefinementTokenParams struct {
-	ID           int64
-	TokenID      *string
-	TokenValue   *string
-	TokenSubject *string
-}
-
-// Stores a minted token on a room that holds none yet.
-func (q *Queries) StoreRefinementToken(ctx context.Context, arg StoreRefinementTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, storeRefinementToken,
-		arg.ID,
-		arg.TokenID,
-		arg.TokenValue,
-		arg.TokenSubject,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const upsertPromptDraft = `-- name: UpsertPromptDraft :one

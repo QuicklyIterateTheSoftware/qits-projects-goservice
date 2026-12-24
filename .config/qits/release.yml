@@ -39,7 +39,6 @@ contracts:
     qits-idp-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
     qits-system-goservice: { packages: [maven] }
-    qits-workspace-daemon: { packages: [maven] }
     qits-githost-goservice: { packages: [maven] }
     qits-release-service: { packages: [maven] }
     qits-workspaces-goservice: { packages: [maven] }

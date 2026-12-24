@@ -848,19 +848,6 @@
           ]
         },
         {
-          "operationId": "deleteFrontDesk",
-          "method": "DELETE",
-          "path": "/projects/api/projects/{projectId}/agent-container",
-          "status": 204,
-          "file": "a-project-exists/deleteFrontDesk.json",
-          "frozen": {
-            "ids": [],
-            "instants": [],
-            "strings": [],
-            "listFilteredTo": null
-          }
-        },
-        {
           "operationId": "deleteProject",
           "method": "DELETE",
           "path": "/projects/api/projects/{projectId}",
@@ -891,19 +878,6 @@
             "strings": [
               "$.cloneUrl"
             ],
-            "listFilteredTo": null
-          }
-        },
-        {
-          "operationId": "getFrontDesk",
-          "method": "GET",
-          "path": "/projects/api/projects/{projectId}/agent-container",
-          "status": 200,
-          "file": "a-project-exists/getFrontDesk.json",
-          "frozen": {
-            "ids": [],
-            "instants": [],
-            "strings": [],
             "listFilteredTo": null
           }
         },
@@ -956,19 +930,6 @@
           "publishes": [
             "ProjectChanged"
           ]
-        },
-        {
-          "operationId": "stopFrontDesk",
-          "method": "POST",
-          "path": "/projects/api/projects/{projectId}/agent-container/stop",
-          "status": 200,
-          "file": "a-project-exists/stopFrontDesk.json",
-          "frozen": {
-            "ids": [],
-            "instants": [],
-            "strings": [],
-            "listFilteredTo": null
-          }
         },
         {
           "operationId": "updateProject",
@@ -1276,33 +1237,6 @@
             "strings": [
               "$.messages[*].message",
               "$.messages[*].events[*].itemRef"
-            ],
-            "listFilteredTo": null
-          }
-        }
-      ]
-    },
-    {
-      "name": "a project whose front desk can be leased",
-      "slug": "a-project-whose-front-desk-can-be-leased",
-      "params": {
-        "projectId": "00000000-0000-4000-8000-000000000001"
-      },
-      "dependsOn": [],
-      "operations": [
-        {
-          "operationId": "ensureFrontDesk",
-          "method": "POST",
-          "path": "/projects/api/projects/{projectId}/agent-container/ensure",
-          "status": 200,
-          "file": "a-project-whose-front-desk-can-be-leased/ensureFrontDesk.json",
-          "frozen": {
-            "ids": [],
-            "instants": [
-              "$.container.queuedAt"
-            ],
-            "strings": [
-              "$.container.pinnedDaemonVersion"
             ],
             "listFilteredTo": null
           }

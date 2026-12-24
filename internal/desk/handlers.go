@@ -23,8 +23,6 @@ import (
 
 const prefix = "/projects/api"
 
-func itoa(n int) string { return strconv.Itoa(n) }
-
 // writeMessage answers a refusal of the agents and front-desk APIs:
 // {"reason": ...} (Java Refusal).
 func writeMessage(w http.ResponseWriter, status int, reason string) {
@@ -53,23 +51,13 @@ func (s *Service) reaches(ctx context.Context, id string) error {
 	return access.RequireCallerProject(caller.From(ctx), id)
 }
 
-// bound is reaches for the agent-container doors (Java
-// AgentContainerController.requireDeskProject): a platform-wide caller is not
-// even read the project, so an unknown id answers ABSENT to it.
-func (s *Service) bound(ctx context.Context, id string) error {
-	if caller.From(ctx).IsPlatformWide() {
-		return nil
-	}
-	return s.reaches(ctx, id)
-}
-
 // unknown is a 404 refusal of the agents and front-desk APIs, which say it as
 // {"reason": ...}.
 type unknown string
 
 func (u unknown) Error() string { return string(u) }
 
-// known reads the project for the relays: a missing one is unknown, then the
+// known reads the project for the agents' doors: a missing one is unknown, then the
 // desk is bound to it.
 func (s *Service) known(ctx context.Context, id string) error {
 	if _, err := s.q().GetProject(ctx, id); errors.Is(err, pgx.ErrNoRows) {
@@ -80,7 +68,7 @@ func (s *Service) known(ctx context.Context, id string) error {
 	return access.RequireCallerProject(caller.From(ctx), id)
 }
 
-// refuse answers err on a relay.
+// refuse answers err on one of them.
 func (s *Service) refuse(w http.ResponseWriter, r *http.Request, err error) {
 	var u unknown
 	if errors.As(err, &u) {
@@ -104,7 +92,7 @@ func agentNamed(name string) (Agent, error) {
 }
 
 func (s *Service) promptDesk(ctx context.Context, projectID, text string) Reply {
-	return s.PromptDesk(ctx, projectID, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
+	return s.prompt(ctx, projectID, DeskAgent.Name, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
 }
 
 // agentRefusal is a refusal of startAgent, whose own ones say a reason.
@@ -112,49 +100,6 @@ func agentRefusal[A any](answer func(apigen.NamedAgentRefusal) A) func(apigen.Re
 	return func(r apigen.Refusal) A {
 		return answer(apigen.NamedAgentRefusal{Message: r.Message, Error: r.Error, Code: r.Code})
 	}
-}
-
-func (s *Service) ensureFrontDesk(ctx context.Context, call apigen.EnsureFrontDeskCall) (none apigen.EnsureFrontDeskAnswer, _ error) {
-	if err := s.bound(ctx, call.ProjectID()); err != nil {
-		return none, err
-	}
-	st, err := s.Ensure(ctx, call.ProjectID())
-	if err != nil {
-		return none, err
-	}
-	return apigen.EnsureFrontDesk200(s.container(ctx, st)), nil
-}
-
-func (s *Service) stopFrontDesk(ctx context.Context, call apigen.StopFrontDeskCall) (none apigen.StopFrontDeskAnswer, _ error) {
-	if err := s.bound(ctx, call.ProjectID()); err != nil {
-		return none, err
-	}
-	st, err := s.Stop(ctx, call.ProjectID())
-	if err != nil {
-		return none, err
-	}
-	return apigen.StopFrontDesk200(s.container(ctx, st)), nil
-}
-
-func (s *Service) getFrontDesk(ctx context.Context, call apigen.GetFrontDeskCall) (none apigen.GetFrontDeskAnswer, _ error) {
-	if err := s.bound(ctx, call.ProjectID()); err != nil {
-		return none, err
-	}
-	st, err := s.Get(ctx, call.ProjectID())
-	if err != nil {
-		return none, err
-	}
-	return apigen.GetFrontDesk200(s.container(ctx, st)), nil
-}
-
-func (s *Service) deleteFrontDesk(ctx context.Context, call apigen.DeleteFrontDeskCall) (none apigen.DeleteFrontDeskAnswer, _ error) {
-	if err := s.bound(ctx, call.ProjectID()); err != nil {
-		return none, err
-	}
-	if err := s.Remove(ctx, call.ProjectID()); err != nil {
-		return none, err
-	}
-	return apigen.DeleteFrontDesk204(), nil
 }
 
 // PromptFrontDesk answers POST /projects/api/projects/{projectId}/front-desk/prompt.
@@ -180,7 +125,7 @@ func (a API) GetFrontDeskLastAnswer(w http.ResponseWriter, r *http.Request) {
 		a.refuse(w, r, err)
 		return
 	}
-	a.deskAnswer(r.Context(), r.PathValue("projectId")).write(w)
+	a.lastAnswer(r.Context(), r.PathValue("projectId"), DeskAgent.Name).write(w)
 }
 
 func (s *Service) listAgents(ctx context.Context, call apigen.ListAgentsCall) (none apigen.ListAgentsAnswer, _ error) {
@@ -224,7 +169,7 @@ func (a API) PromptAgent(w http.ResponseWriter, r *http.Request) {
 		reply.write(w)
 		return
 	}
-	if _, err := a.Ensure(r.Context(), id); err != nil {
+	if err := a.Ensure(r.Context(), id); err != nil {
 		app.WriteError(w, r, a.D.Log, err)
 		return
 	}
@@ -245,7 +190,7 @@ func (s *Service) startAgent(ctx context.Context, call apigen.StartAgentCall) (n
 		return none, err
 	}
 	if a == DeskAgent {
-		_, err = s.Ensure(ctx, id)
+		err = s.Ensure(ctx, id)
 	} else {
 		err = s.StartAgent(ctx, id, a)
 	}
@@ -275,12 +220,7 @@ func (a API) GetAgentLastAnswer(w http.ResponseWriter, r *http.Request) {
 		a.refuse(w, r, err)
 		return
 	}
-	id := r.PathValue("projectId")
-	if named != DeskAgent {
-		a.AgentLastAnswer(r.Context(), id, named).write(w)
-		return
-	}
-	a.deskAnswer(r.Context(), id).write(w)
+	a.lastAnswer(r.Context(), r.PathValue("projectId"), named.Name).write(w)
 }
 
 func (s *Service) listDeskTriggerMessages(ctx context.Context, call apigen.ListDeskTriggerMessagesCall) (none apigen.ListDeskTriggerMessagesAnswer, _ error) {

@@ -65,13 +65,6 @@ components:
           type: array
           items:
             type: string
-    AgentContainerResponse:
-      type: object
-      required: [container]
-      properties:
-        container:
-          $ref: "#/components/schemas/ContainerView"
-          description: "The project's front desk, as this service last observed it."
     AgentHarness:
       type: string
       enum:
@@ -190,16 +183,6 @@ components:
       enum:
       - SKIP_PERMISSIONS
       - PROMPT
-    AgentRuntimeStatus:
-      type: string
-      enum:
-      - RUNNING
-      - STOPPED
-      - PROVISIONING
-      - FAILED
-      - ABSENT
-      - QUEUED
-      - UNAVAILABLE
     AgentSurfaceConfigurationDto:
       type: object
       required: [surface, harness, model, effort, remoteControl, permissionMode, activityTracking,
@@ -424,39 +407,6 @@ components:
           $ref: "#/components/schemas/Instant"
         editable:
           type: boolean
-    ContainerView:
-      type: object
-      required: [runtimeStatus, daemonConnected, daemonVersion, pinnedDaemonVersion,
-        daemonVersionStale, failureDetail, targetId, targetName, lifecycle,
-        queuedAt]
-      properties:
-        runtimeStatus:
-          $ref: "#/components/schemas/AgentRuntimeStatus"
-        daemonConnected:
-          type: boolean
-        daemonVersion:
-          type: [string, "null"]
-        pinnedDaemonVersion:
-          type: [string, "null"]
-        daemonVersionStale:
-          type: boolean
-        failureDetail:
-          type: [string, "null"]
-        targetId:
-          oneOf:
-          - $ref: "#/components/schemas/UUID"
-          - type: "null"
-        targetName:
-          type: [string, "null"]
-          description: "The name of the target targetId names; null when targetId is, or its name
-            could not be read."
-        lifecycle:
-          $ref: "#/components/schemas/FrontDeskLifecycle"
-        queuedAt:
-          type: [string, "null"]
-          format: date-time
-          # As Java writes it, like Instant.
-          x-qits-raw: true
     CreateProjectRequest:
       type: object
       required: [name, dns]
@@ -1738,8 +1688,7 @@ components:
             \ it ran"
         commandId:
           type: [string, "null"]
-          description: "The daemon's command running it now — the terminal is /projects/container/{projectId}/terminal/commands/{commandId};\
-            \ null while none runs"
+          description: "The command running it now; null while none runs"
         agentId:
           type: string
           description: "Its agent at qits-workspaces while that service runs it, else\
@@ -2231,8 +2180,9 @@ components:
           type: [string, "null"]
         deskBase:
           type: string
-          description: "The address of the project's desk below this service, /projects/container/{project}/,\
-            \ the project named by its slug"
+          description: "/projects/container/{project}/, the project named by its slug: where the\
+            \ project's desk was reached until qits-workspaces ran it. Nothing answers there\
+            \ any more; use agentId"
         agentId:
           type: string
           description: "The session's agent at qits-workspaces while that service runs\
@@ -5384,207 +5334,6 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
-  /projects/api/projects/{projectId}/agent-container:
-    get:
-      operationId: getFrontDesk
-      parameters:
-      - name: projectId
-        description: "The project: its slug, its name or its id."
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AgentContainerResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "404":
-          description: "It is not there"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "409":
-          description: "It cannot be done now, or the name names several"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      summary: Get
-      tags:
-      - Agent Container Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:agent
-    delete:
-      operationId: deleteFrontDesk
-      summary: "Delete the project's front desk: its container, its volume and its\
-        \ token"
-      parameters:
-      - name: projectId
-        description: "The project: its slug, its name or its id."
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "204":
-          description: "The desk is gone, or there was none"
-        "401":
-          description: Not Authorized
-        "403":
-          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "404":
-          description: "It is not there"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "409":
-          description: "It cannot be done now, or the name names several"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      tags:
-      - Agent Container Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-  /projects/api/projects/{projectId}/agent-container/ensure:
-    post:
-      operationId: ensureFrontDesk
-      parameters:
-      - name: projectId
-        description: "The project: its slug, its name or its id."
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AgentContainerResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "404":
-          description: "It is not there"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "409":
-          description: "It cannot be done now, or the name names several"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "503":
-          description: "A service this one needs is not there"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      summary: Ensure
-      tags:
-      - Agent Container Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-  /projects/api/projects/{projectId}/agent-container/stop:
-    post:
-      operationId: stopFrontDesk
-      parameters:
-      - name: projectId
-        description: "The project: its slug, its name or its id."
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AgentContainerResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "404":
-          description: "It is not there"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "409":
-          description: "It cannot be done now, or the name names several"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "503":
-          description: "A service this one needs is not there"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      summary: Stop
-      tags:
-      - Agent Container Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
   /projects/api/projects/{projectId}/agents:
     get:
       summary: "The project's named agents: the desk, then every other, prompted or\
@@ -10405,7 +10154,7 @@ x-qits-action-groups:
       one's front desk, agents talks to one's named agents, refinements lists one's refinement
       rooms, wrapper-closings shows where its VERIFIED tickets' wrapper closings stand, reconcile
       reads one's project.yml again and re-asserts its domain, agent-capabilities shows what the
-      agent harnesses can do, agent-sessions lists the agent sessions one's desk container ran."
+      agent harnesses can do."
   ideas:
     summary: "A project's ideas: short, titled notes that an epic or a ticket names as its inspiration
       (\"inspiredBy\")."
@@ -10570,39 +10319,6 @@ x-qits-subtrees:
       operationId: otherWorkSubpath
       x-qits-open: "Only a 404: a path of this shape other than /projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content
         names nothing. That one is an operation above, with its roles."
-  /projects/container/:
-    description: "The proxy to a project's desk: /projects/container/{project}/…, the project\
-      \ named by its slug or its id."
-    get:
-      operationId: getProjectContainer
-      security:
-      - SecurityScheme: [qits:admin, qits:admin-agent, qits:desk-admin, qits:system]
-    post:
-      operationId: postProjectContainer
-      security:
-      - SecurityScheme: [qits:admin, qits:admin-agent, qits:desk-admin, qits:system]
-    put:
-      operationId: putProjectContainer
-      security:
-      - SecurityScheme: [qits:admin, qits:admin-agent, qits:desk-admin, qits:system]
-    patch:
-      operationId: patchProjectContainer
-      security:
-      - SecurityScheme: [qits:admin, qits:admin-agent, qits:desk-admin, qits:system]
-    delete:
-      operationId: deleteProjectContainer
-      security:
-      - SecurityScheme: [qits:admin, qits:admin-agent, qits:desk-admin, qits:system]
-  /projects/daemon/stream/:
-    get:
-      operationId: openDaemonStream
-      x-qits-any-caller: A desk daemon's dial-back (WebSocket). The one-time nonce in the path names
-        its stream; any other is a 404.
-  /projects/daemon/{projectId}:
-    get:
-      operationId: openDaemonControl
-      security:
-      - SecurityScheme: [qits:agent, qits:system]
   /projects/q/:
     get:
       operationId: probes

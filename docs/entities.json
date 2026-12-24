@@ -748,26 +748,26 @@
       "dtos": [],
       "operations": [
         {
-          "operationId": "ensureFrontDesk",
-          "method": "POST",
-          "path": "/projects/api/projects/{projectId}/agent-container/ensure",
-          "dto": "AgentContainerResponse",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getFrontDesk",
+          "operationId": "getFrontDeskLastAnswer",
           "method": "GET",
-          "path": "/projects/api/projects/{projectId}/agent-container",
-          "dto": "AgentContainerResponse",
+          "path": "/projects/api/projects/{projectId}/front-desk/last-answer",
+          "dto": "FrontDeskLastAnswer",
           "kind": "schema",
           "cardinality": "single"
         },
         {
-          "operationId": "stopFrontDesk",
+          "operationId": "promptFrontDesk",
           "method": "POST",
-          "path": "/projects/api/projects/{projectId}/agent-container/stop",
-          "dto": "AgentContainerResponse",
+          "path": "/projects/api/projects/{projectId}/front-desk/prompt",
+          "dto": "FrontDeskPromptResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "startAgent",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/agents/{name}/start",
+          "dto": "NamedAgent",
           "kind": "schema",
           "cardinality": "single"
         }
@@ -846,7 +846,7 @@
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.LegacyPlacement",
       "table": "legacy_placement",
       "marking": "technical",
-      "reason": "Left from the retired front-desk runner: lets a desk's first lease adopt the old container and volume, then is deleted. Nothing reads it but that adoption",
+      "reason": "Left from the retired front-desk runner. Nothing reads or writes it any more; a later release drops it",
       "projectionOf": null,
       "knownGap": null,
       "dtos": [],

@@ -483,7 +483,6 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	b := blockOf(written.Entity, s.D.Clock())
 	if was != b.blocked && (written.Archetype == lifecycle.Ticket || written.Archetype == lifecycle.Epic) {
 		s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, written.Entity, b))
-		s.noteTheRoom(ctx, written.Entity)
 	}
 	return Block{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), written.ProjectID), written.Number), Archetype: enum.Of(apigen.ParseArchetype, written.Archetype), Status: written.Status, Blocked: b.blocked,
 		BlockSource: enum.Or(b.source), BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy)}, nil

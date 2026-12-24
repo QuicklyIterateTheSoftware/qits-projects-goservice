@@ -3,7 +3,6 @@ package contracts_test
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -35,17 +34,10 @@ func (b stateBearer) Token(context.Context) (string, error) {
 }
 
 // idpTokensPact is this service's calls to qits-idp's tokens API (a
-// refinement room's token, qits-3393) and to its list of users, from its golden masters. The
-// commission's body is the one this service sends: the recording's is the
-// provider's fixture.
+// refinement room's token, qits-3393) and to its list of users, from its golden masters.
 func idpTokensPact(t *testing.T) contracts.ConsumerPact {
 	idp := contracts.MustReadGoldenMasters(t, idpgoldenmasters.FS, "qits-idp-service")
 	auth := map[string]string{"Authorization": "{authorization}"}
-	claims := map[string]string{"project": "00000000-0000-4000-8000-000000000001", "entity": "00000000-0000-4000-8000-000000000002"}
-	body, err := json.Marshal(map[string]any{"contextKind": "refinement", "contextId": "1", "claims": claims, "gitRefs": []string{}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	reconcile := contracts.OnSchedule("refinement.Service.Reconcile")
 	// consumes: a token that is gone is so by the 404's code (qits-4626).
 	deleted := func(trigger contracts.Trigger, state, variant string, consumes ...string) contracts.GoldenRow {
@@ -69,17 +61,6 @@ func idpTokensPact(t *testing.T) contracts.ConsumerPact {
 				if err == nil && (len(got) != 1 || got[0].Subject != op.Params["userId"] || got[0].Username == "") {
 					err = fmt.Errorf("read %+v", got)
 				}
-				return err
-			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("startWorkRefinement"), State: "a service client with the system role",
-			OperationID: "commissionToken", Client: idpTokensClient, RequestHeaders: auth, Body: body, BodyType: "application/json",
-			Consumes: []string{"tokenId", "token", "subject"},
-			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c, err := tokensOf(base, op)
-				if err != nil {
-					return err
-				}
-				_, err = c.Commission(ctx, "refinement", "1", claims, nil)
 				return err
 			}},
 		deleted(contracts.OnOperation("discardRefinement"), "a commissioned token", ""),

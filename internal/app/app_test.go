@@ -15,7 +15,6 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/apicall"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -172,9 +171,6 @@ func TestUnsetSeams(t *testing.T) {
 	r := d.ReleasesOf()
 	d.RoomsOf().DiscardOf(ctx, "e")
 	tokens := d.IdpTokensOf()
-	if _, err := tokens.Commission(ctx, "refinement", "1", nil, nil); !errors.Is(err, idptokens.ErrNotWired) {
-		t.Fatal("an unset idp commissions", err)
-	}
 	if tokens.Delete(ctx, "t") {
 		t.Fatal("an unset idp deletes")
 	}

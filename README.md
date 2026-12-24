@@ -25,7 +25,7 @@ from `docs/openapi.yml`, see "The generated API".
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394, served |
-| `/projects/{id}/agent-container`, front desk, desk triggers, named agents, `/pins`, the desk daemon's sockets and proxy | 15 | qits-3395, served |
+| front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
 | dispatch, agent waiting | 3 | qits-3396, served |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
 
@@ -52,8 +52,8 @@ ServeMux refuses the pair. So the first is registered with parameters for its la
 checks them itself (`Route.Loose`).
 
 A pitch's agent is a named agent of the project: `app.Deps.NamedAgents` (the desk's resolver)
-names the agent a token subject belongs to, from the agent's own row or the desk's session and
-delivery tokens.
+names the agent a token subject belongs to, from what qits-workspaces said of its agents or, for
+older entries, from the tokens this service minted itself before (qits-4856).
 
 The repository writes are a third seam, `app.Deps.Repositories`: `internal/repostub` answers the
 wrapper row and a project's `qits-agent-config` row as created, creating neither, and deletes
@@ -70,23 +70,17 @@ project's front desk. Java's limits stay: 4 rooms wanted at once per project (40
 bytes.
 
 - **A room is a session of the desk** (`app.Deps.Desk`): its `deskStatus` and `deskDetail` are the
-  desk's state, and each open, demand, stop, discard and token mint tells the desk, which pushes
-  the room's credentials and sessions to a connected daemon. `ensure-container` still answers a
+  desk's state, and each open, demand, stop and discard tells qits-workspaces which sessions the
+  project wants. `ensure-container` still answers a
   fresh `technicalProcessId` that is stored nowhere. Java keeps a settled process under it in
   memory, readable only through `GET /technical-processes/{id}/events`, and that API moves to the
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
   id, the landing app reads only qits-workspaces' processes. Storing it here would have no reader
   (qits-3455 leaves it; the cutover decides who answers that path).
-- **A room hears its entity change** (Java `RefinementSessions.entityChanged`, qits-3455): a move,
-  a block or unblock, a wait that crossed the debounce and a retitle of an epic or a ticket send
-  the desk's daemon its sessions list again, which carries the entity as it is now. A retitle also
-  tells the item's agent, when this service owns the dispatch (Java `AgentEntitySignals.onRetitled`).
-- **Each room has its own qits-idp token** (`internal/idptokens`, `app.Deps.Tokens`): kind
-  `refinement`, the room id as context, claims `project` and `entity`, no git refs. It is minted at
-  open and revoked at discard. Without a client secret nothing is minted and each try logs a warning.
-  At start and every hour, the reconcile revokes the refinement tokens no room holds (older than 5
-  minutes) and mints those missing, and the sweep discards rooms whose item is gone. No answer, log
-  or event carries a token value.
+- **A room's token is minted by qits-workspaces**, as every agent's. This service still holds the ones
+  it minted before (kind `refinement`, `app.Deps.Tokens`): a discard revokes its room's, and at start
+  and every hour the reconcile revokes those no room holds (older than 5 minutes). The hourly sweep
+  also discards rooms whose item is gone. No answer, log or event carries a token value.
 - **The work APIs discard rooms through `app.Deps.Refinements`**: the status move to a resolved
   status and the delete. The batch transition and PUT do not, as in Java.
 - **An epic's dossier inlines figures** from its room through `app.Deps.Figures`.
@@ -108,93 +102,46 @@ The guide reads its parts and each holder's brief from these surfaces.
 The ad-hoc guide has one more part, fixed in the code, for a caller with `qits:admin-agent` (qits-5065);
 the hash is that of the text the caller gets.
 
-A credential's value is read in one place: the agent configuration document a desk's container
-spec carries (`DocumentForSpec`), built in process. `GET /agent-configuration` answers a readout of
+A credential's value is read in one place: the agent configuration document that qits-workspaces
+fetches for its agents (`DocumentForSpec`). `GET /agent-configuration` answers a readout of
 it instead, each external server with `credentialSet` and no `headerValue`, to every role Java admits
 there (qits-3435: it used to carry the value, `qits:agent` included). No answer, log line, revision
 snapshot, event or error carries it.
 
 ## The front desk
 
-`internal/desk` (Java `deskhost`, `agenthost` and `targethost/DeskLeases`) and `internal/daemon`
-(the daemon's wire). Each project has at most one desk: a container on a qits-system target, held
-by a `DESK` lease, that runs the project's daemon (`qits-projects-daemon`). The daemon dials this
-service's control socket, and this service reaches the daemon's own API back through that socket.
-
-**How a desk runs.**
+`internal/desk`. Each project has at most one desk. Its agents run in qits-workspaces (qits-4851): the
+desk itself, the UI builder and one session for each refinement room in use. This service says which of
+them a project wants and answers the front desk's and the agents' APIs from what qits-workspaces tells
+of them. It starts no container, takes no lease and mints no token for them (qits-4856).
 
 1. Something wants the desk (`FrontDeskDemand`): the project's lifecycle `ALWAYS_ON`, delivery on, a
-   use within the idle window (4 hours), a refinement room in use, or a named agent in use. Then
-   its row is `desired RUNNING` and it is queued.
-2. A wanted desk without a lease gets one. This service mints the desk's token (idp kind
-   `agent-container`), composes the container spec around it (`FrontDeskSpecs`: image, env,
-   limits; the hash leaves the trust anchors out) and asks qits-system for a lease
-   (`POST /leases`, slot `DESK`, work volume `desk-<projectId>`). The lease's state comes back
-   through the keeper: QUEUED, GRANTED (provisioning), RUNNING, EXITED and FAILED (the lease is
-   ended and the token revoked), ENDED (a wanted desk is leased again).
-3. The daemon dials `wss://projects.qits.<domain>/projects/daemon/<projectId>` with the desk's
-   token and says hello. This service sends it its sessions' credentials (the desk's session or
-   delivery token, the desk's agents', each room's and each named agent's) and the sessions it is
-   to keep (the desk's own, one per room, one per named agent asked for).
-4. The prompt APIs reach the daemon's API (`front-desk/prompt`, `front-desk/last-answer`,
-   `named-agents/…`) through a tunnel: an `openStream` frame, the daemon dials back
-   `/projects/daemon/stream/<nonce>`, and the request crosses that stream with this service's own
-   daemon bearer.
-5. A desk no longer wanted has its lease ended; removing it also purges its work volume once the
-   lease has ended.
+   use within the idle window (4 hours), a refinement room in use, or a named agent in use. Then its
+   row is `desired RUNNING`.
+2. `desk.Runner` (`internal/workspaces`) is told the agents the project wants, each with its surface,
+   its role and the session it resumes. A desk nobody wants is told as none.
+3. What it answers is kept: who runs each session (`runner_agent`), and each session's id and state on
+   the desk, the named agent and the room.
+4. The prompt and last-answer APIs ask the agent there. A prompt is queued until the agent's session
+   takes it; an agent that qits-workspaces has not started yet is a 503.
 
-**Seams.** qits-idp through `app.Deps.Tokens` (`internal/idptokens`); qits-system through
-`systemleases.Leases` (`internal/systemleases`); the daemon through `daemon.Host`. The spec carries
-the desk's token and the agent configuration document with its MCP credential values: it is never
-logged, never in an event, an error or an answer.
+**The keeper.** Runs at start and every `QITS_PROJECTS_DESK_SWEEP_INTERVAL`: it tells qits-workspaces the
+agents of every project again and reads their state. The desk has no timer of its own (owner ruling):
+nothing prompts it on a schedule.
 
-**The keeper.** Runs at start and every `QITS_PROJECTS_DESK_SWEEP_INTERVAL`: it makes the desks the
-projects want, clears a lease's failure, starts and ends leases, reads every lease and rolls a
-desk onto a spec its settings changed. The desk has no timer of its own (owner ruling): nothing
-prompts it on a schedule.
+**Named agents**: `desk` (surface `project.work`, the desk's own session) and `ui-builder` (surface
+`project.ui-builder`). `NamedAgentStateChanged` is published when an agent's state moves, off the
+request; one look per project runs at a time in a process, so an older reading never follows a newer
+one.
 
-Last it ends the desk leases no desk holds (qits-4627): what a removal whose end failed, or a start
-that died before it recorded its lease, leaves behind, and what would refuse the project's next desk
-for good. Only a lease that is surely this service's is ended: `ownerApp` this application, slot
-`DESK`, work volume `desk-<ownerRef>`, live and not yet ENDING. It must be older than 10 minutes by
-qits-system's own `requestedAt`, and found without a desk in two passes in a row; the leases are read
-before the desks, and a pass that fails to read either ends nothing. The work volume stays, because
-the lease does not say whether its desk was removed.
-
-**Capability relay and stale resolvers** (qits-3455). On a
-daemon's hello, `agents/available` is read and recorded in the harness capability catalogue
-(`AgentCapabilityRelay`): one window per project, a daemon not ready (no answer, non-2xx other than
-404, an empty body) is asked again up to 12 times with a wait doubling from 2 s to 30 s, and a
-window that ends unanswered is a warning. The keeper keeps what each lease listing says of its
-resolvers; a RUNNING desk whose spec is unchanged and whose lease reads stale is refreshed between
-turns (`POST /system/api/leases/{id}/refresh`), once per generation until 30 minutes have passed,
-and not on a reading made within 2 minutes of a roll. Java's settings for the relay's pace and the
-cooldown are constants here.
-
-**The quiet roll** (Java `FrontDeskSpecRoll.rollOne`, qits-3455). A RUNNING desk whose spec changed
-rolls only once it is quiet: nothing happened in its container (heartbeats aside) within
-`QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW` and no agent is busy or waiting. A change of the project's
-lifecycle or delivery asks for a roll instead (`roll_requested_at`): that roll waits only for the
-running turn to end, and is dropped when the composed spec is already the applied one. A desk not
-yet RUNNING rolls at once. The log says why each desk was rolled. Java logs the waits as warnings;
-here they are information, because the keeper looks every minute where Java's sweep looked every 15.
-
-The quiet window counts across a replacement of the service (qits-4794). The last use is the later of
-what this process heard and `front_desk.last_demand_at`, which daemon frames stamp at most once a
-minute, so after a replacement the window can end up to a minute early. A daemon tells its sessions'
-last activity again when it reconnects; that counts at the time the frame names, not as a new use. A
-new process that has heard of no use from a RUNNING desk's daemon neither rolls the desk nor refreshes
-its lease for its first 2 minutes, since it cannot know whether a turn runs. After that it goes by the
-stamp, so a desk whose daemon never connects still rolls.
-
-**Named agents** (`NamedAgents`, `NamedAgentHost`): `desk` (surface `project.work`, the desk's own
-session) and `ui-builder` (surface `project.ui-builder`). Each has its own idp token (kind
-`named-agent`). A prompt to an agent whose session is not up is held (202 STARTING) and delivered
-when the daemon says hello or reports sessions; a second one is a 409. One delivery runs at a time,
-also beside a second process (a Postgres advisory lock, freed with its connection). A held prompt is
-cleared only once the daemon answered for it, so one whose answer never came is typed again rather
-than lost. `NamedAgentStateChanged` is published when an agent's state moves, off the request; one
-look per project runs at a time in a process, so an older reading never follows a newer one.
+**What the leased desks left** (qits-4856). Until 2026-12-23 this service ran the desks itself, in a
+container leased at qits-system. Nothing reads or writes these columns any more; the next release may
+drop them: `front_desk.queued_at`, `placed_at`, `spec_json`, `spec_hash`, `reported_state`,
+`reported_spec_hash`, `reported_at`, `failure_detail`, `roll_requested_at`, `lease_id`, `target_id`,
+`adopted_volume` and `lease_detail`, `named_agent.pending_prompt`, and the table `legacy_placement`. The
+token columns of `front_desk`, `named_agent` and `refinement` are still read, for the subjects older
+comments name and to revoke the tokens. An installation whose desks are still leased must run the
+release that moves them before this one: no code here ends a lease.
 
 **One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
 there is no second one. `caller.IsPlatformDesk` is the rule: a token with `qits:desk` and no wider
@@ -213,9 +160,9 @@ about; the message ends it with `[project <slug>]` unless that is `qits`. A clos
 project that declared it.
 No time is set for collecting (qits-5067, owner ruling): an idle desk is sent the open window at once,
 and a desk that works collects until its turn ends. The end of a turn is the signal by which the agents
-get their notices: qits-workspaces' `AgentActivityChanged` with `waitingSince`, or the IDLE frame of a
-desk this service leases. It, and every admitted event, wakes the sweep; `_SWEEP_INTERVAL` is only the
-floor under a lost signal. A window closes only while no other one of the project is OWED, SENT or
+get their notices: qits-workspaces' `AgentActivityChanged` with `waitingSince`. It, and every admitted
+event, wakes the sweep; `_SWEEP_INTERVAL` is only the floor under a lost signal.
+A window closes only while no other one of the project is OWED, SENT or
 QUEUED and a turn ended after the last message was taken, so that a burst starts one turn, though the
 desk still reads idle just after a message; a desk that shows no turn holds the next one up for
 `_CONFIRM_WITHIN`. A desk that is stopped or being made again is not idle: its window stays open.
@@ -294,23 +241,15 @@ Where it is stricter than Java, on purpose:
 **Boot and background parts** (qits-3455):
 
 - **Desk token reconcile** (Java `FrontDeskTokenReconcile`), in the keeper's first pass and hourly,
-  so only when the desks are owned: this service's desk, delivery, session and named-agent tokens
-  that no desk or named agent row holds are revoked; one minted within 5 minutes, and any token
-  after a failed listing, is left alone. Java's other half, revoking the desk token of a desk with
-  no lease, is not ported: a lease's end clears and revokes it here, and the listing catches a
-  missed end.
-- **Lease events** (Java `TargetLeaseEvents`, its event half), only when owned: the durable
-  listener `projects-goservice-desk-leases` applies qits-system's `TargetLeaseChanged` of a DESK
-  lease to the desk that holds it; a lease no desk holds changes nothing. Like Java it reads any
-  publisher. Its reconcile half is the keeper's listing.
+  while qits-workspaces runs the desks: this service's older desk, delivery, session and named-agent
+  tokens that no desk or named agent row holds are revoked; one minted within 5 minutes, and any
+  token after a failed listing, is left alone.
 - **Project config at boot** (Java `ProjectConfigBootPass`): each project's `project.yml` is
   re-asserted and its `ProjectChanged` restated. It runs at every boot, beside serving. A
   `project.yml` that could not be read keeps the stored configuration and is asked for again, after
   10 s and then ever later, up to an hour apart (qits-4626).
 - **Idea statuses at boot** (Java `IdeaStatusReconcile`): every idea's status is re-derived; one
   that moved is fixed, named in a warning and announced.
-- **Horizon check** (Java `AgentActivityHorizonAudit`): a quiet window no shorter than the activity
-  rollup's 4-hour horizon is named in a warning at start.
 - **SIGHUP** is a log line, not a stop (Java `HangupImmunity`).
 
 Dropped, with the reason:
@@ -327,18 +266,11 @@ Dropped, with the reason:
   boot, what a path retired in 2026 left at qits-idp or on the hosts (runner clients, refinement
   containers, direct agent containers). Java runs them at every boot until the cutover, and nothing
   this service does creates such leftovers.
-- Legacy placement pins and adoption, and the explicit legacy target override: they adopt a desk
-  still run by the retired runner into its first lease (Java's notes, epic qits-1481). The
-  `legacy_placement` table is kept for the import; the cutover checks it is empty in Java's
-  database first.
 
 The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps. The import copies the rows
 of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are, with
 two transformations: `front_desk.project_id` and `named_agent.project_id` must name a project the
-import brought; and the token columns hold live credentials (copy them, never log them). A desk
-whose lease Java holds keeps its `lease_id`. qits-system scopes a lease to the application that
-asked for it, so the keeper reads Java's leases as its own only if both services run as the same
-idp client; the cutover must check that before it turns the switch on.
+import brought; and the token columns hold live credentials (copy them, never log them).
 
 ## Name sources
 
@@ -557,23 +489,13 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
 - **A caller proves itself with an idp bearer** (`Authorization: Bearer`), checked by
   qits-integrations-golib `auth`.
 - **Each route admits the roles its Java controller names**: the method's `@RolesAllowed`, else the
-  class's. The raw routes admit what their Java classes check: the control socket `qits:system`
-  and `qits:agent`; the container proxy `qits:admin`, `qits:admin-agent` and `qits:desk-admin`;
-  the dial-back any valid bearer (its nonce and the desk's token subject are checked by the route).
+  class's.
 - **`qits:system` may use every API** (owner ruling, qits-3092).
 - **The desk's own doors bind every caller but `qits:admin`, `qits:admin-agent` and `qits:system`
   to its token's project** (`access.RequireCallerProject`, as Java since qits-3454): the
-  container APIs (the read included), the prompt and agent APIs and the desk triggers read. An
+  prompt and agent APIs and the desk triggers read. An
   agent and a `qits:desk-admin` token reach only their own project, the platform's delivery desk
   (above) every one; the project is read first, so an unknown id is a 404 before another project's 403.
-- **A control socket is held by the desk's own token or by `qits:system`**, as in Java since
-  qits-3454 (owner's review): a token minted by qits-idp (a `tok-` subject) only when it is the
-  token the project's desk holds; any other caller 403. A live socket is replaced only by the same
-  identity, or when its holder is no longer admitted; any other is refused 409.
-- **The daemon sees one bearer**, `QITS_PROJECTS_DAEMON_API_TOKEN`, the same for every desk, as in
-  Java (a per-desk bearer needs the daemon and a desk roll; proposed on qits-3454). The caller's
-  bearer is never forwarded or logged. The container proxy drops the daemon's `Set-Cookie`, as
-  Java does since qits-3454.
 
 ## Direct ingress (qits-3260)
 
@@ -586,14 +508,13 @@ both files set, the service does what the edge did in front of it (qits-integrat
   Port 8080 stays and serves everything: the edge still proxies there until `ingress: direct`.
 - **The gate**, on 443 and on 8080. Every credential form arrives at the routes as
   `Authorization: Bearer <JWT>`: Bearer JWT is checked offline; Bearer or Basic `qits_tok_` (an
-  agent's, a desk daemon's or a CI run's token) is introspected at idp with the service's own
+  agent's or a CI run's token) is introspected at idp with the service's own
   client; a Basic client id and secret is spent at idp. A browser WebSocket's bearer subprotocol is
   taken from a page under the domain or a loopback page. A refusal is 401 with a Bearer and a Basic
   challenge; idp out of reach is 503 with `Retry-After`. `X-Qits-*` headers pass only with a
   `qits:system` JWT. The rules under "Who may do what" still apply behind the gate.
 - **Open without a credential**: only `/projects/q/health`, `/live`, `/ready` and `/started`
-  (exact paths), as at the edge. The API document needs a credential, as at the edge. The daemon's
-  dial-back carries its token, so it needs no opening.
+  (exact paths), as at the edge. The API document needs a credential, as at the edge.
 - **CORS** with the edge's rules: https pages under `QITS_DOMAIN` with credentials, loopback pages
   without; a preflight is answered before the gate.
 
@@ -619,16 +540,9 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
 | `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a typed one may wait for its turn. Defaults `30s`, `4h`, `60s`. |
-| `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |
-| `QITS_GO_MODULE_PREFIX` | What the platform's own Go modules start with, as the sources' `go.mod` files carry it. Set it (the same in qits-artifacts-goservice and qits-release-service) on a platform whose domain is not the sources': a desk is told it by the same name, and its `GONOSUMDB` names it. Another value makes each desk's container anew. Default: not set, and nothing is told, as with `qits.<QITS_DOMAIN>`. It must be `qits.` and a domain name; any other value, a blank one too, stops the start. |
+| `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk image, reported by `/pins`. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
-| `QITS_PROJECTS_DAEMON_API_TOKEN`, `_API_PORT`, `_HOOKS_PORT` | The daemon's bearer and ports. Defaults `qits-projects-daemon`, `13338`, `13337`. |
-| `QITS_PROJECTS_AGENT_CONFIGURATION_PATH` | Where the desk writes the agent configuration document. Default `/tmp/qits/agent-configuration.json`; empty sends no document. |
-| `QITS_PROJECTS_AGENT_TIMEZONE`, `_USER`, `_MEMORY_LIMIT`, `_CPUS`, `_PIDS_LIMIT`, `_OOM_SCORE_ADJ` | The desk container's settings. Defaults: none, `1000`, `2g`, none, none, `800`. |
-| `QITS_PROJECTS_GIT_NAME`, `_EMAIL` | The desk's git identity. Defaults `qits`, `qits@local`. |
-| `QITS_TRUST_ANCHORS` | Extra CA certificates for the desk; outside the spec's hash. |
 | `QITS_PROJECTS_AGENT_IDLE_TIMEOUT` | How long a use keeps a desk, a room or an agent wanted. Default `4h`; zero or less turns the idle rule off (a use keeps it wanted for good), as in Java. |
-| `QITS_PROJECTS_AGENT_STALE_QUIET_WINDOW` | How long a running desk must be quiet before a changed spec rolls it. Default `30m`; zero or less means never quiet (it rolls only when asked), as in Java. |
 
 A missing required setting stops the start, with an error that names it. There is no flag that
 lets the service start without them.
@@ -683,7 +597,7 @@ This service publishes its own contracts (qits-3398). They are declared in
   (`entitydocs_test.go`). A new table needs its marking there.
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
   libraries'. The tokens API of qits-idp (`internal/idptokens`) has its own pact, written from
-  qits-idp's Go golden masters, and qits-system's leases API (`internal/systemleases`) from
+  qits-idp's Go golden masters, and qits-system's capacity read (`internal/systemleases`) from
   qits-system's. Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
   that a recording holds (qits-4870); of qits-workspaces only the readable ones, of the githost a
@@ -703,10 +617,6 @@ also touch repositories.
 | AgentCapabilityController | GET | `/projects/api/agent-capabilities` | getAgentCapabilities | admin, admin-agent, desk-admin, system, agent | here, qits-3394 |
 | AgentCapabilityController | PUT | `/projects/api/agent-capabilities` | reportAgentCapabilities | admin, admin-agent, desk-admin, system | here, qits-3394 |
 | AgentConfigurationController | GET | `/projects/api/agent-configuration` | getAgentConfiguration | admin, admin-agent, desk-admin, system, agent | here, qits-3394 |
-| AgentContainerController | POST | `/projects/api/projects/{projectId}/agent-container/ensure` | ensureFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
-| AgentContainerController | POST | `/projects/api/projects/{projectId}/agent-container/stop` | stopFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
-| AgentContainerController | GET | `/projects/api/projects/{projectId}/agent-container` | getFrontDesk | admin, admin-agent, desk-admin, agent | here, qits-3395 |
-| AgentContainerController | DELETE | `/projects/api/projects/{projectId}/agent-container` | deleteFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
 | AgentMcpCatalogController | GET | `/projects/api/agent-mcp-catalog` | listAgentMcpCatalog | admin, admin-agent, desk-admin, agent | here, qits-3394 |
 | AgentMcpCatalogController | GET | `/projects/api/agent-mcp-catalog/credentials` | listAgentMcpCredentials | admin, admin-agent, desk-admin, agent | here, qits-3394 |
 | AgentMcpCatalogController | PUT | `/projects/api/agent-mcp-catalog/credentials/{key}` | setAgentMcpCredential | admin, admin-agent | here, qits-3394 |
@@ -864,7 +774,4 @@ also touch repositories.
 | WorkDossierController | PUT | `/projects/api/work/{qualifiedId}/dossier/{page}` | putWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
 | WorkDossierController | POST | `/projects/api/work/{qualifiedId}/dossier/{page}/move` | moveWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
 | WorkDossierController | DELETE | `/projects/api/work/{qualifiedId}/dossier/{page}` | deleteWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
-| AgentControlSocket | WS | `/projects/daemon/{projectId}` |  | system, agent | here, qits-3395 |
-| DaemonStreamRoute | any | `/projects/daemon/stream/{nonce}` |  | any valid bearer, nonce | here, qits-3395 |
-| ContainerProxyRoute | any | `/projects/container/{project}/…` (slug or id, qits-4866) |  | system, admin, admin-agent, desk-admin | here, qits-3395 |
 | RemoteLoginTerminalSocket | WS | `/projects/api/repositories/{repoId}/remote-login` |  | admin, admin-agent | githost (qits-3368) |

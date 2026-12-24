@@ -80,7 +80,7 @@ func (s Service) Readout(ctx context.Context) (Readout, error) {
 	return out, nil
 }
 
-// DocumentForSpec is Document as a desk's container spec carries it (Java
+// DocumentForSpec is Document as qits-workspaces asks for it (Java
 // documentForContainerSpec): generatedAt is the newest surface revision
 // outside the guide's keys, "" with none, so the spec's hash moves only
 // when a surface does.

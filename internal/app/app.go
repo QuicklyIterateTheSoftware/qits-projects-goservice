@@ -100,9 +100,9 @@ type Deps struct {
 	// RoomHints tells browsers watching a refinement room what to read
 	// again, keyed by the room's id.
 	RoomHints *hints.Hub
-	// Tokens commissions and revokes the refinement rooms' own tokens at
-	// qits-idp; nil is NoTokens, which mints none (Java with no idp client
-	// wired). *idptokens.Client is one.
+	// Tokens revokes what is left of the tokens this service minted for the
+	// desks and the refinement rooms before qits-workspaces ran their agents;
+	// nil is NoTokens. *idptokens.Client is one.
 	Tokens IdpTokens
 
 	once  sync.Once
@@ -216,23 +216,15 @@ func (d *Deps) RoomsOf() Rooms {
 	return d.Refinements
 }
 
-// IdpTokens is qits-idp's tokens API (Java IdpTokens): commission a token,
-// delete one (true when it is gone), list this service's (ok false when the
-// listing failed).
+// IdpTokens is qits-idp's tokens API (Java IdpTokens): delete a token (true
+// when it is gone), list this service's (ok false when the listing failed).
 type IdpTokens interface {
-	Commission(ctx context.Context, kind, contextID string, claims map[string]string, gitRefs []string) (idptokens.Issued, error)
 	Delete(ctx context.Context, tokenID string) bool
 	List(ctx context.Context) ([]idptokens.Live, bool)
 }
 
-// NoTokens is an idp client that is not wired: it commissions, deletes and
-// lists nothing.
+// NoTokens is an idp client that is not wired: it deletes and lists nothing.
 type NoTokens struct{}
-
-// Commission refuses.
-func (NoTokens) Commission(context.Context, string, string, map[string]string, []string) (idptokens.Issued, error) {
-	return idptokens.Issued{}, idptokens.ErrNotWired
-}
 
 // Delete deletes nothing.
 func (NoTokens) Delete(context.Context, string) bool { return false }
@@ -271,15 +263,12 @@ type Desk interface {
 	// session of the item with this qualified id; nil when none does.
 	RoomAgent(ctx context.Context, projectID, qualifiedID string) *string
 	// RoomsChanged: a refinement room of the project opened, went, or its
-	// session became wanted or not, or its token moved.
+	// session became wanted or not.
 	RoomsChanged(ctx context.Context, projectID string)
 	// ProjectChanged: the project's desk lifecycle or delivery moved.
 	ProjectChanged(ctx context.Context, projectID string)
 	// ProjectDeleting: the project is about to go.
 	ProjectDeleting(ctx context.Context, projectID string)
-	// EntityChanged: an epic or a ticket moved, was blocked or unblocked,
-	// or was retitled; its refinement room's session, if any, is told.
-	EntityChanged(ctx context.Context, projectID, entityID string)
 }
 
 // NoDesk has no desk and does nothing.
@@ -299,9 +288,6 @@ func (NoDesk) ProjectChanged(context.Context, string) {}
 
 // ProjectDeleting does nothing.
 func (NoDesk) ProjectDeleting(context.Context, string) {}
-
-// EntityChanged does nothing.
-func (NoDesk) EntityChanged(context.Context, string, string) {}
 
 // Desks is d.Desk, NoDesk when unset.
 func (d *Deps) Desks() Desk {

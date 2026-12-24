@@ -360,7 +360,7 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 		RoomHints:    &hints.Hub{Debounce: 10 * time.Millisecond},
 	}
 	refinement.Attach(d)
-	desk.Attach(d, nil)
+	desk.Attach(d)
 	if configure != nil {
 		configure(d)
 	}
