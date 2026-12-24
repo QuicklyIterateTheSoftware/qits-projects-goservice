@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -342,9 +343,16 @@ func (s Service) requireExpected(ctx context.Context, cur store.Entity, change h
 	default:
 		refused.Code, refused.SendAgainWith = AssigneeHeld, overwriteParam
 		refused.Message = s.nameOf(ctx, cur) + " is assigned to " + refused.Holder + ", so nothing was changed. Ask the holder first. " +
-			"To hand it over on purpose, send the same update with " + overwriteWay + "."
+			"To hand it over on purpose, send the same update with " + overwriteWay + ". " +
+			"An older qits without that option takes \"" + wireExpectedName + "\": " + quoted(refused.Holder) + " in the JSON."
 	}
 	return refused
+}
+
+// quoted is a text as JSON writes it.
+func quoted(text string) string {
+	raw, _ := json.Marshal(text) // a string always has a form
+	return string(raw)
 }
 
 // errHolderMoved: the item got another holder between the judgement of a

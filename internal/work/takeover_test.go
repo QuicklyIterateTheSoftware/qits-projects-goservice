@@ -240,6 +240,10 @@ func TestAHeldItemIsNotOverwrittenByAccident(t *testing.T) {
 							got["assignee"] != to || len(f.assigned()) != 1 {
 							t.Fatalf("%s, sent again: %d %v", why, code, got)
 						}
+						f.store(id, now.name, now.typ, now.id)
+						if code, got := d.write(f, bearer, map[string]any{"assignee": to, "expectedAssignee": now.name}); code != 200 || got["assignee"] != to {
+							t.Fatalf("%s, sent by an older CLI: %d %v", why, code, got)
+						}
 					}
 				}
 			}

@@ -87,7 +87,8 @@ const overwrite = "?overwriteAssignee=true"
 // heldRefusal is the 409 of a write that does not say so.
 func heldRefusal(item, holder string) string {
 	return item + " is assigned to " + holder + ", so nothing was changed. Ask the holder first. To hand it over on purpose, " +
-		"send the same update with ?overwriteAssignee=true (qits work update: --overwrite-assignee)."
+		"send the same update with ?overwriteAssignee=true (qits work update: --overwrite-assignee). " +
+		`An older qits without that option takes "expectedAssignee": "` + holder + `" in the JSON.`
 }
 
 var doors = []door{
