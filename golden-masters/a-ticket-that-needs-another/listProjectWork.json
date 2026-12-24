@@ -77,7 +77,9 @@
           "archetype": "TICKET",
           "status": "VERIFIED",
           "currentStatus": "REFINED",
-          "met": false
+          "met": false,
+          "kind": "ITEM",
+          "state": "OPEN"
         }
       ],
       "unmetNeeds": 1
@@ -263,7 +265,9 @@
           "archetype": "TASK",
           "status": "IMPLEMENTED",
           "currentStatus": "IMPLEMENTED",
-          "met": true
+          "met": true,
+          "kind": "ITEM",
+          "state": "MET"
         }
       ],
       "unmetNeeds": 0

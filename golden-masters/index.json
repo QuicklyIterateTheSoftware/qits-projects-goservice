@@ -4179,6 +4179,102 @@
       ]
     },
     {
+      "name": "a ticket that waits for a release",
+      "slug": "a-ticket-that-waits-for-a-release",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "status": 200,
+          "file": "a-ticket-that-waits-for-a-release/getWork.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.projectId",
+              "$.slugScope"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [
+              "$.qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listProjectWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/work",
+          "status": 200,
+          "file": "a-ticket-that-waits-for-a-release/listProjectWork.json",
+          "frozen": {
+            "ids": [
+              "$.entities[*].id",
+              "$.entities[*].projectId",
+              "$.entities[*].slugScope",
+              "$.entities[*].needs[*].id",
+              "$.entities[*].parent",
+              "$.entities[*].repositoryId"
+            ],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt",
+              "$.entities[*].implementedAt"
+            ],
+            "strings": [
+              "$.entities[*].qualifiedId",
+              "$.entities[*].needs[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "patchWork",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}",
+          "body": {
+            "needs": [
+              {
+                "releaseRequest": "contract-service-rr-4"
+              },
+              {
+                "repository": "contract-service",
+                "branch": "ticket/contract-9"
+              },
+              {
+                "at": "2099-01-01T10:00:00+01:00"
+              }
+            ]
+          },
+          "status": 200,
+          "file": "a-ticket-that-waits-for-a-release/patchWork.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.projectId",
+              "$.slugScope"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [
+              "$.qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a ticket with a comment",
       "slug": "a-ticket-with-a-comment",
       "params": {

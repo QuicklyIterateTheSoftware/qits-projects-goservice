@@ -1259,6 +1259,49 @@
           "cardinality": "single"
         }
       ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.WorkNeedOutside",
+      "table": "work_need_outside",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listProjectWork",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "patchWork",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "putWork",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
     }
   ]
 }

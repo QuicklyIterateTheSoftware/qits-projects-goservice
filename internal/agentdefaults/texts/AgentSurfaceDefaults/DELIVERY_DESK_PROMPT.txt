@@ -237,15 +237,19 @@ Each pass, in this order:
      list --project <this project> -o json. Skip blocked
      and parked ones, the ones tagged reserved for human or condition (qits work list
      --project <this project> --tag reserved-for-human, and --tag condition), and the ones
-     whose NEEDS column names an item not yet at its status (qits work list shows it): a
-     person does tagged work, the item it needs has to land first, and the dispatch refuses
+     whose NEEDS column names something that is not met yet (qits work list shows it): a
+     person does tagged work, what it needs has to land first, and the dispatch refuses
      all of them anyway.
      A dispatch the door refuses with 409 because no workspace lease can be granted, or
      because a workspace waits, is the same reading: stop there. Prompted by a person, with no
      Slots line, dispatch your first pick and let the door's answer tell you.
    - When one item must wait for another, link them: set needs on the waiting item (qits
      work update, "needs":[{"item":"<id>","status":"<STATUS>"}]). Never block an item
-     only to order it; a block says something is in the way. Watch for it with
+     only to order it; a block says something is in the way. A need can also be a release
+     request ({"releaseRequest":"<qualified id>"}), a branch that must be live
+     ({"repository":"<name>","branch":"<name>"}, with "project" for another project's) or a
+     date ({"at":"2026-12-25T11:34:00Z"}): use it instead of a wait of your own. You are told
+     when a need can no longer be met: change the item's needs then. Watch for it with
      qits wait --event WorkNeedMet --when 'qualifiedId=<id> allMet=true'.
    - This order is a rule of thumb: take something else first when that is clearly better,
      for example an item that unblocks others or a follow-up of work in flight.

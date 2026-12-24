@@ -119,8 +119,8 @@ type (
 	Summary = apigen.EntitySummary
 )
 
-// need is an item another one waits for: its qualified id is set last, by
-// qualifyNeeds.
+// need is what an item waits for, an item or something else (needs.go). A
+// needed item's qualified id is set last, by qualifyNeeds.
 type need struct {
 	NeedRef
 	number    int64
@@ -128,7 +128,7 @@ type need struct {
 }
 
 // needsOf reads the needs of ids, keyed by the waiting item, in Java's
-// order (created, then the needed id).
+// order (created, then the needed id), those that are no items last.
 func needsOf(ctx context.Context, q *store.Queries, ids []string) (map[string][]need, error) {
 	rows, err := q.ListNeedsOf(ctx, ids)
 	if err != nil {
@@ -138,7 +138,8 @@ func needsOf(ctx context.Context, q *store.Queries, ids []string) (map[string][]
 	for _, n := range rows {
 		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
 	}
-	return out, nil
+	outside, err := q.ListOutsideNeedsOf(ctx, ids)
+	return withOutside(out, outside), err
 }
 
 func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[string][]need, error) {
@@ -150,13 +151,17 @@ func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[
 	for _, n := range rows {
 		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
 	}
-	return out, nil
+	outside, err := q.ListProjectOutsideNeeds(ctx, projectID)
+	return withOutside(out, outside), err
 }
 
 func needRef(id, wanted, title, archetype, current string, number int64, projectID string) need {
-	return need{NeedRef{ID: id, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
-		Met:         lifecycle.NeedReached(current, wanted),
-		QualifiedID: nil}, number, projectID}
+	n := NeedRef{ID: id, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
+		Met: lifecycle.NeedReached(current, wanted), Kind: apigen.NeedKindItem, State: apigen.NeedStateOpen}
+	if n.Met {
+		n.State = apigen.NeedStateMet
+	}
+	return need{n, number, projectID}
 }
 
 func unmet(needs []need) int {
@@ -353,7 +358,9 @@ func qualifyNeeds(needs []need, slug string) []NeedRef {
 	out := make([]NeedRef, len(needs))
 	for i, n := range needs {
 		out[i] = n.NeedRef
-		out[i].QualifiedID = qualify(slug, n.number)
+		if n.Kind == apigen.NeedKindItem {
+			out[i].QualifiedID = qualify(slug, n.number)
+		}
 	}
 	return out
 }

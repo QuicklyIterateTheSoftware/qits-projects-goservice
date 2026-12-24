@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
@@ -226,7 +227,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	var needs []stated
 	var needRefusals []string
 	if v, ok := body.Get(wireNeeds); ok && lifecycle.HasNeeds(cur.Archetype) && len(needsShapeRefusals(v)) == 0 {
-		if needs, err = s.statedNeeds(ctx, needEntries(v, true)); err != nil {
+		if needs, err = s.statedNeeds(ctx, cur.ProjectID, cur.ID, needEntries(v, true)); err != nil {
 			return Item{}, err
 		}
 		if needRefusals, err = s.needRefusals(ctx, cur.ProjectID, cur.ID, needs); err != nil {
@@ -268,6 +269,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	if err != nil {
 		return Item{}, err
 	}
+	s.readStatedNeeds(ctx, written.ID, needs)
 	s.hint(cur.ProjectID, hints.Epics, hints.Tickets)
 	if written.Title != cur.Title && lifecycle.RunsPhases(written.Archetype) {
 		// A retitle tells the item's agent and its room (Java
@@ -683,7 +685,8 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 	s.announceMet(ctx, rows)
 }
 
-// announceMet publishes WorkNeedMet for each need a move flipped to met.
+// announceMet publishes WorkNeedMet for each need a move flipped to met, and
+// tells the holder of an item whose last need it was.
 func (s Service) announceMet(ctx context.Context, rows []moved) {
 	q := s.q()
 	byID := map[string]moved{}
@@ -706,6 +709,12 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 	var released []string
 	for _, w := range waiting {
 		m := byID[w.NeededEntityID]
+		if lifecycle.NeedReached(m.before, w.Status) && !lifecycle.NeedReached(m.r.Status, w.Status) {
+			// It is open again, so that the holder is told again.
+			if err := q.SetOutsideNeedsTold(ctx, store.SetOutsideNeedsToldParams{Ids: []string{w.EntityID}}); err != nil {
+				s.D.Log.Warn("a need that is open again was not noted", "item", w.EntityID, "error", err)
+			}
+		}
 		if lifecycle.NeedReached(m.before, w.Status) || !lifecycle.NeedReached(m.r.Status, w.Status) {
 			continue
 		}
@@ -719,6 +728,7 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 			ProjectID: s.slugOrID(ctx, m.r.ProjectID), EntityID: w.EntityID, QualifiedID: qualify(slug, waiter.Number),
 			NeededEntityID: m.r.ID, NeededQualifiedID: qualify(slug, m.r.Number), Status: w.Status,
 			NeededStatus: m.r.Status, AllMet: unmet(all[w.EntityID]) == 0, MetAt: events.Instant(now),
+			Kind: apigen.NeedKindItem.String(),
 		})
 		if unmet(all[w.EntityID]) == 0 && !slices.Contains(released, w.EntityID) {
 			released = append(released, w.EntityID)
@@ -726,6 +736,7 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 	}
 	// The runs the met needs held resume (Java NeedsMetResume).
 	for _, id := range released {
+		s.tellAllMetByItem(ctx, id)
 		s.resumeHeld(ctx, id, platform)
 	}
 }

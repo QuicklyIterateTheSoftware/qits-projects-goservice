@@ -64,7 +64,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 		"replaceNeeds":  func() error { _, err := s.replaceNeeds(gone, r, nil, nil); return err }(),
 		"cycle":         func() error { _, err := s.cycle(gone, "p", "e", nil); return err }(),
 		"needRefusals":  func() error { _, err := s.needRefusals(gone, "p", "e", []stated{{id: ptr("x")}}); return err }(),
-		"statedNeeds":   func() error { _, err := s.statedNeeds(gone, []needEntry{{item: ptr("x")}}); return err }(),
+		"statedNeeds":   func() error { _, err := s.statedNeeds(gone, "p", "e", []needEntry{{item: ptr("x")}}); return err }(),
 		"auditOf":       func() error { _, err := s.auditOf(gone, "e"); return err }(),
 		"threadComment": func() error { _, err := s.threadComment(gone, e, "c"); return err }(),
 		"comments":      func() error { _, err := s.comments(gone, admin, e); return err }(),

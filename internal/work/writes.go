@@ -159,13 +159,15 @@ func writeTags(ctx context.Context, q *store.Queries, id string, tags []string) 
 }
 
 // stated is one need as stated: the name as sent, the id it resolved to
-// ("" for none) and the status.
+// ("" for none) and the status. A need of another kind than an item is outside.
 type stated struct {
 	named, id, status *string
+	outside           *outsideNeed
 }
 
 // writeNeeds replaces the row's needs (Java NeedService.replaceIn): each
-// needed item once, the first statement winning.
+// needed item once, the first statement winning. One of another kind that is
+// stated again keeps its state.
 func writeNeeds(ctx context.Context, q *store.Queries, id string, needs []stated, at time.Time) error {
 	if err := q.DeleteNeeds(ctx, id); err != nil {
 		return err
@@ -180,7 +182,7 @@ func writeNeeds(ctx context.Context, q *store.Queries, id string, needs []stated
 			return err
 		}
 	}
-	return nil
+	return writeOutsideNeeds(ctx, q, id, needs, at)
 }
 
 // audit records one entry (Java AuditService.record).

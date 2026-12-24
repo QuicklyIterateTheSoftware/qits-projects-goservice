@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
@@ -1561,15 +1562,127 @@ type NamedAgents struct {
 	Agents []NamedAgent `json:"agents"`
 }
 
-// NeedRef is the document's schema.
+// NeedKind is the document's schema.
+type NeedKind struct{ isNeedKind string }
+
+// The values of NeedKind. There are no others: the zero NeedKind is no value, and is not written.
+var (
+	NeedKindItem           = NeedKind{"ITEM"}
+	NeedKindReleaseRequest = NeedKind{"RELEASE_REQUEST"}
+	NeedKindBranch         = NeedKind{"BRANCH"}
+	NeedKindDate           = NeedKind{"DATE"}
+)
+
+// ParseNeedKind is the NeedKind that s names, or an *apicall.EnumError.
+func ParseNeedKind(s string) (NeedKind, error) {
+	switch s {
+	case "ITEM":
+		return NeedKindItem, nil
+	case "RELEASE_REQUEST":
+		return NeedKindReleaseRequest, nil
+	case "BRANCH":
+		return NeedKindBranch, nil
+	case "DATE":
+		return NeedKindDate, nil
+	}
+	return NeedKind{}, &apicall.EnumError{Enum: "NeedKind", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero NeedKind.
+func (e NeedKind) String() string { return e.isNeedKind }
+
+// IsZero reports whether e is no value.
+func (e NeedKind) IsZero() bool { return e == NeedKind{} }
+
+// MarshalText refuses the zero NeedKind.
+func (e NeedKind) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "NeedKind"}
+	}
+	return []byte(e.isNeedKind), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *NeedKind) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseNeedKind(string(text))
+	return err
+}
+
+// NeedState is the document's schema.
+type NeedState struct{ isNeedState string }
+
+// The values of NeedState. There are no others: the zero NeedState is no value, and is not written.
+var (
+	NeedStateOpen       = NeedState{"OPEN"}
+	NeedStateMet        = NeedState{"MET"}
+	NeedStateImpossible = NeedState{"IMPOSSIBLE"}
+)
+
+// ParseNeedState is the NeedState that s names, or an *apicall.EnumError.
+func ParseNeedState(s string) (NeedState, error) {
+	switch s {
+	case "OPEN":
+		return NeedStateOpen, nil
+	case "MET":
+		return NeedStateMet, nil
+	case "IMPOSSIBLE":
+		return NeedStateImpossible, nil
+	}
+	return NeedState{}, &apicall.EnumError{Enum: "NeedState", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero NeedState.
+func (e NeedState) String() string { return e.isNeedState }
+
+// IsZero reports whether e is no value.
+func (e NeedState) IsZero() bool { return e == NeedState{} }
+
+// MarshalText refuses the zero NeedState.
+func (e NeedState) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "NeedState"}
+	}
+	return []byte(e.isNeedState), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *NeedState) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseNeedState(string(text))
+	return err
+}
+
+// NeedRef: One thing the item waits for (qits-5194): a work item, a release request, a branch
+// or a time.
 type NeedRef struct {
-	ID            string    `json:"id"`
-	QualifiedID   *string   `json:"qualifiedId"`
-	Title         string    `json:"title"`
-	Archetype     Archetype `json:"archetype"`
-	Status        string    `json:"status"`
+	// The needed item's id; for another kind a text that names the need within the item.
+	ID string `json:"id"`
+	// The qualified id of the needed item or release request; null for a branch and a date.
+	QualifiedID *string `json:"qualifiedId"`
+	// The needed item's title, or what the need is, in words.
+	Title     string    `json:"title"`
+	Archetype Archetype `json:"archetype,omitzero"`
+	// What is waited for: the item's status, FINALIZED for a release request, LIVE for a branch,
+	// the time for a date.
+	Status string `json:"status"`
+	// Where it stands now: the item's status, the release request's state or the branch's
+	// delivery step, as last read. Empty for a branch no release request has carried, and for a
+	// date.
 	CurrentStatus string    `json:"currentStatus"`
 	Met           bool      `json:"met"`
+	Kind          NeedKind  `json:"kind"`
+	State         NeedState `json:"state"`
+	// Why the need can no longer be met; absent for another state than IMPOSSIBLE.
+	Reason string `json:"reason,omitempty"`
+	// RELEASE_REQUEST: its qualified id.
+	ReleaseRequest string `json:"releaseRequest,omitempty"`
+	// BRANCH: the slug of its project.
+	Project string `json:"project,omitempty"`
+	// BRANCH: the name of its repository.
+	Repository string `json:"repository,omitempty"`
+	// BRANCH: its whole name.
+	Branch string `json:"branch,omitempty"`
+	// DATE: the time, in UTC.
+	At *time.Time `json:"at,omitempty"`
 }
 
 // NewAttachment is the document's schema.
@@ -2478,15 +2591,28 @@ type WorkList struct {
 	Entities []EntitySummary `json:"entities"`
 }
 
-// WorkNeedWrite: This work waits until item reaches status: met once the item is at or past
-// it on the walk; a DROPPED need is met by DROPPED alone.
+// WorkNeedWrite: One thing this work waits for, of one of four kinds (qits-5194). A work
+// item: item and status, met once the item is at or past the status on the walk; a DROPPED
+// need is met by DROPPED alone. A release request: releaseRequest, met once it is FINALIZED.
+// A branch: repository and branch, and project when it is another one, met once the branch is
+// live. A date: at, met once it has passed.
 type WorkNeedWrite struct {
 	// The needed work item of the same project — an epic, a ticket, a feature or a task — by
 	// qualified id or UUID; never the item itself.
-	Item string `json:"item"`
+	Item string `json:"item,omitempty"`
 	// REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED, VERIFYING, VERIFIED, DONE or
 	// DROPPED.
-	Status string `json:"status"`
+	Status string `json:"status,omitempty"`
+	// The release request, of any project, by qualified id (qits-ci-service-rr-12) or UUID.
+	ReleaseRequest string `json:"releaseRequest,omitempty"`
+	// The project of the branch's repository, by slug or id; the item's own when left out.
+	Project string `json:"project,omitempty"`
+	// The branch's repository, by name or id.
+	Repository string `json:"repository,omitempty"`
+	// The branch, by its whole name. It need not be pushed or in a release request yet.
+	Branch string `json:"branch,omitempty"`
+	// The time, with its zone: 2026-12-25T11:34:00Z or 2026-12-25T12:34:00+01:00.
+	At *time.Time `json:"at,omitempty"`
 }
 
 // WorkOutcome is the document's schema.

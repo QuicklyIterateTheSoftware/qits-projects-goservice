@@ -44,7 +44,9 @@
       "archetype": "TICKET",
       "status": "VERIFIED",
       "currentStatus": "REFINED",
-      "met": false
+      "met": false,
+      "kind": "ITEM",
+      "state": "OPEN"
     }
   ],
   "unmetNeeds": 1

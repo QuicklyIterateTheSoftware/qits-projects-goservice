@@ -135,6 +135,10 @@ func (s Service) holding(ctx context.Context, r *row) ([]NeedRef, error) {
 func describeNeeds(needs []NeedRef) string {
 	parts := make([]string, len(needs))
 	for i, n := range needs {
+		if n.Kind != apigen.NeedKindItem {
+			parts[i] = describeOutside(n)
+			continue
+		}
 		id := n.ID
 		if n.QualifiedID != nil {
 			id = *n.QualifiedID

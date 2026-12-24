@@ -145,6 +145,62 @@ delete from work_need where entity_id = $1;
 -- name: InsertNeed :exec
 insert into work_need (entity_id, needed_entity_id, status, created_at) values ($1, $2, $3, $4);
 
+-- name: ListOutsideNeedsOf :many
+-- What the waiting items need that is no work item.
+select * from work_need_outside where entity_id = any(@ids::text[]) order by created_at, key;
+
+-- name: ListProjectOutsideNeeds :many
+select n.* from work_need_outside n join entity w on w.id = n.entity_id
+where w.project_id = $1 order by n.created_at, n.key;
+
+-- name: InsertOutsideNeed :exec
+-- A need the item has already keeps its state.
+insert into work_need_outside (entity_id, key, kind, release_request, project_id, project_slug, repository_id, repository,
+    branch, due_at, current_status, created_at, changed_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+on conflict (entity_id, key) do nothing;
+
+-- name: DeleteOutsideNeedsBut :exec
+delete from work_need_outside where entity_id = @entity_id and key <> all(@keys::text[]);
+
+-- name: SetOutsideNeed :exec
+update work_need_outside set state = @state, current_status = @current_status, reason = @reason, follows = @follows,
+    changed_at = @changed_at
+where entity_id = @entity_id and key = @key;
+
+-- name: SetOutsideNeedsTold :exec
+-- Whether the holder heard that all needs of the items are met; null for not.
+update work_need_outside set told_at = @told_at where entity_id = any(@ids::text[]);
+
+-- name: ListOpenOutsideNeeds :many
+-- What can still change, of the items that are not closed, but the dates. A
+-- branch that cannot be met any more can be pushed again; a request that
+-- ended has ended.
+select n.* from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and (n.kind in ('RELEASE_REQUEST', 'BRANCH') and n.state = 'OPEN'
+    or n.kind = 'BRANCH' and n.state = 'IMPOSSIBLE')
+order by n.created_at, n.entity_id, n.key;
+
+-- name: ListOutsideNeedsOfRequest :many
+select n.* from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.state = 'OPEN' and (n.release_request = @request or n.follows = @request)
+order by n.created_at, n.entity_id, n.key;
+
+-- name: ListOutsideNeedsOfBranch :many
+select n.* from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.state <> 'MET' and n.repository_id = @repository_id and n.branch = @branch
+order by n.created_at, n.entity_id, n.key;
+
+-- name: ListDueNeeds :many
+select n.* from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.kind = 'DATE' and n.state = 'OPEN' and n.due_at <= @now
+order by n.due_at, n.entity_id, n.key;
+
+-- name: NextDueNeed :one
+select n.due_at from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.kind = 'DATE' and n.state = 'OPEN'
+order by n.due_at limit 1;
+
 -- name: GetMembership :one
 select * from entity_membership where child_id = $1;
 
@@ -229,7 +285,8 @@ order by agent_waiting_since, id;
 select e.id from entity e
 where e.archetype in ('EPIC', 'TICKET') and e.status = 'REFINED' and e.dispatch_continues
   and e.pre_approved_by is not null and not e.blocked
-  and exists (select 1 from work_need n where n.entity_id = e.id)
+  and (exists (select 1 from work_need n where n.entity_id = e.id)
+    or exists (select 1 from work_need_outside o where o.entity_id = e.id))
 order by e.project_id, e.number;
 
 -- name: ListVerifiedToReconcile :many

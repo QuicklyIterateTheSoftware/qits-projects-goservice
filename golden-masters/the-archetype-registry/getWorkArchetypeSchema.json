@@ -77,6 +77,7 @@
       "type": "array",
       "items": {
         "type": "object",
+        "description": "Of one kind. required names the members of a work item; an entry of another kind has none of them, but releaseRequest alone, repository and branch (and project), or at alone.",
         "properties": {
           "item": {
             "type": "string",
@@ -97,6 +98,31 @@
               "DROPPED"
             ],
             "description": "The status the needed item must reach: met once it is at or past it on the walk; a DROPPED need is met by DROPPED alone."
+          },
+          "releaseRequest": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "A release request, of any project, by qualified id (qits-ci-service-rr-12) or UUID: met once it is FINALIZED."
+          },
+          "repository": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The repository of a needed branch, by name or id."
+          },
+          "branch": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "A branch, by its whole name: met once it is live, in whichever release request. It need not be pushed or in a release request yet."
+          },
+          "project": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The project of the needed branch's repository, by slug or id; this item's when left out."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "A date and time in RFC 3339 with its zone, so ending in Z or an offset like +01:00: met once it has passed."
           }
         },
         "required": [
@@ -105,7 +131,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "What this work waits for, the whole list: each entry names a work item of the same project and the status it must reach. The desk and the dispatch hold the item at REFINED and READY_FOR_DEV while a need is unmet. Editable at every status, outside every scope freeze; an empty array or null clears them. A need may not name the item itself, an issue, an item twice, or close a cycle."
+      "description": "What this work waits for, the whole list, each entry of one kind: a work item of the same project and the status it must reach (item, status), a release request (releaseRequest), a branch (repository, branch, project) or a date (at). The desk and the dispatch hold the item at REFINED and READY_FOR_DEV while a need is unmet, and its holder is told when the last one is met. A need that can no longer be met still counts as unmet. Editable at every status, outside every scope freeze; an empty array or null clears them. A need may not name the item itself, an issue, the same thing twice, or close a cycle."
     },
     "errorIssue": {
       "type": "string",

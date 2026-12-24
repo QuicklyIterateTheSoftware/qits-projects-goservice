@@ -33,10 +33,11 @@ var entityDocs = entitydocs.Options{
 		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWorkChildren", "createWorkChild"),
 		"entity_number_sequence": entitydocs.Technical("The next number of each project's qualified ids; " +
 			"a work item's qualified id shows the number it took"),
-		"entity_tag":    entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
-		"work_need":     entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
-		"audit_entry":   entitydocs.Domain("getWorkAudit"),
-		"orphaned_work": entitydocs.Domain("listOrphanedWork"),
+		"entity_tag":        entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
+		"work_need":         entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
+		"work_need_outside": entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
+		"audit_entry":       entitydocs.Domain("getWorkAudit"),
+		"orphaned_work":     entitydocs.Domain("listOrphanedWork"),
 		"orphaned_work_issue": entitydocs.Technical("The one open issue of each project about its orphaned work, " +
 			"so that there is never a second; the issue itself is a work item"),
 		// ideas and pitches

@@ -1,0 +1,88 @@
+{
+  "entities": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "archetype": "TICKET",
+      "projectSlug": "contract-00000001",
+      "number": 1,
+      "qualifiedId": "contract-00000001-1",
+      "title": "Read the new field",
+      "excerpt": null,
+      "slug": "read-the-new-field",
+      "status": "REPORTED",
+      "statusBefore": null,
+      "ticketType": "BUG",
+      "impetus": "Seeded work.",
+      "assignee": null,
+      "assigneeType": null,
+      "assigneeId": null,
+      "createdBy": "contract-seeder",
+      "supersededBy": null,
+      "supersededByQualifiedId": null,
+      "parentQualifiedId": null,
+      "outcome": null,
+      "repositoryId": null,
+      "repositoryName": null,
+      "implementedAt": null,
+      "implementingAt": null,
+      "parent": null,
+      "position": null,
+      "priority": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "changedBy": null,
+      "blocked": false,
+      "tags": [],
+      "needs": [
+        {
+          "id": "branch ticket/contract-9 in 00000000-0000-4000-8000-000000000003",
+          "qualifiedId": null,
+          "title": "Branch ticket/contract-9 in contract-00000001/contract-service",
+          "status": "LIVE",
+          "currentStatus": "JOINED",
+          "met": false,
+          "kind": "BRANCH",
+          "state": "OPEN",
+          "project": "contract-00000001",
+          "repository": "contract-service",
+          "branch": "ticket/contract-9"
+        },
+        {
+          "id": "date 2026-01-01T00:00:00Z",
+          "qualifiedId": null,
+          "title": "Date 2099-01-01 09:00 UTC",
+          "status": "2026-01-01T00:00:00Z",
+          "currentStatus": "",
+          "met": false,
+          "kind": "DATE",
+          "state": "OPEN",
+          "at": "2026-01-01T00:00:00Z"
+        },
+        {
+          "id": "release-request contract-service-rr-2",
+          "qualifiedId": "contract-service-rr-2",
+          "title": "Release request contract-service-rr-2",
+          "status": "FINALIZED",
+          "currentStatus": "WITHDRAWN",
+          "met": false,
+          "kind": "RELEASE_REQUEST",
+          "state": "IMPOSSIBLE",
+          "reason": "release request contract-service-rr-2 was withdrawn",
+          "releaseRequest": "contract-service-rr-2"
+        },
+        {
+          "id": "release-request contract-service-rr-4",
+          "qualifiedId": "contract-service-rr-4",
+          "title": "Release request contract-service-rr-4",
+          "status": "FINALIZED",
+          "currentStatus": "PENDING",
+          "met": false,
+          "kind": "RELEASE_REQUEST",
+          "state": "OPEN",
+          "releaseRequest": "contract-service-rr-4"
+        }
+      ],
+      "unmetNeeds": 4
+    }
+  ]
+}

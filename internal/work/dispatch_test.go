@@ -24,7 +24,9 @@ type releases struct {
 	released app.Released
 	open     string
 	ending   app.WrapperEnding
-	rows     map[string]*app.WrapperRow // by branch
+	rows     map[string]*app.WrapperRow    // by branch
+	requests map[string]app.NeededRequest  // by qualified id
+	branches map[string]app.BranchStanding // by "<repository id> <branch>"
 	err      error
 	asked    []string
 	onAsk    func() // runs in each ReleaseVerified
@@ -63,6 +65,54 @@ func (r *releases) WrapperRow(_ context.Context, projectID, projectSlug, branch 
 
 func (r *releases) RequestState(context.Context, string, string) (*app.RequestState, error) {
 	return nil, app.ErrUnknown
+}
+
+func (r *releases) NeededRequest(_ context.Context, ref string) (*app.NeededRequest, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, "request "+ref)
+	if r.err != nil {
+		return nil, r.err
+	}
+	if n, ok := r.requests[strings.ToLower(ref)]; ok {
+		return &n, nil
+	}
+	return nil, nil
+}
+
+func (r *releases) NeededBranch(_ context.Context, b app.NeededBranch) (app.BranchStanding, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, "branch "+b.ProjectSlug+"/"+b.RepositoryID+" "+b.Branch)
+	return r.branches[b.RepositoryID+" "+b.Branch], r.err
+}
+
+// stands sets a release request's state.
+func (r *releases) stands(q string, n app.NeededRequest) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.requests == nil {
+		r.requests = map[string]app.NeededRequest{}
+	}
+	n.QualifiedID = q
+	r.requests[q] = n
+}
+
+// branch sets where a branch stands.
+func (r *releases) branch(repositoryID, branch string, b app.BranchStanding) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.branches == nil {
+		r.branches = map[string]app.BranchStanding{}
+	}
+	r.branches[repositoryID+" "+branch] = b
+}
+
+// fails sets every read's error; nil for none.
+func (r *releases) fails(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.err = err
 }
 
 // dispatching is the fixture with the dispatch wired: alpha has its wrapper

@@ -23,6 +23,7 @@ const WrapperEndingsConsumer = "projects-goservice-wrapper-endings"
 // reads (the Java vocabulary qits-release publishes, epic qits-3367).
 type branchDeliveryChanged struct {
 	ProjectID   string `json:"projectId"`
+	RepoID      string `json:"repoId"`
 	Repository  string `json:"repository"`
 	Branch      string `json:"branch"`
 	RequestID   string `json:"requestId"`
@@ -39,6 +40,9 @@ type branchDeliveryChanged struct {
 //
 // The second: a wrapper's main branch moving has its project.yml read again
 // (projects.Service.Listener).
+//
+// The third: a release request or a branch that an item needs moved
+// (needs.go).
 func Listeners(d *app.Deps) []eventstream.Listener {
 	s := Service{D: d}
 	return []eventstream.Listener{{
@@ -56,7 +60,7 @@ func Listeners(d *app.Deps) []eventstream.Listener {
 			}
 			return s.wrapperLive(ctx, ev)
 		},
-	}, projects.Service{D: d}.Listener()}
+	}, projects.Service{D: d}.Listener(), s.needsListener()}
 }
 
 // wrapperLive closes the ticket a LIVE wrapper branch names, unless another

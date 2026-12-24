@@ -414,6 +414,21 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   wrapper-done reconcile moves the ticket once that is over; an agent that sets VERIFIED itself is
   busy at that moment, so the move is always the reconcile's then.
 
+**Needs that are no work items** (qits-5194, `internal/work/needs.go`, table `work_need_outside`). An
+entry of `needs` is `{item, status}`, `{releaseRequest}`, `{repository, branch, project}` or `{at}`,
+and each has a `state`: OPEN, MET or IMPOSSIBLE. A request is met at FINALIZED, a branch at LIVE,
+also when that was so before the need was written. REJECTED, CONFLICTED and FAILED are OPEN. A
+withdrawn request, a withdrawn branch and a branch deleted unreleased are IMPOSSIBLE, which is never
+met; such a branch that is pushed again is OPEN again. An OBSOLETE request's need follows the
+successor. What is MET stays MET. The state is always read from qits-release (and the githost),
+never taken from an event: on the write, on `ReleaseRequestStateChanged` and `BranchDeliveryChanged`
+(consumer `projects-goservice-outside-needs`), and by a sweep at start and every 10 minutes. A read
+that fails says nothing and is repeated after a minute; at a write it is a 503. One timer sleeps
+until the next date is due. `WorkNeedMet` is published for these needs too, with `kind` and what was
+waited for. When the last need is met, or one can no longer be met, the platform comments on the
+item, in the transaction of the state: the comment names the holder, and is a turn for an agent.
+`@desk` is named when nobody holds the item, and for each need that can no longer be met.
+
 **The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
 project's wrapper repository (`<slug>-<slug>`) moves that VERIFIED ticket to DONE, unless another

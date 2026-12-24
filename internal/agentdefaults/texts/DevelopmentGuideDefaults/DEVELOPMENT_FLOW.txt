@@ -15,7 +15,14 @@ epic's branch. The wrapper is already on that branch when you start, so
 item that waits: `needs: [{"item": "<qualified id>", "status": "<STATUS>"}]`
 on create or `work update`. It is met once that item is at or past the status.
 An item does not start implementation while a need is unmet, and the dispatch
-refuses it. A condition that is not work of its own, such as a test node that
+refuses it. An item can also wait for a release request
+(`{"releaseRequest": "<qualified id>"}`, met at FINALIZED), for a branch
+(`{"repository": "<name>", "branch": "<name>"}`, met when it is live, also
+before it is in a request) or for a date (`{"at": "2026-12-25T11:34:00Z"}`). A
+request or a branch may be of another project; name a branch's with
+`"project"`. Whoever holds the item is told when the last need is met, and when
+one can no longer be met: that one still holds the item, so change the needs.
+A condition that is not work of its own, such as a test node that
 must exist, is filed as a ticket tagged `condition`, and the waiting item
 needs it at DONE.
 

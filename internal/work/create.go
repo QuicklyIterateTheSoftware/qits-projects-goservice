@@ -70,8 +70,9 @@ func tooMany(what string, n int) error {
 	return badRequest("Too many " + what + ": " + strconv.Itoa(n) + " — at most " + strconv.Itoa(maxNamed) + " per request")
 }
 
-// statedNeeds resolves each need's item.
-func (s Service) statedNeeds(ctx context.Context, entries []needEntry) ([]stated, error) {
+// statedNeeds resolves what each need names. projectID is the item's project
+// and selfID the item, "" for one that is not made yet.
+func (s Service) statedNeeds(ctx context.Context, projectID, selfID string, entries []needEntry) ([]stated, error) {
 	if entries == nil {
 		return nil, nil
 	}
@@ -79,7 +80,16 @@ func (s Service) statedNeeds(ctx context.Context, entries []needEntry) ([]stated
 		return nil, tooMany("needs", len(entries))
 	}
 	out := make([]stated, 0, len(entries))
+	outside := s.outsideNeeds(projectID, selfID)
 	for _, e := range entries {
+		if e.outside != nil {
+			o, err := outside.resolve(ctx, *e.outside)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, stated{outside: &o})
+			continue
+		}
 		st := stated{named: e.item, status: e.status}
 		if e.item != nil && strings.TrimSpace(*e.item) != "" {
 			found, err := s.resolve(ctx, strings.TrimSpace(*e.item))
@@ -124,6 +134,16 @@ func (s Service) needRefusals(ctx context.Context, projectID, selfID string, nee
 	var twice []string
 	for i, n := range needs {
 		where := "needs[" + strconv.Itoa(i) + "]"
+		if o := n.outside; o != nil {
+			switch {
+			case o.refusal != "":
+				refused = append(refused, where+o.refusal)
+			case seen[o.row.Key] && !slices.Contains(twice, o.words()):
+				twice = append(twice, o.words())
+			}
+			seen[o.row.Key] = true
+			continue
+		}
 		named := "null"
 		if n.named != nil {
 			named = *n.named
@@ -326,7 +346,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 	var needs []stated
 	nv, npresent := body.Get(wireNeeds)
 	if lifecycle.HasNeeds(archetype) && len(needsShapeRefusals(nv)) == 0 {
-		if needs, err = s.statedNeeds(ctx, needEntries(nv, npresent)); err != nil {
+		if needs, err = s.statedNeeds(ctx, projectID, "", needEntries(nv, npresent)); err != nil {
 			return Item{}, err
 		}
 		if needs != nil && projectID != "" {
@@ -573,6 +593,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	}
 	ideas.Announce(ctx, s.D, ideaChanges)
 	s.publishAssigned(ctx, c, r.Entity, held{})
+	defer s.readStatedNeeds(ctx, id, needs) // after the item's EntityCreated
 	root := rootID
 	if root == "" {
 		root, rootNumber = id, number

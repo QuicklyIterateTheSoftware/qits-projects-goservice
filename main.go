@@ -205,6 +205,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// pre-approved runs their met needs left held, once at boot.
 	go work.Service{D: d}.KeepSweepingWaits(ctx, work.WaitingSweepInterval)
 	go work.Service{D: d}.ResumeHeld(ctx)
+	// The needs that are no work items: the dates when they are due, the
+	// release requests and branches at boot and every 10 minutes.
+	go work.Service{D: d}.KeepNeeds(ctx, work.NeedsSweepInterval)
 	// The assignees from before the ids get theirs, once.
 	go work.Service{D: d}.IdentifyHolders(ctx, work.IdentifyAgainAfter)
 	// The work whose holder is gone, and each project's issue about it.

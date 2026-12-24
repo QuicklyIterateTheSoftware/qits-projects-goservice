@@ -223,7 +223,10 @@ type TransitionedEntity struct {
 	NeededByQualifiedIDs []string `json:"neededByQualifiedIds"`
 }
 
-// WorkNeedMet: a need flipped to met.
+// WorkNeedMet: a need flipped to met. Kind is ITEM, RELEASE_REQUEST, BRANCH or
+// DATE (qits-5194); an event without it is about an item. Another kind has no
+// neededEntityId. Its status is what was waited for (FINALIZED, LIVE, the
+// time), and it names the request, the branch or the time in fields of its own.
 type WorkNeedMet struct {
 	ProjectID         string  `json:"projectId"`
 	EntityID          string  `json:"entityId"`
@@ -234,6 +237,12 @@ type WorkNeedMet struct {
 	NeededStatus      string  `json:"neededStatus"`
 	AllMet            bool    `json:"allMet"`
 	MetAt             string  `json:"metAt"`
+	Kind              string  `json:"kind"`
+	ReleaseRequest    string  `json:"releaseRequest,omitempty"`
+	NeededProject     string  `json:"neededProject,omitempty"`
+	Repository        string  `json:"repository,omitempty"`
+	Branch            string  `json:"branch,omitempty"`
+	At                string  `json:"at,omitempty"`
 }
 
 // The thread and block events (Java bus/EntityBlockChanged, EntityCommented).

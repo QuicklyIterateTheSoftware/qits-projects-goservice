@@ -1769,24 +1769,61 @@ components:
           items:
             $ref: "#/components/schemas/NamedAgent"
           description: "Every named agent of the project, the desk first"
+    NeedKind:
+      type: string
+      enum: [ITEM, RELEASE_REQUEST, BRANCH, DATE]
+    NeedState:
+      type: string
+      enum: [OPEN, MET, IMPOSSIBLE]
     NeedRef:
       type: object
-      required: [id, qualifiedId, title, archetype, status, currentStatus, met]
+      description: "One thing the item waits for (qits-5194): a work item, a release request, a branch or a time."
+      required: [id, qualifiedId, title, status, currentStatus, met, kind, state]
       properties:
         id:
           type: string
+          description: "The needed item's id; for another kind a text that names the need within the item."
         qualifiedId:
           type: [string, "null"]
+          description: "The qualified id of the needed item or release request; null for a branch and a date."
         title:
           type: string
+          description: "The needed item's title, or what the need is, in words."
         archetype:
           $ref: "#/components/schemas/Archetype"
         status:
           type: string
+          description: "What is waited for: the item's status, FINALIZED for a release request, LIVE for a
+            branch, the time for a date."
         currentStatus:
           type: string
+          description: "Where it stands now: the item's status, the release request's state or the branch's
+            delivery step, as last read. Empty for a branch no release request has carried, and for a date."
         met:
           type: boolean
+        kind:
+          $ref: "#/components/schemas/NeedKind"
+        state:
+          $ref: "#/components/schemas/NeedState"
+        reason:
+          type: string
+          description: "Why the need can no longer be met; absent for another state than IMPOSSIBLE."
+        releaseRequest:
+          type: string
+          description: "RELEASE_REQUEST: its qualified id."
+        project:
+          type: string
+          description: "BRANCH: the slug of its project."
+        repository:
+          type: string
+          description: "BRANCH: the name of its repository."
+        branch:
+          type: string
+          description: "BRANCH: its whole name."
+        at:
+          type: string
+          format: date-time
+          description: "DATE: the time, in UTC."
     NewAttachment:
       type: object
       required: [label, source, dataBase64]
@@ -2691,7 +2728,8 @@ components:
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What the child waits for (qits-1903): each entry a work item\
-            \ of the same project and the status it must reach."
+            \ of the same project and the status it must reach, a release request, a\
+            \ branch or a date (qits-5194)."
     WorkChildren:
       description: "A work entity's direct children, in membership order."
       type: object
@@ -3029,11 +3067,10 @@ components:
             $ref: "#/components/schemas/EntitySummary"
     WorkNeedWrite:
       type: object
-      description: "This work waits until item reaches status: met once the item is\
-        \ at or past it on the walk; a DROPPED need is met by DROPPED alone."
-      required:
-      - item
-      - status
+      description: "One thing this work waits for, of one of four kinds (qits-5194). A work item: item and
+        status, met once the item is at or past the status on the walk; a DROPPED need is met by DROPPED
+        alone. A release request: releaseRequest, met once it is FINALIZED. A branch: repository and branch,
+        and project when it is another one, met once the branch is live. A date: at, met once it has passed."
       properties:
         item:
           type: string
@@ -3043,6 +3080,22 @@ components:
           type: string
           description: "REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED,\
             \ VERIFYING, VERIFIED, DONE or DROPPED."
+        releaseRequest:
+          type: string
+          description: "The release request, of any project, by qualified id (qits-ci-service-rr-12) or UUID."
+        project:
+          type: string
+          description: "The project of the branch's repository, by slug or id; the item's own when left out."
+        repository:
+          type: string
+          description: "The branch's repository, by name or id."
+        branch:
+          type: string
+          description: "The branch, by its whole name. It need not be pushed or in a release request yet."
+        at:
+          type: string
+          format: date-time
+          description: "The time, with its zone: 2026-12-25T11:34:00Z or 2026-12-25T12:34:00+01:00."
     WorkOutcome:
       type: string
       enum:
@@ -8200,7 +8253,7 @@ paths:
         \ here — a lifecycle move goes through POST /projects/api/work/{qualifiedId}/status,\
         \ and a reshape, reparent or supersede through PUT /projects/api/work/{qualifiedId}\
         \ or POST /projects/api/work/transition. A need's item is a qualified id or\
-        \ a UUID. An epic's, feature's or task's scope follows the epic's freeze:\
+        \ a UUID; a need can also be a release request, a branch or a date. An epic's, feature's or task's scope follows the epic's freeze:\
         \ scope edits need the epic REPORTED, the markers need it READY_FOR_DEV or\
         \ IMPLEMENTING, and a marker moves the item's status with it. An epic's or\
         \ a ticket's acceptance criteria are frozen from READY_FOR_DEV on, where a\
@@ -8220,7 +8273,9 @@ paths:
           and `qits work schema --archetype <type> --for update` its fields."
         - "The assignee is set with \"assignee\". When somebody holds the item, ask them first. Then add
           --overwrite-assignee to give it to somebody else, or to nobody with null."
-        - "needs is the whole list: it replaces what the item needed, and [] or null clears it."
+        - "needs is the whole list: it replaces what the item needed, and [] or null clears it. An entry is
+          a work item (item, status), a release request (releaseRequest), a branch (repository, branch, and
+          project when it is another one) or a date (at, with its zone)."
         - "Refusals: 400 a patch it does not take, 403 your roles or another project, 404 an item it
           does not know, 409 a field that the item's status freezes, or an assignee that somebody
           else holds, 503 the assignee could not be checked: try again."
@@ -8231,6 +8286,10 @@ paths:
         - "echo '{\"assignee\":null}' | qits work update --entity qits-100 --overwrite-assignee -o json"
         - "echo '{\"needs\":[{\"item\":\"qits-90\",\"status\":\"VERIFIED\"}]}' | qits work --entity
           qits-100 update"
+        - "echo '{\"needs\":[{\"releaseRequest\":\"qits-ci-service-rr-12\"},{\"at\":\"2026-12-25T11:34:00Z\"}]}'
+          | qits work --entity qits-100 update"
+        - "echo '{\"needs\":[{\"project\":\"nodes\",\"repository\":\"nodes-app\",\"branch\":\"ticket/nodes-12\"}]}'
+          | qits work --entity qits-100 update"
         args:
           qualifiedId: { option: --entity }
           overwriteAssignee: {}
@@ -10298,8 +10357,14 @@ x-qits-action-groups:
     - "An epic's or a ticket's dossier (dossier), its refinement room itself (refinement: open,
       show, discard) and the HTML designs of a refinement (design) are here too."
     - "An item can need other items: \"needs\" names each one and the status it must reach, such as
-      qits-1897 at VERIFIED. An item whose needs are not all met is not dispatched from REFINED or
-      READY_FOR_DEV. create and update write the whole list, like tags."
+      qits-1897 at VERIFIED. It can also need a release request ({\"releaseRequest\":\"qits-ci-service-rr-12\"},
+      met at FINALIZED), a branch ({\"repository\":\"qits-ci-service\",\"branch\":\"ticket/qits-12\"}, met when it
+      is live) and a date ({\"at\":\"2026-12-25T11:34:00Z\"}, with its zone, met when it has passed). A
+      request or a branch may be of another project; name a branch's with \"project\". An item whose needs are
+      not all met is not dispatched from REFINED or READY_FOR_DEV. Its holder is told when the last one is
+      met. A need whose request was withdrawn or whose branch was dropped can no longer be met: it is shown
+      so, the holder and the desk are told, and it still holds the item. create and update write the whole
+      list, like tags."
     - "A write reads its payload, a JSON document, on stdin. With nothing on stdin (a terminal, or
       empty) it sends nothing and prints the payload's JSON schema instead."
     - "Every archetype has a lifecycle: REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED,

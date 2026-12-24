@@ -91,6 +91,20 @@ func (q *Queries) DeleteNeeds(ctx context.Context, entityID string) error {
 	return err
 }
 
+const deleteOutsideNeedsBut = `-- name: DeleteOutsideNeedsBut :exec
+delete from work_need_outside where entity_id = $1 and key <> all($2::text[])
+`
+
+type DeleteOutsideNeedsButParams struct {
+	EntityID string
+	Keys     []string
+}
+
+func (q *Queries) DeleteOutsideNeedsBut(ctx context.Context, arg DeleteOutsideNeedsButParams) error {
+	_, err := q.db.Exec(ctx, deleteOutsideNeedsBut, arg.EntityID, arg.Keys)
+	return err
+}
+
 const deleteTags = `-- name: DeleteTags :exec
 delete from entity_tag where entity_id = $1
 `
@@ -579,6 +593,47 @@ func (q *Queries) InsertNeed(ctx context.Context, arg InsertNeedParams) error {
 	return err
 }
 
+const insertOutsideNeed = `-- name: InsertOutsideNeed :exec
+insert into work_need_outside (entity_id, key, kind, release_request, project_id, project_slug, repository_id, repository,
+    branch, due_at, current_status, created_at, changed_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+on conflict (entity_id, key) do nothing
+`
+
+type InsertOutsideNeedParams struct {
+	EntityID       string
+	Key            string
+	Kind           string
+	ReleaseRequest *string
+	ProjectID      *string
+	ProjectSlug    *string
+	RepositoryID   *string
+	Repository     *string
+	Branch         *string
+	DueAt          *time.Time
+	CurrentStatus  string
+	CreatedAt      time.Time
+}
+
+// A need the item has already keeps its state.
+func (q *Queries) InsertOutsideNeed(ctx context.Context, arg InsertOutsideNeedParams) error {
+	_, err := q.db.Exec(ctx, insertOutsideNeed,
+		arg.EntityID,
+		arg.Key,
+		arg.Kind,
+		arg.ReleaseRequest,
+		arg.ProjectID,
+		arg.ProjectSlug,
+		arg.RepositoryID,
+		arg.Repository,
+		arg.Branch,
+		arg.DueAt,
+		arg.CurrentStatus,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const insertTag = `-- name: InsertTag :exec
 insert into entity_tag (entity_id, tag) values ($1, $2)
 `
@@ -891,6 +946,50 @@ func (q *Queries) ListCriteria(ctx context.Context, ids []string) ([]EntityAccep
 	return items, nil
 }
 
+const listDueNeeds = `-- name: ListDueNeeds :many
+select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.kind = 'DATE' and n.state = 'OPEN' and n.due_at <= $1
+order by n.due_at, n.entity_id, n.key
+`
+
+func (q *Queries) ListDueNeeds(ctx context.Context, now *time.Time) ([]WorkNeedOutside, error) {
+	rows, err := q.db.Query(ctx, listDueNeeds, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkNeedOutside
+	for rows.Next() {
+		var i WorkNeedOutside
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.Key,
+			&i.Kind,
+			&i.ReleaseRequest,
+			&i.Follows,
+			&i.ProjectID,
+			&i.ProjectSlug,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.DueAt,
+			&i.State,
+			&i.CurrentStatus,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.ToldAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntities = `-- name: ListEntities :many
 select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity where id = any($1::text[]) order by created_at, id
 `
@@ -1037,11 +1136,196 @@ func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfR
 	return items, nil
 }
 
+const listOpenOutsideNeeds = `-- name: ListOpenOutsideNeeds :many
+select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and (n.kind in ('RELEASE_REQUEST', 'BRANCH') and n.state = 'OPEN'
+    or n.kind = 'BRANCH' and n.state = 'IMPOSSIBLE')
+order by n.created_at, n.entity_id, n.key
+`
+
+// What can still change, of the items that are not closed, but the dates. A
+// branch that cannot be met any more can be pushed again; a request that
+// ended has ended.
+func (q *Queries) ListOpenOutsideNeeds(ctx context.Context) ([]WorkNeedOutside, error) {
+	rows, err := q.db.Query(ctx, listOpenOutsideNeeds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkNeedOutside
+	for rows.Next() {
+		var i WorkNeedOutside
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.Key,
+			&i.Kind,
+			&i.ReleaseRequest,
+			&i.Follows,
+			&i.ProjectID,
+			&i.ProjectSlug,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.DueAt,
+			&i.State,
+			&i.CurrentStatus,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.ToldAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOutsideNeedsOf = `-- name: ListOutsideNeedsOf :many
+select entity_id, key, kind, release_request, follows, project_id, project_slug, repository_id, repository, branch, due_at, state, current_status, reason, created_at, changed_at, told_at from work_need_outside where entity_id = any($1::text[]) order by created_at, key
+`
+
+// What the waiting items need that is no work item.
+func (q *Queries) ListOutsideNeedsOf(ctx context.Context, ids []string) ([]WorkNeedOutside, error) {
+	rows, err := q.db.Query(ctx, listOutsideNeedsOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkNeedOutside
+	for rows.Next() {
+		var i WorkNeedOutside
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.Key,
+			&i.Kind,
+			&i.ReleaseRequest,
+			&i.Follows,
+			&i.ProjectID,
+			&i.ProjectSlug,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.DueAt,
+			&i.State,
+			&i.CurrentStatus,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.ToldAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOutsideNeedsOfBranch = `-- name: ListOutsideNeedsOfBranch :many
+select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.state <> 'MET' and n.repository_id = $1 and n.branch = $2
+order by n.created_at, n.entity_id, n.key
+`
+
+type ListOutsideNeedsOfBranchParams struct {
+	RepositoryID *string
+	Branch       *string
+}
+
+func (q *Queries) ListOutsideNeedsOfBranch(ctx context.Context, arg ListOutsideNeedsOfBranchParams) ([]WorkNeedOutside, error) {
+	rows, err := q.db.Query(ctx, listOutsideNeedsOfBranch, arg.RepositoryID, arg.Branch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkNeedOutside
+	for rows.Next() {
+		var i WorkNeedOutside
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.Key,
+			&i.Kind,
+			&i.ReleaseRequest,
+			&i.Follows,
+			&i.ProjectID,
+			&i.ProjectSlug,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.DueAt,
+			&i.State,
+			&i.CurrentStatus,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.ToldAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOutsideNeedsOfRequest = `-- name: ListOutsideNeedsOfRequest :many
+select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.state = 'OPEN' and (n.release_request = $1 or n.follows = $1)
+order by n.created_at, n.entity_id, n.key
+`
+
+func (q *Queries) ListOutsideNeedsOfRequest(ctx context.Context, request *string) ([]WorkNeedOutside, error) {
+	rows, err := q.db.Query(ctx, listOutsideNeedsOfRequest, request)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkNeedOutside
+	for rows.Next() {
+		var i WorkNeedOutside
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.Key,
+			&i.Kind,
+			&i.ReleaseRequest,
+			&i.Follows,
+			&i.ProjectID,
+			&i.ProjectSlug,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.DueAt,
+			&i.State,
+			&i.CurrentStatus,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.ToldAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPreApprovedAtRefinedWithNeeds = `-- name: ListPreApprovedAtRefinedWithNeeds :many
 select e.id from entity e
 where e.archetype in ('EPIC', 'TICKET') and e.status = 'REFINED' and e.dispatch_continues
   and e.pre_approved_by is not null and not e.blocked
-  and exists (select 1 from work_need n where n.entity_id = e.id)
+  and (exists (select 1 from work_need n where n.entity_id = e.id)
+    or exists (select 1 from work_need_outside o where o.entity_id = e.id))
 order by e.project_id, e.number
 `
 
@@ -1288,6 +1572,49 @@ func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]Lis
 			&i.CurrentStatus,
 			&i.Number,
 			&i.ProjectID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectOutsideNeeds = `-- name: ListProjectOutsideNeeds :many
+select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
+where w.project_id = $1 order by n.created_at, n.key
+`
+
+func (q *Queries) ListProjectOutsideNeeds(ctx context.Context, projectID string) ([]WorkNeedOutside, error) {
+	rows, err := q.db.Query(ctx, listProjectOutsideNeeds, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkNeedOutside
+	for rows.Next() {
+		var i WorkNeedOutside
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.Key,
+			&i.Kind,
+			&i.ReleaseRequest,
+			&i.Follows,
+			&i.ProjectID,
+			&i.ProjectSlug,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.DueAt,
+			&i.State,
+			&i.CurrentStatus,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.ToldAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1603,6 +1930,19 @@ func (q *Queries) NeedersOf(ctx context.Context, ids []string) ([]NeedersOfRow, 
 	return items, nil
 }
 
+const nextDueNeed = `-- name: NextDueNeed :one
+select n.due_at from work_need_outside n join entity w on w.id = n.entity_id
+where w.status not in ('DONE', 'DROPPED') and n.kind = 'DATE' and n.state = 'OPEN'
+order by n.due_at limit 1
+`
+
+func (q *Queries) NextDueNeed(ctx context.Context) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, nextDueNeed)
+	var due_at *time.Time
+	err := row.Scan(&due_at)
+	return due_at, err
+}
+
 const nextEntityNumber = `-- name: NextEntityNumber :one
 
 insert into entity_number_sequence (project_id, next_number) values ($1, 2)
@@ -1784,6 +2124,50 @@ func (q *Queries) SetMembership(ctx context.Context, arg SetMembershipParams) er
 		arg.Position,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const setOutsideNeed = `-- name: SetOutsideNeed :exec
+update work_need_outside set state = $1, current_status = $2, reason = $3, follows = $4,
+    changed_at = $5
+where entity_id = $6 and key = $7
+`
+
+type SetOutsideNeedParams struct {
+	State         string
+	CurrentStatus string
+	Reason        *string
+	Follows       *string
+	ChangedAt     time.Time
+	EntityID      string
+	Key           string
+}
+
+func (q *Queries) SetOutsideNeed(ctx context.Context, arg SetOutsideNeedParams) error {
+	_, err := q.db.Exec(ctx, setOutsideNeed,
+		arg.State,
+		arg.CurrentStatus,
+		arg.Reason,
+		arg.Follows,
+		arg.ChangedAt,
+		arg.EntityID,
+		arg.Key,
+	)
+	return err
+}
+
+const setOutsideNeedsTold = `-- name: SetOutsideNeedsTold :exec
+update work_need_outside set told_at = $1 where entity_id = any($2::text[])
+`
+
+type SetOutsideNeedsToldParams struct {
+	ToldAt *time.Time
+	Ids    []string
+}
+
+// Whether the holder heard that all needs of the items are met; null for not.
+func (q *Queries) SetOutsideNeedsTold(ctx context.Context, arg SetOutsideNeedsToldParams) error {
+	_, err := q.db.Exec(ctx, setOutsideNeedsTold, arg.ToldAt, arg.Ids)
 	return err
 }
 

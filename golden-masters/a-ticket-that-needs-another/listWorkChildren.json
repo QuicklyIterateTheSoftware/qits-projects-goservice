@@ -41,7 +41,9 @@
           "archetype": "TASK",
           "status": "IMPLEMENTED",
           "currentStatus": "IMPLEMENTED",
-          "met": true
+          "met": true,
+          "kind": "ITEM",
+          "state": "MET"
         }
       ],
       "unmetNeeds": 0

@@ -530,6 +530,7 @@ var stateSetups = map[string]stateSetup{
 	"a-ticket-its-agent-is-waiting-on":            agentWaiting("Export waits on a question nobody answered", "Stop", nil),
 	"a-ticket-its-agent-waits-on-a-declared-wait": agentWaiting("Export waits for its release", "Wait", str("release-request 42; ci-run 7")),
 	"a-ticket-that-needs-another":                 ticketThatNeedsAnother,
+	"a-ticket-that-waits-for-a-release":           ticketThatWaitsForARelease,
 	"a-project-with-an-open-issue": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
@@ -712,6 +713,14 @@ func (l wrapperLedger) WrapperRow(_ context.Context, _, _, branch string) (*app.
 
 func (wrapperLedger) RequestState(context.Context, string, string) (*app.RequestState, error) {
 	return nil, app.ErrUnknown
+}
+
+func (wrapperLedger) NeededRequest(context.Context, string) (*app.NeededRequest, error) {
+	return nil, app.ErrUnknown
+}
+
+func (wrapperLedger) NeededBranch(context.Context, app.NeededBranch) (app.BranchStanding, error) {
+	return app.BranchStanding{}, app.ErrUnknown
 }
 
 // room is the item's refinement room, opened as the refine press opens it; its id.
@@ -951,6 +960,36 @@ func ticketThatNeedsAnother(t testing.TB, b *backend, state string) seeded {
 	b.implemented(firstTask)
 	return seeded{params("featureQualifiedId", second.qid, "neededQualifiedId", needed.qid, "projectId", p.id,
 		"qualifiedId", waiting.qid, "taskQualifiedId", secondTask.qid, "ticketId", waiting.id), []string{tok}}
+}
+
+// ticketThatWaitsForARelease needs a release request that is not merged yet, one that was withdrawn, a
+// branch and a date (qits-5194).
+func ticketThatWaitsForARelease(t testing.TB, b *backend, state string) seeded {
+	tok := token()
+	p := b.contract(tok, state)
+	b.repo(p, "contract-service", "SERVICE")
+	b.env.Deps.Releases = neededReleases{}
+	ticket := b.ticket(p, "Read the new field")
+	b.patch(ticket, map[string]any{"needs": []map[string]any{{"releaseRequest": "contract-service-rr-4"}, {"releaseRequest": "contract-service-rr-2"},
+		{"repository": "contract-service", "branch": "ticket/contract-9"}, {"at": "2099-01-01T09:00:00Z"}}})
+	return seeded{params("projectId", p.id, "qualifiedId", ticket.qid), []string{tok}}
+}
+
+// neededReleases is qits-release as that state seeds it.
+type neededReleases struct{ wrapperLedger }
+
+func (neededReleases) NeededRequest(_ context.Context, ref string) (*app.NeededRequest, error) {
+	switch ref {
+	case "contract-service-rr-4":
+		return &app.NeededRequest{QualifiedID: ref, State: "PENDING", Branches: []string{"main", "ticket/contract-8"}}, nil
+	case "contract-service-rr-2":
+		return &app.NeededRequest{QualifiedID: ref, State: "WITHDRAWN"}, nil
+	}
+	return nil, nil
+}
+
+func (neededReleases) NeededBranch(context.Context, app.NeededBranch) (app.BranchStanding, error) {
+	return app.BranchStanding{Step: "JOINED", Request: "contract-service-rr-4"}, nil
 }
 
 func init() {

@@ -185,6 +185,13 @@ func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity
 	if err != nil {
 		return Comment{}, err
 	}
+	return s.announceComment(ctx, c, e, cm, root), nil
+}
+
+// announceComment tells the board, the agent of e's root and the event log of
+// a comment that is written; it answers the comment as c reads it.
+func (s Service) announceComment(ctx context.Context, c caller.Caller, e store.Entity, cm store.EntityComment, root string) Comment {
+	by, author, authorWork, body := changedBy(c), cm.Author, cm.AuthorWorkID, cm.Body
 	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
 	written := s.commentsWire(ctx, c, e.ProjectID, []store.EntityComment{cm})[0]
 	slug := s.slugOf(ctx, e.ProjectID)
@@ -197,7 +204,7 @@ func (s Service) addComment(ctx context.Context, c caller.Caller, e store.Entity
 		QualifiedID: qualify(slug, e.Number), ChangedByName: s.userName(ctx, by), Mentions: refs.Mentions(body),
 		CommentedAt: events.Instant(cm.CreatedAt), NeededBy: needers, NeededByQualifiedIDs: s.neededByQualified(ctx, needers),
 	})
-	return written, nil
+	return written
 }
 
 // rootQualified is the qualified id of e's root item, nil when it is not

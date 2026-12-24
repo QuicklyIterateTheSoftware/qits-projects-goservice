@@ -104,6 +104,14 @@ func (c *counting) RequestState(ctx context.Context, projectID, ref string) (*ap
 	return c.requests.RequestState(ctx, projectID, ref)
 }
 
+func (*counting) NeededRequest(context.Context, string) (*app.NeededRequest, error) {
+	return nil, app.ErrUnknown
+}
+
+func (*counting) NeededBranch(context.Context, app.NeededBranch) (app.BranchStanding, error) {
+	return app.BranchStanding{}, app.ErrUnknown
+}
+
 // Java ApprovalNeededSource.theRequirementIsReadOffARepeatsLabel and its
 // fold: a line naming no requirement holds while any requirement is open; a
 // line whose fold is unknown, or that names none, holds on any fold; one of

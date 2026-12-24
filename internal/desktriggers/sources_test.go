@@ -368,6 +368,14 @@ func (r *requests) RequestState(_ context.Context, projectID, ref string) (*app.
 	return r.known[ref], nil
 }
 
+func (*requests) NeededRequest(context.Context, string) (*app.NeededRequest, error) {
+	return nil, app.ErrUnknown
+}
+
+func (*requests) NeededBranch(context.Context, app.NeededBranch) (app.BranchStanding, error) {
+	return app.BranchStanding{}, app.ErrUnknown
+}
+
 func (f *fixture) source(id string) desktriggers.Source {
 	f.t.Helper()
 	for _, src := range f.s.Sources {

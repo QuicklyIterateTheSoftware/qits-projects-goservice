@@ -161,22 +161,41 @@ func tagsSchema() *ojson.Map {
 }
 
 func needsSchema() *ojson.Map {
-	item := ojson.New().Set("type", "string").Set("pattern", `\S`).Set("description",
-		"The needed work item of the same project — an epic, a ticket, a feature or a task — by"+
-			" qualified id or UUID; never the item itself.")
-	status := ojson.New().Set("type", "string").Set("enum", lifecycle.Needable).Set("description",
-		"The status the needed item must reach: met once it is at or past it on the walk; a"+
-			" DROPPED need is met by DROPPED alone.")
-	entry := ojson.New().Set("type", "object").
-		Set("properties", ojson.New().Set("item", item).Set("status", status)).
-		Set("required", []string{"item", "status"}).
-		Set("additionalProperties", false)
-	return ojson.New().Set("type", "array").Set("items", entry).Set("description",
-		"What this work waits for, the whole list: each entry names a work item of the same"+
-			" project and the status it must reach. The desk and the dispatch hold the item at"+
-			" REFINED and READY_FOR_DEV while a need is unmet. Editable at every status, outside"+
-			" every scope freeze; an empty array or null clears them. A need may not name the"+
-			" item itself, an issue, an item twice, or close a cycle.")
+	text := func(description string) *ojson.Map {
+		return ojson.New().Set("type", "string").Set("pattern", `\S`).Set("description", description)
+	}
+	// One flat object with exactly two required members, as it was when a need
+	// was an item only: the released qits CLIs bind that shape in their pact,
+	// though they only print it. Its description says what holds for the other
+	// kinds. From qits-5194 on the CLI's pact leaves items out, so once no
+	// deployed or rollback CLI is older, required can say it.
+	properties := ojson.New().
+		Set(needItem, text("The needed work item of the same project — an epic, a ticket, a feature or a task — by"+
+			" qualified id or UUID; never the item itself.")).
+		Set(needStatus, ojson.New().Set("type", "string").Set("enum", lifecycle.Needable).Set("description",
+			"The status the needed item must reach: met once it is at or past it on the walk; a"+
+				" DROPPED need is met by DROPPED alone.")).
+		Set(needRequest, text("A release request, of any project, by qualified id (qits-ci-service-rr-12) or UUID: met once"+
+			" it is FINALIZED.")).
+		Set(needRepository, text("The repository of a needed branch, by name or id.")).
+		Set(needBranch, text("A branch, by its whole name: met once it is live, in whichever release request. It need not be"+
+			" pushed or in a release request yet.")).
+		Set(needProject, text("The project of the needed branch's repository, by slug or id; this item's when left out.")).
+		Set(needAt, ojson.New().Set("type", "string").Set("format", "date-time").Set("description",
+			"A date and time in RFC 3339 with its zone, so ending in Z or an offset like +01:00: met once it has passed."))
+	return ojson.New().Set("type", "array").
+		Set("items", ojson.New().Set("type", "object").
+			Set("description", "Of one kind. required names the members of a work item; an entry of another kind has none of"+
+				" them, but releaseRequest alone, repository and branch (and project), or at alone.").
+			Set("properties", properties).Set("required", []string{needItem, needStatus}).Set("additionalProperties", false)).
+		Set("description",
+			"What this work waits for, the whole list, each entry of one kind: a work item of the same project and"+
+				" the status it must reach (item, status), a release request (releaseRequest), a branch (repository,"+
+				" branch, project) or a date (at). The desk and the dispatch hold the item at"+
+				" REFINED and READY_FOR_DEV while a need is unmet, and its holder is told when the last one is"+
+				" met. A need that can no longer be met still counts as unmet. Editable at every status, outside"+
+				" every scope freeze; an empty array or null clears them. A need may not name the"+
+				" item itself, an issue, the same thing twice, or close a cycle.")
 }
 
 func errorIssueSchema() *ojson.Map {
@@ -608,7 +627,7 @@ func needsShapeRefusals(v json.RawMessage) []string {
 	}
 	items, ok := ojson.Items(v)
 	if !ok {
-		return []string{wireNeeds + " must be an array of {item, status}, or null"}
+		return []string{wireNeeds + " must be an array of needs, such as {item, status}, or null"}
 	}
 	var out []string
 	for i, it := range items {
@@ -617,11 +636,7 @@ func needsShapeRefusals(v json.RawMessage) []string {
 			out = append(out, fmt.Sprintf("%s[%d] must be an object {item, status}", wireNeeds, i))
 			continue
 		}
-		for _, m := range members {
-			if m.Name != "item" && m.Name != "status" {
-				out = append(out, fmt.Sprintf("%s[%d].%s is not a member of a need: item and status", wireNeeds, i, m.Name))
-			}
-		}
+		out = append(out, needShapeRefusals(fmt.Sprintf("%s[%d]", wireNeeds, i), members)...)
 	}
 	return out
 }
@@ -629,6 +644,8 @@ func needsShapeRefusals(v json.RawMessage) []string {
 // needEntry is one stated need, as sent.
 type needEntry struct {
 	item, status *string
+	// outside is set for one that is no item.
+	outside *outsideEntry
 }
 
 // needEntries reads a well-shaped needs value; nil for an absent one, empty
@@ -641,7 +658,7 @@ func needEntries(v json.RawMessage, present bool) []needEntry {
 	items, _ := ojson.Items(v)
 	for _, it := range items {
 		o, _ := ojson.Members(it)
-		e := needEntry{}
+		e := needEntry{outside: outsideEntryOf(o)}
 		if raw, ok := o.Get("item"); ok {
 			e.item = word(raw)
 		}

@@ -442,3 +442,23 @@ type WorkNeed struct {
 	CausationID    *string
 	CreatedAt      time.Time
 }
+
+type WorkNeedOutside struct {
+	EntityID       string
+	Key            string
+	Kind           string
+	ReleaseRequest *string
+	Follows        *string
+	ProjectID      *string
+	ProjectSlug    *string
+	RepositoryID   *string
+	Repository     *string
+	Branch         *string
+	DueAt          *time.Time
+	State          string
+	CurrentStatus  string
+	Reason         *string
+	CreatedAt      time.Time
+	ChangedAt      time.Time
+	ToldAt         *time.Time
+}

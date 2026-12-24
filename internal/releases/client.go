@@ -491,6 +491,7 @@ type deliveryRow struct {
 	// Repository is the repository's name at the step, unique in its project
 	// only; its id when it had no name.
 	Repository string `json:"repository"`
+	RepoID     string `json:"repoId"`
 	Step       string `json:"step"`
 	// QualifiedID names the request that carries the branch; nil on PUSHED.
 	QualifiedID *string `json:"qualifiedId"`

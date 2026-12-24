@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"qits.wohlben.eu/qits-eventstream-golib"
@@ -113,6 +114,10 @@ type Deps struct {
 
 	once  sync.Once
 	names repositoryNames
+
+	needsOnce   sync.Once
+	needs       chan struct{}
+	needsUnread atomic.Bool
 }
 
 // Publisher is d.Events, built on first use when not set.
@@ -495,6 +500,38 @@ type ReleaseRequests interface {
 	// knows it no more. The desk reads it to drop the lines that no longer
 	// hold.
 	RequestState(ctx context.Context, projectID, ref string) (*RequestState, error)
+	// NeededRequest is the release request ref names (its id or qualified id),
+	// of any project; nil when qits-release knows none. A work item can need it.
+	NeededRequest(ctx context.Context, ref string) (*NeededRequest, error)
+	// NeededBranch is where a branch that a work item needs stands.
+	NeededBranch(ctx context.Context, b NeededBranch) (BranchStanding, error)
+}
+
+// NeededRequest is a release request that a work item needs, as it stands.
+type NeededRequest struct {
+	QualifiedID, State, Detail string
+	// SupersededBy is the qualified id of the request that took the branches of
+	// an OBSOLETE one over; "" for none.
+	SupersededBy string
+	// Branches are the branches the request carries, or carried.
+	Branches []string
+}
+
+// NeededBranch names a branch of a repository, which may be of another project
+// than the work item that needs it.
+type NeededBranch struct {
+	ProjectID, ProjectSlug, RepositoryID, Repository, Branch string
+}
+
+// BranchStanding is where a branch is on its way to production.
+type BranchStanding struct {
+	// Step is qits-release's delivery step (PUSHED to LIVE); "" while no
+	// request carried the branch.
+	Step string
+	// Request is the qualified id of the request that carries it; "" for none.
+	Request string
+	// Dropped: it was deleted on the git host with nothing of it released.
+	Dropped bool
 }
 
 // RequestState is where a release request stands now: its state, the fold
@@ -549,6 +586,40 @@ func (NoReleases) WrapperRow(context.Context, string, string, string) (*WrapperR
 // RequestState answers ErrUnknown.
 func (NoReleases) RequestState(context.Context, string, string) (*RequestState, error) {
 	return nil, ErrUnknown
+}
+
+// NeededRequest answers ErrUnknown.
+func (NoReleases) NeededRequest(context.Context, string) (*NeededRequest, error) {
+	return nil, ErrUnknown
+}
+
+// NeededBranch answers ErrUnknown.
+func (NoReleases) NeededBranch(context.Context, NeededBranch) (BranchStanding, error) {
+	return BranchStanding{}, ErrUnknown
+}
+
+// NeedsChanged has the loop that keeps the work items' needs (work.KeepNeeds)
+// look again now: a date was stated, or a need could not be read (unread), so
+// that it is asked for again soon. It never waits.
+func (d *Deps) NeedsChanged(unread bool) {
+	if unread {
+		d.needsUnread.Store(true)
+	}
+	select {
+	case d.needsWake() <- struct{}{}:
+	default:
+	}
+}
+
+// NeedsWake is told by NeedsChanged; unread says whether a need could not be
+// read since the last call.
+func (d *Deps) NeedsWake() (wake <-chan struct{}, unread func() bool) {
+	return d.needsWake(), func() bool { return d.needsUnread.Swap(false) }
+}
+
+func (d *Deps) needsWake() chan struct{} {
+	d.needsOnce.Do(func() { d.needs = make(chan struct{}, 1) })
+	return d.needs
 }
 
 // Clock is the current time, microsecond precise as Postgres keeps it.

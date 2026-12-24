@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"strings"
 	"testing"
@@ -161,7 +162,11 @@ func (n noRows) RoundTrip(r *http.Request) (*http.Response, error) {
 // one. Not bound, as the recordings hold none: a request's detail,
 // approvalState and approvalRequirements, and a delivery's version.
 func releasePact(t *testing.T) contracts.ConsumerPact {
-	gm := contracts.MustReadGoldenMasters(t, releasegoldenmasters.FS, "qits-release-service")
+	gm := contracts.MustReadGoldenMasters(t, anyRepository{releasegoldenmasters.FS}, "qits-release-service")
+	needed := func(base string, op contracts.Operation) (*app.NeededRequest, error) {
+		c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+		return c.NeededRequest(t.Context(), op.Params["requestId"])
+	}
 	return gm.Pact(t, "qits-projects-goservice", nil,
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "no release request with the given id",
 			OperationID: "getProjectReleaseRequest", Client: releaseClient, Consumes: []string{"code"}, Exact: []string{"code"},
@@ -233,7 +238,63 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 					err = fmt.Errorf("the ask reads %+v", got)
 				}
 				return err
+			}},
+		// What a work item needs (qits-5194): a release request by its qualified id alone,
+		// of whatever project; one that is not there, known by its code; and a branch, by
+		// its repository's id. Not bound, for want of a recording: a request's
+		// supersededByQualifiedId, and its detail, which is null in the recordings.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a release request named by its readable ids",
+			OperationID: "getReleaseRequest", Client: releaseClient, Query: map[string]string{},
+			Consumes:  []string{"request.qualifiedId", "request.state", "request.sources[].name"},
+			AnyLength: []string{"request.sources"},
+			Call: func(_ context.Context, base string, op contracts.Operation) error {
+				r, err := needed(base, op)
+				if err == nil && (r == nil || r.QualifiedID != op.Params["requestId"] || r.State == "" || len(r.Branches) == 0) {
+					err = fmt.Errorf("the needed request reads %+v", r)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a merged release request",
+			OperationID: "getReleaseRequest", Client: releaseClient, Variant: "a merged request",
+			Consumes: []string{"request.qualifiedId", "request.state"}, Exact: []string{"request.state"},
+			Call: func(_ context.Context, base string, op contracts.Operation) error {
+				r, err := needed(base, op)
+				if err == nil && (r == nil || r.State != "FINALIZED") {
+					err = fmt.Errorf("the merged request reads %+v", r)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "no release request with the given id",
+			OperationID: "getReleaseRequest", Client: releaseClient, Variant: "no request", Consumes: []string{"code"}, Exact: []string{"code"},
+			Call: func(_ context.Context, base string, op contracts.Operation) error {
+				r, err := needed(base, op)
+				if err == nil && r != nil {
+					err = fmt.Errorf("the missing request reads %+v", r)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a folded release request with two branches",
+			OperationID: "getBranchDeliveries", Client: releaseClient,
+			Consumes: []string{"deliveries[].repoId", "deliveries[].step", "deliveries[].qualifiedId"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				b, err := c.NeededBranch(ctx, app.NeededBranch{RepositoryID: op.Params["repoId"], Branch: op.Params["branch"]})
+				if err == nil && (b.Step == "" || b.Request != op.Params["qualifiedId"]) {
+					err = fmt.Errorf("the needed branch reads %+v", b)
+				}
+				return err
 			}})
+}
+
+// anyRepository is the golden masters with the path a need is read by: "-" in
+// place of the repository, which the recordings name. The kit holds the sent
+// path to the recorded one.
+type anyRepository struct{ fs.FS }
+
+func (f anyRepository) ReadFile(name string) ([]byte, error) {
+	raw, err := fs.ReadFile(f.FS, name)
+	return []byte(strings.ReplaceAll(string(raw), "/repositories/{repoId}/release-requests/{requestId}\"",
+		"/repositories/-/release-requests/{requestId}\"")), err
 }
 
 // deliveredRepository is the name of the repository in the recorded delivery.
