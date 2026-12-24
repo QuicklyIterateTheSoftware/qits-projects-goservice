@@ -2,8 +2,11 @@ package desk
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // TokenMintGrace is how young a token no desk claims may be before the
@@ -22,8 +25,7 @@ const TokenReapInterval = time.Hour
 // a token minted within TokenMintGrace is left alone.
 //
 // This service mints none any more (qits-4856): qits-workspaces mints what its
-// agents run on. The rows keep the last ones until their columns go; from then
-// on nothing holds them, and this reaps them.
+// agents run on. The rows' last ones are revoked by revokeMovedTokens.
 func (s *Service) ReapTokens(ctx context.Context, now time.Time) (int, error) {
 	tokens := s.D.IdpTokensOf()
 	live, ok := tokens.List(ctx)
@@ -57,13 +59,46 @@ func (s *Service) ReapTokens(ctx context.Context, now time.Time) (int, error) {
 	return reaped, nil
 }
 
-// reapTokensIfDue runs ReapTokens at the keeper's first pass and once every
+// revokeMovedTokens revokes the tokens this service minted for a project's
+// desk, named agents and rooms, once qits-workspaces runs its agents
+// (qits-4854), and forgets them; their subjects stay. A token qits-idp did not
+// revoke stays on its row for the next time.
+func (s *Service) revokeMovedTokens(ctx context.Context) error {
+	rows, err := s.q().ListMovedTokens(ctx)
+	if err != nil {
+		return err
+	}
+	revoked := 0
+	for _, t := range rows {
+		if !s.D.IdpTokensOf().Delete(ctx, t.TokenID) {
+			s.D.Log.Warn("could not revoke a token from before the move to qits-workspaces; tried again on the next interval",
+				"token", t.TokenID, "project", t.ProjectID)
+			continue
+		}
+		if err := s.inTx(ctx, func(q *store.Queries) error {
+			return errors.Join(q.ClearFrontDeskToken(ctx, t.TokenID), q.ClearNamedAgentToken(ctx, t.TokenID),
+				q.ClearRefinementToken(ctx, t.TokenID))
+		}); err != nil {
+			return err
+		}
+		revoked++
+	}
+	if revoked > 0 {
+		s.D.Log.Info("revoked the tokens from before the move to qits-workspaces", "tokens", revoked)
+	}
+	return nil
+}
+
+// reapTokensIfDue runs revokeMovedTokens and ReapTokens at the keeper's first pass and once every
 // TokenReapInterval after.
 func (s *Service) reapTokensIfDue(ctx context.Context, now time.Time) {
 	if !s.reapedAt.IsZero() && now.Sub(s.reapedAt) < TokenReapInterval {
 		return
 	}
 	s.reapedAt = now
+	if err := s.revokeMovedTokens(ctx); err != nil {
+		s.D.Log.Warn("could not clear the tokens of the desks before the move; retried on the next interval", "error", err)
+	}
 	if _, err := s.ReapTokens(ctx, now); err != nil {
 		s.D.Log.Warn("the desk token reconcile failed; retried on the next interval", "error", err)
 	}

@@ -78,7 +78,7 @@ bytes.
   id, the landing app reads only qits-workspaces' processes. Storing it here would have no reader
   (qits-3455 leaves it; the cutover decides who answers that path).
 - **A room's token is minted by qits-workspaces**, as every agent's. This service still holds the ones
-  it minted before (kind `refinement`, `app.Deps.Tokens`): a discard revokes its room's, and at start
+  it minted before (kind `refinement`, `app.Deps.Tokens`) until the desk's keeper has revoked them: a discard revokes its room's, and at start
   and every hour the reconcile revokes those no room holds (older than 5 minutes). The hourly sweep
   also discards rooms whose item is gone. No answer, log or event carries a token value.
 - **The work APIs discard rooms through `app.Deps.Refinements`**: the status move to a resolved
@@ -139,8 +139,8 @@ container leased at qits-system. Nothing reads or writes these columns any more;
 drop them: `front_desk.queued_at`, `placed_at`, `spec_json`, `spec_hash`, `reported_state`,
 `reported_spec_hash`, `reported_at`, `failure_detail`, `roll_requested_at`, `lease_id`, `target_id`,
 `adopted_volume` and `lease_detail`, `named_agent.pending_prompt`, and the table `legacy_placement`. The
-token columns of `front_desk`, `named_agent` and `refinement` are still read, for the subjects older
-comments name and to revoke the tokens. An installation whose desks are still leased must run the
+token columns of `front_desk`, `named_agent` and `refinement` are still read: the subjects, because older
+comments name them, and the ids, until the keeper has revoked and cleared every token. An installation whose desks are still leased must run the
 release that moves them before this one: no code here ends a lease.
 
 **One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
@@ -242,7 +242,10 @@ Where it is stricter than Java, on purpose:
 - **Desk token reconcile** (Java `FrontDeskTokenReconcile`), in the keeper's first pass and hourly,
   while qits-workspaces runs the desks: this service's older desk, delivery, session and named-agent
   tokens that no desk or named agent row holds are revoked; one minted within 5 minutes, and any
-  token after a failed listing, is left alone.
+  token after a failed listing, is left alone. Before that, the tokens that the desk, named agent and
+  room rows still hold are revoked in every project whose agents qits-workspaces runs, and cleared from
+  the rows; the subjects stay, for older comments (qits-4854). One that qits-idp does not revoke stays
+  for the next hour.
 - **Project config at boot** (Java `ProjectConfigBootPass`): each project's `project.yml` is
   re-asserted and its `ProjectChanged` restated. It runs at every boot, beside serving. A
   `project.yml` that could not be read keeps the stored configuration and is asked for again, after

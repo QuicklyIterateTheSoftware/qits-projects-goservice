@@ -85,3 +85,35 @@ where id = $1;
 
 -- name: SetFrontDeskOnWorkspaces :exec
 update front_desk set on_workspaces = @on_workspaces where project_id = @project_id;
+
+-- name: ListMovedTokens :many
+-- The tokens this service minted for the agents of the projects that
+-- qits-workspaces runs, which nothing uses any more (qits-4854). What
+-- qits-workspaces mints is in none of these columns.
+select t.token_id::text as token_id, t.project_id::text as project_id from (
+    select project_id, token_id from front_desk
+    union all select project_id, session_token_id from front_desk
+    union all select project_id, delivery_token_id from front_desk
+    union all select project_id, token_id from named_agent
+    union all select project_id, token_id from refinement
+) t join front_desk f on f.project_id = t.project_id and f.on_workspaces
+where t.token_id is not null
+order by t.project_id, t.token_id;
+
+-- name: ClearFrontDeskToken :exec
+-- Forgets a revoked token and keeps its subject, which names the author of
+-- older comments; ClearNamedAgentToken and ClearRefinementToken do the same.
+update front_desk set
+    token_id = case when token_id = @token_id::text then null else token_id end,
+    token_value = case when token_id = @token_id::text then null else token_value end,
+    session_token_id = case when session_token_id = @token_id::text then null else session_token_id end,
+    session_token_value = case when session_token_id = @token_id::text then null else session_token_value end,
+    delivery_token_id = case when delivery_token_id = @token_id::text then null else delivery_token_id end,
+    delivery_token_value = case when delivery_token_id = @token_id::text then null else delivery_token_value end
+where @token_id::text in (token_id, session_token_id, delivery_token_id);
+
+-- name: ClearNamedAgentToken :exec
+update named_agent set token_id = null, token_value = null where token_id = @token_id::text;
+
+-- name: ClearRefinementToken :exec
+update refinement set token_id = null, token_value = null where token_id = @token_id::text;
