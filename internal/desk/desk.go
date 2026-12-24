@@ -25,6 +25,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
+	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 )
@@ -107,6 +108,7 @@ func Attach(d *app.Deps, leases systemleases.Leases) *Service {
 	}
 	s.Host = daemon.New(cfg.DaemonAPIToken, cfg.DaemonAPIPort, s.boundSubject, d.Log)
 	s.Host.Elsewhere = s.runs
+	s.Host.ProjectID = func(ctx context.Context, name string) (string, error) { return resolve.ProjectID(ctx, s.q(), name) }
 	s.named = &namedStates{s: s, announced: map[string]announced{}}
 	d.Desk = s
 	d.NamedAgents = resolver{s}
@@ -507,7 +509,7 @@ func (s *Service) Stop(ctx context.Context, projectID string) (State, error) {
 	}
 	if p.FrontDeskLifecycle == AlwaysOn {
 		return State{}, &app.HTTPError{Status: http.StatusConflict, Code: "FRONT_DESK_ALWAYS_ON",
-			Message: "FRONT_DESK_ALWAYS_ON: project " + projectID + " declares front_desk.lifecycle ALWAYS_ON in its" +
+			Message: "FRONT_DESK_ALWAYS_ON: project " + p.Slug + " declares front_desk.lifecycle ALWAYS_ON in its" +
 				" project.yml, so its desk is kept up; change the declaration to stop it"}
 	}
 	if _, ok, err := s.deskOf(ctx, projectID); err != nil || !ok {

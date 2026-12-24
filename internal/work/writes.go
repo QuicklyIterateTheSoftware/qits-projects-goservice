@@ -274,7 +274,7 @@ func uniqueSlug(base string, taken []string) string {
 
 // requireCriteriaEditable: criteria are frozen from READY_FOR_DEV on
 // (DROPPED aside).
-func requireCriteriaEditable(e store.Entity) error {
+func (s Service) requireCriteriaEditable(ctx context.Context, e store.Entity) error {
 	st := e.Status
 	if st == lifecycle.Dropped || lifecycle.WalkIndex(st) < 0 || !lifecycle.IsAtOrPast(st, lifecycle.ReadyForDev) {
 		return nil
@@ -283,25 +283,25 @@ func requireCriteriaEditable(e store.Entity) error {
 	if st == lifecycle.ReadyForDev {
 		tail = ". Move it back to REFINED (unschedule it) to change them."
 	}
-	return conflict("The acceptance criteria of " + strings.ToLower(lifecycle.Noun(e.Archetype)) + " " + e.ID +
+	return conflict("The acceptance criteria of " + strings.ToLower(lifecycle.Noun(e.Archetype)) + " " + s.nameOf(ctx, e) +
 		" are frozen: it is " + st + ", and what a person scheduled is not changed underneath them" + tail)
 }
 
 // requireReported: an epic's scope is editable only at REPORTED.
-func requireReported(epic store.Entity) error {
+func (s Service) requireReported(ctx context.Context, epic store.Entity) error {
 	if epic.Status == lifecycle.Reported {
 		return nil
 	}
 	if lifecycle.IsTerminal(epic.Status) {
-		return conflict("The scope of epic " + epic.ID + " is frozen for good: " + lifecycle.Finality(epic.Status) + ".")
+		return conflict("The scope of epic " + s.nameOf(ctx, epic) + " is frozen for good: " + lifecycle.Finality(epic.Status) + ".")
 	}
-	return conflict("The scope of epic " + epic.ID + " is frozen: it is " + epic.Status +
+	return conflict("The scope of epic " + s.nameOf(ctx, epic) + " is frozen: it is " + epic.Status +
 		", and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.")
 }
 
 // requireBeingImplemented: task markers move only while the epic is
 // READY_FOR_DEV or IMPLEMENTING.
-func requireBeingImplemented(epic store.Entity) error {
+func (s Service) requireBeingImplemented(ctx context.Context, epic store.Entity) error {
 	if epic.Status == lifecycle.ReadyForDev || epic.Status == lifecycle.Implementing {
 		return nil
 	}
@@ -310,13 +310,13 @@ func requireBeingImplemented(epic store.Entity) error {
 		hint = " A REFINED epic waits for a person to schedule it (READY_FOR_DEV) first."
 	}
 	return conflict("Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being" +
-		" implemented): epic " + epic.ID + " is " + epic.Status + "." + hint)
+		" implemented): epic " + s.nameOf(ctx, epic) + " is " + epic.Status + "." + hint)
 }
 
 // requireRankable: closed work takes no priority.
-func requireRankable(e store.Entity) error {
+func (s Service) requireRankable(ctx context.Context, e store.Entity) error {
 	if e.Status == lifecycle.Done || e.Status == lifecycle.Dropped {
-		return conflict("The priority of " + strings.ToLower(lifecycle.Noun(e.Archetype)) + " " + e.ID +
+		return conflict("The priority of " + strings.ToLower(lifecycle.Noun(e.Archetype)) + " " + s.nameOf(ctx, e) +
 			" is not written: it is " + e.Status + ", and closed work takes no part in an order")
 	}
 	return nil

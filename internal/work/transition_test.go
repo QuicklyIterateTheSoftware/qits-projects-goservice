@@ -114,7 +114,7 @@ func TestPutStatesTheWholeItem(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "insert into entity_acceptance_criterion values ($1, 0, 'It works.')", tid); err != nil {
 		t.Fatal(err)
 	}
-	f.refused(409, "The acceptance criteria of ticket "+tid+" are frozen: it is READY_FOR_DEV, and what a person scheduled is not changed"+
+	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is READY_FOR_DEV, and what a person scheduled is not changed"+
 		" underneath them. Move it back to REFINED (unschedule it) to change them.", "PUT", "/work/alpha-1", f.admin, ticketState("READY_FOR_DEV", nil))
 	f.set(tid, "status", "DONE")
 	f.refused(400, tid+" is DONE and cannot be re-archetyped from TICKET to EPIC: DONE is final and has no exits — a follow-up is a new"+
@@ -182,7 +182,7 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 	f.refused(400, "the slug part is already taken by "+str(c, "id")+" under "+str(e2, "id")+" — a move keeps its slug, so "+str(a, "id")+
 		" cannot become part of "+str(e2, "id"), "POST", "/work/transition", f.admin,
 		map[string]any{str(a, "qualifiedId"): state("FEATURE", "Part", "REPORTED", under("alpha-2", nil))})
-	f.refused(400, str(b, "id")+" is in project "+f.alpha+" and "+str(f.must(200, "GET", "/work/beta-1", f.admin, nil), "id")+" is in project "+f.beta+
+	f.refused(400, str(b, "id")+" is in project alpha and "+str(f.must(200, "GET", "/work/beta-1", f.admin, nil), "id")+" is in project beta"+
 		" — a transition does not move work between projects", "POST", "/work/transition", f.admin,
 		map[string]any{str(b, "qualifiedId"): state("FEATURE", "Other", "REPORTED", under("beta-1", nil))})
 	// A demoted epic's stored features are judged too.

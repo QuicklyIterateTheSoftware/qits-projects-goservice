@@ -278,6 +278,9 @@ func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return couldNot("an answer that is no JSON", "error", err)
 	}
+	if answer["kind"] == kindAdhoc {
+		return "" // a person leads it, on no item
+	}
 	work := c.itemOf(agentID, text(answer["entityId"]), text(answer["workId"]))
 	if work == "" {
 		return couldNot("it names none")

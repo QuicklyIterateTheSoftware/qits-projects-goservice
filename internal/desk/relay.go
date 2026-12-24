@@ -91,7 +91,7 @@ func (s *Service) readCapabilities(ctx context.Context, projectID string) (relay
 		return relayBroken, err.Error() // the client warned about it
 	}
 	if err != nil {
-		return relayNotReady, "could not reach the daemon: " + unreachable(projectID, err).Message
+		return relayNotReady, "could not reach the daemon: " + s.unreachable(ctx, projectID, err).Message
 	}
 	if a.Status == 404 {
 		return relayAbsent, "the daemon answered 404 for " + agentsAvailable

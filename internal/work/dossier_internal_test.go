@@ -37,7 +37,7 @@ func TestDossierWithoutADatabase(t *testing.T) {
 		"assets":     func() error { _, err := s.assets(gone, epic); return err }(),
 		"asset":      func() error { _, err := s.asset(gone, epic, "a"); return err }(),
 		"page":       func() error { _, err := page(gone, q, epic, "k"); return err }(),
-		"writable":   requireWritable(gone, q, epic),
+		"writable":   s.requireWritable(gone, q, epic),
 		"syncAssets": syncAssets(gone, q, epic, "p", ""),
 		"createPage": func() error { _, err := s.createPage(gone, epic, "t", nil, nil); return err }(),
 		"updatePage": func() error { _, err := s.updatePage(gone, epic, "k", nil, nil, nil, nil); return err }(),

@@ -389,16 +389,16 @@ func (s Service) deleteComment(ctx context.Context, c caller.Caller, e store.Ent
 var phaseStatuses = []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
 
 // requireBlockable: only an epic or a ticket with a running phase is blocked.
-func requireBlockable(e store.Entity) error {
+func (s Service) requireBlockable(ctx context.Context, e store.Entity) error {
 	noun := lifecycle.Noun(e.Archetype)
 	switch {
 	case e.Archetype == lifecycle.Issue:
-		return conflict(noun + " " + e.ID + " runs no phase, so there is nothing to block.")
+		return conflict(noun + " " + s.nameOf(ctx, e) + " runs no phase, so there is nothing to block.")
 	case lifecycle.IsPlanPiece(e.Archetype):
-		return conflict(noun + " " + e.ID + " runs no phase of its own, so there is nothing to block — its phase is its" +
+		return conflict(noun + " " + s.nameOf(ctx, e) + " runs no phase of its own, so there is nothing to block — its phase is its" +
 			" epic's; block the epic instead.")
 	case !slices.Contains(phaseStatuses, e.Status):
-		return conflict(noun + " " + e.ID + " is " + e.Status + ", so no phase is running and there is nothing to block —" +
+		return conflict(noun + " " + s.nameOf(ctx, e) + " is " + e.Status + ", so no phase is running and there is nothing to block —" +
 			" a block says the work that runs now cannot finish, and no work runs while this status holds.")
 	}
 	return nil
@@ -418,7 +418,7 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 			" needs a stated blocker: say what is in the way, so somebody can clear it.")
 	}
 	if blocked {
-		if err := requireBlockable(e); err != nil {
+		if err := s.requireBlockable(ctx, e); err != nil {
 			return Block{}, err
 		}
 	}

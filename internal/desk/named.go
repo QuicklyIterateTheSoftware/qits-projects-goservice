@@ -113,10 +113,10 @@ func classify(route string, notFoundIsContract bool, a daemon.Answer) Reply {
 }
 
 // unreachable is a call that got no answer (Java FrontDeskPrompter.unreachable).
-func unreachable(projectID string, err error) Reply {
+func (s *Service) unreachable(ctx context.Context, projectID string, err error) Reply {
 	var u *daemon.Unreachable
 	if errors.As(err, &u) && u.NoTunnel {
-		return Reply{Status: http.StatusServiceUnavailable, Message: "No front desk daemon is connected for project " + projectID + "."}
+		return Reply{Status: http.StatusServiceUnavailable, Message: "No front desk daemon is connected for project " + resolve.SlugOrID(ctx, s.q(), projectID) + "."}
 	}
 	var big *daemon.TooLarge
 	if errors.As(err, &big) {
@@ -136,7 +136,7 @@ func (s *Service) relay(ctx context.Context, projectID, method, route string, bo
 		a, err = s.Host.Get(ctx, projectID, route)
 	}
 	if err != nil {
-		return unreachable(projectID, err)
+		return s.unreachable(ctx, projectID, err)
 	}
 	return classify(route, notFoundIsContract, a)
 }
@@ -267,7 +267,7 @@ func (s *Service) PromptAgent(ctx context.Context, projectID string, a Agent, te
 		if errors.As(err, &u) && u.NoTunnel {
 			return s.pend(ctx, projectID, a, text)
 		}
-		return unreachable(projectID, err), nil
+		return s.unreachable(ctx, projectID, err), nil
 	}
 	reply := classify(promptRoute(a.Name), true, answer)
 	if reply.Status == http.StatusNotFound && reply.Verbatim != nil {
@@ -406,7 +406,7 @@ func (s *Service) AgentLastAnswer(ctx context.Context, projectID string, a Agent
 		return s.lastAnswer(ctx, projectID, a.Name)
 	}
 	if _, live := s.Host.Registry.Lookup(projectID); !live {
-		return Reply{Status: http.StatusServiceUnavailable, Message: "No front desk daemon is connected for project " + projectID + "."}
+		return Reply{Status: http.StatusServiceUnavailable, Message: "No front desk daemon is connected for project " + resolve.SlugOrID(ctx, s.q(), projectID) + "."}
 	}
 	if !s.Host.Registry.Accepts(projectID, daemon.NamedAgentsCapability) {
 		return Reply{Status: http.StatusConflict, Message: tooOldForAgents}

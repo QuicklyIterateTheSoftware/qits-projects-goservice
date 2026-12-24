@@ -103,16 +103,16 @@ func ownerOf(p store.DossierPage) string {
 
 // requireWritable re-reads the owner in the write: an epic's dossier is
 // written only at REPORTED (Java DossierService.requireWritable).
-func requireWritable(ctx context.Context, q *store.Queries, owner store.Entity) error {
+func (s Service) requireWritable(ctx context.Context, q *store.Queries, owner store.Entity) error {
 	row, err := q.GetEntity(ctx, owner.ID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.Archetype != owner.Archetype) {
-		return app.Errorf(http.StatusNotFound, "%s not found: %s", lifecycle.Noun(owner.Archetype), owner.ID)
+		return app.Errorf(http.StatusNotFound, "%s not found: %s", lifecycle.Noun(owner.Archetype), s.nameOf(ctx, owner))
 	}
 	if err != nil {
 		return err
 	}
 	if row.Archetype == lifecycle.Epic {
-		return requireReported(row)
+		return s.requireReported(ctx, row)
 	}
 	return nil
 }
@@ -150,7 +150,7 @@ func ownerKeys(owner store.Entity) (epic, ticket *string) {
 func (s Service) createPage(ctx context.Context, owner store.Entity, title string, body *string, by *string) (store.DossierPage, error) {
 	var out store.DossierPage
 	err := s.dossierWrite(ctx, owner, func(q *store.Queries) error {
-		if err := requireWritable(ctx, q, owner); err != nil {
+		if err := s.requireWritable(ctx, q, owner); err != nil {
 			return err
 		}
 		last, err := q.MaxDossierPosition(ctx, owner.ID)
@@ -201,7 +201,7 @@ func (s Service) updatePage(ctx context.Context, owner store.Entity, key string,
 		if err != nil {
 			return err
 		}
-		if err := requireWritable(ctx, q, owner); err != nil {
+		if err := s.requireWritable(ctx, q, owner); err != nil {
 			return err
 		}
 		if version == nil {
@@ -249,7 +249,7 @@ func (s Service) movePage(ctx context.Context, owner store.Entity, key string, p
 		if err != nil {
 			return err
 		}
-		if err := requireWritable(ctx, q, owner); err != nil {
+		if err := s.requireWritable(ctx, q, owner); err != nil {
 			return err
 		}
 		if position < 0 {
@@ -297,7 +297,7 @@ func (s Service) deletePage(ctx context.Context, owner store.Entity, key string,
 		if err != nil {
 			return err
 		}
-		if err := requireWritable(ctx, q, owner); err != nil {
+		if err := s.requireWritable(ctx, q, owner); err != nil {
 			return err
 		}
 		if err := syncAssets(ctx, q, owner, p.ID, ""); err != nil {

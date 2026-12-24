@@ -268,13 +268,13 @@ func TestBlocked(t *testing.T) {
 
 	// What takes no block.
 	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
-	f.refused(409, "Issue "+str(issue, "id")+" runs no phase, so there is nothing to block.", "POST", "/work/"+str(issue, "qualifiedId")+"/blocked", f.admin, map[string]any{"blocked": true, "reason": "x"})
+	f.refused(409, "Issue "+f.name(str(issue, "id"))+" runs no phase, so there is nothing to block.", "POST", "/work/"+str(issue, "qualifiedId")+"/blocked", f.admin, map[string]any{"blocked": true, "reason": "x"})
 	ep := f.epic("alpha", "Plan")
 	feat := f.child(str(ep, "qualifiedId"), "Piece", nil)
-	f.refused(409, "Feature "+str(feat, "id")+" runs no phase of its own, so there is nothing to block — its phase is its epic's; block the epic instead.",
+	f.refused(409, "Feature "+f.name(str(feat, "id"))+" runs no phase of its own, so there is nothing to block — its phase is its epic's; block the epic instead.",
 		"POST", "/work/"+str(feat, "qualifiedId")+"/blocked", f.admin, map[string]any{"blocked": true, "reason": "x"})
 	f.set(tid, "status", "VERIFIED")
-	f.refused(409, "Ticket "+tid+" is VERIFIED, so no phase is running and there is nothing to block — a block says the work that runs now cannot finish, and no work runs while this status holds.",
+	f.refused(409, "Ticket "+f.name(tid)+" is VERIFIED, so no phase is running and there is nothing to block — a block says the work that runs now cannot finish, and no work runs while this status holds.",
 		"POST", "/work/"+tq+"/blocked", f.admin, map[string]any{"blocked": true, "reason": "x"})
 	block(f.admin, map[string]any{"blocked": false})
 	// A feature's unblock is never refused, and no agent hears of a feature.

@@ -3,6 +3,7 @@ package desk_test
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -261,11 +262,48 @@ func TestClassifyingADaemonAnswer(t *testing.T) {
 			t.Error(c, got)
 		}
 	}
-	if got := desk.Unreachable("p", &daemon.Unreachable{NoTunnel: true}); got.Message != "No front desk daemon is connected for project p." {
+}
+
+func TestADeskOutOfReachIsNamedByItsProjectsSlug(t *testing.T) {
+	f := setup(t)
+	if got := f.svc.Unreachable("p-alpha", &daemon.Unreachable{NoTunnel: true}); got.Message != "No front desk daemon is connected for project alpha." {
 		t.Fatal(got)
 	}
-	if got := desk.Unreachable("p", errors.New("reset")); got.Status != 503 || got.Message != "The project's front desk could not be reached." {
+	if got := f.svc.Unreachable("p-alpha", errors.New("reset")); got.Status != 503 || got.Message != "The project's front desk could not be reached." {
 		t.Fatal(got)
+	}
+}
+
+// The desk's address names the project by its slug or its id (qits-4866); the
+// daemon is asked at the path its container was told at the start either way.
+func TestTheDeskAnswersUnderItsProjectsSlug(t *testing.T) {
+	f := setup(t)
+	routes := &daemontest.Routes{}
+	routes.Set("GET agent-sessions", 200, `{"sessions":[]}`)
+	f.connect(daemon.SessionsCapability, routes)
+	for name, want := range map[string]int{"alpha": 200, "p-alpha": 200, "beta": 502} {
+		req, _ := http.NewRequestWithContext(bg, http.MethodGet, f.env.URL+"/projects/container/"+name+"/agent-sessions", nil)
+		req.Header.Set("Authorization", "Bearer "+f.admin)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatal(name, res.StatusCode)
+		}
+	}
+	asked := 0
+	for _, took := range routes.Requests() {
+		if strings.HasSuffix(took.Path, "/agent-sessions") {
+			asked++
+			if took.Path != "/projects/container/p-alpha/agent-sessions" {
+				t.Fatal(took.Path)
+			}
+		}
+	}
+	if asked != 2 {
+		t.Fatal(asked)
 	}
 }
 
@@ -298,7 +336,9 @@ func TestTheImageAndTheSpec(t *testing.T) {
 		ConfigurationPath: "/tmp/doc.json"}
 	spec, raw, hash, err := desk.Compose(cfg, "example.test", p, store.FrontDesk{TokenValue: &tok, TokenSubject: &sub}, []byte(`{"a":"<b>"}`))
 	if err != nil || spec.Env["TZ"] != "Europe/Berlin" || spec.Env["QITS_PROJECTS_DAEMON_DELIVERY"] != "on" ||
-		spec.Env["QITS_PROJECTS_DAEMON_LIFECYCLE"] != "ON_DEMAND" || spec.Limits.Cpus != "2" || len(hash) != 64 ||
+		spec.Env["QITS_PROJECTS_DAEMON_LIFECYCLE"] != "ON_DEMAND" ||
+		// By the id: the env is in the hash, and another one restarts every desk.
+		spec.Env["QITS_PROJECTS_DAEMON_API_BASE_PATH"] != "/projects/container/p/" || spec.Limits.Cpus != "2" || len(hash) != 64 ||
 		!strings.Contains(raw, `{\"a\":\"<b>\"}`) {
 		t.Fatal(spec.Env, raw, err)
 	}

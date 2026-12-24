@@ -19,7 +19,7 @@ func TestTheTriggerPrompt(t *testing.T) {
 	f := setup(t)
 	p := desk.Prompter{S: f.svc}
 	if o := p.Prompt(bg, "p-alpha", "x"); o.Kind != desktriggers.PromptUnreachable ||
-		o.Detail != "No front desk daemon is connected for project p-alpha." {
+		o.Detail != "No front desk daemon is connected for project alpha." {
 		t.Fatalf("%+v", o)
 	}
 	routes := &daemontest.Routes{}

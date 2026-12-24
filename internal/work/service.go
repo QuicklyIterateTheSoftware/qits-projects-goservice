@@ -105,8 +105,8 @@ func (s Service) userName(ctx context.Context, principal *string) *string {
 }
 
 // assignerName is who the caller is to a reader: the name its token states,
-// else the username, the project agent's name or the principal. nil when all
-// there is holds an id.
+// else the username, the name of the desk or agent, or the principal. nil when
+// all there is holds an id.
 func (s Service) assignerName(ctx context.Context, c caller.Caller, principal *string) *string {
 	shown := displayName(c)
 	if principal != nil && (shown == "someone" || shown == *principal) {
@@ -116,6 +116,11 @@ func (s Service) assignerName(ctx context.Context, c caller.Caller, principal *s
 		if c.IsProjectAgent() {
 			if n := s.projectAgentName(ctx, c, c.Claim(caller.ClaimProject)); n != "" {
 				return &n
+			}
+		}
+		if author := commentAuthor(c); author != nil && strings.HasPrefix(*principal, "tok-") {
+			if n := s.authorName(ctx, c.Claim(caller.ClaimProject), *author); n != nil {
+				return n
 			}
 		}
 	}

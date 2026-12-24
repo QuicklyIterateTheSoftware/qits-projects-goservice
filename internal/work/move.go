@@ -242,9 +242,9 @@ func targetStatus(r *row, target string) (string, error) {
 	return to, nil
 }
 
-func requireSupersedable(r *row, target string) error {
+func (s Service) requireSupersedable(ctx context.Context, r *row, target string) error {
 	if r.Archetype == lifecycle.Epic && target == supersede && r.Status == lifecycle.Reported {
-		return conflict("Epic " + r.ID + " is REPORTED, a draft with no frozen scope to supersede — edit it, or drop it.")
+		return conflict("Epic " + s.nameOf(ctx, r.Entity) + " is REPORTED, a draft with no frozen scope to supersede — edit it, or drop it.")
 	}
 	return nil
 }
@@ -312,7 +312,7 @@ func (s Service) requireGates(ctx context.Context, q *store.Queries, r *row, fro
 		}
 	}
 	if len(refused) > 0 {
-		return conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " cannot move to " + to + ": " + strings.Join(refused, "; "))
+		return conflict(lifecycle.Noun(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " cannot move to " + to + ": " + strings.Join(refused, "; "))
 	}
 	return nil
 }
@@ -517,7 +517,7 @@ func (t *tree) postOrder(id string) []*row {
 
 // requirePiece: a feature's or a task's own move waits for its epic (Java
 // requireOwnerPastDraft and requirePieceScheduledWithItsEpic).
-func requirePiece(ctx context.Context, q *store.Queries, r *row, to string) error {
+func (s Service) requirePiece(ctx context.Context, q *store.Queries, r *row, to string) error {
 	root, err := auditRoot(ctx, q, r.ID)
 	if err != nil || root == r.ID {
 		return err
@@ -531,18 +531,18 @@ func requirePiece(ctx context.Context, q *store.Queries, r *row, to string) erro
 	}
 	noun, word := lifecycle.Noun(r.Archetype), strings.ToLower(r.Archetype)
 	if epic.Status == lifecycle.Reported {
-		return conflict(noun + " " + r.ID + " does not move on its own while its epic " + epic.ID +
+		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " does not move on its own while its epic " + s.nameOf(ctx, epic) +
 			" is REPORTED: the plan is still a draft — edit the " + word +
 			" or remove it, and its status moves to REFINED with the epic's.")
 	}
 	scheduled := epic.Status != lifecycle.Dropped && lifecycle.WalkIndex(epic.Status) >= 0 &&
 		lifecycle.IsAtOrPast(epic.Status, lifecycle.ReadyForDev)
 	if r.Status == lifecycle.Refined && to == lifecycle.ReadyForDev && !scheduled {
-		return conflict(noun + " " + r.ID + " is not scheduled on its own: its epic " + epic.ID + " is " + epic.Status +
+		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is not scheduled on its own: its epic " + s.nameOf(ctx, epic) + " is " + epic.Status +
 			" — schedule the epic, and its move to READY_FOR_DEV carries the " + word + " with it.")
 	}
 	if r.Status == lifecycle.ReadyForDev && to == lifecycle.Refined && epic.Status == lifecycle.ReadyForDev {
-		return conflict(noun + " " + r.ID + " is not unscheduled on its own while its epic " + epic.ID +
+		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is not unscheduled on its own while its epic " + s.nameOf(ctx, epic) +
 			" is READY_FOR_DEV — unschedule the epic, and its move back to REFINED carries the " + word + " with it.")
 	}
 	return nil
@@ -562,7 +562,7 @@ func (s Service) plan(ctx context.Context, q *store.Queries, archetype, id, targ
 	if err != nil {
 		return nil, "", err
 	}
-	if err := requireSupersedable(r, target); err != nil {
+	if err := s.requireSupersedable(ctx, r, target); err != nil {
 		return nil, "", err
 	}
 	if err := requireDropShape(archetype, target, d); err != nil {
@@ -605,11 +605,11 @@ func (s Service) move(ctx context.Context, archetype, id, expected, target strin
 		if err != nil {
 			return err
 		}
-		if err := requireSupersedable(r, target); err != nil {
+		if err := s.requireSupersedable(ctx, r, target); err != nil {
 			return err
 		}
 		if lifecycle.IsPlanPiece(archetype) {
-			if err := requirePiece(ctx, q, r, to); err != nil {
+			if err := s.requirePiece(ctx, q, r, to); err != nil {
 				return err
 			}
 		}
@@ -994,7 +994,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 		return Item{}, notFound(e.ID)
 	}
 	if archetype == lifecycle.Ticket && target == lifecycle.Done && e.Status != lifecycle.Done && !hasTag(before.Tags, lifecycle.Condition) {
-		return Item{}, conflict("Ticket " + e.ID + ": " + ticketDoneIsThePlatforms + ".")
+		return Item{}, conflict("Ticket " + s.nameOf(ctx, e) + ": " + ticketDoneIsThePlatforms + ".")
 	}
 	m := s.moverOf(ctx, c, true)
 	if e.Status == lifecycle.Refined && target == lifecycle.ReadyForDev {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // Every event that says who did it, and the turn an agent gets, has the
@@ -62,6 +63,27 @@ func TestEventsNameAPersonNotAnID(t *testing.T) {
 				t.Error(turns)
 			}
 		})
+	}
+}
+
+// The desk's token and an ad-hoc agent's have a technical name; the event says
+// the name the thread shows (qits-5135).
+func TestEventsNameTheDeskAndAnAdhocAgent(t *testing.T) {
+	f := setup(t)
+	fox := "01a2a4d6-0000-7000-8000-000000000001"
+	f.workspaces().Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "adhoc-fox", ProjectSlug: "alpha"}}
+	f.ticket("alpha", "One")
+	for name, claims := range map[string]map[string]any{
+		"desk":                                   {"sub": "tok-desk-delivery-8273c743-Z5u0"},
+		"adhoc-fox":                              {"sub": "tok-workspace-agent-01a2a4d6-0000-5LMG", "agent": fox},
+		"tok-workspace-agent-01a2a4d6-0000-9XYZ": {"sub": "tok-workspace-agent-01a2a4d6-0000-9XYZ", "agent": "01a2a4d6-0000-7000-8000-000000000002"},
+	} {
+		claims["project"] = f.alpha
+		bearer := f.env.Idp.MintClaims(t, claims, "qits:agent")
+		f.must(200, "POST", "/work/alpha-1/comments", bearer, map[string]any{"body": "Hello."})
+		if p := f.payload(len(f.env.Bus.Snapshot()) - 1); p["authorName"] != name {
+			t.Errorf("%s: the event names %v", name, p["authorName"])
+		}
 	}
 }
 

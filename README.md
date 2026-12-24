@@ -866,5 +866,5 @@ also touch repositories.
 | WorkDossierController | DELETE | `/projects/api/work/{qualifiedId}/dossier/{page}` | deleteWorkDossierPage | admin, admin-agent, desk-admin, agent | here, qits-3392 |
 | AgentControlSocket | WS | `/projects/daemon/{projectId}` |  | system, agent | here, qits-3395 |
 | DaemonStreamRoute | any | `/projects/daemon/stream/{nonce}` |  | any valid bearer, nonce | here, qits-3395 |
-| ContainerProxyRoute | any | `/projects/container/{projectId}/…` |  | system, admin, admin-agent, desk-admin | here, qits-3395 |
+| ContainerProxyRoute | any | `/projects/container/{project}/…` (slug or id, qits-4866) |  | system, admin, admin-agent, desk-admin | here, qits-3395 |
 | RemoteLoginTerminalSocket | WS | `/projects/api/repositories/{repoId}/remote-login` |  | admin, admin-agent | githost (qits-3368) |

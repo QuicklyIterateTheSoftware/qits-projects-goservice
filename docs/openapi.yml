@@ -2231,6 +2231,8 @@ components:
           type: [string, "null"]
         deskBase:
           type: string
+          description: "The address of the project's desk below this service, /projects/container/{project}/,\
+            \ the project named by its slug"
         agentId:
           type: string
           description: "The session's agent at qits-workspaces while that service runs\
@@ -10569,6 +10571,8 @@ x-qits-subtrees:
       x-qits-open: "Only a 404: a path of this shape other than /projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content
         names nothing. That one is an operation above, with its roles."
   /projects/container/:
+    description: "The proxy to a project's desk: /projects/container/{project}/…, the project\
+      \ named by its slug or its id."
     get:
       operationId: getProjectContainer
       security:

@@ -19,8 +19,8 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 )
 
-// ContainerPrefix is the proxy's path, and the address a daemon is told is
-// its own: /projects/container/<project id>/….
+// ContainerPrefix is the proxy's path, /projects/container/<project>/…, and
+// the address a daemon is told is its own: there the project is always its id.
 const ContainerPrefix = "/projects/container/"
 
 // controlReadLimit bounds one control frame.
@@ -46,7 +46,9 @@ func subjectOf(r *http.Request) string {
 	return ""
 }
 
-// Base is a project's daemon address: /projects/container/<id>/.
+// Base is a project's daemon address as the daemon knows it:
+// /projects/container/<id>/. A container is told it at its start, and it is in
+// the hash of the desk's spec, so it stays the id's.
 func Base(projectID string) string { return ContainerPrefix + projectID + "/" }
 
 // Host is the service's end of the desk daemon's wire.
@@ -64,6 +66,10 @@ type Host struct {
 	// Elsewhere tells that qits-workspaces runs the project's agents, so no
 	// daemon of the project is here; nil for never.
 	Elsewhere func(ctx context.Context, projectID string) bool
+
+	// ProjectID is the id of the project the proxy's path names, by its id or
+	// its slug; the name itself when it names none. Nil takes only ids.
+	ProjectID func(ctx context.Context, name string) (string, error)
 
 	log *slog.Logger
 }
@@ -195,22 +201,38 @@ const (
 	msgUnreachable  = "The project agent could not be reached."
 )
 
-// Container serves /projects/container/<project id>/… (Java
-// ContainerProxyRoute): qits:system, qits:admin and qits:admin-agent reach
-// any project's daemon, qits:desk-admin one its token covers. The daemon
-// receives the whole path and query, this service's bearer, and a Host of
-// localhost:<daemon port>; a WebSocket upgrade is piped as bytes.
+// projectID is the id of the project name names in the proxy's path. A
+// connected daemon's is known without a look-up, so an open page keeps its desk
+// while the database is away.
+func (h *Host) projectID(ctx context.Context, name string) (string, error) {
+	if _, connected := h.Registry.Lookup(name); connected || h.ProjectID == nil {
+		return name, nil
+	}
+	return h.ProjectID(ctx, name)
+}
+
+// Container serves /projects/container/<project>/… (Java
+// ContainerProxyRoute), the project named by its slug or its id: qits:system,
+// qits:admin and qits:admin-agent reach any project's daemon, qits:desk-admin
+// one its token covers. The daemon receives the whole path and query below its
+// own Base, this service's bearer, and a Host of localhost:<daemon port>; a
+// WebSocket upgrade is piped as bytes.
 func (h *Host) Container() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rest := strings.TrimPrefix(r.URL.EscapedPath(), ContainerPrefix)
-		projectID, _, _ := strings.Cut(rest, "/")
-		if projectID == "" {
+		named, _, _ := strings.Cut(rest, "/")
+		if named == "" {
 			respond(w, http.StatusNotFound, msgNoAgent)
 			return
 		}
 		c := caller.From(r.Context())
 		if c.Anonymous() {
 			respond(w, http.StatusUnauthorized, msgAuthRequired)
+			return
+		}
+		projectID, err := h.projectID(r.Context(), named)
+		if err != nil {
+			app.WriteError(w, r, h.log, err)
 			return
 		}
 		if !c.HasAny(caller.System, caller.Admin, caller.AdminAgent) && !(c.Has(caller.DeskAdmin) && c.CoversProject(projectID)) {
@@ -234,6 +256,11 @@ func (h *Host) Container() http.Handler {
 				pr.Out.URL.Scheme = "http"
 				pr.Out.URL.Host = authority
 				pr.Out.Host = authority
+				if projectID != named {
+					// The daemon serves only the base path it was started with.
+					pr.Out.URL.Path = ContainerPrefix + projectID + strings.TrimPrefix(r.URL.Path, ContainerPrefix+named)
+					pr.Out.URL.RawPath = ContainerPrefix + projectID + strings.TrimPrefix(rest, named)
+				}
 				pr.Out.Header.Set("Authorization", "Bearer "+token)
 			},
 			// Set-Cookie is dropped, so a daemon cannot set a cookie on the

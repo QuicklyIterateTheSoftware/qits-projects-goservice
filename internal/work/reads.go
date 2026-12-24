@@ -482,7 +482,7 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 				return err
 			}
 			if owner.Archetype == lifecycle.Epic {
-				if err := requireReported(owner); err != nil {
+				if err := s.requireReported(ctx, owner); err != nil {
 					return err
 				}
 			}
@@ -614,9 +614,9 @@ func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.E
 		return nil, err
 	}
 	if item.Archetype == lifecycle.Issue {
-		return nil, badRequest("Issue " + item.ID + " takes no part in an order: issues are not ranked among the project's roots")
+		return nil, badRequest("Issue " + s.nameOf(ctx, item) + " takes no part in an order: issues are not ranked among the project's roots")
 	}
-	if err := requireRankable(item); err != nil {
+	if err := s.requireRankable(ctx, item); err != nil {
 		return nil, err
 	}
 	if anchor.ID == item.ID {
@@ -640,7 +640,7 @@ func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.E
 	}
 	if item.ProjectID != anchor.ProjectID || anchor.Archetype == lifecycle.Issue || parentID != anchorParent ||
 		anchor.Status == lifecycle.Done || anchor.Status == lifecycle.Dropped {
-		return nil, badRequest("The anchor " + anchor.ID + " is not a reorderable sibling of " + item.ID +
+		return nil, badRequest("The anchor " + s.nameOf(ctx, anchor) + " is not a reorderable sibling of " + s.nameOf(ctx, item) +
 			": it must hang under the same parent (or be a root of the same project, not an" +
 			" issue) and be neither DONE nor DROPPED")
 	}

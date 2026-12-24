@@ -203,7 +203,7 @@ func (s Service) requireTarget(ctx context.Context, e store.Entity) (target, err
 		return target{}, err
 	}
 	if !found {
-		return target{}, conflict("Project " + e.ProjectID + " has no wrapper repository (" + githost.WrapperName(repos.slug) +
+		return target{}, conflict("Project " + repos.slug + " has no wrapper repository (" + githost.WrapperName(repos.slug) +
 			"), so there is nothing to dispatch an agent onto.")
 	}
 	q := s.qualifiedIDOf(ctx, e)
@@ -219,11 +219,11 @@ func (s Service) requireTarget(ctx context.Context, e store.Entity) (target, err
 func (s Service) refuseHeld(ctx context.Context, r *row) error {
 	noun := lifecycle.Noun(r.Archetype)
 	if hasTag(r.Tags, lifecycle.ReservedForHuman) {
-		return conflict(noun + " " + r.ID + " is tagged reserved for human, so no agent is dispatched onto it — a person" +
+		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is tagged reserved for human, so no agent is dispatched onto it — a person" +
 			" does this work and moves its status by hand. Clear the tag if an agent should take it after all, then dispatch.")
 	}
 	if claimed(r.Entity) {
-		return conflict(noun + " " + r.ID + " is assigned to `" + *r.Assignee + "`, so no agent is dispatched onto it." +
+		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is assigned to `" + *r.Assignee + "`, so no agent is dispatched onto it." +
 			" Clear its assignee to hand it to an agent, then dispatch.")
 	}
 	return s.refuseConditionOrNeeds(ctx, r)
@@ -246,9 +246,9 @@ func (s Service) refuseConditionOrNeeds(ctx context.Context, r *row) error {
 	return nil
 }
 
-func blockedRefusal(r *row) error {
+func (s Service) blockedRefusal(ctx context.Context, r *row) error {
 	noun := lifecycle.Noun(r.Archetype)
-	return conflict(noun + " " + r.ID + " is blocked, so its " + r.Status + " phase is not started — something is in" +
+	return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is blocked, so its " + r.Status + " phase is not started — something is in" +
 		" the way and the " + strings.ToLower(noun) + "'s thread says what. Clear the block once that is resolved, then dispatch.")
 }
 
@@ -261,10 +261,10 @@ func (s Service) phaseOrRefuse(ctx context.Context, r *row) (string, error) {
 			" onto — dispatch its epic instead.")
 	}
 	if r.Status == lifecycle.Refined {
-		return "", conflict(noun + " " + r.ID + " is REFINED. " + refinedWaits)
+		return "", conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is REFINED. " + refinedWaits)
 	}
 	if r.Blocked {
-		return "", blockedRefusal(r)
+		return "", s.blockedRefusal(ctx, r)
 	}
 	if err := s.refuseHeld(ctx, r); err != nil {
 		return "", err
@@ -275,7 +275,7 @@ func (s Service) phaseOrRefuse(ctx context.Context, r *row) (string, error) {
 	if p := phaseOf(r.Entity); p != "" {
 		return p, nil
 	}
-	return "", conflict(noun + " " + r.ID + " is " + r.Status + ", so there is no phase left to start — what remains is" +
+	return "", conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is " + r.Status + ", so there is no phase left to start — what remains is" +
 		" a person's to decide, and an agent is not dispatched onto work that is over or that was decided against.")
 }
 
@@ -314,7 +314,7 @@ func (s Service) roomRefining(ctx context.Context, r *row) (*int64, error) {
 func (s Service) located(ctx context.Context, e store.Entity) (target, error) {
 	if s.D.Dispatch == nil {
 		return target{}, app.Errorf(http.StatusServiceUnavailable,
-			"No workspaces context is configured, so no agent can be dispatched onto %s %s.", strings.ToLower(e.Archetype), e.ID)
+			"No workspaces context is configured, so no agent can be dispatched onto %s %s.", strings.ToLower(e.Archetype), s.nameOf(ctx, e))
 	}
 	return s.requireTarget(ctx, e)
 }
@@ -339,11 +339,11 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 		lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined
 	var phase string
 	if r.Archetype == lifecycle.Issue {
-		return Dispatch{}, conflict(issueNotDispatched + r.ID)
+		return Dispatch{}, conflict(issueNotDispatched + s.nameOf(ctx, r.Entity))
 	}
 	if schedules {
 		if r.Blocked {
-			return Dispatch{}, blockedRefusal(r)
+			return Dispatch{}, s.blockedRefusal(ctx, r)
 		}
 		if err := s.refuseHeld(ctx, r); err != nil {
 			return Dispatch{}, err
@@ -365,7 +365,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 			return Dispatch{}, err
 		}
 		if res == nil {
-			return Dispatch{}, conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " is no longer REFINED, so this press did" +
+			return Dispatch{}, conflict(lifecycle.Noun(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " is no longer REFINED, so this press did" +
 				" not schedule it; press again to dispatch it from where it stands now.")
 		}
 		s.afterMove(ctx, res, by)
@@ -430,7 +430,7 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, 
 		return m, conflict(deskLoopOff)
 	}
 	if r.Archetype == lifecycle.Issue {
-		return m, conflict(issueNotDispatched + r.ID)
+		return m, conflict(issueNotDispatched + s.nameOf(ctx, r.Entity))
 	}
 	if err := s.refuseConditionOrNeeds(ctx, r); err != nil {
 		return m, err
@@ -440,7 +440,7 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, 
 	}
 	if lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined {
 		if !startRefined {
-			return m, conflict(lifecycle.Noun(r.Archetype) + " " + r.ID + " is REFINED. " + refinedWaits + " " + deskStartRefinedOff)
+			return m, conflict(lifecycle.Noun(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " is REFINED. " + refinedWaits + " " + deskStartRefinedOff)
 		}
 		if mode == modeFlow {
 			m.declared = deskPreApproval

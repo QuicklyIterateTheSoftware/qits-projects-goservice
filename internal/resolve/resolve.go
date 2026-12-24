@@ -126,13 +126,31 @@ func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, 
 	return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", named)
 }
 
-func lookupProject(ctx context.Context, q *store.Queries, named string) (store.Project, bool, error) {
-	if IsToken(named) {
-		for _, read := range []func(context.Context, string) (store.Project, error){q.GetProject, q.GetProjectBySlug} {
-			if p, err := read(ctx, named); !errors.Is(err, pgx.ErrNoRows) {
-				return p, err == nil, err
-			}
+// ProjectID is the id of the project named names by its id or its slug, in
+// this order; named itself when it names none, whose answer is the caller's.
+func ProjectID(ctx context.Context, q *store.Queries, named string) (string, error) {
+	p, found, err := projectByToken(ctx, q, named)
+	if err != nil || !found {
+		return named, err
+	}
+	return p.ID, nil
+}
+
+func projectByToken(ctx context.Context, q *store.Queries, named string) (store.Project, bool, error) {
+	if !IsToken(named) {
+		return store.Project{}, false, nil
+	}
+	for _, read := range []func(context.Context, string) (store.Project, error){q.GetProject, q.GetProjectBySlug} {
+		if p, err := read(ctx, named); !errors.Is(err, pgx.ErrNoRows) {
+			return p, err == nil, err
 		}
+	}
+	return store.Project{}, false, nil
+}
+
+func lookupProject(ctx context.Context, q *store.Queries, named string) (store.Project, bool, error) {
+	if p, found, err := projectByToken(ctx, q, named); found || err != nil {
+		return p, found, err
 	}
 	if !title.MatchString(named) {
 		return store.Project{}, false, nil

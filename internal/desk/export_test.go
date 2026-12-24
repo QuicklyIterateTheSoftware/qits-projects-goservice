@@ -16,7 +16,9 @@ func Classify(route string, notFoundIsContract bool, status int, body string) Re
 	return classify(route, notFoundIsContract, daemon.Answer{Status: status, Body: []byte(body)})
 }
 
-func Unreachable(projectID string, err error) Reply { return unreachable(projectID, err) }
+func (s *Service) Unreachable(projectID string, err error) Reply {
+	return s.unreachable(bg, projectID, err)
+}
 
 type Pin = pin
 

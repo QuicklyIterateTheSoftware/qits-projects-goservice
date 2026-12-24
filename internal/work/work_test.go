@@ -79,6 +79,17 @@ func (f *fixture) refused(want int, message, method, path, bearer string, body a
 	}
 }
 
+// name is the qualified id of the item with id, as every text names it.
+func (f *fixture) name(id string) string {
+	f.t.Helper()
+	var name string
+	err := f.env.Deps.DB.QueryRow(f.t.Context(), "select p.slug || '-' || e.number from entity e join project p on p.id = e.project_id where e.id = $1", id).Scan(&name)
+	if err != nil {
+		f.t.Fatal(id, err)
+	}
+	return name
+}
+
 func (f *fixture) epic(project, title string) map[string]any {
 	f.t.Helper()
 	return f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": title, "project": project})
@@ -268,10 +279,10 @@ func TestCreateRefusals(t *testing.T) {
 	// A frozen epic takes no new pieces.
 	f.set(str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id"), "status", "REFINED")
 	epicID := str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id")
-	f.refused(409, "The scope of epic "+epicID+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
+	f.refused(409, "The scope of epic "+f.name(epicID)+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
 		"POST", "/work/alpha-1/children", f.admin, map[string]any{"title": "x"})
 	f.set(epicID, "status", "DONE")
-	f.refused(409, "The scope of epic "+epicID+" is frozen for good: DONE is final and has no exits — a follow-up is a new ticket or epic, which may refer to the done one.",
+	f.refused(409, "The scope of epic "+f.name(epicID)+" is frozen for good: DONE is final and has no exits — a follow-up is a new ticket or epic, which may refer to the done one.",
 		"POST", "/work/alpha-1/children", f.admin, map[string]any{"title": "x"})
 
 	// A title with nothing a slug keeps is named after the id.
@@ -333,14 +344,14 @@ func TestPatch(t *testing.T) {
 
 	// Criteria freeze from READY_FOR_DEV on.
 	f.set(tid, "status", "READY_FOR_DEV")
-	f.refused(409, "The acceptance criteria of ticket "+tid+" are frozen: it is READY_FOR_DEV, and what a person scheduled is not changed underneath them. Move it back to REFINED (unschedule it) to change them.",
+	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is READY_FOR_DEV, and what a person scheduled is not changed underneath them. Move it back to REFINED (unschedule it) to change them.",
 		"PATCH", "/work/alpha-2", f.admin, map[string]any{"acceptanceCriteria": []string{"Other."}})
 	f.set(tid, "status", "IMPLEMENTING")
-	f.refused(409, "The acceptance criteria of ticket "+tid+" are frozen: it is IMPLEMENTING, and what a person scheduled is not changed underneath them: they are frozen from READY_FOR_DEV on.",
+	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is IMPLEMENTING, and what a person scheduled is not changed underneath them: they are frozen from READY_FOR_DEV on.",
 		"PATCH", "/work/alpha-2", f.admin, map[string]any{"acceptanceCriteria": []string{"Other."}})
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 	f.set(tid, "status", "DONE")
-	f.refused(409, "The priority of ticket "+tid+" is not written: it is DONE, and closed work takes no part in an order",
+	f.refused(409, "The priority of ticket "+f.name(tid)+" is not written: it is DONE, and closed work takes no part in an order",
 		"PATCH", "/work/alpha-2", f.admin, map[string]any{"priority": 2})
 
 	// Needs: refusals with the cycle, a needs-only write.
@@ -361,12 +372,12 @@ func TestPatch(t *testing.T) {
 	tq := str(task, "qualifiedId")
 	f.refused(404, "Repository not found: ghost", "PATCH", "/work/"+tq, f.admin, map[string]any{"repositoryId": "ghost"})
 	f.refused(400, "Repository "+f.repoB+" is not in this entity's project", "PATCH", "/work/"+tq, f.admin, map[string]any{"repositoryId": f.repoB})
-	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+eid+" is REPORTED.",
+	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+f.name(eid)+" is REPORTED.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementingAt": "2026-12-01T10:00:00Z"})
 	f.set(eid, "status", "REFINED")
-	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+eid+" is REFINED. A REFINED epic waits for a person to schedule it (READY_FOR_DEV) first.",
+	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+f.name(eid)+" is REFINED. A REFINED epic waits for a person to schedule it (READY_FOR_DEV) first.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementingAt": "2026-12-01T10:00:00Z"})
-	f.refused(409, "The scope of epic "+eid+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
+	f.refused(409, "The scope of epic "+f.name(eid)+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"title": "New"})
 	f.refused(400, "implementingAt must be an ISO-8601 instant: soon", "PATCH", "/work/"+tq, f.admin, map[string]any{"implementingAt": "soon"})
 	// Tags are not scope.
@@ -386,7 +397,7 @@ func TestPatch(t *testing.T) {
 			t.Fatalf("epic handed back at %s: %v", status, got)
 		}
 		// The assignee carries no scope past the freeze with it.
-		f.refused(409, "The scope of epic "+eid+" is frozen: it is "+status+", and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
+		f.refused(409, "The scope of epic "+f.name(eid)+" is frozen: it is "+status+", and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
 			"PATCH", "/work/"+eid, agent, map[string]any{"assignee": "adhoc-one", "title": "New"})
 	}
 
@@ -434,7 +445,7 @@ func TestPatch(t *testing.T) {
 		t.Fatalf("unmarked: %v", got)
 	}
 	f.set(str(task, "id"), "status", "DROPPED")
-	f.refused(409, "Task "+str(task, "id")+" is DROPPED: it was decided against, so it takes no marker. Reopen it first if the work is to be done after all.",
+	f.refused(409, "Task "+f.name(str(task, "id"))+" is DROPPED: it was decided against, so it takes no marker. Reopen it first if the work is to be done after all.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementedAt": "2026-12-02T10:00:00Z"})
 
 	// Issues: the desk or a person edits them.
@@ -467,7 +478,7 @@ func TestDelete(t *testing.T) {
 	f.refused(409, "An issue is not deleted: move it to OBSOLETE through POST /projects/api/work/{qualifiedId}/status.", "DELETE", "/work/"+str(issue, "id"), f.admin, nil)
 	f.refused(403, "Deleting an epic is qits:admin alone: deleting is on no agent's surface.", "DELETE", "/work/alpha-1", agent, nil)
 	f.set(eid, "status", "REFINED")
-	f.refused(409, "The scope of epic "+eid+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
+	f.refused(409, "The scope of epic "+f.name(eid)+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
 		"DELETE", "/work/"+str(f1, "id"), agent, nil)
 	f.set(eid, "status", "REPORTED")
 
@@ -517,14 +528,14 @@ func TestPriority(t *testing.T) {
 	f.epic("beta", "B")
 	a1 := str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id")
 	b1 := str(f.must(200, "GET", "/work/beta-1", f.admin, nil), "id")
-	f.refused(400, "The anchor "+b1+" is not a reorderable sibling of "+a1+": it must hang under the same parent (or be a root of the same project, not an issue) and be neither DONE nor DROPPED",
+	f.refused(400, "The anchor "+f.name(b1)+" is not a reorderable sibling of "+f.name(a1)+": it must hang under the same parent (or be a root of the same project, not an issue) and be neither DONE nor DROPPED",
 		"PUT", "/work/alpha-1/priority", f.admin, map[string]any{"above": "beta-1"})
 	f.set(a1, "status", "DROPPED")
-	f.refused(409, "The priority of ticket "+a1+" is not written: it is DROPPED, and closed work takes no part in an order",
+	f.refused(409, "The priority of ticket "+f.name(a1)+" is not written: it is DROPPED, and closed work takes no part in an order",
 		"PUT", "/work/alpha-1/priority", f.admin, map[string]any{"above": "alpha-2"})
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
-	f.refused(400, "Issue "+str(issue, "id")+" takes no part in an order: issues are not ranked among the project's roots",
+	f.refused(400, "Issue "+f.name(str(issue, "id"))+" takes no part in an order: issues are not ranked among the project's roots",
 		"PUT", "/work/"+str(issue, "id")+"/priority", f.admin, map[string]any{"above": "alpha-2"})
 	f.refused(400, `a reprioritize must be a JSON object: {"above": <id>} or {"below": <id>}`, "PUT", "/work/alpha-2/priority", f.admin, "[")
 

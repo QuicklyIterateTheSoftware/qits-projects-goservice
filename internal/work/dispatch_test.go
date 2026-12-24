@@ -145,25 +145,25 @@ func TestDispatchRefusals(t *testing.T) {
 	f.refused(409, "A FEATURE runs no phase of its own, so there is no phase to dispatch an agent onto — dispatch its epic instead.",
 		"POST", "/work/"+str(feat, "qualifiedId")+"/dispatch", f.admin, flow)
 	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "It fails.", "project": "alpha"})
-	f.refused(409, "An issue is never dispatched: "+str(issue, "id"), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", f.admin, flow)
+	f.refused(409, "An issue is never dispatched: "+f.name(str(issue, "id")), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", f.admin, flow)
 
 	f.set(id, "status", "REFINED")
-	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
+	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
 		"POST", path, f.admin, map[string]any{"mode": "PHASE"})
 	f.set(id, "status", "READY_FOR_DEV")
 	f.set(id, "blocked", true)
-	f.refused(409, "Ticket "+id+" is blocked, so its READY_FOR_DEV phase is not started — something is in the way and the ticket's"+
+	f.refused(409, "Ticket "+f.name(id)+" is blocked, so its READY_FOR_DEV phase is not started — something is in the way and the ticket's"+
 		" thread says what. Clear the block once that is resolved, then dispatch.", "POST", path, f.admin, flow)
 	f.set(id, "blocked", false)
 	f.set(id, "status", "REFINED") // a person's FLOW press at REFINED schedules, but a block still refuses
 	f.set(id, "blocked", true)
-	f.refused(409, "Ticket "+id+" is blocked, so its REFINED phase is not started — something is in the way and the ticket's"+
+	f.refused(409, "Ticket "+f.name(id)+" is blocked, so its REFINED phase is not started — something is in the way and the ticket's"+
 		" thread says what. Clear the block once that is resolved, then dispatch.", "POST", path, f.admin, flow)
 	f.set(id, "blocked", false)
 	f.set(id, "status", "READY_FOR_DEV")
 
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"RESERVED_FOR_HUMAN"}})
-	f.refused(409, "Ticket "+id+" is tagged reserved for human, so no agent is dispatched onto it — a person does this work and"+
+	f.refused(409, "Ticket "+f.name(id)+" is tagged reserved for human, so no agent is dispatched onto it — a person does this work and"+
 		" moves its status by hand. Clear the tag if an agent should take it after all, then dispatch.", "POST", path, f.admin, flow)
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"CONDITION"}})
 	f.refused(409, "Ticket "+q+" is tagged condition: other work waits for it, and it is not work of its own. A person or an"+
@@ -172,7 +172,7 @@ func TestDispatchRefusals(t *testing.T) {
 
 	f.set(id, "assignee", "dana")
 	f.set(id, "assignee_claimed", true)
-	f.refused(409, "Ticket "+id+" is assigned to `dana`, so no agent is dispatched onto it. Clear its assignee to hand it to an"+
+	f.refused(409, "Ticket "+f.name(id)+" is assigned to `dana`, so no agent is dispatched onto it. Clear its assignee to hand it to an"+
 		" agent, then dispatch.", "POST", path, f.admin, flow)
 	f.set(id, "assignee_claimed", false)
 
@@ -183,7 +183,7 @@ func TestDispatchRefusals(t *testing.T) {
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{}})
 
 	f.set(id, "status", "DONE")
-	f.refused(409, "Ticket "+id+" is DONE, so there is no phase left to start — what remains is a person's to decide, and an"+
+	f.refused(409, "Ticket "+f.name(id)+" is DONE, so there is no phase left to start — what remains is a person's to decide, and an"+
 		" agent is not dispatched onto work that is over or that was decided against.", "POST", path, f.admin, flow)
 	if len(ws.Dispatches) != 0 {
 		t.Fatalf("a refused press dispatched: %v", ws.Dispatches)
@@ -197,7 +197,7 @@ func TestDispatchNeedsItsWiring(t *testing.T) {
 	tk := f.ticket("alpha", "Fix it")
 	id, q := str(tk, "id"), str(tk, "qualifiedId")
 	beta := f.ticket("beta", "Elsewhere")
-	f.refused(409, "Project "+f.beta+" has no wrapper repository (beta-beta), so there is nothing to dispatch an agent onto.",
+	f.refused(409, "Project beta has no wrapper repository (beta-beta), so there is nothing to dispatch an agent onto.",
 		"POST", "/work/"+str(beta, "qualifiedId")+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
 
 	ws.DispatchErr = &workspaces.DispatchError{Message: "Could not dispatch an agent onto ticket/" + q + ": down"}
@@ -216,7 +216,7 @@ func TestDispatchNeedsItsWiring(t *testing.T) {
 	gh.Err = nil
 
 	f.env.Deps.Dispatch = nil
-	f.refused(503, "No workspaces context is configured, so no agent can be dispatched onto ticket "+id+".",
+	f.refused(503, "No workspaces context is configured, so no agent can be dispatched onto ticket "+f.name(id)+".",
 		"POST", "/work/"+q+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
 }
 
@@ -399,20 +399,20 @@ func TestTheDesksPress(t *testing.T) {
 		t.Fatal(err)
 	}
 	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "It fails.", "project": "alpha"})
-	f.refused(409, "An issue is never dispatched: "+str(issue, "id"), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+	f.refused(409, "An issue is never dispatched: "+f.name(str(issue, "id")), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"CONDITION"}})
 	f.refused(409, "Ticket "+q+" is tagged condition: other work waits for it, and it is not work of its own. A person or an"+
 		" agent moves its status; no agent is dispatched onto it.", "POST", path, desk(f.alpha), rule)
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{}})
 
 	f.set(id, "status", "REFINED")
-	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be"+
+	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be"+
 		" dispatched. start_refined is off.", "POST", path, desk(f.alpha), rule)
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.alpha); err != nil {
 		t.Fatal(err)
 	}
 	// PHASE at REFINED is still refused as REFINED.
-	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
+	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
 		"POST", path, desk(f.alpha), map[string]any{"mode": "PHASE", "rule": "r"})
 	got := f.must(200, "POST", path, desk(f.alpha), rule)["dispatch"].(map[string]any)
 	if got["phase"] != "implement" || f.status(q) != "IMPLEMENTING" ||
@@ -662,7 +662,7 @@ func TestThePlatformsDeskServesEveryProject(t *testing.T) {
 	f.must(201, "POST", "/work", desk, map[string]any{"archetype": "TICKET", "title": "New", "project": "alpha", "ticketType": "BUG", "impetus": "x"})
 
 	f.set(id, "status", "REFINED")
-	f.refused(409, "Ticket "+id+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be"+
+	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be"+
 		" dispatched. start_refined is off.", "POST", path+"/dispatch", desk, rule)
 	if code, body := f.call("POST", path+"/status", desk, map[string]any{"target": "READY_FOR_DEV"}); code != 409 ||
 		!strings.Contains(str(body, "message"), "schedules only its own project's items") {

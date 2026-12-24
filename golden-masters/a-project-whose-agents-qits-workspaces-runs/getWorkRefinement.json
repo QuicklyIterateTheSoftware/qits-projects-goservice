@@ -14,7 +14,7 @@
     "commandId": "refinement-command-1",
     "deskStatus": "RUNNING",
     "deskDetail": null,
-    "deskBase": "/projects/container/00000000-0000-4000-8000-000000000002/",
+    "deskBase": "/projects/container/contract-00000001/",
     "agentId": "00000000-0000-4000-8000-000000000004"
   }
 }

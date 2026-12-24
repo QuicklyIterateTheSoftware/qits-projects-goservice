@@ -29,7 +29,7 @@ func TestARefusedPreApprovalIsSaidOnTheThread(t *testing.T) {
 		return id, q
 	}
 	gate := func(id string) string {
-		return "Ticket " + id + " cannot move to READY_FOR_DEV: ACCEPTANCE_CRITERIA: it has no acceptance criteria — write them first" +
+		return "Ticket " + f.name(id) + " cannot move to READY_FOR_DEV: ACCEPTANCE_CRITERIA: it has no acceptance criteria — write them first" +
 			" (acceptanceCriteria: the qits MCP server's work_update, qits work update or PATCH /work/{qualifiedId})"
 	}
 
