@@ -226,7 +226,7 @@
           "name": "a workspace slot with its daemon connected",
           "params": {
             "agentId": "00000000-0000-4000-8000-0000000000a1",
-            "workspaceId": "1"
+            "workspaceId": 1
           }
         }
       ],
