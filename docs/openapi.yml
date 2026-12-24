@@ -663,16 +663,16 @@ components:
             \ QUEUED (behind a running turn, not typed yet), DELIVERED (the transcript\
             \ shows its turn, at confirmedAt), UNDELIVERED (typed and given a lone\
             \ Enter, never taken; see issue), FAILED or REDUNDANT (closed without\
-            \ a prompt: none of its lines still held at the close or before a delivery\
-            \ attempt)"
+            \ a prompt: none of its lines still held before a delivery attempt)"
         openedAt:
           $ref: "#/components/schemas/Instant"
           description: When the first trigger opened the window
         closesAt:
           $ref: "#/components/schemas/Instant"
-          description: When it stops admitting; set at the open and never moved
+          description: "Always openedAt, and to be removed: a window has no time to close\
+            \ at. It goes to the desk as soon as the desk is idle"
         closedAt:
-          description: When it was closed and its message rendered; null while OPEN
+          description: When it was closed, to be sent to the desk; null while OPEN
           type: [string, "null"]
           format: date-time
           # As Java writes it, like Instant.
@@ -6006,6 +6006,8 @@ paths:
           (the transcript shows its turn, at CONFIRMED), UNDELIVERED (typed and given a lone Enter,
           never taken: ISSUE names the issue filed for it), FAILED (never to be delivered) or REDUNDANT
           (nothing left to say)."
+        - "An idle desk is sent a window at once; while the desk works its window collects, and is sent when the
+          desk's turn ends."
         - "Open to qits:agent as well as a person or admin agent: it reads but does not write."
         - "The platform has one delivery desk, that of the project qits: its messages hold the triggers of
           every project, and a line about another project ends with [project <slug>]."

@@ -208,13 +208,23 @@ items of `qits` only: a REFINED item of another project waits for a person.
 **Desk triggers** (`internal/desktriggers`, Java `desktriggers`, qits-3455). The listener
 `projects-goservice-desk-triggers` reads the platform's events from the head of the log; each
 source finds triggers in them, and the triggers of every project go into the open window of the
-platform's delivery desk (15 minutes). `desk_trigger_event.project_id` says which project a line is
+platform's delivery desk. `desk_trigger_event.project_id` says which project a line is
 about; the message ends it with `[project <slug>]` unless that is `qits`. A closed wait goes to the
 project that declared it.
-The sweep re-checks every open window, closes the due ones into one message (OWED, or REDUNDANT when
-no line still holds), confirms the typed ones through `front-desk/turn`, sends one lone Enter
-(`front-desk/submit`) to a turn not taken, files an issue as `qits-projects` (qits:system) for one
-never taken, and types the oldest owed window of each project into its desk (`front-desk/prompt`).
+No time is set for collecting (qits-5067, owner ruling): an idle desk is sent the open window at once,
+and a desk that works collects until its turn ends. The end of a turn is the signal by which the agents
+get their notices: qits-workspaces' `AgentActivityChanged` with `waitingSince`, or the IDLE frame of a
+desk this service leases. It, and every admitted event, wakes the sweep; `_SWEEP_INTERVAL` is only the
+floor under a lost signal. A window closes only while no other one of the project is OWED, SENT or
+QUEUED and a turn ended after the last message was taken, so that a burst starts one turn, though the
+desk still reads idle just after a message; a desk that shows no turn holds the next one up for
+`_CONFIRM_WITHIN`. A desk that is stopped or being made again is not idle: its window stays open.
+The sweep closes the window into one message (OWED), drops the lines that no longer hold (REDUNDANT
+when none is left), types it into the desk (`front-desk/prompt`) while it holds the window's lock, so
+that two replicas type it once, confirms it through `front-desk/turn`, sends one lone Enter
+(`front-desk/submit`) to a turn not taken, and files an issue as `qits-projects` (qits:system) for one
+never taken. `desk_trigger_window.closes_at` is read by nothing any more, and `closesAt` of the API
+answers `openedAt` until the landing app reads it no longer.
 A prompt answered 2xx whose body could not be read leaves its window OWED with `acceptedAt` set: the
 sweep then asks `front-desk/turn` first, and types it again only when the desk does not show it
 within `_CONFIRM_WITHIN` or cannot say.
@@ -577,7 +587,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Default `https://system.qits.<QITS_DOMAIN>`. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
-| `QITS_PROJECTS_DESK_TRIGGERS_WINDOW`, `_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how long a window collects, how often the sweep runs, how long a closed window may stay owed, how long a typed one may wait for its turn. Defaults `15m`, `30s`, `4h`, `60s`. |
+| `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a typed one may wait for its turn. Defaults `30s`, `4h`, `60s`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk's image. Default repository `registry.qits.<QITS_DOMAIN>/qits/project-agent`; no version means no lease. |
 | `QITS_GO_MODULE_PREFIX` | What the platform's own Go modules start with, as the sources' `go.mod` files carry it. Set it (the same in qits-artifacts-goservice and qits-release-service) on a platform whose domain is not the sources': a desk is told it by the same name, and its `GONOSUMDB` names it. Another value makes each desk's container anew. Default: not set, and nothing is told, as with `qits.<QITS_DOMAIN>`. It must be `qits.` and a domain name; any other value, a blank one too, stops the start. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |

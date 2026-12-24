@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 )
@@ -62,6 +63,23 @@ func (p Prompter) Prompt(ctx context.Context, projectID, text string) desktrigge
 	}
 	return desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: http.StatusServiceUnavailable,
 		Detail: "The project's front desk answered 200 but neither delivered nor queued the prompt."}
+}
+
+// Rest is the desk's state as ListAgents reads it, wherever the desk runs.
+func (p Prompter) Rest(ctx context.Context, projectID string) desktriggers.Rest {
+	if p.S.runs(ctx, projectID) {
+		return p.runnerRest(ctx, projectID)
+	}
+	row, ok, err := p.S.deskOf(ctx, projectID)
+	if err != nil {
+		return desktriggers.Rest{}
+	}
+	_, live := p.S.Host.Registry.Lookup(projectID)
+	v := p.S.deskState(ctx, projectID, row, ok, live)
+	if v.State != apigen.NamedAgentStateIdle {
+		return desktriggers.Rest{}
+	}
+	return desktriggers.Rest{Idle: true, Since: p.S.Host.Registry.ActivityAt(projectID, text(v.SessionID), text(v.CommandID))}
 }
 
 // Turn asks whether a turn carrying marker reached commandID's transcript,

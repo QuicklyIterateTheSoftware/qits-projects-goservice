@@ -233,17 +233,21 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 			return one(q.AdmitDeskTriggerEvent(gone, store.AdmitDeskTriggerEventParams{}))
 		},
 		"DeleteDeskTriggerWindow": func() error { return q.DeleteDeskTriggerWindow(gone, "w") },
-		"BringDeskTriggerWindowForward": func() error {
-			return q.BringDeskTriggerWindowForward(gone, store.BringDeskTriggerWindowForwardParams{})
+		"CloseDeskTriggerWindow": func() error {
+			return one(q.CloseDeskTriggerWindow(gone, store.CloseDeskTriggerWindowParams{}))
 		},
+		"ClaimOwedDeskTriggerWindow": func() error {
+			return one(q.ClaimOwedDeskTriggerWindow(gone, store.ClaimOwedDeskTriggerWindowParams{}))
+		},
+		"LastDeskTriggerTaken":  func() error { return one(q.LastDeskTriggerTaken(gone, "p")) },
+		"LimitDeskTriggerClaim": func() error { return q.LimitDeskTriggerClaim(gone) },
 		"CountDeskTriggerLinesOfRef": func() error {
 			return one(q.CountDeskTriggerLinesOfRef(gone, store.CountDeskTriggerLinesOfRefParams{}))
 		},
 		"CountDeskTriggerLinesOfItem": func() error {
 			return one(q.CountDeskTriggerLinesOfItem(gone, store.CountDeskTriggerLinesOfItemParams{}))
 		},
-		"ListOpenDeskTriggerWindowIDs":        func() error { return one(q.ListOpenDeskTriggerWindowIDs(gone)) },
-		"ListDueDeskTriggerWindowIDs":         func() error { return one(q.ListDueDeskTriggerWindowIDs(gone, at(0))) },
+		"ListOpenDeskTriggerWindows":          func() error { return one(q.ListOpenDeskTriggerWindows(gone)) },
 		"ListOwedDeskTriggerWindows":          func() error { return one(q.ListOwedDeskTriggerWindows(gone)) },
 		"ListUnconfirmedDeskTriggerWindowIDs": func() error { return one(q.ListUnconfirmedDeskTriggerWindowIDs(gone)) },
 		"GetDeskTriggerWindow":                func() error { return one(q.GetDeskTriggerWindow(gone, "w")) },

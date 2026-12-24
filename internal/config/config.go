@@ -150,14 +150,12 @@ type Desk struct {
 	// SweepInterval is how often the keeper runs
 	// (QITS_PROJECTS_DESK_SWEEP_INTERVAL, default 1m).
 	SweepInterval time.Duration
-	// TriggerWindow is how long a desk trigger window collects
-	// (QITS_PROJECTS_DESK_TRIGGERS_WINDOW, default 15m); TriggerSweepInterval
-	// how often the trigger sweep runs (_SWEEP_INTERVAL, 30s);
-	// TriggerGiveUp how long a closed window may stay owed (_GIVE_UP, 4h);
+	// TriggerSweepInterval is how often the trigger sweep looks for what a lost
+	// signal left (QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL, default 30s);
+	// TriggerGiveUp how long the desk may refuse a message (_GIVE_UP, 4h);
 	// TriggerConfirmWithin how long a typed window may wait for its turn
 	// (_CONFIRM_WITHIN, 60s); TriggerIdleWithin how long a desk that sits idle
 	// may hold a prompt untyped before it counts as lost (_IDLE_WITHIN, 3m).
-	TriggerWindow        time.Duration
 	TriggerSweepInterval time.Duration
 	TriggerGiveUp        time.Duration
 	TriggerConfirmWithin time.Duration
@@ -280,8 +278,7 @@ func loadDesk(domain string) (Desk, error) {
 		name string
 		into *time.Duration
 		def  time.Duration
-	}{{"QITS_PROJECTS_DESK_TRIGGERS_WINDOW", &d.TriggerWindow, 15 * time.Minute},
-		{"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", &d.TriggerSweepInterval, 30 * time.Second},
+	}{{"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", &d.TriggerSweepInterval, 30 * time.Second},
 		{"QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", &d.TriggerGiveUp, 4 * time.Hour},
 		{"QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN", &d.TriggerConfirmWithin, 60 * time.Second},
 		{"QITS_PROJECTS_DESK_TRIGGERS_IDLE_WITHIN", &d.TriggerIdleWithin, 3 * time.Minute}} {

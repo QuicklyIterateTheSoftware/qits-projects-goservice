@@ -67,6 +67,10 @@ type Service struct {
 	// a test, leaves them to a desk this service leases.
 	Runner Runner
 
+	// OnIdle, when set, hears that a session of a desk this service leases
+	// ended its turn. It must return at once.
+	OnIdle func()
+
 	// started is when this process took up the desks (unheard).
 	started time.Time
 

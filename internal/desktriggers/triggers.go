@@ -1,8 +1,9 @@
 // Package desktriggers tells the platform's one delivery desk what happened in
 // any project (Java desktriggers, epic qits-1604; one desk since qits-5058). A source reads platform events and
 // finds triggers in them; the listener admits each trigger into the
-// desk's open window; the sweep closes a due window into one message,
-// types it into the desk's daemon and confirms the desk took the turn.
+// desk's open window. An idle desk gets the window as one message at once; a
+// desk that works gets it when its turn ends (qits-5067). Then the sweep
+// confirms that the desk took it, and only then sends the next.
 //
 // Only event-driven sources are ported. The desk has no timer of its own
 // (owner ruling): nothing here finds a trigger because time passed, and no
@@ -36,7 +37,6 @@ const ConsumerID = "projects-goservice-desk-triggers"
 
 // The defaults of the settings (Java qits.projects.desk-triggers.*).
 const (
-	DefaultWindow        = 15 * time.Minute
 	DefaultSweepInterval = 30 * time.Second
 	DefaultGiveUp        = 4 * time.Hour
 	DefaultConfirmWithin = 60 * time.Second
@@ -81,8 +81,7 @@ type Source interface {
 	// source only.
 	Qualify(ctx context.Context, q *store.Queries, name string, f eventstream.Frame) ([]Trigger, error)
 	// RequestedByDesk: its triggers answer what the desk asked for, so they
-	// are admitted with delivery off and whoever caused them, and their
-	// window closes at once.
+	// are admitted with delivery off and whoever caused them.
 	RequestedByDesk() bool
 	// Resolved are the ids of the lines that no longer hold, among the
 	// source's live lines of one window about projectID. A lookup that fails resolves
@@ -112,16 +111,18 @@ type Service struct {
 	// Issues files an issue when a window never reached the desk; nil
 	// files none.
 	Issues Issues
-	// Window is how long a window admits; GiveUp how long a closed one may
-	// stay owed; ConfirmWithin how long a typed one may wait for its turn;
-	// IdleWithin how long an idle desk may hold a prompt before it counts as lost.
-	Window, GiveUp, ConfirmWithin, IdleWithin time.Duration
+	// GiveUp is how long the desk may refuse a closed window; ConfirmWithin
+	// how long a typed one may wait for its turn; IdleWithin how long an idle
+	// desk may hold a prompt before it counts as lost.
+	GiveUp, ConfirmWithin, IdleWithin time.Duration
+	// wake holds what Wake asked for and Keep has not done yet.
+	wake chan struct{}
 }
 
 // New builds the desk triggers with every ported source and d's settings.
 func New(d *app.Deps) *Service {
 	cfg := d.Config.Desk
-	s := &Service{D: d, Window: or(cfg.TriggerWindow, DefaultWindow), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
+	s := &Service{D: d, wake: make(chan struct{}, 1), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
 		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin)}
 	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{},
 		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, oomKilled{},

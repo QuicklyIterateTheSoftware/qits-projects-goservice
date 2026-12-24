@@ -51,25 +51,21 @@ func (f *fixture) admit(src desktriggers.Source, projectID, ref string) string {
 	return id
 }
 
-// A verified item: the window closes after its span into one message, which
-// is typed into the desk and confirmed taken.
+// A verified item: an idle desk is typed it at once, and confirmed to have
+// taken it.
 func TestAWindowIsDeliveredAndConfirmed(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	w := f.only("p1")
-	f.pass(time.Minute)
-	if f.window(w.ID).State != desktriggers.Open || len(f.p.prompts) != 0 {
-		t.Fatal("not due yet")
-	}
 	cmd := "cmd-1"
-	taken := f.now.Add(15 * time.Minute)
+	taken := f.now
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
-	f.pass(14 * time.Minute)
+	f.pass(0)
 	got := f.window(w.ID)
 	want := "You are the delivery desk of project qits. " + guide.Pointer(guide.RenderHash(bg, f.env.Deps, "desk")) +
-		" Then act on what happened below. (desk trigger " + w.ID + ", 2026-12-08T10:00:00Z to 2026-12-08T10:15:00Z)" +
+		" Then act on what happened below. (desk trigger " + w.ID + ", since 2026-12-08T10:00:00Z)" +
 		"\n\nMoved to VERIFIED:\n- qits-7 (Fix)"
 	if len(f.p.prompts) != 1 || f.p.prompts[0] != want || text(got.Message) != want {
 		t.Fatalf("%q", f.p.prompts)
@@ -104,7 +100,7 @@ func TestAWindowNotTaken(t *testing.T) {
 	f.pass(4 * time.Hour)
 	got := f.window(w1.ID)
 	if got.State != desktriggers.Failed || *got.LastDetail != "Owed for longer than PT4H (QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP); given up. Last: no daemon" ||
-		len(f.p.prompts) != 2 {
+		len(f.p.prompts) != 3 {
 		t.Fatalf("%+v", got)
 	}
 	f.on("EntityTransitioned", verified("p1", 8, "More", "dana"))
@@ -112,12 +108,6 @@ func TestAWindowNotTaken(t *testing.T) {
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptInvalid, Detail: "too long"}
 	f.pass(15 * time.Minute)
 	if got := f.window(w3.ID); got.State != desktriggers.Failed || *got.LastStatus != 400 || *got.LastDetail != "too long" {
-		t.Fatalf("%+v", got)
-	}
-	f.exec("update desk_trigger_window set state = 'OWED', closed_at = $2, last_detail = null where id = $1", w3.ID,
-		f.now.Add(-5*time.Hour))
-	f.pass(time.Second)
-	if got := f.window(w3.ID); got.State != desktriggers.Failed || *got.LastDetail != "Owed for longer than PT4H (QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP); given up." {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -356,14 +346,14 @@ func TestLinesThatNoLongerHold(t *testing.T) {
 	}
 }
 
-// Without a prompter the sweep closes windows and types nothing.
+// Without a prompter nobody knows of an idle desk: the windows wait.
 func TestWithoutAPrompter(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	f.s.Prompter = nil
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	f.pass(15 * time.Minute)
-	if got := f.only("p1"); got.State != desktriggers.Owed {
+	if got := f.only("p1"); got.State != desktriggers.Open {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -373,11 +363,11 @@ func TestWithoutAPrompter(t *testing.T) {
 func TestTheMessage(t *testing.T) {
 	f := setup(t)
 	at := time.Date(2026, 12, 8, 10, 0, 0, 999, time.UTC)
-	w := store.DeskTriggerWindow{ID: "w", OpenedAt: at, ClosesAt: at.Add(time.Minute)}
+	w := store.DeskTriggerWindow{ID: "w", OpenedAt: at}
 	label := "Go on."
 	waits := map[string][]store.DeskTriggerEvent{"wait": {{ItemRef: "w-1", Label: &label}}}
 	if got := f.s.Message("qits", "h", w, waits, "Slots: running 1"); got != "A wait you declared has closed. "+guide.Pointer("h")+
-		" (desk trigger w, 2026-12-08T10:00:00Z to 2026-12-08T10:01:00Z)\n\nWaits you declared:\nGo on." {
+		" (desk trigger w, since 2026-12-08T10:00:00Z)\n\nWaits you declared:\nGo on." {
 		t.Fatal(got)
 	}
 	waits["work-verified"] = []store.DeskTriggerEvent{{ItemRef: "qits-1"}}
@@ -392,9 +382,10 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	f.project("p2", "beta")
+	f.project("p3", "gamma")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at)
-		values ('00000000-0000-4000-8000-000000000001', 'p1', $1, $1, 'SENT', 1, $1, $1)`, f.now)
+		values ('00000000-0000-4000-8000-000000000001', 'p3', $1, $1, 'SENT', 1, $1, $1)`, f.now)
 	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at)
 		values ('00000000-0000-4000-8000-000000000002', 'p2', $1, $1, 'OWED', 1, $1)`, f.now)
 	f.exec(`create function boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$;
@@ -408,7 +399,7 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 	gone, cancel := context.WithCancel(bg)
 	cancel()
 	f.s.Pass(gone)
-	for _, want := range []string{"could not list the open windows", "could not list the due windows",
+	for _, want := range []string{"could not list the open windows",
 		"could not list the typed windows", "could not list the owed windows"} {
 		if !strings.Contains(f.log.String(), want) {
 			t.Error(want)
@@ -503,13 +494,18 @@ func TestAQueuedWindowHeldWhileTheDeskIsIdleIsUndelivered(t *testing.T) {
 	pos := int32(1)
 	cmd := "cmd-1"
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptQueued, CommandID: &cmd, Position: &pos}
-	idle := f.now.Add(15*time.Minute - 10*time.Minute)
+	idle := f.now.Add(-time.Hour)
 	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle}
-	f.pass(15 * time.Minute)
+	f.pass(0)
+	f.pass(f.s.IdleWithin - time.Second)
+	if got := f.window(w.ID); got.State != desktriggers.Queued || iss.filed != 0 {
+		t.Fatalf("idle for long before it was given the message: %+v", got)
+	}
+	f.pass(time.Second)
 	got := f.window(w.ID)
 	if got.State != desktriggers.Undelivered || got.Issue == nil || iss.filed != 1 || got.QueueSeenAt == nil ||
 		!strings.HasPrefix(text(got.LastDetail), "Held in the desk daemon's queue since ") ||
-		!strings.Contains(text(got.LastDetail), "while the desk was idle since 2026-12-08T10:05:00Z; never typed.") || f.p.submits != 0 {
+		!strings.Contains(text(got.LastDetail), "while the desk was idle since 2026-12-08T09:00:00Z; never typed.") || f.p.submits != 0 {
 		t.Fatalf("%+v", got)
 	}
 }

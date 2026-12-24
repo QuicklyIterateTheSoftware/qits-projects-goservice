@@ -382,7 +382,7 @@ func (s *Service) triggerMessages(ctx context.Context, projectID string, limit i
 			evs = []triggerEvent{}
 		}
 		out = append(out, triggerMessage{ID: win.ID, State: win.State, OpenedAt: events.Raw(win.OpenedAt),
-			ClosesAt: events.Raw(win.ClosesAt), ClosedAt: events.RawPtr(win.ClosedAt), AcceptedAt: events.RawPtr(win.AcceptedAt),
+			ClosesAt: events.Raw(win.OpenedAt), ClosedAt: events.RawPtr(win.ClosedAt), AcceptedAt: events.RawPtr(win.AcceptedAt),
 			Attempts: win.Attempts, LastStatus: win.LastStatus, LastDetail: win.LastDetail, CommandID: win.CommandID,
 			QueuePosition: win.QueuePosition, SentAt: events.RawPtr(win.SentAt), NudgedAt: events.RawPtr(win.NudgedAt),
 			ConfirmedAt: events.RawPtr(win.ConfirmedAt), Issue: win.Issue, Message: win.Message, Events: evs})

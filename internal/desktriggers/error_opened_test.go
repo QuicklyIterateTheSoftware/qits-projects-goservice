@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
@@ -86,10 +85,10 @@ func TestErrorIssueOpened(t *testing.T) {
 
 	// Sweep delivers the rendered section with quoted-data warning and CLI commands.
 	cmd := "cmd-1"
-	taken := f.now.Add(desktriggers.DefaultWindow + time.Second)
+	taken := f.now
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
-	f.pass(desktriggers.DefaultWindow + time.Second)
+	f.pass(0)
 	if len(f.p.prompts) != 1 {
 		t.Fatalf("prompts = %d, want 1", len(f.p.prompts))
 	}

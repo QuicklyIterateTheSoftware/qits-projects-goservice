@@ -420,7 +420,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Newest: eventstream.PactNewest, After: eventstream.PactAfter, PageSize: eventstream.PactPageSize,
 			Listeners: []contracts.CatchUpListener{{ConsumerID: work.WrapperEndingsConsumer, Names: []string{"BranchDeliveryChanged"}},
 				{ConsumerID: projects.ConfigConsumer, Names: []string{"SCMPublishCommit"}},
-				{ConsumerID: desktriggers.ConsumerID, Names: []string{"DeskWaitClosed", "EntityTransitioned",
+				{ConsumerID: desktriggers.ConsumerID, Names: []string{"AgentActivityChanged", "DeskWaitClosed", "EntityTransitioned",
 					"EntityCommented", "ReleaseRequestThreadCommented", "ApprovalRequirementChanged", "ReleaseRequestStateChanged",
 					"ReleaseRequestStalled", "TargetOomKilled", "ErrorIssueOpened", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
 					"TargetMaintenanceStarted", "TargetMaintenanceEnded"}},

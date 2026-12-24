@@ -89,15 +89,15 @@ func TestAWindowThatChangesWhileItIsChecked(t *testing.T) {
 	gone := f.admit(src, "p1", "x-01")
 	src.hook, src.gone = f.set("delete from desk_trigger_window where id = $1", gone), true
 	f.pass(15 * time.Minute)
-	if len(f.windows("p1")) != 0 || strings.Contains(f.log.String(), "could not be") {
+	if len(f.windows("p1")) != 0 || strings.Contains(f.log.String(), "tried again next pass") {
 		t.Fatal(f.log.String())
 	}
 
 	settled := f.admit(src, "p1", "x-02")
 	src.hook, src.gone = f.set("update desk_trigger_window set state = 'FAILED' where id = $1", settled), false
 	f.pass(15 * time.Minute)
-	if got := f.window(settled); got.State != desktriggers.Failed || got.ClosedAt != nil || len(f.lines(settled)) != 1 {
-		t.Fatalf("a window settled while checked is not closed: %+v", got)
+	if got := f.window(settled); got.State != desktriggers.Failed || len(f.p.prompts) != 0 || len(f.lines(settled)) != 1 {
+		t.Fatalf("a window settled while checked is not typed: %+v", got)
 	}
 
 	// Owed, then settled while its retry re-checks it.
@@ -116,25 +116,14 @@ func TestAWindowThatChangesWhileItIsChecked(t *testing.T) {
 }
 
 // A window settled elsewhere while the desk was asked keeps what it was
-// settled to: the prompt's outcome, the turn's reading and the lone Enter
-// are not written over it.
+// settled to: the turn's reading and the lone Enter are not written over it.
+// While it is typed it is locked (TestTwoReplicasTypeAMessageOnce).
 func TestAWindowSettledWhileTheDeskIsAsked(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	desk := &meddlingDesk{prompter: f.p}
 	f.s.Prompter = desk
 	cmd := "cmd-1"
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
-
-	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	w := f.only("p1").ID
-	desk.onPrompt = f.set("update desk_trigger_window set state = 'FAILED' where id = $1", w)
-	f.pass(15 * time.Minute)
-	if got := f.window(w); got.State != desktriggers.Failed || got.Attempts != 0 || len(f.p.turns) != 0 {
-		t.Fatalf("%+v", got)
-	}
-
-	desk.onPrompt = nil
 	put := func(id string) {
 		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at, command_id)
 			values ($1, 'p1', $2, $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)

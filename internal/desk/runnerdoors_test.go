@@ -112,6 +112,39 @@ func TestATriggerIsDeliveredOnceTheDesksSessionTookIt(t *testing.T) {
 	}
 }
 
+// The desk is idle by what qits-workspaces delivers messages by: its session
+// is up, its turn ended, whatever the activity reads since, and it has heard
+// all it was told.
+func TestADeskElsewhereIsIdleSinceItsTurnEnded(t *testing.T) {
+	f, l := moved(t)
+	p := desk.Prompter{S: f.svc}
+	since := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name, activity string
+		since          *time.Time
+		unheard        bool
+		want           bool
+	}{
+		{"its turn ended", "IDLE", &since, false, true},
+		{"reminded of its idle prompt", "WAITING", &since, false, true},
+		{"background work goes on", "BUSY", &since, false, true},
+		{"a session made anew", "IDLE", nil, false, true},
+		{"a turn runs", "BUSY", nil, false, false},
+		{"it asks in the middle of a turn", "WAITING", nil, false, false},
+		{"not known yet", "", nil, false, false},
+		{"held back by a half-typed prompt", "IDLE", &since, true, false},
+	} {
+		l.activity, l.idle, l.unheard = c.activity, c.since, c.unheard
+		if r := p.Rest(bg, "p-alpha"); r.Idle != c.want || r.Idle && r.Since != c.since {
+			t.Errorf("%s: %+v", c.name, r)
+		}
+	}
+	l.activity, l.idle, l.unheard, l.err = "IDLE", &since, false, errors.New("not reachable")
+	if r := p.Rest(bg, "p-alpha"); r.Idle {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestATriggerThatWasNotTakenIsOwedStill(t *testing.T) {
 	f, l := moved(t)
 	p := desk.Prompter{S: f.svc}

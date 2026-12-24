@@ -40,7 +40,7 @@ func TestLatestDeskTriggerLineOfItem(t *testing.T) {
 	q := store.New(testkit.Database(t))
 	putProject(t, q, project("p", "p"))
 	w := "00000000-0000-4000-8000-000000000001"
-	if _, err := q.OpenDeskTriggerWindow(bg, store.OpenDeskTriggerWindowParams{ID: w, ProjectID: "p", OpenedAt: at(0), ClosesAt: at(60)}); err != nil {
+	if _, err := q.OpenDeskTriggerWindow(bg, store.OpenDeskTriggerWindowParams{ID: w, ProjectID: "p", OpenedAt: at(0)}); err != nil {
 		t.Fatal(err)
 	}
 	for i, l := range []struct {
@@ -157,9 +157,8 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		"ListNamedAgents":                func() error { return one(q.ListNamedAgents(bg, "p")) },
 		"ListProjectsWithPendingPrompts": func() error { return one(q.ListProjectsWithPendingPrompts(bg)) },
 
-		"ListDueDeskTriggerWindowIDs":         func() error { return one(q.ListDueDeskTriggerWindowIDs(bg, at(0))) },
 		"ListLiveDeskTriggerLines":            func() error { return one(q.ListLiveDeskTriggerLines(bg, "00000000-0000-4000-8000-000000000001")) },
-		"ListOpenDeskTriggerWindowIDs":        func() error { return one(q.ListOpenDeskTriggerWindowIDs(bg)) },
+		"ListOpenDeskTriggerWindows":          func() error { return one(q.ListOpenDeskTriggerWindows(bg)) },
 		"ListOwedDeskTriggerWindows":          func() error { return one(q.ListOwedDeskTriggerWindows(bg)) },
 		"ListUnconfirmedDeskTriggerWindowIDs": func() error { return one(q.ListUnconfirmedDeskTriggerWindowIDs(bg)) },
 

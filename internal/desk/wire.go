@@ -59,6 +59,9 @@ func (w wire) Frame(projectID string, f daemon.Frame) {
 		if s.D.Hints != nil {
 			s.D.Hints.Hint(projectID, "agent-activity")
 		}
+		if f.State == daemon.ActivityIdle && s.OnIdle != nil {
+			s.OnIdle()
+		}
 	}
 }
 

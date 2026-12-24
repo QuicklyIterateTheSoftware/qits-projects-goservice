@@ -30,9 +30,21 @@ type prompter struct {
 	outcome desktriggers.Outcome
 	reading desktriggers.Reading
 	refuse  string
+	// busy: the desk runs a turn or is not up; since is when its last ended.
+	busy    bool
+	since   *time.Time
 	prompts []string
 	turns   []string
 	submits int
+}
+
+func (p *prompter) Rest(context.Context, string) desktriggers.Rest {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.busy {
+		return desktriggers.Rest{}
+	}
+	return desktriggers.Rest{Idle: true, Since: p.since}
 }
 
 func (p *prompter) Prompt(_ context.Context, _, text string) desktriggers.Outcome {

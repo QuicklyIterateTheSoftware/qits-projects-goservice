@@ -60,16 +60,14 @@ func (b *backend) daemon(t testing.TB, projectID string, capability int, routes 
 // window writes a DELIVERED desk trigger window and its lines, as Java writes them straight to the
 // two tables; the message is rendered as DeskTriggerMessage.render renders it.
 func (b *backend) window(id, projectID, slug, heading string, lines []triggerLine) {
-	closes := deskTriggerOpened.Add(15 * time.Minute)
-	closed := closes.Add(5 * time.Second)
+	closed := deskTriggerOpened.Add(15*time.Minute + 5*time.Second)
 	attempt := closed.Add(time.Second)
 	message := "You are the delivery desk of project " + slug + ". Run `qits help guide` and follow your brief." +
 		" Its guide-hash is 0000000000000000: re-read the guide only when that differs from the hash you last read." +
-		" Then act on what happened below. (desk trigger " + id + ", " + deskTriggerOpened.Format(time.RFC3339) +
-		" to " + closes.Format(time.RFC3339) + ")" + heading
+		" Then act on what happened below. (desk trigger " + id + ", since " + deskTriggerOpened.Format(time.RFC3339) + ")" + heading
 	b.sql(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, message, closed_at, attempts,
-		last_attempt_at, last_status, accepted_at, command_id) values ($1, $2, $3, $4, 'DELIVERED', $5, $6, 1, $7, 200, $7,
-		'desk-command-1')`, id, projectID, deskTriggerOpened, closes, message, closed, attempt)
+		last_attempt_at, last_status, accepted_at, command_id) values ($1, $2, $3, $3, 'DELIVERED', $4, $5, 1, $6, 200, $6,
+		'desk-command-1')`, id, projectID, deskTriggerOpened, message, closed, attempt)
 	for _, l := range lines {
 		b.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at,
 			admitted_at, comment_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)`,

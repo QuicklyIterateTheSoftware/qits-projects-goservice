@@ -192,7 +192,7 @@ func TestASourceOfItsOwnIsAdmittedLikeAnyOther(t *testing.T) {
 		t.Fatal(f.log.String())
 	}
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 409}
-	f.pass(desktriggers.DefaultWindow)
+	f.pass(0)
 	if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "\n\nProbes:\n- probe-1") {
 		t.Fatal(f.p.prompts)
 	}

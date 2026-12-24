@@ -25,6 +25,16 @@ func (s *Service) Message(slug, hash string, w store.DeskTriggerWindow, grouped 
 	return s.message(slug, hash, w, grouped, slots)
 }
 
+// Woken is whether a pass was asked for since the last call.
+func (s *Service) Woken() bool {
+	select {
+	case <-s.wake:
+		return true
+	default:
+		return false
+	}
+}
+
 // Admit is admit with now.
 func (s *Service) Admit(src Source, t Trigger, now time.Time) (string, error) {
 	return s.admit(context.Background(), src, t, now)

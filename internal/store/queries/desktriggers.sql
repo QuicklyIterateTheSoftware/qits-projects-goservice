@@ -6,9 +6,12 @@
 select id from desk_trigger_window where project_id = $1 and state = 'OPEN' for update;
 
 -- name: OpenDeskTriggerWindow :execrows
--- Opens the project's window; nothing when one is open already.
+-- Opens the project's window; nothing when one is open already. No window has
+-- a closing time any more (qits-5067): closes_at, which is not null, is read
+-- by nothing but the version before, which closes a window at it. It is told
+-- the time it always was, so that beside this version it leaves the window alone.
 insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts)
-values ($1, $2, $3, $4, 'OPEN', 0)
+values (sqlc.arg(id), sqlc.arg(project_id), sqlc.arg(opened_at), sqlc.arg(opened_at)::timestamptz + interval '15 minutes', 'OPEN', 0)
 on conflict (project_id) where state = 'OPEN' do nothing;
 
 -- name: AdmitDeskTriggerEvent :execrows
@@ -20,10 +23,6 @@ on conflict do nothing;
 
 -- name: DeleteDeskTriggerWindow :exec
 delete from desk_trigger_window where id = $1;
-
--- name: BringDeskTriggerWindowForward :exec
--- Closes the window at at, never later than it would have.
-update desk_trigger_window set closes_at = sqlc.arg(at) where id = sqlc.arg(id) and closes_at > sqlc.arg(at);
 
 -- name: CountDeskTriggerLinesOfRef :one
 -- How many lines of the source name the item, in any window of the project.
@@ -42,11 +41,21 @@ where source = sqlc.arg(source) and item_id = sqlc.arg(item_id) and cause like s
     and occurred_at < sqlc.arg(before)
 order by occurred_at desc, admitted_at desc limit 1;
 
--- name: ListOpenDeskTriggerWindowIDs :many
-select id from desk_trigger_window where state = 'OPEN' order by closes_at;
+-- name: ListOpenDeskTriggerWindows :many
+select id, project_id from desk_trigger_window where state = 'OPEN' order by opened_at;
 
--- name: ListDueDeskTriggerWindowIDs :many
-select id from desk_trigger_window where state = 'OPEN' and closes_at <= $1 order by closes_at;
+-- name: CloseDeskTriggerWindow :execrows
+-- Closes the OPEN window into the desk's next message; nothing while another
+-- one is on its way to the desk, or when somebody else closed it.
+update desk_trigger_window w set state = 'OWED', closed_at = sqlc.arg(at)
+where w.id = sqlc.arg(id) and w.state = 'OPEN' and not exists (
+    select 1 from desk_trigger_window o where o.project_id = w.project_id and o.state in ('OWED', 'SENT', 'QUEUED'));
+
+-- name: LastDeskTriggerTaken :one
+-- When the desk last took a message, and when it was seen to have it. An OWED
+-- one it may have taken (qits-4770) is looked for before it is typed again.
+select accepted_at, confirmed_at from desk_trigger_window
+where project_id = $1 and state <> 'OWED' and accepted_at is not null order by accepted_at desc limit 1;
 
 -- name: ListOwedDeskTriggerWindows :many
 -- The OWED windows, oldest first, of the projects whose desk took the last
@@ -55,6 +64,20 @@ select w.id, w.project_id from desk_trigger_window w
 where w.state = 'OWED' and not exists (
     select 1 from desk_trigger_window o where o.project_id = w.project_id and o.state in ('SENT', 'QUEUED'))
 order by w.closed_at, w.opened_at;
+
+-- name: ClaimOwedDeskTriggerWindow :one
+-- The OWED window, locked while it is typed; none when another process types
+-- it. The version before (qits-5067) types without the lock, but writes the
+-- message first: one never tried is left to it until it had its time.
+select * from desk_trigger_window
+where id = sqlc.arg(id) and state = 'OWED'
+    and (message is null or last_attempt_at is not null or closed_at <= sqlc.arg(untried_since))
+for update skip locked;
+
+-- name: LimitDeskTriggerClaim :exec
+-- Frees a claim whose connection only fell silent. Longer than any call into
+-- a desk; Postgres frees it by itself when the process dies.
+select set_config('idle_in_transaction_session_timeout', '60s', true);
 
 -- name: ListUnconfirmedDeskTriggerWindowIDs :many
 -- The windows whose turn is still to be confirmed, or whose issue settled.

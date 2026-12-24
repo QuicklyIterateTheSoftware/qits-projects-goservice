@@ -105,12 +105,12 @@ func TestASlotThatClosesAgain(t *testing.T) {
 	f.on("AgentObsolete", map[string]any{"agentId": "agent-1", "workId": "e-1"})
 	w := f.only("p1")
 	room.Room = nil
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 503}
 	f.pass(time.Minute)
 	if len(f.lines(w.ID)) != 1 {
 		t.Fatal("an unknown reading keeps the line")
 	}
 	room.Room = &systemleases.Capacity{Grantable: 1}
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 503}
 	f.pass(14 * time.Minute)
 	got := text(f.window(w.ID).Message)
 	if !strings.HasSuffix(got, "A slot opened; dispatch the next item:\n- qits-4 (its agent is done; running 1, free 1 of 2)\n\n"+

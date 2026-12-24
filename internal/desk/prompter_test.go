@@ -3,6 +3,7 @@ package desk_test
 import (
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,12 +66,45 @@ func TestTheTriggerPrompt(t *testing.T) {
 	}
 }
 
+// A desk this service leases is idle by its daemon's own word, which also asks
+// for the triggers' next pass; one with no daemon is not.
+func TestTheDesksOwnWordThatItIsIdle(t *testing.T) {
+	f := setup(t)
+	var ended atomic.Int32
+	f.svc.OnIdle = func() { ended.Add(1) }
+	p := desk.Prompter{S: f.svc}
+	if r := p.Rest(bg, "p-alpha"); r.Idle {
+		t.Fatalf("%+v", r)
+	}
+	routes := &daemontest.Routes{}
+	d := f.connect(daemon.SessionsCapability, routes)
+	if r := p.Rest(bg, "p-alpha"); r.Idle {
+		t.Fatalf("no session of the desk yet: %+v", r)
+	}
+	routes.Set("GET front-desk/last-answer", 200, deskAnswer)
+	say := func(state string) {
+		t.Helper()
+		d.Send(t, map[string]any{"type": "agentActivity", "sessionId": "desk-session-1", "state": state})
+		waitFor(t, state, func() bool { return f.svc.Host.Registry.Activity("p-alpha") == state })
+	}
+	say("BUSY")
+	if r := p.Rest(bg, "p-alpha"); r.Idle || ended.Load() != 0 {
+		t.Fatalf("%+v", r)
+	}
+	say("IDLE")
+	waitFor(t, "the end of the turn", func() bool { return ended.Load() == 1 })
+	if r := p.Rest(bg, "p-alpha"); !r.Idle || r.Since == nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
 // The sweep over the wire: a prompt whose answer broke off is looked for in
 // the transcript and not typed a second time (qits-4770).
 func TestATriggerWhoseAnswerBreaksOffIsTypedOnce(t *testing.T) {
 	f := setup(t)
 	routes := &daemontest.Routes{}
 	routes.SetCut("POST front-desk/prompt", 200, `{"commandId":`)
+	routes.Set("GET front-desk/last-answer", 200, deskAnswer)
 	f.connect(daemon.SessionsCapability, routes)
 	const w = "00000000-0000-4000-8000-0000000000e1"
 	f.sql(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, closed_at)

@@ -18,9 +18,9 @@ import (
 // every source that reads it, and what they find is admitted into the
 // open window of the platform's desk, whichever project it is about
 // (qits-5058). It starts at the head of the log: a desk is not
-// told about last month.
+// told about last month. It also hears that a desk's turn ended.
 func (s *Service) Listener() eventstream.Listener {
-	var names []string
+	names := []string{agentActivity}
 	for _, src := range s.Sources {
 		for _, n := range src.Names() {
 			if !slices.Contains(names, n) {
@@ -33,10 +33,39 @@ func (s *Service) Listener() eventstream.Listener {
 	}}
 }
 
+// agentActivity is qits-workspaces' event that an agent's turn began or
+// ended: the idle detection by which it says its agents what they have to
+// hear. A desk that this service leases tells the same on its own socket
+// (desk.Service.OnIdle).
+const agentActivity = "AgentActivityChanged"
+
+// idles: the event says that an agent without a work item, as a desk is,
+// ended its turn.
+func idles(f eventstream.Frame) bool {
+	var a struct {
+		WorkID       string `json:"workId"`
+		WaitingSince string `json:"waitingSince"`
+	}
+	return f.Name == agentActivity && f.Decode(&a) == nil && a.WorkID == "" && a.WaitingSince != ""
+}
+
+// Wake has Keep look at once what it can send: something was admitted, or a
+// desk's turn ended. It never waits; one look serves all that ask before it
+// begins.
+func (s *Service) Wake() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
 // OnFrame admits what the sources find in one event. A source that cannot
 // read it is warned about and contributes nothing; a window that cannot be
 // written fails the event, so it is offered again (a repeat is one line).
 func (s *Service) OnFrame(ctx context.Context, f eventstream.Frame) error {
+	if idles(f) {
+		s.Wake()
+	}
 	now := s.D.Clock()
 	for _, src := range s.Sources {
 		if !slices.Contains(src.Names(), f.Name) {
@@ -62,8 +91,12 @@ func (s *Service) admitAll(ctx context.Context, src Source, triggers []Trigger, 
 			return err
 		}
 		if ok {
-			if _, err := s.admit(ctx, src, admitted, now); err != nil {
+			window, err := s.admit(ctx, src, admitted, now)
+			if err != nil {
 				return err
+			}
+			if window != "" {
+				s.Wake()
 			}
 		}
 	}
@@ -143,12 +176,10 @@ func (s *Service) admissible(ctx context.Context, src Source, t Trigger) (Trigge
 // most lineMax characters; the turn of a wait the desk declared keeps its
 // lines and is cut at turnMax. Java stores them as they came.
 //
-// It puts the trigger into its desk's open window, opening one that
-// closes after Window when there is none (Java DeskTriggerWindows.admit). A
-// window's close is set once and never pushed back; a trigger the desk asked
-// for brings it forward to now. A repeat is one line, and a line some
-// earlier window holds is not admitted again: the window opened for it is
-// removed. It answers the window the line is in, "" for none.
+// It opens a window when there is none (Java DeskTriggerWindows.admit). A
+// repeat is one line, and a line some earlier window holds is not admitted
+// again: the window opened for it is removed. It answers the window the line
+// is in, "" for none.
 func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Time) (string, error) {
 	at := now.UTC().Truncate(time.Microsecond)
 	windowOf := t.deskProjectID
@@ -161,7 +192,7 @@ func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Tim
 		opened := false
 		if errors.Is(err, pgx.ErrNoRows) {
 			n, err := q.OpenDeskTriggerWindow(ctx, store.OpenDeskTriggerWindowParams{ID: ids.New().String(),
-				ProjectID: windowOf, OpenedAt: at, ClosesAt: at.Add(s.Window)})
+				ProjectID: windowOf, OpenedAt: at})
 			if err != nil {
 				return err
 			}
@@ -190,11 +221,6 @@ func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Tim
 		}
 		if n == 0 && opened {
 			return q.DeleteDeskTriggerWindow(ctx, id)
-		}
-		if src.RequestedByDesk() {
-			if err := q.BringDeskTriggerWindowForward(ctx, store.BringDeskTriggerWindowForwardParams{ID: id, At: at}); err != nil {
-				return err
-			}
 		}
 		windowID = id
 		return nil

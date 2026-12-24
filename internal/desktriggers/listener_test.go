@@ -22,7 +22,7 @@ func TestTheListener(t *testing.T) {
 	if l.ConsumerID != desktriggers.ConsumerID || l.ReplayFromEpoch || l.Selects != nil {
 		t.Fatalf("listener: %+v", l)
 	}
-	want := []string{"DeskWaitClosed", "EntityTransitioned", "ApprovalRequirementChanged", "EntityCommented",
+	want := []string{"AgentActivityChanged", "DeskWaitClosed", "EntityTransitioned", "ApprovalRequirementChanged", "EntityCommented",
 		"ReleaseRequestThreadCommented", "ReleaseRequestStateChanged", "TargetOomKilled", "ErrorIssueOpened", "ReleaseRequestStalled", "AgentWaitClosed",
 		"TargetConnectionChanged",
 		"TargetMaintenanceStarted", "TargetMaintenanceEnded", "AgentObsolete", "AgentRemoved"}
@@ -42,15 +42,14 @@ func TestTheListener(t *testing.T) {
 // The defaults, and settings that override them.
 func TestTheSettings(t *testing.T) {
 	f := setup(t)
-	if f.s.Window != desktriggers.DefaultWindow || f.s.GiveUp != desktriggers.DefaultGiveUp ||
+	if f.s.GiveUp != desktriggers.DefaultGiveUp ||
 		f.s.ConfirmWithin != desktriggers.DefaultConfirmWithin || f.s.IdleWithin != desktriggers.DefaultIdleWithin {
 		t.Fatalf("%+v", f.s)
 	}
-	f.env.Deps.Config.Desk.TriggerWindow = time.Minute
 	f.env.Deps.Config.Desk.TriggerGiveUp = time.Hour
 	f.env.Deps.Config.Desk.TriggerConfirmWithin = time.Second
 	s := desktriggers.New(f.env.Deps)
-	if s.Window != time.Minute || s.GiveUp != time.Hour || s.ConfirmWithin != time.Second {
+	if s.GiveUp != time.Hour || s.ConfirmWithin != time.Second {
 		t.Fatalf("%+v", s)
 	}
 	var order []int
@@ -94,8 +93,8 @@ func TestTheDrops(t *testing.T) {
 	wait := map[string]any{"waitId": "w-1", "projectId": "beta", "label": "ci", "state": "MATCHED", "turn": "Go on."}
 	f.on("DeskWaitClosed", wait)
 	w := f.only("p2")
-	if !w.ClosesAt.Equal(f.now) || len(f.lines(w.ID)) != 1 {
-		t.Fatal("a wait is admitted with delivery off and closes its window at once", w)
+	if len(f.lines(w.ID)) != 1 {
+		t.Fatal("a wait is admitted with delivery off", w)
 	}
 	f.on("EntityTransitioned", verified("p1", 1, "x", "sub-other"))
 	if len(f.windows("p1")) != 1 {
@@ -108,7 +107,7 @@ func TestTheDrops(t *testing.T) {
 }
 
 // The window (Java DeskTriggerWindows.admit): triggers share the open one,
-// whose close is never pushed back; a repeat is one line; a line some
+// a repeat is one line; a line some
 // earlier window holds opens nothing.
 func TestTheWindow(t *testing.T) {
 	f := setup(t)
@@ -120,7 +119,7 @@ func TestTheWindow(t *testing.T) {
 	f.now = f.now.Add(time.Minute)
 	f.on("EntityTransitioned", verified("p1", 8, "Other", "dana"))
 	w := f.only("p1")
-	if !w.ClosesAt.Equal(w.OpenedAt.Add(desktriggers.DefaultWindow)) || len(f.lines(w.ID)) != 2 {
+	if len(f.lines(w.ID)) != 2 {
 		t.Fatal(w, f.lines(w.ID))
 	}
 	if err := f.s.OnFrame(bg, ev); err != nil || len(f.lines(w.ID)) != 2 {
@@ -175,8 +174,6 @@ func TestAdmissionFailures(t *testing.T) {
 			" create trigger boom before insert on desk_trigger_window for each row execute function boom()"},
 		{"line", "drop trigger boom on desk_trigger_window;" +
 			" create trigger boom before insert on desk_trigger_event for each row execute function boom()"},
-		{"forward", "drop trigger boom on desk_trigger_event;" +
-			" create trigger boom before update on desk_trigger_window for each row execute function boom()"},
 	} {
 		f.exec(c.sql)
 		if _, err := f.s.Admit(src, desktriggers.Trigger{ProjectID: "p1", ItemRef: "w-" + c.name, EventID: "00000000-0000-4000-8000-000000000001"},
@@ -184,7 +181,6 @@ func TestAdmissionFailures(t *testing.T) {
 			t.Fatal(c.name)
 		}
 	}
-	f.exec("drop trigger boom on desk_trigger_window")
 }
 
 // The one desk hears about every project (qits-5058), whatever the other

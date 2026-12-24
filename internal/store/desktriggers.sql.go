@@ -54,19 +54,68 @@ func (q *Queries) AdmitDeskTriggerEvent(ctx context.Context, arg AdmitDeskTrigge
 	return result.RowsAffected(), nil
 }
 
-const bringDeskTriggerWindowForward = `-- name: BringDeskTriggerWindowForward :exec
-update desk_trigger_window set closes_at = $1 where id = $2 and closes_at > $1
+const claimOwedDeskTriggerWindow = `-- name: ClaimOwedDeskTriggerWindow :one
+select id, project_id, opened_at, closes_at, state, message, closed_at, attempts, last_attempt_at, last_status, last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at, queue_seen_at from desk_trigger_window
+where id = $1 and state = 'OWED'
+    and (message is null or last_attempt_at is not null or closed_at <= $2)
+for update skip locked
 `
 
-type BringDeskTriggerWindowForwardParams struct {
-	At time.Time
+type ClaimOwedDeskTriggerWindowParams struct {
+	ID           string
+	UntriedSince *time.Time
+}
+
+// The OWED window, locked while it is typed; none when another process types
+// it. The version before (qits-5067) types without the lock, but writes the
+// message first: one never tried is left to it until it had its time.
+func (q *Queries) ClaimOwedDeskTriggerWindow(ctx context.Context, arg ClaimOwedDeskTriggerWindowParams) (DeskTriggerWindow, error) {
+	row := q.db.QueryRow(ctx, claimOwedDeskTriggerWindow, arg.ID, arg.UntriedSince)
+	var i DeskTriggerWindow
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.OpenedAt,
+		&i.ClosesAt,
+		&i.State,
+		&i.Message,
+		&i.ClosedAt,
+		&i.Attempts,
+		&i.LastAttemptAt,
+		&i.LastStatus,
+		&i.LastDetail,
+		&i.AcceptedAt,
+		&i.CommandID,
+		&i.QueuePosition,
+		&i.SentAt,
+		&i.NudgedAt,
+		&i.ConfirmedAt,
+		&i.Issue,
+		&i.IssueResolvedAt,
+		&i.QueueSeenAt,
+	)
+	return i, err
+}
+
+const closeDeskTriggerWindow = `-- name: CloseDeskTriggerWindow :execrows
+update desk_trigger_window w set state = 'OWED', closed_at = $1
+where w.id = $2 and w.state = 'OPEN' and not exists (
+    select 1 from desk_trigger_window o where o.project_id = w.project_id and o.state in ('OWED', 'SENT', 'QUEUED'))
+`
+
+type CloseDeskTriggerWindowParams struct {
+	At *time.Time
 	ID string
 }
 
-// Closes the window at at, never later than it would have.
-func (q *Queries) BringDeskTriggerWindowForward(ctx context.Context, arg BringDeskTriggerWindowForwardParams) error {
-	_, err := q.db.Exec(ctx, bringDeskTriggerWindowForward, arg.At, arg.ID)
-	return err
+// Closes the OPEN window into the desk's next message; nothing while another
+// one is on its way to the desk, or when somebody else closed it.
+func (q *Queries) CloseDeskTriggerWindow(ctx context.Context, arg CloseDeskTriggerWindowParams) (int64, error) {
+	result, err := q.db.Exec(ctx, closeDeskTriggerWindow, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const countDeskTriggerLinesOfItem = `-- name: CountDeskTriggerLinesOfItem :one
@@ -188,6 +237,25 @@ func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTrig
 	return i, err
 }
 
+const lastDeskTriggerTaken = `-- name: LastDeskTriggerTaken :one
+select accepted_at, confirmed_at from desk_trigger_window
+where project_id = $1 and state <> 'OWED' and accepted_at is not null order by accepted_at desc limit 1
+`
+
+type LastDeskTriggerTakenRow struct {
+	AcceptedAt  *time.Time
+	ConfirmedAt *time.Time
+}
+
+// When the desk last took a message, and when it was seen to have it. An OWED
+// one it may have taken (qits-4770) is looked for before it is typed again.
+func (q *Queries) LastDeskTriggerTaken(ctx context.Context, projectID string) (LastDeskTriggerTakenRow, error) {
+	row := q.db.QueryRow(ctx, lastDeskTriggerTaken, projectID)
+	var i LastDeskTriggerTakenRow
+	err := row.Scan(&i.AcceptedAt, &i.ConfirmedAt)
+	return i, err
+}
+
 const latestDeskTriggerLineOfItem = `-- name: LatestDeskTriggerLineOfItem :one
 select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id from desk_trigger_event
 where source = $1 and item_id = $2 and cause like $3
@@ -231,28 +299,15 @@ func (q *Queries) LatestDeskTriggerLineOfItem(ctx context.Context, arg LatestDes
 	return i, err
 }
 
-const listDueDeskTriggerWindowIDs = `-- name: ListDueDeskTriggerWindowIDs :many
-select id from desk_trigger_window where state = 'OPEN' and closes_at <= $1 order by closes_at
+const limitDeskTriggerClaim = `-- name: LimitDeskTriggerClaim :exec
+select set_config('idle_in_transaction_session_timeout', '60s', true)
 `
 
-func (q *Queries) ListDueDeskTriggerWindowIDs(ctx context.Context, closesAt time.Time) ([]string, error) {
-	rows, err := q.db.Query(ctx, listDueDeskTriggerWindowIDs, closesAt)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// Frees a claim whose connection only fell silent. Longer than any call into
+// a desk; Postgres frees it by itself when the process dies.
+func (q *Queries) LimitDeskTriggerClaim(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, limitDeskTriggerClaim)
+	return err
 }
 
 const listLiveDeskTriggerLines = `-- name: ListLiveDeskTriggerLines :many
@@ -296,23 +351,28 @@ func (q *Queries) ListLiveDeskTriggerLines(ctx context.Context, windowID string)
 	return items, nil
 }
 
-const listOpenDeskTriggerWindowIDs = `-- name: ListOpenDeskTriggerWindowIDs :many
-select id from desk_trigger_window where state = 'OPEN' order by closes_at
+const listOpenDeskTriggerWindows = `-- name: ListOpenDeskTriggerWindows :many
+select id, project_id from desk_trigger_window where state = 'OPEN' order by opened_at
 `
 
-func (q *Queries) ListOpenDeskTriggerWindowIDs(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, listOpenDeskTriggerWindowIDs)
+type ListOpenDeskTriggerWindowsRow struct {
+	ID        string
+	ProjectID string
+}
+
+func (q *Queries) ListOpenDeskTriggerWindows(ctx context.Context) ([]ListOpenDeskTriggerWindowsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenDeskTriggerWindows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []ListOpenDeskTriggerWindowsRow
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var i ListOpenDeskTriggerWindowsRow
+		if err := rows.Scan(&i.ID, &i.ProjectID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -430,7 +490,7 @@ func (q *Queries) LockOpenDeskTriggerWindow(ctx context.Context, projectID strin
 
 const openDeskTriggerWindow = `-- name: OpenDeskTriggerWindow :execrows
 insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts)
-values ($1, $2, $3, $4, 'OPEN', 0)
+values ($1, $2, $3, $3::timestamptz + interval '15 minutes', 'OPEN', 0)
 on conflict (project_id) where state = 'OPEN' do nothing
 `
 
@@ -438,17 +498,14 @@ type OpenDeskTriggerWindowParams struct {
 	ID        string
 	ProjectID string
 	OpenedAt  time.Time
-	ClosesAt  time.Time
 }
 
-// Opens the project's window; nothing when one is open already.
+// Opens the project's window; nothing when one is open already. No window has
+// a closing time any more (qits-5067): closes_at, which is not null, is read
+// by nothing but the version before, which closes a window at it. It is told
+// the time it always was, so that beside this version it leaves the window alone.
 func (q *Queries) OpenDeskTriggerWindow(ctx context.Context, arg OpenDeskTriggerWindowParams) (int64, error) {
-	result, err := q.db.Exec(ctx, openDeskTriggerWindow,
-		arg.ID,
-		arg.ProjectID,
-		arg.OpenedAt,
-		arg.ClosesAt,
-	)
+	result, err := q.db.Exec(ctx, openDeskTriggerWindow, arg.ID, arg.ProjectID, arg.OpenedAt)
 	if err != nil {
 		return 0, err
 	}

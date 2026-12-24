@@ -9,8 +9,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
-// The admission: one OPEN window a project, a line once, and a close
-// brought forward but never pushed back.
+// The admission: one OPEN window a project, and a line once.
 func TestDeskTriggerAdmission(t *testing.T) {
 	q := store.New(testkit.Database(t))
 	putProject(t, q, project("p", "p"))
@@ -21,7 +20,7 @@ func TestDeskTriggerAdmission(t *testing.T) {
 	}
 	open := func(id string) int64 {
 		t.Helper()
-		n, err := q.OpenDeskTriggerWindow(bg, store.OpenDeskTriggerWindowParams{ID: id, ProjectID: "p", OpenedAt: at(1), ClosesAt: at(60)})
+		n, err := q.OpenDeskTriggerWindow(bg, store.OpenDeskTriggerWindowParams{ID: id, ProjectID: "p", OpenedAt: at(1)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,26 +67,8 @@ func TestDeskTriggerAdmission(t *testing.T) {
 			t.Fatal(n, err)
 		}
 	}
-	forward := func(n int) {
-		t.Helper()
-		if err := q.BringDeskTriggerWindowForward(bg, store.BringDeskTriggerWindowForwardParams{ID: w1, At: at(n)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	forward(10)
-	forward(30)
-	w, err := q.GetDeskTriggerWindow(bg, w1)
-	if err != nil || !w.ClosesAt.Equal(at(10)) || w.State != "OPEN" || w.Attempts != 0 {
-		t.Fatal("brought forward, never pushed back", w, err)
-	}
-	if l, err := q.ListOpenDeskTriggerWindowIDs(bg); err != nil || len(l) != 1 {
+	if l, err := q.ListOpenDeskTriggerWindows(bg); err != nil || len(l) != 1 || l[0].ID != w1 || l[0].ProjectID != "p" {
 		t.Fatal(l, err)
-	}
-	if l, err := q.ListDueDeskTriggerWindowIDs(bg, at(9)); err != nil || len(l) != 0 {
-		t.Fatal("not due yet", l, err)
-	}
-	if l, err := q.ListDueDeskTriggerWindowIDs(bg, at(10)); err != nil || len(l) != 1 {
-		t.Fatal("due", l, err)
 	}
 	if n, err := q.DropDeskTriggerLine(bg, store.DropDeskTriggerLineParams{ID: e1, DroppedAt: ptr(at(11)), DroppedReason: ptr("resolved")}); err != nil || n != 1 {
 		t.Fatal(n, err)

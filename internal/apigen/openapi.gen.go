@@ -671,14 +671,14 @@ type DeskTriggerMessage struct {
 	// OPEN, OWED, SENT (typed, its turn not yet in the desk's transcript), QUEUED (behind a
 	// running turn, not typed yet), DELIVERED (the transcript shows its turn, at confirmedAt),
 	// UNDELIVERED (typed and given a lone Enter, never taken; see issue), FAILED or REDUNDANT
-	// (closed without a prompt: none of its lines still held at the close or before a delivery
-	// attempt)
+	// (closed without a prompt: none of its lines still held before a delivery attempt)
 	State string `json:"state"`
 	// When the first trigger opened the window
 	OpenedAt Instant `json:"openedAt"`
-	// When it stops admitting; set at the open and never moved
+	// Always openedAt, and to be removed: a window has no time to close at. It goes to the desk
+	// as soon as the desk is idle
 	ClosesAt Instant `json:"closesAt"`
-	// When it was closed and its message rendered; null while OPEN
+	// When it was closed, to be sent to the desk; null while OPEN
 	ClosedAt json.RawMessage `json:"closedAt"`
 	// When the desk's daemon took the message; null until it did
 	AcceptedAt json.RawMessage `json:"acceptedAt"`

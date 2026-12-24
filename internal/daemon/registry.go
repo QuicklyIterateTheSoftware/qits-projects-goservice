@@ -260,6 +260,20 @@ func (r *Registry) SessionActivity(projectID, sessionID, commandID string) strin
 	return ""
 }
 
+// ActivityAt is when the session last said the state SessionActivity answers;
+// nil for none.
+func (r *Registry) ActivityAt(projectID, sessionID, commandID string) *time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	sessions := r.sessions(projectID)
+	for _, key := range []string{sessionID, commandID} {
+		if a, ok := sessions[key]; key != "" && ok {
+			return &a.at
+		}
+	}
+	return nil
+}
+
 // Send writes one frame to the project's daemon.
 func (r *Registry) Send(ctx context.Context, projectID string, frame any) error {
 	r.mu.Lock()

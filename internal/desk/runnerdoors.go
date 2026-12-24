@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -183,6 +184,24 @@ func (p Prompter) runnerTurn(ctx context.Context, projectID string) desktriggers
 	}
 	now := p.S.D.Clock()
 	return desktriggers.Reading{Kind: desktriggers.TurnAnswered, TakenAt: &now, KeptCommandID: text(a.CommandID)}
+}
+
+// runnerRest goes by what qits-workspaces itself delivers its agents' messages
+// by: waitingSince, which it sets when a turn ends and clears when one begins.
+// The activity says it only of a session that was started anew and has had no
+// turn yet; after a turn it also reads WAITING, once the harness reminds of its
+// idle prompt, or BUSY, while background work of the desk goes on.
+func (p Prompter) runnerRest(ctx context.Context, projectID string) desktriggers.Rest {
+	running, err := p.S.running(ctx, projectID)
+	a, ok := running[DeskAgent.Name]
+	if err != nil || !ok || a.MessageUnheard {
+		return desktriggers.Rest{}
+	}
+	switch stateOf(a) {
+	case agentIdle, agentBusy: // its session is up
+		return desktriggers.Rest{Idle: a.WaitingSince != nil || text(a.Activity) == daemon.ActivityIdle, Since: a.WaitingSince}
+	}
+	return desktriggers.Rest{}
 }
 
 // runnerViews are the desk and every named agent, in their order.

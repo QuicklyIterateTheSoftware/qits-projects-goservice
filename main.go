@@ -182,6 +182,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	desks.Runner = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("projectagents"))
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
 	triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
+	desks.OnIdle = triggers.Wake
 	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)
 	// The rooms' tokens and orphans, at boot and every hour.
 	go refinement.Rooms{D: d}.Upkeep(ctx)

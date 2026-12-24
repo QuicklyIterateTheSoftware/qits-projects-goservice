@@ -91,9 +91,21 @@ type Reading struct {
 	Detail        string
 }
 
+// Rest is whether the desk could begin a turn now.
+type Rest struct {
+	// Idle: it is up, runs no turn and has heard all it was told. A desk that
+	// is stopped, starting or cannot be asked is not idle.
+	Idle bool
+	// Since is when its last turn ended; nil when that is not known, as of a
+	// session that was only just started.
+	Since *time.Time
+}
+
 // Prompter types into a project's desk (Java FrontDeskPrompter). No method
 // fails.
 type Prompter interface {
+	// Rest asks whether the desk is idle.
+	Rest(ctx context.Context, projectID string) Rest
 	// Prompt hands the desk text.
 	Prompt(ctx context.Context, projectID, text string) Outcome
 	// Turn asks whether a turn carrying marker reached commandID's
@@ -111,7 +123,8 @@ type Issues interface {
 	ResolveIssue(ctx context.Context, qualifiedID, reason string) error
 }
 
-// Keep runs the sweep every interval until ctx ends. A nil Service runs
+// Keep makes a pass whenever Wake asks for one, until ctx ends. The pass every
+// interval is the floor under a signal that was lost. A nil Service runs
 // nothing.
 func (s *Service) Keep(ctx context.Context, interval time.Duration) {
 	if s == nil {
@@ -128,36 +141,31 @@ func (s *Service) Keep(ctx context.Context, interval time.Duration) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.wake:
 		case <-t.C:
 		}
 	}
 }
 
-// Pass is one sweep (Java DeskTriggerSweep.sweep): re-check every open
-// window, close the due ones, confirm the typed ones, then deliver the
-// oldest owed window of each project. One window's failure is logged and
-// the rest go on.
+// Pass confirms the typed windows, closes the open window of each desk that
+// is ready for a message, and delivers the oldest owed window of each
+// project. One window's failure is logged and the rest go on.
 func (s *Service) Pass(ctx context.Context) {
-	now := s.D.Clock()
-	q := s.q()
-	open, err := q.ListOpenDeskTriggerWindowIDs(ctx)
-	s.warn(err, "the desk trigger sweep could not list the open windows")
-	for _, id := range open {
-		s.warn(s.recheck(ctx, id, now), "a desk trigger window could not be re-checked", "window", id)
-	}
-	due, err := q.ListDueDeskTriggerWindowIDs(ctx, now)
-	s.warn(err, "the desk trigger sweep could not list the due windows")
-	for _, id := range due {
-		s.warn(s.close(ctx, id, now, s.slots(ctx, id, now)), "a desk trigger window could not be closed", "window", id)
-	}
 	if s.Prompter == nil {
 		return
 	}
+	now := s.D.Clock()
+	q := s.q()
 	entered := map[string]string{}
 	unconfirmed, err := q.ListUnconfirmedDeskTriggerWindowIDs(ctx)
 	s.warn(err, "the desk trigger sweep could not list the typed windows")
 	for _, id := range unconfirmed {
 		s.warn(s.confirm(ctx, id, now, entered), "a desk trigger window could not be confirmed", "window", id)
+	}
+	open, err := q.ListOpenDeskTriggerWindows(ctx)
+	s.warn(err, "the desk trigger sweep could not list the open windows")
+	for _, w := range open {
+		s.warn(s.close(ctx, w.ID, w.ProjectID, now), "a desk trigger window could not be closed", "window", w.ID)
 	}
 	owed, err := q.ListOwedDeskTriggerWindows(ctx)
 	s.warn(err, "the desk trigger sweep could not list the owed windows")
@@ -165,9 +173,45 @@ func (s *Service) Pass(ctx context.Context) {
 	for _, w := range owed {
 		if !seen[w.ProjectID] {
 			seen[w.ProjectID] = true
-			s.warn(s.deliver(ctx, w.ID, now), "a desk trigger window could not be delivered", "window", w.ID)
+			s.warn(s.deliver(ctx, w.ID, w.ProjectID, now), "a desk trigger window could not be delivered", "window", w.ID)
 		}
 	}
+}
+
+// ready: the desk is idle, and not only because it has not yet reported the
+// turn of the message it took last. That turn is over when one ended after the
+// message was taken; where none shows, it had ConfirmWithin to show.
+func (s *Service) ready(ctx context.Context, projectID string, now time.Time) (bool, error) {
+	rest := s.Prompter.Rest(ctx, projectID)
+	if !rest.Idle {
+		return false, nil
+	}
+	last, err := s.q().LastDeskTriggerTaken(ctx, projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	taken := *last.AcceptedAt
+	if last.ConfirmedAt != nil && last.ConfirmedAt.After(taken) {
+		taken = *last.ConfirmedAt // held for a while, behind a person's half-typed prompt
+	}
+	return rest.Since != nil && rest.Since.After(taken) || !now.Before(taken.Add(s.ConfirmWithin)), nil
+}
+
+// close closes the OPEN window of a desk that is ready for it: from here on
+// further triggers open the next one, which waits until this one is taken.
+func (s *Service) close(ctx context.Context, id, projectID string, now time.Time) error {
+	ready, err := s.ready(ctx, projectID, now)
+	if err != nil || !ready {
+		return err
+	}
+	n, err := s.q().CloseDeskTriggerWindow(ctx, store.CloseDeskTriggerWindowParams{ID: id, At: &now})
+	if n > 0 {
+		s.D.Log.Info("a desk trigger window closed; owed to the desk", "window", id, "project", projectID)
+	}
+	return err
 }
 
 func (s *Service) warn(err error, msg string, args ...any) {
@@ -187,20 +231,23 @@ func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Querie
 		if err != nil {
 			return err
 		}
-		save, err := fn(q, &w)
-		if err != nil || !save {
+		changed, err := fn(q, &w)
+		if err != nil || !changed {
 			return err
 		}
-		return q.SaveDeskTriggerWindow(ctx, store.SaveDeskTriggerWindowParams{ID: w.ID, State: w.State, Message: w.Message,
-			ClosedAt: w.ClosedAt, Attempts: w.Attempts, LastAttemptAt: w.LastAttemptAt, LastStatus: w.LastStatus,
-			LastDetail: w.LastDetail, AcceptedAt: w.AcceptedAt, CommandID: w.CommandID, QueuePosition: w.QueuePosition,
-			SentAt: w.SentAt, NudgedAt: w.NudgedAt, ConfirmedAt: w.ConfirmedAt, Issue: w.Issue,
-			IssueResolvedAt: w.IssueResolvedAt, QueueSeenAt: w.QueueSeenAt})
+		return save(ctx, q, w)
 	})
 }
 
-// recheck drops the live lines of an OPEN or OWED window that no longer
-// hold (Java DeskTriggerSweep.recheck): the checks run outside any
+func save(ctx context.Context, q *store.Queries, w store.DeskTriggerWindow) error {
+	return q.SaveDeskTriggerWindow(ctx, store.SaveDeskTriggerWindowParams{ID: w.ID, State: w.State, Message: w.Message,
+		ClosedAt: w.ClosedAt, Attempts: w.Attempts, LastAttemptAt: w.LastAttemptAt, LastStatus: w.LastStatus,
+		LastDetail: w.LastDetail, AcceptedAt: w.AcceptedAt, CommandID: w.CommandID, QueuePosition: w.QueuePosition,
+		SentAt: w.SentAt, NudgedAt: w.NudgedAt, ConfirmedAt: w.ConfirmedAt, Issue: w.Issue,
+		IssueResolvedAt: w.IssueResolvedAt, QueueSeenAt: w.QueueSeenAt})
+}
+
+// recheck drops the live lines of an OWED window that no longer hold (Java DeskTriggerSweep.recheck): the checks run outside any
 // transaction, the stamps under the window's lock.
 func (s *Service) recheck(ctx context.Context, id string, now time.Time) error {
 	w, err := s.q().GetDeskTriggerWindow(ctx, id)
@@ -234,7 +281,7 @@ func (s *Service) recheck(ctx context.Context, id string, now time.Time) error {
 		return nil
 	}
 	return s.locked(ctx, id, func(q *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
-		if w.State != Open && w.State != Owed {
+		if w.State != Owed {
 			return false, nil
 		}
 		reason := resolved
@@ -310,8 +357,7 @@ func (s *Service) message(slug, hash string, w store.DeskTriggerWindow, grouped 
 	} else {
 		b.WriteString("You are the delivery desk of project " + slug + ". " + guide.Pointer(hash) + " Then act on what happened below.")
 	}
-	fmt.Fprintf(&b, " (desk trigger %s, %s to %s)", w.ID, events.Instant(w.OpenedAt.Truncate(time.Second)),
-		events.Instant(w.ClosesAt.Truncate(time.Second)))
+	b.WriteString(" (" + Marker(w.ID) + ", since " + events.Instant(w.OpenedAt.Truncate(time.Second)) + ")")
 	for _, src := range s.Sources {
 		if l := grouped[src.ID()]; len(l) > 0 {
 			b.WriteString("\n\n" + src.Render(slug, l))
@@ -321,29 +367,6 @@ func (s *Service) message(slug, hash string, w store.DeskTriggerWindow, grouped 
 		b.WriteString("\n\n" + slots)
 	}
 	return b.String()
-}
-
-// close closes a due OPEN window: OWED with its message, or REDUNDANT
-// when no line of it still holds.
-func (s *Service) close(ctx context.Context, id string, now time.Time, slots string) error {
-	return s.locked(ctx, id, func(q *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
-		if w.State != Open {
-			return false, nil
-		}
-		msg, n, err := s.render(ctx, q, *w, slots)
-		if err != nil {
-			return false, err
-		}
-		w.ClosedAt = &now
-		if n == 0 {
-			w.State = Redundant
-			s.D.Log.Info("a desk trigger window closed with no line still holding; redundant", "window", w.ID, "project", w.ProjectID)
-			return true, nil
-		}
-		w.State, w.Message = Owed, &msg
-		s.D.Log.Info("a desk trigger window closed; owed to the desk", "window", w.ID, "project", w.ProjectID, "lines", n)
-		return true, nil
-	})
 }
 
 // isoDuration writes d as Java's Duration.toString does: PT4H, PT1M30S.
@@ -397,61 +420,61 @@ func (s *Service) held(ctx context.Context, id string, now time.Time) (bool, err
 	return hold, err
 }
 
-// deliver posts an OWED window to the desk (Java DeskTriggerSweep.deliver):
-// looked for first when the desk may have it, given up past GiveUp,
-// re-checked and re-rendered, typed outside any transaction, and what came
-// back recorded.
-func (s *Service) deliver(ctx context.Context, id string, now time.Time) error {
+// deliver types an OWED window into the desk (Java DeskTriggerSweep.deliver):
+// looked for first when the desk may have it, held while the desk is not ready,
+// re-checked and rendered, and typed under the window's lock, so no other
+// process types it too.
+func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Time) error {
 	if hold, err := s.held(ctx, id, now); err != nil || hold {
 		return err
 	}
-	owed := false
-	err := s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
-		if w.State != Owed {
-			return false, nil
-		}
-		if w.ClosedAt != nil && w.ClosedAt.Add(s.GiveUp).Before(now) {
-			detail := "Owed for longer than " + isoDuration(s.GiveUp) + " (QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP); given up."
-			if w.LastDetail != nil {
-				detail += " Last: " + *w.LastDetail
-			}
-			w.State, w.LastDetail = Failed, &detail
-			s.D.Log.Warn("a desk trigger window was owed too long; given up", "window", w.ID, "project", w.ProjectID,
-				"attempts", w.Attempts)
-			return true, nil
-		}
-		owed = true
-		return false, nil
-	})
-	if err != nil || !owed {
+	if ready, err := s.ready(ctx, projectID, now); err != nil || !ready {
 		return err
 	}
 	if err := s.recheck(ctx, id, now); err != nil {
 		return err
 	}
 	slots := s.slots(ctx, id, now)
-	var projectID, msg string
-	err = s.locked(ctx, id, func(q *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
-		if w.State != Owed {
-			return false, nil
+	var out *Outcome
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := q.LimitDeskTriggerClaim(ctx); err != nil {
+			return err
 		}
-		m, n, err := s.render(ctx, q, *w, slots)
+		untried := now.Add(-time.Minute)
+		w, err := q.ClaimOwedDeskTriggerWindow(ctx, store.ClaimOwedDeskTriggerWindowParams{ID: id, UntriedSince: &untried})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
 		if err != nil {
-			return false, err
+			return err
+		}
+		m, n, err := s.render(ctx, q, w, slots)
+		if err != nil {
+			return err
 		}
 		if n == 0 {
 			w.State = Redundant
 			s.D.Log.Info("a desk trigger window has no line still holding; redundant", "window", w.ID, "project", w.ProjectID)
-			return true, nil
+			return save(ctx, q, w)
 		}
-		w.Message, projectID, msg = &m, w.ProjectID, m
-		return true, nil
+		w.Message = &m
+		o := s.Prompter.Prompt(ctx, projectID, m)
+		out = &o
+		s.record(&w, s.D.Clock(), o)
+		return save(ctx, q, w)
 	})
-	if err != nil || msg == "" {
-		return err
+	if err != nil && out != nil {
+		// The transaction's connection went while the desk answered: not kept,
+		// the answer would have it typed again.
+		err = s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+			if w.State != Owed {
+				return false, nil
+			}
+			s.record(w, s.D.Clock(), *out)
+			return true, nil
+		})
 	}
-	out := s.Prompter.Prompt(ctx, projectID, msg)
-	if err := s.record(ctx, id, now, out); err != nil {
+	if err != nil || out == nil {
 		return err
 	}
 	if out.Kind == PromptDelivered || out.Kind == PromptQueued {
@@ -460,46 +483,46 @@ func (s *Service) deliver(ctx context.Context, id string, now time.Time) error {
 	return nil
 }
 
-// record stores what became of a prompt.
-func (s *Service) record(ctx context.Context, id string, now time.Time, out Outcome) error {
-	return s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
-		if w.State != Owed {
-			return false, nil
-		}
-		w.Attempts++
-		w.LastAttemptAt = &now
-		ok := int32(200)
-		status := out.Status
-		detail := out.Detail
-		switch out.Kind {
-		case PromptDelivered:
-			w.State, w.LastStatus, w.LastDetail, w.AcceptedAt, w.SentAt, w.CommandID = Sent, &ok, nil, &now, &now, out.CommandID
-		case PromptQueued:
-			w.State, w.LastStatus, w.LastDetail, w.AcceptedAt, w.CommandID, w.QueuePosition = Queued, &ok, nil, &now, out.CommandID, out.Position
-		case PromptInvalid:
-			status = 400
-			w.State, w.LastStatus, w.LastDetail = Failed, &status, &detail
-		case PromptUnread:
-			w.LastStatus, w.LastDetail, w.AcceptedAt = &status, &detail, &now
-		case PromptUnreachable:
-			status = 503
-			fallthrough
-		default:
-			w.LastStatus, w.LastDetail = &status, &detail
-		}
-		switch w.State {
-		case Owed:
-			s.D.Log.Info("a desk trigger window was not taken; tried again next pass", "window", w.ID, "project", w.ProjectID,
-				"attempt", w.Attempts, "status", status, "detail", detail)
-		case Failed:
-			s.D.Log.Warn("a desk trigger window was refused as malformed; not retried", "window", w.ID, "project", w.ProjectID,
-				"detail", detail)
-		default:
-			s.D.Log.Info("a desk trigger window was typed or queued; waiting for its turn", "window", w.ID, "project", w.ProjectID,
-				"state", w.State, "command", text(w.CommandID))
-		}
-		return true, nil
-	})
+// record writes on the locked OWED window what became of its prompt. One the
+// desk did not take stays owed, until the desk has refused it past GiveUp.
+func (s *Service) record(w *store.DeskTriggerWindow, now time.Time, out Outcome) {
+	w.Attempts++
+	w.LastAttemptAt = &now
+	ok := int32(200)
+	status := out.Status
+	detail := out.Detail
+	switch out.Kind {
+	case PromptDelivered:
+		w.State, w.LastStatus, w.LastDetail, w.AcceptedAt, w.SentAt, w.CommandID = Sent, &ok, nil, &now, &now, out.CommandID
+	case PromptQueued:
+		w.State, w.LastStatus, w.LastDetail, w.AcceptedAt, w.CommandID, w.QueuePosition = Queued, &ok, nil, &now, out.CommandID, out.Position
+	case PromptInvalid:
+		status = 400
+		w.State, w.LastStatus, w.LastDetail = Failed, &status, &detail
+	case PromptUnread:
+		w.LastStatus, w.LastDetail, w.AcceptedAt = &status, &detail, &now
+	case PromptUnreachable:
+		status = 503
+		fallthrough
+	default:
+		w.LastStatus, w.LastDetail = &status, &detail
+	}
+	switch {
+	case w.State == Owed && w.ClosedAt != nil && w.ClosedAt.Add(s.GiveUp).Before(now):
+		detail = "Owed for longer than " + isoDuration(s.GiveUp) + " (QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP); given up. Last: " + detail
+		w.State = Failed
+		s.D.Log.Warn("a desk trigger window was owed too long; given up", "window", w.ID, "project", w.ProjectID,
+			"attempts", w.Attempts)
+	case w.State == Owed:
+		s.D.Log.Info("a desk trigger window was not taken; tried again next pass", "window", w.ID, "project", w.ProjectID,
+			"attempt", w.Attempts, "status", status, "detail", detail)
+	case w.State == Failed:
+		s.D.Log.Warn("a desk trigger window was refused as malformed; not retried", "window", w.ID, "project", w.ProjectID,
+			"detail", detail)
+	default:
+		s.D.Log.Info("a desk trigger window was typed or queued; waiting for its turn", "window", w.ID, "project", w.ProjectID,
+			"state", w.State, "command", text(w.CommandID))
+	}
 }
 
 // Marker is the text every window's message carries and the desk's
@@ -611,7 +634,8 @@ func (s *Service) read(w *store.DeskTriggerWindow, now time.Time, r Reading) (fo
 	switch w.State {
 	case Queued:
 		if r.Queued {
-			if idle {
+			// The desk may have been idle for long when it was given the prompt.
+			if idle && sent != nil && !now.Before(sent.Add(s.IdleWithin)) {
 				seen := w.QueueSeenAt == nil
 				if seen {
 					w.QueueSeenAt = &now
