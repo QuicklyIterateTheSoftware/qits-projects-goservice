@@ -176,13 +176,12 @@ back until the `DeskWaitClosed` whose `matchedEventId` is its event is there, or
 event; the other lines of its window go at once. A line that comes after such a wait was told is kept in
 the wait's window, dropped with the reason `wait`.
 The sweep closes the window into one message (OWED), drops the lines that no longer hold (REDUNDANT
-when none is left), types it into the desk (`front-desk/prompt`) while it holds the window's lock, so
-that two replicas type it once, confirms it through `front-desk/turn`, sends one lone Enter
-(`front-desk/submit`) to a turn not taken, and files an issue as `qits-projects` (qits:system) for one
-never taken.
-A prompt answered 2xx whose body could not be read leaves its window OWED with `acceptedAt` set: the
-sweep then asks `front-desk/turn` first, and types it again only when the desk does not show it
-within `_CONFIRM_WITHIN` or cannot say.
+when none is left) and hands it to the desk at qits-workspaces while it holds the window's lock, so that
+two replicas tell it once (QUEUED). qits-workspaces keeps it until the desk's session took it: the window
+is DELIVERED once the desk has nothing unheard. One that a desk idle for `_IDLE_WITHIN` does not take is
+UNDELIVERED, with an issue filed as `qits-projects` (qits:system) that the turn taking it resolves; while
+the desk works it waits. A message whose handing over broke off stays OWED and is told again: a doubled
+one costs a turn, a lost one is worse (qits-4770).
 
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
@@ -549,7 +548,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
-| `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a typed one may wait for its turn. Defaults `30s`, `4h`, `60s`. |
+| `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN`, `_IDLE_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a desk that shows no turn after a message holds the next one up, how long an idle desk may leave a message untaken before an issue is filed. Defaults `30s`, `4h`, `60s`, `3m`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk image, reported by `/pins`. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
 | `QITS_PROJECTS_AGENT_IDLE_TIMEOUT` | How long a use keeps a desk, a room or an agent wanted. Default `4h`; zero or less turns the idle rule off (a use keeps it wanted for good), as in Java. |

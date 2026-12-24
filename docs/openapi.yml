@@ -611,10 +611,10 @@ components:
           $ref: "#/components/schemas/UUID"
         state:
           type: string
-          description: "OPEN, OWED, SENT (typed, its turn not yet in the desk's transcript),\
-            \ QUEUED (behind a running turn, not typed yet), DELIVERED (the transcript\
-            \ shows its turn, at confirmedAt), UNDELIVERED (typed and given a lone\
-            \ Enter, never taken; see issue), FAILED or REDUNDANT (closed without\
+          description: "OPEN, OWED, QUEUED (the desk was told, its session has not taken\
+            \ it yet), SENT (as QUEUED, of an older window), DELIVERED (the desk took\
+            \ it, at confirmedAt), UNDELIVERED (the desk was idle and did not take it;\
+            \ see issue), FAILED or REDUNDANT (closed without\
             \ a prompt: none of its lines still held before a delivery attempt)"
         openedAt:
           $ref: "#/components/schemas/Instant"
@@ -658,8 +658,8 @@ components:
           # As Java writes it, like Instant.
           x-qits-raw: true
         nudgedAt:
-          description: When the one lone Enter was sent because the turn was not taken
-            in time; null if it was not needed
+          description: Of an older window, when a lone Enter was sent because its turn
+            was not taken in time; null in every other
           type: [string, "null"]
           format: date-time
           # As Java writes it, like Instant.
@@ -5743,10 +5743,10 @@ paths:
     get:
       summary: The messages the project's delivery desk was sent by its desk triggers
       description: "Newest first by openedAt, every state: OPEN (collecting), OWED\
-        \ (closed, not yet taken — attempts, lastStatus and lastDetail say why), SENT\
-        \ or QUEUED (typed or queued, with acceptedAt and commandId), DELIVERED (the\
-        \ desk's transcript shows its turn, at confirmedAt), UNDELIVERED (never taken,\
-        \ with the issue filed for it), FAILED (never to be delivered) and REDUNDANT\
+        \ (closed, not yet taken — attempts, lastStatus and lastDetail say why), QUEUED\
+        \ (told, with acceptedAt, and not taken yet; SENT is the same of an older window),\
+        \ DELIVERED (the desk took it, at confirmedAt), UNDELIVERED (an idle desk did not\
+        \ take it, with the issue filed for it), FAILED (never to be delivered) and REDUNDANT\
         \ (closed without a prompt: no line still held). Each carries the lines it\
         \ collected, by admittedAt then itemRef, the dropped ones included with droppedAt\
         \ and droppedReason. limit defaults to 20 and may be 1 to 100. An unknown\
@@ -5758,10 +5758,10 @@ paths:
         summary: "The messages the project's desk triggers sent its front desk: one row per window, newest
           first by when it opened."
         notes:
-        - "A window is OPEN (still collecting), OWED (closed, not yet delivered), SENT (typed into the
-          desk, its turn not yet in the desk's transcript), QUEUED (behind a running turn), DELIVERED
-          (the transcript shows its turn, at CONFIRMED), UNDELIVERED (typed and given a lone Enter,
-          never taken: ISSUE names the issue filed for it), FAILED (never to be delivered) or REDUNDANT
+        - "A window is OPEN (still collecting), OWED (closed, not yet delivered), QUEUED (the desk
+          was told, its session has not taken it yet), SENT (as QUEUED, of an older window), DELIVERED (the
+          desk took it, at CONFIRMED), UNDELIVERED (the desk was idle and did not take it: ISSUE names the
+          issue filed for it), FAILED (never to be delivered) or REDUNDANT
           (nothing left to say)."
         - "An idle desk is sent a window at once; while the desk works its window collects, and is sent when the
           desk's turn ends."

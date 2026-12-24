@@ -119,9 +119,10 @@ type Desk struct {
 	// TriggerSweepInterval is how often the trigger sweep looks for what a lost
 	// signal left (QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL, default 30s);
 	// TriggerGiveUp how long the desk may refuse a message (_GIVE_UP, 4h);
-	// TriggerConfirmWithin how long a typed window may wait for its turn
+	// TriggerConfirmWithin how long a desk that shows no turn after a message
+	// holds the next one up
 	// (_CONFIRM_WITHIN, 60s); TriggerIdleWithin how long a desk that sits idle
-	// may hold a prompt untyped before it counts as lost (_IDLE_WITHIN, 3m).
+	// may leave a message untaken before it counts as undelivered (_IDLE_WITHIN, 3m).
 	TriggerSweepInterval time.Duration
 	TriggerGiveUp        time.Duration
 	TriggerConfirmWithin time.Duration

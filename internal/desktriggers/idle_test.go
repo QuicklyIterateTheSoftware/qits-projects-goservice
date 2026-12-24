@@ -10,12 +10,11 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 )
 
-// taking has the desk take what it is typed: the transcript shows the turn.
+// taking has the desk take what it is told.
 func (f *fixture) taking() {
-	cmd := "cmd-1"
 	at := f.now
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
-	f.p.reading = desktriggers.Reading{TakenAt: &at, KeptCommandID: cmd}
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptTaken}
+	f.p.reading = desktriggers.Reading{TakenAt: &at}
 }
 
 // ends has the desk's turn end d later, and say so.
@@ -187,9 +186,6 @@ func TestAnEventBetweenTheMessageAndBusy(t *testing.T) {
 func TestAMessageHeldByAHalfTypedPrompt(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
-	cmd := "cmd-1"
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptQueued, CommandID: &cmd}
-	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: cmd}
 	f.moves(1)
 	f.woken()
 	f.moves(2)

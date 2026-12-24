@@ -120,8 +120,9 @@ type Service struct {
 	// files none.
 	Issues Issues
 	// GiveUp is how long the desk may refuse a closed window; ConfirmWithin
-	// how long a typed one may wait for its turn; IdleWithin how long an idle
-	// desk may hold a prompt before it counts as lost.
+	// how long a desk that shows no turn after a message holds the next one up;
+	// IdleWithin how long an idle desk may leave one untaken before it counts as
+	// undelivered.
 	GiveUp, ConfirmWithin, IdleWithin time.Duration
 	// Gather is how long after its event a line stays back for the wait that
 	// may match the same event (qits-5096).

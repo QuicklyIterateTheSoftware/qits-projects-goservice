@@ -264,7 +264,7 @@ func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTrig
 
 const lastDeskTriggerTaken = `-- name: LastDeskTriggerTaken :one
 select accepted_at, confirmed_at from desk_trigger_window
-where project_id = $1 and state <> 'OWED' and accepted_at is not null order by accepted_at desc limit 1
+where project_id = $1 and accepted_at is not null order by accepted_at desc limit 1
 `
 
 type LastDeskTriggerTakenRow struct {
@@ -272,8 +272,7 @@ type LastDeskTriggerTakenRow struct {
 	ConfirmedAt *time.Time
 }
 
-// When the desk last took a message, and when it was seen to have it. An OWED
-// one it may have taken (qits-4770) is looked for before it is typed again.
+// When the desk was last told a message, and when it was seen to have it.
 func (q *Queries) LastDeskTriggerTaken(ctx context.Context, projectID string) (LastDeskTriggerTakenRow, error) {
 	row := q.db.QueryRow(ctx, lastDeskTriggerTaken, projectID)
 	var i LastDeskTriggerTakenRow

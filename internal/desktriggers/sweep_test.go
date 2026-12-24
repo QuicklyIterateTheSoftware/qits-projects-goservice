@@ -58,9 +58,7 @@ func TestAWindowIsDeliveredAndConfirmed(t *testing.T) {
 	f.project("p1", "qits")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
 	w := f.only("p1")
-	cmd := "cmd-1"
 	taken := f.now
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(0)
 	got := f.window(w.ID)
@@ -70,8 +68,8 @@ func TestAWindowIsDeliveredAndConfirmed(t *testing.T) {
 	if len(f.p.prompts) != 1 || f.p.prompts[0] != want || text(got.Message) != want {
 		t.Fatalf("%q", f.p.prompts)
 	}
-	if got.State != desktriggers.Delivered || !got.ConfirmedAt.Equal(taken) || text(got.CommandID) != cmd || got.Attempts != 1 ||
-		*got.LastStatus != 200 || got.SentAt == nil || f.p.turns[0] != desktriggers.Marker(w.ID) {
+	if got.State != desktriggers.Delivered || !got.ConfirmedAt.Equal(taken) || got.Attempts != 1 ||
+		*got.LastStatus != 200 || got.SentAt == nil || f.p.turns != 1 {
 		t.Fatalf("%+v", got)
 	}
 	f.pass(time.Minute)
@@ -112,203 +110,164 @@ func TestAWindowNotTaken(t *testing.T) {
 	}
 }
 
-// Queued behind a running turn: seen in the daemon's queue, then out of
-// it and sent; nudged once per project; undelivered with one shared issue,
-// which a later turn resolves.
-func TestQueuedThenUndeliveredThenSettled(t *testing.T) {
+// put inserts a window of p1 that the desk was told at the fixture's time.
+func (f *fixture) put(n, state, change string) string {
+	f.t.Helper()
+	id := "00000000-0000-4000-8000-0000000000" + n
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at)
+		values ($1, 'p1', $2, $3, 1, $2, $2)`, id, f.now, state)
+	if change != "" {
+		f.exec("update desk_trigger_window set "+change+" where id = $1", id)
+	}
+	return id
+}
+
+// A message the desk does not take while a turn runs, or while its session is
+// not up, waits however long that is (qits-4370) and is delivered once taken. A
+// SENT window is one of a version that typed into the desk itself.
+func TestAnUntakenWindowOfADeskThatIsNotIdleWaits(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "qits")
+	iss := &issues{}
+	f.s.Issues = iss
+	sent, queued := f.put("d2", "SENT", "sent_at = accepted_at"), f.put("d3", "QUEUED", "")
+	for range 20 {
+		f.pass(10 * time.Minute)
+	}
+	f.p.reading = desktriggers.Reading{Unknown: true, Detail: "down"}
+	f.pass(time.Hour)
+	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Sent || b.State != desktriggers.Queued || iss.filed != 0 ||
+		a.LastDetail != nil || b.LastDetail != nil {
+		t.Fatalf("%+v %+v", a, b)
+	}
+	taken := f.now.Add(-time.Minute)
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
+	f.pass(time.Second)
+	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Delivered || b.State != desktriggers.Delivered ||
+		!b.ConfirmedAt.Equal(taken) || !b.SentAt.Equal(f.now) || iss.filed != 0 {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+// A message the desk leaves untaken while it has sat idle past IdleWithin is
+// undelivered, not waiting (qits-4738). The windows of a project share one
+// issue, which the turn that takes them resolves.
+func TestAWindowAnIdleDeskDoesNotTakeIsUndelivered(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	w1 := f.only("p1")
-	pos := int32(2)
-	cmd := "cmd-1"
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptQueued, CommandID: &cmd, Position: &pos}
-	f.p.reading = desktriggers.Reading{Queued: true}
-	f.pass(15 * time.Minute)
-	if got := f.window(w1.ID); got.State != desktriggers.Queued || *got.QueuePosition != 2 || got.QueueSeenAt == nil {
-		t.Fatalf("%+v", got)
+	w := f.only("p1").ID
+	idle := f.now.Add(-time.Hour)
+	f.p.reading = desktriggers.Reading{IdleSince: &idle}
+	f.pass(0)
+	sent := f.put("d1", "SENT", "sent_at = accepted_at, accepted_at = null")
+	f.pass(f.s.IdleWithin - time.Second)
+	if got := f.window(w); got.State != desktriggers.Queued || got.Issue != nil {
+		t.Fatalf("idle for long before it was told: %+v", got)
 	}
 	f.pass(time.Second)
-	f.p.reading = desktriggers.Reading{KeptCommandID: cmd}
-	f.pass(10 * time.Second)
-	sent := f.now
-	if got := f.window(w1.ID); got.State != desktriggers.Sent || !got.SentAt.Equal(sent) {
-		t.Fatalf("%+v", got)
-	}
-	// A second window of the project typed at the same time.
-	w2 := "00000000-0000-4000-8000-0000000000b2"
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at, command_id)
-		values ($1, 'p1', $2, 'SENT', 1, $2, $2, 'cmd-1')`, w2, sent)
-	f.pass(59 * time.Second)
-	if f.p.submits != 0 {
-		t.Fatal("not yet")
-	}
-	f.pass(2 * time.Second)
-	a, b := f.window(w1.ID), f.window(w2)
-	if f.p.submits != 1 || a.NudgedAt == nil || b.NudgedAt == nil || *a.LastDetail != "Not taken within the bound; a lone Enter was sent." ||
-		*b.LastDetail != "Not taken within the bound; covered by the lone Enter sent this pass for window "+w1.ID+"." {
-		t.Fatalf("%+v %+v", a, b)
-	}
-	f.pass(30 * time.Second)
-	if f.window(w1.ID).State != desktriggers.Sent {
-		t.Fatal("nudged, waiting")
-	}
-	f.pass(31 * time.Second)
-	a, b = f.window(w1.ID), f.window(w2)
+	a, b := f.window(w), f.window(sent)
 	if a.State != desktriggers.Undelivered || b.State != desktriggers.Undelivered || a.Issue == nil || text(b.Issue) != *a.Issue ||
-		!strings.HasPrefix(*a.LastDetail, "Typed at ") {
+		text(a.LastDetail) != "Told at 2026-12-08T10:00:00Z, and not taken while the desk was idle since 2026-12-08T09:00:00Z." {
 		t.Fatalf("%+v %+v", a, b)
 	}
 	issue, err := resolve.Entity(bg, f.q(), *a.Issue)
-	if err != nil || issue.Archetype != "ISSUE" || issue.Status != "OPEN" || issue.Title != desktriggers.IssueTitle("qits", w1.ID) {
+	if err != nil || issue.Archetype != "ISSUE" || issue.Status != "OPEN" || issue.Title != desktriggers.IssueTitle("qits", w) {
 		t.Fatal(issue, err)
 	}
-	f.pass(time.Second)
-	if f.window(w1.ID).IssueResolvedAt != nil {
+	f.pass(time.Minute)
+	if f.window(w).IssueResolvedAt != nil {
 		t.Fatal("nothing landed yet")
 	}
-	later := f.now.Add(time.Second)
-	f.p.reading = desktriggers.Reading{LastPromptAt: &later, KeptCommandID: cmd}
+	taken := f.now
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(5 * time.Second)
-	a, b = f.window(w1.ID), f.window(w2)
-	if a.IssueResolvedAt == nil || b.IssueResolvedAt == nil || a.State != desktriggers.Undelivered {
+	a, b = f.window(w), f.window(sent)
+	if a.State != desktriggers.Delivered || a.IssueResolvedAt == nil || b.IssueResolvedAt == nil {
 		t.Fatalf("%+v %+v", a, b)
 	}
 	if issue, _ = resolve.Entity(bg, f.q(), *a.Issue); issue.Status != "RESOLVED" {
 		t.Fatal(issue.Status)
 	}
-	turns := len(f.p.turns)
+	turns := f.p.turns
 	f.pass(time.Minute)
-	if len(f.p.turns) != turns {
+	if f.p.turns != turns {
 		t.Fatal("settled windows are not asked about")
 	}
 }
 
-// The other readings: a daemon too old to confirm, a transcript that cannot
-// be read, a queued prompt the daemon lost, a late turn, a replaced
-// session and an issue somebody closed.
-func TestTheReadings(t *testing.T) {
+// An idle stretch shorter than IdleWithin is not yet a loss.
+func TestAWindowOfADeskIdleForLessThanTheBoundWaits(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
-	put := func(id, state string, change string) {
-		t.Helper()
-		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at, command_id)
-			values ($1, 'p1', $2, $3, 1, $2, $2, 'cmd-1')`, id, f.now, state)
-		if change != "" {
-			f.exec("update desk_trigger_window set "+change+" where id = $1", id)
-		}
-	}
-	id := func(n string) string { return "00000000-0000-4000-8000-0000000000" + n }
-	// Too old: typed and queued windows count delivered unconfirmed; an
-	// undelivered one waits.
-	f.p.reading = desktriggers.Reading{Kind: desktriggers.TurnTooOld}
-	put(id("01"), "SENT", "sent_at = accepted_at")
-	put(id("02"), "QUEUED", "")
-	put(id("03"), "UNDELIVERED", "issue = 'x-1'")
-	f.s.Issues = &issues{open: true}
-	f.pass(time.Second)
-	if a, b, c := f.window(id("01")), f.window(id("02")), f.window(id("03")); a.State != desktriggers.Delivered ||
-		!strings.HasPrefix(*a.LastDetail, "Typed; not confirmed") || b.State != desktriggers.Delivered ||
-		!strings.HasPrefix(*b.LastDetail, "Queued; not confirmed") || c.State != desktriggers.Undelivered {
-		t.Fatalf("%+v %+v %+v", a, b, c)
-	}
-	// Unknown: nothing changes.
-	f.p.reading = desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: "no daemon"}
-	put(id("04"), "SENT", "sent_at = null, accepted_at = null")
-	f.pass(time.Hour)
-	if got := f.window(id("04")); got.SentAt != nil {
+	iss := &issues{}
+	f.s.Issues = iss
+	w := f.put("d5", "QUEUED", "")
+	idle := f.now.Add(time.Minute)
+	f.p.reading = desktriggers.Reading{IdleSince: &idle}
+	f.pass(f.s.IdleWithin + 59*time.Second)
+	if got := f.window(w); got.State != desktriggers.Queued || iss.filed != 0 {
 		t.Fatalf("%+v", got)
 	}
-	// A sent window without its time gets one; a queued one never seen is
-	// owed again past the bound.
-	f.p.reading = desktriggers.Reading{}
-	put(id("05"), "QUEUED", "accepted_at = now() + interval '1 day'")
 	f.pass(time.Second)
-	if got := f.window(id("04")); got.SentAt == nil {
+	if got := f.window(w); got.State != desktriggers.Undelivered || iss.filed != 1 {
 		t.Fatalf("%+v", got)
 	}
-	if got := f.window(id("02")); got.State != desktriggers.Delivered {
-		t.Fatal(got)
-	}
-	f.exec("update desk_trigger_window set accepted_at = $2 where id = $1", id("05"), f.now.Add(-time.Hour))
-	f.pass(time.Second)
-	if got := f.window(id("05")); got.State != desktriggers.Owed || got.CommandID != nil || got.AcceptedAt != nil ||
-		!strings.HasPrefix(*got.LastDetail, "Queued at ") {
-		t.Fatalf("%+v", got)
-	}
-	// An undelivered window whose turn turns up is delivered late; one
-	// whose session was replaced is settled; one whose issue somebody
-	// closed is settled.
+}
+
+// The issue of an undelivered window: closed by somebody, not filed, not
+// resolved, not read, and without a filer.
+func TestTheIssueOfAnUndeliveredWindow(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "qits")
 	taken := f.now
-	f.exec("delete from desk_trigger_window")
 	is := &issues{open: true}
 	f.s.Issues = is
-	put(id("06"), "UNDELIVERED", "issue = 'x-1', sent_at = accepted_at")
+	w := f.put("06", "UNDELIVERED", "issue = 'x-1'")
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(time.Second)
-	if got := f.window(id("06")); got.State != desktriggers.Delivered || got.IssueResolvedAt == nil || is.resolved != 1 {
+	if got := f.window(w); got.State != desktriggers.Delivered || got.IssueResolvedAt == nil || is.resolved != 1 {
 		t.Fatalf("%+v", got)
 	}
-	put(id("07"), "UNDELIVERED", "issue = 'x-2', sent_at = accepted_at")
-	is.open = true
-	f.p.reading = desktriggers.Reading{KeptCommandID: "cmd-2"}
-	f.pass(time.Second)
-	if got := f.window(id("07")); got.IssueResolvedAt == nil || is.resolved != 2 {
-		t.Fatalf("%+v", got)
-	}
-	put(id("08"), "UNDELIVERED", "issue = 'x-3', sent_at = accepted_at")
+	w = f.put("08", "UNDELIVERED", "issue = 'x-3'")
+	f.p.reading = desktriggers.Reading{}
 	is.open = false
 	f.pass(time.Second)
-	if got := f.window(id("08")); got.IssueResolvedAt == nil || is.resolved != 2 || !strings.Contains(f.log.String(), "closed by somebody") {
+	if got := f.window(w); got.IssueResolvedAt == nil || is.resolved != 1 || !strings.Contains(f.log.String(), "closed by somebody") {
 		t.Fatalf("%+v", got)
 	}
-	// An undelivered window without an issue files one; the filing can
-	// fail and is tried again.
-	put(id("09"), "UNDELIVERED", "")
+	// The filing can fail and is tried again.
+	w = f.put("09", "UNDELIVERED", "")
 	is.openErr = errBoom
 	f.pass(time.Second)
-	if got := f.window(id("09")); got.Issue != nil || !strings.Contains(f.log.String(), "could not file the issue") {
+	if got := f.window(w); got.Issue != nil || !strings.Contains(f.log.String(), "could not file the issue") {
 		t.Fatalf("%+v", got)
 	}
 	is.openErr = nil
 	f.pass(time.Second)
-	if got := f.window(id("09")); text(got.Issue) != "p-99" {
+	if got := f.window(w); text(got.Issue) != "p-99" {
 		t.Fatalf("%+v", got)
 	}
-	// Resolving can fail, and an issue that cannot be read is treated as
-	// open.
+	// Resolving can fail, and an issue that cannot be read is treated as open.
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	is.resolveErr, is.readErr = errBoom, errBoom
 	f.pass(time.Second)
-	if got := f.window(id("09")); got.State != desktriggers.Delivered || got.IssueResolvedAt != nil ||
+	if got := f.window(w); got.State != desktriggers.Delivered || got.IssueResolvedAt != nil ||
 		!strings.Contains(f.log.String(), "could not resolve issue p-99") {
 		t.Fatalf("%+v", got)
 	}
 	// Without an issue filer nothing is filed and every issue reads open.
 	f.s.Issues = nil
-	put(id("10"), "UNDELIVERED", "")
+	w = f.put("10", "UNDELIVERED", "")
 	f.p.reading = desktriggers.Reading{}
 	f.pass(time.Second)
-	if got := f.window(id("10")); got.Issue != nil {
+	if got := f.window(w); got.Issue != nil {
 		t.Fatalf("%+v", got)
 	}
-	put(id("11"), "UNDELIVERED", "issue = 'x-4'")
+	w = f.put("11", "UNDELIVERED", "issue = 'x-4'")
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(time.Second)
-	if got := f.window(id("11")); got.State != desktriggers.Delivered || got.IssueResolvedAt != nil {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// A lone Enter the daemon refuses is recorded as such.
-func TestARefusedEnter(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at)
-		values ('00000000-0000-4000-8000-000000000001', 'p1', $1, 'SENT', 1, $1, $1)`, f.now)
-	f.p.refuse = "too old"
-	f.pass(time.Hour)
-	if got := f.window("00000000-0000-4000-8000-000000000001"); text(got.LastDetail) != "Not taken within the bound; the lone Enter could not be sent: too old" {
+	if got := f.window(w); got.State != desktriggers.Delivered || got.IssueResolvedAt != nil {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -388,6 +347,8 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		values ('00000000-0000-4000-8000-000000000001', 'p3', $1, 'SENT', 1, $1, $1)`, f.now)
 	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at)
 		values ('00000000-0000-4000-8000-000000000002', 'p2', $1, 'OWED', 1, $1)`, f.now)
+	taken := f.now
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.exec(`create function boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$;
 		create trigger boom before update on desk_trigger_window for each row execute function boom()`)
 	f.pass(time.Hour)
@@ -422,267 +383,6 @@ func TestKeep(t *testing.T) {
 	cancel()
 	<-done
 	if got := f.only("p1"); got.State == desktriggers.Open || !strings.Contains(f.log.String(), "the desk trigger sweep runs") {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// sentWindow inserts a window typed into p1's desk at the fixture's time.
-func (f *fixture) sentWindow(id string) {
-	f.t.Helper()
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at, command_id)
-		values ($1, 'p1', $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)
-}
-
-// A typed prompt held in Claude Code's own input queue behind a running turn
-// is waiting, not lost: no nudge, no UNDELIVERED, no issue; the turn that
-// takes it confirms it delivered.
-func TestASentWindowStillQueuedIsWaiting(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	iss := &issues{}
-	f.s.Issues = iss
-	w := "00000000-0000-4000-8000-0000000000c1"
-	f.sentWindow(w)
-	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: "cmd-1"}
-	f.pass(61 * time.Second)
-	f.pass(61 * time.Second)
-	f.pass(10 * time.Minute)
-	got := f.window(w)
-	if got.State != desktriggers.Sent || got.NudgedAt != nil || f.p.submits != 0 || iss.filed != 0 || got.Issue != nil ||
-		text(got.LastDetail) != "Typed; waiting in the desk's input queue behind a running turn." {
-		t.Fatalf("%+v", got)
-	}
-	taken := f.now.Add(-time.Minute)
-	f.p.reading = desktriggers.Reading{TakenAt: &taken}
-	f.pass(time.Second)
-	got = f.window(w)
-	if got.State != desktriggers.Delivered || got.ConfirmedAt == nil || got.Issue != nil || iss.filed != 0 || f.p.submits != 0 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// A typed prompt neither taken nor queued keeps today's path: one lone
-// Enter, then UNDELIVERED with an issue.
-func TestASentWindowNeitherTakenNorQueuedIsUndelivered(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	iss := &issues{}
-	f.s.Issues = iss
-	w := "00000000-0000-4000-8000-0000000000c2"
-	f.sentWindow(w)
-	f.p.reading = desktriggers.Reading{KeptCommandID: "cmd-1"}
-	f.pass(61 * time.Second)
-	if got := f.window(w); got.State != desktriggers.Sent || got.NudgedAt == nil || f.p.submits != 1 {
-		t.Fatalf("%+v", got)
-	}
-	f.pass(61 * time.Second)
-	got := f.window(w)
-	if got.State != desktriggers.Undelivered || got.Issue == nil || iss.filed != 1 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// A prompt the daemon holds while the desk has sat idle past IdleWithin is
-// lost, not waiting (qits-4738).
-func TestAQueuedWindowHeldWhileTheDeskIsIdleIsUndelivered(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	iss := &issues{}
-	f.s.Issues = iss
-	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	w := f.only("p1")
-	pos := int32(1)
-	cmd := "cmd-1"
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptQueued, CommandID: &cmd, Position: &pos}
-	idle := f.now.Add(-time.Hour)
-	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle}
-	f.pass(0)
-	f.pass(f.s.IdleWithin - time.Second)
-	if got := f.window(w.ID); got.State != desktriggers.Queued || iss.filed != 0 {
-		t.Fatalf("idle for long before it was given the message: %+v", got)
-	}
-	f.pass(time.Second)
-	got := f.window(w.ID)
-	if got.State != desktriggers.Undelivered || got.Issue == nil || iss.filed != 1 || got.QueueSeenAt == nil ||
-		!strings.HasPrefix(text(got.LastDetail), "Held in the desk daemon's queue since ") ||
-		!strings.Contains(text(got.LastDetail), "while the desk was idle since 2026-12-08T09:00:00Z; never typed.") || f.p.submits != 0 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// A typed prompt held in Claude Code's queue while the desk is idle gets the
-// lone Enter, then is raised.
-func TestASentWindowHeldWhileTheDeskIsIdleIsNudgedThenUndelivered(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	iss := &issues{}
-	f.s.Issues = iss
-	w := "00000000-0000-4000-8000-0000000000d1"
-	f.sentWindow(w)
-	idle := f.now.Add(-time.Hour)
-	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle, KeptCommandID: "cmd-1"}
-	f.pass(30 * time.Second)
-	if got := f.window(w); got.NudgedAt != nil || f.p.submits != 0 {
-		t.Fatalf("%+v", got)
-	}
-	f.pass(31 * time.Second)
-	if got := f.window(w); got.State != desktriggers.Sent || got.NudgedAt == nil || f.p.submits != 1 {
-		t.Fatalf("%+v", got)
-	}
-	f.pass(61 * time.Second)
-	got := f.window(w)
-	if got.State != desktriggers.Undelivered || got.Issue == nil || iss.filed != 1 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// Without idleSince (a turn running, or an older daemon) a held prompt waits
-// however long it takes (qits-4370), and is delivered once taken.
-func TestAHeldWindowWithoutIdleSinceKeepsWaiting(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	iss := &issues{}
-	f.s.Issues = iss
-	sent := "00000000-0000-4000-8000-0000000000d2"
-	f.sentWindow(sent)
-	queued := "00000000-0000-4000-8000-0000000000d3"
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at, command_id)
-		values ($1, 'p1', $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
-	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: "cmd-1"}
-	for range 20 {
-		f.pass(10 * time.Minute)
-	}
-	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Sent || b.State != desktriggers.Queued ||
-		f.p.submits != 0 || iss.filed != 0 || a.Issue != nil || b.Issue != nil {
-		t.Fatalf("%+v %+v", a, b)
-	}
-	taken := f.now.Add(-time.Minute)
-	f.p.reading = desktriggers.Reading{TakenAt: &taken}
-	f.pass(time.Second)
-	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Delivered || b.State != desktriggers.Delivered {
-		t.Fatalf("%+v %+v", a, b)
-	}
-}
-
-// An idle stretch shorter than IdleWithin is not yet a loss.
-func TestAHeldWindowIdleForLessThanTheBoundKeepsWaiting(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	iss := &issues{}
-	f.s.Issues = iss
-	sent := "00000000-0000-4000-8000-0000000000d4"
-	f.sentWindow(sent)
-	queued := "00000000-0000-4000-8000-0000000000d5"
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at, command_id)
-		values ($1, 'p1', $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
-	idle := f.now.Add(30*time.Second - f.s.IdleWithin + time.Minute)
-	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle, KeptCommandID: "cmd-1"}
-	f.pass(30 * time.Second)
-	if a, b := f.window(sent), f.window(queued); a.State != desktriggers.Sent || b.State != desktriggers.Queued ||
-		f.p.submits != 0 || iss.filed != 0 || a.Issue != nil || b.Issue != nil {
-		t.Fatalf("%+v %+v", a, b)
-	}
-}
-
-// unread has p1's one window typed once, with an answer that was 200 and
-// broke off (qits-4770).
-func (f *fixture) unread() string {
-	f.t.Helper()
-	f.project("p1", "qits")
-	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptUnread, Status: 200, Detail: "broke off"}
-	f.pass(15 * time.Minute)
-	w := f.only("p1")
-	if w.State != desktriggers.Owed || w.Attempts != 1 || *w.LastStatus != 200 || text(w.LastDetail) != "broke off" || w.AcceptedAt == nil {
-		f.t.Fatalf("%+v", w)
-	}
-	cmd := "cmd-2"
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
-	return w.ID
-}
-
-// The desk took it, and its transcript shows it a little later: it is not
-// typed again, also by a service started in between.
-func TestAnUnreadPromptTheDeskTookIsNotTypedAgain(t *testing.T) {
-	f := setup(t)
-	w := f.unread()
-	fresh := desktriggers.New(f.env.Deps)
-	fresh.Prompter = f.p
-	f.s = fresh
-	f.pass(30 * time.Second)
-	if got := f.window(w); got.State != desktriggers.Owed || len(f.p.prompts) != 1 || f.p.turns[0] != desktriggers.Marker(w) {
-		t.Fatalf("not shown yet: %+v", got)
-	}
-	taken := f.now.Add(-20 * time.Second)
-	f.p.reading = desktriggers.Reading{TakenAt: &taken, KeptCommandID: "cmd-1"}
-	f.pass(20 * time.Second)
-	f.pass(time.Hour)
-	if got := f.window(w); got.State != desktriggers.Delivered || !got.ConfirmedAt.Equal(taken) || text(got.CommandID) != "cmd-1" ||
-		got.LastDetail != nil || got.Attempts != 1 || len(f.p.prompts) != 1 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// The desk holds it behind a running turn: it is followed as a queued one.
-func TestAnUnreadPromptTheDeskHoldsIsFollowed(t *testing.T) {
-	f := setup(t)
-	w := f.unread()
-	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: "cmd-1"}
-	f.pass(30 * time.Second)
-	f.pass(time.Hour)
-	if got := f.window(w); got.State != desktriggers.Queued || got.QueueSeenAt == nil || len(f.p.prompts) != 1 {
-		t.Fatalf("%+v", got)
-	}
-	taken := f.now
-	f.p.reading = desktriggers.Reading{TakenAt: &taken}
-	f.pass(30 * time.Second)
-	if got := f.window(w); got.State != desktriggers.Delivered || len(f.p.prompts) != 1 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// The desk did not take it: typed again once the transcript had its time,
-// and looked for again when that attempt gets no answer.
-func TestAnUnreadPromptTheDeskDidNotTakeIsTypedAgain(t *testing.T) {
-	f := setup(t)
-	w := f.unread()
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptUnreachable, Detail: "no daemon"}
-	f.pass(59 * time.Second)
-	if len(f.p.prompts) != 1 {
-		t.Fatal("too early")
-	}
-	f.pass(time.Second)
-	if got := f.window(w); got.State != desktriggers.Owed || got.Attempts != 2 || len(f.p.prompts) != 2 {
-		t.Fatalf("%+v", got)
-	}
-	taken := f.now
-	f.p.reading = desktriggers.Reading{TakenAt: &taken}
-	f.pass(30 * time.Second)
-	if got := f.window(w); got.State != desktriggers.Delivered || len(f.p.prompts) != 2 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// A transcript that cannot be read proves nothing: the window waits its
-// time, then is typed again rather than lost or called delivered. A daemon
-// too old to say is not waited for.
-func TestAnUnreadPromptWithoutATranscriptIsTypedAgain(t *testing.T) {
-	f := setup(t)
-	w := f.unread()
-	f.p.reading = desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: "down"}
-	f.pass(30 * time.Second)
-	if got := f.window(w); got.State != desktriggers.Owed || len(f.p.prompts) != 1 {
-		t.Fatalf("%+v", got)
-	}
-	f.pass(30 * time.Second)
-	if got := f.window(w); got.State != desktriggers.Sent || len(f.p.prompts) != 2 {
-		t.Fatalf("%+v", got)
-	}
-	f.exec("update desk_trigger_window set state = 'OWED', accepted_at = $2 where id = $1", w, f.now)
-	f.p.reading = desktriggers.Reading{Kind: desktriggers.TurnTooOld}
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 409, Detail: "busy"}
-	f.pass(time.Second)
-	if got := f.window(w); got.State != desktriggers.Owed || len(f.p.prompts) != 3 {
 		t.Fatalf("%+v", got)
 	}
 }

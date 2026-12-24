@@ -69,10 +69,9 @@ where e.source = 'wait' and w.project_id = sqlc.arg(project_id) and w.state in (
 order by e.admitted_at limit 1;
 
 -- name: LastDeskTriggerTaken :one
--- When the desk last took a message, and when it was seen to have it. An OWED
--- one it may have taken (qits-4770) is looked for before it is typed again.
+-- When the desk was last told a message, and when it was seen to have it.
 select accepted_at, confirmed_at from desk_trigger_window
-where project_id = $1 and state <> 'OWED' and accepted_at is not null order by accepted_at desc limit 1;
+where project_id = $1 and accepted_at is not null order by accepted_at desc limit 1;
 
 -- name: ListOwedDeskTriggerWindows :many
 -- The OWED windows, oldest first, of the projects whose desk took the last

@@ -29,13 +29,11 @@ type prompter struct {
 	mu      sync.Mutex
 	outcome desktriggers.Outcome
 	reading desktriggers.Reading
-	refuse  string
 	// busy: the desk runs a turn or is not up; since is when its last ended.
 	busy    bool
 	since   *time.Time
 	prompts []string
-	turns   []string
-	submits int
+	turns   int
 }
 
 func (p *prompter) Rest(context.Context, string) desktriggers.Rest {
@@ -54,18 +52,11 @@ func (p *prompter) Prompt(_ context.Context, _, text string) desktriggers.Outcom
 	return p.outcome
 }
 
-func (p *prompter) Turn(_ context.Context, _, marker string, _ *string) desktriggers.Reading {
+func (p *prompter) Turn(context.Context, string) desktriggers.Reading {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.turns = append(p.turns, marker)
+	p.turns++
 	return p.reading
-}
-
-func (p *prompter) Submit(context.Context, string) string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.submits++
-	return p.refuse
 }
 
 // issues is a fake issue filer that fails as told.

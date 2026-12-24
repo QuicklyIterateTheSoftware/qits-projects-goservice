@@ -84,9 +84,8 @@ func TestErrorIssueOpened(t *testing.T) {
 	}
 
 	// Sweep delivers the rendered section with quoted-data warning and CLI commands.
-	cmd := "cmd-1"
 	taken := f.now
-	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptDelivered, CommandID: &cmd}
+	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptTaken}
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(0)
 	if len(f.p.prompts) != 1 {

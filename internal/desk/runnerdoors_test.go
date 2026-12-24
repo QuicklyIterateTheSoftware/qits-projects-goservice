@@ -98,33 +98,33 @@ func moved(t *testing.T) (*fixture, *live) {
 func TestATriggerIsDeliveredOnceTheDesksSessionTookIt(t *testing.T) {
 	f, l := moved(t)
 	p := desk.Prompter{S: f.svc}
-	if o := p.Prompt(bg, "p-alpha", "desk trigger w-1: look"); o.Kind != desktriggers.PromptQueued {
+	if o := p.Prompt(bg, "p-alpha", "desk trigger w-1: look"); o.Kind != desktriggers.PromptTaken {
 		t.Fatalf("%+v", o)
 	}
 	if got := l.told["id-desk"]; len(got) != 1 || got[0] != "desk trigger w-1: look" {
 		t.Fatalf("the desk was told %v", got)
 	}
 	l.unheard = true
-	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.Kind != desktriggers.TurnAnswered || !r.Queued || r.TakenAt != nil {
+	if r := p.Turn(bg, "p-alpha"); r.Unknown || r.TakenAt != nil {
 		t.Fatalf("still to be heard, it reads %+v", r)
 	}
 	// Idle and not taking it: since when, so that the sweep can file the outage. A busy desk gets to it.
 	since := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	l.idle = &since
-	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.IdleSince == nil || !r.IdleSince.Equal(since) {
+	if r := p.Turn(bg, "p-alpha"); r.IdleSince == nil || !r.IdleSince.Equal(since) {
 		t.Fatalf("idle, it reads %+v", r)
 	}
 	l.activity = "BUSY"
-	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.IdleSince != nil || !r.Queued {
+	if r := p.Turn(bg, "p-alpha"); r.IdleSince != nil || r.TakenAt != nil {
 		t.Fatalf("busy, it reads %+v", r)
 	}
 	l.unheard, l.activity = false, ""
-	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.TakenAt == nil {
+	if r := p.Turn(bg, "p-alpha"); r.TakenAt == nil {
 		t.Fatalf("heard, it reads %+v", r)
 	}
 	// Not known is neither: nothing is counted as delivered on a guess.
 	l.err = errors.New("not reachable")
-	if r := p.Turn(bg, "p-alpha", "desk trigger w-1", nil); r.Kind != desktriggers.TurnUnknown || r.TakenAt != nil {
+	if r := p.Turn(bg, "p-alpha"); !r.Unknown || r.TakenAt != nil {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -264,8 +264,8 @@ func TestAPromptIsTakenWhateverIsReadAfter(t *testing.T) {
 func TestASweepWithoutADesk(t *testing.T) {
 	f := setup(t)
 	p := desk.Prompter{S: f.svc}
-	if p.Rest(bg, "p-alpha").Idle || p.Turn(bg, "p-alpha", "m", nil).Kind != desktriggers.TurnUnknown ||
-		p.Prompt(bg, "p-alpha", "x").Kind != desktriggers.PromptUnreachable || p.Submit(bg, "p-alpha") == "" {
+	if p.Rest(bg, "p-alpha").Idle || !p.Turn(bg, "p-alpha").Unknown ||
+		p.Prompt(bg, "p-alpha", "x").Kind != desktriggers.PromptUnreachable {
 		t.Fatal("a desk that does not run is read")
 	}
 }

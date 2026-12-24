@@ -168,7 +168,7 @@ func (p Prompter) Prompt(ctx context.Context, projectID, msg string) desktrigger
 	var refused *workspaces.Refused
 	switch {
 	case err == nil:
-		return desktriggers.Outcome{Kind: desktriggers.PromptQueued}
+		return desktriggers.Outcome{Kind: desktriggers.PromptTaken}
 	case errors.As(err, &refused) && refused.Status == http.StatusBadRequest:
 		return desktriggers.Outcome{Kind: desktriggers.PromptInvalid, Status: http.StatusBadRequest, Detail: refused.Message}
 	case errors.As(err, &refused):
@@ -179,36 +179,30 @@ func (p Prompter) Prompt(ctx context.Context, projectID, msg string) desktrigger
 	return desktriggers.Outcome{Kind: desktriggers.PromptUnreachable, Detail: err.Error()}
 }
 
-// Turn reads whether the desk took the message. qits-workspaces confirms it
-// itself, so no transcript is searched for the marker: a window is taken once
-// the desk has nothing unheard any more.
-func (p Prompter) Turn(ctx context.Context, projectID, _ string, _ *string) desktriggers.Reading {
+// Turn reads whether the desk took what it was told: qits-workspaces confirms
+// each message itself, so all is taken once the desk has nothing unheard.
+func (p Prompter) Turn(ctx context.Context, projectID string) desktriggers.Reading {
 	if !p.S.runs(ctx, projectID) {
-		return desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: notThere}
+		return desktriggers.Reading{Unknown: true, Detail: notThere}
 	}
 	running, err := p.S.running(ctx, projectID)
 	if err != nil {
-		return desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: err.Error()}
+		return desktriggers.Reading{Unknown: true, Detail: err.Error()}
 	}
 	a, ok := running[DeskAgent.Name]
 	switch {
 	case !ok:
-		return desktriggers.Reading{Kind: desktriggers.TurnUnknown, Detail: notThere}
+		return desktriggers.Reading{Unknown: true, Detail: notThere}
 	case a.MessageUnheard:
-		r := desktriggers.Reading{Kind: desktriggers.TurnAnswered, Queued: true, KeptCommandID: text(a.CommandID)}
+		var r desktriggers.Reading
 		// An idle session that does not take it is an outage the sweep files; one that is not up yet is not idle.
-		if state := stateOf(a); state == agentIdle {
+		if stateOf(a) == agentIdle {
 			r.IdleSince = a.WaitingSince
 		}
 		return r
 	}
 	now := p.S.D.Clock()
-	return desktriggers.Reading{Kind: desktriggers.TurnAnswered, TakenAt: &now, KeptCommandID: text(a.CommandID)}
-}
-
-// Submit presses no Enter: qits-workspaces types the desk's messages itself.
-func (p Prompter) Submit(context.Context, string) string {
-	return "qits-workspaces runs the desk and types its messages itself."
+	return desktriggers.Reading{TakenAt: &now}
 }
 
 // Rest goes by what qits-workspaces itself delivers its agents' messages

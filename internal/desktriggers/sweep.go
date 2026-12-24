@@ -40,60 +40,34 @@ type OutcomeKind int
 
 // The outcomes of a prompt (Java FrontDeskPrompter.Outcome).
 const (
-	// PromptDelivered: handed to the desk session at once.
-	PromptDelivered OutcomeKind = iota
-	// PromptQueued: taken behind a running turn.
-	PromptQueued
+	// PromptTaken: qits-workspaces keeps it until the desk's session took it.
+	PromptTaken OutcomeKind = iota
 	// PromptRefused: not taken for now; Status says what a door would answer.
 	PromptRefused
-	// PromptUnreachable: the daemon could not be asked.
+	// PromptUnreachable: the desk could not be told.
 	PromptUnreachable
-	// PromptInvalid: the daemon called the prompt malformed (400).
+	// PromptInvalid: the prompt was called malformed (400).
 	PromptInvalid
-	// PromptUnread: the daemon answered 2xx and the rest could not be read, so
-	// the desk may have the prompt.
-	PromptUnread
 )
 
 // Outcome is what became of a prompt.
 type Outcome struct {
-	Kind      OutcomeKind
-	CommandID *string
-	Position  *int32
-	Status    int32
-	Detail    string
+	Kind   OutcomeKind
+	Status int32
+	Detail string
 }
 
-// ReadingKind is what the desk's transcript said of a typed turn.
-type ReadingKind int
-
-// The readings of a turn (Java FrontDeskPrompter.TurnReading).
-const (
-	// TurnAnswered: the daemon answered.
-	TurnAnswered ReadingKind = iota
-	// TurnTooOld: the daemon predates the route.
-	TurnTooOld
-	// TurnUnknown: no answer worth acting on.
-	TurnUnknown
-)
-
-// Reading is what the desk's transcript says of a typed turn.
+// Reading is whether the desk's session took what it was told.
 type Reading struct {
-	Kind ReadingKind
-	// TakenAt is when the transcript shows the turn; nil if it does not.
+	// Unknown: the desk could not be asked; Detail says why.
+	Unknown bool
+	Detail  string
+	// TakenAt is when it was seen to have taken everything; nil while
+	// something is still unheard.
 	TakenAt *time.Time
-	// Queued: a turn carrying it still waits, either untyped in the daemon's
-	// inbox queue or typed and held in Claude Code's own input queue behind a
-	// running turn.
-	Queued bool
-	// IdleSince is when the desk's transcript shows its last turn ended; nil
-	// while a turn runs or from an older daemon.
+	// IdleSince is when the desk's last turn ended; nil while a turn runs or
+	// its session is not up.
 	IdleSince *time.Time
-	// LastPromptAt is the kept command's latest user turn.
-	LastPromptAt *time.Time
-	// KeptCommandID is the desk's command now; "" for none.
-	KeptCommandID string
-	Detail        string
 }
 
 // Rest is whether the desk could begin a turn now.
@@ -113,11 +87,8 @@ type Prompter interface {
 	Rest(ctx context.Context, projectID string) Rest
 	// Prompt hands the desk text.
 	Prompt(ctx context.Context, projectID, text string) Outcome
-	// Turn asks whether a turn carrying marker reached commandID's
-	// transcript, the kept command's when commandID is nil.
-	Turn(ctx context.Context, projectID, marker string, commandID *string) Reading
-	// Submit sends one lone Enter; "" when it was written, else why not.
-	Submit(ctx context.Context, projectID string) string
+	// Turn asks whether the desk took what it was told.
+	Turn(ctx context.Context, projectID string) Reading
 }
 
 // Issues files and resolves the issue of a window that never reached the
@@ -166,11 +137,10 @@ func (s *Service) Pass(ctx context.Context) time.Duration {
 	}
 	now := s.D.Clock()
 	q := s.q()
-	entered := map[string]string{}
 	unconfirmed, err := q.ListUnconfirmedDeskTriggerWindowIDs(ctx)
 	s.warn(err, "the desk trigger sweep could not list the typed windows")
 	for _, id := range unconfirmed {
-		s.warn(s.confirm(ctx, id, now, entered), "a desk trigger window could not be confirmed", "window", id)
+		s.warn(s.confirm(ctx, id, now), "a desk trigger window could not be confirmed", "window", id)
 	}
 	open, err := q.ListOpenDeskTriggerWindows(ctx)
 	s.warn(err, "the desk trigger sweep could not list the open windows")
@@ -494,50 +464,10 @@ func isoDuration(d time.Duration) string {
 	return out
 }
 
-// held looks for an OWED window in the desk's transcript when its last prompt
-// was answered 2xx but unread, and answers whether it must not be typed now.
-// Such a window is known by its accepted_at, which survives a restart; no
-// other OWED window has one. It is typed again only once the transcript had
-// ConfirmWithin to show it, and also when the desk cannot say: a lost trigger
-// is worse than a doubled one.
-func (s *Service) held(ctx context.Context, id string, now time.Time) (bool, error) {
-	w, err := s.q().GetDeskTriggerWindow(ctx, id)
-	if err != nil || w.State != Owed || w.AcceptedAt == nil {
-		return false, err
-	}
-	r := s.Prompter.Turn(ctx, w.ProjectID, Marker(id), nil)
-	hold := false
-	err = s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
-		if w.State != Owed || w.AcceptedAt == nil {
-			return false, nil
-		}
-		if r.Kind == TurnAnswered && (r.TakenAt != nil || r.Queued) {
-			hold = true
-			w.State, w.LastDetail = Queued, nil
-			if r.KeptCommandID != "" {
-				w.CommandID = &r.KeptCommandID
-			}
-			s.read(w, now, r) // an issue it asks for is filed by the next pass
-			return true, nil
-		}
-		hold = r.Kind != TurnTooOld && now.Before(w.AcceptedAt.Add(s.ConfirmWithin))
-		if !hold {
-			s.D.Log.Info("the desk does not show a desk trigger window it may have taken; typed again", "window", w.ID,
-				"project", w.ProjectID, "detail", r.Detail)
-		}
-		return false, nil
-	})
-	return hold, err
-}
-
 // deliver types an OWED window into the desk (Java DeskTriggerSweep.deliver):
-// looked for first when the desk may have it, held while the desk is not ready,
-// re-checked and rendered, and typed under the window's lock, so no other
-// process types it too.
+// held while the desk is not ready, re-checked and rendered, and typed under
+// the window's lock, so no other process types it too.
 func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Time) error {
-	if hold, err := s.held(ctx, id, now); err != nil || hold {
-		return err
-	}
 	if ready, err := s.ready(ctx, projectID, now); err != nil || !ready {
 		return err
 	}
@@ -588,8 +518,8 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 	if err != nil || out == nil {
 		return err
 	}
-	if out.Kind == PromptDelivered || out.Kind == PromptQueued {
-		return s.confirm(ctx, id, now, map[string]string{})
+	if out.Kind == PromptTaken {
+		return s.confirm(ctx, id, now)
 	}
 	return nil
 }
@@ -603,15 +533,11 @@ func (s *Service) record(w *window, now time.Time, out Outcome) {
 	status := out.Status
 	detail := out.Detail
 	switch out.Kind {
-	case PromptDelivered:
-		w.State, w.LastStatus, w.LastDetail, w.AcceptedAt, w.SentAt, w.CommandID = Sent, &ok, nil, &now, &now, out.CommandID
-	case PromptQueued:
-		w.State, w.LastStatus, w.LastDetail, w.AcceptedAt, w.CommandID, w.QueuePosition = Queued, &ok, nil, &now, out.CommandID, out.Position
+	case PromptTaken:
+		w.State, w.LastStatus, w.LastDetail, w.AcceptedAt = Queued, &ok, nil, &now
 	case PromptInvalid:
 		status = 400
 		w.State, w.LastStatus, w.LastDetail = Failed, &status, &detail
-	case PromptUnread:
-		w.LastStatus, w.LastDetail, w.AcceptedAt = &status, &detail, &now
 	case PromptUnreachable:
 		status = 503
 		fallthrough
@@ -631,13 +557,11 @@ func (s *Service) record(w *window, now time.Time, out Outcome) {
 		s.D.Log.Warn("a desk trigger window was refused as malformed; not retried", "window", w.ID, "project", w.ProjectID,
 			"detail", detail)
 	default:
-		s.D.Log.Info("a desk trigger window was typed or queued; waiting for its turn", "window", w.ID, "project", w.ProjectID,
-			"state", w.State, "command", text(w.CommandID))
+		s.D.Log.Info("the desk was told a desk trigger window; waiting for its session to take it", "window", w.ID, "project", w.ProjectID)
 	}
 }
 
-// Marker is the text every window's message carries and the desk's
-// transcript is searched for.
+// Marker is the text every window's message carries.
 func Marker(windowID string) string { return "desk trigger " + windowID }
 
 // follow is what the sweep does once a reading is recorded.
@@ -645,23 +569,21 @@ type follow int
 
 const (
 	nothing follow = iota
-	nudge
 	file
 	settle
 )
 
-// waitingInQueue is the detail of a typed window whose prompt still waits.
-const waitingInQueue = "Typed; waiting in the desk's input queue behind a running turn."
-
+// awaits: the desk was told the window and not yet seen to have taken it. The
+// versions that typed into the desk themselves left windows SENT; they are
+// followed as QUEUED ones.
 func awaits(w window) bool {
 	return w.State == Sent || w.State == Queued || (w.State == Undelivered && w.IssueResolvedAt == nil)
 }
 
-// confirm asks the desk's daemon whether the window's turn landed (Java
-// DeskTriggerSweep.confirm), records the reading, then sends the one lone
-// Enter, files the issue or resolves it. entered holds, per project, the
-// window whose Enter this pass already sent.
-func (s *Service) confirm(ctx context.Context, id string, now time.Time, entered map[string]string) error {
+// confirm asks whether the desk took the window (Java
+// DeskTriggerSweep.confirm), records the reading, then files the issue or
+// resolves it.
+func (s *Service) confirm(ctx context.Context, id string, now time.Time) error {
 	w, err := s.q().GetDeskTriggerWindow(ctx, id)
 	if err != nil {
 		return err
@@ -672,7 +594,7 @@ func (s *Service) confirm(ctx context.Context, id string, now time.Time, entered
 	if w.State == Undelivered && w.Issue != nil && !s.issueOpen(ctx, *w.Issue) {
 		return s.issueSettled(ctx, id, now, "closed by somebody")
 	}
-	reading := s.Prompter.Turn(ctx, w.ProjectID, Marker(id), w.CommandID)
+	reading := s.Prompter.Turn(ctx, w.ProjectID)
 	next, reason := nothing, ""
 	err = s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
 		if !awaits(*w) {
@@ -686,13 +608,6 @@ func (s *Service) confirm(ctx context.Context, id string, now time.Time, entered
 		return err
 	}
 	switch next {
-	case nudge:
-		if pressedFor, ok := entered[w.ProjectID]; ok {
-			return s.nudged(ctx, id, now, "", pressedFor)
-		}
-		refused := s.Prompter.Submit(ctx, w.ProjectID)
-		entered[w.ProjectID] = id
-		return s.nudged(ctx, id, now, refused, "")
 	case file:
 		return s.file(ctx, id)
 	case settle:
@@ -704,23 +619,9 @@ func (s *Service) confirm(ctx context.Context, id string, now time.Time, entered
 // read applies one reading to the locked window; it answers what follows,
 // a resolve's reason, and whether the window changed.
 func (s *Service) read(w *window, now time.Time, r Reading) (follow, string, bool) {
-	switch r.Kind {
-	case TurnUnknown:
-		s.D.Log.Debug("the desk's transcript could not be read; asked again next pass", "window", w.ID, "detail", r.Detail)
+	if r.Unknown {
+		s.D.Log.Debug("the desk could not be asked whether it took a trigger window; asked again next pass", "window", w.ID, "detail", r.Detail)
 		return nothing, "", false
-	case TurnTooOld:
-		if w.State == Undelivered {
-			return nothing, "", false
-		}
-		how := "Typed"
-		if w.State == Queued {
-			how = "Queued"
-		}
-		detail := how + "; not confirmed: the desk's daemon predates front-desk/turn (qits-2839) and cannot say whether the" +
-			" turn was taken."
-		w.State, w.LastDetail = Delivered, &detail
-		s.D.Log.Info("a desk trigger window counted delivered unconfirmed: the daemon is too old", "window", w.ID)
-		return nothing, "", true
 	}
 	if r.TakenAt != nil {
 		was := w.State
@@ -729,128 +630,31 @@ func (s *Service) read(w *window, now time.Time, r Reading) (follow, string, boo
 		if w.SentAt == nil {
 			w.SentAt = &now
 		}
-		s.D.Log.Info("a desk trigger window was delivered: the desk's transcript shows its turn", "window", w.ID, "at", at)
+		s.D.Log.Info("a desk trigger window was delivered: the desk took it", "window", w.ID, "at", at)
 		if was == Undelivered && w.Issue != nil {
 			return settle, "The turn landed at " + events.Instant(at) + ".", true
 		}
 		return nothing, "", true
 	}
-	sent := w.SentAt
-	if sent == nil {
-		sent = w.AcceptedAt
+	if w.State == Undelivered {
+		if w.Issue == nil {
+			return file, "", false
+		}
+		return nothing, "", false
 	}
-	// held: the desk daemon reports the prompt as not yet typed or taken.
-	held := r.Queued && r.TakenAt == nil
-	idle := held && r.IdleSince != nil && !now.Before(r.IdleSince.Add(s.IdleWithin))
-	switch w.State {
-	case Queued:
-		if r.Queued {
-			// The desk may have been idle for long when it was given the prompt.
-			if idle && sent != nil && !now.Before(sent.Add(s.IdleWithin)) {
-				seen := w.QueueSeenAt == nil
-				if seen {
-					w.QueueSeenAt = &now
-				}
-				detail := "Held in the desk daemon's queue since " + instantOrNull(w.AcceptedAt) + " while the desk was idle since " +
-					events.Instant(*r.IdleSince) + "; never typed."
-				w.State, w.LastDetail = Undelivered, &detail
-				s.D.Log.Warn("a desk trigger window is undelivered: the daemon holds it while the desk is idle", "window", w.ID,
-					"project", w.ProjectID)
-				return file, "", true
-			}
-			if w.QueueSeenAt == nil {
-				w.QueueSeenAt = &now
-				return nothing, "", true
-			}
-			return nothing, "", false
-		}
-		if w.QueueSeenAt != nil {
-			w.State, w.SentAt = Sent, &now
-			s.D.Log.Info("a desk trigger window left the desk's queue; waiting for its turn", "window", w.ID)
-			return nothing, "", true
-		}
-		accepted := now
-		if w.AcceptedAt != nil {
-			accepted = *w.AcceptedAt
-		}
-		if now.Before(accepted.Add(s.ConfirmWithin)) {
-			return nothing, "", false
-		}
-		detail := "Queued at " + instantOrNull(w.AcceptedAt) + ", but the desk's daemon no longer holds it and its transcript" +
-			" does not show it; owed again, to be typed afresh."
-		w.State, w.LastDetail, w.AcceptedAt, w.CommandID, w.QueuePosition = Owed, &detail, nil, nil, nil
-		s.D.Log.Info("a queued desk trigger window was lost by the daemon; owed again", "window", w.ID)
-		return nothing, "", true
-	case Sent:
-		if sent == nil {
-			w.SentAt = &now
-			return nothing, "", true
-		}
-		if r.Queued && !idle {
-			// Claude Code holds the typed prompt in its own input queue until
-			// the running turn takes it: waiting, not lost. No nudge, no
-			// UNDELIVERED; a later reading with TakenAt confirms it.
-			if w.LastDetail != nil && *w.LastDetail == waitingInQueue {
-				return nothing, "", false
-			}
-			detail := waitingInQueue
-			w.LastDetail = &detail
-			return nothing, "", true
-		}
-		if w.NudgedAt == nil {
-			if now.Before(sent.Add(s.ConfirmWithin)) {
-				return nothing, "", false
-			}
-			return nudge, "", false
-		}
-		if now.Before(w.NudgedAt.Add(s.ConfirmWithin)) {
-			return nothing, "", false
-		}
-		detail := "Typed at " + events.Instant(*sent) + " and given a lone Enter at " + events.Instant(*w.NudgedAt) +
-			", but no turn carrying it reached the desk's transcript."
-		w.State, w.LastDetail = Undelivered, &detail
-		s.D.Log.Warn("a desk trigger window is undelivered: no turn carrying it reached the desk's transcript", "window", w.ID,
-			"project", w.ProjectID)
-		return file, "", true
+	// A desk that works takes it once its turn ends, however long that takes. An
+	// idle one takes it at once; it may have been idle for long when it was told.
+	told := w.AcceptedAt
+	if told == nil {
+		told = w.SentAt
 	}
-	// UNDELIVERED.
-	if w.Issue == nil {
-		return file, "", false
+	if r.IdleSince == nil || now.Before(r.IdleSince.Add(s.IdleWithin)) || told == nil || now.Before(told.Add(s.IdleWithin)) {
+		return nothing, "", false
 	}
-	if r.LastPromptAt != nil && sent != nil && r.LastPromptAt.After(*sent) {
-		return settle, "A later turn landed at " + events.Instant(*r.LastPromptAt) + ".", false
-	}
-	if r.KeptCommandID != "" && w.CommandID != nil && r.KeptCommandID != *w.CommandID {
-		return settle, "The desk session it was typed into was replaced by " + r.KeptCommandID + ".", false
-	}
-	return nothing, "", false
-}
-
-func instantOrNull(t *time.Time) string {
-	if t == nil {
-		return "null"
-	}
-	return events.Instant(*t)
-}
-
-// nudged records the lone Enter: sent here, refused, or covered by the one
-// pressedFor's window sent this pass.
-func (s *Service) nudged(ctx context.Context, id string, now time.Time, refused, pressedFor string) error {
-	return s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
-		if w.State != Sent || w.NudgedAt != nil {
-			return false, nil
-		}
-		detail := "Not taken within the bound; a lone Enter was sent."
-		switch {
-		case pressedFor != "":
-			detail = "Not taken within the bound; covered by the lone Enter sent this pass for window " + pressedFor + "."
-		case refused != "":
-			detail = "Not taken within the bound; the lone Enter could not be sent: " + refused
-		}
-		w.NudgedAt, w.LastDetail = &now, &detail
-		s.D.Log.Info("a desk trigger window was not taken in time", "window", w.ID, "project", w.ProjectID, "detail", detail)
-		return true, nil
-	})
+	detail := "Told at " + events.Instant(*told) + ", and not taken while the desk was idle since " + events.Instant(*r.IdleSince) + "."
+	w.State, w.LastDetail = Undelivered, &detail
+	s.D.Log.Warn("a desk trigger window is undelivered: the desk is idle and does not take it", "window", w.ID, "project", w.ProjectID)
+	return file, "", true
 }
 
 // descriptionLimit is an issue's longest description
@@ -865,19 +669,19 @@ func clip(text string) string {
 	return string(r[:descriptionLimit-1]) + "…"
 }
 
-// IssueTitle and IssueDescription are the issue of an undelivered window.
+// IssueTitle is the title of an undelivered window's issue.
 func IssueTitle(slug, windowID string) string {
-	return "Desk trigger " + id8(windowID) + " typed into the " + slug + " desk but never taken"
+	return "Desk trigger " + id8(windowID) + " told to the " + slug + " desk but never taken"
 }
 
 // IssueDescription is the issue's description, clipped to its limit.
-func IssueDescription(slug, windowID string, sentAt *time.Time) string {
+func IssueDescription(slug, windowID string, toldAt *time.Time) string {
 	at := "?"
-	if sentAt != nil {
-		at = events.Instant(sentAt.Truncate(time.Second))
+	if toldAt != nil {
+		at = events.Instant(toldAt.Truncate(time.Second))
 	}
-	return clip("Desk trigger " + windowID + " was typed at " + at + "; even after a lone Enter no turn carrying it reached" +
-		" the transcript. Later windows wait until a turn lands. `qits projects desk triggers --project " + slug + "`")
+	return clip("The desk was told trigger " + windowID + " at " + at + " and is idle, but its session does not take it. Later" +
+		" windows wait until it does. `qits projects desk triggers --project " + slug + "`")
 }
 
 // file files the issue of an undelivered window, or shares the open one
@@ -887,7 +691,7 @@ func (s *Service) file(ctx context.Context, id string) error {
 		return nil
 	}
 	var projectID, slug string
-	var sentAt *time.Time
+	var toldAt *time.Time
 	err := s.locked(ctx, id, func(q *store.Queries, w *window) (bool, error) {
 		if w.State != Undelivered || w.Issue != nil {
 			return false, nil
@@ -906,16 +710,15 @@ func (s *Service) file(ctx context.Context, id string) error {
 		if p, err := q.GetProject(ctx, w.ProjectID); err == nil && p.Slug != "" {
 			slug = p.Slug
 		}
-		sentAt = w.SentAt
-		if sentAt == nil {
-			sentAt = w.AcceptedAt
+		if toldAt = w.AcceptedAt; toldAt == nil {
+			toldAt = w.SentAt
 		}
 		return false, nil
 	})
 	if err != nil || projectID == "" {
 		return err
 	}
-	issue, err := s.Issues.OpenIssue(ctx, projectID, IssueTitle(slug, id), IssueDescription(slug, id, sentAt))
+	issue, err := s.Issues.OpenIssue(ctx, projectID, IssueTitle(slug, id), IssueDescription(slug, id, toldAt))
 	if err != nil {
 		return fmt.Errorf("could not file the issue of an undelivered desk trigger window: %w", err)
 	}

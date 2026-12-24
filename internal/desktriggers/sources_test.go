@@ -678,11 +678,11 @@ func TestTheHelpers(t *testing.T) {
 	if got := desktriggers.Marker("w"); got != "desk trigger w" {
 		t.Fatal(got)
 	}
-	if got := desktriggers.IssueTitle("qits", "0123456789"); got != "Desk trigger 01234567 typed into the qits desk but never taken" {
+	if got := desktriggers.IssueTitle("qits", "0123456789"); got != "Desk trigger 01234567 told to the qits desk but never taken" {
 		t.Fatal(got)
 	}
 	if got := desktriggers.IssueDescription(strings.Repeat("s", 300), "w", nil); len([]rune(got)) != 280 || !strings.HasSuffix(got, "…") ||
-		!strings.Contains(got, "typed at ?;") {
+		!strings.Contains(got, " at ? and is idle") {
 		t.Fatal(got)
 	}
 }

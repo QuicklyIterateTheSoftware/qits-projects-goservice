@@ -592,10 +592,10 @@ type DeskTriggerEvent struct {
 // it became and how its delivery to the delivery desk went.
 type DeskTriggerMessage struct {
 	ID UUID `json:"id"`
-	// OPEN, OWED, SENT (typed, its turn not yet in the desk's transcript), QUEUED (behind a
-	// running turn, not typed yet), DELIVERED (the transcript shows its turn, at confirmedAt),
-	// UNDELIVERED (typed and given a lone Enter, never taken; see issue), FAILED or REDUNDANT
-	// (closed without a prompt: none of its lines still held before a delivery attempt)
+	// OPEN, OWED, QUEUED (the desk was told, its session has not taken it yet), SENT (as QUEUED,
+	// of an older window), DELIVERED (the desk took it, at confirmedAt), UNDELIVERED (the desk
+	// was idle and did not take it; see issue), FAILED or REDUNDANT (closed without a prompt:
+	// none of its lines still held before a delivery attempt)
 	State string `json:"state"`
 	// When the first trigger opened the window
 	OpenedAt Instant `json:"openedAt"`
@@ -615,8 +615,8 @@ type DeskTriggerMessage struct {
 	QueuePosition *int32 `json:"queuePosition"`
 	// When the desk's daemon typed it, from which the confirmation bound runs; null until it did
 	SentAt json.RawMessage `json:"sentAt"`
-	// When the one lone Enter was sent because the turn was not taken in time; null if it was not
-	// needed
+	// Of an older window, when a lone Enter was sent because its turn was not taken in time; null
+	// in every other
 	NudgedAt json.RawMessage `json:"nudgedAt"`
 	// When the desk's transcript shows the user turn carrying this window; null until it does,
 	// and for a window counted delivered by a daemon too old to confirm it

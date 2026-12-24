@@ -43,7 +43,7 @@ func (*meddling) Render(_ string, lines []store.DeskTriggerEvent) string {
 // meddlingDesk is the fake desk with a hook run while it is asked.
 type meddlingDesk struct {
 	*prompter
-	onPrompt, onTurn, onSubmit func()
+	onPrompt, onTurn func()
 }
 
 func (m *meddlingDesk) Prompt(ctx context.Context, projectID, text string) desktriggers.Outcome {
@@ -53,18 +53,11 @@ func (m *meddlingDesk) Prompt(ctx context.Context, projectID, text string) deskt
 	return m.prompter.Prompt(ctx, projectID, text)
 }
 
-func (m *meddlingDesk) Turn(ctx context.Context, projectID, marker string, commandID *string) desktriggers.Reading {
+func (m *meddlingDesk) Turn(ctx context.Context, projectID string) desktriggers.Reading {
 	if m.onTurn != nil {
 		m.onTurn()
 	}
-	return m.prompter.Turn(ctx, projectID, marker, commandID)
-}
-
-func (m *meddlingDesk) Submit(ctx context.Context, projectID string) string {
-	if m.onSubmit != nil {
-		m.onSubmit()
-	}
-	return m.prompter.Submit(ctx, projectID)
+	return m.prompter.Turn(ctx, projectID)
 }
 
 // set runs sql without failing the test from another goroutine.
@@ -116,33 +109,20 @@ func TestAWindowThatChangesWhileItIsChecked(t *testing.T) {
 }
 
 // A window settled elsewhere while the desk was asked keeps what it was
-// settled to: the turn's reading and the lone Enter are not written over it.
-// While it is typed it is locked (TestTwoReplicasTypeAMessageOnce).
+// settled to: the reading is not written over it. While it is typed it is locked (TestTwoReplicasTypeAMessageOnce).
 func TestAWindowSettledWhileTheDeskIsAsked(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	desk := &meddlingDesk{prompter: f.p}
 	f.s.Prompter = desk
-	cmd := "cmd-1"
-	put := func(id string) {
-		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at, command_id)
-			values ($1, 'p1', $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)
-	}
-	taken := "00000000-0000-4000-8000-0000000000c1"
-	put(taken)
-	desk.onTurn = f.set("update desk_trigger_window set state = 'DELIVERED' where id = $1", taken)
-	f.p.reading = desktriggers.Reading{KeptCommandID: cmd}
+	id := "00000000-0000-4000-8000-0000000000c1"
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at)
+		values ($1, 'p1', $2, 'QUEUED', 1, $2, $2)`, id, f.now)
+	desk.onTurn = f.set("update desk_trigger_window set state = 'FAILED' where id = $1", id)
+	taken := f.now
+	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(2 * time.Minute)
-	if got := f.window(taken); got.State != desktriggers.Delivered || got.NudgedAt != nil || f.p.submits != 0 {
+	if got := f.window(id); got.State != desktriggers.Failed || got.ConfirmedAt != nil || f.p.turns != 1 {
 		t.Fatalf("%+v", got)
-	}
-
-	desk.onTurn = nil
-	nudged := "00000000-0000-4000-8000-0000000000c2"
-	put(nudged)
-	desk.onSubmit = f.set("update desk_trigger_window set nudged_at = $2, last_detail = 'elsewhere' where id = $1", nudged, f.now)
-	f.pass(2 * time.Minute)
-	if got := f.window(nudged); f.p.submits != 1 || text(got.LastDetail) != "elsewhere" {
-		t.Fatalf("the Enter sent elsewhere is the one recorded: %+v", got)
 	}
 }
