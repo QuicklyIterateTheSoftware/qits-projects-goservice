@@ -44,13 +44,21 @@ func TestAnAgentIsItsItemsByEitherName(t *testing.T) {
 			if len(ws.Dispatches) != 1 || ws.Dispatches[0].Subject.WorkID != id || ws.Dispatches[0].Subject.QualifiedID != q {
 				t.Errorf("dispatched %+v", ws.Dispatches)
 			}
-			if turns := ws.Turns(); len(turns) != 1 || turns[0].WorkID != id {
+			if turns := ws.Turns(); len(turns) != 1 || turns[0].WorkID != id || turns[0].QualifiedID != q {
 				t.Errorf("handed on: %+v", turns)
 			}
 			// It holds the project's slot.
 			r, err := work.Service{D: f.env.Deps}.Slots(context.Background(), f.alpha, "")
 			if err != nil || len(r.Running) != 1 || r.Running[0].ID != id || r.RunningAgentIDs[0] != testkit.AgentID {
 				t.Errorf("running: %+v %v", r, err)
+			}
+
+			for _, items := range ws.Asked {
+				for _, i := range items {
+					if i.ID == "" || i.QualifiedID == "" {
+						t.Errorf("asked for %+v", i)
+					}
+				}
 			}
 
 			// A busy agent keeps its ticket from DONE.
@@ -182,10 +190,10 @@ func TestAnAgentThatNamesAnotherItem(t *testing.T) {
 // strangers answers every question with an agent of another item.
 type strangers struct{ app.NoWorkspaces }
 
-func (strangers) AgentsFor(context.Context, []string) []workspaces.Agent {
+func (strangers) AgentsFor(context.Context, []workspaces.Item) []workspaces.Agent {
 	return []workspaces.Agent{{AgentID: "a", Item: "old-1"}}
 }
 
-func (s strangers) ReadAgents(ctx context.Context, ids []string) ([]workspaces.Agent, error) {
-	return s.AgentsFor(ctx, ids), nil
+func (s strangers) ReadAgents(ctx context.Context, items []workspaces.Item) ([]workspaces.Agent, error) {
+	return s.AgentsFor(ctx, items), nil
 }

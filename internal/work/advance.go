@@ -126,7 +126,7 @@ func (s Service) handOff(ctx context.Context, e store.Entity, phase string, t ta
 		return
 	}
 	text := phaseTurn(s.withApprover(ctx, e), phase, s.qualifiedIDOf(ctx, e), guide.RenderHash(ctx, s.D, guideVariant))
-	turn := s.D.Dispatch.Turn(ctx, e.ID, text)
+	turn := s.D.Dispatch.Turn(ctx, s.itemOf(ctx, e), text)
 	if turn.Outcome == workspaces.NoAgent {
 		s.D.Log.Debug("an item has no agent, so it starts its phase when somebody dispatches one", "item", e.ID, "phase", phase)
 		return
@@ -146,7 +146,7 @@ func (s Service) takenFromItsAgent(ctx context.Context, e store.Entity) (bool, e
 	case deref(e.AssigneeType) != assignees.Agent:
 		return true, nil
 	}
-	agents, err := s.D.Agents().ReadAgents(ctx, []string{e.ID})
+	agents, err := s.D.Agents().ReadAgents(ctx, []workspaces.Item{s.itemOf(ctx, e)})
 	if err != nil {
 		return false, err
 	}
@@ -182,7 +182,7 @@ func (s Service) tellTheAgentToStop(ctx context.Context, e store.Entity, by stri
 		return
 	}
 	named := s.nameOf(ctx, e)
-	turn := s.D.Dispatch.Turn(ctx, e.ID, stopTurn(named, by, e, s.supersededByOf(ctx, e)))
+	turn := s.D.Dispatch.Turn(ctx, s.itemOf(ctx, e), stopTurn(named, by, e, s.supersededByOf(ctx, e)))
 	switch {
 	case turn.Outcome == workspaces.NoAgent:
 		return
@@ -319,7 +319,7 @@ func (s Service) agentsOf(ctx context.Context, e store.Entity) []workspaces.Agen
 
 // agentsFor are the agents of e as far as they are known; what is not is a warning.
 func (s Service) agentsFor(ctx context.Context, e store.Entity) []workspaces.Agent {
-	out, err := s.agentsOn(ctx, e, s.D.Agents().AgentsFor(ctx, []string{e.ID}))
+	out, err := s.agentsOn(ctx, e, s.D.Agents().AgentsFor(ctx, []workspaces.Item{s.itemOf(ctx, e)}))
 	if err != nil {
 		s.D.Log.Warn("could not tell all the agents that work on an item; the others are not counted", "item", e.ID, "error", err)
 	}
@@ -485,7 +485,7 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 		return app.VerifiedItem{}, app.Released{Held: []string{sentence}, Failed: true, Cause: err}, false
 	}
 	noun := strings.ToLower(e.Archetype)
-	read, err := s.D.Agents().ReadAgents(ctx, []string{e.ID})
+	read, err := s.D.Agents().ReadAgents(ctx, []workspaces.Item{s.itemOf(ctx, e)})
 	if err != nil {
 		return failed(err, "The agents of this "+noun+" could not be read from qits-workspaces, so no release was asked for.")
 	}
@@ -579,7 +579,7 @@ func (s Service) closeDelivered(ctx context.Context, e store.Entity) bool {
 // agents are read here, as the last thing, since reading the releases takes
 // its time.
 func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool {
-	agents, err := s.D.Agents().ReadAgents(ctx, []string{e.ID})
+	agents, err := s.D.Agents().ReadAgents(ctx, []workspaces.Item{s.itemOf(ctx, e)})
 	if err == nil {
 		agents, err = s.agentsOn(ctx, e, agents)
 	}

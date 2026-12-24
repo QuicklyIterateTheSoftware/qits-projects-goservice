@@ -11,8 +11,8 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// A dispatch sends Java's body, key order included, and reads the agent
-// it made; each failure is a DispatchError naming the branch.
+// A dispatch sends Java's body, key order included, with the item by its
+// qualified id, and reads the agent it made; each failure is a DispatchError naming the branch.
 func TestDispatch(t *testing.T) {
 	f := &fake{}
 	reply := answer(200, `{"agent":{"agentId":"a1","repositoryId":"r1","workspaceRowId":41},"fresh":true,`+
@@ -27,12 +27,13 @@ func TestDispatch(t *testing.T) {
 		*got.AgentLaunch != "SCHEDULED" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	want := `{"repositoryId":"r1","wrapperBranch":"ticket/qits-7","workId":"w1","entityId":"qits-7",` +
-		`"entityTitle":"T \"q\"","entityStatus":"IMPLEMENTING","entityBlocked":false,"ticketId":"w1","instruction":"go"}`
+	want := `{"repositoryId":"r1","wrapperBranch":"ticket/qits-7","workId":"qits-7","entityId":"qits-7",` +
+		`"entityTitle":"T \"q\"","entityStatus":"IMPLEMENTING","entityBlocked":false,"ticketId":"qits-7","instruction":"go"}`
 	if !strings.HasSuffix(f.seen[0], want) {
 		t.Fatalf("sent %s", f.seen[0])
 	}
-	// An epic names epicId; empty fields are left out.
+	// An epic names epicId; empty fields are left out. Without a qualified id
+	// the item goes by its id.
 	if _, err := c.Dispatch(ctx, "r1", "epic/qits-8", workspaces.Subject{WorkID: "w2", Archetype: "EPIC", Blocked: true}, "i"); err != nil {
 		t.Fatal(err)
 	}
@@ -83,13 +84,13 @@ func TestTurn(t *testing.T) {
 		`{"detail":"no agent here"}`:                     {Outcome: workspaces.NoAgent, Detail: "no agent here"},
 	} {
 		reply = answer(200, body)
-		if got := c.Turn(context.Background(), "w", "x"); got != want {
+		if got := c.Turn(context.Background(), workspaces.Item{ID: "w"}, "x"); got != want {
 			t.Fatalf("%s: %+v", body, got)
 		}
 	}
 	for status, body := range map[int]string{200: `{"agentId":"a"}`, 201: `nope`, 500: `down`} {
 		reply = answer(status, body)
-		if got := c.Turn(context.Background(), "w", "x"); got.Outcome != workspaces.CouldNot || got.Detail == "" || got.Spoken() {
+		if got := c.Turn(context.Background(), workspaces.Item{ID: "w"}, "x"); got.Outcome != workspaces.CouldNot || got.Detail == "" || got.Spoken() {
 			t.Fatalf("%d %s: %+v", status, body, got)
 		}
 	}
@@ -118,13 +119,13 @@ func TestAgentDetails(t *testing.T) {
 				`{"repositoryId":"r","branch":" "},{"branch":"no-repo"},"junk"]}}]}`)(w, r)
 		},
 	})
-	got := c.AgentsFor(context.Background(), []string{"w"})
+	got := c.AgentsFor(context.Background(), byID("w"))
 	if len(got) != 1 || *got[0].RunState != "QUEUED" || *got[0].Slot != "QUEUED" || got[0].Active() ||
 		len(got[0].Branches) != 2 || got[0].Branches[0] != (workspaces.Branch{Repository: workspaces.Repository{ID: "r"}, Branch: "ticket/x-1"}) ||
 		got[0].Branches[1] != (workspaces.Branch{Branch: "no-repo"}) {
 		t.Fatalf("%+v", got)
 	}
-	if c.AgentsFor(context.Background(), []string{"long"}) != nil {
+	if c.AgentsFor(context.Background(), byID("long")) != nil {
 		t.Fatal("a refusal answered agents")
 	}
 }

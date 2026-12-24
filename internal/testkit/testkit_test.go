@@ -154,21 +154,22 @@ func TestTheFakeWorkspaces(t *testing.T) {
 		Agents: []workspaces.Agent{{AgentID: "a1", Item: w1}, {AgentID: "a2", Item: w2}, {AgentID: "free"}},
 		Works:  map[string]string{"a1": "w1"},
 	}
+	asked := []workspaces.Item{{ID: "w1", QualifiedID: "x-1"}, {ID: "w3"}}
 	var ids []string
-	for _, a := range ws.AgentsFor(ctx, []string{"w1", "w3"}) {
+	for _, a := range ws.AgentsFor(ctx, asked) {
 		ids = append(ids, a.AgentID)
 	}
 	if !slices.Equal(ids, []string{"a1", "free"}) {
 		t.Fatal(ids)
 	}
-	if len(ws.Asked) != 1 || !slices.Equal(ws.Asked[0], []string{"w1", "w3"}) {
+	if len(ws.Asked) != 1 || !slices.Equal(ws.Asked[0], asked) {
 		t.Fatal(ws.Asked)
 	}
 	if ws.WorkOf(ctx, "a1") != "w1" || ws.WorkOf(ctx, "free") != "" {
 		t.Fatal("WorkOf")
 	}
-	go ws.Deliver(ctx, "w1", "hello")
-	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0] != (testkit.Turn{WorkID: "w1", Text: "hello"}) {
+	go ws.Deliver(ctx, asked[0], "hello")
+	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0] != (testkit.Turn{WorkID: "w1", QualifiedID: "x-1", Text: "hello"}) {
 		t.Fatal(turns)
 	}
 	ws.EntityChanged(ctx, workspaces.Signal{WorkID: "w1", Status: "DONE"})
@@ -189,11 +190,11 @@ func TestTheFakeWorkspaces(t *testing.T) {
 		t.Fatal("no error")
 	}
 	// Turn answers DELIVERED unless Outcome says otherwise.
-	if got := ws.Turn(ctx, "w1", "t"); got.Outcome != workspaces.Delivered {
+	if got := ws.Turn(ctx, workspaces.Item{ID: "w1"}, "t"); got.Outcome != workspaces.Delivered {
 		t.Fatal(got)
 	}
 	ws.Outcome, ws.Detail = workspaces.NoAgent, "none"
-	if got := ws.Turn(ctx, "w1", "t"); got != (workspaces.Turn{Outcome: workspaces.NoAgent, Detail: "none"}) {
+	if got := ws.Turn(ctx, workspaces.Item{ID: "w1"}, "t"); got != (workspaces.Turn{Outcome: workspaces.NoAgent, Detail: "none"}) {
 		t.Fatal(got)
 	}
 	// WaitTurns gives up after its deadline with what it has.

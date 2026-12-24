@@ -118,18 +118,16 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 		return nil, err
 	}
 	out := []WorkWorkspaces{}
-	var asked []string
 	var items []workspaces.Item
 	for _, r := range rows {
 		if dispatched(r.Archetype.String()) {
-			asked = append(asked, r.ID)
 			items = append(items, workspaces.Item{ID: r.ID, QualifiedID: deref(r.QualifiedID)})
 		}
 	}
-	if len(asked) == 0 {
+	if len(items) == 0 {
 		return out, nil
 	}
-	byID := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, asked), items...)
+	byID := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, items), items...)
 	for _, r := range rows {
 		if agents, ok := byID[r.ID]; ok {
 			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: s.references(ctx, p.Slug, agents)})
@@ -139,7 +137,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 }
 
 // signalOf is a work item's state for its agent.
-func signalOf(e store.Entity, b blockState) workspaces.Signal {
-	return workspaces.Signal{WorkID: e.ID, Title: e.Title, Status: e.Status, Blocked: b.blocked,
+func (s Service) signalOf(ctx context.Context, e store.Entity, b blockState) workspaces.Signal {
+	return workspaces.Signal{WorkID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e), Title: e.Title, Status: e.Status, Blocked: b.blocked,
 		BlockSource: b.source, BlockedBy: b.blockedBy}
 }

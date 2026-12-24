@@ -538,9 +538,18 @@ func TestRequestFailed(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatal(strings.Join(got, "\n"))
 	}
-	if !slices.ContainsFunc(ws.Asked, func(ids []string) bool { return slices.Equal(ids, []string{"e-3"}) }) ||
-		!slices.ContainsFunc(ws.Asked, func(ids []string) bool { return slices.Equal(ids, []string{"e-4"}) }) {
-		t.Fatal(ws.Asked)
+	for _, want := range []workspaces.Item{{ID: "e-3", QualifiedID: "qits-3"}, {ID: "e-4", QualifiedID: "qits-4"}} {
+		if !slices.ContainsFunc(ws.Asked, func(items []workspaces.Item) bool { return slices.Equal(items, []workspaces.Item{want}) }) {
+			t.Fatal(ws.Asked)
+		}
+	}
+
+	// Agents that cannot be read are not called gone or missing.
+	ws.AgentsErr = errBoom
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "FAILED", nil, "ticket/qits-3"))
+	if got := f.said("p1"); len(got) != 5 || !slices.Contains(got,
+		"request-failed qits-rr-9 (FAILED; whether an agent owns it could not be read) fold c0ffee00 r-9") {
+		t.Fatal(strings.Join(got, "\n"))
 	}
 }
 

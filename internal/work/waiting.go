@@ -168,5 +168,5 @@ func (s Service) signalTheAgent(ctx context.Context, e store.Entity, now time.Ti
 	if s.D.Dispatch == nil {
 		return
 	}
-	s.D.Agents().EntityChanged(ctx, signalOf(e, blockOf(e, now)))
+	s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, e, blockOf(e, now)))
 }

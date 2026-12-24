@@ -277,7 +277,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 	}
 	// An agent that cannot be read is not an agent that is absent: the guard below must not open a
 	// room beside one that may be running.
-	read, err := r.D.Agents().ReadAgents(ctx, []string{e.ID})
+	read, err := r.D.Agents().ReadAgents(ctx, []workspaces.Item{item})
 	if err != nil {
 		r.D.Log.Warn("could not read the agents of a work item, so no refinement room is opened", "item", e.ID, "error", err)
 		return store.Refinement{}, &app.HTTPError{Status: http.StatusServiceUnavailable,

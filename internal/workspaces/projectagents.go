@@ -20,6 +20,7 @@ const (
 )
 
 // ProjectAgents is every agent a project wants. One left out is removed.
+// RepositoryID stays the wrapper's id: qits-workspaces takes no name there.
 type ProjectAgents struct {
 	ProjectSlug  string         `json:"projectSlug"`
 	RepositoryID string         `json:"repositoryId"`
@@ -38,6 +39,10 @@ type ProjectAgent struct {
 }
 
 // ProjectAgentToken is what qits-workspaces mints the agent's token with.
+// Context is the project's slug, but a refinement session's room; Entity is
+// the qualified id of that session's work item. qits-workspaces mints with the
+// technical ids it finds for both, so an agent's token does not change with
+// the id that is said.
 type ProjectAgentToken struct {
 	Kind    string `json:"kind"`
 	Context string `json:"context"`
@@ -77,12 +82,13 @@ func (r *Refused) Error() string {
 	return fmt.Sprintf("qits-workspaces answered %d: %s", r.Status, r.Message)
 }
 
-func agentsPath(projectID string) string {
-	return "/workspaces/api/projects/" + url.PathEscape(projectID) + "/agents"
+// agentsPath names the project by its slug.
+func agentsPath(project string) string {
+	return "/workspaces/api/projects/" + url.PathEscape(project) + "/agents"
 }
 
 // WantProjectAgents makes the project's agents those of want.
-func (c *Client) WantProjectAgents(ctx context.Context, projectID string, want ProjectAgents) ([]RunningAgent, error) {
+func (c *Client) WantProjectAgents(ctx context.Context, project string, want ProjectAgents) ([]RunningAgent, error) {
 	if want.Agents == nil {
 		want.Agents = []ProjectAgent{}
 	}
@@ -91,21 +97,21 @@ func (c *Client) WantProjectAgents(ctx context.Context, projectID string, want P
 		return nil, err
 	}
 	var out []RunningAgent
-	err = c.exchange(ctx, projectAgentsTimeout, http.MethodPut, agentsPath(projectID), body, &out)
+	err = c.exchange(ctx, projectAgentsTimeout, http.MethodPut, agentsPath(project), body, &out)
 	return out, err
 }
 
 // ProjectAgents are the project's agents as they are.
-func (c *Client) ProjectAgents(ctx context.Context, projectID string) ([]RunningAgent, error) {
+func (c *Client) ProjectAgents(ctx context.Context, project string) ([]RunningAgent, error) {
 	var out []RunningAgent
-	err := c.exchange(ctx, agentTimeout, http.MethodGet, agentsPath(projectID), nil, &out)
+	err := c.exchange(ctx, agentTimeout, http.MethodGet, agentsPath(project), nil, &out)
 	return out, err
 }
 
 // ProjectAgentAnswer is the last answer of the project's agent name.
-func (c *Client) ProjectAgentAnswer(ctx context.Context, projectID, name string) (AgentAnswer, error) {
+func (c *Client) ProjectAgentAnswer(ctx context.Context, project, name string) (AgentAnswer, error) {
 	var out AgentAnswer
-	err := c.exchange(ctx, agentTimeout, http.MethodGet, agentsPath(projectID)+"/"+url.PathEscape(name)+"/last-answer", nil, &out)
+	err := c.exchange(ctx, agentTimeout, http.MethodGet, agentsPath(project)+"/"+url.PathEscape(name)+"/last-answer", nil, &out)
 	return out, err
 }
 

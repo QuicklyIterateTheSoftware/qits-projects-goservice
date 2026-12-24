@@ -47,6 +47,15 @@ func (f *fake) client(t *testing.T, routes map[string]func(http.ResponseWriter, 
 	return workspaces.New(srv.URL+"/", token{}, nil)
 }
 
+// byID are items without a qualified id.
+func byID(ids ...string) []workspaces.Item {
+	var out []workspaces.Item
+	for _, id := range ids {
+		out = append(out, workspaces.Item{ID: id})
+	}
+	return out
+}
+
 func answer(status int, body string) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
@@ -84,25 +93,25 @@ func TestAgentsFor(t *testing.T) {
 	if got := c.AgentsFor(ctx, nil); len(got) != 0 {
 		t.Fatalf("none asked: %v", got)
 	}
-	got := c.AgentsFor(ctx, []string{"w1", "w1", " ", "w2"})
+	got := c.AgentsFor(ctx, byID("w1", "w1", " ", "w2"))
 	if len(got) != 2 || got[0].AgentID != "a-w1" || got[0].Item != "x-1" || got[0].Repository.Name != "x-x" || *got[0].WorkspaceRowID != 7 ||
 		*got[0].State != "ACTIVE" || *got[0].EntityID != "x-1" || *got[0].WrapperBranch != "ticket/x-1" {
 		t.Fatalf("agents: %+v", got)
 	}
 	// 120 ids are three calls of at most 50.
 	f.seen = nil
-	var many []string
+	var many []workspaces.Item
 	for i := range 120 {
-		many = append(many, fmt.Sprintf("m%d", i))
+		many = append(many, workspaces.Item{ID: fmt.Sprintf("m%d", i)})
 	}
 	if got := c.AgentsFor(ctx, many); len(got) != 120 || len(f.seen) != 3 {
 		t.Fatalf("chunks: %d agents, %d calls", len(got), len(f.seen))
 	}
 	// A chunk that fails adds nothing; the others still count.
-	if got := c.AgentsFor(ctx, []string{"bad"}); len(got) != 0 {
+	if got := c.AgentsFor(ctx, byID("bad")); len(got) != 0 {
 		t.Fatalf("refused: %v", got)
 	}
-	if got := c.AgentsFor(ctx, []string{"junk"}); len(got) != 0 {
+	if got := c.AgentsFor(ctx, byID("junk")); len(got) != 0 {
 		t.Fatalf("junk: %v", got)
 	}
 }
@@ -175,7 +184,7 @@ func TestDeliver(t *testing.T) {
 		},
 	})
 	for _, id := range []string{"w-ok", "w-none", "w-idle", "w-junk", "w-err"} {
-		c.Deliver(context.Background(), id, "(dev just commented on x-1)")
+		c.Deliver(context.Background(), workspaces.Item{ID: id}, "(dev just commented on x-1)")
 	}
 	if len(f.seen) != 5 || !strings.HasSuffix(f.seen[0], `{"workId":"w-ok","text":"(dev just commented on x-1)","compactFirst":false}`) {
 		t.Fatalf("sent: %v", f.seen)
@@ -193,11 +202,11 @@ func TestEntityChanged(t *testing.T) {
 	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w", Title: "T", Status: "IMPLEMENTING", Blocked: true, BlockSource: &explicit, BlockedBy: &by})
 	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w", Title: "T", Status: "IMPLEMENTING", Blocked: true, BlockSource: &waiting, BlockedBy: &by})
 	status = 500
-	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w", Title: "T", Status: "IMPLEMENTING"})
+	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w", QualifiedID: "x-1", Title: "T", Status: "IMPLEMENTING"})
 	want := []string{
 		`{"blockSource":"EXPLICIT","blocked":true,"blockedBy":"dev","status":"IMPLEMENTING","title":"T","workId":"w"}`,
 		`{"blockSource":"AGENT_WAITING","blocked":true,"status":"IMPLEMENTING","title":"T","workId":"w"}`,
-		`{"blocked":false,"status":"IMPLEMENTING","title":"T","workId":"w"}`,
+		`{"blocked":false,"status":"IMPLEMENTING","title":"T","workId":"x-1"}`,
 	}
 	for i, w := range want {
 		if !strings.HasSuffix(f.seen[i], w) {
@@ -210,10 +219,10 @@ func TestEntityChanged(t *testing.T) {
 func TestUnreachable(t *testing.T) {
 	c := workspaces.New("http://127.0.0.1:1", token{}, slog.New(slog.DiscardHandler))
 	ctx := context.Background()
-	if len(c.AgentsFor(ctx, []string{"w"})) != 0 || c.WorkOf(ctx, "a") != "" {
+	if len(c.AgentsFor(ctx, byID("w"))) != 0 || c.WorkOf(ctx, "a") != "" {
 		t.Fatal("answered from nowhere")
 	}
-	c.Deliver(ctx, "w", "x")
+	c.Deliver(ctx, workspaces.Item{ID: "w"}, "x")
 	c.EntityChanged(ctx, workspaces.Signal{WorkID: "w"})
 	bad := &workspaces.Client{BaseURL: "http://bad host", HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
 	if bad.WorkOf(ctx, "a") != "" {
@@ -228,6 +237,14 @@ func TestReadAgents(t *testing.T) {
 			switch r.URL.Query().Get("workId") {
 			case "bad":
 				answer(404, "<html>")(w, r)
+			case "refused":
+				answer(400, `{"message":"too many"}`)(w, r)
+			case "down":
+				answer(503, `{"message":"later"}`)(w, r)
+			case "empty":
+				answer(200, `{}`)(w, r)
+			case "null":
+				answer(200, `{"entries":null}`)(w, r)
 			case "junk":
 				answer(200, "nope")(w, r)
 			case "none":
@@ -237,8 +254,8 @@ func TestReadAgents(t *testing.T) {
 			}
 		},
 	})
-	for id, want := range map[string]int{"bad": -1, "junk": -1, "none": 0, "w": 1} {
-		if got, err := c.ReadAgents(context.Background(), []string{id}); (err != nil) != (want < 0) || len(got) != max(want, 0) {
+	for id, want := range map[string]int{"bad": -1, "refused": -1, "down": -1, "junk": -1, "empty": -1, "null": -1, "none": 0, "w": 1} {
+		if got, err := c.ReadAgents(context.Background(), byID(id)); (err != nil) != (want < 0) || len(got) != max(want, 0) {
 			t.Errorf("%s: %v %v", id, got, err)
 		}
 	}
@@ -271,7 +288,7 @@ func TestUnfinished(t *testing.T) {
 		c := (&fake{}).client(t, map[string]func(http.ResponseWriter, *http.Request){
 			"GET /workspaces/api/agent-dispatches/references": answer(200, `{"entries":[{"agent":{"agentId":"a","repositoryId":"r","workId":"w",`+tc.agent+`}}]}`),
 		})
-		got, err := c.ReadAgents(context.Background(), []string{"w"})
+		got, err := c.ReadAgents(context.Background(), byID("w"))
 		if err != nil || len(got) != 1 || (got[0].Unfinished() != "") != tc.want {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}

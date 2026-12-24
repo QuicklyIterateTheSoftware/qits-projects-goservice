@@ -164,6 +164,12 @@ func (s Service) qualifiedIDOf(ctx context.Context, e store.Entity) string {
 	return ""
 }
 
+// itemOf is e as qits-workspaces is asked of it and told: by its id alone when
+// its qualified id cannot be read now.
+func (s Service) itemOf(ctx context.Context, e store.Entity) workspaces.Item {
+	return workspaces.Item{ID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e)}
+}
+
 // branchOf is the item's wrapper branch (Java WorkBranches.of).
 func branchOf(e store.Entity, qualifiedID string) string {
 	return strings.ToLower(e.Archetype) + "/" + qualifiedID
@@ -386,7 +392,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 	moved := schedules || read != recorded.Status
 	var handedOn *workspaces.Turn
 	if made.AgentLaunch != nil && *made.AgentLaunch == skippedRunning && moved {
-		turn := s.D.Dispatch.Turn(ctx, recorded.ID, instruction)
+		turn := s.D.Dispatch.Turn(ctx, workspaces.Item{ID: recorded.ID, QualifiedID: q}, instruction)
 		handedOn = &turn
 	}
 	if recorded, err = s.setAssignee(ctx, recorded.ID, made.AgentID, q, by); err != nil {
@@ -602,16 +608,14 @@ func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotR
 		return r, err
 	}
 	var candidates []store.Entity
-	var ids []string
 	for _, e := range rows {
 		held := (e.Status == lifecycle.Refined || e.Status == lifecycle.ReadyForDev) && unmet(needs[e.ID]) > 0
 		if lifecycle.RunsPhases(e.Archetype) && e.ID != exceptID && e.Status != lifecycle.Done &&
 			e.Status != lifecycle.Dropped && e.Assignee != nil && strings.TrimSpace(*e.Assignee) != "" && !held {
 			candidates = append(candidates, e)
-			ids = append(ids, e.ID)
 		}
 	}
-	if len(ids) == 0 {
+	if len(candidates) == 0 {
 		return r, nil
 	}
 	p, err := s.q().GetProject(ctx, projectID)
@@ -623,7 +627,7 @@ func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotR
 		items[i] = resolve.ItemIn(p, e)
 	}
 	// Unreadable agents are not no agents: free slots are not known, so nothing may be dispatched.
-	read, err := s.D.Agents().ReadAgents(ctx, ids)
+	read, err := s.D.Agents().ReadAgents(ctx, items)
 	if err != nil {
 		s.D.Log.Warn("could not read the agents of the project's items, so the slots are not known", "project", projectID, "error", err)
 		return r, app.Errorf(http.StatusServiceUnavailable, "The agents of this project's items could not be read from"+

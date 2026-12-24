@@ -490,8 +490,8 @@ type Workspaces struct {
 	// lookup.
 	Adhoc    map[string]workspaces.AdhocAgent
 	AdhocErr error
-	// Asked are the work ids of each AgentsFor call.
-	Asked   [][]string
+	// Asked are the items of each AgentsFor call.
+	Asked   [][]workspaces.Item
 	turns   []Turn
 	signals []workspaces.Signal
 	// Made is what Dispatch answers, with its agent's id AgentID when
@@ -526,31 +526,31 @@ func (w *Workspaces) Dispatch(_ context.Context, repositoryID, branch string, s 
 }
 
 // Turn records the turn and answers Outcome.
-func (w *Workspaces) Turn(_ context.Context, workID, text string) workspaces.Turn {
+func (w *Workspaces) Turn(_ context.Context, item workspaces.Item, text string) workspaces.Turn {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.turns = append(w.turns, Turn{workID, text})
+	w.turns = append(w.turns, Turn{item.ID, item.QualifiedID, text})
 	if w.Outcome == "" {
 		return workspaces.Turn{Outcome: workspaces.Delivered, Detail: w.Detail}
 	}
 	return workspaces.Turn{Outcome: w.Outcome, Detail: w.Detail}
 }
 
-// Turn is one agent turn the fake was handed.
-type Turn struct{ WorkID, Text string }
+// Turn is one agent turn the fake was handed, for the item with these ids.
+type Turn struct{ WorkID, QualifiedID, Text string }
 
-// AgentsFor answers the agents of workIDs.
-func (w *Workspaces) AgentsFor(_ context.Context, workIDs []string) []workspaces.Agent {
+// AgentsFor answers the agents of items.
+func (w *Workspaces) AgentsFor(_ context.Context, items []workspaces.Item) []workspaces.Agent {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.Asked = append(w.Asked, append([]string{}, workIDs...))
+	w.Asked = append(w.Asked, slices.Clone(items))
 	if w.AgentsErr != nil {
 		return nil // the real client logs a failed lookup and answers none
 	}
 	var out []workspaces.Agent
 	for _, a := range w.Agents {
-		for _, id := range workIDs {
-			if a.Item == "" || a.Item == id || a.Item == w.name(w.itemName, id) {
+		for _, i := range items {
+			if a.Item == "" || a.Item == i.ID || a.Item == w.name(w.itemName, i.ID) {
 				out = append(out, w.readable(a))
 				break
 			}
@@ -585,11 +585,11 @@ func (w *Workspaces) readable(a workspaces.Agent) workspaces.Agent {
 func Repo(id string) workspaces.Repository { return workspaces.Repository{ID: id} }
 
 // ReadAgents is AgentsFor, or AgentsErr.
-func (w *Workspaces) ReadAgents(ctx context.Context, workIDs []string) ([]workspaces.Agent, error) {
+func (w *Workspaces) ReadAgents(ctx context.Context, items []workspaces.Item) ([]workspaces.Agent, error) {
 	if w.AgentsErr != nil {
 		return nil, w.AgentsErr
 	}
-	return w.AgentsFor(ctx, workIDs), nil
+	return w.AgentsFor(ctx, items), nil
 }
 
 // WorkOf answers the agent's work item from Works.
@@ -613,10 +613,10 @@ func (w *Workspaces) AdhocAgent(_ context.Context, agentID string) (*workspaces.
 }
 
 // Deliver records the turn.
-func (w *Workspaces) Deliver(_ context.Context, workID, text string) {
+func (w *Workspaces) Deliver(_ context.Context, item workspaces.Item, text string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.turns = append(w.turns, Turn{workID, text})
+	w.turns = append(w.turns, Turn{item.ID, item.QualifiedID, text})
 }
 
 // EntityChanged records the signal.

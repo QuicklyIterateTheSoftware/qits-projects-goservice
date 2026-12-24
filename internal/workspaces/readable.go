@@ -11,13 +11,17 @@ import (
 // repository by its name within the item's project. Until qits-4915 drops the
 // technical ids from its answers, they stand in where the readable name is
 // missing: the two functions below, itemOf and repositoryOf, are the only
-// place that reads them.
+// place that reads them. Item.name is what an item is called in a request.
 
 // Item is a work item of this service: the id it is stored under, and its
 // qualified id; "" for an item without one.
 type Item struct {
 	ID, QualifiedID string
 }
+
+// name is what qits-workspaces is told or asked of the item by: its qualified
+// id, else, for an item without one, its id.
+func (i Item) name() string { return cmp.Or(i.QualifiedID, i.ID) }
 
 // Is: named, as Agent.Item or an event has it, is this item.
 func (i Item) Is(named string) bool {

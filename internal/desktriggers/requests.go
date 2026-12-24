@@ -15,6 +15,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The release request sources read qits-release's events (qits-4031). Java
@@ -210,7 +211,8 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	if err != nil || p == nil {
 		return nil, err
 	}
-	var branches, workIDs []string
+	var branches []string
+	var items []workspaces.Item
 	for _, b := range c.Branches {
 		b = strings.TrimSpace(b)
 		if b == "" || b == "main" || slices.Contains(branches, b) {
@@ -228,18 +230,17 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Contains(workIDs, e.ID) {
-			workIDs = append(workIDs, e.ID)
+		if item := resolve.ItemIn(*p, e); !slices.Contains(items, item) {
+			items = append(items, item)
 		}
 	}
-	var agents int
-	if len(workIDs) > 0 {
-		for _, a := range r.d.Agents().AgentsFor(ctx, workIDs) {
-			if a.Active() {
-				return nil, nil
-			}
-			agents++
-		}
+	var agents []workspaces.Agent
+	var unread error
+	if len(items) > 0 {
+		agents, unread = r.d.Agents().ReadAgents(ctx, items)
+	}
+	if slices.ContainsFunc(agents, workspaces.Agent.Active) {
+		return nil, nil
 	}
 	id, err := eventID(f)
 	if err != nil {
@@ -247,9 +248,13 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	}
 	why := "its agent is gone"
 	switch {
+	case unread != nil:
+		// The desk hears of it all the same: this event does not come again.
+		r.d.Log.Warn("could not read whether an agent owns a failed release request", "request", c.ReleaseRequestQualifiedID, "error", unread)
+		why = "whether an agent owns it could not be read"
 	case len(branches) == 0:
 		why = "no agent owns it"
-	case agents == 0:
+	case len(agents) == 0:
 		why = "no agent owns " + strings.Join(branches, ", ")
 	}
 	label := c.State

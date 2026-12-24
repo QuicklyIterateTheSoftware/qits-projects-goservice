@@ -20,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The thread (Java WorkCommentController over WorkEntityDoors) and the
@@ -267,7 +268,11 @@ func (s Service) tellTheAgent(ctx context.Context, c caller.Caller, e store.Enti
 	}
 	text := "(" + who + " just commented on " + on + ")"
 	agents, detached := s.D.Agents(), context.WithoutCancel(ctx)
-	go agents.Deliver(detached, root, text)
+	item := workspaces.Item{ID: root}
+	if r, err := s.q().GetEntity(ctx, root); err == nil {
+		item = s.itemOf(ctx, r)
+	}
+	go agents.Deliver(detached, item, text)
 }
 
 // threadComment is the comment of commentID on e's thread: a comment of
@@ -477,7 +482,7 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	}
 	b := blockOf(written.Entity, s.D.Clock())
 	if was != b.blocked && (written.Archetype == lifecycle.Ticket || written.Archetype == lifecycle.Epic) {
-		s.D.Agents().EntityChanged(ctx, signalOf(written.Entity, b))
+		s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, written.Entity, b))
 		s.noteTheRoom(ctx, written.Entity)
 	}
 	return Block{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), written.ProjectID), written.Number), Archetype: enum.Of(apigen.ParseArchetype, written.Archetype), Status: written.Status, Blocked: b.blocked,

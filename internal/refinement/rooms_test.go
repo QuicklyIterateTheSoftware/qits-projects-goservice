@@ -541,8 +541,8 @@ type raceWorkspaces struct {
 	db func(string)
 }
 
-func (w raceWorkspaces) ReadAgents(_ context.Context, ids []string) ([]workspaces.Agent, error) {
-	w.db("insert into refinement (entity_id, project_id, repository_id, label, created_at) values ('" + ids[0] +
+func (w raceWorkspaces) ReadAgents(_ context.Context, items []workspaces.Item) ([]workspaces.Agent, error) {
+	w.db("insert into refinement (entity_id, project_id, repository_id, label, created_at) values ('" + items[0].ID +
 		"', 'p-alpha', 'r-wrap', 'theirs', now())")
 	return nil, nil
 }

@@ -140,17 +140,17 @@ func (d *Deps) Agents() Workspaces {
 // each logs what goes wrong and answers empty.
 type Workspaces interface {
 	// AgentsFor are the agents of the work items, removed ones too.
-	AgentsFor(ctx context.Context, workIDs []string) []workspaces.Agent
+	AgentsFor(ctx context.Context, items []workspaces.Item) []workspaces.Agent
 	// ReadAgents is AgentsFor for a caller that must tell no agent from an
 	// answer it did not get.
-	ReadAgents(ctx context.Context, workIDs []string) ([]workspaces.Agent, error)
+	ReadAgents(ctx context.Context, items []workspaces.Item) ([]workspaces.Agent, error)
 	// WorkOf is the work item an agent works on, by its qualified id or its
 	// technical one; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
 	// AdhocAgent is the active ad-hoc agent of that id; nil when it is none.
 	AdhocAgent(ctx context.Context, agentID string) (*workspaces.AdhocAgent, error)
 	// Deliver hands the agent of a work item one turn.
-	Deliver(ctx context.Context, workID, text string)
+	Deliver(ctx context.Context, item workspaces.Item, text string)
 	// EntityChanged tells the agent of a work item its new state.
 	EntityChanged(ctx context.Context, s workspaces.Signal)
 }
@@ -315,10 +315,10 @@ func (d *Deps) Desks() Desk {
 type NoWorkspaces struct{}
 
 // AgentsFor answers none.
-func (NoWorkspaces) AgentsFor(context.Context, []string) []workspaces.Agent { return nil }
+func (NoWorkspaces) AgentsFor(context.Context, []workspaces.Item) []workspaces.Agent { return nil }
 
 // ReadAgents answers none.
-func (NoWorkspaces) ReadAgents(context.Context, []string) ([]workspaces.Agent, error) {
+func (NoWorkspaces) ReadAgents(context.Context, []workspaces.Item) ([]workspaces.Agent, error) {
 	return nil, nil
 }
 
@@ -331,7 +331,7 @@ func (NoWorkspaces) AdhocAgent(context.Context, string) (*workspaces.AdhocAgent,
 }
 
 // Deliver does nothing.
-func (NoWorkspaces) Deliver(context.Context, string, string) {}
+func (NoWorkspaces) Deliver(context.Context, workspaces.Item, string) {}
 
 // EntityChanged does nothing.
 func (NoWorkspaces) EntityChanged(context.Context, workspaces.Signal) {}
@@ -344,7 +344,7 @@ type Dispatcher interface {
 	Dispatch(ctx context.Context, repositoryID, wrapperBranch string, s workspaces.Subject, instruction string) (workspaces.Dispatched, error)
 	// Turn hands the item's agent one turn and says what became of it. It
 	// never fails.
-	Turn(ctx context.Context, workID, text string) workspaces.Turn
+	Turn(ctx context.Context, item workspaces.Item, text string) workspaces.Turn
 }
 
 // ErrUnknown is a release request read that has no answer: no release

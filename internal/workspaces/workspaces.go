@@ -104,15 +104,17 @@ func (a Agent) SlotOrFallback() string {
 
 // Signal is a work item's new state, for its agent.
 type Signal struct {
-	WorkID, Title, Status string
-	Blocked               bool
+	// WorkID and QualifiedID are the item's, as Item has them.
+	WorkID, QualifiedID, Title, Status string
+	Blocked                            bool
 	// BlockSource is EXPLICIT, AGENT_WAITING or BOTH; nil when not blocked.
 	BlockSource *string
 	// BlockedBy is who set the explicit block; sent only with one.
 	BlockedBy *string
 }
 
-// LookupChunk is the most work ids one reference lookup carries.
+// LookupChunk is the most work items one reference lookup names. qits-workspaces
+// refuses more readable ids than this in one request (its refs.maxNames).
 const LookupChunk = 50
 
 // The bounds of each call, as Java's.
@@ -145,9 +147,9 @@ func New(base string, tokens httpx.TokenSource, log *slog.Logger) *Client {
 // AgentsFor are the agents of the work items, removed ones too, asked in
 // chunks of LookupChunk one after another. A chunk that fails is logged and
 // adds nothing.
-func (c *Client) AgentsFor(ctx context.Context, workIDs []string) []Agent {
+func (c *Client) AgentsFor(ctx context.Context, items []Item) []Agent {
 	var out []Agent
-	for _, chunk := range chunksOf(workIDs) {
+	for _, chunk := range chunksOf(items) {
 		agents, err := c.lookup(ctx, chunk)
 		if err != nil {
 			c.log().Warn("could not read the agents of work items, so none are reported for them", "count", len(chunk), "error", err)
@@ -159,9 +161,9 @@ func (c *Client) AgentsFor(ctx context.Context, workIDs []string) []Agent {
 
 // ReadAgents is AgentsFor, but a lookup that fails is an error and no empty
 // answer.
-func (c *Client) ReadAgents(ctx context.Context, workIDs []string) ([]Agent, error) {
+func (c *Client) ReadAgents(ctx context.Context, items []Item) ([]Agent, error) {
 	var out []Agent
-	for _, chunk := range chunksOf(workIDs) {
+	for _, chunk := range chunksOf(items) {
 		agents, err := c.lookup(ctx, chunk)
 		if err != nil {
 			return nil, err
@@ -171,17 +173,18 @@ func (c *Client) ReadAgents(ctx context.Context, workIDs []string) ([]Agent, err
 	return out, nil
 }
 
-// chunksOf are the ids, each once and none blank, by LookupChunk.
-func chunksOf(workIDs []string) [][]string {
-	var ids []string
+// chunksOf are the names of the items, each item once and none blank, by
+// LookupChunk. An item named in two chunks would have its agents twice.
+func chunksOf(items []Item) [][]string {
+	var names []string
 	seen := map[string]bool{}
-	for _, id := range workIDs {
-		if strings.TrimSpace(id) != "" && !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
+	for _, i := range items {
+		if strings.TrimSpace(i.ID) != "" && !seen[i.ID] {
+			seen[i.ID] = true
+			names = append(names, i.name())
 		}
 	}
-	return slices.Collect(slices.Chunk(ids, LookupChunk))
+	return slices.Collect(slices.Chunk(names, LookupChunk))
 }
 
 func (c *Client) lookup(ctx context.Context, chunk []string) ([]Agent, error) {
@@ -203,6 +206,9 @@ func (c *Client) lookup(ctx context.Context, chunk []string) ([]Agent, error) {
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("qits-workspaces answered an agent lookup that is no JSON: %w", err)
+	}
+	if answer.Entries == nil { // not "no agent": that is an empty list
+		return nil, fmt.Errorf("qits-workspaces answered an agent lookup without its entries: %s", clip(body))
 	}
 	var out []Agent
 	for _, e := range answer.Entries {
@@ -346,14 +352,15 @@ func (t Turn) Spoken() bool {
 	return t.Outcome == Delivered || t.Outcome == Launched || t.Outcome == Resumed
 }
 
-// Deliver hands the agent of workID one turn with text; what became of it
+// Deliver hands the agent of item one turn with text; what became of it
 // is only logged.
-func (c *Client) Deliver(ctx context.Context, workID, text string) { c.Turn(ctx, workID, text) }
+func (c *Client) Deliver(ctx context.Context, item Item, text string) { c.Turn(ctx, item, text) }
 
-// Turn hands the agent of workID one turn with text and says what became
+// Turn hands the agent of item one turn with text and says what became
 // of it. It never fails: a failure is COULD_NOT with the reason (Java
 // HttpWorkspaceAgentTurns.deliver).
-func (c *Client) Turn(ctx context.Context, workID, text string) Turn {
+func (c *Client) Turn(ctx context.Context, item Item, text string) Turn {
+	workID := item.name()
 	body, _ := json.Marshal(struct {
 		WorkID       string `json:"workId"`
 		Text         string `json:"text"`
@@ -422,12 +429,14 @@ const DispatchTimeout = 60 * time.Second
 // Dispatch makes or adopts the work item's agent and places it on
 // wrapperBranch of the wrapper repositoryID with instruction (Java
 // HttpWorkspaceAgentDispatch.dispatchAgent). Somebody waits on it, so a
-// failed exchange is a 502 HTTPError.
+// failed exchange is a 502 HTTPError. The repository goes by its id: the
+// request has no field for its project, and a name alone may be another's.
 func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch string, s Subject, instruction string) (Dispatched, error) {
 	body := []byte(`{"repositoryId":` + quote(repositoryID) + `,"wrapperBranch":` + quote(wrapperBranch))
 	add := func(name, value string) { body = append(body, []byte(`,"`+name+`":`+value)...) }
-	if s.WorkID != "" {
-		add("workId", quote(s.WorkID))
+	work := Item{ID: s.WorkID, QualifiedID: s.QualifiedID}.name()
+	if work != "" {
+		add("workId", quote(work))
 	}
 	if s.QualifiedID != "" {
 		add("entityId", quote(s.QualifiedID))
@@ -441,9 +450,9 @@ func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch strin
 	add("entityBlocked", fmt.Sprint(s.Blocked))
 	switch s.Archetype {
 	case "TICKET":
-		add("ticketId", quote(s.WorkID))
+		add("ticketId", quote(work))
 	case "EPIC":
-		add("epicId", quote(s.WorkID))
+		add("epicId", quote(work))
 	}
 	add("instruction", quote(instruction))
 	body = append(body, '}')
@@ -492,9 +501,10 @@ func quote(s string) string {
 	return string(raw)
 }
 
-// EntityChanged tells the agent of s.WorkID the work item's new state.
+// EntityChanged tells the agent of the work item its new state.
 func (c *Client) EntityChanged(ctx context.Context, s Signal) {
-	m := map[string]any{"workId": s.WorkID, "title": s.Title, "status": s.Status, "blocked": s.Blocked}
+	work := Item{ID: s.WorkID, QualifiedID: s.QualifiedID}.name()
+	m := map[string]any{"workId": work, "title": s.Title, "status": s.Status, "blocked": s.Blocked}
 	if s.BlockSource != nil {
 		m["blockSource"] = *s.BlockSource
 		if s.BlockedBy != nil && (*s.BlockSource == "EXPLICIT" || *s.BlockSource == "BOTH") {
@@ -504,7 +514,7 @@ func (c *Client) EntityChanged(ctx context.Context, s Signal) {
 	body, _ := json.Marshal(m)
 	couldNot := func(reason string, args ...any) {
 		c.log().Warn("could not tell the agent of a work item its new state; the item stands as written",
-			append([]any{"work", s.WorkID, "reason", reason}, args...)...)
+			append([]any{"work", work, "reason", reason}, args...)...)
 	}
 	status, raw, err := c.do(ctx, entityTimeout, http.MethodPost, "/workspaces/api/agent-dispatches/entity", body)
 	switch {
@@ -513,7 +523,7 @@ func (c *Client) EntityChanged(ctx context.Context, s Signal) {
 	case status/100 != 2:
 		couldNot("refused", "status", status, "body", clip(raw))
 	default:
-		c.log().Debug("told the agent of a work item its new state", "work", s.WorkID)
+		c.log().Debug("told the agent of a work item its new state", "work", work)
 	}
 }
 
