@@ -35,8 +35,7 @@ func (s *Service) Listener() eventstream.Listener {
 
 // agentActivity is qits-workspaces' event that an agent's turn began or
 // ended: the idle detection by which it says its agents what they have to
-// hear. A desk that this service leases tells the same on its own socket
-// (desk.Service.OnIdle).
+// hear.
 const agentActivity = "AgentActivityChanged"
 
 // idles: the event says that an agent without a work item, as a desk is,

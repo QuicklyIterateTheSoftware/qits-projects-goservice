@@ -1,6 +1,5 @@
 // Package server is the service's HTTP surface: the REST API under
-// /projects/api, the desk daemon's sockets and proxy under /projects, and
-// health and the OpenAPI document under /projects/q.
+// /projects/api, and health and the OpenAPI document under /projects/q.
 package server
 
 import (
@@ -40,8 +39,7 @@ func New(d *app.Deps, probes *health.Registry) http.Handler {
 var wire = apicall.Options{PlainHTML: true}
 
 // Register registers every route of the service on mux: health and the
-// OpenAPI document under /projects/q, the desk daemon's sockets and proxy, and
-// the operations of docs/openapi.yml.
+// OpenAPI document under /projects/q, and the operations of docs/openapi.yml.
 func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	q := http.NewServeMux()
 	probes.Register(q)
@@ -54,9 +52,6 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	mux.Handle("/projects/q/", http.StripPrefix("/projects", q))
 
 	guard := desks{d.Auth, d}
-	front := d.Desk.(*desk.Service) // main attaches it before it serves
-	front.Host.Register(mux, guard)
-
 	ops, failed := api.Mux(mux), app.Failed(d.Log)
 	gate := api.Gate(guard, func(op apicall.Operation, next http.Handler) http.Handler {
 		next = resolve.ProjectPath(d, op, next)
@@ -99,9 +94,8 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	apigen.RegisterRefinementPromptAttachmentController(ops, refinementAPI, gate, failed, wire)
 	apigen.RegisterRefinementPromptDraftController(ops, refinementAPI, gate, failed, wire)
 	apigen.RegisterWorkRefinementController(ops, refinementAPI, gate, failed, wire)
-	deskAPI := desk.API{Service: front}
+	deskAPI := desk.API{Service: d.Desk.(*desk.Service)} // main attaches it before it serves
 	apigen.RegisterPinsController(ops, deskAPI, gate, failed, wire)
-	apigen.RegisterAgentContainerController(ops, deskAPI, gate, failed, wire)
 	apigen.RegisterProjectAgentsController(ops, deskAPI, gate, failed, wire)
 	apigen.RegisterProjectDeskTriggersController(ops, deskAPI, gate, failed, wire)
 	apigen.RegisterProjectFrontDeskController(ops, deskAPI, gate, failed, wire)

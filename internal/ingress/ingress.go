@@ -18,8 +18,7 @@ import (
 // HealthPaths are the deployer's probes under /projects/q. The gate lets
 // them through with no credential, on an exact match. Nothing else is open:
 // the edge asks a credential for every other path on this name, the API
-// document included, and so does the gate. The daemon's dial-back carries
-// its token, so it needs no opening.
+// document included, and so does the gate.
 var HealthPaths = []string{
 	"/projects/q/health",
 	"/projects/q/health/live",

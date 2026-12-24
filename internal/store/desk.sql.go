@@ -10,149 +10,82 @@ import (
 	"time"
 )
 
-const clearFrontDeskDeliveryToken = `-- name: ClearFrontDeskDeliveryToken :execrows
-update front_desk set delivery_token_id = null, delivery_token_value = null, delivery_token_subject = null
-where project_id = $1 and delivery_token_id = $2
+const clearFrontDeskToken = `-- name: ClearFrontDeskToken :exec
+update front_desk set
+    token_id = case when token_id = $1::text then null else token_id end,
+    token_value = case when token_id = $1::text then null else token_value end,
+    session_token_id = case when session_token_id = $1::text then null else session_token_id end,
+    session_token_value = case when session_token_id = $1::text then null else session_token_value end,
+    delivery_token_id = case when delivery_token_id = $1::text then null else delivery_token_id end,
+    delivery_token_value = case when delivery_token_id = $1::text then null else delivery_token_value end
+where $1::text in (token_id, session_token_id, delivery_token_id)
 `
 
-type ClearFrontDeskDeliveryTokenParams struct {
-	ProjectID       string
-	DeliveryTokenID *string
-}
-
-func (q *Queries) ClearFrontDeskDeliveryToken(ctx context.Context, arg ClearFrontDeskDeliveryTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, clearFrontDeskDeliveryToken, arg.ProjectID, arg.DeliveryTokenID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const clearFrontDeskFailure = `-- name: ClearFrontDeskFailure :exec
-update front_desk set failure_detail = null
-where project_id = $1 and failure_detail like $2::text || '%'
-`
-
-type ClearFrontDeskFailureParams struct {
-	ProjectID string
-	Prefix    string
-}
-
-// Clears a failure that starts with the prefix.
-func (q *Queries) ClearFrontDeskFailure(ctx context.Context, arg ClearFrontDeskFailureParams) error {
-	_, err := q.db.Exec(ctx, clearFrontDeskFailure, arg.ProjectID, arg.Prefix)
+// Forgets a revoked token and keeps its subject, which names the author of
+// older comments; ClearNamedAgentToken and ClearRefinementToken do the same.
+func (q *Queries) ClearFrontDeskToken(ctx context.Context, tokenID string) error {
+	_, err := q.db.Exec(ctx, clearFrontDeskToken, tokenID)
 	return err
 }
 
-const clearFrontDeskLeaseFailure = `-- name: ClearFrontDeskLeaseFailure :exec
-update front_desk set failure_detail = null
-where project_id = $1 and failure_detail is not null
-  and failure_detail not like 'EDGE_PLANE_UNCONFIGURED%' and failure_detail not like 'TOKEN_UNAVAILABLE%'
+const clearNamedAgentToken = `-- name: ClearNamedAgentToken :exec
+update named_agent set token_id = null, token_value = null where token_id = $1::text
 `
 
-// Clears a failure a lease left; one this service decided (an unconfigured
-// edge, a token that could not be minted) stays for its own check.
-func (q *Queries) ClearFrontDeskLeaseFailure(ctx context.Context, projectID string) error {
-	_, err := q.db.Exec(ctx, clearFrontDeskLeaseFailure, projectID)
+func (q *Queries) ClearNamedAgentToken(ctx context.Context, tokenID string) error {
+	_, err := q.db.Exec(ctx, clearNamedAgentToken, tokenID)
 	return err
 }
 
-const clearNamedAgentPrompt = `-- name: ClearNamedAgentPrompt :exec
-update named_agent set pending_prompt = null
-where project_id = $1 and name = $2 and pending_prompt = $3
+const clearRefinementToken = `-- name: ClearRefinementToken :exec
+update refinement set token_id = null, token_value = null where token_id = $1::text
 `
 
-type ClearNamedAgentPromptParams struct {
-	ProjectID     string
-	Name          string
-	PendingPrompt *string
-}
-
-func (q *Queries) ClearNamedAgentPrompt(ctx context.Context, arg ClearNamedAgentPromptParams) error {
-	_, err := q.db.Exec(ctx, clearNamedAgentPrompt, arg.ProjectID, arg.Name, arg.PendingPrompt)
+func (q *Queries) ClearRefinementToken(ctx context.Context, tokenID string) error {
+	_, err := q.db.Exec(ctx, clearRefinementToken, tokenID)
 	return err
 }
 
 const deleteFrontDesk = `-- name: DeleteFrontDesk :one
-delete from front_desk where project_id = $1 returning project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces
+delete from front_desk where project_id = $1 returning on_workspaces, token_id, delivery_token_id, session_token_id
 `
 
-func (q *Queries) DeleteFrontDesk(ctx context.Context, projectID string) (FrontDesk, error) {
+type DeleteFrontDeskRow struct {
+	OnWorkspaces    bool
+	TokenID         *string
+	DeliveryTokenID *string
+	SessionTokenID  *string
+}
+
+func (q *Queries) DeleteFrontDesk(ctx context.Context, projectID string) (DeleteFrontDeskRow, error) {
 	row := q.db.QueryRow(ctx, deleteFrontDesk, projectID)
-	var i FrontDesk
+	var i DeleteFrontDeskRow
 	err := row.Scan(
-		&i.ProjectID,
-		&i.Desired,
-		&i.LastDemandAt,
-		&i.QueuedAt,
-		&i.PlacedAt,
-		&i.TokenID,
-		&i.TokenValue,
-		&i.TokenSubject,
-		&i.SpecJson,
-		&i.SpecHash,
-		&i.ReportedState,
-		&i.ReportedSpecHash,
-		&i.ReportedAt,
-		&i.FailureDetail,
-		&i.CreatedAt,
-		&i.DeliveryTokenID,
-		&i.DeliveryTokenValue,
-		&i.DeliveryTokenSubject,
-		&i.SessionTokenID,
-		&i.SessionTokenValue,
-		&i.SessionTokenSubject,
-		&i.RollRequestedAt,
-		&i.SessionID,
-		&i.LeaseID,
-		&i.TargetID,
-		&i.AdoptedVolume,
-		&i.LeaseDetail,
 		&i.OnWorkspaces,
+		&i.TokenID,
+		&i.DeliveryTokenID,
+		&i.SessionTokenID,
 	)
 	return i, err
 }
 
-const deleteLegacyPlacement = `-- name: DeleteLegacyPlacement :execrows
-delete from legacy_placement where project_id = $1
-`
-
-func (q *Queries) DeleteLegacyPlacement(ctx context.Context, projectID string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteLegacyPlacement, projectID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const deleteNamedAgents = `-- name: DeleteNamedAgents :many
-delete from named_agent where project_id = $1 returning project_id, name, surface, session_id, token_id, token_value, token_subject, last_demand_at, pending_prompt, created_at
+delete from named_agent where project_id = $1 returning token_id
 `
 
-func (q *Queries) DeleteNamedAgents(ctx context.Context, projectID string) ([]NamedAgent, error) {
+func (q *Queries) DeleteNamedAgents(ctx context.Context, projectID string) ([]*string, error) {
 	rows, err := q.db.Query(ctx, deleteNamedAgents, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []NamedAgent
+	var items []*string
 	for rows.Next() {
-		var i NamedAgent
-		if err := rows.Scan(
-			&i.ProjectID,
-			&i.Name,
-			&i.Surface,
-			&i.SessionID,
-			&i.TokenID,
-			&i.TokenValue,
-			&i.TokenSubject,
-			&i.LastDemandAt,
-			&i.PendingPrompt,
-			&i.CreatedAt,
-		); err != nil {
+		var token_id *string
+		if err := rows.Scan(&token_id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, token_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -161,7 +94,7 @@ func (q *Queries) DeleteNamedAgents(ctx context.Context, projectID string) ([]Na
 }
 
 const findNamedAgentBySubject = `-- name: FindNamedAgentBySubject :one
-select project_id, name, surface, session_id, token_id, token_value, token_subject, last_demand_at, pending_prompt, created_at from named_agent where project_id = $1 and token_subject = $2 limit 1
+select name from named_agent where project_id = $1 and token_subject = $2 limit 1
 `
 
 type FindNamedAgentBySubjectParams struct {
@@ -169,127 +102,56 @@ type FindNamedAgentBySubjectParams struct {
 	TokenSubject *string
 }
 
-func (q *Queries) FindNamedAgentBySubject(ctx context.Context, arg FindNamedAgentBySubjectParams) (NamedAgent, error) {
+func (q *Queries) FindNamedAgentBySubject(ctx context.Context, arg FindNamedAgentBySubjectParams) (string, error) {
 	row := q.db.QueryRow(ctx, findNamedAgentBySubject, arg.ProjectID, arg.TokenSubject)
-	var i NamedAgent
-	err := row.Scan(
-		&i.ProjectID,
-		&i.Name,
-		&i.Surface,
-		&i.SessionID,
-		&i.TokenID,
-		&i.TokenValue,
-		&i.TokenSubject,
-		&i.LastDemandAt,
-		&i.PendingPrompt,
-		&i.CreatedAt,
-	)
-	return i, err
+	var name string
+	err := row.Scan(&name)
+	return name, err
 }
 
 const getFrontDesk = `-- name: GetFrontDesk :one
 
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where project_id = $1
+select project_id, desired, last_demand_at, created_at, session_id, on_workspaces, token_id, token_subject,
+    delivery_token_id, delivery_token_subject, session_token_id, session_token_subject
+from front_desk where project_id = $1
 `
 
+type GetFrontDeskRow struct {
+	ProjectID            string
+	Desired              string
+	LastDemandAt         *time.Time
+	CreatedAt            time.Time
+	SessionID            *string
+	OnWorkspaces         bool
+	TokenID              *string
+	TokenSubject         *string
+	DeliveryTokenID      *string
+	DeliveryTokenSubject *string
+	SessionTokenID       *string
+	SessionTokenSubject  *string
+}
+
 // The front desk, its named agents and its trigger windows (qits-3395).
-func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (FrontDesk, error) {
+// No query names what the leased desks left (README, qits-4856), so the next
+// release can drop those columns while this one still runs.
+func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (GetFrontDeskRow, error) {
 	row := q.db.QueryRow(ctx, getFrontDesk, projectID)
-	var i FrontDesk
+	var i GetFrontDeskRow
 	err := row.Scan(
 		&i.ProjectID,
 		&i.Desired,
 		&i.LastDemandAt,
-		&i.QueuedAt,
-		&i.PlacedAt,
-		&i.TokenID,
-		&i.TokenValue,
-		&i.TokenSubject,
-		&i.SpecJson,
-		&i.SpecHash,
-		&i.ReportedState,
-		&i.ReportedSpecHash,
-		&i.ReportedAt,
-		&i.FailureDetail,
 		&i.CreatedAt,
+		&i.SessionID,
+		&i.OnWorkspaces,
+		&i.TokenID,
+		&i.TokenSubject,
 		&i.DeliveryTokenID,
-		&i.DeliveryTokenValue,
 		&i.DeliveryTokenSubject,
 		&i.SessionTokenID,
-		&i.SessionTokenValue,
 		&i.SessionTokenSubject,
-		&i.RollRequestedAt,
-		&i.SessionID,
-		&i.LeaseID,
-		&i.TargetID,
-		&i.AdoptedVolume,
-		&i.LeaseDetail,
-		&i.OnWorkspaces,
 	)
 	return i, err
-}
-
-const getLegacyPlacement = `-- name: GetLegacyPlacement :one
-select project_id, old_runner_id, engine_id, hostname, runner_name from legacy_placement where project_id = $1
-`
-
-func (q *Queries) GetLegacyPlacement(ctx context.Context, projectID string) (LegacyPlacement, error) {
-	row := q.db.QueryRow(ctx, getLegacyPlacement, projectID)
-	var i LegacyPlacement
-	err := row.Scan(
-		&i.ProjectID,
-		&i.OldRunnerID,
-		&i.EngineID,
-		&i.Hostname,
-		&i.RunnerName,
-	)
-	return i, err
-}
-
-const getNamedAgent = `-- name: GetNamedAgent :one
-select project_id, name, surface, session_id, token_id, token_value, token_subject, last_demand_at, pending_prompt, created_at from named_agent where project_id = $1 and name = $2
-`
-
-type GetNamedAgentParams struct {
-	ProjectID string
-	Name      string
-}
-
-func (q *Queries) GetNamedAgent(ctx context.Context, arg GetNamedAgentParams) (NamedAgent, error) {
-	row := q.db.QueryRow(ctx, getNamedAgent, arg.ProjectID, arg.Name)
-	var i NamedAgent
-	err := row.Scan(
-		&i.ProjectID,
-		&i.Name,
-		&i.Surface,
-		&i.SessionID,
-		&i.TokenID,
-		&i.TokenValue,
-		&i.TokenSubject,
-		&i.LastDemandAt,
-		&i.PendingPrompt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const holdNamedAgentPrompt = `-- name: HoldNamedAgentPrompt :execrows
-update named_agent set pending_prompt = $3
-where project_id = $1 and name = $2 and pending_prompt is null
-`
-
-type HoldNamedAgentPromptParams struct {
-	ProjectID     string
-	Name          string
-	PendingPrompt *string
-}
-
-func (q *Queries) HoldNamedAgentPrompt(ctx context.Context, arg HoldNamedAgentPromptParams) (int64, error) {
-	result, err := q.db.Exec(ctx, holdNamedAgentPrompt, arg.ProjectID, arg.Name, arg.PendingPrompt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const insertDeskTriggerEvent = `-- name: InsertDeskTriggerEvent :exec
@@ -388,30 +250,6 @@ func (q *Queries) InsertFrontDesk(ctx context.Context, arg InsertFrontDeskParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const insertLegacyPlacement = `-- name: InsertLegacyPlacement :exec
-insert into legacy_placement (project_id, old_runner_id, engine_id, hostname, runner_name)
-values ($1, $2, $3, $4, $5)
-`
-
-type InsertLegacyPlacementParams struct {
-	ProjectID   string
-	OldRunnerID string
-	EngineID    *string
-	Hostname    *string
-	RunnerName  *string
-}
-
-func (q *Queries) InsertLegacyPlacement(ctx context.Context, arg InsertLegacyPlacementParams) error {
-	_, err := q.db.Exec(ctx, insertLegacyPlacement,
-		arg.ProjectID,
-		arg.OldRunnerID,
-		arg.EngineID,
-		arg.Hostname,
-		arg.RunnerName,
-	)
-	return err
 }
 
 const insertNamedAgent = `-- name: InsertNamedAgent :execrows
@@ -559,102 +397,36 @@ func (q *Queries) ListFrontDeskTokenIDs(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
-const listFrontDesks = `-- name: ListFrontDesks :many
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk order by project_id
+const listMovedTokens = `-- name: ListMovedTokens :many
+select t.token_id::text as token_id, t.project_id::text as project_id from (
+    select project_id, token_id from front_desk
+    union all select project_id, session_token_id from front_desk
+    union all select project_id, delivery_token_id from front_desk
+    union all select project_id, token_id from named_agent
+    union all select project_id, token_id from refinement
+) t join front_desk f on f.project_id = t.project_id and f.on_workspaces
+where t.token_id is not null
+order by t.project_id, t.token_id
 `
 
-func (q *Queries) ListFrontDesks(ctx context.Context) ([]FrontDesk, error) {
-	rows, err := q.db.Query(ctx, listFrontDesks)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []FrontDesk
-	for rows.Next() {
-		var i FrontDesk
-		if err := rows.Scan(
-			&i.ProjectID,
-			&i.Desired,
-			&i.LastDemandAt,
-			&i.QueuedAt,
-			&i.PlacedAt,
-			&i.TokenID,
-			&i.TokenValue,
-			&i.TokenSubject,
-			&i.SpecJson,
-			&i.SpecHash,
-			&i.ReportedState,
-			&i.ReportedSpecHash,
-			&i.ReportedAt,
-			&i.FailureDetail,
-			&i.CreatedAt,
-			&i.DeliveryTokenID,
-			&i.DeliveryTokenValue,
-			&i.DeliveryTokenSubject,
-			&i.SessionTokenID,
-			&i.SessionTokenValue,
-			&i.SessionTokenSubject,
-			&i.RollRequestedAt,
-			&i.SessionID,
-			&i.LeaseID,
-			&i.TargetID,
-			&i.AdoptedVolume,
-			&i.LeaseDetail,
-			&i.OnWorkspaces,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type ListMovedTokensRow struct {
+	TokenID   string
+	ProjectID string
 }
 
-const listFrontDesksWithLease = `-- name: ListFrontDesksWithLease :many
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where lease_id is not null order by project_id
-`
-
-func (q *Queries) ListFrontDesksWithLease(ctx context.Context) ([]FrontDesk, error) {
-	rows, err := q.db.Query(ctx, listFrontDesksWithLease)
+// The tokens this service minted for the agents of the projects that
+// qits-workspaces runs, which nothing uses any more (qits-4854). What
+// qits-workspaces mints is in none of these columns.
+func (q *Queries) ListMovedTokens(ctx context.Context) ([]ListMovedTokensRow, error) {
+	rows, err := q.db.Query(ctx, listMovedTokens)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []FrontDesk
+	var items []ListMovedTokensRow
 	for rows.Next() {
-		var i FrontDesk
-		if err := rows.Scan(
-			&i.ProjectID,
-			&i.Desired,
-			&i.LastDemandAt,
-			&i.QueuedAt,
-			&i.PlacedAt,
-			&i.TokenID,
-			&i.TokenValue,
-			&i.TokenSubject,
-			&i.SpecJson,
-			&i.SpecHash,
-			&i.ReportedState,
-			&i.ReportedSpecHash,
-			&i.ReportedAt,
-			&i.FailureDetail,
-			&i.CreatedAt,
-			&i.DeliveryTokenID,
-			&i.DeliveryTokenValue,
-			&i.DeliveryTokenSubject,
-			&i.SessionTokenID,
-			&i.SessionTokenValue,
-			&i.SessionTokenSubject,
-			&i.RollRequestedAt,
-			&i.SessionID,
-			&i.LeaseID,
-			&i.TargetID,
-			&i.AdoptedVolume,
-			&i.LeaseDetail,
-			&i.OnWorkspaces,
-		); err != nil {
+		var i ListMovedTokensRow
+		if err := rows.Scan(&i.TokenID, &i.ProjectID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -690,29 +462,30 @@ func (q *Queries) ListNamedAgentTokenIDs(ctx context.Context) ([]string, error) 
 }
 
 const listNamedAgents = `-- name: ListNamedAgents :many
-select project_id, name, surface, session_id, token_id, token_value, token_subject, last_demand_at, pending_prompt, created_at from named_agent where project_id = $1 order by name
+select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name
 `
 
-func (q *Queries) ListNamedAgents(ctx context.Context, projectID string) ([]NamedAgent, error) {
+type ListNamedAgentsRow struct {
+	Name         string
+	Surface      string
+	SessionID    *string
+	LastDemandAt *time.Time
+}
+
+func (q *Queries) ListNamedAgents(ctx context.Context, projectID string) ([]ListNamedAgentsRow, error) {
 	rows, err := q.db.Query(ctx, listNamedAgents, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []NamedAgent
+	var items []ListNamedAgentsRow
 	for rows.Next() {
-		var i NamedAgent
+		var i ListNamedAgentsRow
 		if err := rows.Scan(
-			&i.ProjectID,
 			&i.Name,
 			&i.Surface,
 			&i.SessionID,
-			&i.TokenID,
-			&i.TokenValue,
-			&i.TokenSubject,
 			&i.LastDemandAt,
-			&i.PendingPrompt,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -722,193 +495,6 @@ func (q *Queries) ListNamedAgents(ctx context.Context, projectID string) ([]Name
 		return nil, err
 	}
 	return items, nil
-}
-
-const listProjectsWithPendingPrompts = `-- name: ListProjectsWithPendingPrompts :many
-select distinct project_id from named_agent where pending_prompt is not null order by project_id
-`
-
-func (q *Queries) ListProjectsWithPendingPrompts(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, listProjectsWithPendingPrompts)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var project_id string
-		if err := rows.Scan(&project_id); err != nil {
-			return nil, err
-		}
-		items = append(items, project_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const lockFrontDesk = `-- name: LockFrontDesk :one
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where project_id = $1 for update
-`
-
-// The desk row, locked for the rest of the transaction.
-func (q *Queries) LockFrontDesk(ctx context.Context, projectID string) (FrontDesk, error) {
-	row := q.db.QueryRow(ctx, lockFrontDesk, projectID)
-	var i FrontDesk
-	err := row.Scan(
-		&i.ProjectID,
-		&i.Desired,
-		&i.LastDemandAt,
-		&i.QueuedAt,
-		&i.PlacedAt,
-		&i.TokenID,
-		&i.TokenValue,
-		&i.TokenSubject,
-		&i.SpecJson,
-		&i.SpecHash,
-		&i.ReportedState,
-		&i.ReportedSpecHash,
-		&i.ReportedAt,
-		&i.FailureDetail,
-		&i.CreatedAt,
-		&i.DeliveryTokenID,
-		&i.DeliveryTokenValue,
-		&i.DeliveryTokenSubject,
-		&i.SessionTokenID,
-		&i.SessionTokenValue,
-		&i.SessionTokenSubject,
-		&i.RollRequestedAt,
-		&i.SessionID,
-		&i.LeaseID,
-		&i.TargetID,
-		&i.AdoptedVolume,
-		&i.LeaseDetail,
-		&i.OnWorkspaces,
-	)
-	return i, err
-}
-
-const lockFrontDeskByLease = `-- name: LockFrontDeskByLease :one
-select project_id, desired, last_demand_at, queued_at, placed_at, token_id, token_value, token_subject, spec_json, spec_hash, reported_state, reported_spec_hash, reported_at, failure_detail, created_at, delivery_token_id, delivery_token_value, delivery_token_subject, session_token_id, session_token_value, session_token_subject, roll_requested_at, session_id, lease_id, target_id, adopted_volume, lease_detail, on_workspaces from front_desk where lease_id = $1 for update
-`
-
-// The desk that names the lease, locked: a lease's state finds its desk by
-// the lease id, never by the owner ref.
-func (q *Queries) LockFrontDeskByLease(ctx context.Context, leaseID *string) (FrontDesk, error) {
-	row := q.db.QueryRow(ctx, lockFrontDeskByLease, leaseID)
-	var i FrontDesk
-	err := row.Scan(
-		&i.ProjectID,
-		&i.Desired,
-		&i.LastDemandAt,
-		&i.QueuedAt,
-		&i.PlacedAt,
-		&i.TokenID,
-		&i.TokenValue,
-		&i.TokenSubject,
-		&i.SpecJson,
-		&i.SpecHash,
-		&i.ReportedState,
-		&i.ReportedSpecHash,
-		&i.ReportedAt,
-		&i.FailureDetail,
-		&i.CreatedAt,
-		&i.DeliveryTokenID,
-		&i.DeliveryTokenValue,
-		&i.DeliveryTokenSubject,
-		&i.SessionTokenID,
-		&i.SessionTokenValue,
-		&i.SessionTokenSubject,
-		&i.RollRequestedAt,
-		&i.SessionID,
-		&i.LeaseID,
-		&i.TargetID,
-		&i.AdoptedVolume,
-		&i.LeaseDetail,
-		&i.OnWorkspaces,
-	)
-	return i, err
-}
-
-const lockNamedAgentPrompt = `-- name: LockNamedAgentPrompt :exec
-select set_config('idle_in_transaction_session_timeout', '30s', true),
-    pg_advisory_xact_lock(hashtextextended('named-agent-prompt/' || $1::text || '/' || $2::text, 0))
-`
-
-type LockNamedAgentPromptParams struct {
-	ProjectID string
-	Name      string
-}
-
-// One delivery of an agent's held prompt at a time, in every process, until
-// the transaction ends. An advisory lock, not the row's: the demand and the
-// session are written while the daemon answers. Postgres frees it when the
-// process dies; the timeout, longer than any call into a daemon, frees it
-// when the connection only fell silent.
-func (q *Queries) LockNamedAgentPrompt(ctx context.Context, arg LockNamedAgentPromptParams) error {
-	_, err := q.db.Exec(ctx, lockNamedAgentPrompt, arg.ProjectID, arg.Name)
-	return err
-}
-
-const saveFrontDesk = `-- name: SaveFrontDesk :exec
-update front_desk set
-    desired = $2, last_demand_at = $3, queued_at = $4, placed_at = $5,
-    token_id = $6, token_value = $7, token_subject = $8,
-    spec_json = $9, spec_hash = $10,
-    reported_state = $11, reported_spec_hash = $12, reported_at = $13,
-    failure_detail = $14, roll_requested_at = $15,
-    lease_id = $16, target_id = $17, adopted_volume = $18, lease_detail = $19
-where project_id = $1
-`
-
-type SaveFrontDeskParams struct {
-	ProjectID        string
-	Desired          string
-	LastDemandAt     *time.Time
-	QueuedAt         *time.Time
-	PlacedAt         *time.Time
-	TokenID          *string
-	TokenValue       *string
-	TokenSubject     *string
-	SpecJson         []byte
-	SpecHash         *string
-	ReportedState    *string
-	ReportedSpecHash *string
-	ReportedAt       *time.Time
-	FailureDetail    *string
-	RollRequestedAt  *time.Time
-	LeaseID          *string
-	TargetID         *string
-	AdoptedVolume    *string
-	LeaseDetail      *string
-}
-
-// Writes back every column a desk's verbs change, read under LockFrontDesk
-// or LockFrontDeskByLease.
-func (q *Queries) SaveFrontDesk(ctx context.Context, arg SaveFrontDeskParams) error {
-	_, err := q.db.Exec(ctx, saveFrontDesk,
-		arg.ProjectID,
-		arg.Desired,
-		arg.LastDemandAt,
-		arg.QueuedAt,
-		arg.PlacedAt,
-		arg.TokenID,
-		arg.TokenValue,
-		arg.TokenSubject,
-		arg.SpecJson,
-		arg.SpecHash,
-		arg.ReportedState,
-		arg.ReportedSpecHash,
-		arg.ReportedAt,
-		arg.FailureDetail,
-		arg.RollRequestedAt,
-		arg.LeaseID,
-		arg.TargetID,
-		arg.AdoptedVolume,
-		arg.LeaseDetail,
-	)
-	return err
 }
 
 const setFrontDeskDemand = `-- name: SetFrontDeskDemand :exec
@@ -926,18 +512,22 @@ func (q *Queries) SetFrontDeskDemand(ctx context.Context, arg SetFrontDeskDemand
 	return err
 }
 
-const setFrontDeskFailure = `-- name: SetFrontDeskFailure :exec
-update front_desk set failure_detail = $2 where project_id = $1
+const setFrontDeskDesired = `-- name: SetFrontDeskDesired :execrows
+update front_desk set desired = $2 where project_id = $1 and desired <> $2
 `
 
-type SetFrontDeskFailureParams struct {
-	ProjectID     string
-	FailureDetail *string
+type SetFrontDeskDesiredParams struct {
+	ProjectID string
+	Desired   string
 }
 
-func (q *Queries) SetFrontDeskFailure(ctx context.Context, arg SetFrontDeskFailureParams) error {
-	_, err := q.db.Exec(ctx, setFrontDeskFailure, arg.ProjectID, arg.FailureDetail)
-	return err
+// Whether the desk is wanted; nothing when that is what it was.
+func (q *Queries) SetFrontDeskDesired(ctx context.Context, arg SetFrontDeskDesiredParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setFrontDeskDesired, arg.ProjectID, arg.Desired)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setFrontDeskOnWorkspaces = `-- name: SetFrontDeskOnWorkspaces :exec
@@ -1013,7 +603,7 @@ type SetRefinementSessionParams struct {
 	SessionID        *string
 }
 
-// A room's session as the desk daemon last reported it.
+// A room's session as qits-workspaces last reported it.
 func (q *Queries) SetRefinementSession(ctx context.Context, arg SetRefinementSessionParams) error {
 	_, err := q.db.Exec(ctx, setRefinementSession,
 		arg.ID,
@@ -1023,122 +613,4 @@ func (q *Queries) SetRefinementSession(ctx context.Context, arg SetRefinementSes
 		arg.SessionID,
 	)
 	return err
-}
-
-const stampFrontDeskEvidence = `-- name: StampFrontDeskEvidence :exec
-update front_desk set last_demand_at = greatest(last_demand_at, $2::timestamptz)
-where project_id = $1 and desired = 'RUNNING'
-`
-
-type StampFrontDeskEvidenceParams struct {
-	ProjectID string
-	UsedAt    time.Time
-}
-
-// Daemon frames count as use, on a wanted desk only. A frame a daemon sends
-// again after a reconnect tells of an older use: it never moves the stamp back.
-func (q *Queries) StampFrontDeskEvidence(ctx context.Context, arg StampFrontDeskEvidenceParams) error {
-	_, err := q.db.Exec(ctx, stampFrontDeskEvidence, arg.ProjectID, arg.UsedAt)
-	return err
-}
-
-const stampNamedAgentEvidence = `-- name: StampNamedAgentEvidence :exec
-update named_agent set last_demand_at = greatest(last_demand_at, $3::timestamptz)
-where project_id = $1 and name = $2 and last_demand_at > $4::timestamptz
-`
-
-type StampNamedAgentEvidenceParams struct {
-	ProjectID string
-	Name      string
-	UsedAt    time.Time
-	Floor     time.Time
-}
-
-// An agent's activity counts as use, only inside its idle window. It never
-// moves the stamp back.
-func (q *Queries) StampNamedAgentEvidence(ctx context.Context, arg StampNamedAgentEvidenceParams) error {
-	_, err := q.db.Exec(ctx, stampNamedAgentEvidence,
-		arg.ProjectID,
-		arg.Name,
-		arg.UsedAt,
-		arg.Floor,
-	)
-	return err
-}
-
-const storeFrontDeskDeliveryToken = `-- name: StoreFrontDeskDeliveryToken :execrows
-update front_desk set delivery_token_id = $2, delivery_token_value = $3, delivery_token_subject = $4
-where project_id = $1 and delivery_token_id is null
-`
-
-type StoreFrontDeskDeliveryTokenParams struct {
-	ProjectID            string
-	DeliveryTokenID      *string
-	DeliveryTokenValue   *string
-	DeliveryTokenSubject *string
-}
-
-func (q *Queries) StoreFrontDeskDeliveryToken(ctx context.Context, arg StoreFrontDeskDeliveryTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, storeFrontDeskDeliveryToken,
-		arg.ProjectID,
-		arg.DeliveryTokenID,
-		arg.DeliveryTokenValue,
-		arg.DeliveryTokenSubject,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const storeFrontDeskSessionToken = `-- name: StoreFrontDeskSessionToken :execrows
-update front_desk set session_token_id = $2, session_token_value = $3, session_token_subject = $4
-where project_id = $1 and session_token_id is null
-`
-
-type StoreFrontDeskSessionTokenParams struct {
-	ProjectID           string
-	SessionTokenID      *string
-	SessionTokenValue   *string
-	SessionTokenSubject *string
-}
-
-func (q *Queries) StoreFrontDeskSessionToken(ctx context.Context, arg StoreFrontDeskSessionTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, storeFrontDeskSessionToken,
-		arg.ProjectID,
-		arg.SessionTokenID,
-		arg.SessionTokenValue,
-		arg.SessionTokenSubject,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const storeNamedAgentToken = `-- name: StoreNamedAgentToken :execrows
-update named_agent set token_id = $3, token_value = $4, token_subject = $5
-where project_id = $1 and name = $2 and token_id is null
-`
-
-type StoreNamedAgentTokenParams struct {
-	ProjectID    string
-	Name         string
-	TokenID      *string
-	TokenValue   *string
-	TokenSubject *string
-}
-
-func (q *Queries) StoreNamedAgentToken(ctx context.Context, arg StoreNamedAgentTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, storeNamedAgentToken,
-		arg.ProjectID,
-		arg.Name,
-		arg.TokenID,
-		arg.TokenValue,
-		arg.TokenSubject,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }

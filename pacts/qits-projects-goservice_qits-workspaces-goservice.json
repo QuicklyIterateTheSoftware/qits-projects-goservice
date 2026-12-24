@@ -95,6 +95,341 @@
         "references": {
           "qits-call": {
             "app": "qits-workspaces-goservice",
+            "operationId": "listProjectAgents"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "desk.Keeper"
+          }
+        }
+      },
+      "description": "desk.Keeper: listProjectAgents",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a project with a running desk named by its slug",
+          "params": {
+            "projectSlug": "contract-qits"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/workspaces/api/projects/${projectSlug}/agents",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/workspaces/api/projects/contract-qits/agents"
+      },
+      "response": {
+        "body": {
+          "content": [
+            {
+              "name": "desk",
+              "runState": "RUNNING",
+              "workspaceRowId": 1
+            }
+          ],
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[*].runState": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[*].workspaceRowId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "listWorkspaceHarnesses"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "desk.Keeper"
+          }
+        }
+      },
+      "description": "desk.Keeper: listWorkspaceHarnesses",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a workspace slot with its daemon connected",
+          "params": {
+            "agentId": "00000000-0000-4000-8000-0000000000a1",
+            "workspaceId": 1
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/workspaces/container/${workspaceId}/agents/available",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/workspaces/container/1/agents/available"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "capabilities": [
+              {
+                "authDetail": "Signed in on the shared credential volume.",
+                "authenticated": true,
+                "effortLevels": [
+                  "low"
+                ],
+                "effortSupported": true,
+                "harness": "CLAUDE",
+                "harnessVersion": "2.1.0 (Claude Code)",
+                "models": [
+                  "opus"
+                ],
+                "modelsEnumerated": false,
+                "probeDetail": "",
+                "probeFailed": false
+              }
+            ],
+            "imageVersion": "contract",
+            "reportedBy": "qits-workspace-daemon"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.capabilities": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.capabilities[*].authDetail": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].authenticated": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].effortLevels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.capabilities[*].effortLevels[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].effortSupported": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].harness": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].harnessVersion": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].models": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.capabilities[*].modelsEnumerated": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].models[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].probeDetail": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.capabilities[*].probeFailed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.imageVersion": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.reportedBy": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
             "operationId": "putProjectAgents"
           },
           "qits-trigger": {

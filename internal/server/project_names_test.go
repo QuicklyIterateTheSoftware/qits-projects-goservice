@@ -66,12 +66,11 @@ func TestAProjectNamedBySlugOrName(t *testing.T) {
 				t.Errorf("%s %s of %s: %d", route.Method, route.Path, odd, code)
 			}
 		}
-		if code, body := ask("nobody", callers["admin"]); !strings.Contains(route.Path, "/agent-container") &&
-			(code != http.StatusNotFound || !strings.Contains(body, "nobody")) {
+		if code, body := ask("nobody", callers["admin"]); code != http.StatusNotFound || !strings.Contains(body, "nobody") {
 			t.Errorf("%s %s of nobody's name: %d %s", route.Method, route.Path, code, body)
 		}
 	}
-	if routes < 20 || refused < 20 {
+	if routes < 19 || refused < 20 {
 		t.Fatalf("%d routes, %d refusals", routes, refused)
 	}
 }

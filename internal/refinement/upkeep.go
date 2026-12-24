@@ -9,7 +9,8 @@ import (
 )
 
 // MintGrace is how young a token no room claims may be before the
-// reconcile revokes it: a room may be storing it right now (Java
+// reconcile revokes it: the version before, which still mints them, may be
+// storing it right now (Java
 // RefinementTokenReconcile.MINT_GRACE).
 const MintGrace = 5 * time.Minute
 
@@ -25,7 +26,7 @@ func (r Rooms) Upkeep(ctx context.Context) {
 	tick := time.NewTicker(UpkeepInterval)
 	defer tick.Stop()
 	for {
-		if _, _, err := r.Reconcile(ctx, r.D.Clock()); err != nil {
+		if _, err := r.Reconcile(ctx, r.D.Clock()); err != nil {
 			r.D.Log.Warn("the refinement token reconcile failed; retried on the next interval", "error", err)
 		}
 		if _, err := r.Sweep(ctx); err != nil {
@@ -39,15 +40,14 @@ func (r Rooms) Upkeep(ctx context.Context) {
 	}
 }
 
-// Reconcile revokes the refinement tokens no room claims, then mints the
-// tokens rooms lack (Java RefinementTokenReconcile.reconcile). A listing
-// that failed revokes nothing.
-func (r Rooms) Reconcile(ctx context.Context, now time.Time) (revoked, minted int, err error) {
+// Reconcile revokes the refinement tokens no room claims (Java
+// RefinementTokenReconcile.reconcile). A listing that failed revokes nothing.
+func (r Rooms) Reconcile(ctx context.Context, now time.Time) (revoked int, err error) {
 	tokens := r.D.IdpTokensOf()
 	if live, ok := tokens.List(ctx); ok {
 		claimed, err := r.q().ListRefinementTokenIDs(ctx)
 		if err != nil {
-			return 0, 0, err
+			return 0, err
 		}
 		held := map[string]bool{}
 		for _, id := range claimed {
@@ -63,16 +63,7 @@ func (r Rooms) Reconcile(ctx context.Context, now time.Time) (revoked, minted in
 			}
 		}
 	}
-	bare, err := r.q().ListRefinementsWithoutToken(ctx)
-	if err != nil {
-		return revoked, 0, err
-	}
-	for _, room := range bare {
-		if r.mint(ctx, room).TokenID != nil {
-			minted++
-		}
-	}
-	return revoked, minted, nil
+	return revoked, nil
 }
 
 // Sweep discards the rooms whose work item is gone (Java

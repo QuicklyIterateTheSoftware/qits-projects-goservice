@@ -29,7 +29,7 @@ func TestTheProjectAgentsCalls(t *testing.T) {
 		"tokenSubject":"tok-desk-delivery-contract","workspaceRowId":1,"activity":null,"waitingSince":null,"messageUnheard":true,"startRefusal":null}]`
 	got, err := c.ProjectAgents(ctx, "x")
 	if err != nil || len(got) != 1 || got[0].Name != "desk" || *got[0].TokenSubject != "tok-desk-delivery-contract" || !got[0].MessageUnheard ||
-		got[0].Activity != nil || method != "GET" || path != "/workspaces/api/projects/x/agents" {
+		*got[0].WorkspaceRowID != 1 || got[0].Activity != nil || method != "GET" || path != "/workspaces/api/projects/x/agents" {
 		t.Fatalf("%s %s: %+v %v", method, path, got, err)
 	}
 	// Wanting nobody says so with an empty list, never with null.
@@ -44,6 +44,14 @@ func TestTheProjectAgentsCalls(t *testing.T) {
 	}
 	if err := c.PromptProjectAgent(ctx, "a1", "Look."); err != nil || path != "/workspaces/api/agents/a1/prompt" || body != `{"text":"Look."}` {
 		t.Fatalf("%s %s %v", path, body, err)
+	}
+	// qits-workspaces' recorded answer, golden-masters/a-workspace-slot-with-its-daemon-connected.
+	answer = `{"agents":["CLAUDE","KIMI"],"defaultAgent":"CLAUDE","imageVersion":"contract","reportedBy":"qits-workspace-daemon",
+		"capabilities":[{"harness":"CLAUDE","harnessVersion":"2.1.0","models":["opus"],"modelsEnumerated":false,"effortSupported":true,
+		"effortLevels":["low"],"authenticated":true,"authDetail":"Signed in.","probeFailed":false,"probeDetail":""}]}`
+	if can, err := c.WorkspaceHarnesses(ctx, 7); err != nil || method != "GET" || path != "/workspaces/container/7/agents/available" ||
+		can.ImageVersion != "contract" || len(can.Capabilities) != 1 || *can.Capabilities[0].Harness != "CLAUDE" || !*can.Capabilities[0].Authenticated {
+		t.Fatalf("%s: %+v %v", path, can, err)
 	}
 	status, answer = http.StatusConflict, `{"message":"removed"}`
 	var refused *workspaces.Refused

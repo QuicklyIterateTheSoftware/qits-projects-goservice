@@ -11,26 +11,6 @@ import (
 // answer.
 type API struct{ *Service }
 
-// EnsureFrontDesk answers POST /projects/api/projects/{projectId}/agent-container/ensure.
-func (a API) EnsureFrontDesk(ctx context.Context, call apigen.EnsureFrontDeskCall) (apigen.EnsureFrontDeskAnswer, error) {
-	return app.Refusals[apigen.EnsureFrontDeskAnswer]{403: apigen.EnsureFrontDesk403, 404: apigen.EnsureFrontDesk404, 409: apigen.EnsureFrontDesk409, 500: apigen.EnsureFrontDesk500, 503: apigen.EnsureFrontDesk503}.Of(a.ensureFrontDesk(ctx, call))
-}
-
-// StopFrontDesk answers POST /projects/api/projects/{projectId}/agent-container/stop.
-func (a API) StopFrontDesk(ctx context.Context, call apigen.StopFrontDeskCall) (apigen.StopFrontDeskAnswer, error) {
-	return app.Refusals[apigen.StopFrontDeskAnswer]{403: apigen.StopFrontDesk403, 404: apigen.StopFrontDesk404, 409: apigen.StopFrontDesk409, 500: apigen.StopFrontDesk500, 503: apigen.StopFrontDesk503}.Of(a.stopFrontDesk(ctx, call))
-}
-
-// GetFrontDesk answers GET /projects/api/projects/{projectId}/agent-container.
-func (a API) GetFrontDesk(ctx context.Context, call apigen.GetFrontDeskCall) (apigen.GetFrontDeskAnswer, error) {
-	return app.Refusals[apigen.GetFrontDeskAnswer]{403: apigen.GetFrontDesk403, 404: apigen.GetFrontDesk404, 409: apigen.GetFrontDesk409}.Of(a.getFrontDesk(ctx, call))
-}
-
-// DeleteFrontDesk answers DELETE /projects/api/projects/{projectId}/agent-container.
-func (a API) DeleteFrontDesk(ctx context.Context, call apigen.DeleteFrontDeskCall) (apigen.DeleteFrontDeskAnswer, error) {
-	return app.Refusals[apigen.DeleteFrontDeskAnswer]{403: apigen.DeleteFrontDesk403, 404: apigen.DeleteFrontDesk404, 409: apigen.DeleteFrontDesk409}.Of(a.deleteFrontDesk(ctx, call))
-}
-
 // ListAgents answers GET /projects/api/projects/{projectId}/agents.
 func (a API) ListAgents(ctx context.Context, call apigen.ListAgentsCall) (apigen.ListAgentsAnswer, error) {
 	return app.Refusals[apigen.ListAgentsAnswer]{403: apigen.ListAgents403, 404: apigen.ListAgents404, 503: apigen.ListAgents503}.Of(a.listAgents(ctx, call))

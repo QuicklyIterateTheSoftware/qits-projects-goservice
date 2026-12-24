@@ -67,14 +67,14 @@ var entityDocs = entitydocs.Options{
 			"replaceRefinementPromptAttachment", "getRefinementPromptAttachmentContent"),
 		"refinement_prompt_draft": entitydocs.Domain("getRefinementPromptDraft", "saveRefinementPromptDraft"),
 		// the desk
-		"front_desk":  entitydocs.Domain("getFrontDesk", "ensureFrontDesk", "stopFrontDesk"),
+		"front_desk":  entitydocs.Domain("startAgent", "promptFrontDesk", "getFrontDeskLastAnswer"),
 		"named_agent": entitydocs.Domain("listAgents", "startAgent", "promptAgent", "getAgentLastAnswer"),
 		"runner_agent": entitydocs.Technical("Who the project agents are that qits-workspaces runs, as it last " +
 			"reported them; listAgents shows their state"),
 		"desk_trigger_window": entitydocs.Domain("listDeskTriggerMessages"),
 		"desk_trigger_event":  entitydocs.Domain("listDeskTriggerMessages"),
-		"legacy_placement": entitydocs.Technical("Left from the retired front-desk runner: lets a desk's first " +
-			"lease adopt the old container and volume, then is deleted. Nothing reads it but that adoption"),
+		"legacy_placement": entitydocs.Technical("Left from the retired front-desk runner. Nothing reads or " +
+			"writes it any more; a later release drops it"),
 	},
 }
 

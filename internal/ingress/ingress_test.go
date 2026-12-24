@@ -21,23 +21,20 @@ func TestWrapWithNothingIsTheHandler(t *testing.T) {
 }
 
 // The gate lets only health through, on an exact path; everything else,
-// the API document and the daemon's sockets included, needs a credential.
+// the API document included, needs a credential.
 func TestOnlyHealthPassesTheGateAnonymously(t *testing.T) {
 	served := 0
 	h := Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { served++ }),
 		Options{Gate: &auth.Normalizer{Validator: &auth.Validator{IdpURL: "http://127.0.0.1:1/idp"}}})
 	for path, passes := range map[string]bool{
-		"/projects/q/health":                true,
-		"/projects/q/health/live":           true,
-		"/projects/q/health/ready":          true,
-		"/projects/q/health/started":        true,
-		"/projects/q/health/live/x":         false,
-		"/projects/q/health/../openapi":     false,
-		"/projects/q/openapi":               false,
-		"/projects/api/projects":            false,
-		"/projects/daemon/7":                false,
-		"/projects/daemon/stream/abc123":    false,
-		"/projects/container/7/front-desk/": false,
+		"/projects/q/health":            true,
+		"/projects/q/health/live":       true,
+		"/projects/q/health/ready":      true,
+		"/projects/q/health/started":    true,
+		"/projects/q/health/live/x":     false,
+		"/projects/q/health/../openapi": false,
+		"/projects/q/openapi":           false,
+		"/projects/api/projects":        false,
 	} {
 		served = 0
 		rec := httptest.NewRecorder()

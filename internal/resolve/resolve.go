@@ -126,16 +126,6 @@ func Project(ctx context.Context, q *store.Queries, raw string) (store.Project, 
 	return store.Project{}, app.Errorf(http.StatusNotFound, "Project not found: %s", named)
 }
 
-// ProjectID is the id of the project named names by its id or its slug, in
-// this order; empty when it names none, whose answer is the caller's.
-func ProjectID(ctx context.Context, q *store.Queries, named string) (string, error) {
-	p, found, err := projectByToken(ctx, q, named)
-	if err != nil || !found {
-		return "", err
-	}
-	return p.ID, nil
-}
-
 func projectByToken(ctx context.Context, q *store.Queries, named string) (store.Project, bool, error) {
 	if !IsToken(named) {
 		return store.Project{}, false, nil

@@ -44,12 +44,6 @@ type AgentResolvedMcpServerDto struct {
 	AllowedTools []string `json:"allowedTools"`
 }
 
-// AgentContainerResponse is the document's schema.
-type AgentContainerResponse struct {
-	// The project's front desk, as this service last observed it.
-	Container ContainerView `json:"container"`
-}
-
 // AgentHarness is the document's schema.
 type AgentHarness struct{ isAgentHarness string }
 
@@ -183,61 +177,6 @@ func (e AgentPermissionMode) MarshalText() ([]byte, error) {
 // UnmarshalText refuses a value the document lacks.
 func (e *AgentPermissionMode) UnmarshalText(text []byte) (err error) {
 	*e, err = ParseAgentPermissionMode(string(text))
-	return err
-}
-
-// AgentRuntimeStatus is the document's schema.
-type AgentRuntimeStatus struct{ isAgentRuntimeStatus string }
-
-// The values of AgentRuntimeStatus. There are no others: the zero AgentRuntimeStatus is no value, and is not written.
-var (
-	AgentRuntimeStatusRunning      = AgentRuntimeStatus{"RUNNING"}
-	AgentRuntimeStatusStopped      = AgentRuntimeStatus{"STOPPED"}
-	AgentRuntimeStatusProvisioning = AgentRuntimeStatus{"PROVISIONING"}
-	AgentRuntimeStatusFailed       = AgentRuntimeStatus{"FAILED"}
-	AgentRuntimeStatusAbsent       = AgentRuntimeStatus{"ABSENT"}
-	AgentRuntimeStatusQueued       = AgentRuntimeStatus{"QUEUED"}
-	AgentRuntimeStatusUnavailable  = AgentRuntimeStatus{"UNAVAILABLE"}
-)
-
-// ParseAgentRuntimeStatus is the AgentRuntimeStatus that s names, or an *apicall.EnumError.
-func ParseAgentRuntimeStatus(s string) (AgentRuntimeStatus, error) {
-	switch s {
-	case "RUNNING":
-		return AgentRuntimeStatusRunning, nil
-	case "STOPPED":
-		return AgentRuntimeStatusStopped, nil
-	case "PROVISIONING":
-		return AgentRuntimeStatusProvisioning, nil
-	case "FAILED":
-		return AgentRuntimeStatusFailed, nil
-	case "ABSENT":
-		return AgentRuntimeStatusAbsent, nil
-	case "QUEUED":
-		return AgentRuntimeStatusQueued, nil
-	case "UNAVAILABLE":
-		return AgentRuntimeStatusUnavailable, nil
-	}
-	return AgentRuntimeStatus{}, &apicall.EnumError{Enum: "AgentRuntimeStatus", Value: s}
-}
-
-// String is the value as the document writes it, "" for the zero AgentRuntimeStatus.
-func (e AgentRuntimeStatus) String() string { return e.isAgentRuntimeStatus }
-
-// IsZero reports whether e is no value.
-func (e AgentRuntimeStatus) IsZero() bool { return e == AgentRuntimeStatus{} }
-
-// MarshalText refuses the zero AgentRuntimeStatus.
-func (e AgentRuntimeStatus) MarshalText() ([]byte, error) {
-	if e.IsZero() {
-		return nil, &apicall.EnumError{Enum: "AgentRuntimeStatus"}
-	}
-	return []byte(e.isAgentRuntimeStatus), nil
-}
-
-// UnmarshalText refuses a value the document lacks.
-func (e *AgentRuntimeStatus) UnmarshalText(text []byte) (err error) {
-	*e, err = ParseAgentRuntimeStatus(string(text))
 	return err
 }
 
@@ -548,22 +487,6 @@ type CommentDto struct {
 	CreatedAt     Instant `json:"createdAt"`
 	UpdatedAt     Instant `json:"updatedAt"`
 	Editable      bool    `json:"editable"`
-}
-
-// ContainerView is the document's schema.
-type ContainerView struct {
-	RuntimeStatus       AgentRuntimeStatus `json:"runtimeStatus"`
-	DaemonConnected     bool               `json:"daemonConnected"`
-	DaemonVersion       *string            `json:"daemonVersion"`
-	PinnedDaemonVersion *string            `json:"pinnedDaemonVersion"`
-	DaemonVersionStale  bool               `json:"daemonVersionStale"`
-	FailureDetail       *string            `json:"failureDetail"`
-	TargetID            *UUID              `json:"targetId"`
-	// The name of the target targetId names; null when targetId is, or its name could not be
-	// read.
-	TargetName *string            `json:"targetName"`
-	Lifecycle  FrontDeskLifecycle `json:"lifecycle"`
-	QueuedAt   json.RawMessage    `json:"queuedAt"`
 }
 
 // CreateProjectRequest is the document's schema.
@@ -1576,8 +1499,7 @@ type NamedAgent struct {
 	State NamedAgentState `json:"state"`
 	// Its harness session, which the next launch resumes; null before it ran
 	SessionID *string `json:"sessionId"`
-	// The daemon's command running it now — the terminal is
-	// /projects/container/{projectId}/terminal/commands/{commandId}; null while none runs
+	// The command running it now; null while none runs
 	CommandID *string `json:"commandId"`
 	// Its agent at qits-workspaces while that service runs it, else absent: its terminal is
 	// /workspaces/agent/{agentId}/terminal then, not the one of commandId
@@ -1987,8 +1909,8 @@ type RefinementDto struct {
 	CommandID      *string `json:"commandId"`
 	DeskStatus     *string `json:"deskStatus"`
 	DeskDetail     *string `json:"deskDetail"`
-	// The address of the project's desk below this service, /projects/container/{project}/, the
-	// project named by its slug
+	// /projects/container/{project}/, the project named by its slug: where the project's desk was
+	// reached until qits-workspaces ran it. Nothing answers there any more; use agentId
 	DeskBase string `json:"deskBase"`
 	// The session's agent at qits-workspaces while that service runs it, else absent: its
 	// terminal and chat are under /workspaces/agent/{agentId}/ then, not under deskBase
@@ -4451,194 +4373,6 @@ func EnsureAgentConfigRepository409(body Refusal) EnsureAgentConfigRepositoryAns
 // EnsureAgentConfigRepository422 answers 422. Refused by the git host
 func EnsureAgentConfigRepository422(body Refusal) EnsureAgentConfigRepositoryAnswer {
 	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(422, body)}
-}
-
-// OpGetFrontDesk is the operation getFrontDesk.
-var OpGetFrontDesk = apicall.Operation{ID: "getFrontDesk", Pattern: "GET /projects/api/projects/{projectId}/agent-container"}
-
-// GetFrontDeskCall is a call of getFrontDesk.
-type GetFrontDeskCall struct{ isGetFrontDeskCall apicall.Call }
-
-// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
-func (c GetFrontDeskCall) ProjectID() string { return c.isGetFrontDeskCall.Text("path", "projectId") }
-
-// GetFrontDeskAnswer is an answer of getFrontDesk. Only the functions below make one.
-type GetFrontDeskAnswer struct{ isGetFrontDeskAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a GetFrontDeskAnswer) With(name, value string) GetFrontDeskAnswer {
-	return GetFrontDeskAnswer{a.isGetFrontDeskAnswer.With(name, value)}
-}
-
-// GetFrontDesk200 answers 200. OK
-func GetFrontDesk200(body AgentContainerResponse) GetFrontDeskAnswer {
-	return GetFrontDeskAnswer{apicall.JSON(200, body)}
-}
-
-// GetFrontDesk401 answers 401. Not Authorized
-func GetFrontDesk401() GetFrontDeskAnswer { return GetFrontDeskAnswer{apicall.Empty(401)} }
-
-// GetFrontDesk403 answers 403. A token without qits:admin, qits:admin-agent or qits:system,
-// outside its own project
-func GetFrontDesk403(body Refusal) GetFrontDeskAnswer {
-	return GetFrontDeskAnswer{apicall.JSON(403, body)}
-}
-
-// GetFrontDesk404 answers 404. It is not there
-func GetFrontDesk404(body Refusal) GetFrontDeskAnswer {
-	return GetFrontDeskAnswer{apicall.JSON(404, body)}
-}
-
-// GetFrontDesk409 answers 409. It cannot be done now, or the name names several
-func GetFrontDesk409(body Refusal) GetFrontDeskAnswer {
-	return GetFrontDeskAnswer{apicall.JSON(409, body)}
-}
-
-// OpDeleteFrontDesk is the operation deleteFrontDesk.
-var OpDeleteFrontDesk = apicall.Operation{ID: "deleteFrontDesk", Pattern: "DELETE /projects/api/projects/{projectId}/agent-container"}
-
-// DeleteFrontDeskCall is a call of deleteFrontDesk.
-type DeleteFrontDeskCall struct{ isDeleteFrontDeskCall apicall.Call }
-
-// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
-func (c DeleteFrontDeskCall) ProjectID() string {
-	return c.isDeleteFrontDeskCall.Text("path", "projectId")
-}
-
-// DeleteFrontDeskAnswer is an answer of deleteFrontDesk. Only the functions below make one.
-type DeleteFrontDeskAnswer struct{ isDeleteFrontDeskAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a DeleteFrontDeskAnswer) With(name, value string) DeleteFrontDeskAnswer {
-	return DeleteFrontDeskAnswer{a.isDeleteFrontDeskAnswer.With(name, value)}
-}
-
-// DeleteFrontDesk204 answers 204. The desk is gone, or there was none
-func DeleteFrontDesk204() DeleteFrontDeskAnswer { return DeleteFrontDeskAnswer{apicall.Empty(204)} }
-
-// DeleteFrontDesk401 answers 401. Not Authorized
-func DeleteFrontDesk401() DeleteFrontDeskAnswer { return DeleteFrontDeskAnswer{apicall.Empty(401)} }
-
-// DeleteFrontDesk403 answers 403. A token without qits:admin, qits:admin-agent or
-// qits:system, outside its own project
-func DeleteFrontDesk403(body Refusal) DeleteFrontDeskAnswer {
-	return DeleteFrontDeskAnswer{apicall.JSON(403, body)}
-}
-
-// DeleteFrontDesk404 answers 404. It is not there
-func DeleteFrontDesk404(body Refusal) DeleteFrontDeskAnswer {
-	return DeleteFrontDeskAnswer{apicall.JSON(404, body)}
-}
-
-// DeleteFrontDesk409 answers 409. It cannot be done now, or the name names several
-func DeleteFrontDesk409(body Refusal) DeleteFrontDeskAnswer {
-	return DeleteFrontDeskAnswer{apicall.JSON(409, body)}
-}
-
-// OpEnsureFrontDesk is the operation ensureFrontDesk.
-var OpEnsureFrontDesk = apicall.Operation{ID: "ensureFrontDesk", Pattern: "POST /projects/api/projects/{projectId}/agent-container/ensure"}
-
-// EnsureFrontDeskCall is a call of ensureFrontDesk.
-type EnsureFrontDeskCall struct{ isEnsureFrontDeskCall apicall.Call }
-
-// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
-func (c EnsureFrontDeskCall) ProjectID() string {
-	return c.isEnsureFrontDeskCall.Text("path", "projectId")
-}
-
-// EnsureFrontDeskAnswer is an answer of ensureFrontDesk. Only the functions below make one.
-type EnsureFrontDeskAnswer struct{ isEnsureFrontDeskAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a EnsureFrontDeskAnswer) With(name, value string) EnsureFrontDeskAnswer {
-	return EnsureFrontDeskAnswer{a.isEnsureFrontDeskAnswer.With(name, value)}
-}
-
-// EnsureFrontDesk200 answers 200. OK
-func EnsureFrontDesk200(body AgentContainerResponse) EnsureFrontDeskAnswer {
-	return EnsureFrontDeskAnswer{apicall.JSON(200, body)}
-}
-
-// EnsureFrontDesk401 answers 401. Not Authorized
-func EnsureFrontDesk401() EnsureFrontDeskAnswer { return EnsureFrontDeskAnswer{apicall.Empty(401)} }
-
-// EnsureFrontDesk403 answers 403. A token without qits:admin, qits:admin-agent or
-// qits:system, outside its own project
-func EnsureFrontDesk403(body Refusal) EnsureFrontDeskAnswer {
-	return EnsureFrontDeskAnswer{apicall.JSON(403, body)}
-}
-
-// EnsureFrontDesk404 answers 404. It is not there
-func EnsureFrontDesk404(body Refusal) EnsureFrontDeskAnswer {
-	return EnsureFrontDeskAnswer{apicall.JSON(404, body)}
-}
-
-// EnsureFrontDesk409 answers 409. It cannot be done now, or the name names several
-func EnsureFrontDesk409(body Refusal) EnsureFrontDeskAnswer {
-	return EnsureFrontDeskAnswer{apicall.JSON(409, body)}
-}
-
-// EnsureFrontDesk500 answers 500. The service failed: a credential of an attached MCP server
-// is not set
-func EnsureFrontDesk500(body Refusal) EnsureFrontDeskAnswer {
-	return EnsureFrontDeskAnswer{apicall.JSON(500, body)}
-}
-
-// EnsureFrontDesk503 answers 503. A service this one needs is not there
-func EnsureFrontDesk503(body Refusal) EnsureFrontDeskAnswer {
-	return EnsureFrontDeskAnswer{apicall.JSON(503, body)}
-}
-
-// OpStopFrontDesk is the operation stopFrontDesk.
-var OpStopFrontDesk = apicall.Operation{ID: "stopFrontDesk", Pattern: "POST /projects/api/projects/{projectId}/agent-container/stop"}
-
-// StopFrontDeskCall is a call of stopFrontDesk.
-type StopFrontDeskCall struct{ isStopFrontDeskCall apicall.Call }
-
-// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
-func (c StopFrontDeskCall) ProjectID() string { return c.isStopFrontDeskCall.Text("path", "projectId") }
-
-// StopFrontDeskAnswer is an answer of stopFrontDesk. Only the functions below make one.
-type StopFrontDeskAnswer struct{ isStopFrontDeskAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a StopFrontDeskAnswer) With(name, value string) StopFrontDeskAnswer {
-	return StopFrontDeskAnswer{a.isStopFrontDeskAnswer.With(name, value)}
-}
-
-// StopFrontDesk200 answers 200. OK
-func StopFrontDesk200(body AgentContainerResponse) StopFrontDeskAnswer {
-	return StopFrontDeskAnswer{apicall.JSON(200, body)}
-}
-
-// StopFrontDesk401 answers 401. Not Authorized
-func StopFrontDesk401() StopFrontDeskAnswer { return StopFrontDeskAnswer{apicall.Empty(401)} }
-
-// StopFrontDesk403 answers 403. A token without qits:admin, qits:admin-agent or qits:system,
-// outside its own project
-func StopFrontDesk403(body Refusal) StopFrontDeskAnswer {
-	return StopFrontDeskAnswer{apicall.JSON(403, body)}
-}
-
-// StopFrontDesk404 answers 404. It is not there
-func StopFrontDesk404(body Refusal) StopFrontDeskAnswer {
-	return StopFrontDeskAnswer{apicall.JSON(404, body)}
-}
-
-// StopFrontDesk409 answers 409. It cannot be done now, or the name names several
-func StopFrontDesk409(body Refusal) StopFrontDeskAnswer {
-	return StopFrontDeskAnswer{apicall.JSON(409, body)}
-}
-
-// StopFrontDesk500 answers 500. The service failed: a credential of an attached MCP server is
-// not set
-func StopFrontDesk500(body Refusal) StopFrontDeskAnswer {
-	return StopFrontDeskAnswer{apicall.JSON(500, body)}
-}
-
-// StopFrontDesk503 answers 503. A service this one needs is not there
-func StopFrontDesk503(body Refusal) StopFrontDeskAnswer {
-	return StopFrontDeskAnswer{apicall.JSON(503, body)}
 }
 
 // OpListAgents is the operation listAgents.
@@ -8375,43 +8109,6 @@ func RegisterProjectController(mux apicall.Mux, h ProjectControllerEndpoints, ga
 	mux.Handle(OpReconcileProject.Pattern, gate(OpReconcileProject, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ReconcileProject(ctx, ReconcileProjectCall{c})
 		return a.isReconcileProjectAnswer, err
-	}, options...)))
-}
-
-// AgentContainerControllerEndpoints are the operations of the tag Agent Container Controller.
-type AgentContainerControllerEndpoints interface {
-	// GetFrontDesk answers GET /projects/api/projects/{projectId}/agent-container.
-	// Get
-	GetFrontDesk(ctx context.Context, call GetFrontDeskCall) (GetFrontDeskAnswer, error)
-	// DeleteFrontDesk answers DELETE /projects/api/projects/{projectId}/agent-container.
-	// Delete the project's front desk: its container, its volume and its token
-	DeleteFrontDesk(ctx context.Context, call DeleteFrontDeskCall) (DeleteFrontDeskAnswer, error)
-	// EnsureFrontDesk answers POST /projects/api/projects/{projectId}/agent-container/ensure.
-	// Ensure
-	EnsureFrontDesk(ctx context.Context, call EnsureFrontDeskCall) (EnsureFrontDeskAnswer, error)
-	// StopFrontDesk answers POST /projects/api/projects/{projectId}/agent-container/stop.
-	// Stop
-	StopFrontDesk(ctx context.Context, call StopFrontDeskCall) (StopFrontDeskAnswer, error)
-}
-
-// RegisterAgentContainerController registers them on mux, each behind gate. fail is the body of a 500.
-// options, one at most, say how calls are read and answers written.
-func RegisterAgentContainerController(mux apicall.Mux, h AgentContainerControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
-	mux.Handle(OpGetFrontDesk.Pattern, gate(OpGetFrontDesk, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.GetFrontDesk(ctx, GetFrontDeskCall{c})
-		return a.isGetFrontDeskAnswer, err
-	}, options...)))
-	mux.Handle(OpDeleteFrontDesk.Pattern, gate(OpDeleteFrontDesk, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.DeleteFrontDesk(ctx, DeleteFrontDeskCall{c})
-		return a.isDeleteFrontDeskAnswer, err
-	}, options...)))
-	mux.Handle(OpEnsureFrontDesk.Pattern, gate(OpEnsureFrontDesk, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.EnsureFrontDesk(ctx, EnsureFrontDeskCall{c})
-		return a.isEnsureFrontDeskAnswer, err
-	}, options...)))
-	mux.Handle(OpStopFrontDesk.Pattern, gate(OpStopFrontDesk, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.StopFrontDesk(ctx, StopFrontDeskCall{c})
-		return a.isStopFrontDeskAnswer, err
 	}, options...)))
 }
 

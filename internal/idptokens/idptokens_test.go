@@ -2,12 +2,8 @@ package idptokens_test
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -22,66 +18,17 @@ type idp struct {
 	body   string
 	method string
 	path   string
-	sent   map[string]any
 	auth   string
 }
 
 func (f *idp) start(t *testing.T) *idptokens.Client {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.method, f.path, f.auth = r.Method, r.URL.Path, r.Header.Get("Authorization")
-		raw, _ := io.ReadAll(r.Body)
-		f.sent = nil
-		_ = json.Unmarshal(raw, &f.sent)
 		w.WriteHeader(f.status)
 		_, _ = w.Write([]byte(f.body))
 	}))
 	t.Cleanup(srv.Close)
 	return idptokens.New(srv.URL+"/idp/", "qits", "s3cret")
-}
-
-func TestCommission(t *testing.T) {
-	f := &idp{status: 201, body: `{"tokenId":"t1","token":"qits_tok_x","subject":"sub"}`}
-	c := f.start(t)
-	got, err := c.Commission(bg, "refinement", "7", map[string]string{"project": "p", "entity": "e"}, nil)
-	if err != nil || got.TokenID != "t1" || got.Token != "qits_tok_x" || got.Subject != "sub" {
-		t.Fatal(got, err)
-	}
-	if strings.Contains(got.String(), "qits_tok_x") || !strings.Contains(got.String(), "t1") {
-		t.Fatal("the value never shows in a log line:", got.String())
-	}
-	if f.method != http.MethodPost || f.path != "/idp/api/tokens" || f.auth != "Basic cWl0czpzM2NyZXQ=" {
-		t.Fatal(f.method, f.path, f.auth)
-	}
-	refs, _ := f.sent["gitRefs"].([]any)
-	if f.sent["contextKind"] != "refinement" || f.sent["contextId"] != "7" || refs == nil || len(refs) != 0 ||
-		f.sent["claims"].(map[string]any)["entity"] != "e" {
-		t.Fatal("the request states its claims and that it may push nothing", f.sent)
-	}
-	if _, err := c.Commission(bg, "k", "1", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := f.sent["claims"]; ok {
-		t.Fatal("no claims, no member", f.sent)
-	}
-
-	for _, answer := range []struct {
-		status int
-		body   string
-	}{{403, `{}`}, {500, `x`}, {201, `{"tokenId":"t1","token":"","subject":"s"}`}, {200, `no json`}} {
-		f.status, f.body = answer.status, answer.body
-		if _, err := c.Commission(bg, "refinement", "7", nil, nil); err == nil {
-			t.Fatal("refused:", answer)
-		}
-	}
-	if _, err := idptokens.New("http://127.0.0.1:1", "qits", "s").Commission(bg, "k", "1", nil, nil); err == nil {
-		t.Fatal("unreachable")
-	}
-	if _, err := idptokens.New("http://x", "qits", " ").Commission(bg, "k", "1", nil, nil); !errors.Is(err, idptokens.ErrNotWired) {
-		t.Fatal(err)
-	}
-	if _, err := idptokens.New("http://\x7f", "qits", "s").Commission(bg, "k", "1", nil, nil); err == nil {
-		t.Fatal("a broken base")
-	}
 }
 
 func TestDelete(t *testing.T) {
@@ -104,8 +51,8 @@ func TestDelete(t *testing.T) {
 			t.Fatal(a, got)
 		}
 	}
-	if f.method != http.MethodDelete || f.path != "/idp/api/tokens/a b" {
-		t.Fatal(f.method, f.path)
+	if f.method != http.MethodDelete || f.path != "/idp/api/tokens/a b" || f.auth != "Basic cWl0czpzM2NyZXQ=" {
+		t.Fatal(f.method, f.path, f.auth)
 	}
 	if c.Delete(bg, " ") || idptokens.New("http://x", "q", "").Delete(bg, "t") || idptokens.New("http://127.0.0.1:1", "q", "s").Delete(bg, "t") {
 		t.Fatal("a blank id, no secret or no idp deletes nothing")

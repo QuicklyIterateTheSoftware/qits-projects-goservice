@@ -107,6 +107,7 @@ func TestDeleteDiscardsOnlyWhenItDeletes(t *testing.T) {
 
 	ticket := f.item("alpha", "TICKET", "t", "REPORTED")
 	tid := roomID(f.open(ticket))
+	f.hold("t", "tok-2")
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha"}, "qits:desk")
 	f.must(200, "DELETE", "/work/"+ticket, desk, nil)
 	f.refused(404, "No refinement "+tid, "GET", "/refinements/"+tid, f.admin, nil)
@@ -116,16 +117,12 @@ func TestDeleteDiscardsOnlyWhenItDeletes(t *testing.T) {
 }
 
 // Resolving the item revokes its room's token (Java
-// RefinementTokenTest.resolvingTheEntityRevokesItsRoomsToken); a room opened
-// for an item is bound to it (openingARoomMintsItsTokenBoundToItsEntity).
+// RefinementTokenTest.resolvingTheEntityRevokesItsRoomsToken).
 func TestResolvingRevokesTheRoomsToken(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
 	f.open(qid)
-	if len(f.tokens.claims) != 1 || f.tokens.claims[0]["entity"] != "t" || f.tokens.claims[0]["project"] != "p-alpha" ||
-		f.tokens.minted[0] != "1" {
-		t.Fatal(f.tokens.claims, f.tokens.minted)
-	}
+	f.hold("t", "tok-1")
 	f.must(200, "POST", "/work/"+qid+"/status", f.admin, statusBody("DROPPED"))
 	if gone := f.tokens.gone(); len(gone) != 1 || gone[0] != "tok-1" {
 		t.Fatal(gone)
@@ -176,6 +173,7 @@ func TestAStoreThatRefusesTheWrite(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
 	f.open(qid)
+	f.hold("t", "tok-1")
 	design := f.must(201, "POST", "/refinements/1/designs", f.admin, map[string]any{"title": "Page", "html": "<p>"})["id"].(string)
 	image := f.must(201, "POST", "/refinements/1/prompt-attachments", f.admin,
 		map[string]any{"label": "Flow", "source": "SKETCH", "dataBase64": b64(png)})["id"].(string)

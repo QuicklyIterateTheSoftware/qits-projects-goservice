@@ -15,7 +15,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -60,15 +59,13 @@ type backend struct {
 	env      *testkit.Env
 	githost  *testkit.Githost
 	agents   *testkit.Workspaces
-	leases   *testkit.Leases
 	consumer string // the recorded caller: the person dev with qits:admin and qits:system
 	bearers  map[string]string
 }
 
 func newBackend(t testing.TB) *backend {
 	t.Helper()
-	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{},
-		leases: &testkit.Leases{}}
+	b := &backend{t: t, githost: &testkit.Githost{}, agents: &testkit.Workspaces{}, bearers: map[string]string{}}
 	b.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = b.githost
 		d.Workspaces = b.agents
@@ -80,9 +77,6 @@ func newBackend(t testing.TB) *backend {
 		b.agents.Outcome = workspaces.NoAgent
 		d.Dispatch = b.agents
 		d.Registrar = registered{}
-		// qits-system's leases, faked as Java's recorder fakes them. With no domain configured a
-		// desk that is wanted stays QUEUED with no detail, as Java's recording shows it.
-		d.Desk.(*desk.Service).Leases = b.leases
 	})
 	b.consumer = b.env.Idp.Person(t, "qits:admin", "qits:system")
 	return b

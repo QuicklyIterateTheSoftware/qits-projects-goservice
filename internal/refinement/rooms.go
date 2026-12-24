@@ -2,11 +2,9 @@
 // APIs): one room per REPORTED epic or ticket, a session of the project's
 // front desk, with its prompt draft, prompt images and HTML designs.
 //
-// A room holds its own token at qits-idp (kind refinement), minted when the
-// room opens and revoked when it goes; the reconcile mints what is missing
-// and revokes what no room claims. The desk that runs the room's session is
-// qits-3395's: until then a room's desk status is read from its demand, and
-// nothing is pushed to a desk daemon.
+// qits-workspaces runs the session (qits-4854) and mints its token. A room
+// opened before that may still hold a token of its own: it is revoked when the
+// room goes.
 package refinement
 
 import (
@@ -26,7 +24,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/daemon"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -47,6 +44,11 @@ const (
 	// TokenKind is the context kind of a room's token at qits-idp.
 	TokenKind = "refinement"
 )
+
+// containerPrefix goes before the project in a room's deskBase, the address of
+// the desk's daemon. Nothing answers there since qits-workspaces runs the
+// sessions; the field stays until no consumer reads it.
+const containerPrefix = "/projects/container/"
 
 // The topics of a room's hints (Java RefinementChangeHint.Topic, lower case
 // with hyphens).
@@ -249,7 +251,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 	existing, err := r.q().GetRefinementByEntity(ctx, e.ID)
 	switch {
 	case err == nil:
-		room := r.mint(ctx, existing)
+		room := existing
 		now := r.D.Clock()
 		others, err := r.running(ctx, room.ProjectID, now)
 		if err != nil {
@@ -325,14 +327,13 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (store.Refinement, erro
 		if err != nil {
 			return store.Refinement{}, err
 		}
-		return r.mint(ctx, won), nil
+		return won, nil
 	}
 	if err != nil {
 		return store.Refinement{}, err
 	}
 	r.D.Log.Info("opened a refinement room as a session of the project's front desk", "refinement", room.ID,
 		"entity", e.ID, "project", p.ID)
-	room = r.mint(ctx, room)
 	r.announce(ctx, room, "ROOM")
 	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
 	return room, nil
@@ -363,7 +364,6 @@ func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
 // ensure asks for the room's session (Java RefinementService.ensure): a
 // room not wanted yet must fit under the cap.
 func (r Rooms) ensure(ctx context.Context, room store.Refinement) (store.Refinement, error) {
-	room = r.mint(ctx, room)
 	now := r.D.Clock()
 	if !r.wanted(room, now) {
 		p, err := r.project(ctx, room.ProjectID)
@@ -398,7 +398,7 @@ func (r Rooms) stop(ctx context.Context, room store.Refinement) (store.Refinemen
 }
 
 // discard deletes the room (its draft, images and designs with it) and
-// revokes its token (Java RefinementService.discard).
+// revokes the token it still holds (Java RefinementService.discard).
 func (r Rooms) discard(ctx context.Context, room store.Refinement) error {
 	if _, err := r.q().DeleteRefinement(ctx, room.ID); err != nil {
 		return err
@@ -427,36 +427,6 @@ func (r Rooms) DiscardOf(ctx context.Context, entityID string) {
 	if err := r.discard(ctx, room); err != nil {
 		r.D.Log.Warn("could not discard a refinement room", "refinement", room.ID, "error", err)
 	}
-}
-
-// mint gives a room without a token its own, and answers the room as it
-// stands (Java RefinementService.mintTokenIfMissing). It never fails: a
-// mint that fails is a warning, and the reconcile mints it later. A token
-// another writer beat this one to is revoked.
-func (r Rooms) mint(ctx context.Context, room store.Refinement) store.Refinement {
-	if room.TokenID != nil {
-		return room
-	}
-	tokens := r.D.IdpTokensOf()
-	issued, err := tokens.Commission(ctx, TokenKind, strconv.FormatInt(room.ID, 10),
-		map[string]string{"project": room.ProjectID, "entity": room.EntityID}, []string{})
-	if err != nil {
-		r.D.Log.Warn("could not mint a refinement room's token; the token reconcile retries it", "refinement", room.ID,
-			"entity", room.EntityID, "error", err)
-		return room
-	}
-	stored, err := r.q().StoreRefinementToken(ctx, store.StoreRefinementTokenParams{ID: room.ID, TokenID: &issued.TokenID,
-		TokenValue: &issued.Token, TokenSubject: &issued.Subject})
-	if err != nil || stored == 0 {
-		tokens.Delete(ctx, issued.TokenID)
-		if current, err := r.q().GetRefinement(ctx, room.ID); err == nil {
-			return current
-		}
-		return room
-	}
-	room.TokenID, room.TokenValue, room.TokenSubject = &issued.TokenID, &issued.Token, &issued.Subject
-	r.D.Log.Info("minted a refinement room's token", "refinement", room.ID, "entity", room.EntityID, "subject", issued.Subject)
-	return room
 }
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -489,7 +459,7 @@ func (r Rooms) view(ctx context.Context, room store.Refinement) Dto {
 	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified,
 		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Raw(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
-		DeskStatus: desk, DeskDetail: detail, DeskBase: daemon.ContainerPrefix + cmp.Or(slug, room.ProjectID) + "/", AgentID: enum.Or(agent),
+		DeskStatus: desk, DeskDetail: detail, DeskBase: containerPrefix + cmp.Or(slug, room.ProjectID) + "/", AgentID: enum.Or(agent),
 		AgentActivity: nil}
 }
 

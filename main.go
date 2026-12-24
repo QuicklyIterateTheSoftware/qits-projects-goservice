@@ -155,8 +155,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	listeners := work.Listeners(d)
 	triggers := desktriggers.New(d)
 	listeners = append(listeners, triggers.Listener())
-	var desks *desk.Service
-	listeners = append(listeners, desk.LeaseListener(func() *desk.Service { return desks }))
 	listeners = certificateListener(listeners, certificate)
 	bus, err := eventstream.New(eventstream.Options{
 		Tokens:        tokens,
@@ -176,15 +174,13 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	go bus.Run(ctx)
 
 	refinement.Attach(d)
-	system := systemleases.New(cfg.Desk.SystemURL, tokens)
-	d.Capacity = system
-	desks = desk.Attach(d, system)
+	d.Capacity = systemleases.New(cfg.Desk.SystemURL, tokens)
+	desks := desk.Attach(d)
 	desks.Runner = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("projectagents"))
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
 	triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
-	desks.OnIdle = triggers.Wake
 	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)
-	// The rooms' tokens and orphans, at boot and every hour.
+	// The rooms' leftover tokens and orphans, at boot and every hour.
 	go refinement.Rooms{D: d}.Upkeep(ctx)
 
 	// The boot passes: every project's project.yml re-asserted, every idea's

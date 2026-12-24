@@ -1,19 +1,13 @@
 // Package idptokens is this service's client of qits-idp's commissioned
-// tokens, <idp>/api/tokens: opaque qits_tok_ values the edge introspects.
-// Java's idphost.IdpTokens. Only a client with qits:system may commission one,
-// and this service's client is one; every call carries HTTP Basic with the
-// service's own client id and secret.
-//
-// A token's value is answered once, by Commission. It is never logged and
-// never part of an error.
+// tokens, <idp>/api/tokens (Java's idphost.IdpTokens). It lists and deletes what
+// is left of the tokens this service commissioned for desks and refinement
+// rooms; qits-workspaces commissions what their agents run on (qits-4854).
+// Every call carries HTTP Basic with the service's own client id and secret.
 package idptokens
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -22,25 +16,12 @@ import (
 	"time"
 )
 
-// Issued is a commissioned token. Token is the value: never log it.
-type Issued struct {
-	TokenID, Token, Subject string
-}
-
-// String leaves the value out, so a log line of an Issued is safe.
-func (i Issued) String() string {
-	return "Issued[tokenId=" + i.TokenID + ", subject=" + i.Subject + "]"
-}
-
 // Live is one live token of this service's, as a listing reads it. Never a value.
 type Live struct {
 	TokenID, ContextKind, ContextID string
 	// CreatedAt is the zero time when qits-idp answered none.
 	CreatedAt time.Time
 }
-
-// ErrNotWired: the service has no client secret, so it can commission nothing.
-var ErrNotWired = errors.New("idptokens: this service has no idp client secret")
 
 // Client calls qits-idp's tokens API.
 type Client struct {
@@ -60,36 +41,6 @@ func New(base, clientID, secret string) *Client {
 
 func (c *Client) enabled() bool { return c != nil && strings.TrimSpace(c.Secret) != "" }
 
-// Commission commissions a token of kind for contextID with claims (left out
-// when empty), allowed to push gitRefs (an empty list: nothing).
-func (c *Client) Commission(ctx context.Context, kind, contextID string, claims map[string]string, gitRefs []string) (Issued, error) {
-	if !c.enabled() {
-		return Issued{}, ErrNotWired
-	}
-	body := map[string]any{"contextKind": kind, "contextId": contextID, "gitRefs": append([]string{}, gitRefs...)}
-	if len(claims) > 0 {
-		body["claims"] = claims
-	}
-	raw, _ := json.Marshal(body)
-	doing := "commissioning a " + kind + " token for " + contextID
-	status, answer, err := c.do(ctx, http.MethodPost, "", raw)
-	switch {
-	case err != nil:
-		return Issued{}, fmt.Errorf("idptokens: qits-idp unreachable %s: %w", doing, err)
-	case status != http.StatusCreated && status != http.StatusOK:
-		return Issued{}, fmt.Errorf("idptokens: qits-idp answered %d %s", status, doing)
-	}
-	var out struct {
-		TokenID string `json:"tokenId"`
-		Token   string `json:"token"`
-		Subject string `json:"subject"`
-	}
-	if json.Unmarshal(answer, &out) != nil || blank(out.TokenID) || blank(out.Token) || blank(out.Subject) {
-		return Issued{}, fmt.Errorf("idptokens: qits-idp answered a token commission for %s with no usable token", contextID)
-	}
-	return Issued{TokenID: out.TokenID, Token: out.Token, Subject: out.Subject}, nil
-}
-
 // notFound is the code, in the field error, of qits-idp's 404 for a token it
 // does not hold.
 const notFound = "not_found"
@@ -101,7 +52,7 @@ func (c *Client) Delete(ctx context.Context, tokenID string) bool {
 	if !c.enabled() || blank(tokenID) {
 		return false
 	}
-	status, answer, err := c.do(ctx, http.MethodDelete, "/"+url.PathEscape(tokenID), nil)
+	status, answer, err := c.do(ctx, http.MethodDelete, "/"+url.PathEscape(tokenID))
 	if err != nil {
 		return false
 	}
@@ -121,7 +72,7 @@ func (c *Client) List(ctx context.Context) (live []Live, ok bool) {
 	if !c.enabled() {
 		return nil, false
 	}
-	status, answer, err := c.do(ctx, http.MethodGet, "", nil)
+	status, answer, err := c.do(ctx, http.MethodGet, "")
 	if err != nil || status != http.StatusOK {
 		return nil, false
 	}
@@ -145,19 +96,12 @@ func (c *Client) List(ctx context.Context) (live []Live, ok bool) {
 	return live, true
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
-	var reader io.Reader
-	if body != nil {
-		reader = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+"/api/tokens"+path, reader)
+func (c *Client) do(ctx context.Context, method, path string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+"/api/tokens"+path, nil)
 	if err != nil {
 		return 0, nil, err
 	}
 	req.SetBasicAuth(c.ClientID, c.Secret)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		return 0, nil, err

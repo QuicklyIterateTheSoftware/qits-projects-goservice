@@ -78,7 +78,6 @@ func TestWiredRoomsAndUnwiredDesk(t *testing.T) {
 	desk.RoomsChanged(ctx, "p")
 	desk.ProjectChanged(ctx, "p")
 	desk.ProjectDeleting(ctx, "p")
-	desk.EntityChanged(ctx, "p", "e")
 	if (&app.Deps{Desk: app.NoDesk{}}).Desks() != (app.NoDesk{}) {
 		t.Fatal("a set desk is not used")
 	}

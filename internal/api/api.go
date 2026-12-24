@@ -7,8 +7,7 @@
 // Not here: release requests (epic qits-3367, qits-release; but for the
 // wrapper-closings read, qits-3873, which reads qits-release) and repositories
 // (epic qits-3368, the githost). README.md lists every Java route and where
-// it goes. The desk daemon's sockets and proxy are no operations: see
-// daemon.Host.Register.
+// it goes.
 package api
 
 import (
@@ -242,11 +241,6 @@ var Routes = []Route{
 	op(apigen.OpGetAgentSurface, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpUpdateAgentSurface, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpListAgentSurfaceRevisions, Admin, AdminAgent, DeskAdmin, Agent),
-	// AgentContainerController.
-	op(apigen.OpEnsureFrontDesk, Admin, AdminAgent, DeskAdmin),
-	op(apigen.OpStopFrontDesk, Admin, AdminAgent, DeskAdmin),
-	op(apigen.OpGetFrontDesk, Admin, AdminAgent, DeskAdmin, Agent),
-	op(apigen.OpDeleteFrontDesk, Admin, AdminAgent, DeskAdmin),
 	// PinsController.
 	op(apigen.OpListLaunchPins, Admin, AdminAgent, DeskAdmin, System, Agent),
 	// ProjectAgentsController.

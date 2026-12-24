@@ -15,7 +15,8 @@ func room(entity, project string, created int) store.InsertRefinementParams {
 }
 
 func TestRefinementRooms(t *testing.T) {
-	q := store.New(testkit.Database(t))
+	pool := testkit.Database(t)
+	q := store.New(pool)
 	a, err := q.InsertRefinement(bg, room("e1", "p", 2))
 	if err != nil || a.ID == 0 || a.LastDemandAt == nil || !a.LastDemandAt.Equal(at(2)) || a.TokenID != nil {
 		t.Fatal("a new room is asked for at its creation", a, err)
@@ -70,18 +71,8 @@ func TestRefinementRooms(t *testing.T) {
 	if l, _ := q.ListRefinementTokenIDs(bg); len(l) != 0 {
 		t.Fatal(l)
 	}
-	token := store.StoreRefinementTokenParams{ID: a.ID, TokenID: ptr("t1"), TokenValue: ptr("v1"), TokenSubject: ptr("s1")}
-	if n, err := q.StoreRefinementToken(bg, token); err != nil || n != 1 {
-		t.Fatal(n, err)
-	}
-	token.TokenID = ptr("t2")
-	if n, _ := q.StoreRefinementToken(bg, token); n != 0 {
-		t.Fatal("a room holding a token keeps it", n)
-	}
+	run(t, pool, "update refinement set token_id = 't1' where entity_id = 'e1'")
 	if l, _ := q.ListRefinementTokenIDs(bg); len(l) != 1 || l[0] != "t1" {
-		t.Fatal(l)
-	}
-	if l, _ := q.ListRefinementsWithoutToken(bg); len(l) != 2 || l[0].ID != b.ID || l[1].ID != other.ID {
 		t.Fatal(l)
 	}
 

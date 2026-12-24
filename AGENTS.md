@@ -41,13 +41,11 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
 - **Shared rules have one home.** Which project a caller may write is `internal/access`; the work
   item or project a name resolves to is `internal/resolve`; Java's whitespace and one-line text
   rules are `internal/wording`. A feature package calls them and never copies them.
-- **Desks and dispatch seams.** Calls to qits-system go through `systemleases.Leases` and calls
-  to qits-workspaces go through `app.Deps.Dispatch`. Never add a timer that prompts a desk (owner
+- **Desks and dispatch seams.** Calls to qits-system go through `app.Deps.Capacity`, dispatches
+  through `app.Deps.Dispatch` and a project's own agents through `desk.Runner` (both qits-workspaces). Never add a timer that prompts a desk (owner
   ruling). New acting event listeners go in `work.Listeners`.
 - **Release requests are read through `app.ReleaseRequests`.** Never add release tables; a new
   release read is a method there, answered by qits-release.
-- **A desk spec holds credentials.** Never log it, publish it or put it in an error or answer;
-  `TestTheSpecNeverLeaks` checks it.
 - A Postgres query is SQL compiled by sqlc on pgx (the first feature with tables adds `sqlc.yaml`);
   commit the generated code.
 - Never edit an applied migration; add `V<next>__<name>.sql`.

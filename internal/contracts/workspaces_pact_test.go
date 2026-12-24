@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
@@ -253,6 +254,36 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
 				got, err := c.ProjectAgents(ctx, op.Params["projectSlug"])
 				if err == nil && (len(got) != 1 || got[0].Name != "desk" || got[0].TokenSubject == nil) {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		// What the harnesses can do, for the catalogue: where the project's agents run, and that
+		// workspace's report.
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: "a project with a running desk named by its slug",
+			OperationID: "listProjectAgents", Client: workspacesClient, Consumes: []string{"[].name", "[].runState", "[].workspaceRowId"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.ProjectAgents(ctx, op.Params["projectSlug"])
+				if err == nil && (len(got) != 1 || got[0].RunState != "RUNNING" || got[0].WorkspaceRowID == nil) {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: "a workspace slot with its daemon connected",
+			OperationID: "listWorkspaceHarnesses", Client: workspacesClient,
+			Consumes: []string{"imageVersion", "reportedBy", "capabilities[].harness", "capabilities[].harnessVersion", "capabilities[].models",
+				"capabilities[].modelsEnumerated", "capabilities[].effortSupported", "capabilities[].effortLevels",
+				"capabilities[].authenticated", "capabilities[].authDetail", "capabilities[].probeFailed", "capabilities[].probeDetail"},
+			AnyLength: []string{"capabilities", "capabilities[].models", "capabilities[].effortLevels"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				workspace, err := strconv.ParseInt(op.Params["workspaceId"], 10, 64)
+				if err != nil {
+					return err
+				}
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.WorkspaceHarnesses(ctx, workspace)
+				if err == nil && (got.ImageVersion == "" || len(got.Capabilities) != 1 || got.Capabilities[0].Harness == nil) {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err

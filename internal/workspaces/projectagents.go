@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
 
 // The project agents (qits-4854): the desk, the named agents and the
@@ -57,7 +60,9 @@ type RunningAgent struct {
 	SessionID    *string `json:"sessionId"`
 	CommandID    *string `json:"commandId"`
 	TokenSubject *string `json:"tokenSubject"`
-	Activity     *string `json:"activity"`
+	// WorkspaceRowID is the workspace it runs in; nil until it has one.
+	WorkspaceRowID *int64  `json:"workspaceRowId"`
+	Activity       *string `json:"activity"`
 	// WaitingSince is since when it has sat idle; nil while it works.
 	WaitingSince   *time.Time `json:"waitingSince"`
 	MessageUnheard bool       `json:"messageUnheard"`
@@ -123,6 +128,14 @@ func (c *Client) PromptProjectAgent(ctx context.Context, agentID, text string) e
 		return err
 	}
 	return c.exchange(ctx, promptTimeout, http.MethodPost, "/workspaces/api/agents/"+url.PathEscape(agentID)+"/prompt", body, nil)
+}
+
+// WorkspaceHarnesses is what the harnesses in a workspace can do, as its
+// daemon probed them at its start: no capabilities until it has.
+func (c *Client) WorkspaceHarnesses(ctx context.Context, workspace int64) (apigen.CapabilityReportRequest, error) {
+	var out apigen.CapabilityReportRequest
+	err := c.exchange(ctx, agentTimeout, http.MethodGet, "/workspaces/container/"+strconv.FormatInt(workspace, 10)+"/agents/available", nil, &out)
+	return out, err
 }
 
 func (c *Client) exchange(ctx context.Context, timeout time.Duration, method, path string, body []byte, into any) error {
