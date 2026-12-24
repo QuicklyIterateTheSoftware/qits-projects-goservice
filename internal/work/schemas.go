@@ -205,7 +205,7 @@ func setExpected(spec lifecycle.Spec, props *ojson.Map) {
 	props.Set(wireExpectedName, nullable(textSchema("Who holds it now, by name, as its writer knows it; user:<name> and agent:<name> say"+
 		" which of the two. For a holder without an id; else state expectedAssigneeId. Null is nobody.")))
 	props.Set(wireExpectedID, nullable(textSchema("Who holds it now, by id, as its writer knows it; null is nobody. A write that changes"+
-		" the assignee is a 409 when somebody else holds the item. A project agent has to state it to change the assignee of an item that somebody else holds.")))
+		" the assignee is a 409 when somebody else holds the item. To take an item from its holder, state them here or send the query parameter overwriteAssignee=true.")))
 }
 
 func nullable(fragment *ojson.Map) *ojson.Map {

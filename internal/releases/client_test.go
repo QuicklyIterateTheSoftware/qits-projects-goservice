@@ -34,10 +34,10 @@ func listed(ids ...string) map[string]string {
 
 // ledger fakes qits-release's branch deliveries and project release request
 // reads in their real shape (qits-release-service BranchDeliveriesView,
-// ProjectReleaseRequest): rows by branch, requests by id.
+// ProjectReleaseRequest): rows by branch, requests by qualified id.
 type ledger struct {
 	rows     map[string]string // branch → one BranchDeliveryRow, JSON
-	requests map[string]string // id → ReleaseRequestDto, JSON
+	requests map[string]string // qualified id → ReleaseRequestDto, JSON
 	asked    []string
 }
 
@@ -51,7 +51,7 @@ func (l *ledger) serve(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		rows := "[]"
-		if row, ok := l.rows[q.Get("branch")]; ok && q.Get("repository") == "wrap" && q.Get("project") == "p1" {
+		if row, ok := l.rows[q.Get("branch")]; ok && q.Get("repository") == "proj-proj" && q.Get("project") == "p1" {
 			rows = "[" + row + "]"
 		}
 		_, _ = w.Write([]byte(`{"branch":"` + q.Get("branch") + `","everywhere":null,"deliveries":` + rows + `}`))
@@ -70,31 +70,30 @@ func (l *ledger) serve(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func row(branch, step, requestID, qualifiedID, version string) string {
+func row(branch, step, qualifiedID, version string) string {
 	null := func(s string) string {
 		if s == "" {
 			return "null"
 		}
 		return `"` + s + `"`
 	}
-	return `{"projectId":"p1","repoId":"wrap","repository":"proj-proj","step":"` + step + `","requestId":` + null(requestID) +
-		`,"qualifiedId":` + null(qualifiedID) + `,"foldSha":null,"runId":null,"version":` + null(version) +
+	return `{"projectId":"p1","repository":"proj-proj","step":"` + step + `","qualifiedId":` + null(qualifiedID) + `,"foldSha":null,"runId":null,"version":` + null(version) +
 		`,"changedAt":"2026-12-14T15:17:12Z"}`
 }
 
 func TestOpenCarryingAndWrapperEnded(t *testing.T) {
 	l := &ledger{
 		rows: map[string]string{
-			"ticket/qits-live":    row("ticket/qits-live", "LIVE", "rq-live", "wrap-rr-2", "2026.1211.1"),
-			"ticket/qits-joined":  row("ticket/qits-joined", "JOINED", "rq-joined", "wrap-rr-3", ""),
-			"ticket/qits-empty":   row("ticket/qits-empty", "WITHDRAWN", "rq-empty", "wrap-rr-4", ""),
-			"ticket/qits-person":  row("ticket/qits-person", "WITHDRAWN", "rq-person", "wrap-rr-5", ""),
-			"ticket/qits-pushed":  row("ticket/qits-pushed", "PUSHED", "", "", ""),
-			"ticket/qits-release": row("ticket/qits-release", "RELEASED", "rq-rel", "wrap-rr-6", "2026.1211.2"),
+			"ticket/qits-live":    row("ticket/qits-live", "LIVE", "wrap-rr-2", "2026.1211.1"),
+			"ticket/qits-joined":  row("ticket/qits-joined", "JOINED", "wrap-rr-3", ""),
+			"ticket/qits-empty":   row("ticket/qits-empty", "WITHDRAWN", "wrap-rr-4", ""),
+			"ticket/qits-person":  row("ticket/qits-person", "WITHDRAWN", "wrap-rr-5", ""),
+			"ticket/qits-pushed":  row("ticket/qits-pushed", "PUSHED", "", ""),
+			"ticket/qits-release": row("ticket/qits-release", "RELEASED", "wrap-rr-6", "2026.1211.2"),
 		},
 		requests: map[string]string{
-			"rq-empty":  `{"id":"rq-empty","qualifiedId":"wrap-rr-4","state":"WITHDRAWN","detail":"Withdrawn: the fold adds nothing to main and the estate pins are fresh","approvalState":"NOT_REQUIRED"}`,
-			"rq-person": `{"id":"rq-person","qualifiedId":"wrap-rr-5","state":"WITHDRAWN","detail":"Withdrawn by dana","approvalState":"NOT_REQUIRED"}`,
+			"wrap-rr-4": `{"id":"rq-empty","qualifiedId":"wrap-rr-4","state":"WITHDRAWN","detail":"Withdrawn: the fold adds nothing to main and the estate pins are fresh","approvalState":"NOT_REQUIRED"}`,
+			"wrap-rr-5": `{"id":"rq-person","qualifiedId":"wrap-rr-5","state":"WITHDRAWN","detail":"Withdrawn by dana","approvalState":"NOT_REQUIRED"}`,
 		},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -132,7 +131,7 @@ func TestOpenCarryingAndWrapperEnded(t *testing.T) {
 	if err != nil || live != (app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "wrap-rr-2", Version: "2026.1211.1"}) {
 		t.Fatalf("WrapperEnded live = %+v, %v", live, err)
 	}
-	if got := l.asked[len(l.asked)-1]; got != "branch=ticket%2Fqits-live&project=p1&repository=wrap" {
+	if got := l.asked[len(l.asked)-1]; got != "branch=ticket%2Fqits-live&project=p1&repository=proj-proj" {
 		t.Fatalf("branch deliveries asked %q", got)
 	}
 	// Withdrawn as the empty wrapper: EMPTY.
@@ -156,11 +155,11 @@ func TestOpenCarryingAndWrapperEnded(t *testing.T) {
 func TestWrapperRow(t *testing.T) {
 	l := &ledger{
 		rows: map[string]string{
-			"ticket/qits-1": row("ticket/qits-1", "JOINED", "rq-1", "wrap-rr-1", ""),
-			"ticket/qits-2": row("ticket/qits-2", "LIVE", "rq-gone", "wrap-rr-2", "2026.1211.1"),
+			"ticket/qits-1": row("ticket/qits-1", "JOINED", "wrap-rr-1", ""),
+			"ticket/qits-2": row("ticket/qits-2", "LIVE", "wrap-rr-2", "2026.1211.1"),
 		},
 		requests: map[string]string{
-			"rq-1": `{"id":"rq-1","qualifiedId":"wrap-rr-1","state":"PENDING","detail":"","approvalState":"WAITING"}`,
+			"wrap-rr-1": `{"id":"rq-1","qualifiedId":"wrap-rr-1","state":"PENDING","detail":"","approvalState":"WAITING"}`,
 		},
 	}
 	failing := false
@@ -177,21 +176,21 @@ func TestWrapperRow(t *testing.T) {
 	c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
 	ctx := context.Background()
 
-	got, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-1")
-	if err != nil || got == nil || got.Step != "JOINED" || *got.RequestID != "rq-1" || got.Request == nil ||
+	got, err := c.WrapperRow(ctx, "p1", "proj", "ticket/qits-1")
+	if err != nil || got == nil || got.Step != "JOINED" || *got.QualifiedID != "wrap-rr-1" || got.Request == nil ||
 		*got.Request != (app.WrapperRequest{QualifiedID: "wrap-rr-1", State: "PENDING", ApprovalState: "WAITING"}) {
 		t.Fatalf("WrapperRow joined = %+v, %v", got, err)
 	}
 	// A request qits-release no longer knows: no request, the row's own ids.
-	gone, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-2")
+	gone, err := c.WrapperRow(ctx, "p1", "proj", "ticket/qits-2")
 	if err != nil || gone == nil || gone.Request != nil || *gone.QualifiedID != "wrap-rr-2" || *gone.Version != "2026.1211.1" {
 		t.Fatalf("WrapperRow gone request = %+v, %v", gone, err)
 	}
-	if none, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-3"); err != nil || none != nil {
+	if none, err := c.WrapperRow(ctx, "p1", "proj", "ticket/qits-3"); err != nil || none != nil {
 		t.Fatalf("WrapperRow no row = %+v, %v", none, err)
 	}
 	failing = true
-	if _, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-1"); err == nil {
+	if _, err := c.WrapperRow(ctx, "p1", "proj", "ticket/qits-1"); err == nil {
 		t.Fatal("a failing qits-release is no error")
 	}
 	if _, err := c.WrapperEnded(ctx, "p1", "proj", "wrap", "ticket/qits-1"); err == nil {

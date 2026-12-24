@@ -54,10 +54,10 @@ func (r *releases) WrapperEnded(_ context.Context, projectID, _, wrapperReposito
 	return r.ending, r.err
 }
 
-func (r *releases) WrapperRow(_ context.Context, projectID, wrapperRepositoryID, branch string) (*app.WrapperRow, error) {
+func (r *releases) WrapperRow(_ context.Context, projectID, projectSlug, branch string) (*app.WrapperRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.asked = append(r.asked, "row "+projectID+" "+wrapperRepositoryID+" "+branch)
+	r.asked = append(r.asked, "row "+projectID+" "+projectSlug+" "+branch)
 	return r.rows[branch], r.err
 }
 
@@ -172,8 +172,7 @@ func TestDispatchRefusals(t *testing.T) {
 
 	f.set(id, "assignee", "dana")
 	f.set(id, "assignee_claimed", true)
-	f.refused(409, "Ticket "+f.name(id)+" is assigned to `dana`, so no agent is dispatched onto it. Clear its assignee to hand it to an"+
-		" agent, then dispatch.", "POST", path, f.admin, flow)
+	f.refused(409, "Ticket "+f.name(id)+" is assigned to `dana`, so no agent is dispatched onto it. Ask the holder, clear the assignee ({\"assignee\":null} with `qits work update --overwrite-assignee`), then dispatch.", "POST", path, f.admin, flow)
 	f.set(id, "assignee_claimed", false)
 
 	other := f.ticket("alpha", "First")

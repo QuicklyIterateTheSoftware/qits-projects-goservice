@@ -404,10 +404,10 @@ type WrapperRow struct {
 	// Step is the row's step: PUSHED, JOINED, MOVED, FAILED, CONFLICTED,
 	// WITHDRAWN, RELEASED or LIVE.
 	Step string
-	// RequestID and QualifiedID name the request the row names; Version is
-	// the row's version (RELEASED, LIVE). Each nil when the row has none.
-	RequestID, QualifiedID, Version *string
-	// Request is the request RequestID names; nil when the row names none or
+	// QualifiedID is the request the row names; Version is the row's version
+	// (RELEASED, LIVE). Each nil when the row has none.
+	QualifiedID, Version *string
+	// Request is the request QualifiedID names; nil when the row names none or
 	// qits-release knows it no more.
 	Request *WrapperRequest
 }
@@ -425,7 +425,7 @@ type WrapperRequest struct {
 // version; the row WITHDRAWN with its request withdrawn as the empty
 // wrapper is EMPTY. ok is false for every other row.
 func (r WrapperRow) Ended() (ending WrapperEnding, ok bool) {
-	if r.RequestID == nil {
+	if r.QualifiedID == nil {
 		return WrapperEnding{}, false
 	}
 	switch {
@@ -478,11 +478,12 @@ type ReleaseRequests interface {
 	OpenCarrying(ctx context.Context, repositoryID, branch string) (string, error)
 	// WrapperEnded is how the wrapper release request carrying the ticket's
 	// wrapper branch ended (Java TicketWrapperDone.settled). qits-release is
-	// asked by the ids, the githost by the project's slug and the wrapper's name.
+	// asked by the ids and the wrapper's name, the githost by the project's slug
+	// and that name.
 	WrapperEnded(ctx context.Context, projectID, projectSlug, wrapperRepositoryID, branch string) (WrapperEnding, error)
 	// WrapperRow is the wrapper repository's ledger row for branch and the
 	// request it names; nil when there is no row. It moves nothing.
-	WrapperRow(ctx context.Context, projectID, wrapperRepositoryID, branch string) (*WrapperRow, error)
+	WrapperRow(ctx context.Context, projectID, projectSlug, branch string) (*WrapperRow, error)
 	// RequestState is the project's release request ref names (its id or
 	// qualified id) as qits-release reads it now; nil when qits-release
 	// knows it no more. The desk reads it to drop the lines that no longer
@@ -610,6 +611,9 @@ type HTTPError struct {
 	// Missing, when set, names the thing a 404 says is not there ({"code": Missing}): callers end
 	// what they hold for it on that code, so a 404 for any other reason leaves it out (qits-4385).
 	Missing string
+	// Holder and SendAgainWith go with the Code of a write that would take a work item from its
+	// holder: who that is, and the query parameter with which the same request goes through.
+	Holder, SendAgainWith string
 }
 
 // NoSuchEntity is the Missing of a work item's 404.
@@ -625,7 +629,7 @@ func Errorf(status int, format string, args ...any) *HTTPError {
 // refusal is the body of the answer.
 func (e *HTTPError) refusal() apigen.Refusal {
 	if e.Code != "" {
-		return apigen.Refusal{Message: e.Message, Error: e.Code}
+		return apigen.Refusal{Message: e.Message, Error: e.Code, Holder: e.Holder, SendAgainWith: e.SendAgainWith}
 	}
 	return apigen.Refusal{Message: e.Message, Code: e.Missing}
 }

@@ -80,19 +80,30 @@ func with(body, members map[string]any) map[string]any {
 	return body
 }
 
+// overwrite says that a write means to take the item from its holder
+// (qits-5133).
+const overwrite = "?overwriteAssignee=true"
+
+// heldRefusal is the 409 of a write that does not say so.
+func heldRefusal(item, holder string) string {
+	return item + " is assigned to " + holder + ", so nothing was changed. Ask the holder first. To hand it over on purpose, " +
+		"send the same update with ?overwriteAssignee=true (qits work update: --overwrite-assignee). " +
+		`An older qits without that option takes "expectedAssignee": "` + holder + `" in the JSON.`
+}
+
 var doors = []door{
 	{"create", func(f *fixture, want int, m map[string]any) map[string]any {
 		return f.must(want, "POST", "/work", f.admin, with(map[string]any{"archetype": "TICKET", "title": "New", "project": "alpha",
 			"ticketType": "BUG", "impetus": "x"}, m))
 	}},
 	{"patch", func(f *fixture, want int, m map[string]any) map[string]any {
-		return f.must(want, "PATCH", "/work/alpha-1", f.admin, m)
+		return f.must(want, "PATCH", "/work/alpha-1"+overwrite, f.admin, m)
 	}},
 	{"put", func(f *fixture, want int, m map[string]any) map[string]any {
-		return f.must(want, "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", m))
+		return f.must(want, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REPORTED", m))
 	}},
 	{"transition", func(f *fixture, want int, m map[string]any) map[string]any {
-		got := f.must(want, "POST", "/work/transition", f.admin, map[string]any{"alpha-1": ticketState("REPORTED", m)})
+		got := f.must(want, "POST", "/work/transition"+overwrite, f.admin, map[string]any{"alpha-1": ticketState("REPORTED", m)})
 		if row, ok := got["alpha-1"].(map[string]any); ok {
 			return row
 		}
@@ -230,14 +241,15 @@ func TestTheSameAssigneeStaysWhenNobodyAnswers(t *testing.T) {
 	// One member of the read body changed is a change.
 	h.Fail(nil, nil)
 	pair := map[string]any{"assigneeType": "USER", "assigneeId": testkit.HolderID("dana")}
-	f.holds(f.must(200, "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", with(map[string]any{"assignee": "red-fox"}, pair))),
+	f.holds(f.must(200, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REPORTED", with(map[string]any{"assignee": "red-fox"}, pair))),
 		"red-fox", "AGENT", testkit.HolderID("red-fox"))
-	f.holds(f.must(200, "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", with(map[string]any{"assignee": "red-fox"}, pair))),
+	f.holds(f.must(200, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REPORTED", with(map[string]any{"assignee": "red-fox"}, pair))),
 		"dana", "USER", testkit.HolderID("dana"))
-	f.holds(f.must(200, "PATCH", "/work/alpha-1", f.admin, with(map[string]any{"assignee": nil}, pair)), "", "", "")
+	f.holds(f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, with(map[string]any{"assignee": nil}, pair)), "", "", "")
 	// PUT clears what it does not state.
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "dana"})
-	f.holds(f.must(200, "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", nil)), "", "", "")
+	f.refused(409, heldRefusal("alpha-1", "dana"), "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", nil))
+	f.holds(f.must(200, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REPORTED", nil)), "", "", "")
 }
 
 // EntityAssigned names both holders by type and id, null for nobody.
@@ -261,12 +273,12 @@ func TestEntityAssignedCarriesTheIds(t *testing.T) {
 	user, agent := testkit.HolderID("both"), testkit.HolderID("agent both")
 	f.set(id, "assignee", "old name")
 	f.env.Bus.Reset()
-	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "user:both"})
+	f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, map[string]any{"assignee": "user:both"})
 	expect("both", "USER", user, "old name", nil, nil)
 	// The name stays, the holder changes.
-	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "agent:both"})
+	f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, map[string]any{"assignee": "agent:both"})
 	expect("both", "AGENT", agent, "both", "USER", user)
-	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": nil})
+	f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, map[string]any{"assignee": nil})
 	expect(nil, nil, nil, "both", "AGENT", agent)
 }
 
@@ -318,9 +330,9 @@ func TestListByAssigneeID(t *testing.T) {
 		"/projects/alpha/work?unassigned=true&assigneeId="+testkit.HolderID("dana"), f.admin, nil)
 }
 
-// A project agent is the holder by its id, whatever the name says; by its
-// name where the item or the token has no id.
-func TestAProjectAgentHoldsByItsID(t *testing.T) {
+// Restated, the holder stays, whoever writes it; the holder itself says too
+// that it gives its item away.
+func TestOnlyARestatedHolderNeedsNothing(t *testing.T) {
 	f := setup(t)
 	id := str(f.ticket("alpha", "Bug"), "id")
 	f.holders()
@@ -332,19 +344,19 @@ func TestAProjectAgentHoldsByItsID(t *testing.T) {
 		return f.env.Idp.MintClaims(t, claims, "qits:agent")
 	}
 	mine, namesake, old := as(testkit.HolderID("agent both")), as(testkit.HolderID("another")), as("")
-	const held = "alpha-1 is assigned to both. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee"
+	held := heldRefusal("alpha-1", "both")
 	restate := map[string]any{"assignee": "agent:both"}
 
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, restate)
 	f.must(200, "PATCH", "/work/alpha-1", mine, restate)
 	f.must(200, "PATCH", "/work/alpha-1", old, restate)
-	// Restated, the holder stays, whoever writes it.
 	f.holds(f.must(200, "PATCH", "/work/alpha-1", namesake, restate), "both", "AGENT", testkit.HolderID("agent both"))
 	f.refused(409, held, "PATCH", "/work/alpha-1", namesake, map[string]any{"assignee": "red-fox"})
 	// The pair alone is a write of the assignee too.
 	f.refused(409, held, "PATCH", "/work/alpha-1", namesake, map[string]any{"assigneeType": nil, "assigneeId": nil})
-	f.must(200, "PATCH", "/work/alpha-1", mine, map[string]any{"assignee": "red-fox"})
-	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "user:both"})
+	f.refused(409, held, "PATCH", "/work/alpha-1", mine, map[string]any{"assignee": "red-fox"})
+	f.must(200, "PATCH", "/work/alpha-1"+overwrite, mine, map[string]any{"assignee": "red-fox"})
+	f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, map[string]any{"assignee": "user:both"})
 	f.refused(409, held, "PATCH", "/work/alpha-1", mine, restate)
 	f.refused(409, held, "PATCH", "/work/alpha-1", old, restate)
 

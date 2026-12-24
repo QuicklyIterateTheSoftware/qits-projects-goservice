@@ -57,68 +57,47 @@ func TestRepositoryRuleParity(t *testing.T) {
 }
 
 // TestHolderRuleParity: patch, PUT and the transition have one rule for a
-// write that changes the assignee and does not state the present holder: only
-// a project agent is refused (qits-5035; Java refused it always). Create has
-// no holder to state.
+// write that takes an item from its holder: whoever writes it is refused until
+// it says so (qits-5133). Create has no holder to take from.
 func TestHolderRuleParity(t *testing.T) {
 	f := setup(t)
 	f.ticket("alpha", "Bug") // alpha-1
-	held := "alpha-1 is assigned to someone. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee"
+	held := heldRefusal("alpha-1", "someone")
 	pa := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-ada"}, "qits:agent")
 	agent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
-	hold := func() { f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "someone"}) }
-	for _, c := range []struct {
-		who    string
-		bearer string
-		patch  int // the patch's answer on another holder's item
-	}{
-		{"person", f.admin, 200},
-		{"agent", agent, 200},
-		{"project agent", pa, 409},
-	} {
+	for _, c := range []struct{ who, bearer string }{{"person", f.admin}, {"agent", agent}, {"project agent", pa}} {
 		t.Run(c.who, func(t *testing.T) {
 			// create: nothing is held yet, so nothing is refused.
 			body := map[string]any{"archetype": "TICKET", "title": "New", "project": "alpha", "ticketType": "BUG", "impetus": "x", "assignee": "other"}
 			if got := f.must(201, "POST", "/work", c.bearer, body); got["assignee"] != "other" {
 				t.Fatalf("create: %v", got)
 			}
-			// patch (:377).
-			hold()
-			if c.patch == 409 {
-				f.refused(409, held, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": "ada"})
-				f.refused(409, held, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": nil})
-				// The holder stated, it takes the item.
-				f.must(200, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": "ada", "expectedAssignee": "someone"})
-			} else {
-				f.must(200, "PATCH", "/work/alpha-1", c.bearer, map[string]any{"assignee": "ada"})
+			for _, to := range []any{"ada", nil} {
+				named := map[string]any{"assignee": to}
+				for _, w := range []struct {
+					method, path string
+					body         map[string]any
+				}{
+					{"PATCH", "/work/alpha-1", named},
+					{"PUT", "/work/alpha-1", ticketState("REPORTED", named)},
+					{"POST", "/work/transition", map[string]any{"alpha-1": ticketState("REPORTED", named)}},
+				} {
+					f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, map[string]any{"assignee": "someone"})
+					f.refused(409, held, w.method, w.path, c.bearer, w.body)
+					f.must(200, w.method, w.path+overwrite, c.bearer, w.body)
+					if got := f.must(200, "GET", "/work/alpha-1", f.admin, nil); got["assignee"] != to {
+						t.Fatalf("%s: %v", w.method, got)
+					}
+				}
 			}
-			// replace and transition (qits-3422): the patch's answer.
-			hold()
-			if c.patch == 409 {
-				f.refused(409, held, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "ada"}))
-				f.refused(409, held, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", nil))
-				f.refused(409, held, "POST", "/work/transition", c.bearer, map[string]any{"alpha-1": ticketState("REPORTED", map[string]any{"assignee": "ada"})})
-				f.refused(409, held, "POST", "/work/transition", c.bearer, map[string]any{"alpha-1": ticketState("REPORTED", nil)})
-				// The holder restated takes nothing: the rest is written.
-				if got := f.must(200, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "someone"})); got["assignee"] != "someone" {
-					t.Fatalf("PUT restating: %v", got)
-				}
-			} else {
-				if got := f.must(200, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "ada"})); got["assignee"] != "ada" {
-					t.Fatalf("PUT: %v", got)
-				}
-				hold()
-				got := f.must(200, "POST", "/work/transition", c.bearer, map[string]any{"alpha-1": ticketState("REPORTED", map[string]any{"assignee": "ada"})})
-				if row, _ := got["alpha-1"].(map[string]any); row["assignee"] != "ada" {
-					t.Fatalf("transition: %v", got)
-				}
+			// PUT clears what it leaves out, so that is refused too. The holder restated takes nothing.
+			f.must(200, "PATCH", "/work/alpha-1"+overwrite, f.admin, map[string]any{"assignee": "someone"})
+			f.refused(409, held, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", nil))
+			if got := f.must(200, "PUT", "/work/alpha-1", c.bearer, ticketState("REPORTED", map[string]any{"assignee": "someone"})); got["assignee"] != "someone" {
+				t.Fatalf("PUT restating: %v", got)
 			}
 		})
 	}
-	// The project agent's own item, or an unheld one, is its to write.
-	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"assignee": "ada"})
-	f.must(200, "PATCH", "/work/alpha-1", pa, map[string]any{"assignee": nil})
-	f.must(200, "PATCH", "/work/alpha-1", pa, map[string]any{"assignee": "ada"})
 }
 
 // TestARepositoryByItsName: every write that names a task's repository takes

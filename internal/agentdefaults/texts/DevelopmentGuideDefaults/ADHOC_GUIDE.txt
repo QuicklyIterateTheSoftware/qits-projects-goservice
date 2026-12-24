@@ -26,7 +26,7 @@ If you are told that somebody took your item, for example
 takes no more pushes from you. Say on the item what you have not pushed.
 
 The person sees the items assigned to you, and the release requests with your branches, above the
-terminal. To hand an item back, set its assignee to null.
+terminal. To hand an item back, update it with `{"assignee":null,"expectedAssignee":"<your name>"}`.
 
 ## Your branches
 

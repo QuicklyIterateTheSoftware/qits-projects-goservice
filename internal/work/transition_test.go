@@ -78,32 +78,32 @@ func TestPutStatesTheWholeItem(t *testing.T) {
 	}
 
 	// Status rules.
-	f.refused(409, tid+" would move from REPORTED to DONE: "+ticketDone, "PUT", "/work/alpha-1", f.admin, ticketState("DONE", nil))
+	f.refused(409, tid+" would move from REPORTED to DONE: "+ticketDone, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("DONE", nil))
 	sfx := " — move it through POST /projects/api/work/{qualifiedId}/status, which judges the move"
 	f.refused(409, tid+" would move from REPORTED to READY_FOR_DEV: scheduling and unscheduling are moves of their own"+sfx,
-		"PUT", "/work/alpha-1", f.admin, ticketState("READY_FOR_DEV", nil))
+		"PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("READY_FOR_DEV", nil))
 	f.refused(409, tid+" would move from REPORTED to IMPLEMENTING: that starts work nobody scheduled (READY_FOR_DEV)"+sfx,
-		"PUT", "/work/alpha-1", f.admin, ticketState("IMPLEMENTING", nil))
+		"PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("IMPLEMENTING", nil))
 	f.refused(409, tid+" would move from REPORTED to REFINED: that move has quality gates (ACCEPTANCE_CRITERIA)"+sfx,
-		"PUT", "/work/alpha-1", f.admin, ticketState("REFINED", nil))
-	f.refused(400, tid+": "+dropNeeds, "PUT", "/work/alpha-1", f.admin, ticketState("DROPPED", nil))
+		"PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REFINED", nil))
+	f.refused(400, tid+": "+dropNeeds, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("DROPPED", nil))
 	f.refused(400, "a TICKET has no superseded by; "+tid+": an outcome is recorded only on a DROPPED entity, and this one is stated REPORTED: leave outcome out; "+
-		tid+": supersededBy names no work item: ghost", "PUT", "/work/alpha-1", f.admin,
+		tid+": supersededBy names no work item: ghost", "PUT", "/work/alpha-1"+overwrite, f.admin,
 		ticketState("REPORTED", map[string]any{"outcome": "WONT_DO", "supersededBy": "ghost"}))
-	got = f.must(200, "PUT", "/work/alpha-1", f.admin, ticketState("DROPPED", map[string]any{"outcome": "WONT_DO"}))
+	got = f.must(200, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("DROPPED", map[string]any{"outcome": "WONT_DO"}))
 	if got["status"] != "DROPPED" || got["outcome"] != "WONT_DO" || got["statusBefore"] != "REPORTED" || got["changedBy"] != "dev" {
 		t.Fatalf("dropped: %v", got)
 	}
 	// A row dropped before outcomes were stated keeps passing without one.
 	f.set(tid, "outcome", nil)
-	f.must(200, "PUT", "/work/alpha-1", f.admin, ticketState("DROPPED", nil))
-	f.must(200, "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", nil))
+	f.must(200, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("DROPPED", nil))
+	f.must(200, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REPORTED", nil))
 
 	// A move backwards is accepted, and clears the block.
 	f.set(tid, "status", "IMPLEMENTING")
 	f.set(tid, "blocked", true)
 	f.env.Bus.Reset()
-	f.must(200, "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", map[string]any{"assignee": "ann"}))
+	f.must(200, "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REPORTED", map[string]any{"assignee": "ann"}))
 	if names := strings.Join(f.env.Bus.Names(), ","); names != "EntityAssigned,EntityBlockChanged,EntityTransitioned" {
 		t.Fatalf("events: %s", names)
 	}
@@ -115,12 +115,12 @@ func TestPutStatesTheWholeItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is READY_FOR_DEV, and what a person scheduled is not changed"+
-		" underneath them. Move it back to REFINED (unschedule it) to change them.", "PUT", "/work/alpha-1", f.admin, ticketState("READY_FOR_DEV", nil))
+		" underneath them. Move it back to REFINED (unschedule it) to change them.", "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("READY_FOR_DEV", nil))
 	f.set(tid, "status", "DONE")
 	f.refused(400, tid+" is DONE and cannot be re-archetyped from TICKET to EPIC: DONE is final and has no exits — a follow-up is a new"+
-		" ticket or epic, which may refer to the done one", "PUT", "/work/alpha-1", f.admin, state("EPIC", "x", "DONE", map[string]any{"acceptanceCriteria": []string{"It works."}}))
+		" ticket or epic, which may refer to the done one", "PUT", "/work/alpha-1"+overwrite, f.admin, state("EPIC", "x", "DONE", map[string]any{"acceptanceCriteria": []string{"It works."}}))
 	f.refused(400, tid+" is DONE and cannot be moved to REPORTED: DONE is final and has no exits — a follow-up is a new"+
-		" ticket or epic, which may refer to the done one", "PUT", "/work/alpha-1", f.admin, ticketState("REPORTED", map[string]any{"acceptanceCriteria": []string{"It works."}}))
+		" ticket or epic, which may refer to the done one", "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("REPORTED", map[string]any{"acceptanceCriteria": []string{"It works."}}))
 
 	// Issues are not reshaped.
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")

@@ -330,16 +330,16 @@ func TestPatch(t *testing.T) {
 		t.Fatalf("events: %v", names)
 	}
 	// Unassigning clears; null priority writes 0.
-	got = f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"assignee": nil, "priority": nil, "description": nil})
+	got = f.must(200, "PATCH", "/work/alpha-2"+overwrite, f.admin, map[string]any{"assignee": nil, "priority": nil, "description": nil})
 	if got["assignee"] != nil || got["priority"] != 0.0 || got["description"] != nil {
 		t.Fatalf("cleared: %v", got)
 	}
 
-	// A project agent states whom it takes an item from (takeover_test.go).
+	// An item is taken from its holder only on purpose (takeover_test.go).
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"assignee": "holder"})
 	pa := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-ada"}, "qits:agent")
-	f.refused(409, "alpha-2 is assigned to holder. To change that, ask the holder first, then state who holds it now in expectedAssigneeId or expectedAssignee", "PATCH", "/work/alpha-2", pa, map[string]any{"assignee": "ada"})
-	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"assignee": "ada"})
+	f.refused(409, heldRefusal("alpha-2", "holder"), "PATCH", "/work/alpha-2", pa, map[string]any{"assignee": "ada"})
+	f.must(200, "PATCH", "/work/alpha-2"+overwrite, f.admin, map[string]any{"assignee": "ada"})
 	f.must(200, "PATCH", "/work/alpha-2", pa, map[string]any{"assignee": "ada"})
 
 	// Criteria freeze from READY_FOR_DEV on.
@@ -393,7 +393,7 @@ func TestPatch(t *testing.T) {
 		if names := f.env.Bus.Names(); len(names) != 1 || names[0] != "EntityAssigned" {
 			t.Fatalf("events at %s: %v", status, names)
 		}
-		if got = f.must(200, "PATCH", "/work/"+eid, agent, map[string]any{"assignee": nil}); got["assignee"] != nil {
+		if got = f.must(200, "PATCH", "/work/"+eid+overwrite, agent, map[string]any{"assignee": nil}); got["assignee"] != nil {
 			t.Fatalf("epic handed back at %s: %v", status, got)
 		}
 		// The assignee carries no scope past the freeze with it.

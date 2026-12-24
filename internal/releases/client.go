@@ -131,11 +131,11 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		hold(format, args...)
 		out.Failed, out.Cause = true, errors.Join(out.Cause, cause)
 	}
-	names := maps.Clone(item.Repositories)
-	if names == nil {
-		names = map[string]string{}
+	nameOf := func(repoID string) string { return cmp.Or(item.Repositories[repoID], repoID) }
+	idOf := make(map[string]string, len(item.Repositories))
+	for id := range item.Repositories {
+		idOf[nameOf(id)] = id
 	}
-	nameOf := func(repoID string) string { return cmp.Or(names[repoID], repoID) }
 
 	var targets []target
 	ours := map[target]bool{}
@@ -163,13 +163,9 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			}
 			ledger[t.branch] = rows
 		}
-		for _, d := range rows {
-			if d.RepoID == t.repoID {
-				return &d, nil
-			}
-		}
-		return nil, nil
+		return deliveryOf(rows, nameOf(t.repoID)), nil
 	}
+	renamed := false // the ledger names a repository the project has not, or no more by that name
 	const unreadLedger = "qits-release could not say where `%s` stands, so its release was not asked for."
 	if item.WrapperBranch != "" {
 		if _, err := rowOf(wrapper); err != nil {
@@ -177,34 +173,49 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			return out, nil
 		}
 		for _, d := range ledger[item.WrapperBranch] {
-			if names[d.RepoID] == "" {
-				names[d.RepoID] = d.Repository
-			}
-			add(target{d.RepoID, item.WrapperBranch}, false)
+			repoID, known := idOf[d.Repository]
+			renamed = renamed || !known
+			add(target{repoID, item.WrapperBranch}, false)
 		}
 	}
 	// The branches are read before anything is asked for: a repository whose
-	// branches cannot be read is not one without them (qits-4626). The githost is
-	// asked by the name it gave the repository, so not by the ledger's, which may
-	// be an older one.
+	// branches cannot be read is not one without them (qits-4626).
 	heads := map[target]githost.Branch{}
 	read := map[string]bool{}
-	for i := 0; i < len(targets) && c.Githost != nil; i++ { // targets grows by the wrapper's branches
-		repoID := targets[i].repoID
+	readBranches := func(repoID string) bool {
 		if read[repoID] {
-			continue
+			return true
 		}
 		read[repoID] = true
 		var branches []githost.Branch
 		err := githost.Insist(ctx, func() (err error) { branches, err = c.branchesOf(ctx, item, repoID); return err })
 		if err != nil {
 			fail(err, "The branches of repository `%s` could not be read from the git host, so no release was asked for.", nameOf(repoID))
-			return out, nil
+			return false
 		}
 		for _, b := range branches {
 			heads[target{repoID, b.Name}] = b
 			if repoID == item.WrapperRepositoryID && item.WrapperBranch != "" && strings.HasPrefix(b.Name, item.WrapperBranch+"-") {
 				add(target{repoID, b.Name}, true)
+			}
+		}
+		return true
+	}
+	for i := 0; i < len(targets) && c.Githost != nil; i++ { // targets grows by the wrapper's branches
+		if !readBranches(targets[i].repoID) {
+			return out, nil
+		}
+	}
+	// The ledger keeps the name a repository had at the branch's last step, and
+	// a rename or an archiving changes it. So the branch is looked for in all
+	// repositories of the project: where none has it, the repository is gone.
+	if renamed && c.Githost != nil {
+		for _, repoID := range slices.Sorted(maps.Keys(item.Repositories)) {
+			if !readBranches(repoID) {
+				return out, nil
+			}
+			if t := (target{repoID, item.WrapperBranch}); heads[t].Name != "" {
+				add(t, false)
 			}
 		}
 	}
@@ -335,7 +346,7 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 	var ended *requestSummary
 	var qid string
 	switch {
-	case row == nil:
+	case row == nil || row.Step != "PUSHED" && row.QualifiedID == nil: // a row that does not name its request says too little
 		reqs, err := c.listRepositoryRequests(ctx, t.repoID, "all")
 		if err != nil {
 			return unasked, "", err
@@ -355,18 +366,16 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 			break
 		}
 		qid = ended.QualifiedID
-	case row.Step == "PUSHED" || row.RequestID == nil:
+	case row.Step == "PUSHED":
 	case row.Step == "LIVE" && !exists:
 		return settled, "", nil
 	case row.Step == "LIVE" || row.Step == "WITHDRAWN":
-		if row.QualifiedID != nil {
-			qid = *row.QualifiedID
-		}
+		qid = *row.QualifiedID
 		ended = &requestSummary{State: "FINALIZED"}
 		if row.Step == "WITHDRAWN" {
 			ended.State = "WITHDRAWN"
 		}
-		r, err := c.projectRequest(ctx, projectID, *row.RequestID)
+		r, err := c.projectRequest(ctx, projectID, qid)
 		if err != nil {
 			return unasked, "", err
 		}
@@ -374,10 +383,7 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 			ended.Detail, ended.Sources = r.Detail, r.Sources
 		}
 	default:
-		if row.QualifiedID != nil {
-			qid = *row.QualifiedID
-		}
-		return underway, qid, nil
+		return underway, *row.QualifiedID, nil
 	}
 	if ended == nil {
 		if !exists {
@@ -407,15 +413,15 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 // NO_BRANCH is for a branch with no row at all, as in Java. With no row, the
 // repository's requests naming branch and the githost's branches decide.
 func (c *Client) WrapperEnded(ctx context.Context, projectID, projectSlug, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
-	held, err := c.ledgerRow(ctx, projectID, wrapperRepositoryID, branch)
+	held, err := c.ledgerRow(ctx, projectID, githost.WrapperName(projectSlug), branch)
 	if err != nil {
 		return app.WrapperEnding{}, err
 	}
 	if held != nil {
 		row := held.wrapperRow()
 		// Only a WITHDRAWN row needs its request: the empty wrapper's proof.
-		if row.Step == "WITHDRAWN" && row.RequestID != nil {
-			if row.Request, err = c.wrapperRequest(ctx, projectID, *row.RequestID); err != nil {
+		if row.Step == "WITHDRAWN" && row.QualifiedID != nil {
+			if row.Request, err = c.wrapperRequest(ctx, projectID, *row.QualifiedID); err != nil {
 				return app.WrapperEnding{}, err
 			}
 		}
@@ -465,14 +471,14 @@ func (c *Client) WrapperEnded(ctx context.Context, projectID, projectSlug, wrapp
 // WrapperRow is the wrapper repository's ledger row for branch and the
 // request it names, read off qits-release; nil when there is no row. A
 // request qits-release no longer knows leaves Request nil.
-func (c *Client) WrapperRow(ctx context.Context, projectID, wrapperRepositoryID, branch string) (*app.WrapperRow, error) {
-	held, err := c.ledgerRow(ctx, projectID, wrapperRepositoryID, branch)
+func (c *Client) WrapperRow(ctx context.Context, projectID, projectSlug, branch string) (*app.WrapperRow, error) {
+	held, err := c.ledgerRow(ctx, projectID, githost.WrapperName(projectSlug), branch)
 	if err != nil || held == nil {
 		return nil, err
 	}
 	row := held.wrapperRow()
-	if row.RequestID != nil {
-		if row.Request, err = c.wrapperRequest(ctx, projectID, *row.RequestID); err != nil {
+	if row.QualifiedID != nil {
+		if row.Request, err = c.wrapperRequest(ctx, projectID, *row.QualifiedID); err != nil {
 			return nil, err
 		}
 	}
@@ -482,41 +488,53 @@ func (c *Client) WrapperRow(ctx context.Context, projectID, wrapperRepositoryID,
 // deliveryRow is one row of qits-release's branch deliveries
 // (BranchDeliveryRow there).
 type deliveryRow struct {
-	RepoID      string  `json:"repoId"`
-	Repository  string  `json:"repository"`
-	Step        string  `json:"step"`
-	RequestID   *string `json:"requestId"`
+	// Repository is the repository's name at the step, unique in its project
+	// only; its id when it had no name.
+	Repository string `json:"repository"`
+	Step       string `json:"step"`
+	// QualifiedID names the request that carries the branch; nil on PUSHED.
 	QualifiedID *string `json:"qualifiedId"`
 	Version     *string `json:"version"`
 }
 
 func (d deliveryRow) wrapperRow() app.WrapperRow {
-	return app.WrapperRow{Step: d.Step, RequestID: d.RequestID, QualifiedID: d.QualifiedID, Version: d.Version}
+	return app.WrapperRow{Step: d.Step, QualifiedID: d.QualifiedID, Version: d.Version}
 }
 
-// ledgerRow is the delivery ledger's row of branch in the repository
-// repositoryID of the project projectID; nil when there is none. Any answer
-// but a 200 is an error.
-func (c *Client) ledgerRow(ctx context.Context, projectID, repositoryID, branch string) (*deliveryRow, error) {
-	rows, err := c.deliveries(ctx, projectID, repositoryID, branch)
+// ledgerRow is the delivery ledger's row of branch in the project's repository
+// of that name; nil when there is none. Any answer but a 200 is an error.
+func (c *Client) ledgerRow(ctx context.Context, projectID, repository, branch string) (*deliveryRow, error) {
+	rows, err := c.deliveries(ctx, projectID, repository, branch)
 	if err != nil {
 		return nil, err
 	}
-	// repository= matches a repository's id or its name: the id decides.
+	return deliveryOf(rows, repository), nil
+}
+
+// deliveryOf is the row of the repository with this name among one project's
+// rows of a branch; nil when there is none. Two rows of one name, a renamed
+// repository's and its successor's, do not say whose is whose: nil too, so that
+// the repository's requests decide.
+func deliveryOf(rows []deliveryRow, repository string) *deliveryRow {
+	var found *deliveryRow
 	for _, d := range rows {
-		if d.RepoID == repositoryID {
-			return &d, nil
+		if d.Repository != repository {
+			continue
 		}
+		if found != nil {
+			return nil
+		}
+		found = &d
 	}
-	return nil, nil
+	return found
 }
 
 // deliveries are the delivery ledger's rows of branch in the project, of one
-// repository when repositoryID is not "".
-func (c *Client) deliveries(ctx context.Context, projectID, repositoryID, branch string) ([]deliveryRow, error) {
+// repository, by its name, when repository is not "".
+func (c *Client) deliveries(ctx context.Context, projectID, repository, branch string) ([]deliveryRow, error) {
 	q := url.Values{"branch": {branch}}
-	if repositoryID != "" {
-		q.Set("repository", repositoryID)
+	if repository != "" {
+		q.Set("repository", repository)
 	}
 	if projectID != "" {
 		q.Set("project", projectID)
@@ -537,10 +555,10 @@ func (c *Client) deliveries(ctx context.Context, projectID, repositoryID, branch
 	return answer.Deliveries, nil
 }
 
-// wrapperRequest is the project's release request id; nil when qits-release
-// knows none.
-func (c *Client) wrapperRequest(ctx context.Context, projectID, id string) (*app.WrapperRequest, error) {
-	r, err := c.projectRequest(ctx, projectID, id)
+// wrapperRequest is the project's release request with this qualified id; nil
+// when qits-release knows none.
+func (c *Client) wrapperRequest(ctx context.Context, projectID, qid string) (*app.WrapperRequest, error) {
+	r, err := c.projectRequest(ctx, projectID, qid)
 	if err != nil || r == nil {
 		return nil, err
 	}
