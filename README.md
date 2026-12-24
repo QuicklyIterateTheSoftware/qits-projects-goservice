@@ -471,6 +471,12 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
 
 - `app.Dispatcher` (`Dispatch`, `Turn`): qits-workspaces' `POST /workspaces/api/agent-dispatches`
   and `…/delivery`.
+- **The answers of qits-workspaces are read by readable ids** (qits-4913, `internal/workspaces/readable.go`):
+  an agent's item by its qualified id, a repository by its name within the item's project, a project by
+  its slug. The requests still send technical ids. An answer without the readable one is read by
+  the technical one, with a warning, until qits-4915 drops those. What is stored, and what this API
+  answers, keeps its ids: they are looked up here. An agent that names another item than it was asked
+  for is a warning, and keeps a ticket from DONE.
 - `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
   nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
   nothing either. To connect qits-release, it must answer four calls:
@@ -655,7 +661,7 @@ This service publishes its own contracts (qits-3398). They are declared in
   qits-idp's Go golden masters, and qits-system's leases API (`internal/systemleases`) from
   qits-system's. Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
-  that a recording holds (qits-4870). `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails
+  that a recording holds (qits-4870); of qits-workspaces only the readable ones. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails
   on a call site no pact covers.
 
 Write the golden masters, the entity docs and the pacts again with
