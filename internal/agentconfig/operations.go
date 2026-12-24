@@ -83,5 +83,5 @@ func (a API) GetAgentConfiguration(ctx context.Context, call apigen.GetAgentConf
 
 // GetAgentConfigurationDocument answers GET /projects/api/agent-configuration/document.
 func (a API) GetAgentConfigurationDocument(ctx context.Context, call apigen.GetAgentConfigurationDocumentCall) (apigen.GetAgentConfigurationDocumentAnswer, error) {
-	return app.Refusals[apigen.GetAgentConfigurationDocumentAnswer]{500: apigen.GetAgentConfigurationDocument500}.Of(a.getAgentConfigurationDocument(ctx, call))
+	return app.Refusals[apigen.GetAgentConfigurationDocumentAnswer]{}.Of(a.getAgentConfigurationDocument(ctx, call))
 }

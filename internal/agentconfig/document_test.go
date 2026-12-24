@@ -29,19 +29,27 @@ func TestTheDocumentCarriesTheCredentials(t *testing.T) {
 		strings.Join(servers[1].AllowedTools, ",") != "forecast,alerts" {
 		t.Fatal(chat)
 	}
-	// A credential that is gone fails the whole document, naming the key and never a value.
-	f.sql("update agent_mcp_credential set value = ' '")
-	_, err = f.s.Document(bg)
-	if err == nil || !strings.HasPrefix(err.Error(), "Could not resolve the credential for MCP server `weather` on surface"+
-		" `epic.chat`: credential `env.WEATHER` is not set.") || !strings.HasSuffix(err.Error(), "--key env.WEATHER`.") {
-		t.Fatal(err)
-	}
-	f.sql("delete from agent_mcp_credential")
-	if _, err := f.s.Document(bg); err == nil {
-		t.Fatal("a missing credential built a document")
-	}
-	if strings.Contains(f.logs.String(), "document-only") {
-		t.Fatal("a log line carries the secret")
+	// A server whose credential is not set is left out and logged; the rest stays.
+	for _, gone := range []string{"update agent_mcp_credential set value = ' '", "delete from agent_mcp_credential"} {
+		f.sql(gone)
+		f.logs.Reset()
+		doc, err = f.s.Document(bg)
+		if err != nil || doc.Version != 2 || len(doc.Surfaces) != 10 {
+			t.Fatal(gone, doc, err)
+		}
+		servers = doc.Surfaces[1].ExternalMcpServers
+		if len(servers) != 1 || servers[0].Key != "maps" {
+			t.Fatal(gone, servers)
+		}
+		logged := f.logs.String()
+		if strings.Count(logged, "level=WARN") != 1 || !strings.Contains(logged, "server=weather surface=epic.chat credential=env.WEATHER") ||
+			strings.Contains(logged, "document-only") {
+			t.Fatal(gone, logged)
+		}
+		code, out := f.call("GET", "/agent-configuration/document", f.env.Idp.Mint(t, "qits:system"), nil)
+		if code != 200 || len(out["surfaces"].([]any)[1].(map[string]any)["externalMcpServers"].([]any)) != 1 {
+			t.Fatal(gone, code, out)
+		}
 	}
 	f.env.Deps.DB.Close()
 	if _, err := f.s.Document(bg); err == nil {

@@ -3460,7 +3460,7 @@ paths:
         "403":
           description: Not Allowed
         "500":
-          description: Credential Not Set
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -5093,7 +5093,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -5600,7 +5600,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -5663,7 +5663,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -6113,7 +6113,7 @@ paths:
         "401":
           description: Not Authorized
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -7019,7 +7019,7 @@ paths:
         "401":
           description: Not Authorized
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -7098,7 +7098,7 @@ paths:
         "401":
           description: Not Authorized
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -7160,7 +7160,7 @@ paths:
         "401":
           description: Not Authorized
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -7772,7 +7772,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -8050,7 +8050,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -8171,7 +8171,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -8419,7 +8419,7 @@ paths:
         "401":
           description: Not Authorized
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -9994,7 +9994,7 @@ paths:
         "401":
           description: Not Authorized
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:
@@ -10160,7 +10160,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "500":
-          description: "The service failed: a credential of an attached MCP server is not set"
+          description: "The service failed"
           content:
             application/json:
               schema:

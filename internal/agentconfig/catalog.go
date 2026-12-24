@@ -296,7 +296,7 @@ func (s Service) SaveEntry(ctx context.Context, key string, r EntryRequest, by *
 			if !set {
 				return badRequest("No credential is set under `" + reference + "`. Set it first with `qits agent-mcp" +
 					" credentials set --key " + reference + "` (the value on stdin) — this catalog stores a reference and" +
-					" never the value, so an entry pointing at nothing would fail every container provision that attaches it.")
+					" never the value, so an entry pointing at nothing would be left out of every container that attaches it.")
 			}
 		}
 		if err := q.UpsertCatalogEntry(ctx, store.UpsertCatalogEntryParams{CatalogKey: k, DisplayName: name, Url: u,

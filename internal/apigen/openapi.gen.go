@@ -2848,7 +2848,7 @@ func GetAgentConfigurationDocument403() GetAgentConfigurationDocumentAnswer {
 	return GetAgentConfigurationDocumentAnswer{apicall.Empty(403)}
 }
 
-// GetAgentConfigurationDocument500 answers 500. Credential Not Set
+// GetAgentConfigurationDocument500 answers 500. The service failed
 func GetAgentConfigurationDocument500(body Refusal) GetAgentConfigurationDocumentAnswer {
 	return GetAgentConfigurationDocumentAnswer{apicall.JSON(500, body)}
 }
@@ -4169,8 +4169,7 @@ func CreateProject422(body Refusal) CreateProjectAnswer {
 	return CreateProjectAnswer{apicall.JSON(422, body)}
 }
 
-// CreateProject500 answers 500. The service failed: a credential of an attached MCP server is
-// not set
+// CreateProject500 answers 500. The service failed
 func CreateProject500(body Refusal) CreateProjectAnswer {
 	return CreateProjectAnswer{apicall.JSON(500, body)}
 }
@@ -4467,8 +4466,7 @@ func StartAgent409(body NamedAgentRefusal) StartAgentAnswer {
 	return StartAgentAnswer{apicall.JSON(409, body)}
 }
 
-// StartAgent500 answers 500. The service failed: a credential of an attached MCP server is
-// not set
+// StartAgent500 answers 500. The service failed
 func StartAgent500(body NamedAgentRefusal) StartAgentAnswer {
 	return StartAgentAnswer{apicall.JSON(500, body)}
 }
@@ -4615,8 +4613,7 @@ func ReconcileProject404(body Refusal) ReconcileProjectAnswer {
 // ReconcileProject401 answers 401. Not Authorized
 func ReconcileProject401() ReconcileProjectAnswer { return ReconcileProjectAnswer{apicall.Empty(401)} }
 
-// ReconcileProject500 answers 500. The service failed: a credential of an attached MCP server
-// is not set
+// ReconcileProject500 answers 500. The service failed
 func ReconcileProject500(body Refusal) ReconcileProjectAnswer {
 	return ReconcileProjectAnswer{apicall.JSON(500, body)}
 }
@@ -5405,8 +5402,7 @@ func DiscardRefinement401() DiscardRefinementAnswer {
 	return DiscardRefinementAnswer{apicall.Empty(401)}
 }
 
-// DiscardRefinement500 answers 500. The service failed: a credential of an attached MCP
-// server is not set
+// DiscardRefinement500 answers 500. The service failed
 func DiscardRefinement500(body Refusal) DiscardRefinementAnswer {
 	return DiscardRefinementAnswer{apicall.JSON(500, body)}
 }
@@ -5464,8 +5460,7 @@ func EnsureRefinementSession401() EnsureRefinementSessionAnswer {
 	return EnsureRefinementSessionAnswer{apicall.Empty(401)}
 }
 
-// EnsureRefinementSession500 answers 500. The service failed: a credential of an attached MCP
-// server is not set
+// EnsureRefinementSession500 answers 500. The service failed
 func EnsureRefinementSession500(body Refusal) EnsureRefinementSessionAnswer {
 	return EnsureRefinementSessionAnswer{apicall.JSON(500, body)}
 }
@@ -5521,8 +5516,7 @@ func EnsureRefinementContainer401() EnsureRefinementContainerAnswer {
 	return EnsureRefinementContainerAnswer{apicall.Empty(401)}
 }
 
-// EnsureRefinementContainer500 answers 500. The service failed: a credential of an attached
-// MCP server is not set
+// EnsureRefinementContainer500 answers 500. The service failed
 func EnsureRefinementContainer500(body Refusal) EnsureRefinementContainerAnswer {
 	return EnsureRefinementContainerAnswer{apicall.JSON(500, body)}
 }
@@ -5939,8 +5933,7 @@ func StopRefinementSession409(body Refusal) StopRefinementSessionAnswer {
 	return StopRefinementSessionAnswer{apicall.JSON(409, body)}
 }
 
-// StopRefinementSession500 answers 500. The service failed: a credential of an attached MCP
-// server is not set
+// StopRefinementSession500 answers 500. The service failed
 func StopRefinementSession500(body Refusal) StopRefinementSessionAnswer {
 	return StopRefinementSessionAnswer{apicall.JSON(500, body)}
 }
@@ -6200,8 +6193,7 @@ func TransitionWork413(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(413, body)}
 }
 
-// TransitionWork500 answers 500. The service failed: a credential of an attached MCP server
-// is not set
+// TransitionWork500 answers 500. The service failed
 func TransitionWork500(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(500, body)}
 }
@@ -6270,8 +6262,7 @@ func PutWork401() PutWorkAnswer { return PutWorkAnswer{apicall.Empty(401)} }
 // PutWork413 answers 413. The body is larger than 64 MiB
 func PutWork413(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(413, body)} }
 
-// PutWork500 answers 500. The service failed: a credential of an attached MCP server is not
-// set
+// PutWork500 answers 500. The service failed
 func PutWork500(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(500, body)} }
 
 // OpPatchWork is the operation patchWork.
@@ -6411,8 +6402,7 @@ func DeleteWork409(body Refusal) DeleteWorkAnswer { return DeleteWorkAnswer{apic
 // DeleteWork401 answers 401. Not Authorized
 func DeleteWork401() DeleteWorkAnswer { return DeleteWorkAnswer{apicall.Empty(401)} }
 
-// DeleteWork500 answers 500. The service failed: a credential of an attached MCP server is
-// not set
+// DeleteWork500 answers 500. The service failed
 func DeleteWork500(body Refusal) DeleteWorkAnswer { return DeleteWorkAnswer{apicall.JSON(500, body)} }
 
 // DeleteWork503 answers 503. A service this one needs is not there
@@ -7584,8 +7574,7 @@ func StartWorkRefinement401() StartWorkRefinementAnswer {
 	return StartWorkRefinementAnswer{apicall.Empty(401)}
 }
 
-// StartWorkRefinement500 answers 500. The service failed: a credential of an attached MCP
-// server is not set
+// StartWorkRefinement500 answers 500. The service failed
 func StartWorkRefinement500(body Refusal) StartWorkRefinementAnswer {
 	return StartWorkRefinementAnswer{apicall.JSON(500, body)}
 }
@@ -7714,8 +7703,7 @@ func SetWorkStatus413(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(413, body)}
 }
 
-// SetWorkStatus500 answers 500. The service failed: a credential of an attached MCP server is
-// not set
+// SetWorkStatus500 answers 500. The service failed
 func SetWorkStatus500(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(500, body)}
 }

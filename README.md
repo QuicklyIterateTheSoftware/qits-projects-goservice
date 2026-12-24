@@ -108,6 +108,9 @@ it instead, each external server with `credentialSet` and no `headerValue`, to e
 there (qits-3435: it used to carry the value, `qits:agent` included). No answer, log line, revision
 snapshot, event or error carries it.
 
+An external server whose credential is not set is left out of the document, with one WARN naming the
+server, the surface and the credential key; the readout says `credentialSet: false` (qits-5154).
+
 ## The front desk
 
 `internal/desk`. Each project has at most one desk. Its agents run in qits-workspaces (qits-4851): the

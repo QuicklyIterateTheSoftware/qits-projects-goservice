@@ -3,12 +3,10 @@ package agentconfig
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
-	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
@@ -28,9 +26,8 @@ type (
 )
 
 // Document is every surface in listing order, each with its attached
-// servers and their credential values. A credential that is not set fails
-// the whole document with a 500 naming the key, never a value: a server
-// without its credential would 401 on the agent's first call.
+// servers and their credential values. A server whose credential is not set is
+// left out (resolve).
 func (s Service) Document(ctx context.Context) (Document, error) {
 	list, err := s.Surfaces(ctx)
 	if err != nil {
@@ -50,9 +47,8 @@ func (s Service) Document(ctx context.Context) (Document, error) {
 
 // Readout is every surface in listing order, each attached server saying
 // whether its credential is set (Java readout, qits-3435). No value is read
-// and a missing credential does not fail it: it reads credentialSet false,
-// which is how an operator finds out why a container's document would not
-// build.
+// and a missing credential reads credentialSet false, which is how an operator
+// finds out why the document leaves a server out.
 func (s Service) Readout(ctx context.Context) (Readout, error) {
 	list, err := s.Surfaces(ctx)
 	if err != nil {
@@ -100,7 +96,9 @@ func (s Service) DocumentForSpec(ctx context.Context) (Document, error) {
 	return doc, nil
 }
 
-// resolve is a surface's attached entries with their credentials read.
+// resolve is a surface's attached entries with their credentials read. An
+// entry whose credential is not set is left out and logged: it would 401 on the
+// agent's first call, and the rest of the document still serves (qits-5154).
 func (s Service) resolve(ctx context.Context, q *store.Queries, surface string) ([]ResolvedServer, error) {
 	entries, err := s.attachedTo(ctx, q, surface)
 	if err != nil {
@@ -115,10 +113,9 @@ func (s Service) resolve(ctx context.Context, q *store.Queries, surface string) 
 				return nil, err
 			}
 			if !set {
-				return nil, app.Errorf(http.StatusInternalServerError, "Could not resolve the credential for MCP server `%s` on surface"+
-					" `%s`: credential `%s` is not set. The document is not built: a server attached with no credential would"+
-					" render as an unauthenticated server and 401 on the agent's first tool call. Set it with `qits agent-mcp"+
-					" credentials set --key %s`.", e.Key, surface, e.CredentialKey, e.CredentialKey)
+				s.log().Warn("an MCP server is left out of the agent configuration: its credential is not set",
+					"server", e.Key, "surface", surface, "credential", e.CredentialKey)
+				continue
 			}
 			value = v
 		}
