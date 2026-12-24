@@ -52,7 +52,7 @@
       "response": {
         "body": {
           "content": {
-            "workId": "00000000-0000-4000-8000-000000000001"
+            "entityId": "contract-00000001-9"
           },
           "contentType": "application/json",
           "encoded": false
@@ -64,12 +64,11 @@
         },
         "matchingRules": {
           "body": {
-            "$.workId": {
+            "$.entityId": {
               "combine": "AND",
               "matchers": [
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 }
               ]
             }
@@ -806,8 +805,7 @@
         "body": {
           "content": {
             "agent": {
-              "agentId": "00000000-0000-4000-8000-000000000100",
-              "repositoryId": "00000000-0000-4000-8000-000000000014"
+              "agentId": "00000000-0000-4000-8000-000000000100"
             },
             "agentLaunch": "QUEUED",
             "fresh": true
@@ -831,15 +829,6 @@
                 }
               ]
             },
-            "$.agent.repositoryId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                }
-              ]
-            },
             "$.agentLaunch": {
               "combine": "AND",
               "matchers": [
@@ -849,6 +838,163 @@
               ]
             },
             "$.fresh": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "listAgentDispatchReferences"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "operation",
+            "operationId": "dispatchWork"
+          }
+        }
+      },
+      "description": "dispatchWork: listAgentDispatchReferences",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent working on a ticket",
+          "params": {
+            "agentId": "00000000-0000-4000-8000-0000000000a1",
+            "ticketId": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "query": {
+            "workId": {
+              "expression": "${ticketId}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "matchingRules": {
+          "query": {
+            "workId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/workspaces/api/agent-dispatches/references",
+        "query": {
+          "workId": [
+            "00000000-0000-4000-8000-000000000001"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "entries": [
+              {
+                "agent": {
+                  "agentId": "00000000-0000-4000-8000-0000000000a1",
+                  "entityId": "contract-00000001-9",
+                  "repositoryName": "invoices",
+                  "runState": "RUNNING",
+                  "slot": "QUEUED",
+                  "state": "ACTIVE"
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.entries": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.agentId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.entries[*].agent.entityId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.runState": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.slot": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.state": {
               "combine": "AND",
               "matchers": [
                 {
@@ -1211,7 +1357,6 @@
           "content": {
             "agentId": "00000000-0000-4000-8000-0000000000a0",
             "name": "developer",
-            "projectId": "00000000-0000-4000-8000-000000000001",
             "projectSlug": "qits",
             "state": "ACTIVE"
           },
@@ -1234,14 +1379,6 @@
               ]
             },
             "$.name": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.projectId": {
               "combine": "AND",
               "matchers": [
                 {
@@ -1354,32 +1491,27 @@
               {
                 "agentId": "00000000-0000-4000-8000-0000000000ab",
                 "entityId": "contract-00000001-10",
-                "state": "ACTIVE",
-                "workId": "00000000-0000-4000-8000-00000000000a"
+                "state": "ACTIVE"
               },
               {
                 "agentId": "00000000-0000-4000-8000-0000000000ab",
                 "entityId": "contract-00000001-10",
-                "state": "ACTIVE",
-                "workId": "00000000-0000-4000-8000-00000000000a"
+                "state": "ACTIVE"
               },
               {
                 "agentId": "00000000-0000-4000-8000-0000000000ab",
                 "entityId": "contract-00000001-10",
-                "state": "ACTIVE",
-                "workId": "00000000-0000-4000-8000-00000000000a"
+                "state": "ACTIVE"
               },
               {
                 "agentId": "00000000-0000-4000-8000-0000000000ab",
                 "entityId": "contract-00000001-10",
-                "state": "ACTIVE",
-                "workId": "00000000-0000-4000-8000-00000000000a"
+                "state": "ACTIVE"
               },
               {
                 "agentId": "00000000-0000-4000-8000-0000000000ab",
                 "entityId": "contract-00000001-10",
-                "state": "ACTIVE",
-                "workId": "00000000-0000-4000-8000-00000000000a"
+                "state": "ACTIVE"
               }
             ]
           },
@@ -1466,31 +1598,6 @@
                   "match": "type"
                 }
               ]
-            },
-            "$.agents[*].workId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                }
-              ]
             }
           },
           "header": {
@@ -1561,7 +1668,7 @@
             "agentId": "00000000-0000-4000-8000-0000000000a0",
             "kind": "STANDING",
             "name": "developer",
-            "projectId": "00000000-0000-4000-8000-000000000001",
+            "projectSlug": "qits",
             "state": "ACTIVE"
           },
           "contentType": "application/json",
@@ -1590,7 +1697,7 @@
                 }
               ]
             },
-            "$.projectId": {
+            "$.projectSlug": {
               "combine": "AND",
               "matchers": [
                 {
@@ -1611,6 +1718,76 @@
             }
           }
         },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "markAgentDispatchEntity"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "operation",
+            "operationId": "setWorkStatus"
+          }
+        }
+      },
+      "description": "setWorkStatus: markAgentDispatchEntity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent working on a ticket",
+          "params": {
+            "agentId": "00000000-0000-4000-8000-0000000000a1",
+            "ticketId": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "blocked": false,
+            "status": "IMPLEMENTING",
+            "title": "Invoice totals are off by one cent",
+            "workId": "00000000-0000-4000-8000-000000000001"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "body": {
+            "$.workId": {
+              "expression": "${ticketId}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.workId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/workspaces/api/agent-dispatches/entity"
+      },
+      "response": {
         "status": 200
       },
       "transport": "http",
@@ -1679,15 +1856,14 @@
                   "branches": [
                     {
                       "branch": "ticket/contract-00000001-9-totals",
-                      "repositoryId": "00000000-0000-4000-8000-000000000015"
+                      "repositoryName": "contract-qits"
                     }
                   ],
                   "entityId": "contract-00000001-9",
-                  "repositoryId": "00000000-0000-4000-8000-000000000013",
+                  "repositoryName": "invoices",
                   "runState": "RUNNING",
                   "slot": "HELD",
                   "state": "ACTIVE",
-                  "workId": "00000000-0000-4000-8000-000000000001",
                   "workspaceRowId": 1,
                   "wrapperBranch": "ticket/contract-00000001-9"
                 }
@@ -1698,15 +1874,14 @@
                   "branches": [
                     {
                       "branch": "ticket/contract-00000001-9-totals",
-                      "repositoryId": "00000000-0000-4000-8000-000000000015"
+                      "repositoryName": "contract-qits"
                     }
                   ],
                   "entityId": "contract-00000001-9",
-                  "repositoryId": "00000000-0000-4000-8000-000000000013",
+                  "repositoryName": "invoices",
                   "runState": "RUNNING",
                   "slot": "HELD",
                   "state": "ACTIVE",
-                  "workId": "00000000-0000-4000-8000-000000000001",
                   "workspaceRowId": 1,
                   "wrapperBranch": "ticket/contract-00000001-9"
                 }
@@ -1717,15 +1892,14 @@
                   "branches": [
                     {
                       "branch": "ticket/contract-00000001-9-totals",
-                      "repositoryId": "00000000-0000-4000-8000-000000000015"
+                      "repositoryName": "contract-qits"
                     }
                   ],
                   "entityId": "contract-00000001-9",
-                  "repositoryId": "00000000-0000-4000-8000-000000000013",
+                  "repositoryName": "invoices",
                   "runState": "RUNNING",
                   "slot": "HELD",
                   "state": "ACTIVE",
-                  "workId": "00000000-0000-4000-8000-000000000001",
                   "workspaceRowId": 1,
                   "wrapperBranch": "ticket/contract-00000001-9"
                 }
@@ -1800,20 +1974,17 @@
                 }
               ]
             },
-            "$.entries[*].agent.branches[*].repositoryId": {
+            "$.entries[*].agent.branches[*].repositoryName": {
               "combine": "AND",
               "matchers": [
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 },
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 },
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 }
               ]
             },
@@ -1831,20 +2002,17 @@
                 }
               ]
             },
-            "$.entries[*].agent.repositoryId": {
+            "$.entries[*].agent.repositoryName": {
               "combine": "AND",
               "matchers": [
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 },
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 },
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 }
               ]
             },
@@ -1887,23 +2055,6 @@
                 },
                 {
                   "match": "type"
-                }
-              ]
-            },
-            "$.entries[*].agent.workId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                },
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                 }
               ]
             },
