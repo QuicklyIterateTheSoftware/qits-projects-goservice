@@ -182,7 +182,7 @@ func TestReconcileConfig(t *testing.T) {
 	gh := &testkit.Githost{}
 	env := testkit.StartWith(t, func(d *app.Deps) { d.Githost = gh })
 	p := create(t, env, "Cfg", "qits")
-	gh.AddWrapper(p.ID, "qits", "supports_environments: false\nfront_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\nagents:\n  - name: developer\n    description: Builds things\n")
+	gh.AddWrapper("qits", "supports_environments: false\nfront_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\nagents:\n  - name: developer\n    description: Builds things\n")
 	env.Bus.Reset()
 	reconcile(t, env, p.ID)
 	row, _ := store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
@@ -217,14 +217,14 @@ func TestReconcileConfig(t *testing.T) {
 		t.Fatalf("restated: %+v %v", row, env.Bus.Names())
 	}
 	// A file that does not parse keeps the stored values and restates them.
-	gh.Files["wrapper-"+p.ID+" .config/qits/project.yml"] = "- nope"
+	gh.Files["qits/qits-qits .config/qits/project.yml"] = "- nope"
 	reconcile(t, env, p.ID)
 	row, _ = store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
 	if row.FrontDeskLifecycle != "ALWAYS_ON" || len(env.Bus.Events) != 3 {
 		t.Fatalf("bad file: %+v %v", row, env.Bus.Names())
 	}
 	// No file: the defaults.
-	delete(gh.Files, "wrapper-"+p.ID+" .config/qits/project.yml")
+	delete(gh.Files, "qits/qits-qits .config/qits/project.yml")
 	reconcile(t, env, p.ID)
 	row, _ = store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
 	if !row.SupportsEnvironments || row.DeliveryEnabled || len(row.DeliveryApproves) != 0 || string(row.StandingAgents) != "[]" {
@@ -278,7 +278,7 @@ func TestDeliveryOfAnotherProjectIsIgnored(t *testing.T) {
 		d.Log = slog.New(slog.NewTextHandler(&log, nil))
 	})
 	p := create(t, env, "Other", "other")
-	gh.AddWrapper(p.ID, "other", "supports_environments: false\nfront_desk:\n  delivery:\n    enabled: true\n    start_refined: true\n    approves: [contract]\n")
+	gh.AddWrapper("other", "supports_environments: false\nfront_desk:\n  delivery:\n    enabled: true\n    start_refined: true\n    approves: [contract]\n")
 	reconcile(t, env, p.ID)
 	row, _ := store.New(env.Deps.DB).GetProject(context.Background(), p.ID)
 	if row.SupportsEnvironments || row.DeliveryEnabled || row.DeliveryEnabledAt != nil || row.DeliveryStartRefined || len(row.DeliveryApproves) != 0 {

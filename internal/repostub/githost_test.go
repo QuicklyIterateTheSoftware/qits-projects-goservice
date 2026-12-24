@@ -37,7 +37,7 @@ func TestGithostRowsBecomeRepositoryRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ID != "r1" || row.Name != "demo-demo" || row.MainBranch != "trunk" || row.Archetype.String() != "PROJECT" ||
+	if row.Name != "demo-demo" || row.MainBranch != "trunk" || row.Archetype.String() != "PROJECT" ||
 		row.CloneURL != "https://githost/git/demo/demo-demo" || row.BackupURL == nil || *row.BackupURL != "https://up/x.git" ||
 		row.Component == nil || *row.Component != "c" || string(row.LastBackup) != `"2026-12-01T10:00:00Z"` {
 		t.Fatalf("%+v", row)

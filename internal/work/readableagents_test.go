@@ -81,8 +81,8 @@ func TestABranchsRepositoryIsTheProjects(t *testing.T) {
 	f, ws, rel := dispatching(t)
 	gh := f.env.Deps.Githost.(*testkit.Githost)
 	name, wrapper := "api", "beta-beta"
-	gh.Repos = append(gh.Repos, githost.Repository{ID: "api-b", ProjectID: f.beta, Name: &name},
-		githost.Repository{ID: "api-a", ProjectID: f.alpha, Name: &name}, githost.Repository{ID: "wrap-b", ProjectID: f.beta, Name: &wrapper})
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "api-b", ProjectSlug: "beta", Name: &name},
+		githost.Repository{ID: "api-a", ProjectSlug: "alpha", Name: &name}, githost.Repository{ID: "wrap-b", ProjectSlug: "beta", Name: &wrapper})
 	rel.released = app.Released{Sentence: "Asked."}
 	repo := func(n string) workspaces.Repository { return workspaces.Repository{Name: n} }
 	for project, want := range map[string][2]string{"alpha": {"wrap-a", "api-a"}, "beta": {"wrap-b", "api-b"}} {

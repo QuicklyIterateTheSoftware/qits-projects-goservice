@@ -119,18 +119,18 @@ func TestIdeaID(t *testing.T) {
 
 func TestRepository(t *testing.T) {
 	name, blank := "alpha-service", "r-1"
-	gh := &testkit.Githost{Repos: []githost.Repository{{ID: "r-2", ProjectID: "p-1", Name: &blank},
-		{ID: "r-1", ProjectID: "p-1", Name: &name}, {ID: "r-3", ProjectID: "p-2"}}}
+	gh := &testkit.Githost{Repos: []githost.Repository{{ID: "r-2", ProjectSlug: "alpha", Name: &blank},
+		{ID: "r-1", ProjectSlug: "alpha", Name: &name}, {ID: "r-3", ProjectSlug: "beta"}}}
 	for _, named := range []string{"r-1", " alpha-service "} {
-		if r, err := resolve.Repository(bg, gh, "p-1", named); err != nil || r.ID != "r-1" {
+		if r, err := resolve.Repository(bg, gh, "alpha", named); err != nil || r.ID != "r-1" {
 			t.Fatal(named, r, err)
 		}
 	}
-	if _, err := resolve.Repository(bg, gh, "p-1", "r-3"); status(err) != 404 || err.Error() != "The project has no repository r-3." {
+	if _, err := resolve.Repository(bg, gh, "alpha", "r-3"); status(err) != 404 || err.Error() != "The project has no repository r-3." {
 		t.Fatal(err)
 	}
 	gh.Err = errors.New("down")
-	if _, err := resolve.Repository(bg, gh, "p-1", "r-1"); !errors.Is(err, gh.Err) {
+	if _, err := resolve.Repository(bg, gh, "alpha", "r-1"); !errors.Is(err, gh.Err) {
 		t.Fatal(err)
 	}
 }
@@ -149,7 +149,7 @@ func TestWhatCannotBeAName(t *testing.T) {
 		if _, found, err := resolve.IdeaID(gone, q, raw); found || err != nil {
 			t.Errorf("idea %q: %v", raw, err)
 		}
-		if _, err := resolve.Repository(bg, gh, "p-1", raw); status(err) != 404 {
+		if _, err := resolve.Repository(bg, gh, "alpha", raw); status(err) != 404 {
 			t.Errorf("repository %q: %v", raw, err)
 		}
 		if _, err := resolve.Repository(bg, gh, raw, "r-1"); status(err) != 404 {

@@ -15,8 +15,21 @@ import (
 
 type fakeBranches map[string][]githost.Branch
 
-func (f fakeBranches) ListBranches(_ context.Context, repoID string) ([]githost.Branch, error) {
-	return f[repoID], nil
+func (f fakeBranches) ListBranches(_ context.Context, _, name string) ([]githost.Branch, error) {
+	return f[name], nil
+}
+
+func (f fakeBranches) Repository(context.Context, string) (githost.Repository, error) {
+	return githost.Repository{}, githost.ErrNotFound
+}
+
+// listed are repositories of an item's project, by id, each named as its id.
+func listed(ids ...string) map[string]string {
+	out := map[string]string{}
+	for _, id := range ids {
+		out[id] = id
+	}
+	return out
 }
 
 // ledger fakes qits-release's branch deliveries and project release request
@@ -102,7 +115,7 @@ func TestOpenCarryingAndWrapperEnded(t *testing.T) {
 	c := &Client{
 		BaseURL: srv.URL,
 		HTTP:    srv.Client(),
-		Githost: fakeBranches{"wrap": {{Name: "main", Sha: "a"}}},
+		Githost: fakeBranches{"proj-proj": {{Name: "main", Sha: "a"}}},
 	}
 	ctx := context.Background()
 
@@ -115,7 +128,7 @@ func TestOpenCarryingAndWrapperEnded(t *testing.T) {
 	}
 
 	// A LIVE row is FINALIZED, with the row's qualified id and version.
-	live, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-live")
+	live, err := c.WrapperEnded(ctx, "p1", "proj", "wrap", "ticket/qits-live")
 	if err != nil || live != (app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "wrap-rr-2", Version: "2026.1211.1"}) {
 		t.Fatalf("WrapperEnded live = %+v, %v", live, err)
 	}
@@ -123,18 +136,18 @@ func TestOpenCarryingAndWrapperEnded(t *testing.T) {
 		t.Fatalf("branch deliveries asked %q", got)
 	}
 	// Withdrawn as the empty wrapper: EMPTY.
-	empty, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-empty")
+	empty, err := c.WrapperEnded(ctx, "p1", "proj", "wrap", "ticket/qits-empty")
 	if err != nil || empty != (app.WrapperEnding{Ending: "EMPTY", QualifiedID: "wrap-rr-4"}) {
 		t.Fatalf("WrapperEnded empty = %+v, %v", empty, err)
 	}
 	// Any other row has not ended, whatever the githost says of the branch
 	// (it lists only main): NO_BRANCH is for a branch with no row.
 	for _, branch := range []string{"ticket/qits-joined", "ticket/qits-person", "ticket/qits-pushed", "ticket/qits-release"} {
-		if open, err := c.WrapperEnded(ctx, "p1", "wrap", branch); err != nil || open.Ending != "" {
+		if open, err := c.WrapperEnded(ctx, "p1", "proj", "wrap", branch); err != nil || open.Ending != "" {
 			t.Fatalf("WrapperEnded %s = %+v, %v", branch, open, err)
 		}
 	}
-	gone, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-gone")
+	gone, err := c.WrapperEnded(ctx, "p1", "proj", "wrap", "ticket/qits-gone")
 	if err != nil || gone.Ending != "NO_BRANCH" {
 		t.Fatalf("WrapperEnded gone = %+v, %v", gone, err)
 	}
@@ -181,7 +194,7 @@ func TestWrapperRow(t *testing.T) {
 	if _, err := c.WrapperRow(ctx, "p1", "wrap", "ticket/qits-1"); err == nil {
 		t.Fatal("a failing qits-release is no error")
 	}
-	if _, err := c.WrapperEnded(ctx, "p1", "wrap", "ticket/qits-1"); err == nil {
+	if _, err := c.WrapperEnded(ctx, "p1", "proj", "wrap", "ticket/qits-1"); err == nil {
 		t.Fatal("a failing qits-release is no error to WrapperEnded")
 	}
 }
@@ -258,6 +271,7 @@ func TestReleaseVerifiedOrdersWrapperLast(t *testing.T) {
 	}
 	res, err := c.ReleaseVerified(context.Background(), app.VerifiedItem{
 		Archetype:           "TICKET",
+		Repositories:        listed("wrap", "sub"),
 		WrapperRepositoryID: "wrap",
 		WrapperBranch:       "ticket/qits-1",
 		Branches: []app.ItemBranch{

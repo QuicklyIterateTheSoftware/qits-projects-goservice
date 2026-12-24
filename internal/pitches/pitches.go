@@ -19,7 +19,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
-	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
@@ -116,16 +115,31 @@ func (s Service) owns(ctx context.Context, c caller.Caller, p store.Pitch) bool 
 	return ok && name == p.AgentName
 }
 
-// repositoryName is the repository's name; nil when it answers to none.
-func (s Service) repositoryName(ctx context.Context, id string) (*string, error) {
-	r, err := s.D.Githost.Repository(ctx, id)
-	if errors.Is(err, githost.ErrNotFound) {
-		return nil, nil
+// repositoryName is the name of the pitch's repository; nil when its project
+// has it no more, or it has none.
+func (s Service) repositoryName(ctx context.Context, pitch store.Pitch) (*string, error) {
+	p, err := s.q().GetProject(ctx, pitch.ProjectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil // the project was deleted, and its repositories before it
 	}
 	if err != nil {
 		return nil, err
 	}
-	return r.Name, nil
+	names, err := s.repositoryNames(ctx, p)
+	return names[pitch.RepositoryID], err
+}
+
+// repositoryNames are the names of the project's repositories by id.
+func (s Service) repositoryNames(ctx context.Context, p store.Project) (map[string]*string, error) {
+	repos, err := s.D.Githost.ProjectRepositories(ctx, p.Slug)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]*string{}
+	for _, r := range repos {
+		names[r.ID] = r.Name
+	}
+	return names, nil
 }
 
 // Filter narrows a listing; a nil member does not narrow.
@@ -149,7 +163,7 @@ func (s Service) list(ctx context.Context, c caller.Caller, project string, f Fi
 	}
 	var repoID *string
 	if f.Repository != nil {
-		r, err := resolve.Repository(ctx, s.D.Githost, p.ID, *f.Repository)
+		r, err := resolve.Repository(ctx, s.D.Githost, p.Slug, *f.Repository)
 		if err != nil {
 			return nil, err
 		}
@@ -172,13 +186,9 @@ func (s Service) list(ctx context.Context, c caller.Caller, project string, f Fi
 	for _, n := range newest {
 		latestOf[n.PitchID] = n.Latest
 	}
-	repos, err := s.D.Githost.ProjectRepositories(ctx, p.ID)
+	names, err := s.repositoryNames(ctx, p)
 	if err != nil {
 		return nil, err
-	}
-	names := map[string]*string{}
-	for _, r := range repos {
-		names[r.ID] = r.Name
 	}
 	out := make([]Summary, len(rows))
 	for i, r := range rows {
@@ -199,7 +209,7 @@ func (s Service) detail(ctx context.Context, p store.Pitch) (Detail, error) {
 		versions[i] = VersionSummary{Number: v.Number, HtmlBytes: v.HtmlBytes, Note: v.Note, CreatedAt: events.Raw(v.CreatedAt)}
 		newest = v.Number
 	}
-	name, err := s.repositoryName(ctx, p.RepositoryID)
+	name, err := s.repositoryName(ctx, p)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -315,7 +325,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body map[string]*s
 	if wording.Blank(body["repository"]) {
 		return Detail{}, badRequest("repository is required.")
 	}
-	repo, err := resolve.Repository(ctx, s.D.Githost, p.ID, *body["repository"])
+	repo, err := resolve.Repository(ctx, s.D.Githost, p.Slug, *body["repository"])
 	if err != nil {
 		return Detail{}, err
 	}

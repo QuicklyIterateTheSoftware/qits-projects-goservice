@@ -130,6 +130,8 @@ func TestARepositoryByItsName(t *testing.T) {
 	own, other := "alpha-service", "beta-service"
 	gh := f.env.Deps.Githost.(*testkit.Githost)
 	gh.Repos[0].Name, gh.Repos[1].Name = &own, &other
+	// Another project has a repository of the same name, and it is listed first.
+	gh.Repos = append([]githost.Repository{{ID: "r-twin", ProjectSlug: "beta", Name: &own}}, gh.Repos...)
 	holds := func(got map[string]any) {
 		t.Helper()
 		if got["repositoryId"] != f.repoA {
@@ -158,12 +160,12 @@ func TestARepositoryByItsName(t *testing.T) {
 	// Tasks that name the same repository ask for it once.
 	f.child("alpha-2", "Second", map[string]any{"repositoryId": own}) // alpha-4
 	second := "alpha-second"
-	gh.Repos = append(gh.Repos, githost.Repository{ID: "r-second", ProjectID: gh.Repos[0].ProjectID, Name: &second})
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "r-second", ProjectSlug: "alpha", Name: &second})
 	task["repositoryId"] = second
 	gh.Asked = nil
 	f.must(200, "POST", "/work/transition", f.admin, map[string]any{"alpha-3": task, "alpha-4": state("TASK", "Second", "REPORTED",
 		map[string]any{"repositoryId": second, "membership": map[string]any{"parent": "alpha-2"}})})
-	if len(gh.Asked) != 3 { // by id, the project's by name, and once for the names both answers show
+	if len(gh.Asked) != 2 { // the project's by name, and once for the names both answers show
 		t.Fatal(gh.Asked)
 	}
 }

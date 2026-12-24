@@ -329,16 +329,17 @@ func (s Service) reassertConfig(ctx context.Context, p store.Project) error {
 	if err != nil || !ok {
 		return err
 	}
-	return s.assertConfig(ctx, p.ID, wrapper, true)
+	return s.assertConfig(ctx, p.ID, wrapper.Main(), true)
 }
 
-// assertConfig is reassertConfig of a known wrapper. Without restate, a
-// configuration that did not move is not announced.
-func (s Service) assertConfig(ctx context.Context, projectID string, wrapper githost.Repository, restate bool) error {
+// assertConfig is reassertConfig of a wrapper that is known to be there, with
+// this main branch. Without restate, a configuration that did not move is not
+// announced.
+func (s Service) assertConfig(ctx context.Context, projectID, branch string, restate bool) error {
 	read, err := func() (configRead, error) {
 		configTurn.Lock()
 		defer configTurn.Unlock()
-		read, err := s.readConfig(ctx, projectID, wrapper.ID, wrapper.Main())
+		read, err := s.readConfig(ctx, projectID, branch)
 		if err != nil || !read.moved && !restate {
 			return read, err
 		}
@@ -366,17 +367,18 @@ type configRead struct {
 	moved, deskMoved bool
 }
 
-// readConfig reads project.yml on branch of the wrapper repoID and stores
+// readConfig reads project.yml on branch of the project's wrapper and stores
 // what moved. A file that does not parse is a warning and moves nothing. The
 // caller holds configTurn.
-func (s Service) readConfig(ctx context.Context, projectID, repoID, branch string) (configRead, error) {
+func (s Service) readConfig(ctx context.Context, projectID, branch string) (configRead, error) {
 	p, err := s.Get(ctx, projectID)
 	if err != nil {
 		return configRead{}, err
 	}
 	// Only a file the githost names as missing is the default configuration; a
-	// failed read keeps the stored one, and the caller asks again.
-	content, err := s.D.Githost.File(ctx, repoID, branch, ConfigPath)
+	// failed read, or a wrapper it does not find, keeps the stored one, and the
+	// caller asks again.
+	content, err := s.D.Githost.File(ctx, p.Slug, githost.WrapperName(p.Slug), branch, ConfigPath)
 	if errors.Is(err, githost.ErrNotFound) {
 		content, err = "", nil
 	}
@@ -458,18 +460,11 @@ func moved(p store.Project, c Config) bool {
 		decodeNames(p.NameSources) == nil || !slices.Equal(decodeNames(p.NameSources), c.Names)
 }
 
-// wrapper is the project's wrapper repository as the githost knows it: the
-// one named <slug>-<slug>.
+// wrapper is the project's wrapper repository as the githost knows it.
 func (s Service) wrapper(ctx context.Context, p store.Project) (githost.Repository, bool, error) {
-	repos, err := s.D.Githost.ProjectRepositories(ctx, p.ID)
+	repos, err := s.D.Githost.ProjectRepositories(ctx, p.Slug)
 	if err != nil {
 		return githost.Repository{}, false, err
 	}
-	name := p.Slug + "-" + p.Slug
-	for _, r := range repos {
-		if r.Name != nil && *r.Name == name {
-			return r, true, nil
-		}
-	}
-	return githost.Repository{}, false, nil
+	return githost.Wrapper(repos, p.Slug)
 }

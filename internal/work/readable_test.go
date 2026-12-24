@@ -75,7 +75,7 @@ func TestNoRepositoryNamesWithoutTheGithost(t *testing.T) {
 	f.epic("alpha", "Epic")
 	f.child("alpha-1", "Feature", nil)
 	task := f.child("alpha-2", "One", map[string]any{"repositoryId": f.repoA})
-	other := githost.Repository{ID: "later", ProjectID: f.alpha}
+	other := githost.Repository{ID: "later", ProjectSlug: "alpha"}
 	f.set(str(task, "id"), "repository_id", other.ID)
 	gh.Err = errors.New("down")
 	gh.Asked = nil

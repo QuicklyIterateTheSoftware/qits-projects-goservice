@@ -110,7 +110,7 @@ func setup(t *testing.T, configure ...func(*app.Deps)) *fixture {
 		}
 	}
 	wrapper := "alpha-alpha"
-	f.gh.Repos = []githost.Repository{{ID: "r-wrap", ProjectID: "p-alpha", Name: &wrapper}}
+	f.gh.Repos = []githost.Repository{{ID: "r-wrap", ProjectSlug: "alpha", Name: &wrapper}}
 	f.admin = f.env.Idp.Person(t, "qits:admin")
 	return f
 }
@@ -332,6 +332,10 @@ func TestOpenRefusals(t *testing.T) {
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 
 	far := f.item("beta", "TICKET", "far", "REPORTED")
+	// The githost lists nothing for beta: that says nothing about its wrapper.
+	f.refused(500, "Internal Server Error", "POST", "/work/"+far+"/refinement", f.admin, nil)
+	api := "api"
+	f.gh.Repos = append(f.gh.Repos, githost.Repository{ID: "r-api", ProjectSlug: "beta", Name: &api})
 	f.refused(409, "Project p-beta has no wrapper repository (beta-beta), so there is nothing to refine against.",
 		"POST", "/work/"+far+"/refinement", f.admin, nil)
 	f.gh.Err = errors.New("githost down")

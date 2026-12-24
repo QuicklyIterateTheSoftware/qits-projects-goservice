@@ -202,7 +202,7 @@ func (s Service) Create(ctx context.Context, req CreateRequest) (CreateResponse,
 		ProjectID: p.ID, Slug: p.Slug, ProjectName: p.Name, SupportsEnvironments: p.SupportsEnvironments,
 		Names: decodeNames(p.NameSources), CreatedAt: events.Instant(now),
 	})
-	return CreateResponse{Project: Wire(p), Wrapper: wrapper.RepositoryDto}, nil
+	return CreateResponse{Project: Wire(p), Wrapper: wrapper}, nil
 }
 
 // firstConfig reads the new wrapper's project.yml, so that ProjectCreated
@@ -211,7 +211,7 @@ func (s Service) Create(ctx context.Context, req CreateRequest) (CreateResponse,
 // (Listener).
 func (s Service) firstConfig(ctx context.Context, p store.Project, wrapper app.RepositoryRow) store.Project {
 	configTurn.Lock()
-	read, err := s.readConfig(ctx, p.ID, wrapper.ID, wrapper.MainBranch)
+	read, err := s.readConfig(ctx, p.ID, wrapper.MainBranch)
 	configTurn.Unlock()
 	if err != nil {
 		s.D.Log.Warn("could not read the configuration of a new project", "project", p.ID, "error", err)

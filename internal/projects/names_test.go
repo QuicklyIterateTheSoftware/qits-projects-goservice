@@ -65,7 +65,8 @@ func TestAPushedNamesSettingIsAnnounced(t *testing.T) {
 		d.Log = slog.New(slog.NewTextHandler(log, nil))
 	})
 	p := create(t, env, "Cfg", "cfg")
-	file := gh.AddWrapper(p.ID, "cfg", deployerYML) + " " + projects.ConfigPath
+	gh.AddWrapper("cfg", deployerYML)
+	file := "cfg/cfg-cfg " + projects.ConfigPath
 	env.Bus.Reset()
 	svc := projects.Service{D: env.Deps}
 	l := svc.Listener()
@@ -85,9 +86,10 @@ func TestAPushedNamesSettingIsAnnounced(t *testing.T) {
 		l.Selects(pushed(t, "cfg", "", "main")) || l.Selects(eventstream.Frame{Payload: "nope"}) {
 		t.Fatal("selects")
 	}
-	// Another branch, another project's repository, no project, no payload.
+	// Another branch, another project's repository of the wrapper's name, by its
+	// slug and by an id, no such project, no payload.
 	for _, f := range []eventstream.Frame{pushed(t, "cfg", "cfg-cfg", "epic/cfg-1"), pushed(t, "other", "cfg-cfg", "main"),
-		pushed(t, "nope", "nope-nope", "main"), {Payload: "nope"}} {
+		pushed(t, "p-other", "cfg-cfg", "main"), pushed(t, "nope", "nope-nope", "main"), {Payload: "nope"}} {
 		if got := push(f); got != "" {
 			t.Fatalf("%s: %s", f.Payload, got)
 		}
@@ -103,6 +105,16 @@ func TestAPushedNamesSettingIsAnnounced(t *testing.T) {
 	gh.Files[file] = twoYML
 	if got := push(pushed(t, p.ID, "cfg-cfg", "main")); got != "ProjectChanged "+two {
 		t.Fatalf("changed: %s", got)
+	}
+	// An event that names no project acts on nothing it says: the project's own
+	// file is read again.
+	gh.Files[file] = deployerYML
+	if got := push(pushed(t, "", "cfg-cfg", "main")); got != "ProjectChanged "+deployer {
+		t.Fatalf("no project: %s", got)
+	}
+	gh.Files[file] = twoYML
+	if got := push(main); got != "ProjectChanged "+two {
+		t.Fatalf("back: %s", got)
 	}
 	gh.Files[file] = "names:\n  - application: qits-deployments\n"
 	if got := push(main); got != "" || !strings.Contains(log.String(), "project.yml in the wrapper does not parse") ||
@@ -147,7 +159,7 @@ func TestProjectCreatedCarriesTheNames(t *testing.T) {
 		"githost fails": {err: errors.New("githost down"), want: "null"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			gh := &testkit.Githost{Err: c.err, Files: map[string]string{"made " + projects.ConfigPath: c.yml}}
+			gh := &testkit.Githost{Err: c.err, Files: map[string]string{"new/new-new " + projects.ConfigPath: c.yml}}
 			env := testkit.StartWith(t, func(d *app.Deps) {
 				d.Githost = gh
 				d.Repositories = madeRepos{}
@@ -158,7 +170,7 @@ func TestProjectCreatedCarriesTheNames(t *testing.T) {
 			}
 			// A first read that finds no valid file still knows nothing.
 			if name == "invalid" {
-				gh.Repos = append(gh.Repos, wrapperRow(p.ID, "made", "new-new"))
+				gh.Repos = append(gh.Repos, repositoryRow("new", "made", "new-new"))
 				reconcile(t, env, p.ID)
 				if got := announced(t, env); got != "ProjectChanged null" {
 					t.Fatal(got)
@@ -168,13 +180,13 @@ func TestProjectCreatedCarriesTheNames(t *testing.T) {
 	}
 }
 
-// madeRepos makes every wrapper as the repository "made".
+// madeRepos makes every wrapper.
 type madeRepos struct{ failingRepos }
 
 func (madeRepos) CreateWrapper(_ context.Context, _, slug, _ string) (app.RepositoryRow, error) {
-	return app.RepositoryRow{ID: "made", RepositoryDto: apigen.RepositoryDto{Name: slug + "-" + slug, MainBranch: "main", Archetype: apigen.RepositoryArchetypeProject}}, nil
+	return app.RepositoryRow{Name: slug + "-" + slug, MainBranch: "main", Archetype: apigen.RepositoryArchetypeProject}, nil
 }
 
-func wrapperRow(projectID, id, name string) githost.Repository {
-	return githost.Repository{ID: id, ProjectID: projectID, Name: &name}
+func repositoryRow(slug, id, name string) githost.Repository {
+	return githost.Repository{ID: id, ProjectSlug: slug, Name: &name}
 }

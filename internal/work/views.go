@@ -65,9 +65,10 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 	return out, nil
 }
 
-// references are the agents as the API answers them. This API names a
+// references are the agents of the project with this slug as the API answers
+// them. This API names a
 // repository by its id too, which the git host has for its name.
-func (s Service) references(ctx context.Context, projectID string, agents []workspaces.Agent) []WorkspaceRef {
+func (s Service) references(ctx context.Context, slug string, agents []workspaces.Agent) []WorkspaceRef {
 	out := make([]WorkspaceRef, len(agents))
 	var names []string
 	for _, a := range agents {
@@ -75,7 +76,7 @@ func (s Service) references(ctx context.Context, projectID string, agents []work
 			names = append(names, n)
 		}
 	}
-	ids := s.D.RepositoryIDs(ctx, projectID, names...)
+	ids := s.D.RepositoryIDs(ctx, slug, names...)
 	for i, a := range agents {
 		out[i] = WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID,
 			RepositoryID: cmp.Or(ids[a.Repository.Name], a.Repository.ID), RepositoryName: blankToNil(&a.Repository.Name),
@@ -87,7 +88,7 @@ func (s Service) references(ctx context.Context, projectID string, agents []work
 			unnamed = append(unnamed, repositoryRef{&out[i].RepositoryID, &out[i].RepositoryName})
 		}
 	}
-	s.nameRepositories(ctx, projectID, unnamed)
+	s.nameRepositories(ctx, slug, unnamed)
 	return out
 }
 
@@ -102,7 +103,7 @@ func (s Service) workspacesOf(ctx context.Context, e store.Entity) []WorkspaceRe
 	if !dispatched(e.Archetype) {
 		return []WorkspaceRef{}
 	}
-	return s.references(ctx, e.ProjectID, s.agentsFor(ctx, e))
+	return s.references(ctx, s.slugOf(ctx, e.ProjectID), s.agentsFor(ctx, e))
 }
 
 // projectWorkspaces is GET /projects/{project}/work/workspaces: one entry
@@ -131,7 +132,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	byID := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, asked), items...)
 	for _, r := range rows {
 		if agents, ok := byID[r.ID]; ok {
-			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: s.references(ctx, p.ID, agents)})
+			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: s.references(ctx, p.Slug, agents)})
 		}
 	}
 	return out, nil

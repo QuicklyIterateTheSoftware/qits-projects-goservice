@@ -20,7 +20,8 @@ const (
 // repositoryNames holds the repository names of each project as the githost
 // last gave them, so that the reads of work ask it once, not once per row.
 type repositoryNames struct {
-	mu        sync.Mutex
+	mu sync.Mutex
+	// byProject is by the project's slug.
 	byProject map[string]projectNames
 }
 
@@ -49,19 +50,19 @@ func (p projectNames) knows(ids, names []string) bool {
 	return true
 }
 
-// RepositoryNames are the names of the repositories ids of the project, by id,
-// for an answer to show. It never fails and waits two seconds at most: a name
+// RepositoryNames are the names of the repositories ids of the project with
+// this slug, by id, for an answer to show. It never fails and waits two seconds at most: a name
 // that cannot be read is missing, or is the one last read. To act on a name,
 // ask the githost.
-func (d *Deps) RepositoryNames(ctx context.Context, projectID string, ids ...string) map[string]string {
-	return d.repositoryNames(ctx, projectID, ids, nil)
+func (d *Deps) RepositoryNames(ctx context.Context, slug string, ids ...string) map[string]string {
+	return d.repositoryNames(ctx, slug, ids, nil)
 }
 
-// RepositoryIDs are the ids of the repositories of the project with these
-// names, by name, for an answer to show: as RepositoryNames reads them.
-func (d *Deps) RepositoryIDs(ctx context.Context, projectID string, names ...string) map[string]string {
+// RepositoryIDs are the ids of the project's repositories with these names, by
+// name, for an answer to show: as RepositoryNames reads them.
+func (d *Deps) RepositoryIDs(ctx context.Context, slug string, names ...string) map[string]string {
 	out := map[string]string{}
-	for id, name := range d.repositoryNames(ctx, projectID, nil, names) {
+	for id, name := range d.repositoryNames(ctx, slug, nil, names) {
 		if slices.Contains(names, name) {
 			out[name] = id
 		}
@@ -69,25 +70,25 @@ func (d *Deps) RepositoryIDs(ctx context.Context, projectID string, names ...str
 	return out
 }
 
-func (d *Deps) repositoryNames(ctx context.Context, projectID string, ids, names []string) map[string]string {
-	if len(ids)+len(names) == 0 || d.Githost == nil {
+func (d *Deps) repositoryNames(ctx context.Context, slug string, ids, names []string) map[string]string {
+	if len(ids)+len(names) == 0 || slug == "" || d.Githost == nil {
 		return nil
 	}
 	d.names.mu.Lock()
-	had := d.names.byProject[projectID]
+	had := d.names.byProject[slug]
 	d.names.mu.Unlock()
 	if time.Now().Before(had.until) && (had.failed || had.knows(ids, names)) {
 		return had.names
 	}
 	limited, stop := context.WithTimeout(ctx, namesWait)
 	defer stop()
-	repos, err := d.Githost.ProjectRepositories(limited, projectID)
+	repos, err := d.Githost.ProjectRepositories(limited, slug)
 	read := projectNames{names: had.names, sought: had.sought, until: time.Now().Add(namesRetry), failed: true}
 	if err != nil {
 		if ctx.Err() != nil {
 			return had.names // the caller left: that says nothing of the githost
 		}
-		d.Log.Warn("could not read the names of a project's repositories", "project", projectID, "error", err)
+		d.Log.Warn("could not read the names of a project's repositories", "project", slug, "error", err)
 	} else {
 		read = projectNames{names: make(map[string]string, len(repos)+len(ids)), sought: map[string]bool{}, until: time.Now().Add(namesFresh)}
 		maps.Copy(read.sought, had.sought)
@@ -112,6 +113,6 @@ func (d *Deps) repositoryNames(ctx context.Context, projectID string, ids, names
 	if d.names.byProject == nil {
 		d.names.byProject = map[string]projectNames{}
 	}
-	d.names.byProject[projectID] = read
+	d.names.byProject[slug] = read
 	return read.names
 }

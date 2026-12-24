@@ -52,8 +52,8 @@ func setup(t *testing.T) *fixture {
 		}
 	}
 	app, other := "app", "lib"
-	gh.Repos = []githost.Repository{{ID: "r-app", ProjectID: "p-alpha", Name: &app}, {ID: "r-lib", ProjectID: "p-alpha", Name: &other},
-		{ID: "r-beta", ProjectID: "p-beta"}}
+	gh.Repos = []githost.Repository{{ID: "r-app", ProjectSlug: "alpha", Name: &app}, {ID: "r-lib", ProjectSlug: "alpha", Name: &other},
+		{ID: "r-beta", ProjectSlug: "beta"}}
 	agent := func(sub string) string {
 		return env.Idp.MintClaims(t, map[string]any{"sub": sub, "project": "p-alpha"}, "qits:agent")
 	}

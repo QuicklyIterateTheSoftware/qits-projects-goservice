@@ -23,9 +23,11 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 )
 
-// BranchLister checks whether a branch exists on the githost.
+// BranchLister reads the branches of a project's repository on the githost, and
+// whether the githost still has a repository.
 type BranchLister interface {
-	ListBranches(ctx context.Context, repoID string) ([]githost.Branch, error)
+	ListBranches(ctx context.Context, slug, repository string) ([]githost.Branch, error)
+	Repository(ctx context.Context, repoID string) (githost.Repository, error)
 }
 
 // Client implements app.ReleaseRequests against qits-release-service.
@@ -182,7 +184,9 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		}
 	}
 	// The branches are read before anything is asked for: a repository whose
-	// branches cannot be read is not one without them (qits-4626).
+	// branches cannot be read is not one without them (qits-4626). The githost is
+	// asked by the name it gave the repository, so not by the ledger's, which may
+	// be an older one.
 	heads := map[target]githost.Branch{}
 	read := map[string]bool{}
 	for i := 0; i < len(targets) && c.Githost != nil; i++ { // targets grows by the wrapper's branches
@@ -192,8 +196,8 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		}
 		read[repoID] = true
 		var branches []githost.Branch
-		err := githost.Insist(ctx, func() (err error) { branches, err = c.Githost.ListBranches(ctx, repoID); return err })
-		if err != nil && !errors.Is(err, githost.ErrNotFound) {
+		err := githost.Insist(ctx, func() (err error) { branches, err = c.branchesOf(ctx, item, repoID); return err })
+		if err != nil {
 			fail(err, "The branches of repository `%s` could not be read from the git host, so no release was asked for.", nameOf(repoID))
 			return out, nil
 		}
@@ -296,6 +300,23 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	return out, nil
 }
 
+// branchesOf reads the branches of a repository of the item's project. One that
+// the project's list does not hold has none only when the githost knows its id
+// no more; the id is asked for, as only it tells that it is the same repository.
+func (c *Client) branchesOf(ctx context.Context, item app.VerifiedItem, repoID string) ([]githost.Branch, error) {
+	name, listed := item.Repositories[repoID]
+	if !listed {
+		switch _, err := c.Githost.Repository(ctx, repoID); {
+		case errors.Is(err, githost.ErrNotFound):
+			return nil, nil
+		case err != nil:
+			return nil, err
+		}
+		return nil, fmt.Errorf("githost: it has the repository %s, but not in the list of project %s", repoID, item.ProjectSlug)
+	}
+	return c.Githost.ListBranches(ctx, item.ProjectSlug, cmp.Or(name, repoID))
+}
+
 // standing is where a branch stands with qits-release.
 type standing int
 
@@ -385,7 +406,7 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 // has not ended — the git host's DELETED_MERGED proof is not made here, and
 // NO_BRANCH is for a branch with no row at all, as in Java. With no row, the
 // repository's requests naming branch and the githost's branches decide.
-func (c *Client) WrapperEnded(ctx context.Context, projectID, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
+func (c *Client) WrapperEnded(ctx context.Context, projectID, projectSlug, wrapperRepositoryID, branch string) (app.WrapperEnding, error) {
 	held, err := c.ledgerRow(ctx, projectID, wrapperRepositoryID, branch)
 	if err != nil {
 		return app.WrapperEnding{}, err
@@ -429,9 +450,9 @@ func (c *Client) WrapperEnded(ctx context.Context, projectID, wrapperRepositoryI
 		}
 	}
 	if c.Githost != nil {
-		// A ticket is closed on NO_BRANCH: only the githost's own word is one.
-		branches, err := c.Githost.ListBranches(ctx, wrapperRepositoryID)
-		if err != nil && !errors.Is(err, githost.ErrNotFound) {
+		// A ticket is closed on NO_BRANCH: only a list without the branch is one.
+		branches, err := c.Githost.ListBranches(ctx, projectSlug, githost.WrapperName(projectSlug))
+		if err != nil {
 			return app.WrapperEnding{}, err
 		}
 		if !slices.ContainsFunc(branches, func(b githost.Branch) bool { return b.Name == branch }) {

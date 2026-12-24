@@ -28,8 +28,8 @@ func (g GithostRepositories) CreateWrapper(ctx context.Context, projectID, slug,
 	return toRow(rec, apigen.RepositoryArchetypeProject), nil
 }
 
-func (g GithostRepositories) EnsureAgentConfig(ctx context.Context, projectID, _ string) (app.RepositoryRow, bool, error) {
-	rec, created, err := g.Client.EnsureAgentConfig(ctx, projectID)
+func (g GithostRepositories) EnsureAgentConfig(ctx context.Context, _, slug string) (app.RepositoryRow, bool, error) {
+	rec, created, err := g.Client.EnsureAgentConfig(ctx, slug)
 	if err != nil {
 		return app.RepositoryRow{}, false, mapGithostError(err)
 	}
@@ -44,8 +44,8 @@ func (g GithostRepositories) DeleteProjectRepositories(ctx context.Context, proj
 // archetype made. The repository exists by now, so a record that names none, or
 // one docs/openapi.yml does not have, does not fail the answer.
 func toRow(rec githost.RepositoryRecord, made apigen.RepositoryArchetype) app.RepositoryRow {
-	row := app.RepositoryRow{ID: rec.ID, RepositoryDto: apigen.RepositoryDto{Name: "", BackupURL: rec.BackupURL, MainBranch: "",
-		Archetype: made, Component: rec.Component, LastBackup: nil, CloneURL: ""}}
+	row := app.RepositoryRow{Name: "", BackupURL: rec.BackupURL, MainBranch: "",
+		Archetype: made, Component: rec.Component, LastBackup: nil, CloneURL: ""}
 
 	if rec.Name != nil {
 		row.Name = *rec.Name

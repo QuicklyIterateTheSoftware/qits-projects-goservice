@@ -42,8 +42,8 @@ func setup(t *testing.T) *fixture {
 			t.Fatal(err)
 		}
 	}
-	f.repoA, f.repoB = "repo-a", "repo-b"
-	gh.Repos = []githost.Repository{{ID: f.repoA, ProjectID: f.alpha}, {ID: f.repoB, ProjectID: f.beta}}
+	f.repoA, f.repoB = "repo-a", "00000000-0000-4000-8000-00000000000b"
+	gh.Repos = []githost.Repository{{ID: f.repoA, ProjectSlug: "alpha"}, {ID: f.repoB, ProjectSlug: "beta"}}
 	return f
 }
 
@@ -255,7 +255,7 @@ func TestCreateRefusals(t *testing.T) {
 	feat := f.child("alpha-1", "Part", nil)
 	fq := str(feat, "qualifiedId")
 	f.refused(404, "Repository not found: ghost", "POST", "/work/"+fq+"/children", f.admin, map[string]any{"title": "x", "repositoryId": "ghost"})
-	f.refused(400, "Repository repo-b is not in this entity's project", "POST", "/work/"+fq+"/children", f.admin, map[string]any{"title": "x", "repositoryId": f.repoB})
+	f.refused(400, "Repository "+f.repoB+" is not in this entity's project", "POST", "/work/"+fq+"/children", f.admin, map[string]any{"title": "x", "repositoryId": f.repoB})
 
 	// A child's path decides its archetype and parent.
 	f.refused(409, "A ticket has no children: only an epic (its features) and a feature (its tasks) do.", "POST", "/work/alpha-2/children", f.admin, map[string]any{"title": "x"})
@@ -360,7 +360,7 @@ func TestPatch(t *testing.T) {
 	task := f.child(str(feat, "qualifiedId"), "Do", map[string]any{"repositoryId": f.repoA})
 	tq := str(task, "qualifiedId")
 	f.refused(404, "Repository not found: ghost", "PATCH", "/work/"+tq, f.admin, map[string]any{"repositoryId": "ghost"})
-	f.refused(400, "Repository repo-b is not in this entity's project", "PATCH", "/work/"+tq, f.admin, map[string]any{"repositoryId": f.repoB})
+	f.refused(400, "Repository "+f.repoB+" is not in this entity's project", "PATCH", "/work/"+tq, f.admin, map[string]any{"repositoryId": f.repoB})
 	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+eid+" is REPORTED.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementingAt": "2026-12-01T10:00:00Z"})
 	f.set(eid, "status", "REFINED")

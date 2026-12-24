@@ -117,32 +117,32 @@ func TestStart(t *testing.T) {
 // replaces every answer.
 func TestTheFakeGithost(t *testing.T) {
 	g := &testkit.Githost{}
-	wrapper := g.AddWrapper("p1", "qits", "delivery: {}\n")
-	bare := g.AddWrapper("p2", "other", "")
+	wrapper := g.AddWrapper("qits", "delivery: {}\n")
+	bare := g.AddWrapper("other", "")
 	r, err := g.Repository(ctx, wrapper)
-	if err != nil || r.ProjectID != "p1" || *r.Name != "qits-qits" {
+	if err != nil || r.ProjectSlug != "qits" || *r.Name != "qits-qits" {
 		t.Fatal(r, err)
 	}
 	if _, err := g.Repository(ctx, "nope"); !errors.Is(err, githost.ErrNotFound) {
 		t.Fatal(err)
 	}
-	if rows, err := g.ProjectRepositories(ctx, "p2"); err != nil || len(rows) != 1 || rows[0].ID != bare {
+	if rows, err := g.ProjectRepositories(ctx, "other"); err != nil || len(rows) != 1 || rows[0].ID != bare {
 		t.Fatal(rows, err)
 	}
-	if got, err := g.File(ctx, wrapper, "main", ".config/qits/project.yml"); err != nil || got != "delivery: {}\n" {
+	if got, err := g.File(ctx, "qits", "qits-qits", "main", ".config/qits/project.yml"); err != nil || got != "delivery: {}\n" {
 		t.Fatal(got, err)
 	}
-	if _, err := g.File(ctx, bare, "main", ".config/qits/project.yml"); !errors.Is(err, githost.ErrNotFound) {
+	if _, err := g.File(ctx, "other", "other-other", "main", ".config/qits/project.yml"); !errors.Is(err, githost.ErrNotFound) {
 		t.Fatalf("a wrapper without project.yml: %v", err)
 	}
 	g.Err = errors.New("down")
 	if _, err := g.Repository(ctx, wrapper); err != g.Err {
 		t.Fatal(err)
 	}
-	if _, err := g.ProjectRepositories(ctx, "p1"); err != g.Err {
+	if _, err := g.ProjectRepositories(ctx, "qits"); err != g.Err {
 		t.Fatal(err)
 	}
-	if _, err := g.File(ctx, wrapper, "main", ".config/qits/project.yml"); err != g.Err {
+	if _, err := g.File(ctx, "qits", "qits-qits", "main", ".config/qits/project.yml"); err != g.Err {
 		t.Fatal(err)
 	}
 }

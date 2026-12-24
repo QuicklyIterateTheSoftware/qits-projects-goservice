@@ -22,7 +22,8 @@ import (
 type host struct {
 	mu           sync.Mutex
 	file, delete reply
-	files        int // project.yml reads
+	files        int    // project.yml reads
+	list         string // the project's repositories, when not the wrapper alone
 }
 
 type reply struct {
@@ -43,11 +44,14 @@ func (h *host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodDelete:
 		a = h.delete
-	case strings.HasSuffix(r.URL.Path, "/file"):
+	case r.URL.Path == "/githost/api/repositories/qits-qits/file" && r.URL.Query().Get("project") == "qits":
 		h.files++
 		a = h.file
 	case strings.HasSuffix(r.URL.Path, "/repositories"):
 		a = reply{200, `{"repositories":[{"id":"wrap","name":"qits-qits","mainBranch":"main"}]}`}
+		if h.list != "" {
+			a.body = h.list
+		}
 	}
 	w.WriteHeader(a.status)
 	_, _ = w.Write([]byte(a.body))
@@ -64,12 +68,15 @@ func hosted(t *testing.T) (*testkit.Env, *host, projects.Project) {
 	return env, h, create(t, env, "Cfg", "qits")
 }
 
-// gateway404s are 404s that name nothing of the githost's.
-var gateway404s = map[string]reply{
+// unclear are answers that do not say that the file is missing.
+var unclear = map[string]reply{
 	"an empty 404":      {404, ``},
 	"a gateway's page":  {404, `<html><body>404 Not Found</body></html>`},
 	"a mux's answer":    {404, "404 page not found\n"},
 	"a code of no file": {404, `{"error":"no-such-project"}`},
+	// Its name leads nowhere: that does not say that it has no project.yml.
+	"no such repository": {404, `{"error":"no-such-repository"}`},
+	"an ambiguous name":  {409, `{"error":"ambiguous-repository"}`},
 }
 
 const configured = `{"binary":false,"content":"front_desk:\n  lifecycle: ALWAYS_ON\n  delivery:\n    enabled: true\n    approves: [contract]\nagents:\n  - name: developer\n"}`
@@ -93,7 +100,7 @@ func isDefault(p store.Project) bool {
 		len(p.DeliveryApproves) == 0 && string(p.StandingAgents) == "[]"
 }
 
-// Only a 404 that names the file, its revision or its repository as missing
+// Only a 404 that names the file or its revision as missing
 // is a project without project.yml; any other changes and announces nothing
 // (qits-4626).
 func TestOnlyANamedMissingProjectYMLIsTheDefaultConfiguration(t *testing.T) {
@@ -103,15 +110,15 @@ func TestOnlyANamedMissingProjectYMLIsTheDefaultConfiguration(t *testing.T) {
 	if !isConfigured(row(t, env, p.ID)) {
 		t.Fatalf("configured: %+v", row(t, env, p.ID))
 	}
-	for name, a := range gateway404s {
+	for name, a := range unclear {
 		env.Bus.Reset()
 		h.set(a, reply{})
 		if code, _ := reconcile(t, env, p.ID); code != 200 || !isConfigured(row(t, env, p.ID)) || len(env.Bus.Events) != 0 {
 			t.Errorf("%s: %d %+v %v", name, code, row(t, env, p.ID), env.Bus.Names())
 		}
 	}
-	// No file, an empty repository, no repository on the disk: the defaults.
-	for _, code := range []string{"no-such-path", "no-such-rev", "no-such-repository"} {
+	// No file, an empty repository: the defaults.
+	for _, code := range []string{"no-such-path", "no-such-rev"} {
 		h.set(reply{200, configured}, reply{})
 		reconcile(t, env, p.ID)
 		env.Bus.Reset()
@@ -205,4 +212,25 @@ func TestTheBootPassAsksAgain(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	svc.AskAgain(ctx, failed, time.Hour)
+}
+
+// A list that does not show the wrapper, and does not say that there is none,
+// is a failure: the project is asked for again at the next pass (qits-4951).
+func TestAnUnclearListIsNoMissingWrapper(t *testing.T) {
+	env, h, p := hosted(t)
+	h.set(reply{200, configured}, reply{})
+	svc := projects.Service{D: env.Deps}
+	for name, c := range map[string]struct {
+		list   string
+		failed int
+	}{
+		"empty, as for an unknown project": {`{"repositories":[]}`, 1},
+		"a wrapper without a name":         {`{"repositories":[{"id":"wrap","name":null,"archetype":"PROJECT"}]}`, 1},
+		"no wrapper":                       {`{"repositories":[{"id":"r","name":"api","archetype":"SERVICE"}]}`, 0},
+	} {
+		h.list = c.list
+		if failed := svc.Boot(context.Background()); len(failed) != c.failed || !isDefault(row(t, env, p.ID)) {
+			t.Errorf("%s: %v", name, failed)
+		}
+	}
 }

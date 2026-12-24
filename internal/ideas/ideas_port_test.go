@@ -20,7 +20,7 @@ import (
 // which a TASK names.
 func setupWithRepository(t *testing.T) *fixture {
 	t.Helper()
-	gh := &testkit.Githost{Repos: []githost.Repository{{ID: "repo-a", ProjectID: "p-alpha"}}}
+	gh := &testkit.Githost{Repos: []githost.Repository{{ID: "repo-a", ProjectSlug: "alpha"}}}
 	env := testkit.StartWith(t, func(d *app.Deps) { d.Githost = gh })
 	q := store.New(env.Deps.DB)
 	for _, p := range [][2]string{{"p-alpha", "alpha"}, {"p-beta", "beta"}} {

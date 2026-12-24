@@ -23,32 +23,36 @@ const (
 	releaseClient = "internal/releases.Client.do"
 )
 
-// githostPact binds the codes of the githost's 404s that make a project.yml
-// missing, and so reset the project's configuration to the defaults
-// (qits-4626), and the commit of each branch, which tells whether a released
-// branch got new ones (qits-5068), and the repository rows with their ids
-// (qits-4870). Not bound, for want of a recording:
-// no-such-repository of a repository row and of a branch list, no-such-project
-// of a project's removal. Nor is a branch's ahead: it is null for main, and the
-// kit cannot express that.
+// githostPact binds the codes of the githost's 404s that decide: a project.yml
+// that is missing, which resets the project's configuration to the defaults, a
+// repository that is gone, and a project it does not know (qits-4626); the
+// commit of each branch, which tells whether a released branch got new ones
+// (qits-5068); and the project by its slug and the repository by its name
+// (qits-4951). A row's id is bound where this service stores it or finds a
+// stored one.
+//
+// The missing files are asked for by the repository's id: no recording has them
+// by its name. The agent configuration's recording holds the project's id
+// where this service sends its slug. Not bound, for want of a recording: the
+// no-such-project of a slug; and a branch's ahead, which is null for main.
 func githostPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, githostgoldenmasters.FS, "qits-githost-goservice")
+	client := func(base string) *githost.Client { return &githost.Client{BaseURL: base, HTTP: http.DefaultClient} }
 	missing := func(state, rev string) contracts.GoldenRow {
 		return contracts.GoldenRow{Trigger: contracts.OnOperation("reconcileProject"), State: state,
 			OperationID: "getRepositoryFile", Variant: state, Client: githostClient,
 			Consumes: []string{"error"}, Exact: []string{"error"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &githost.Client{BaseURL: base, HTTP: http.DefaultClient}
-				if _, err := c.File(ctx, op.Params["repositoryId"], op.Params[rev], op.Params["path"]); !errors.Is(err, githost.ErrNotFound) {
+				if _, err := client(base).File(ctx, "", op.Params["repositoryId"], op.Params[rev], op.Params["path"]); !errors.Is(err, githost.ErrNotFound) {
 					return fmt.Errorf("the file does not read as missing: %v", err)
 				}
 				return nil
 			}}
 	}
 	// The row of a repository the githost made: this service answers it.
-	madeRow := []string{"id", "name", "projectId", "mainBranch", "archetype", "cloneUrl"}
+	madeRow := []string{"name", "mainBranch", "archetype", "cloneUrl"}
 	made := func(r githost.RepositoryRecord, err error) error {
-		if err == nil && (r.ID == "" || r.ProjectID == "" || r.Name == nil) {
+		if err == nil && (r.Name == nil || r.CloneURL == nil) {
 			err = fmt.Errorf("the new repository reads %+v", r)
 		}
 		return err
@@ -56,36 +60,52 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 	return gm.Pact(t, "qits-projects-goservice", nil,
 		missing("a repository missing the requested path", "rev"),
 		missing("a repository missing the requested commit", "sha"),
-		missing("no repository with the given id", "rev"),
-		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a repository with a branch off main",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("reconcileProject"), State: "a repository with files on main, asked for by its name",
+			OperationID: "getRepositoryFile", Client: githostClient, Consumes: []string{"binary", "content"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				content, err := client(base).File(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["rev"], op.Params["path"])
+				if err == nil && content == "" {
+					err = errors.New("the file reads empty")
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a repository asked for by its name",
 			OperationID: "listRepositoryBranches", Client: githostClient,
 			Consumes: []string{"branches[].name", "branches[].sha"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &githost.Client{BaseURL: base, HTTP: http.DefaultClient}
-				branches, err := c.ListBranches(ctx, op.Params["repositoryId"])
-				if err == nil && (len(branches) != 2 || branches[0].Sha == "" || branches[1].Sha == "") {
+				branches, err := client(base).ListBranches(ctx, op.Params["project"], op.Params["repository"])
+				if err == nil && (len(branches) != 1 || branches[0].Name == "" || branches[0].Sha == "") {
 					err = fmt.Errorf("the branches read %+v", branches)
 				}
 				return err
 			}},
+		// A repository the project's list does not hold, by the id this service
+		// or qits-release has of it: whose it is, or that it is gone.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a project with repository rows",
 			OperationID: "getRepositoryRecord", Client: githostClient,
-			Consumes: []string{"repository.id", "repository.projectId", "repository.name"},
+			Consumes: []string{"repository.id", "repository.projectSlug", "repository.name"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &githost.Client{BaseURL: base, HTTP: http.DefaultClient}
-				r, err := c.Repository(ctx, op.Params["repositoryId"])
-				if err == nil && (r.ID != op.Params["repositoryId"] || r.ProjectID != op.Params["projectId"] || r.Name == nil) {
+				r, err := client(base).Repository(ctx, op.Params["repositoryId"])
+				if err == nil && (r.ID != op.Params["repositoryId"] || r.ProjectSlug == "" || r.Name == nil) {
 					err = fmt.Errorf("the repository reads %+v", r)
 				}
 				return err
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("reconcileProject"), State: "a project with a wrapper repository",
-			OperationID: "listProjectRepositoryRecords", Client: githostClient,
-			Consumes: []string{"repositories[].id", "repositories[].name"},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "no repository with the given id",
+			OperationID: "getRepositoryRecord", Variant: "gone", Client: githostClient,
+			Consumes: []string{"error"}, Exact: []string{"error"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &githost.Client{BaseURL: base, HTTP: http.DefaultClient}
-				rows, err := c.ProjectRepositories(ctx, op.Params["projectId"])
-				if err == nil && (len(rows) == 0 || rows[0].ID == "" || rows[0].Name == nil) {
+				if _, err := client(base).Repository(ctx, op.Params["repositoryId"]); !errors.Is(err, githost.ErrNotFound) {
+					return fmt.Errorf("the repository does not read as gone: %v", err)
+				}
+				return nil
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("reconcileProject"), State: "a project with a wrapper repository, asked for by its slug",
+			OperationID: "listProjectRepositoryRecords", Client: githostClient,
+			Consumes: []string{"repositories[].id", "repositories[].name", "repositories[].mainBranch", "repositories[].archetype"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				rows, err := client(base).ProjectRepositories(ctx, op.Params["projectSlug"])
+				if err == nil && (rows[0].ID == "" || rows[0].Name == nil || rows[0].Archetype == nil) {
 					err = fmt.Errorf("the repositories read %+v", rows)
 				}
 				return err
@@ -93,17 +113,42 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 		contracts.GoldenRow{Trigger: contracts.OnOperation("createProject"), State: "a new project",
 			OperationID: "createProjectWrapperRepository", Client: githostClient, Consumes: madeRow,
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &githost.Client{BaseURL: base, HTTP: http.DefaultClient}
-				r, err := c.CreateWrapper(ctx, op.Params["projectId"], op.Params["projectSlug"], "")
-				return made(r, err)
+				return made(client(base).CreateWrapper(ctx, op.Params["projectId"], op.Params["projectSlug"], ""))
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("ensureAgentConfigRepository"), State: "a project with a wrapper repository",
 			OperationID: "ensureAgentConfigRepository", Client: githostClient, Consumes: madeRow,
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &githost.Client{BaseURL: base, HTTP: http.DefaultClient}
-				r, _, err := c.EnsureAgentConfig(ctx, op.Params["projectId"])
+				r, _, err := client(base).EnsureAgentConfig(ctx, op.Params["projectId"])
 				return made(r, err)
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("deleteProject"), State: "a project with a wrapper repository",
+			OperationID: "deleteProjectRepositories", Client: githostClient,
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				return client(base).DeleteProjectRepositories(ctx, op.Params["projectId"], op.Params["projectSlug"])
+			}},
+		// The project goes when the githost knows neither it nor a repository of
+		// it. The recording holds the first answer only, and by the project's id.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("deleteProject"), State: "no project with the given id",
+			OperationID: "deleteProjectRepositories", Client: githostClient,
+			Consumes: []string{"error"}, Exact: []string{"error"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &githost.Client{BaseURL: base, HTTP: &http.Client{Transport: noRows{op.Params["projectId"]}}}
+				return c.DeleteProjectRepositories(ctx, op.Params["projectId"], "contract")
 			}})
+}
+
+// noRows answers every read with a project of no repositories, and sends the
+// removal by the project's id, as it is recorded, not by its slug.
+type noRows struct{ projectID string }
+
+func (n noRows) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method == http.MethodGet {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: r,
+			Body: io.NopCloser(strings.NewReader(`{"repositories":[]}`))}, nil
+	}
+	r = r.Clone(r.Context())
+	r.URL.Path = "/githost/api/projects/" + n.projectID + "/repositories"
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 // releasePact binds the code of qits-release's 404 that makes a release
