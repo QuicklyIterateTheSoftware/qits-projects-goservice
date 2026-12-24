@@ -153,8 +153,8 @@ func (n noRows) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // releasePact binds the code of qits-release's 404 that makes a release
 // request unknown, and so drops the desk's lines about it (qits-4626), the
-// project's open requests that keep a ticket from DONE (qits-4802), and the ids
-// of the branch deliveries and the requests (qits-4870).
+// project's open requests that keep a ticket from DONE (qits-4802), and the
+// readable names of the branch deliveries and the requests (qits-4870, qits-4922).
 //
 // The client also names the project of the branch deliveries it asks for. The
 // kit cannot send a state's param the recording does not, so the row asks without
@@ -186,15 +186,15 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
-		// The repository joins a delivery with the item's; its request says that
+		// The repository's name joins a delivery with the item's; its request says that
 		// the branch is on its way.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a folded release request with two branches",
 			OperationID: "getBranchDeliveries", Client: releaseClient,
-			Consumes: []string{"deliveries[].repoId", "deliveries[].repository", "deliveries[].step", "deliveries[].requestId",
-				"deliveries[].qualifiedId"},
+			Consumes: []string{"deliveries[].repository", "deliveries[].step", "deliveries[].qualifiedId"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
-				got, err := c.ReleaseVerified(ctx, app.VerifiedItem{WrapperRepositoryID: op.Params["repoId"], WrapperBranch: op.Params["branch"]})
+				got, err := c.ReleaseVerified(ctx, app.VerifiedItem{WrapperRepositoryID: op.Params["repoId"], WrapperBranch: op.Params["branch"],
+					Repositories: map[string]string{op.Params["repoId"]: deliveredRepository}})
 				if err == nil && (got.Failed || got.NothingToRelease || !strings.Contains(got.Sentence, op.Params["qualifiedId"])) {
 					err = fmt.Errorf("the delivery reads %+v", got)
 				}
@@ -235,6 +235,9 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}})
 }
+
+// deliveredRepository is the name of the repository in the recorded delivery.
+const deliveredRepository = "contract-suite-app"
 
 // askedBranch is the branch the pact asks a release for.
 const askedBranch = "ticket/qits-12"
