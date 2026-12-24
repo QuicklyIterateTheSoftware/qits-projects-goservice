@@ -287,6 +287,12 @@ func TestReprioritize(t *testing.T) {
 	if fmt.Sprint(list) != fmt.Sprint([]string{c, a, b}) {
 		t.Fatal(list)
 	}
+	// One named by its qualified id, the other by its UUID.
+	f.must(200, "PUT", "/ideas/alpha-i-2/priority", f.desk, map[string]any{"above": a})
+	f.must(200, "PUT", "/ideas/"+b+"/priority", f.desk, map[string]any{"below": "alpha-i-1"})
+	if got := ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any)); fmt.Sprint(got) != fmt.Sprint(list) {
+		t.Fatal(got)
+	}
 	other := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"})["id"].(string)
 	anchor := `a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`
 	f.refused(400, anchor, "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{})

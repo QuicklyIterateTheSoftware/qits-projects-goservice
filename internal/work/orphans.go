@@ -114,18 +114,22 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(b.Number, a.Number))
 	})
 	now := s.D.Clock()
-	for _, e := range gone {
-		o := orphanOf(rows[e.ID].summary(p.Slug, now, needs[e.ID]))
+	known := make([]*row, 0, len(gone))
+	sums := make([]Summary, len(gone))
+	answered := make([]*Summary, len(gone))
+	for i, e := range gone {
+		known = append(known, rows[e.ID])
+		sums[i] = rows[e.ID].summary(p.Slug, now, needs[e.ID])
+		answered[i] = &sums[i]
+	}
+	s.namedRows(ctx, p, known, answered...)
+	for i, e := range gone {
+		o := orphanOf(sums[i])
 		if k, seen := since[e.ID]; seen && holderOf(k).same(heldBy(e)) {
 			o.HolderGoneSince = events.Raw(k.GoneSince)
 		}
 		out = append(out, o)
 	}
-	refs := make([]itemRef, 0, 2*len(out))
-	for i := range out {
-		refs = append(refs, itemRef{out[i].Parent, &out[i].ParentQualifiedID}, itemRef{out[i].SupersededBy, &out[i].SupersededByQualifiedID})
-	}
-	s.qualifyAll(ctx, refs)
 	return out, nil
 }
 
@@ -134,7 +138,7 @@ func orphanOf(s Summary) Orphan {
 		Title: s.Title, Excerpt: s.Excerpt, Slug: s.Slug, Status: s.Status, StatusBefore: s.StatusBefore,
 		TicketType: s.TicketType, Impetus: s.Impetus, Assignee: s.Assignee, AssigneeType: s.AssigneeType, AssigneeID: s.AssigneeID, CreatedBy: s.CreatedBy,
 		SupersededBy: s.SupersededBy, SupersededByQualifiedID: s.SupersededByQualifiedID, ParentQualifiedID: s.ParentQualifiedID,
-		Outcome: s.Outcome, RepositoryID: s.RepositoryID, ImplementedAt: s.ImplementedAt,
+		Outcome: s.Outcome, RepositoryID: s.RepositoryID, RepositoryName: s.RepositoryName, ImplementedAt: s.ImplementedAt,
 		ImplementingAt: s.ImplementingAt, Parent: s.Parent, Position: s.Position, Priority: s.Priority, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		ChangedBy: s.ChangedBy, Blocked: s.Blocked, BlockSource: s.BlockSource, BlockReason: s.BlockReason, BlockedBy: s.BlockedBy, WaitingOn: s.WaitingOn,
 		Tags: s.Tags, Needs: s.Needs, UnmetNeeds: s.UnmetNeeds,

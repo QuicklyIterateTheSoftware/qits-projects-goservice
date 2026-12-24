@@ -105,7 +105,8 @@ type Deps struct {
 	// wired). *idptokens.Client is one.
 	Tokens IdpTokens
 
-	once sync.Once
+	once  sync.Once
+	names repositoryNames
 }
 
 // Publisher is d.Events, built on first use when not set.

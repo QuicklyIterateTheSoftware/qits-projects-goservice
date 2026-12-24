@@ -122,7 +122,7 @@ func (s *Service) ensureFrontDesk(ctx context.Context, call apigen.EnsureFrontDe
 	if err != nil {
 		return none, err
 	}
-	return apigen.EnsureFrontDesk200(apigen.AgentContainerResponse{Container: st}), nil
+	return apigen.EnsureFrontDesk200(s.container(ctx, st)), nil
 }
 
 func (s *Service) stopFrontDesk(ctx context.Context, call apigen.StopFrontDeskCall) (none apigen.StopFrontDeskAnswer, _ error) {
@@ -133,7 +133,7 @@ func (s *Service) stopFrontDesk(ctx context.Context, call apigen.StopFrontDeskCa
 	if err != nil {
 		return none, err
 	}
-	return apigen.StopFrontDesk200(apigen.AgentContainerResponse{Container: st}), nil
+	return apigen.StopFrontDesk200(s.container(ctx, st)), nil
 }
 
 func (s *Service) getFrontDesk(ctx context.Context, call apigen.GetFrontDeskCall) (none apigen.GetFrontDeskAnswer, _ error) {
@@ -144,7 +144,7 @@ func (s *Service) getFrontDesk(ctx context.Context, call apigen.GetFrontDeskCall
 	if err != nil {
 		return none, err
 	}
-	return apigen.GetFrontDesk200(apigen.AgentContainerResponse{Container: st}), nil
+	return apigen.GetFrontDesk200(s.container(ctx, st)), nil
 }
 
 func (s *Service) deleteFrontDesk(ctx context.Context, call apigen.DeleteFrontDeskCall) (none apigen.DeleteFrontDeskAnswer, _ error) {

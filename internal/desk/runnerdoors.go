@@ -216,7 +216,7 @@ func (s *Service) deskAnswer(ctx context.Context, projectID string) Reply {
 func (s *Service) runnerState(ctx context.Context, p store.Project, row store.FrontDesk) State {
 	out := State{RuntimeStatus: apigen.AgentRuntimeStatusStopped, Lifecycle: enum.Of(apigen.ParseFrontDeskLifecycle,
 		p.FrontDeskLifecycle), DaemonConnected: false, DaemonVersion: nil, PinnedDaemonVersion: nil, DaemonVersionStale: false,
-		FailureDetail: nil, TargetID: nil, QueuedAt: nil}
+		FailureDetail: nil, TargetID: nil, TargetName: nil, QueuedAt: nil}
 	if row.Desired != Running {
 		return out
 	}

@@ -170,7 +170,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 func TestAContainerAbsentQueuedStoppedRemoved(t *testing.T) {
 	f := setup(t)
 	want := map[string]any{"runtimeStatus": "ABSENT", "daemonConnected": false, "daemonVersion": nil,
-		"pinnedDaemonVersion": nil, "daemonVersionStale": false, "failureDetail": nil, "targetId": nil,
+		"pinnedDaemonVersion": nil, "daemonVersionStale": false, "failureDetail": nil, "targetId": nil, "targetName": nil,
 		"lifecycle": "ON_DEMAND", "queuedAt": nil}
 	if got := f.container("GET", ""); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("an absent desk: %v", got)
@@ -204,6 +204,28 @@ func TestAContainerAbsentQueuedStoppedRemoved(t *testing.T) {
 	}
 	// Removing what is gone is quiet.
 	f.must(204, "DELETE", "/projects/p-alpha/agent-container", f.admin, nil)
+}
+
+// The container answers the name of its target beside the id (qits-4930); a
+// name that cannot be read is null, and the desk is answered all the same.
+func TestAContainerNamesItsTarget(t *testing.T) {
+	f := setup(t, owned)
+	f.container("POST", "/ensure")
+	const lab = "0194c0de-0000-7000-8000-0000000000aa"
+	is := func(got map[string]any, name any) {
+		t.Helper()
+		if v, has := got["targetName"]; got["targetId"] != lab || v != name || !has {
+			t.Fatal(got)
+		}
+	}
+	f.leases.Machines = []systemleases.Target{{ID: "another", Name: "far"}, {ID: lab, Name: "lab"}}
+	f.sql("update front_desk set target_id = $1", lab)
+	is(f.container("GET", ""), "lab")
+	is(f.container("POST", "/ensure"), "lab")
+	f.leases.Machines = f.leases.Machines[:1]
+	is(f.container("GET", ""), nil)
+	f.leases.Err = errors.New("down")
+	is(f.container("GET", ""), nil)
 }
 
 func TestAContainerRefusals(t *testing.T) {

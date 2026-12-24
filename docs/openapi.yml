@@ -427,7 +427,8 @@ components:
     ContainerView:
       type: object
       required: [runtimeStatus, daemonConnected, daemonVersion, pinnedDaemonVersion,
-        daemonVersionStale, failureDetail, targetId, lifecycle, queuedAt]
+        daemonVersionStale, failureDetail, targetId, targetName, lifecycle,
+        queuedAt]
       properties:
         runtimeStatus:
           $ref: "#/components/schemas/AgentRuntimeStatus"
@@ -445,6 +446,10 @@ components:
           oneOf:
           - $ref: "#/components/schemas/UUID"
           - type: "null"
+        targetName:
+          type: [string, "null"]
+          description: "The name of the target targetId names; null when targetId is, or its name
+            could not be read."
         lifecycle:
           $ref: "#/components/schemas/FrontDeskLifecycle"
         queuedAt:
@@ -896,11 +901,14 @@ components:
           description: Who set the explicit block; absent otherwise
     EntityDispatchDto:
       type: object
-      required: [entityId, archetype, phase, mode, agentId, workspaceRowId, repositoryId, branch,
-        fresh, agentLaunch, assignee]
+      required: [entityId, qualifiedId, archetype, phase, mode, agentId, workspaceRowId,
+        repositoryId, repositoryName, branch, fresh, agentLaunch, assignee]
       properties:
         entityId:
           type: string
+        qualifiedId:
+          type: string
+          description: "The qualified id of the dispatched work item (qits-100)."
         archetype:
           type: string
         phase:
@@ -914,6 +922,9 @@ components:
           format: int64
         repositoryId:
           type: string
+        repositoryName:
+          type: string
+          description: "The repository's name."
         branch:
           type: string
         fresh:
@@ -982,7 +993,7 @@ components:
       required: [id, archetype, projectSlug, number, qualifiedId, title, excerpt, slug, status,
         statusBefore, ticketType, impetus, assignee, assigneeType, assigneeId, createdBy,
         supersededBy, supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
-        implementedAt, implementingAt, parent, position, priority, createdAt, updatedAt,
+        repositoryName, implementedAt, implementingAt, parent, position, priority, createdAt, updatedAt,
         changedBy, tags]
       properties:
         id:
@@ -1042,6 +1053,10 @@ components:
           - type: "null"
         repositoryId:
           type: [string, "null"]
+        repositoryName:
+          type: [string, "null"]
+          description: "The repository's name; null when there is no repository, or its name could
+            not be read."
         implementedAt:
           type: [string, "null"]
           format: date-time
@@ -1159,8 +1174,10 @@ components:
             states nothing expects nobody, unless it holds the item itself."
         supersededBy:
           type: string
+          description: "The item that answers for the drop, by qualified id or UUID."
         repositoryId:
           type: string
+          description: "A task's repository, by name or id, in the task's project."
         implementedAt:
           $ref: "#/components/schemas/Instant"
         acceptanceCriteria:
@@ -1692,6 +1709,7 @@ components:
       properties:
         parent:
           type: string
+          description: "The parent, by qualified id or UUID."
         position:
           type: integer
           format: int32
@@ -2430,8 +2448,8 @@ components:
       required: [id, archetype, projectId, projectSlug, number, qualifiedId, title, slug,
         description, status, statusBefore, ticketType, impetus, assignee, assigneeType,
         assigneeId, createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId,
-        outcome, repositoryId, implementedAt, implementingAt, parent, position, priority,
-        createdAt, updatedAt, changedBy, tags]
+        outcome, repositoryId, repositoryName, implementedAt, implementingAt, parent, position,
+        priority, createdAt, updatedAt, changedBy, tags]
       properties:
         id:
           type: string
@@ -2492,6 +2510,10 @@ components:
           - type: "null"
         repositoryId:
           type: [string, "null"]
+        repositoryName:
+          type: [string, "null"]
+          description: "The repository's name; null when there is no repository, or its name could
+            not be read."
         implementedAt:
           type: [string, "null"]
           format: date-time
@@ -2544,6 +2566,9 @@ components:
             $ref: "#/components/schemas/WorkTag"
         relatedTo:
           type: string
+        relatedToQualifiedId:
+          type: string
+          description: "The qualified id of the item relatedTo names; absent when relatedTo is."
         errorIssue:
           type: string
         needs:
@@ -3286,7 +3311,8 @@ components:
             $ref: "#/components/schemas/WorkspaceReferenceDto"
     WorkspaceReferenceDto:
       type: object
-      required: [agentId, workspaceRowId, repositoryId, workspaceId, branch, status]
+      required: [agentId, workspaceRowId, repositoryId, repositoryName, workspaceId, branch,
+        status]
       properties:
         agentId:
           type: string
@@ -3295,6 +3321,9 @@ components:
           format: int64
         repositoryId:
           type: string
+        repositoryName:
+          type: [string, "null"]
+          description: "The repository's name; null when it could not be read."
         workspaceId:
           type: [string, "null"]
         branch:
@@ -6479,7 +6508,8 @@ paths:
           $ref: "#/components/schemas/WorkOutcome"
         name: outcome
         in: query
-      - name: parent
+      - description: Only the children of this entity (qualified id or UUID).
+        name: parent
         in: query
         schema:
           type: string

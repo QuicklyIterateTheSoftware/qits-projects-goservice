@@ -7,6 +7,7 @@
           "agentId": "agent-41",
           "workspaceRowId": 41,
           "repositoryId": "repo-1",
+          "repositoryName": null,
           "workspaceId": null,
           "branch": "ticket/contract-00000001-1",
           "status": "ACTIVE"
@@ -15,6 +16,7 @@
           "agentId": "agent-40",
           "workspaceRowId": 40,
           "repositoryId": "repo-1",
+          "repositoryName": null,
           "workspaceId": null,
           "branch": "ticket/contract-00000001-1",
           "status": "OBSOLETE"
@@ -28,6 +30,7 @@
           "agentId": "agent-42",
           "workspaceRowId": 42,
           "repositoryId": "repo-1",
+          "repositoryName": null,
           "workspaceId": null,
           "branch": "epic/contract-00000001-2",
           "status": "ACTIVE"

@@ -1,0 +1,251 @@
+package work_test
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// Everything an answer names by a technical id it names readably too
+// (qits-4930).
+
+const nobody = "0194c0de-0000-7000-8000-00000000dead"
+
+// namedRepos gives alpha the repository "alpha-service" and beta
+// "beta-service".
+func (f *fixture) namedRepos() *testkit.Githost {
+	own, other := "alpha-service", "beta-service"
+	gh := f.env.Deps.Githost.(*testkit.Githost)
+	gh.Repos[0].Name, gh.Repos[1].Name = &own, &other
+	return gh
+}
+
+func (f *fixture) rows(path string) map[string]map[string]any {
+	f.t.Helper()
+	out := map[string]map[string]any{}
+	for _, e := range f.must(200, "GET", path, f.admin, nil)["entities"].([]any) {
+		m := e.(map[string]any)
+		out[str(m, "qualifiedId")] = m
+	}
+	return out
+}
+
+func TestAnswersNameTheRepository(t *testing.T) {
+	f := setup(t)
+	gh := f.namedRepos()
+	f.epic("alpha", "Epic")            // alpha-1
+	f.child("alpha-1", "Feature", nil) // alpha-2
+	named := func(from string, m map[string]any) {
+		t.Helper()
+		if m["repositoryId"] != f.repoA || m["repositoryName"] != "alpha-service" || m["parentQualifiedId"] != "alpha-2" {
+			t.Fatalf("%s: %v", from, m)
+		}
+	}
+	named("create", f.child("alpha-2", "One", map[string]any{"repositoryId": f.repoA})) // alpha-3
+	named("create by name", f.child("alpha-2", "Two", map[string]any{"repositoryId": "alpha-service"}))
+	named("get", f.must(200, "GET", "/work/alpha-3", f.admin, nil))
+	named("patch", f.must(200, "PATCH", "/work/alpha-3", f.admin, map[string]any{"title": "One more"}))
+	full := state("TASK", "One", "REPORTED", map[string]any{"repositoryId": "alpha-service", "membership": map[string]any{"parent": "alpha-2"}})
+	named("put", f.must(200, "PUT", "/work/alpha-3", f.admin, full))
+	named("transition", f.must(200, "POST", "/work/transition", f.admin, map[string]any{"alpha-3": full})["alpha-3"].(map[string]any))
+	for _, c := range f.must(200, "GET", "/work/alpha-2/children", f.admin, nil)["children"].([]any) {
+		named("children", c.(map[string]any))
+	}
+	gh.Asked = nil
+	rows := f.rows("/projects/alpha/work")
+	named("list", rows["alpha-3"])
+	named("list", rows["alpha-4"])
+	if v, has := rows["alpha-1"]["repositoryName"]; v != nil || !has {
+		t.Fatalf("no repository: %v", rows["alpha-1"])
+	}
+	if len(gh.Asked) != 0 {
+		t.Fatalf("the list asked again: %v", gh.Asked)
+	}
+}
+
+// A githost that does not answer costs a list its repository names and
+// nothing else.
+func TestNoRepositoryNamesWithoutTheGithost(t *testing.T) {
+	f := setup(t)
+	gh := f.namedRepos()
+	f.epic("alpha", "Epic")
+	f.child("alpha-1", "Feature", nil)
+	task := f.child("alpha-2", "One", map[string]any{"repositoryId": f.repoA})
+	other := githost.Repository{ID: "later", ProjectID: f.alpha}
+	f.set(str(task, "id"), "repository_id", other.ID)
+	gh.Err = errors.New("down")
+	gh.Asked = nil
+	for range 2 {
+		row := f.rows("/projects/alpha/work")["alpha-3"]
+		if v, has := row["repositoryName"]; v != nil || !has || row["repositoryId"] != other.ID || row["parentQualifiedId"] != "alpha-2" {
+			t.Fatal(row)
+		}
+	}
+	if len(gh.Asked) != 1 {
+		t.Fatalf("a githost that is down is asked for each list: %v", gh.Asked)
+	}
+}
+
+func TestAnswersNameTheRelatedItem(t *testing.T) {
+	f := setup(t)
+	tk := f.ticket("alpha", "One")
+	f.ticket("beta", "Far")
+	issue := func(related string) map[string]any {
+		return map[string]any{"archetype": "ISSUE", "title": "Odd " + related, "description": "d", "project": "alpha", "relatedTo": related}
+	}
+	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
+	for _, form := range []string{"alpha-1", str(tk, "id")} {
+		made := f.must(201, "POST", "/work", desk, issue(form))
+		got := f.must(200, "GET", "/work/"+str(made, "qualifiedId"), f.admin, nil)
+		for _, m := range []map[string]any{made, got} {
+			if m["relatedTo"] != tk["id"] || m["relatedToQualifiedId"] != "alpha-1" {
+				t.Fatalf("%s: %v", form, m)
+			}
+		}
+	}
+	if v, has := tk["relatedToQualifiedId"]; has {
+		t.Fatalf("relates to nothing: %v", v)
+	}
+	unknown, _ := f.call("POST", "/work", desk, issue(nobody))
+	unnamed, _ := f.call("POST", "/work", desk, issue("alpha-99"))
+	far, _ := f.call("POST", "/work", desk, issue("beta-1"))
+	if unknown/100 != 4 || unnamed != unknown || far/100 != 4 {
+		t.Fatal(unknown, unnamed, far)
+	}
+}
+
+// A patch of anything else still names the idea.
+func TestAPatchNamesTheInspiringIdea(t *testing.T) {
+	f := setup(t)
+	idea := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "alpha", "title": "Later"})
+	f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Far"})
+	f.ticket("alpha", "One") // the ideas have their own numbers
+	for _, form := range []string{"alpha-i-1", str(idea, "id")} {
+		f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"inspiredBy": form})
+		for _, m := range []map[string]any{f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"title": "Two " + form}),
+			f.must(200, "GET", "/work/alpha-1", f.admin, nil)} {
+			if m["inspiredBy"] != idea["id"] || m["inspiredByQualifiedId"] != "alpha-i-1" {
+				t.Fatalf("%s: %v", form, m)
+			}
+		}
+	}
+	for _, wrong := range []string{nobody, "alpha-i-9", "beta-i-1"} {
+		if code, out := f.call("PATCH", "/work/alpha-1", f.admin, map[string]any{"inspiredBy": wrong}); code != 400 {
+			t.Errorf("%s: %d %v", wrong, code, out)
+		}
+	}
+}
+
+func TestWorkspacesNameTheRepository(t *testing.T) {
+	f := setup(t)
+	f.namedRepos()
+	ws := f.workspaces()
+	id := str(f.ticket("alpha", "One"), "id")
+	ws.Agents = []workspaces.Agent{{AgentID: "a1", RepositoryID: f.repoA, WorkID: &id}, {AgentID: "a2", RepositoryID: "gone", WorkID: &id}}
+	check := func(got []any) {
+		t.Helper()
+		if len(got) != 2 || got[0].(map[string]any)["repositoryName"] != "alpha-service" || got[1].(map[string]any)["repositoryName"] != nil {
+			t.Fatal(got)
+		}
+	}
+	check(f.must(200, "GET", "/work/alpha-1/workspaces", f.admin, nil)["workspaces"].([]any))
+	check(f.must(200, "GET", "/projects/alpha/work/workspaces", f.admin, nil)["workspaces"].([]any)[0].(map[string]any)["workspaces"].([]any))
+}
+
+// Every request that names an item takes its qualified id and its UUID alike,
+// and refuses an unknown one of either form the same way.
+func TestRequestsTakeEitherForm(t *testing.T) {
+	f := setup(t)
+	f.namedRepos()
+	ids := map[string]string{}
+	for _, title := range []string{"One", "Two", "Three"} {
+		m := f.ticket("alpha", title)
+		ids[str(m, "qualifiedId")] = str(m, "id")
+	}
+	epic := f.epic("alpha", "Epic") // alpha-4
+	f.epic("beta", "Far")           // beta-1
+	forms := func(q string) []string { return []string{q, ids[q]} }
+	ids["alpha-4"] = str(epic, "id")
+
+	for _, path := range []string{"", "/audit", "/children", "/comments", "/dispatch", "/dossier", "/dossier-assets", "/workspaces"} {
+		for _, q := range forms("alpha-4") {
+			f.must(200, "GET", "/work/"+q+path, f.admin, nil)
+		}
+		if path == "/audit" {
+			continue // of a deleted item by its id
+		}
+		for _, q := range []string{nobody, "alpha-99"} {
+			if code, _ := f.call("GET", "/work/"+q+path, f.admin, nil); code != 404 {
+				t.Errorf("GET /work/%s%s: %d", q, path, code)
+			}
+		}
+	}
+	for _, p := range forms("alpha-4") {
+		f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "FEATURE", "title": "Under " + p, "parent": p})
+		f.must(200, "GET", "/projects/alpha/work?parent="+p, f.admin, nil)
+		f.must(200, "GET", "/projects/"+f.alpha+"/work?supersededBy="+p, f.admin, nil)
+	}
+	for _, p := range []string{nobody, "alpha-99"} {
+		for _, q := range []string{"parent", "supersededBy"} {
+			if code, _ := f.call("GET", "/projects/alpha/work?"+q+"="+p, f.admin, nil); code != 404 {
+				t.Errorf("%s=%s: %d", q, p, code)
+			}
+		}
+	}
+
+	// needs, and a rank among siblings, with a mix of both.
+	for _, q := range forms("alpha-2") {
+		got := f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"needs": []any{map[string]any{"item": q, "status": "DONE"}}})
+		if n := got["needs"].([]any)[0].(map[string]any); n["id"] != ids["alpha-2"] || n["qualifiedId"] != "alpha-2" {
+			t.Fatal(got)
+		}
+	}
+	for _, item := range forms("alpha-3") {
+		for _, anchor := range forms("alpha-1") {
+			for _, side := range []string{"above", "below"} {
+				f.must(200, "PUT", "/work/"+item+"/priority", f.admin, map[string]any{side: anchor})
+			}
+		}
+	}
+	rank := func(wrong string) string {
+		code, out := f.call("PUT", "/work/alpha-3/priority", f.admin, map[string]any{"above": wrong})
+		return fmt.Sprint(code, out["message"])
+	}
+	if rank(nobody) != "400The anchor names no entity: "+nobody || rank("alpha-99") != "400The anchor names no entity: alpha-99" {
+		t.Error(rank(nobody), rank("alpha-99"))
+	}
+
+	// supersededBy, in a status body.
+	for item, q := range map[string]string{"alpha-1": "alpha-2", ids["alpha-3"]: ids["alpha-2"]} {
+		got := f.must(200, "POST", "/work/"+item+"/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": q})
+		if got["supersededBy"] != ids["alpha-2"] || got["supersededByQualifiedId"] != "alpha-2" {
+			t.Fatal(got)
+		}
+	}
+	for _, q := range []string{nobody, "alpha-99", "beta-1"} {
+		if code, _ := f.call("POST", "/work/alpha-2/status", f.admin,
+			map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": q}); code/100 != 4 {
+			t.Errorf("superseded by %s: %d", q, code)
+		}
+	}
+
+	// A whole item, by either form of every id in it.
+	f.child("alpha-5", "Task", map[string]any{"repositoryId": f.repoA}) // alpha-7
+	other := str(f.must(200, "GET", "/work/alpha-6", f.admin, nil), "id")
+	for _, c := range [][2]string{{"alpha-6", "alpha-service"}, {other, f.repoA}} {
+		got := f.must(200, "PUT", "/work/alpha-7", f.admin, state("TASK", "Task", "REPORTED",
+			map[string]any{"repositoryId": c[1], "membership": map[string]any{"parent": c[0]}}))
+		if got["parent"] != other || got["repositoryId"] != f.repoA {
+			t.Fatal(got)
+		}
+	}
+	for _, repo := range []string{"nope", "beta-service", f.repoB} {
+		if code, _ := f.call("PATCH", "/work/alpha-7", f.admin, map[string]any{"repositoryId": repo}); code/100 != 4 {
+			t.Errorf("repository %s: %d", repo, code)
+		}
+	}
+}

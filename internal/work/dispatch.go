@@ -63,7 +63,7 @@ type (
 // target is where an item's agent works: the wrapper and its branch (Java
 // EntityWorkspaces.Target).
 type target struct {
-	repositoryID, branch string
+	repositoryID, repositoryName, branch string
 }
 
 // dispatchState is Java EntityDispatch.state.
@@ -171,7 +171,7 @@ func branchOf(e store.Entity, qualifiedID string) string {
 // findTarget is Java EntityWorkspaces.find: the wrapper and the branch, or
 // ok false when the project has no wrapper or the item no qualified id.
 func (s Service) findTarget(ctx context.Context, e store.Entity) (target, bool, error) {
-	wrapper, _, found, err := s.wrapperOf(ctx, e.ProjectID)
+	wrapper, name, found, err := s.wrapperOf(ctx, e.ProjectID)
 	if err != nil || !found {
 		return target{}, false, err
 	}
@@ -179,7 +179,7 @@ func (s Service) findTarget(ctx context.Context, e store.Entity) (target, bool, 
 	if q == "" {
 		return target{}, false, nil
 	}
-	return target{wrapper, branchOf(e, q)}, true, nil
+	return target{wrapper, name, branchOf(e, q)}, true, nil
 }
 
 // requireTarget is Java EntityWorkspaces.require: a project with no
@@ -198,7 +198,7 @@ func (s Service) requireTarget(ctx context.Context, e store.Entity) (target, err
 		return target{}, conflict(lifecycle.Noun(e.Archetype) + " " + e.ID +
 			" has no qualified id, so there is no branch to dispatch an agent onto.")
 	}
-	return target{wrapper, branchOf(e, q)}, nil
+	return target{wrapper, name, branchOf(e, q)}, nil
 }
 
 // wrapperOf is the id of the project's wrapper repository, <slug>-<slug>,
@@ -412,8 +412,8 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 	s.say(ctx, recorded, body, by)
 	s.D.Log.Info("dispatched an agent", "agent", made.AgentID, "item", recorded.ID, "phase", phase, "mode", mode,
 		"branch", t.branch)
-	return Dispatch{EntityID: recorded.ID, Archetype: recorded.Archetype, Phase: phase, Mode: enum.Of(apigen.ParseDispatchMode, mode), AgentID: made.AgentID,
-		WorkspaceRowID: made.WorkspaceRowID, RepositoryID: t.repositoryID, Branch: t.branch, Fresh: made.Fresh,
+	return Dispatch{EntityID: recorded.ID, QualifiedID: q, Archetype: recorded.Archetype, Phase: phase, Mode: enum.Of(apigen.ParseDispatchMode, mode), AgentID: made.AgentID,
+		WorkspaceRowID: made.WorkspaceRowID, RepositoryID: t.repositoryID, RepositoryName: t.repositoryName, Branch: t.branch, Fresh: made.Fresh,
 		AgentLaunch: made.AgentLaunch, Assignee: recorded.Assignee}, nil
 }
 

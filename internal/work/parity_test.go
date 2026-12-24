@@ -163,7 +163,7 @@ func TestARepositoryByItsName(t *testing.T) {
 	gh.Asked = nil
 	f.must(200, "POST", "/work/transition", f.admin, map[string]any{"alpha-3": task, "alpha-4": state("TASK", "Second", "REPORTED",
 		map[string]any{"repositoryId": second, "membership": map[string]any{"parent": "alpha-2"}})})
-	if len(gh.Asked) != 2 { // by id, then the project's by name
+	if len(gh.Asked) != 3 { // by id, the project's by name, and once for the names both answers show
 		t.Fatal(gh.Asked)
 	}
 }
