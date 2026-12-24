@@ -65,8 +65,8 @@ func (b *backend) window(id, projectID, slug, heading string, lines []triggerLin
 	message := "You are the delivery desk of project " + slug + ". Run `qits help guide` and follow your brief." +
 		" Its guide-hash is 0000000000000000: re-read the guide only when that differs from the hash you last read." +
 		" Then act on what happened below. (desk trigger " + id + ", since " + deskTriggerOpened.Format(time.RFC3339) + ")" + heading
-	b.sql(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, message, closed_at, attempts,
-		last_attempt_at, last_status, accepted_at, command_id) values ($1, $2, $3, $3, 'DELIVERED', $4, $5, 1, $6, 200, $6,
+	b.sql(`insert into desk_trigger_window (id, project_id, opened_at, state, message, closed_at, attempts,
+		last_attempt_at, last_status, accepted_at, command_id) values ($1, $2, $3, 'DELIVERED', $4, $5, 1, $6, 200, $6,
 		'desk-command-1')`, id, projectID, deskTriggerOpened, message, closed, attempt)
 	for _, l := range lines {
 		b.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at,

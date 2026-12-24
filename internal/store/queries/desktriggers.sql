@@ -6,12 +6,9 @@
 select id from desk_trigger_window where project_id = $1 and state = 'OPEN' for update;
 
 -- name: OpenDeskTriggerWindow :execrows
--- Opens the project's window; nothing when one is open already. No window has
--- a closing time any more (qits-5067): closes_at, which is not null, is read
--- by nothing but the version before, which closes a window at it. It is told
--- the time it always was, so that beside this version it leaves the window alone.
-insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts)
-values (sqlc.arg(id), sqlc.arg(project_id), sqlc.arg(opened_at), sqlc.arg(opened_at)::timestamptz + interval '15 minutes', 'OPEN', 0)
+-- Opens the project's window; nothing when one is open already.
+insert into desk_trigger_window (id, project_id, opened_at, state, attempts)
+values (sqlc.arg(id), sqlc.arg(project_id), sqlc.arg(opened_at), 'OPEN', 0)
 on conflict (project_id) where state = 'OPEN' do nothing;
 
 -- name: AdmitDeskTriggerEvent :execrows
@@ -89,7 +86,10 @@ order by w.closed_at, w.opened_at;
 -- The OWED window, locked while it is typed; none when another process types
 -- it. The version before (qits-5067) types without the lock, but writes the
 -- message first: one never tried is left to it until it had its time.
-select * from desk_trigger_window
+select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
+    queue_seen_at
+from desk_trigger_window
 where id = sqlc.arg(id) and state = 'OWED'
     and (message is null or last_attempt_at is not null or closed_at <= sqlc.arg(untried_since))
 for update skip locked;
@@ -106,10 +106,16 @@ where state in ('SENT', 'QUEUED') or (state = 'UNDELIVERED' and issue_resolved_a
 order by closed_at, opened_at;
 
 -- name: GetDeskTriggerWindow :one
-select * from desk_trigger_window where id = $1;
+select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
+    queue_seen_at
+from desk_trigger_window where id = $1;
 
 -- name: LockDeskTriggerWindow :one
-select * from desk_trigger_window where id = $1 for update;
+select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
+    queue_seen_at
+from desk_trigger_window where id = $1 for update;
 
 -- name: SaveDeskTriggerWindow :exec
 update desk_trigger_window set state = $2, message = $3, closed_at = $4, attempts = $5, last_attempt_at = $6,

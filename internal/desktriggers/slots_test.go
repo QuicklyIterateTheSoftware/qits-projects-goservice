@@ -172,7 +172,7 @@ func TestASlotsReadingThatFails(t *testing.T) {
 	if got := f.s.Slots(ids.New().String()); got != "" || !strings.Contains(f.log.String(), "it or its project could not be read") {
 		t.Fatal(got)
 	}
-	f.exec(`insert into desk_trigger_window (id, project_id, state, opened_at, closes_at) values ($1, 'p1', 'OPEN', now(), now())`, wy)
+	f.exec(`insert into desk_trigger_window (id, project_id, state, opened_at) values ($1, 'p1', 'OPEN', now())`, wy)
 	f.exec(`update audit_entry set snapshot = 'not json'`)
 	f.env.Deps.Workspaces.(*testkit.Workspaces).Agents = nil
 	if got := f.s.Slots(wy); got != "Slots: running 0, free 1 of 1" {
@@ -190,7 +190,7 @@ func TestASlotsReadingThatFails(t *testing.T) {
 func TestTheSlotsSectionBreaksTheLeasesDown(t *testing.T) {
 	f, ws, room := slotted(t)
 	wy := ids.New().String()
-	f.exec(`insert into desk_trigger_window (id, project_id, state, opened_at, closes_at) values ($1, 'p1', 'OPEN', now(), now())`, wy)
+	f.exec(`insert into desk_trigger_window (id, project_id, state, opened_at) values ($1, 'p1', 'OPEN', now())`, wy)
 	f.exec(`update entity set status = 'IMPLEMENTING' where id = 'e-run'`)
 	room.Room = &systemleases.Capacity{Held: 3}
 	held := "HELD"

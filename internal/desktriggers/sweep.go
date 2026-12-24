@@ -326,17 +326,21 @@ func (s *Service) warn(err error, msg string, args ...any) {
 	}
 }
 
+// window is a window's row, as every query of whole windows selects it.
+type window = store.GetDeskTriggerWindowRow
+
 // locked runs fn on the window under its row lock, then saves it when fn
 // answers true. A window that is gone runs nothing.
-func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Queries, w *store.DeskTriggerWindow) (bool, error)) error {
+func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Queries, w *window) (bool, error)) error {
 	return s.inTx(ctx, func(q *store.Queries) error {
-		w, err := q.LockDeskTriggerWindow(ctx, id)
+		row, err := q.LockDeskTriggerWindow(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
+		w := window(row)
 		changed, err := fn(q, &w)
 		if err != nil || !changed {
 			return err
@@ -345,7 +349,7 @@ func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Querie
 	})
 }
 
-func save(ctx context.Context, q *store.Queries, w store.DeskTriggerWindow) error {
+func save(ctx context.Context, q *store.Queries, w window) error {
 	return q.SaveDeskTriggerWindow(ctx, store.SaveDeskTriggerWindowParams{ID: w.ID, State: w.State, Message: w.Message,
 		ClosedAt: w.ClosedAt, Attempts: w.Attempts, LastAttemptAt: w.LastAttemptAt, LastStatus: w.LastStatus,
 		LastDetail: w.LastDetail, AcceptedAt: w.AcceptedAt, CommandID: w.CommandID, QueuePosition: w.QueuePosition,
@@ -386,7 +390,7 @@ func (s *Service) recheck(ctx context.Context, id string, now time.Time) error {
 	if len(dropped) == 0 {
 		return nil
 	}
-	return s.locked(ctx, id, func(q *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+	return s.locked(ctx, id, func(q *store.Queries, w *window) (bool, error) {
 		if w.State != Owed {
 			return false, nil
 		}
@@ -405,7 +409,7 @@ func (s *Service) recheck(ctx context.Context, id string, now time.Time) error {
 }
 
 // projectOf is the project the line is about: its own, else its window's.
-func projectOf(l store.DeskTriggerEvent, w store.DeskTriggerWindow) string {
+func projectOf(l store.DeskTriggerEvent, w window) string {
 	if l.ProjectID != nil {
 		return *l.ProjectID
 	}
@@ -417,7 +421,7 @@ func projectOf(l store.DeskTriggerEvent, w store.DeskTriggerWindow) string {
 // left, which the Slots section alone does not change. A line about another
 // project than the desk's own names it after its item: the desk passes it as
 // --project.
-func (s *Service) render(ctx context.Context, q *store.Queries, w store.DeskTriggerWindow, slots string) (string, int, error) {
+func (s *Service) render(ctx context.Context, q *store.Queries, w window, slots string) (string, int, error) {
 	live, err := q.ListLiveDeskTriggerLines(ctx, w.ID)
 	if err != nil {
 		return "", 0, err
@@ -450,7 +454,7 @@ func (s *Service) render(ctx context.Context, q *store.Queries, w store.DeskTrig
 // preamble, then each source's section in order, then the Slots section.
 // A window holding only what the desk asked for opens without the
 // delivery desk's preamble and goes without the Slots section.
-func (s *Service) message(slug, hash string, w store.DeskTriggerWindow, grouped map[string][]store.DeskTriggerEvent, slots string) string {
+func (s *Service) message(slug, hash string, w window, grouped map[string][]store.DeskTriggerEvent, slots string) string {
 	waitsOnly := true
 	for id := range grouped {
 		if !s.source(id).RequestedByDesk() {
@@ -503,7 +507,7 @@ func (s *Service) held(ctx context.Context, id string, now time.Time) (bool, err
 	}
 	r := s.Prompter.Turn(ctx, w.ProjectID, Marker(id), nil)
 	hold := false
-	err = s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+	err = s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
 		if w.State != Owed || w.AcceptedAt == nil {
 			return false, nil
 		}
@@ -547,13 +551,14 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 			return err
 		}
 		untried := now.Add(-time.Minute)
-		w, err := q.ClaimOwedDeskTriggerWindow(ctx, store.ClaimOwedDeskTriggerWindowParams{ID: id, UntriedSince: &untried})
+		row, err := q.ClaimOwedDeskTriggerWindow(ctx, store.ClaimOwedDeskTriggerWindowParams{ID: id, UntriedSince: &untried})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
+		w := window(row)
 		m, n, err := s.render(ctx, q, w, slots)
 		if err != nil {
 			return err
@@ -572,7 +577,7 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 	if err != nil && out != nil {
 		// The transaction's connection went while the desk answered: not kept,
 		// the answer would have it typed again.
-		err = s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+		err = s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
 			if w.State != Owed {
 				return false, nil
 			}
@@ -591,7 +596,7 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 
 // record writes on the locked OWED window what became of its prompt. One the
 // desk did not take stays owed, until the desk has refused it past GiveUp.
-func (s *Service) record(w *store.DeskTriggerWindow, now time.Time, out Outcome) {
+func (s *Service) record(w *window, now time.Time, out Outcome) {
 	w.Attempts++
 	w.LastAttemptAt = &now
 	ok := int32(200)
@@ -648,7 +653,7 @@ const (
 // waitingInQueue is the detail of a typed window whose prompt still waits.
 const waitingInQueue = "Typed; waiting in the desk's input queue behind a running turn."
 
-func awaits(w store.DeskTriggerWindow) bool {
+func awaits(w window) bool {
 	return w.State == Sent || w.State == Queued || (w.State == Undelivered && w.IssueResolvedAt == nil)
 }
 
@@ -669,7 +674,7 @@ func (s *Service) confirm(ctx context.Context, id string, now time.Time, entered
 	}
 	reading := s.Prompter.Turn(ctx, w.ProjectID, Marker(id), w.CommandID)
 	next, reason := nothing, ""
-	err = s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+	err = s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
 		if !awaits(*w) {
 			return false, nil
 		}
@@ -698,7 +703,7 @@ func (s *Service) confirm(ctx context.Context, id string, now time.Time, entered
 
 // read applies one reading to the locked window; it answers what follows,
 // a resolve's reason, and whether the window changed.
-func (s *Service) read(w *store.DeskTriggerWindow, now time.Time, r Reading) (follow, string, bool) {
+func (s *Service) read(w *window, now time.Time, r Reading) (follow, string, bool) {
 	switch r.Kind {
 	case TurnUnknown:
 		s.D.Log.Debug("the desk's transcript could not be read; asked again next pass", "window", w.ID, "detail", r.Detail)
@@ -831,7 +836,7 @@ func instantOrNull(t *time.Time) string {
 // nudged records the lone Enter: sent here, refused, or covered by the one
 // pressedFor's window sent this pass.
 func (s *Service) nudged(ctx context.Context, id string, now time.Time, refused, pressedFor string) error {
-	return s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+	return s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
 		if w.State != Sent || w.NudgedAt != nil {
 			return false, nil
 		}
@@ -883,7 +888,7 @@ func (s *Service) file(ctx context.Context, id string) error {
 	}
 	var projectID, slug string
 	var sentAt *time.Time
-	err := s.locked(ctx, id, func(q *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+	err := s.locked(ctx, id, func(q *store.Queries, w *window) (bool, error) {
 		if w.State != Undelivered || w.Issue != nil {
 			return false, nil
 		}
@@ -915,7 +920,7 @@ func (s *Service) file(ctx context.Context, id string) error {
 		return fmt.Errorf("could not file the issue of an undelivered desk trigger window: %w", err)
 	}
 	s.D.Log.Warn("a desk trigger window is undelivered; filed an issue", "window", id, "issue", issue)
-	return s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+	return s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
 		if w.Issue != nil {
 			return false, nil
 		}
@@ -953,7 +958,7 @@ func (s *Service) issueOpen(ctx context.Context, issue string) bool {
 }
 
 func (s *Service) issueSettled(ctx context.Context, id string, now time.Time, reason string) error {
-	return s.locked(ctx, id, func(_ *store.Queries, w *store.DeskTriggerWindow) (bool, error) {
+	return s.locked(ctx, id, func(_ *store.Queries, w *window) (bool, error) {
 		if w.IssueResolvedAt != nil {
 			return false, nil
 		}

@@ -43,8 +43,8 @@ func TestADemandThatCannotBeRead(t *testing.T) {
 // a 500, and answers again once they can.
 func TestDeskTriggersThatCannotBeRead(t *testing.T) {
 	f := setup(t)
-	f.sql(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts)
-		values ('00000000-0000-4000-8000-0000000000d1', 'p-alpha', now(), now(), 'OPEN', 0)`)
+	f.sql(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts)
+		values ('00000000-0000-4000-8000-0000000000d1', 'p-alpha', now(), 'OPEN', 0)`)
 	for _, table := range []string{"desk_trigger_event", "desk_trigger_window"} {
 		f.sql("alter table " + table + " rename to " + table + "_gone")
 		if code, _ := f.call("GET", "/projects/p-alpha/desk-triggers", f.admin, nil); code != 500 {

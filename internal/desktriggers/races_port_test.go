@@ -125,8 +125,8 @@ func TestAWindowSettledWhileTheDeskIsAsked(t *testing.T) {
 	f.s.Prompter = desk
 	cmd := "cmd-1"
 	put := func(id string) {
-		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at, command_id)
-			values ($1, 'p1', $2, $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)
+		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at, command_id)
+			values ($1, 'p1', $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)
 	}
 	taken := "00000000-0000-4000-8000-0000000000c1"
 	put(taken)

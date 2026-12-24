@@ -228,8 +228,8 @@ The sweep closes the window into one message (OWED), drops the lines that no lon
 when none is left), types it into the desk (`front-desk/prompt`) while it holds the window's lock, so
 that two replicas type it once, confirms it through `front-desk/turn`, sends one lone Enter
 (`front-desk/submit`) to a turn not taken, and files an issue as `qits-projects` (qits:system) for one
-never taken. `desk_trigger_window.closes_at` is read by nothing any more, and `closesAt` of the API
-answers `openedAt` until the landing app reads it no longer.
+never taken. This service no longer reads or writes `desk_trigger_window.closes_at`; a default keeps it
+filled for the version before. The next release drops the column (qits-5128).
 A prompt answered 2xx whose body could not be read leaves its window OWED with `acceptedAt` set: the
 sweep then asks `front-desk/turn` first, and types it again only when the desk does not show it
 within `_CONFIRM_WITHIN` or cannot say.

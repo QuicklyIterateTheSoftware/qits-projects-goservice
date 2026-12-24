@@ -238,20 +238,6 @@ func TestADeskStoppedInTheMiddle(t *testing.T) {
 	}
 }
 
-// A window the version before opened, which would have collected for some
-// minutes more, goes out like any other.
-func TestAWindowOfTheVersionBefore(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	f.taking()
-	f.moves(1)
-	f.exec("update desk_trigger_window set closes_at = $1", f.now.Add(14*time.Minute))
-	f.pass(0)
-	if len(f.p.prompts) != 1 || f.only("p1").State != desktriggers.Delivered {
-		t.Fatal(f.p.prompts)
-	}
-}
-
 // Two processes, as during a deployment: while one types a message the other
 // leaves it alone.
 func TestTwoReplicasTypeAMessageOnce(t *testing.T) {

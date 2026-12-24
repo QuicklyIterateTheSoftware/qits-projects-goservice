@@ -67,8 +67,8 @@ func TestTargetConnectivityReadsItsOwnLinesBack(t *testing.T) {
 	if got := f.targetLines("p1"); len(got) != 0 {
 		t.Fatal("an upgrade of a target nothing is known of is no line", got)
 	}
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts)
-		values ('00000000-0000-4000-8000-0000000000b1', 'p1', $1, $1, 'REDUNDANT', 0)`, f.now.Add(-time.Hour))
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts)
+		values ('00000000-0000-4000-8000-0000000000b1', 'p1', $1, 'REDUNDANT', 0)`, f.now.Add(-time.Hour))
 	f.exec(`insert into desk_trigger_event (id, window_id, source, item_ref, item_id, cause, event_id, occurred_at, admitted_at,
 		dropped_at) values ('00000000-0000-4000-8000-0000000000b2', '00000000-0000-4000-8000-0000000000b1', 'target-connectivity',
 		'ws-other', '0b5e0000-0000-4000-8000-000000000003', 'maintenance until tomorrow: odd', '00000000-0000-4000-8000-0000000000b3',

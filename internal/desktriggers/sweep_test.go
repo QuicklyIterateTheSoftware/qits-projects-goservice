@@ -137,8 +137,8 @@ func TestQueuedThenUndeliveredThenSettled(t *testing.T) {
 	}
 	// A second window of the project typed at the same time.
 	w2 := "00000000-0000-4000-8000-0000000000b2"
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at, command_id)
-		values ($1, 'p1', $2, $2, 'SENT', 1, $2, $2, 'cmd-1')`, w2, sent)
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at, command_id)
+		values ($1, 'p1', $2, 'SENT', 1, $2, $2, 'cmd-1')`, w2, sent)
 	f.pass(59 * time.Second)
 	if f.p.submits != 0 {
 		t.Fatal("not yet")
@@ -192,8 +192,8 @@ func TestTheReadings(t *testing.T) {
 	f.project("p1", "qits")
 	put := func(id, state string, change string) {
 		t.Helper()
-		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, accepted_at, command_id)
-			values ($1, 'p1', $2, $2, $3, 1, $2, $2, 'cmd-1')`, id, f.now, state)
+		f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at, command_id)
+			values ($1, 'p1', $2, $3, 1, $2, $2, 'cmd-1')`, id, f.now, state)
 		if change != "" {
 			f.exec("update desk_trigger_window set "+change+" where id = $1", id)
 		}
@@ -304,8 +304,8 @@ func TestTheReadings(t *testing.T) {
 func TestARefusedEnter(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at)
-		values ('00000000-0000-4000-8000-000000000001', 'p1', $1, $1, 'SENT', 1, $1, $1)`, f.now)
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at)
+		values ('00000000-0000-4000-8000-000000000001', 'p1', $1, 'SENT', 1, $1, $1)`, f.now)
 	f.p.refuse = "too old"
 	f.pass(time.Hour)
 	if got := f.window("00000000-0000-4000-8000-000000000001"); text(got.LastDetail) != "Not taken within the bound; the lone Enter could not be sent: too old" {
@@ -363,7 +363,7 @@ func TestWithoutAPrompter(t *testing.T) {
 func TestTheMessage(t *testing.T) {
 	f := setup(t)
 	at := time.Date(2026, 12, 8, 10, 0, 0, 999, time.UTC)
-	w := store.DeskTriggerWindow{ID: "w", OpenedAt: at}
+	w := store.GetDeskTriggerWindowRow{ID: "w", OpenedAt: at}
 	label := "Go on."
 	waits := map[string][]store.DeskTriggerEvent{"wait": {{ItemRef: "w-1", Label: &label}}}
 	if got := f.s.Message("qits", "h", w, waits, "Slots: running 1"); got != "A wait you declared has closed. "+guide.Pointer("h")+
@@ -384,10 +384,10 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 	f.project("p2", "beta")
 	f.project("p3", "gamma")
 	f.on("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at)
-		values ('00000000-0000-4000-8000-000000000001', 'p3', $1, $1, 'SENT', 1, $1, $1)`, f.now)
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at)
-		values ('00000000-0000-4000-8000-000000000002', 'p2', $1, $1, 'OWED', 1, $1)`, f.now)
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at)
+		values ('00000000-0000-4000-8000-000000000001', 'p3', $1, 'SENT', 1, $1, $1)`, f.now)
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at)
+		values ('00000000-0000-4000-8000-000000000002', 'p2', $1, 'OWED', 1, $1)`, f.now)
 	f.exec(`create function boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$;
 		create trigger boom before update on desk_trigger_window for each row execute function boom()`)
 	f.pass(time.Hour)
@@ -429,8 +429,8 @@ func TestKeep(t *testing.T) {
 // sentWindow inserts a window typed into p1's desk at the fixture's time.
 func (f *fixture) sentWindow(id string) {
 	f.t.Helper()
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, sent_at, command_id)
-		values ($1, 'p1', $2, $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, sent_at, command_id)
+		values ($1, 'p1', $2, 'SENT', 1, $2, $2, 'cmd-1')`, id, f.now)
 }
 
 // A typed prompt held in Claude Code's own input queue behind a running turn
@@ -546,8 +546,8 @@ func TestAHeldWindowWithoutIdleSinceKeepsWaiting(t *testing.T) {
 	sent := "00000000-0000-4000-8000-0000000000d2"
 	f.sentWindow(sent)
 	queued := "00000000-0000-4000-8000-0000000000d3"
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, accepted_at, command_id)
-		values ($1, 'p1', $2, $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at, command_id)
+		values ($1, 'p1', $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
 	f.p.reading = desktriggers.Reading{Queued: true, KeptCommandID: "cmd-1"}
 	for range 20 {
 		f.pass(10 * time.Minute)
@@ -573,8 +573,8 @@ func TestAHeldWindowIdleForLessThanTheBoundKeepsWaiting(t *testing.T) {
 	sent := "00000000-0000-4000-8000-0000000000d4"
 	f.sentWindow(sent)
 	queued := "00000000-0000-4000-8000-0000000000d5"
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, attempts, closed_at, accepted_at, command_id)
-		values ($1, 'p1', $2, $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
+	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts, closed_at, accepted_at, command_id)
+		values ($1, 'p1', $2, 'QUEUED', 1, $2, $2, 'cmd-1')`, queued, f.now)
 	idle := f.now.Add(30*time.Second - f.s.IdleWithin + time.Minute)
 	f.p.reading = desktriggers.Reading{Queued: true, IdleSince: &idle, KeptCommandID: "cmd-1"}
 	f.pass(30 * time.Second)

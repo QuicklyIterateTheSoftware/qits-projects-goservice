@@ -204,7 +204,7 @@ func TestDeskTriggerMessages(t *testing.T) {
 	opened := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := range 3 {
 		id := fmt.Sprintf("16040000-0000-4000-8000-00000000000%d", i+1)
-		f.sql(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state) values ($1, 'p-alpha', $2, $2, 'OPEN')`,
+		f.sql(`insert into desk_trigger_window (id, project_id, opened_at, state) values ($1, 'p-alpha', $2, 'OPEN')`,
 			id, opened.Add(time.Duration(i)*time.Hour))
 		if i < 2 {
 			f.sql(`update desk_trigger_window set state = 'DELIVERED' where id = $1`, id)

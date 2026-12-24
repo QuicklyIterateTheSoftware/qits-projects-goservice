@@ -153,17 +153,21 @@ delete from named_agent where project_id = $1 returning *;
 select token_id::text from named_agent where token_id is not null;
 
 -- name: ListDeskTriggerWindows :many
--- A project's windows, newest first.
-select * from desk_trigger_window where project_id = $1 order by opened_at desc, id desc limit $2;
+-- A project's windows, newest first. No query names closes_at, which the next
+-- release drops (qits-5128); so the columns of a window are listed.
+select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
+    queue_seen_at
+from desk_trigger_window where project_id = $1 order by opened_at desc, id desc limit $2;
 
 -- name: ListDeskTriggerEvents :many
 -- The lines of the windows, by when they were admitted.
 select * from desk_trigger_event where window_id = any(sqlc.arg(window_ids)::uuid[]) order by admitted_at, item_ref;
 
 -- name: InsertDeskTriggerWindow :exec
-insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, message, closed_at, attempts,
+insert into desk_trigger_window (id, project_id, opened_at, state, message, closed_at, attempts,
     last_attempt_at, last_status, last_detail, accepted_at, command_id, queue_position)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
 
 -- name: InsertDeskTriggerEvent :exec
 insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at,

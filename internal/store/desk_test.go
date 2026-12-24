@@ -293,7 +293,7 @@ func TestDeskTriggerWindows(t *testing.T) {
 	q := store.New(testkit.Database(t))
 	putProject(t, q, project("p", "p"))
 	window := func(id string, opened int, state string) store.InsertDeskTriggerWindowParams {
-		return store.InsertDeskTriggerWindowParams{ID: id, ProjectID: "p", OpenedAt: at(opened), ClosesAt: at(opened + 60), State: state}
+		return store.InsertDeskTriggerWindowParams{ID: id, ProjectID: "p", OpenedAt: at(opened), State: state}
 	}
 	w1, w2, w3 := "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"
 	for _, w := range []store.InsertDeskTriggerWindowParams{window(w1, 1, "DELIVERED"), window(w2, 2, "OPEN"), window(w3, 2, "OWED")} {

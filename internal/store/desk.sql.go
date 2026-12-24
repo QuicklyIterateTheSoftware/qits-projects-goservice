@@ -330,16 +330,15 @@ func (q *Queries) InsertDeskTriggerEvent(ctx context.Context, arg InsertDeskTrig
 }
 
 const insertDeskTriggerWindow = `-- name: InsertDeskTriggerWindow :exec
-insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, message, closed_at, attempts,
+insert into desk_trigger_window (id, project_id, opened_at, state, message, closed_at, attempts,
     last_attempt_at, last_status, last_detail, accepted_at, command_id, queue_position)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `
 
 type InsertDeskTriggerWindowParams struct {
 	ID            string
 	ProjectID     string
 	OpenedAt      time.Time
-	ClosesAt      time.Time
 	State         string
 	Message       *string
 	ClosedAt      *time.Time
@@ -357,7 +356,6 @@ func (q *Queries) InsertDeskTriggerWindow(ctx context.Context, arg InsertDeskTri
 		arg.ID,
 		arg.ProjectID,
 		arg.OpenedAt,
-		arg.ClosesAt,
 		arg.State,
 		arg.Message,
 		arg.ClosedAt,
@@ -482,7 +480,10 @@ func (q *Queries) ListDeskTriggerEvents(ctx context.Context, windowIds []string)
 }
 
 const listDeskTriggerWindows = `-- name: ListDeskTriggerWindows :many
-select id, project_id, opened_at, closes_at, state, message, closed_at, attempts, last_attempt_at, last_status, last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at, queue_seen_at from desk_trigger_window where project_id = $1 order by opened_at desc, id desc limit $2
+select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
+    queue_seen_at
+from desk_trigger_window where project_id = $1 order by opened_at desc, id desc limit $2
 `
 
 type ListDeskTriggerWindowsParams struct {
@@ -490,21 +491,43 @@ type ListDeskTriggerWindowsParams struct {
 	Limit     int32
 }
 
-// A project's windows, newest first.
-func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]DeskTriggerWindow, error) {
+type ListDeskTriggerWindowsRow struct {
+	ID              string
+	ProjectID       string
+	OpenedAt        time.Time
+	State           string
+	Message         *string
+	ClosedAt        *time.Time
+	Attempts        int32
+	LastAttemptAt   *time.Time
+	LastStatus      *int32
+	LastDetail      *string
+	AcceptedAt      *time.Time
+	CommandID       *string
+	QueuePosition   *int32
+	SentAt          *time.Time
+	NudgedAt        *time.Time
+	ConfirmedAt     *time.Time
+	Issue           *string
+	IssueResolvedAt *time.Time
+	QueueSeenAt     *time.Time
+}
+
+// A project's windows, newest first. No query names closes_at, which the next
+// release drops (qits-5128); so the columns of a window are listed.
+func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]ListDeskTriggerWindowsRow, error) {
 	rows, err := q.db.Query(ctx, listDeskTriggerWindows, arg.ProjectID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DeskTriggerWindow
+	var items []ListDeskTriggerWindowsRow
 	for rows.Next() {
-		var i DeskTriggerWindow
+		var i ListDeskTriggerWindowsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ProjectID,
 			&i.OpenedAt,
-			&i.ClosesAt,
 			&i.State,
 			&i.Message,
 			&i.ClosedAt,

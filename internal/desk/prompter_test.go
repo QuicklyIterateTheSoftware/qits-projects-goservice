@@ -107,8 +107,8 @@ func TestATriggerWhoseAnswerBreaksOffIsTypedOnce(t *testing.T) {
 	routes.Set("GET front-desk/last-answer", 200, deskAnswer)
 	f.connect(daemon.SessionsCapability, routes)
 	const w = "00000000-0000-4000-8000-0000000000e1"
-	f.sql(`insert into desk_trigger_window (id, project_id, opened_at, closes_at, state, closed_at)
-		values ('` + w + `', 'p-alpha', now(), now(), 'OWED', now())`)
+	f.sql(`insert into desk_trigger_window (id, project_id, opened_at, state, closed_at)
+		values ('` + w + `', 'p-alpha', now(), 'OWED', now())`)
 	f.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, label, event_id, occurred_at, admitted_at)
 		values (gen_random_uuid(), '` + w + `', 'wait', 'w-1', 'Go on.', gen_random_uuid(), now(), now())`)
 	s := desktriggers.New(f.env.Deps)
