@@ -2221,9 +2221,12 @@ type TransitionedEntity struct {
 	Assignee     *string       `json:"assignee"`
 	AssigneeType *AssigneeType `json:"assigneeType"`
 	// The holder's id: a user's subject at qits-idp, or an agent's id at qits-workspaces.
-	AssigneeID   *string `json:"assigneeId"`
-	CreatedBy    *string `json:"createdBy"`
-	SupersededBy *string `json:"supersededBy"`
+	AssigneeID *string `json:"assigneeId"`
+	CreatedBy  *string `json:"createdBy"`
+	// How people know who created the item: the username, or the name of the desk or agent. Only
+	// GET of one item answers it; absent when nobody knows the name.
+	CreatedByName string  `json:"createdByName,omitempty"`
+	SupersededBy  *string `json:"supersededBy"`
 	// The qualified id of the item supersededBy names.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
 	// The qualified id of the parent.

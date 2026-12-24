@@ -2452,6 +2452,10 @@ components:
             qits-workspaces."
         createdBy:
           type: [string, "null"]
+        createdByName:
+          type: string
+          description: "How people know who created the item: the username, or the name of the desk or
+            agent. Only GET of one item answers it; absent when nobody knows the name."
         supersededBy:
           type: [string, "null"]
         supersededByQualifiedId:

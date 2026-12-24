@@ -190,12 +190,12 @@ func TestCreateAndGet(t *testing.T) {
 		t.Fatalf("issue: %v", issue)
 	}
 
-	// The read carries the needs; its keys are in Java's order.
+	// The read carries the needs; its keys are in the document's order.
 	code, body := f.env.Call(t, "GET", api+"/work/alpha-2", f.admin, nil)
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	want := "id archetype projectId projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
+	want := "id archetype projectId projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy createdByName supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
 	if got := strings.Join(keys(body), " "); got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}
