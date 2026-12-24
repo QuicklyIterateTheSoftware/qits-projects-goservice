@@ -21,7 +21,7 @@ type (
 // shippedCapability is a harness nobody reported (Java
 // AgentCapabilityDefaults.shipped): not authenticated, because nobody looked.
 func shippedCapability(harness string) Capability {
-	c := Capability{Harness: harness, Models: []string{}, EffortSupported: false, EffortLevels: []string{},
+	c := Capability{Harness: harness, DisplayName: agentdefaults.HarnessDisplayName(harness), Models: []string{}, EffortSupported: false, EffortLevels: []string{},
 		AuthDetail: "No container has reported; nobody has checked whether this harness is signed in.",
 		Shipped:    true, OtherImageVersions: []ImageVersion{},
 		ImageVersion: "", HarnessVersion: "", ModelsEnumerated: false, Authenticated: false, ProbeFailed: false, ProbeDetail: "", ReportedBy: "", ReportedAt: nil}
@@ -62,7 +62,7 @@ func (s Service) Capabilities(ctx context.Context) ([]Capability, error) {
 		for _, r := range reports[1:] {
 			others = append(others, ImageVersion{ImageVersion: r.ImageVersion, ReportedAt: instant(r)})
 		}
-		out = append(out, Capability{Harness: newest.Harness, ImageVersion: newest.ImageVersion,
+		out = append(out, Capability{Harness: newest.Harness, DisplayName: agentdefaults.HarnessDisplayName(newest.Harness), ImageVersion: newest.ImageVersion,
 			HarnessVersion: newest.HarnessVersion, Models: decodeLines(newest.Models), ModelsEnumerated: newest.ModelsEnumerated,
 			EffortSupported: newest.EffortSupported, EffortLevels: decodeLines(newest.EffortLevels),
 			Authenticated: newest.Authenticated, AuthDetail: newest.AuthDetail, ProbeFailed: newest.ProbeFailed,

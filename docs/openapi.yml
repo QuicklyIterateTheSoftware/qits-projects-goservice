@@ -73,12 +73,15 @@ components:
       - AGY
     AgentHarnessCapabilityDto:
       type: object
-      required: [harness, imageVersion, harnessVersion, models, modelsEnumerated, effortSupported,
+      required: [harness, displayName, imageVersion, harnessVersion, models, modelsEnumerated, effortSupported,
         effortLevels, authenticated, authDetail, probeFailed, probeDetail, reportedBy, reportedAt,
         shipped, otherImageVersions]
       properties:
         harness:
           type: string
+        displayName:
+          type: string
+          description: Human-readable label for the harness (e.g. Claude Code, Kimi Code, Antigravity).
         imageVersion:
           type: string
         harnessVersion:

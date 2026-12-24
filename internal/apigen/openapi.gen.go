@@ -89,7 +89,9 @@ func (e *AgentHarness) UnmarshalText(text []byte) (err error) {
 
 // AgentHarnessCapabilityDto is the document's schema.
 type AgentHarnessCapabilityDto struct {
-	Harness            string                           `json:"harness"`
+	Harness string `json:"harness"`
+	// Human-readable label for the harness (e.g. Claude Code, Kimi Code, Antigravity).
+	DisplayName        string                           `json:"displayName"`
 	ImageVersion       string                           `json:"imageVersion"`
 	HarnessVersion     string                           `json:"harnessVersion"`
 	Models             []string                         `json:"models"`

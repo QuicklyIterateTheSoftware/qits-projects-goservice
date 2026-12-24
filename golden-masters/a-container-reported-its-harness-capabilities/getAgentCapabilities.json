@@ -2,6 +2,7 @@
   "harnesses": [
     {
       "harness": "CLAUDE",
+      "displayName": "Claude Code",
       "imageVersion": "2026.101.0",
       "harnessVersion": "2.1.0 (Claude Code)",
       "models": [
@@ -27,6 +28,7 @@
     },
     {
       "harness": "KIMI",
+      "displayName": "Kimi Code",
       "imageVersion": "",
       "harnessVersion": "",
       "models": [],
@@ -44,6 +46,7 @@
     },
     {
       "harness": "AGY",
+      "displayName": "Antigravity",
       "imageVersion": "",
       "harnessVersion": "",
       "models": [
