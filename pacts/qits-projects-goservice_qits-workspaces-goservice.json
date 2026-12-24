@@ -142,30 +142,12 @@
               }
             ],
             "projectSlug": "contract-qits",
-            "repositoryId": "00000000-0000-4000-8000-000000000013"
+            "repositoryName": "invoices"
           },
           "contentType": "application/json",
           "encoded": false
         },
         "generators": {
-          "body": {
-            "$.agents[0].token.context": {
-              "expression": "${projectSlug}",
-              "type": "ProviderState"
-            },
-            "$.agents[1].token.entity": {
-              "expression": "${ticketQualifiedId}",
-              "type": "ProviderState"
-            },
-            "$.projectSlug": {
-              "expression": "${projectSlug}",
-              "type": "ProviderState"
-            },
-            "$.repositoryId": {
-              "expression": "${repositoryId}",
-              "type": "ProviderState"
-            }
-          },
           "path": {
             "expression": "/workspaces/api/projects/${projectSlug}/agents",
             "type": "ProviderState"
@@ -177,40 +159,6 @@
           ]
         },
         "matchingRules": {
-          "body": {
-            "$.agents[0].token.context": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.agents[1].token.entity": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.projectSlug": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.repositoryId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          },
           "path": {
             "combine": "AND",
             "matchers": [
@@ -739,7 +687,8 @@
             "entityStatus": "REFINED",
             "entityTitle": "Fix it",
             "instruction": "Fix contract-00000001-9.",
-            "repositoryId": "00000000-0000-4000-8000-000000000014",
+            "projectSlug": "contract-qits",
+            "repositoryName": "contract-qits",
             "ticketId": "contract-00000001-9",
             "workId": "contract-00000001-9",
             "wrapperBranch": "ticket/contract-00000001-9"
@@ -747,78 +696,10 @@
           "contentType": "application/json",
           "encoded": false
         },
-        "generators": {
-          "body": {
-            "$.entityId": {
-              "expression": "${ticketQualifiedId}",
-              "type": "ProviderState"
-            },
-            "$.repositoryId": {
-              "expression": "${repositoryId}",
-              "type": "ProviderState"
-            },
-            "$.ticketId": {
-              "expression": "${ticketQualifiedId}",
-              "type": "ProviderState"
-            },
-            "$.workId": {
-              "expression": "${ticketQualifiedId}",
-              "type": "ProviderState"
-            },
-            "$.wrapperBranch": {
-              "expression": "${wrapperBranch}",
-              "type": "ProviderState"
-            }
-          }
-        },
         "headers": {
           "Content-Type": [
             "application/json"
           ]
-        },
-        "matchingRules": {
-          "body": {
-            "$.entityId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.repositoryId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.ticketId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.workId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.wrapperBranch": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          }
         },
         "method": "POST",
         "path": "/workspaces/api/agent-dispatches"

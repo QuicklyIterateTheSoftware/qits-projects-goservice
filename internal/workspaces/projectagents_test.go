@@ -33,8 +33,8 @@ func TestTheProjectAgentsCalls(t *testing.T) {
 		t.Fatalf("%s %s: %+v %v", method, path, got, err)
 	}
 	// Wanting nobody says so with an empty list, never with null.
-	if _, err := c.WantProjectAgents(ctx, "x", workspaces.ProjectAgents{ProjectSlug: "x", RepositoryID: "r"}); err != nil ||
-		method != "PUT" || body != `{"projectSlug":"x","repositoryId":"r","agents":[]}` {
+	if _, err := c.WantProjectAgents(ctx, "x", workspaces.ProjectAgents{ProjectSlug: "x", RepositoryName: "x-x"}); err != nil ||
+		method != "PUT" || body != `{"projectSlug":"x","repositoryName":"x-x","agents":[]}` {
 		t.Fatalf("%s %s %v", method, body, err)
 	}
 	answer = `{"agentId":"a1","sessionId":"d1","text":"Nothing waits for you.","at":"2026-01-01T00:00:00Z"}`

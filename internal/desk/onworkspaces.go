@@ -107,9 +107,9 @@ func (s *Service) letGo(ctx context.Context, projectID string) bool {
 	if err != nil {
 		return false
 	}
-	repository, err := s.wrapperID(ctx, p)
+	repository, err := s.wrapperName(ctx, p)
 	if err == nil {
-		_, err = s.Runner.WantProjectAgents(ctx, p.Slug, workspaces.ProjectAgents{ProjectSlug: p.Slug, RepositoryID: repository})
+		_, err = s.Runner.WantProjectAgents(ctx, p.Slug, workspaces.ProjectAgents{ProjectSlug: p.Slug, RepositoryName: repository})
 	}
 	if err != nil {
 		s.D.Log.Warn("qits-workspaces did not let the project's agents go; the keeper asks again", "project", projectID, "error", err)
@@ -123,9 +123,9 @@ func (s *Service) letGo(ctx context.Context, projectID string) bool {
 	return true
 }
 
-// wrapperID is the id of the project's wrapper repository, <slug>-<slug>, which
-// qits-workspaces is asked with.
-func (s *Service) wrapperID(ctx context.Context, p store.Project) (string, error) {
+// wrapperName is the name of the project's wrapper repository, <slug>-<slug>,
+// which qits-workspaces is asked with; an error when the githost lists none.
+func (s *Service) wrapperName(ctx context.Context, p store.Project) (string, error) {
 	repos, err := s.D.Githost.ProjectRepositories(ctx, p.Slug)
 	if err != nil {
 		return "", err
@@ -134,7 +134,10 @@ func (s *Service) wrapperID(ctx context.Context, p store.Project) (string, error
 	if err == nil && !found {
 		err = noWrapper(p.Slug)
 	}
-	return wrapper.ID, err
+	if err != nil {
+		return "", err
+	}
+	return *wrapper.Name, nil // Wrapper found it by its name
 }
 
 type noWrapper string
@@ -152,7 +155,7 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 		return out, nil, err
 	}
 	out.ProjectSlug = p.Slug
-	if out.RepositoryID, err = s.wrapperID(ctx, p); err != nil {
+	if out.RepositoryName, err = s.wrapperName(ctx, p); err != nil {
 		return out, nil, err
 	}
 	// A desk nobody wants runs nothing, whatever its sessions were.

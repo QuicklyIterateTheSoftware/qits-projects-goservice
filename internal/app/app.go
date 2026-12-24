@@ -341,7 +341,7 @@ func (NoWorkspaces) EntityChanged(context.Context, workspaces.Signal) {}
 type Dispatcher interface {
 	// Dispatch makes or adopts the item's agent on wrapperBranch of the
 	// wrapper repository; a failed exchange is a *workspaces.DispatchError.
-	Dispatch(ctx context.Context, repositoryID, wrapperBranch string, s workspaces.Subject, instruction string) (workspaces.Dispatched, error)
+	Dispatch(ctx context.Context, wrapper workspaces.Wrapper, wrapperBranch string, s workspaces.Subject, instruction string) (workspaces.Dispatched, error)
 	// Turn hands the item's agent one turn and says what became of it. It
 	// never fails.
 	Turn(ctx context.Context, item workspaces.Item, text string) workspaces.Turn

@@ -426,13 +426,18 @@ type Dispatched struct {
 // DispatchTimeout bounds one dispatch, as Java's.
 const DispatchTimeout = 60 * time.Second
 
+// Wrapper is the wrapper repository an agent is dispatched into: its name,
+// which only its project makes unique.
+type Wrapper struct {
+	ProjectSlug, Name string
+}
+
 // Dispatch makes or adopts the work item's agent and places it on
-// wrapperBranch of the wrapper repositoryID with instruction (Java
+// wrapperBranch of the wrapper with instruction (Java
 // HttpWorkspaceAgentDispatch.dispatchAgent). Somebody waits on it, so a
-// failed exchange is a 502 HTTPError. The repository goes by its id: the
-// request has no field for its project, and a name alone may be another's.
-func (c *Client) Dispatch(ctx context.Context, repositoryID, wrapperBranch string, s Subject, instruction string) (Dispatched, error) {
-	body := []byte(`{"repositoryId":` + quote(repositoryID) + `,"wrapperBranch":` + quote(wrapperBranch))
+// failed exchange is a 502 HTTPError.
+func (c *Client) Dispatch(ctx context.Context, wrapper Wrapper, wrapperBranch string, s Subject, instruction string) (Dispatched, error) {
+	body := []byte(`{"projectSlug":` + quote(wrapper.ProjectSlug) + `,"repositoryName":` + quote(wrapper.Name) + `,"wrapperBranch":` + quote(wrapperBranch))
 	add := func(name, value string) { body = append(body, []byte(`,"`+name+`":`+value)...) }
 	work := Item{ID: s.WorkID, QualifiedID: s.QualifiedID}.name()
 	if work != "" {

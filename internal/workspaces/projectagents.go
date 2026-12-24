@@ -20,11 +20,11 @@ const (
 )
 
 // ProjectAgents is every agent a project wants. One left out is removed.
-// RepositoryID stays the wrapper's id: qits-workspaces takes no name there.
+// RepositoryName is the project's wrapper, by its name in the project.
 type ProjectAgents struct {
-	ProjectSlug  string         `json:"projectSlug"`
-	RepositoryID string         `json:"repositoryId"`
-	Agents       []ProjectAgent `json:"agents"`
+	ProjectSlug    string         `json:"projectSlug"`
+	RepositoryName string         `json:"repositoryName"`
+	Agents         []ProjectAgent `json:"agents"`
 }
 
 // ProjectAgent is one agent a project wants.

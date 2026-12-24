@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"testing"
 
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
@@ -25,10 +24,36 @@ func ticketOf(op contracts.Operation) workspaces.Item {
 	return workspaces.Item{ID: technicalID, QualifiedID: op.Params["ticketQualifiedId"]}
 }
 
+// contractProject is the slug of the project of qits-workspaces' states.
+const contractProject = "contract-qits"
+
+// namesRepository is the recorded body of an operation as this service sends
+// it: with the repository's project and name in place of its id, which the
+// recordings still have (qits-4936).
+func namesRepository(t *testing.T, gm *contracts.GoldenMasters, state, operation, name string) []byte {
+	t.Helper()
+	op, err := gm.Operation(state, operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(op.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	delete(body, "repositoryId")
+	body["projectSlug"], body["repositoryName"] = contractProject, name
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []byte(op.Example(string(raw)))
+}
+
 // workspacesPact binds the agents of a work item with the ids they are joined by
 // (qits-4870): the readable ones, since the technical ids leave the answers with
 // qits-4915, and what this service falls back to is in no pact. The requests name
-// items by their qualified ids and projects by their slugs (qits-4936). It binds what says who a work item can be assigned to, and the
+// items by their qualified ids, projects by their slugs, and a repository by its
+// project and name (qits-4936). It binds what says who a work item can be assigned to, and the
 // fields that say whether an agent is ad-hoc, on which
 // the permission to schedule hangs (qits-4863). qits-workspaces records no ad-hoc
 // agent for getAgent, only a standing one: the pact binds where the kind stands,
@@ -37,6 +62,7 @@ func ticketOf(op contracts.Operation) workspaces.Item {
 // the workspaceRowId of a new one.
 func workspacesPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice")
+	const dispatched, stated = "a wrapper repository and a ticket to dispatch by its qualified id", "a project with no agents of its own named by its slug"
 	return gm.Pact(t, "qits-projects-goservice", nil,
 		// The agents of a work item: the item they stand on, their wrapper, and
 		// the branches they pushed. Asked by the technical id, as for an item
@@ -76,8 +102,9 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return nil
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "a wrapper repository and a ticket to dispatch by its qualified id",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: dispatched,
 			OperationID: "dispatchAgent", Client: workspacesClient,
+			Body: namesRepository(t, gm, dispatched, "dispatchAgent", "contract-qits"), BodyType: "application/json",
 			Consumes: []string{"agent.agentId", "fresh", "agentLaunch"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				var ask struct{ EntityTitle, EntityStatus, Instruction string }
@@ -85,7 +112,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 					return err
 				}
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
-				got, err := c.Dispatch(ctx, op.Params["repositoryId"], op.Params["wrapperBranch"], workspaces.Subject{
+				got, err := c.Dispatch(ctx, workspaces.Wrapper{ProjectSlug: contractProject, Name: "contract-qits"}, op.Params["wrapperBranch"], workspaces.Subject{
 					WorkID: technicalID, QualifiedID: op.Params["ticketQualifiedId"], Title: ask.EntityTitle,
 					Status: ask.EntityStatus, Archetype: "TICKET"}, ask.Instruction)
 				if err == nil && (got.AgentID == "" || got.AgentLaunch == nil) {
@@ -200,19 +227,15 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}},
 		// A project's agents in qits-workspaces (qits-4854).
-		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: "a project with no agents of its own named by its slug",
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: stated,
 			OperationID: "putProjectAgents", Client: workspacesClient,
+			Body: namesRepository(t, gm, stated, "putProjectAgents", "invoices"), BodyType: "application/json",
 			// The other fields are read too, but are null in a recorded agent that was only just created,
 			// which the kit cannot match in a list of two; listProjectAgents below binds them.
 			Consumes: []string{"[].agentId", "[].name", "[].runState"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				var want workspaces.ProjectAgents
-				// The kit hands the recorded body over with its state params still as {name}.
-				body := string(op.Body)
-				for name, value := range op.Params {
-					body = strings.ReplaceAll(body, "{"+name+"}", value)
-				}
-				if err := json.Unmarshal([]byte(body), &want); err != nil {
+				if err := json.Unmarshal(namesRepository(t, gm, stated, "putProjectAgents", "invoices"), &want); err != nil {
 					return err
 				}
 				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}

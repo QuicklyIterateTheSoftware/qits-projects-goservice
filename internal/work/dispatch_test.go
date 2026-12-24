@@ -246,7 +246,7 @@ func TestDispatchStartsThePhase(t *testing.T) {
 		t.Fatalf("row: %s %v %v %v", f.status(q), f.row(id, "dispatch_continues"), f.row(id, "pre_approved_by"), f.row(id, "assignee"))
 	}
 	d := ws.Dispatches[0]
-	if d.RepositoryID != "wrap-a" || d.Branch != "ticket/"+q || d.Subject.WorkID != id || d.Subject.QualifiedID != q ||
+	if d.Wrapper != (workspaces.Wrapper{ProjectSlug: "alpha", Name: "alpha-alpha"}) || d.Branch != "ticket/"+q || d.Subject.WorkID != id || d.Subject.QualifiedID != q ||
 		d.Subject.Status != "IMPLEMENTING" || d.Subject.Archetype != "TICKET" ||
 		!strings.Contains(d.Instruction, "Implement ticket") || !strings.Contains(d.Instruction, q) {
 		t.Fatalf("dispatched %+v", d)

@@ -492,10 +492,9 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
   for is a warning, and keeps a ticket from DONE.
 - **qits-workspaces is asked and told by readable ids** (qits-4936): an item by its qualified id
   (`workspaces.Item`), a project by its slug, also in the statement of a project's agents. An item goes
-  by its technical id only while its project's slug cannot be read. Still technical: the `repositoryId`
-  of a dispatch and of that statement (no field names a repository by name and project), an agent's
-  id, and a refinement room's number as its token's context. A refusal (400, 404), a 503 and an answer
-  without its list are "not known", never "no agent": a ticket stays open and its slot taken.
+  by its technical id only while its project's slug cannot be read. The wrapper repository of a dispatch
+  and of that statement goes by its project's slug and its name. Still technical: an agent's id, and a
+  refinement room's number as its token's context. A refusal (400, 404), a 503 and an answer without its list are "not known", never "no agent": a ticket stays open and its slot taken.
 - `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
   nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
   nothing either. To connect qits-release, it must answer four calls:

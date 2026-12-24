@@ -98,7 +98,7 @@ func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	if len(got) != 1 || d.State != "RUNNING" || d.Surface != "project.work" || d.Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "alpha"}) {
 		t.Fatalf("told %+v", got)
 	}
-	if r.wanted[0].RepositoryID != "repo-1" || r.wanted[0].ProjectSlug != "alpha" {
+	if r.wanted[0].RepositoryName != "alpha-alpha" || r.wanted[0].ProjectSlug != "alpha" {
 		t.Fatalf("told %+v", r.wanted[0])
 	}
 	if f.leases.Created != 0 {
@@ -109,6 +109,19 @@ func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	f.svc.Pass(bg)
 	if got, _ := r.last(); got["desk"].Token.Kind != desk.KindSession {
 		t.Fatalf("told %+v", got)
+	}
+}
+
+// A project whose wrapper the githost does not list is told nothing: a statement that named another
+// repository, or none, is worse than none.
+func TestWithoutAWrapperNothingIsStated(t *testing.T) {
+	r := &runner{}
+	f := setup(t, owned, elsewhere(r, true))
+	f.alwaysOn(true)
+	f.env.Deps.Githost.(*testkit.Githost).Repos[0].Name = nil
+	f.svc.Pass(bg)
+	if _, n := r.last(); n != 0 {
+		t.Fatalf("told %+v", r.wanted)
 	}
 }
 
