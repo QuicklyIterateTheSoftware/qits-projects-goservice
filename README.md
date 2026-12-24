@@ -368,6 +368,13 @@ wrapper's main branch moves: consumer `projects-goservice-wrapper-config` on the
 restate it always. So a consumer that starts later finds the current value in the newest of the
 project's events, replayed from the log.
 
+An event of another project's repository of the wrapper's name is ignored; one that names no project
+makes the service read the project's own file again. The file is asked for by the project's slug and
+the wrapper's name (qits-4951). Only the githost's `no-such-path` and `no-such-rev` are a wrapper
+without a `project.yml`, and so the defaults. Any other failure, a wrapper it does not find by its
+name or an empty list of repositories (its answer to a project it does not know) keeps the stored
+configuration, and is asked again at the next pass.
+
 The file a new wrapper starts with is qits-githost's (`internal/wrapper/template/project`).
 
 ## The ids in the events
@@ -487,7 +494,8 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
   nothing either. To connect qits-release, it must answer four calls:
   - `ReleaseVerified(item)`: ask for the release of a VERIFIED item's branches (Java
     `PhaseAdvance.releaseAgentBranches` from the scope on). The item carries its id, qualified id,
-    archetype, project, wrapper repository and branch, the in-scope branches its agents pushed, the
+    archetype, project (id and slug), the project's repositories (id and name), wrapper repository and
+    branch, the in-scope branches its agents pushed, the
     out-of-scope ones, and the requester (the mover, else `ticket-lifecycle`). `internal/releases`
     adds the wrapper's in-scope branches the githost lists and the branches of the item's name in
     the delivery ledger, which it only looks at. It asks for the branches that no request carries
@@ -497,7 +505,7 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
     thread, why branches are held, and whether nothing is left to release.
   - `OpenCarrying(repository, branch)`: the qualified id of the open (not FINALIZED) request of the
     repository naming the branch as a source; "" for none.
-  - `WrapperEnded(project, wrapper repository, branch)`: how the wrapper request carrying the
+  - `WrapperEnded(project, its slug, wrapper repository, branch)`: how the wrapper request carrying the
     ticket's branch ended: `FINALIZED`, `EMPTY`, `DELETED_MERGED`, `NO_BRANCH` (after Java's 15
     minutes of grace) or "", with the request's qualified id, the version and the deleted head.
     `internal/releases` reads the wrapper's ledger row first (`GET /release/api/branch-deliveries`
@@ -511,10 +519,16 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
     whole read with a 502 (503 when unset) rather than answer a verdict it does not know.
   qits-release reads work-item status through `GET /work/{qualifiedId}` (admits `qits:system`), and
   writes comments, tickets and status moves through the work APIs.
-- The githost reads (the wrapper's id, a branch's repository) through `app.Deps.Githost`.
+- The githost reads (the wrapper's id, a branch's repository) through `app.Deps.Githost`: a project by
+  its slug, a repository by the project's slug and its name together (qits-4951). A repository goes by
+  its id only when the project's list does not hold it, or holds it without a name. The ids of the
+  rows stay the stored ones, and the ones qits-release and qits-workspaces are asked by.
 - A thing is missing only when its service's 404 names it by a code (qits-4626): the githost's
-  `no-such-repository`, `no-such-rev`, `no-such-path` and `no-such-project`, qits-release's
+  `no-such-rev` and `no-such-path` of a file, `no-such-repository` of a repository's id and
+  `no-such-project` of a removal (when it also lists no repository of the project's id), qits-release's
   `NO_SUCH_RELEASE_REQUEST`, qits-idp's `not_found`. Any other 404 is a failure and changes nothing.
+  So are, of the githost, an empty list of a project's repositories and a branch list whose
+  repository's name leads nowhere: no ticket is DONE on them.
   When a VERIFIED item's branches or their repositories cannot be read, they are asked for three
   times, then the thread says that no release was asked for; no later pass asks for it.
 
@@ -666,7 +680,8 @@ This service publishes its own contracts (qits-3398). They are declared in
   qits-idp's Go golden masters, and qits-system's leases API (`internal/systemleases`) from
   qits-system's. Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
-  that a recording holds (qits-4870); of qits-workspaces only the readable ones. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails
+  that a recording holds (qits-4870); of qits-workspaces only the readable ones, of the githost a
+  repository's own id beside its name and its project's slug. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails
   on a call site no pact covers.
 
 Write the golden masters, the entity docs and the pacts again with
