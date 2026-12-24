@@ -289,6 +289,8 @@ it, and a hand-written pin is overwritten by the next one.
 
   Never commit an override: a release uses released recordings only, and refuses a `go.work`,
   `replace` or `file:` that leaves the checkout. So release the provider first.
+
+  These tests need gcc, so Go builds with CGO here. Set `CGO_ENABLED=0` for a static binary.
 - Dependency bumps move internal `qits.<domain>/` modules only, never third-party ones.
 
 ## Go services on Postgres
