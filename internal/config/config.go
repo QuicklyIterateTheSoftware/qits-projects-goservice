@@ -284,15 +284,6 @@ func (d Desk) Recent(t *time.Time, now time.Time) bool {
 	return t != nil && (idle == 0 || now.Sub(*t) < idle)
 }
 
-// IdleFloor is the oldest use that still counts: the epoch when the idle
-// rule is off.
-func (d Desk) IdleFloor(now time.Time) time.Time {
-	if idle := d.Idle(); idle > 0 {
-		return now.Add(-idle)
-	}
-	return time.Unix(0, 0).UTC()
-}
-
 func duration(name string, def time.Duration) (time.Duration, error) {
 	v := strings.TrimSpace(os.Getenv(name))
 	if v == "" {

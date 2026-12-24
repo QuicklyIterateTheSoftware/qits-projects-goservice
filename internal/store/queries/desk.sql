@@ -58,8 +58,7 @@ delete from named_agent where project_id = $1 returning token_id;
 select token_id::text from named_agent where token_id is not null;
 
 -- name: ListDeskTriggerWindows :many
--- A project's windows, newest first. No query names closes_at, which the next
--- release drops (qits-5128); so the columns of a window are listed.
+-- A project's windows, newest first.
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
     last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
     queue_seen_at

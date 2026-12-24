@@ -126,7 +126,6 @@ erDiagram
     timestamptz accepted_at
     integer attempts "not null"
     timestamptz closed_at
-    timestamptz closes_at "not null"
     text command_id
     timestamptz confirmed_at
     text issue

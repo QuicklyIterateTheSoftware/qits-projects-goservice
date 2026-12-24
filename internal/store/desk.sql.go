@@ -293,39 +293,16 @@ type ListDeskTriggerWindowsParams struct {
 	Limit     int32
 }
 
-type ListDeskTriggerWindowsRow struct {
-	ID              string
-	ProjectID       string
-	OpenedAt        time.Time
-	State           string
-	Message         *string
-	ClosedAt        *time.Time
-	Attempts        int32
-	LastAttemptAt   *time.Time
-	LastStatus      *int32
-	LastDetail      *string
-	AcceptedAt      *time.Time
-	CommandID       *string
-	QueuePosition   *int32
-	SentAt          *time.Time
-	NudgedAt        *time.Time
-	ConfirmedAt     *time.Time
-	Issue           *string
-	IssueResolvedAt *time.Time
-	QueueSeenAt     *time.Time
-}
-
-// A project's windows, newest first. No query names closes_at, which the next
-// release drops (qits-5128); so the columns of a window are listed.
-func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]ListDeskTriggerWindowsRow, error) {
+// A project's windows, newest first.
+func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]DeskTriggerWindow, error) {
 	rows, err := q.db.Query(ctx, listDeskTriggerWindows, arg.ProjectID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListDeskTriggerWindowsRow
+	var items []DeskTriggerWindow
 	for rows.Next() {
-		var i ListDeskTriggerWindowsRow
+		var i DeskTriggerWindow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ProjectID,

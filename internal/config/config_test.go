@@ -228,11 +228,11 @@ func TestZeroDisables(t *testing.T) {
 	old := now.Add(-5 * time.Hour)
 	var unset Desk
 	if unset.Idle() != DefaultIdleTimeout || unset.Recent(&old, now) ||
-		unset.Recent(nil, now) || !unset.IdleFloor(now).Equal(now.Add(-DefaultIdleTimeout)) {
+		unset.Recent(nil, now) {
 		t.Fatal("unset is the default")
 	}
 	off := Desk{IdleTimeout: Never}
-	if off.Idle() != 0 || !off.Recent(&old, now) || off.Recent(nil, now) || off.IdleFloor(now).Unix() != 0 {
+	if off.Idle() != 0 || !off.Recent(&old, now) || off.Recent(nil, now) {
 		t.Fatal("off never expires")
 	}
 	set := Desk{IdleTimeout: 6 * time.Hour}

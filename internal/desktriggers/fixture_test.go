@@ -178,7 +178,7 @@ func verified(projectID string, number int64, title, by string) map[string]any {
 		"status": "VERIFIED", "statusBefore": "IMPLEMENTING", "changedBy": by}}}
 }
 
-func (f *fixture) windows(projectID string) []store.ListDeskTriggerWindowsRow {
+func (f *fixture) windows(projectID string) []store.DeskTriggerWindow {
 	f.t.Helper()
 	l, err := f.q().ListDeskTriggerWindows(bg, store.ListDeskTriggerWindowsParams{ProjectID: projectID, Limit: 100})
 	if err != nil {
@@ -188,7 +188,7 @@ func (f *fixture) windows(projectID string) []store.ListDeskTriggerWindowsRow {
 }
 
 // only is the project's one window.
-func (f *fixture) only(projectID string) store.ListDeskTriggerWindowsRow {
+func (f *fixture) only(projectID string) store.DeskTriggerWindow {
 	f.t.Helper()
 	l := f.windows(projectID)
 	if len(l) != 1 {
@@ -197,7 +197,7 @@ func (f *fixture) only(projectID string) store.ListDeskTriggerWindowsRow {
 	return l[0]
 }
 
-func (f *fixture) window(id string) store.GetDeskTriggerWindowRow {
+func (f *fixture) window(id string) store.DeskTriggerWindow {
 	f.t.Helper()
 	w, err := f.q().GetDeskTriggerWindow(bg, id)
 	if err != nil {
