@@ -37,6 +37,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-projects-goservice/internal/nodescontrol"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/releases"
@@ -175,6 +176,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 
 	refinement.Attach(d)
 	d.Capacity = systemleases.New(cfg.Desk.SystemURL, tokens)
+	if cfg.NodesURL != "" {
+		d.Suggestions = nodescontrol.New(cfg.NodesURL, tokens)
+	}
 	desks := desk.Attach(d)
 	desks.Runner = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("projectagents"))
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)

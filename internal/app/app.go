@@ -75,9 +75,7 @@ type Deps struct {
 	Capacity systemleases.CapacityReader
 	// Suggestions reads the state of each direct connection that the nodes
 	// control service suggests, by its id; nil is unknown, and the desk is
-	// told of each. main sets none until nodes-control-goservice is
-	// released: its client needs a pact from that service's golden masters
-	// (qits-4986).
+	// told of each.
 	Suggestions interface {
 		SuggestionStates(ctx context.Context) (map[string]string, error)
 	}
