@@ -159,3 +159,22 @@ func TestEventsHaveTheReadableIDs(t *testing.T) {
 		}
 	}
 }
+
+// An item says who created it by name, and leaves the name out when nobody knows it.
+func TestAnItemNamesItsCreator(t *testing.T) {
+	for _, down := range []error{nil, errors.New("down")} {
+		f := setup(t)
+		f.holders().Fail(down, nil)
+		dana := testkit.HolderID("dana")
+		person := f.env.Idp.MintClaims(t, map[string]any{"credential_type": "cli", "sub": dana}, "qits:admin")
+		f.must(201, "POST", "/work", person, map[string]any{"archetype": "TICKET", "project": "alpha", "title": "One",
+			"ticketType": "BUG", "impetus": "x", "acceptanceCriteria": []string{"It works"}})
+		var want any = "dana"
+		if down != nil {
+			want = nil
+		}
+		if it := f.must(200, "GET", "/work/alpha-1", f.admin, nil); it["createdBy"] != dana || it["createdByName"] != want {
+			t.Errorf("qits-idp %v: created by %v, named %v", down, it["createdBy"], it["createdByName"])
+		}
+	}
+}

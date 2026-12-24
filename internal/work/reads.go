@@ -33,7 +33,14 @@ func (s Service) get(ctx context.Context, e store.Entity) (Item, error) {
 	if r == nil {
 		return Item{}, notFound(e.ID)
 	}
-	return s.answer(ctx, r, r)
+	it, err := s.answer(ctx, r, r)
+	if err != nil || e.CreatedBy == nil {
+		return it, err
+	}
+	if n := s.authorName(ctx, e.ProjectID, *e.CreatedBy); n != nil {
+		it.CreatedByName = *n
+	}
+	return it, nil
 }
 
 // children is GET /work/{qualifiedId}/children: an epic's features or a
