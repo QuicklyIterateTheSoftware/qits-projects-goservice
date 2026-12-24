@@ -8,8 +8,8 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -28,7 +28,7 @@ func TestDossierWithoutADatabase(t *testing.T) {
 	s := Service{D: &app.Deps{DB: pool}}
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
-	epic := store.Entity{ID: "e", Archetype: lifecycle.Epic}
+	epic := store.Entity{ID: "e", Archetype: apigen.ArchetypeEpic.String()}
 	q := s.q()
 	for name, err := range map[string]error{
 		"owned":      func() error { _, err := s.owned(gone, "e"); return err }(),

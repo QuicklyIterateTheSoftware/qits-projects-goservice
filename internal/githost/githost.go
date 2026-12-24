@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
 
 // Repository is the githost's repository row, as far as this service reads it.
@@ -48,9 +49,6 @@ func (r Repository) Main() string {
 // WrapperName is the name of the wrapper repository of the project with slug.
 func WrapperName(slug string) string { return slug + "-" + slug }
 
-// projectArchetype is the archetype of a wrapper.
-const projectArchetype = "PROJECT"
-
 // Wrapper is the wrapper among the repositories of the project with slug: the
 // one named <slug>-<slug>. A wrapper without a name is an error, since nothing
 // says then that the project has none.
@@ -60,7 +58,7 @@ func Wrapper(rows []Repository, slug string) (wrapper Repository, found bool, er
 		switch {
 		case r.Name != nil && *r.Name == WrapperName(slug):
 			return r, true, nil
-		case (r.Name == nil || *r.Name == "") && r.Archetype != nil && *r.Archetype == projectArchetype:
+		case (r.Name == nil || *r.Name == "") && r.Archetype != nil && *r.Archetype == apigen.RepositoryArchetypeProject.String():
 			nameless = true
 		}
 	}

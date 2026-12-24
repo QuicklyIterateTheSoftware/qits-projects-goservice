@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -34,9 +35,6 @@ const (
 	Running = "RUNNING"
 	Stopped = "STOPPED"
 )
-
-// AlwaysOn is the lifecycle that keeps a desk up.
-const AlwaysOn = "ALWAYS_ON"
 
 // Service is the desks.
 type Service struct {
@@ -111,7 +109,7 @@ func (s *Service) project(ctx context.Context, projectID string) (store.Project,
 // its sources): ALWAYS_ON, delivery, recent use, a refinement room or a
 // named agent within its idle window.
 func (s *Service) wants(ctx context.Context, p store.Project, row *store.GetFrontDeskRow, now time.Time) (bool, error) {
-	if p.FrontDeskLifecycle == AlwaysOn || p.DeliveryEnabled || (row != nil && s.recent(row.LastDemandAt, now)) {
+	if p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled || (row != nil && s.recent(row.LastDemandAt, now)) {
 		return true, nil
 	}
 	rooms, err := s.q().ListProjectRefinements(ctx, p.ID)
@@ -269,7 +267,7 @@ func (s *Service) ProjectChanged(ctx context.Context, projectID string) {
 	if err != nil {
 		return
 	}
-	if p.FrontDeskLifecycle == AlwaysOn || p.DeliveryEnabled {
+	if p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled {
 		_ = s.ensureRow(ctx, projectID)
 	}
 	s.reconcileAndApply(ctx, projectID, s.D.Clock())

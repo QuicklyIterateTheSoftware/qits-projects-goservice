@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
@@ -80,7 +81,7 @@ func (s Service) wrapperLive(ctx context.Context, ev branchDeliveryChanged) erro
 	if err != nil {
 		return transient(err)
 	}
-	if e.Archetype != lifecycle.Ticket || e.ProjectID != p.ID || s.qualifiedIDOf(ctx, e) != qualified {
+	if e.Archetype != apigen.ArchetypeTicket.String() || e.ProjectID != p.ID || s.qualifiedIDOf(ctx, e) != qualified {
 		return nil
 	}
 	if e.Status != lifecycle.Verified || !s.nothingLeft(ctx, e) {

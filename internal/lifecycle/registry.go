@@ -10,67 +10,51 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 )
 
-// The registry's properties, in Java EntityProperty's declaration order.
-const (
-	PropTitle              = "TITLE"
-	PropSlug               = "SLUG"
-	PropDescription        = "DESCRIPTION"
-	PropStatus             = "STATUS"
-	PropTicketType         = "TICKET_TYPE"
-	PropImpetus            = "IMPETUS"
-	PropAssignee           = "ASSIGNEE"
-	PropCreatedBy          = "CREATED_BY"
-	PropSupersededBy       = "SUPERSEDED_BY"
-	PropRepositoryID       = "REPOSITORY_ID"
-	PropImplementedAt      = "IMPLEMENTED_AT"
-	PropImplementingAt     = "IMPLEMENTING_AT"
-	PropAcceptanceCriteria = "ACCEPTANCE_CRITERIA"
-	PropRelatedTo          = "RELATED_TO"
-)
-
 // Properties are every property in declaration order.
-var Properties = []string{
-	PropTitle, PropSlug, PropDescription, PropStatus, PropTicketType, PropImpetus, PropAssignee,
-	PropCreatedBy, PropSupersededBy, PropRepositoryID, PropImplementedAt, PropImplementingAt,
-	PropAcceptanceCriteria, PropRelatedTo,
+var Properties = []apigen.EntityProperty{
+	apigen.EntityPropertyTitle, apigen.EntityPropertySlug, apigen.EntityPropertyDescription, apigen.EntityPropertyStatus, apigen.EntityPropertyTicketType, apigen.EntityPropertyImpetus, apigen.EntityPropertyAssignee,
+	apigen.EntityPropertyCreatedBy, apigen.EntityPropertySupersededBy, apigen.EntityPropertyRepositoryID, apigen.EntityPropertyImplementedAt, apigen.EntityPropertyImplementingAt,
+	apigen.EntityPropertyAcceptanceCriteria, apigen.EntityPropertyRelatedTo,
 }
 
 // ServerOwned are the properties no API takes from a caller.
-var ServerOwned = []string{PropSlug, PropCreatedBy}
+var ServerOwned = []apigen.EntityProperty{apigen.EntityPropertySlug, apigen.EntityPropertyCreatedBy}
 
 // PropWords is a property in words, as refusals name it: "acceptance criteria".
-func PropWords(p string) string { return strings.ReplaceAll(strings.ToLower(p), "_", " ") }
+func PropWords(p apigen.EntityProperty) string {
+	return strings.ReplaceAll(strings.ToLower(p.String()), "_", " ")
+}
 
 // Spec is one archetype's registry entry (Java ArchetypeSpec).
 type Spec struct {
 	Archetype        string
 	Depth            int
 	MayBeRoot        bool
-	Required         []string
-	RequiredAtCreate []string
-	Permitted        []string
+	Required         []apigen.EntityProperty
+	RequiredAtCreate []apigen.EntityProperty
+	Permitted        []apigen.EntityProperty
 	LegalStatuses    []string
 }
 
 // Permits is true when the archetype has a slot for p.
-func (s Spec) Permits(p string) bool { return slices.Contains(s.Permitted, p) }
+func (s Spec) Permits(p apigen.EntityProperty) bool { return slices.Contains(s.Permitted, p) }
 
 var specs = map[string]Spec{
-	Epic: {Epic, 0, true, []string{PropTitle}, []string{PropTitle},
-		[]string{PropTitle, PropSlug, PropDescription, PropStatus, PropSupersededBy, PropAcceptanceCriteria, PropAssignee},
+	apigen.ArchetypeEpic.String(): {apigen.ArchetypeEpic.String(), 0, true, []apigen.EntityProperty{apigen.EntityPropertyTitle}, []apigen.EntityProperty{apigen.EntityPropertyTitle},
+		[]apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertySlug, apigen.EntityPropertyDescription, apigen.EntityPropertyStatus, apigen.EntityPropertySupersededBy, apigen.EntityPropertyAcceptanceCriteria, apigen.EntityPropertyAssignee},
 		Lifecycle},
-	Ticket: {Ticket, 0, true, []string{PropTitle, PropTicketType, PropStatus},
-		[]string{PropTitle, PropTicketType, PropImpetus, PropStatus},
-		[]string{PropTitle, PropSlug, PropDescription, PropStatus, PropTicketType, PropImpetus, PropAssignee, PropCreatedBy, PropAcceptanceCriteria},
+	apigen.ArchetypeTicket.String(): {apigen.ArchetypeTicket.String(), 0, true, []apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertyTicketType, apigen.EntityPropertyStatus},
+		[]apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertyTicketType, apigen.EntityPropertyImpetus, apigen.EntityPropertyStatus},
+		[]apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertySlug, apigen.EntityPropertyDescription, apigen.EntityPropertyStatus, apigen.EntityPropertyTicketType, apigen.EntityPropertyImpetus, apigen.EntityPropertyAssignee, apigen.EntityPropertyCreatedBy, apigen.EntityPropertyAcceptanceCriteria},
 		Lifecycle},
-	Feature: {Feature, 1, false, []string{PropTitle}, []string{PropTitle},
-		[]string{PropTitle, PropSlug, PropDescription, PropStatus, PropImplementedAt, PropImplementingAt},
+	apigen.ArchetypeFeature.String(): {apigen.ArchetypeFeature.String(), 1, false, []apigen.EntityProperty{apigen.EntityPropertyTitle}, []apigen.EntityProperty{apigen.EntityPropertyTitle},
+		[]apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertySlug, apigen.EntityPropertyDescription, apigen.EntityPropertyStatus, apigen.EntityPropertyImplementedAt, apigen.EntityPropertyImplementingAt},
 		Lifecycle},
-	Task: {Task, 2, false, []string{PropTitle, PropRepositoryID}, []string{PropTitle, PropRepositoryID},
-		[]string{PropTitle, PropSlug, PropDescription, PropStatus, PropRepositoryID, PropImplementedAt, PropImplementingAt},
+	apigen.ArchetypeTask.String(): {apigen.ArchetypeTask.String(), 2, false, []apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertyRepositoryID}, []apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertyRepositoryID},
+		[]apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertySlug, apigen.EntityPropertyDescription, apigen.EntityPropertyStatus, apigen.EntityPropertyRepositoryID, apigen.EntityPropertyImplementedAt, apigen.EntityPropertyImplementingAt},
 		Lifecycle},
-	Issue: {Issue, 0, true, []string{PropTitle, PropDescription}, []string{PropTitle, PropDescription},
-		[]string{PropTitle, PropSlug, PropDescription, PropStatus, PropCreatedBy, PropRelatedTo},
+	apigen.ArchetypeIssue.String(): {apigen.ArchetypeIssue.String(), 0, true, []apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertyDescription}, []apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertyDescription},
+		[]apigen.EntityProperty{apigen.EntityPropertyTitle, apigen.EntityPropertySlug, apigen.EntityPropertyDescription, apigen.EntityPropertyStatus, apigen.EntityPropertyCreatedBy, apigen.EntityPropertyRelatedTo},
 		IssueStates},
 }
 
@@ -84,18 +68,18 @@ func IsLegalStatus(archetype, status string) bool {
 
 // RequiredOnTransition is what a transition entry must state: the required
 // properties and, for an archetype with statuses, the status.
-func RequiredOnTransition(archetype string) []string {
+func RequiredOnTransition(archetype string) []apigen.EntityProperty {
 	s := SpecOf(archetype)
 	out := slices.Clone(s.Required)
-	if len(s.LegalStatuses) > 0 && !slices.Contains(out, PropStatus) {
-		out = append(out, PropStatus)
+	if len(s.LegalStatuses) > 0 && !slices.Contains(out, apigen.EntityPropertyStatus) {
+		out = append(out, apigen.EntityPropertyStatus)
 	}
 	return InVocabularyOrder(out)
 }
 
 // InVocabularyOrder is ps in Properties order.
-func InVocabularyOrder(ps []string) []string {
-	out := []string{}
+func InVocabularyOrder(ps []apigen.EntityProperty) []apigen.EntityProperty {
+	out := []apigen.EntityProperty{}
 	for _, p := range Properties {
 		if slices.Contains(ps, p) {
 			out = append(out, p)
@@ -107,12 +91,12 @@ func InVocabularyOrder(ps []string) []string {
 // Violation messages (Java ArchetypeViolation.message).
 
 // MissingRequired: "a TICKET requires ticket type, and none was given".
-func MissingRequired(archetype, p string) string {
+func MissingRequired(archetype string, p apigen.EntityProperty) string {
 	return "a " + archetype + " requires " + PropWords(p) + ", and none was given"
 }
 
 // NotPermitted: "a FEATURE has no assignee".
-func NotPermitted(archetype, p string) string {
+func NotPermitted(archetype string, p apigen.EntityProperty) string {
 	return "a " + archetype + " has no " + PropWords(p)
 }
 
@@ -125,7 +109,7 @@ func IllegalStatus(archetype, status string) string {
 // Validate is Java Archetypes.validate: the violations of a row whose
 // present properties are present, in property order, then the status.
 // atCreate picks the create's required set over the update's.
-func Validate(archetype string, present map[string]bool, status string, atCreate bool) []string {
+func Validate(archetype string, present map[apigen.EntityProperty]bool, status string, atCreate bool) []string {
 	s := SpecOf(archetype)
 	required := s.Required
 	if atCreate {
@@ -140,7 +124,7 @@ func Validate(archetype string, present map[string]bool, status string, atCreate
 			out = append(out, NotPermitted(archetype, p))
 		}
 	}
-	if status != "" && s.Permits(PropStatus) && !slices.Contains(s.LegalStatuses, status) {
+	if status != "" && s.Permits(apigen.EntityPropertyStatus) && !slices.Contains(s.LegalStatuses, status) {
 		out = append(out, IllegalStatus(archetype, status))
 	}
 	return out
@@ -148,54 +132,44 @@ func Validate(archetype string, present map[string]bool, status string, atCreate
 
 // IsDropReference: a supersededBy on a DROPPED row of any archetype with a
 // lifecycle is permitted.
-func IsDropReference(s Spec, status, p string) bool {
-	return p == PropSupersededBy && status == Dropped && len(s.LegalStatuses) > 0
+func IsDropReference(s Spec, status string, p apigen.EntityProperty) bool {
+	return p == apigen.EntityPropertySupersededBy && status == Dropped && len(s.LegalStatuses) > 0
 }
-
-// The kinds of move (Java EntityStateMachine.TransitionKind).
-const (
-	Forward = "FORWARD"
-	Skip    = "SKIP"
-	Back    = "BACK"
-	Close   = "CLOSE"
-	Drop    = "DROP"
-	Reopen  = "REOPEN"
-	Settle  = "SETTLE"
-)
 
 // Move is one legal move.
 type Move struct {
-	From, To, Kind string
+	From, To string
+	Kind     apigen.TransitionKind
 }
 
 // Moves are every legal move, grouped by From in the machine's order.
 var Moves = []Move{
-	{Reported, Refined, Forward}, {Reported, Done, Close}, {Reported, Dropped, Drop},
-	{Refined, ReadyForDev, Forward}, {Refined, Reported, Back}, {Refined, Done, Close}, {Refined, Dropped, Drop},
-	{ReadyForDev, Implementing, Forward}, {ReadyForDev, Implemented, Skip}, {ReadyForDev, Refined, Back},
-	{ReadyForDev, Done, Close}, {ReadyForDev, Dropped, Drop},
-	{Implementing, Implemented, Forward}, {Implementing, Done, Close}, {Implementing, Dropped, Drop},
-	{Implemented, Verifying, Forward}, {Implemented, Verified, Skip}, {Implemented, Implementing, Back},
-	{Implemented, Done, Close}, {Implemented, Dropped, Drop},
-	{Verifying, Verified, Forward}, {Verifying, Implemented, Back}, {Verifying, Done, Close}, {Verifying, Dropped, Drop},
-	{Verified, Done, Forward}, {Verified, Verifying, Back}, {Verified, Dropped, Drop},
-	{Dropped, Reported, Reopen},
-	{Open, Resolved, Settle}, {Open, Obsolete, Settle},
+	{Reported, Refined, apigen.TransitionKindForward}, {Reported, Done, apigen.TransitionKindClose}, {Reported, Dropped, apigen.TransitionKindDrop},
+	{Refined, ReadyForDev, apigen.TransitionKindForward}, {Refined, Reported, apigen.TransitionKindBack}, {Refined, Done, apigen.TransitionKindClose}, {Refined, Dropped, apigen.TransitionKindDrop},
+	{ReadyForDev, Implementing, apigen.TransitionKindForward}, {ReadyForDev, Implemented, apigen.TransitionKindSkip}, {ReadyForDev, Refined, apigen.TransitionKindBack},
+	{ReadyForDev, Done, apigen.TransitionKindClose}, {ReadyForDev, Dropped, apigen.TransitionKindDrop},
+	{Implementing, Implemented, apigen.TransitionKindForward}, {Implementing, Done, apigen.TransitionKindClose}, {Implementing, Dropped, apigen.TransitionKindDrop},
+	{Implemented, Verifying, apigen.TransitionKindForward}, {Implemented, Verified, apigen.TransitionKindSkip}, {Implemented, Implementing, apigen.TransitionKindBack},
+	{Implemented, Done, apigen.TransitionKindClose}, {Implemented, Dropped, apigen.TransitionKindDrop},
+	{Verifying, Verified, apigen.TransitionKindForward}, {Verifying, Implemented, apigen.TransitionKindBack}, {Verifying, Done, apigen.TransitionKindClose}, {Verifying, Dropped, apigen.TransitionKindDrop},
+	{Verified, Done, apigen.TransitionKindForward}, {Verified, Verifying, apigen.TransitionKindBack}, {Verified, Dropped, apigen.TransitionKindDrop},
+	{Dropped, Reported, apigen.TransitionKindReopen},
+	{Open, Resolved, apigen.TransitionKindSettle}, {Open, Obsolete, apigen.TransitionKindSettle},
 }
 
 // Closes is true for the archetypes with CLOSE moves: EPIC, FEATURE, TICKET.
 func Closes(archetype string) bool {
-	return archetype == Epic || archetype == Feature || archetype == Ticket
+	return archetype == apigen.ArchetypeEpic.String() || archetype == apigen.ArchetypeFeature.String() || archetype == apigen.ArchetypeTicket.String()
 }
 
 // MovesFrom are archetype's legal moves out of from.
 func MovesFrom(archetype, from string) []Move {
-	if (archetype == Issue) != slices.Contains(IssueStates, from) {
+	if (archetype == apigen.ArchetypeIssue.String()) != slices.Contains(IssueStates, from) {
 		return nil
 	}
 	var out []Move
 	for _, m := range Moves {
-		if m.From == from && (m.Kind != Close || Closes(archetype)) {
+		if m.From == from && (m.Kind != apigen.TransitionKindClose || Closes(archetype)) {
 			out = append(out, m)
 		}
 	}
@@ -215,11 +189,13 @@ func MoveOf(archetype, from, to string) (Move, bool) {
 // IsClose is true when from → to is a CLOSE of archetype.
 func IsClose(archetype, from, to string) bool {
 	m, ok := MoveOf(archetype, from, to)
-	return ok && m.Kind == Close
+	return ok && m.Kind == apigen.TransitionKindClose
 }
 
 // Gated is true for the kinds of move gates judge: FORWARD, SKIP, CLOSE.
-func Gated(kind string) bool { return kind == Forward || kind == Skip || kind == Close }
+func Gated(kind apigen.TransitionKind) bool {
+	return kind == apigen.TransitionKindForward || kind == apigen.TransitionKindSkip || kind == apigen.TransitionKindClose
+}
 
 // The gates' names.
 const (
@@ -235,22 +211,22 @@ const (
 // sorted: what each Java TransitionGate.appliesTo says.
 func GatesOn(archetype, from, to string) []string {
 	var out []string
-	if (archetype == Epic || archetype == Ticket) && (to == Refined || to == ReadyForDev) {
+	if (archetype == apigen.ArchetypeEpic.String() || archetype == apigen.ArchetypeTicket.String()) && (to == Refined || to == ReadyForDev) {
 		out = append(out, GateAcceptanceCriteria)
 	}
-	if (archetype == Epic || archetype == Feature) && IsClose(archetype, from, to) {
+	if (archetype == apigen.ArchetypeEpic.String() || archetype == apigen.ArchetypeFeature.String()) && IsClose(archetype, from, to) {
 		out = append(out, GateChildrenClosed)
 	}
-	if (archetype == Epic || archetype == Feature) && to == Verified && onWalkBefore(from, Verified) {
+	if (archetype == apigen.ArchetypeEpic.String() || archetype == apigen.ArchetypeFeature.String()) && to == Verified && onWalkBefore(from, Verified) {
 		out = append(out, GateChildrenVerified)
 	}
-	if archetype == Ticket && IsClose(archetype, from, to) {
+	if archetype == apigen.ArchetypeTicket.String() && IsClose(archetype, from, to) {
 		out = append(out, GateConditionMet)
 	}
 	if from == Refined && to == ReadyForDev {
 		out = append(out, GatePersonApproval)
 	}
-	if archetype == Ticket && (to == Verifying || to == Verified) && onWalkBefore(from, Verifying) {
+	if archetype == apigen.ArchetypeTicket.String() && (to == Verifying || to == Verified) && onWalkBefore(from, Verifying) {
 		out = append(out, GateQualityChecks)
 	}
 	sort.Strings(out)
@@ -284,7 +260,9 @@ func PhaseStartedBy(status string) string { return phases[status] }
 func StartedStatusOf(status string) string { return started[status] }
 
 // RunsPhases is true for EPIC and TICKET.
-func RunsPhases(archetype string) bool { return archetype == Epic || archetype == Ticket }
+func RunsPhases(archetype string) bool {
+	return archetype == apigen.ArchetypeEpic.String() || archetype == apigen.ArchetypeTicket.String()
+}
 
 // EndOf is the status phase ends in.
 func EndOf(phase string) string {
@@ -344,7 +322,7 @@ func scheduledByThePress(s string) string {
 
 // Describe is the registry document.
 func Describe() Registry {
-	doc := Registry{Properties: properties(Properties), ServerOwned: properties(ServerOwned), Archetypes: []Declared{}}
+	doc := Registry{Properties: slices.Clone(Properties), ServerOwned: slices.Clone(ServerOwned), Archetypes: []Declared{}}
 	for _, a := range Archetypes {
 		s := SpecOf(a)
 		legal := slices.Clone(s.LegalStatuses)
@@ -353,7 +331,7 @@ func Describe() Registry {
 		for _, st := range States(a) {
 			moves := []LegalMove{}
 			for _, m := range MovesFrom(a, st) {
-				lm := LegalMove{To: m.To, Kind: enum.Of(apigen.ParseTransitionKind, m.Kind)}
+				lm := LegalMove{To: m.To, Kind: m.Kind}
 				if Gated(m.Kind) {
 					lm.Gates = GatesOn(a, m.From, m.To)
 				}
@@ -366,14 +344,10 @@ func Describe() Registry {
 		}
 		doc.Archetypes = append(doc.Archetypes, Declared{
 			Archetype: enum.Of(apigen.ParseArchetype, a), Depth: int32(s.Depth), MayBeRoot: s.MayBeRoot,
-			Required: properties(InVocabularyOrder(s.Required)), RequiredAtCreate: properties(InVocabularyOrder(s.RequiredAtCreate)),
-			RequiredOnTransition: properties(RequiredOnTransition(a)), Permitted: properties(InVocabularyOrder(s.Permitted)),
+			Required: InVocabularyOrder(s.Required), RequiredAtCreate: InVocabularyOrder(s.RequiredAtCreate),
+			RequiredOnTransition: RequiredOnTransition(a), Permitted: InVocabularyOrder(s.Permitted),
 			LegalStatuses: legal, Transitions: enum.JSON(transitions), Lifecycle: slices.Clone(States(a)), Phases: enum.JSON(phases),
 		})
 	}
 	return doc
-}
-
-func properties(names []string) []apigen.EntityProperty {
-	return enum.All(apigen.ParseEntityProperty, names)
 }

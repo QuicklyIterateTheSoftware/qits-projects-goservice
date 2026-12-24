@@ -3,6 +3,7 @@ package work
 import (
 	"testing"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 )
 
@@ -18,22 +19,22 @@ func TestVerdictOf(t *testing.T) {
 		row  *app.WrapperRow
 		want string
 	}{
-		{"no wrapper or no row", nil, VerdictNoRequest},
-		{"a PUSHED row naming no request", &app.WrapperRow{Step: "PUSHED"}, VerdictNoRequest},
-		{"JOINED on a PENDING request", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid, Request: request("PENDING", false)}, VerdictInFlight},
-		{"RELEASED, not live yet", &app.WrapperRow{Step: "RELEASED", QualifiedID: &qid, Version: &version, Request: request("FINALIZED", false)}, VerdictInFlight},
-		{"MOVED to a successor", &app.WrapperRow{Step: "MOVED", QualifiedID: &qid, Request: request("READY", false)}, VerdictInFlight},
-		{"FAILED", &app.WrapperRow{Step: "FAILED", QualifiedID: &qid, Request: request("FAILED", false)}, VerdictInFlight},
-		{"a request qits-release no longer knows", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid}, VerdictInFlight},
-		{"LIVE", &app.WrapperRow{Step: "LIVE", QualifiedID: &qid, Version: &version, Request: request("FINALIZED", false)}, VerdictClosing},
-		{"LIVE, its request unread", &app.WrapperRow{Step: "LIVE", QualifiedID: &qid, Version: &version}, VerdictClosing},
-		{"WITHDRAWN as the empty wrapper", &app.WrapperRow{Step: "WITHDRAWN", QualifiedID: &qid, Request: request("WITHDRAWN", true)}, VerdictClosing},
-		{"WITHDRAWN by a person", &app.WrapperRow{Step: "WITHDRAWN", QualifiedID: &qid, Request: request("WITHDRAWN", false)}, VerdictUnproven},
-		{"WITHDRAWN, its request unread", &app.WrapperRow{Step: "WITHDRAWN", QualifiedID: &qid}, VerdictUnproven},
-		{"JOINED on an OBSOLETE request", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid, Request: request("OBSOLETE", false)}, VerdictUnproven},
-		{"JOINED on a WITHDRAWN request", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid, Request: request("WITHDRAWN", true)}, VerdictUnproven},
+		{"no wrapper or no row", nil, apigen.WrapperClosingVerdictNoRequest.String()},
+		{"a PUSHED row naming no request", &app.WrapperRow{Step: "PUSHED"}, apigen.WrapperClosingVerdictNoRequest.String()},
+		{"JOINED on a PENDING request", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid, Request: request("PENDING", false)}, apigen.WrapperClosingVerdictInFlight.String()},
+		{"RELEASED, not live yet", &app.WrapperRow{Step: "RELEASED", QualifiedID: &qid, Version: &version, Request: request("FINALIZED", false)}, apigen.WrapperClosingVerdictInFlight.String()},
+		{"MOVED to a successor", &app.WrapperRow{Step: "MOVED", QualifiedID: &qid, Request: request("READY", false)}, apigen.WrapperClosingVerdictInFlight.String()},
+		{"FAILED", &app.WrapperRow{Step: "FAILED", QualifiedID: &qid, Request: request("FAILED", false)}, apigen.WrapperClosingVerdictInFlight.String()},
+		{"a request qits-release no longer knows", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid}, apigen.WrapperClosingVerdictInFlight.String()},
+		{"LIVE", &app.WrapperRow{Step: "LIVE", QualifiedID: &qid, Version: &version, Request: request("FINALIZED", false)}, apigen.WrapperClosingVerdictClosing.String()},
+		{"LIVE, its request unread", &app.WrapperRow{Step: "LIVE", QualifiedID: &qid, Version: &version}, apigen.WrapperClosingVerdictClosing.String()},
+		{"WITHDRAWN as the empty wrapper", &app.WrapperRow{Step: "WITHDRAWN", QualifiedID: &qid, Request: request("WITHDRAWN", true)}, apigen.WrapperClosingVerdictClosing.String()},
+		{"WITHDRAWN by a person", &app.WrapperRow{Step: "WITHDRAWN", QualifiedID: &qid, Request: request("WITHDRAWN", false)}, apigen.WrapperClosingVerdictUnproven.String()},
+		{"WITHDRAWN, its request unread", &app.WrapperRow{Step: "WITHDRAWN", QualifiedID: &qid}, apigen.WrapperClosingVerdictUnproven.String()},
+		{"JOINED on an OBSOLETE request", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid, Request: request("OBSOLETE", false)}, apigen.WrapperClosingVerdictUnproven.String()},
+		{"JOINED on a WITHDRAWN request", &app.WrapperRow{Step: "JOINED", QualifiedID: &qid, Request: request("WITHDRAWN", true)}, apigen.WrapperClosingVerdictUnproven.String()},
 	} {
-		if got := verdictOf(c.row); got != c.want {
+		if got := verdictOf(c.row); got.String() != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}

@@ -94,7 +94,7 @@ func (s Service) references(ctx context.Context, slug string, agents []workspace
 
 // dispatched: only epics and tickets get agents.
 func dispatched(archetype string) bool {
-	return archetype == lifecycle.Ticket || archetype == lifecycle.Epic
+	return archetype == apigen.ArchetypeTicket.String() || archetype == apigen.ArchetypeEpic.String()
 }
 
 // workspacesOf is GET /work/{qualifiedId}/workspaces: the agents that stood

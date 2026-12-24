@@ -392,7 +392,7 @@ var phaseStatuses = []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycl
 func (s Service) requireBlockable(ctx context.Context, e store.Entity) error {
 	noun := lifecycle.Noun(e.Archetype)
 	switch {
-	case e.Archetype == lifecycle.Issue:
+	case e.Archetype == apigen.ArchetypeIssue.String():
 		return conflict(noun + " " + s.nameOf(ctx, e) + " runs no phase, so there is nothing to block.")
 	case lifecycle.IsPlanPiece(e.Archetype):
 		return conflict(noun + " " + s.nameOf(ctx, e) + " runs no phase of its own, so there is nothing to block — its phase is its" +
@@ -481,7 +481,7 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 		s.publishBlockChanged(ctx, written, statedReason, by)
 	}
 	b := blockOf(written.Entity, s.D.Clock())
-	if was != b.blocked && (written.Archetype == lifecycle.Ticket || written.Archetype == lifecycle.Epic) {
+	if was != b.blocked && (written.Archetype == apigen.ArchetypeTicket.String() || written.Archetype == apigen.ArchetypeEpic.String()) {
 		s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, written.Entity, b))
 	}
 	return Block{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), written.ProjectID), written.Number), Archetype: enum.Of(apigen.ParseArchetype, written.Archetype), Status: written.Status, Blocked: b.blocked,

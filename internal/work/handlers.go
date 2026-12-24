@@ -399,7 +399,7 @@ func (s Service) getWorkArchetypeSchema(ctx context.Context, call apigen.GetWork
 	}
 	rawDoor := asSent(call.Door())
 	door := strings.ToLower(strings.TrimSpace(rawDoor))
-	if door != doorCreate && door != doorUpdate && door != doorTransition {
+	if door != apigen.GetWorkArchetypeSchemaDoorCreate.String() && door != apigen.GetWorkArchetypeSchemaDoorUpdate.String() && door != apigen.GetWorkArchetypeSchemaDoorTransition.String() {
 		return none, app.Errorf(http.StatusNotFound, "No schema for door %s: it is create, update or transition", rawDoor)
 	}
 	return apigen.GetWorkArchetypeSchema200(enum.JSON(Schema(a, door))), nil

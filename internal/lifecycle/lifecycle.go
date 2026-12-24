@@ -7,19 +7,12 @@ package lifecycle
 import (
 	"slices"
 	"strings"
-)
 
-// The archetypes, in Java's declaration order.
-const (
-	Epic    = "EPIC"
-	Ticket  = "TICKET"
-	Feature = "FEATURE"
-	Task    = "TASK"
-	Issue   = "ISSUE"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
 
 // Archetypes are every archetype in declaration order.
-var Archetypes = []string{Epic, Ticket, Feature, Task, Issue}
+var Archetypes = []string{apigen.ArchetypeEpic.String(), apigen.ArchetypeTicket.String(), apigen.ArchetypeFeature.String(), apigen.ArchetypeTask.String(), apigen.ArchetypeIssue.String()}
 
 // The statuses, in Java's declaration order.
 const (
@@ -53,14 +46,8 @@ var Statuses = append(slices.Clone(Lifecycle), IssueStates...)
 // The ticket types.
 var TicketTypes = []string{"BUG", "IMPROVEMENT", "MAINTENANCE"}
 
-// The tags, in declaration order (also the read order).
-const (
-	ReservedForHuman = "RESERVED_FOR_HUMAN"
-	Condition        = "CONDITION"
-)
-
 // Tags are the closed tag vocabulary.
-var Tags = []string{ReservedForHuman, Condition}
+var Tags = []string{apigen.WorkTagReservedForHuman.String(), apigen.WorkTagCondition.String()}
 
 // Outcomes are why a DROPPED item was closed.
 var Outcomes = []string{"DUPLICATE", "RESOLVED_ELSEWHERE", "SUPERSEDED", "OBSOLETE", "INVALID", "WONT_DO"}
@@ -118,10 +105,10 @@ func Article(word string) string {
 // ParentKind is the archetype a FEATURE or TASK hangs under; "" for a root.
 func ParentKind(archetype string) string {
 	switch archetype {
-	case Feature:
-		return Epic
-	case Task:
-		return Feature
+	case apigen.ArchetypeFeature.String():
+		return apigen.ArchetypeEpic.String()
+	case apigen.ArchetypeTask.String():
+		return apigen.ArchetypeFeature.String()
 	}
 	return ""
 }
@@ -129,10 +116,10 @@ func ParentKind(archetype string) string {
 // ChildKind is the archetype that hangs under archetype; "" for none.
 func ChildKind(archetype string) string {
 	switch archetype {
-	case Epic:
-		return Feature
-	case Feature:
-		return Task
+	case apigen.ArchetypeEpic.String():
+		return apigen.ArchetypeFeature.String()
+	case apigen.ArchetypeFeature.String():
+		return apigen.ArchetypeTask.String()
 	}
 	return ""
 }
@@ -141,30 +128,36 @@ func ChildKind(archetype string) string {
 // epic for EPIC, FEATURE and TASK; none for TICKET and ISSUE.
 func FreezeOwner(archetype string) string {
 	switch archetype {
-	case Epic, Feature, Task:
-		return Epic
+	case apigen.ArchetypeEpic.String(), apigen.ArchetypeFeature.String(), apigen.ArchetypeTask.String():
+		return apigen.ArchetypeEpic.String()
 	}
 	return ""
 }
 
 // IsPlanPiece is true for FEATURE and TASK.
-func IsPlanPiece(archetype string) bool { return archetype == Feature || archetype == Task }
+func IsPlanPiece(archetype string) bool {
+	return archetype == apigen.ArchetypeFeature.String() || archetype == apigen.ArchetypeTask.String()
+}
 
 // RunsNoPhase is true for FEATURE, TASK and ISSUE: they carry no block.
-func RunsNoPhase(archetype string) bool { return IsPlanPiece(archetype) || archetype == Issue }
+func RunsNoPhase(archetype string) bool {
+	return IsPlanPiece(archetype) || archetype == apigen.ArchetypeIssue.String()
+}
 
 // HasNeeds is true for the archetypes that may need and be needed.
-func HasNeeds(archetype string) bool { return archetype != Issue && IsArchetype(archetype) }
+func HasNeeds(archetype string) bool {
+	return archetype != apigen.ArchetypeIssue.String() && IsArchetype(archetype)
+}
 
 // HasErrorIssue is true for TICKET alone.
-func HasErrorIssue(archetype string) bool { return archetype == Ticket }
+func HasErrorIssue(archetype string) bool { return archetype == apigen.ArchetypeTicket.String() }
 
 // IssueDescriptionLimit is an issue description's most code points.
 const IssueDescriptionLimit = 280
 
 // States are archetype's statuses.
 func States(archetype string) []string {
-	if archetype == Issue {
+	if archetype == apigen.ArchetypeIssue.String() {
 		return IssueStates
 	}
 	return Lifecycle

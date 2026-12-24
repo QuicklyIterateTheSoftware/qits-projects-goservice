@@ -12,8 +12,9 @@ package agentdefaults
 
 import (
 	"embed"
-	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"strings"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
 
 //go:embed texts
@@ -66,26 +67,19 @@ func ReservedServerKeys() []string {
 	return []string{"repository", "observability", "actions", ServerQits}
 }
 
-// The harnesses and permission modes, in Java's declaration order.
-const (
-	HarnessClaude   = "CLAUDE"
-	HarnessKimi     = "KIMI"
-	HarnessAgy      = "AGY"
-	SkipPermissions = "SKIP_PERMISSIONS"
-	Prompt          = "PROMPT"
-)
-
 // Harnesses are the known harnesses.
-func Harnesses() []string { return []string{HarnessClaude, HarnessKimi, HarnessAgy} }
+func Harnesses() []string {
+	return []string{apigen.AgentHarnessClaude.String(), apigen.AgentHarnessKimi.String(), apigen.AgentHarnessAgy.String()}
+}
 
 // HarnessDisplayName is a harness's human-readable label for UIs and CLIs (qits-5187).
 func HarnessDisplayName(harness string) string {
 	switch harness {
-	case HarnessClaude:
+	case apigen.AgentHarnessClaude.String():
 		return "Claude Code"
-	case HarnessKimi:
+	case apigen.AgentHarnessKimi.String():
 		return "Kimi Code"
-	case HarnessAgy:
+	case apigen.AgentHarnessAgy.String():
 		return "Antigravity"
 	default:
 		return harness
@@ -93,7 +87,9 @@ func HarnessDisplayName(harness string) string {
 }
 
 // PermissionModes are the known permission modes.
-func PermissionModes() []string { return []string{SkipPermissions, Prompt} }
+func PermissionModes() []string {
+	return []string{apigen.AgentPermissionModeSkipPermissions.String(), apigen.AgentPermissionModePrompt.String()}
+}
 
 // The shapes of the API, as docs/openapi.yml has them.
 type (

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -13,8 +14,8 @@ import (
 // template of its archetype and phase (Java PhasePrompts.render).
 func TestThePhaseTurns(t *testing.T) {
 	bug := "BUG"
-	ticket := store.Entity{ID: "t1", Archetype: lifecycle.Ticket, Title: "Fix it", Slug: "fix-it", TicketType: &bug}
-	epic := store.Entity{ID: "e1", Archetype: lifecycle.Epic, Title: "Billing", Slug: "billing"}
+	ticket := store.Entity{ID: "t1", Archetype: apigen.ArchetypeTicket.String(), Title: "Fix it", Slug: "fix-it", TicketType: &bug}
+	epic := store.Entity{ID: "e1", Archetype: apigen.ArchetypeEpic.String(), Title: "Billing", Slug: "billing"}
 	for _, c := range []struct {
 		e            store.Entity
 		phase, q     string
@@ -78,7 +79,7 @@ func TestTheStopTurnNamesNobody(t *testing.T) {
 func TestAMachinesPressRecordsNoPreApproval(t *testing.T) {
 	dana := "dana"
 	e := store.Entity{ID: "t1", PreApprovedBy: &dana}
-	got, err := Service{}.recordPreApproval(t.Context(), e, modeFlow, mover{}, false)
+	got, err := Service{}.recordPreApproval(t.Context(), e, apigen.DispatchModeFlow, mover{}, false)
 	if err != nil || got.PreApprovedBy != &dana {
 		t.Fatalf("%+v %v", got, err)
 	}

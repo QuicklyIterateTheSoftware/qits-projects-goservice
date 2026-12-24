@@ -291,10 +291,10 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 // answer as blocked and unmet without building the summary.
 func isTakeable(r *row, now time.Time, needs []need) bool {
 	statuses := []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
-	return (r.Archetype == lifecycle.Epic || r.Archetype == lifecycle.Ticket) &&
+	return (r.Archetype == apigen.ArchetypeEpic.String() || r.Archetype == apigen.ArchetypeTicket.String()) &&
 		strings.TrimSpace(deref(r.Assignee)) == "" && slices.Contains(statuses, r.Status) &&
 		(lifecycle.RunsNoPhase(r.Archetype) || !blockOf(r.Entity, now).blocked) &&
-		!hasTag(r.Tags, lifecycle.ReservedForHuman) && !hasTag(r.Tags, lifecycle.Condition) &&
+		!hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) && !hasTag(r.Tags, apigen.WorkTagCondition.String()) &&
 		unmet(needs) == 0
 }
 
@@ -370,7 +370,7 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 }
 
 // excerpted are the archetypes whose list row has an excerpt.
-var excerpted = []string{lifecycle.Ticket, lifecycle.Epic}
+var excerpted = []string{apigen.ArchetypeTicket.String(), apigen.ArchetypeEpic.String()}
 
 // listEntity is the entity a list row read; an empty description is none.
 // TestListEntityCopiesEveryColumn keeps it whole.
@@ -452,13 +452,13 @@ func (s Service) briefs(ctx context.Context, project string, requested []string)
 // WorkEntityService.delete): the row, its subtree and their comments, each
 // audited.
 func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) error {
-	if e.Archetype == lifecycle.Issue {
+	if e.Archetype == apigen.ArchetypeIssue.String() {
 		return conflict("An issue is not deleted: move it to OBSOLETE through POST /projects/api/work/{qualifiedId}/status.")
 	}
-	if (e.Archetype == lifecycle.Epic || e.Archetype == lifecycle.Ticket) &&
+	if (e.Archetype == apigen.ArchetypeEpic.String() || e.Archetype == apigen.ArchetypeTicket.String()) &&
 		!c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) && !c.IsDesk() {
 		what := "a ticket"
-		if e.Archetype == lifecycle.Epic {
+		if e.Archetype == apigen.ArchetypeEpic.String() {
 			what = "an epic"
 		}
 		return forbidden("Deleting " + what + " is qits:admin alone: deleting is on no agent's surface.")
@@ -488,7 +488,7 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 			if err != nil {
 				return err
 			}
-			if owner.Archetype == lifecycle.Epic {
+			if owner.Archetype == apigen.ArchetypeEpic.String() {
 				if err := s.requireReported(ctx, owner); err != nil {
 					return err
 				}
@@ -620,7 +620,7 @@ func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.E
 		}
 		return nil, err
 	}
-	if item.Archetype == lifecycle.Issue {
+	if item.Archetype == apigen.ArchetypeIssue.String() {
 		return nil, badRequest("Issue " + s.nameOf(ctx, item) + " takes no part in an order: issues are not ranked among the project's roots")
 	}
 	if err := s.requireRankable(ctx, item); err != nil {
@@ -645,7 +645,7 @@ func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.E
 	if err != nil {
 		return nil, err
 	}
-	if item.ProjectID != anchor.ProjectID || anchor.Archetype == lifecycle.Issue || parentID != anchorParent ||
+	if item.ProjectID != anchor.ProjectID || anchor.Archetype == apigen.ArchetypeIssue.String() || parentID != anchorParent ||
 		anchor.Status == lifecycle.Done || anchor.Status == lifecycle.Dropped {
 		return nil, badRequest("The anchor " + s.nameOf(ctx, anchor) + " is not a reorderable sibling of " + s.nameOf(ctx, item) +
 			": it must hang under the same parent (or be a root of the same project, not an" +

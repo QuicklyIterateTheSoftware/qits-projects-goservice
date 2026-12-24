@@ -8,7 +8,6 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
-	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -34,15 +33,6 @@ func findAgent(name string) (Agent, bool) {
 	}
 	return Agent{}, false
 }
-
-// A named agent's states (Java NamedAgentHost).
-const (
-	agentStopped  = "STOPPED"
-	agentStarting = "STARTING"
-	agentIdle     = "IDLE"
-	agentBusy     = "BUSY"
-	agentFailed   = "FAILED"
-)
 
 // The activities of a session, as its agent reports them.
 const (
@@ -202,11 +192,11 @@ func (s *Service) ListAgents(ctx context.Context, projectID string) ([]AgentView
 	}
 	// qits-workspaces was not told of them yet: one asked for is about to start.
 	view := func(a Agent, asked bool, session *string) AgentView {
-		state := agentStopped
+		state := apigen.NamedAgentStateStopped
 		if asked && desk.Desired == Running {
-			state = agentStarting
+			state = apigen.NamedAgentStateStarting
 		}
-		return AgentView{Name: a.Name, Surface: a.Surface, State: enum.Of(apigen.ParseNamedAgentState, state), SessionID: session, CommandID: nil}
+		return AgentView{Name: a.Name, Surface: a.Surface, State: state, SessionID: session, CommandID: nil}
 	}
 	out := []AgentView{view(DeskAgent, true, desk.SessionID)}
 	for _, a := range Agents[1:] {

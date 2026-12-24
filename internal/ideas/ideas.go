@@ -25,13 +25,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
 
-// The derived statuses.
-const (
-	Planned = "PLANNED"
-	Queued  = "QUEUED"
-	Done    = "DONE"
-)
-
 // The description's limits (Java IdeaService.MAX_PARAGRAPHS, MAX_DESCRIPTION).
 const (
 	maxParagraphs  = 3
@@ -179,11 +172,11 @@ func Derive(statuses []string) string {
 	}
 	switch {
 	case counted == 0:
-		return Planned
+		return apigen.IdeaStatusPlanned.String()
 	case done == counted:
-		return Done
+		return apigen.IdeaStatusDone.String()
 	}
-	return Queued
+	return apigen.IdeaStatusQueued.String()
 }
 
 // Recompute re-derives each named idea inside a work write's transaction
@@ -385,7 +378,7 @@ func requireEnabler(ctx context.Context, q *store.Queries, idea store.Idea, targ
 }
 
 // rankable: neither archived nor DONE (Java IdeaPriorityService.isRankable).
-func rankable(i store.Idea) bool { return !i.Archived && i.Status != Done }
+func rankable(i store.Idea) bool { return !i.Archived && i.Status != apigen.IdeaStatusDone.String() }
 
 // requireRankable is the 409 for a priority written on an idea that takes
 // no part in an order.
@@ -523,7 +516,7 @@ func (s Service) create(ctx context.Context, projectID string, title, descriptio
 	}
 	now := s.D.Clock()
 	idea := store.Idea{ID: ids.New().String(), ProjectID: projectID, Number: number, Title: *title, Description: body,
-		EnabledBy: enabler, Status: Planned, CreatedAt: now, UpdatedAt: now}
+		EnabledBy: enabler, Status: apigen.IdeaStatusPlanned.String(), CreatedAt: now, UpdatedAt: now}
 	err = s.inTx(ctx, func(q *store.Queries) error {
 		if enabler != nil {
 			if err := requireEnabler(ctx, q, idea, *enabler, wording.Strip(*enabledBy)); err != nil {

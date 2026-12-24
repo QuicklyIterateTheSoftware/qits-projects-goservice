@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -34,8 +35,8 @@ func (d *Directory) Gone(ctx context.Context, p Project, items []Held) (map[stri
 	var live []workspaces.LiveAgent
 	needUsers, needAgents := false, false
 	for _, h := range items {
-		needUsers = needUsers || h.Type != Agent
-		needAgents = needAgents || h.Type != User
+		needUsers = needUsers || h.Type != apigen.AssigneeTypeAgent.String()
+		needAgents = needAgents || h.Type != apigen.AssigneeTypeUser.String()
 	}
 	var err error
 	if needUsers {
@@ -53,10 +54,10 @@ func (d *Directory) Gone(ctx context.Context, p Project, items []Held) (map[stri
 	}
 	there := map[string]bool{}
 	for _, u := range users {
-		there[key(User, u.Subject)] = true
+		there[key(apigen.AssigneeTypeUser.String(), u.Subject)] = true
 	}
 	for _, a := range live {
-		there[key(Agent, a.AgentID)] = true
+		there[key(apigen.AssigneeTypeAgent.String(), a.AgentID)] = true
 	}
 	people, machines := peopleOf(users), machinesOf(live)
 	for _, h := range items {
@@ -72,7 +73,7 @@ func (d *Directory) Gone(ctx context.Context, p Project, items []Held) (map[stri
 		}
 		k := key(h.Type, h.ID)
 		known, asked := there[k]
-		if !asked && h.Type == Agent {
+		if !asked && h.Type == apigen.AssigneeTypeAgent.String() {
 			// The list leaves an agent of another project out, so the agent itself decides.
 			if known, err = d.active(ctx, h.ID); err != nil {
 				return nil, err

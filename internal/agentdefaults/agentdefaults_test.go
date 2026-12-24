@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
 
 func sum(s string) string {
@@ -108,7 +110,7 @@ func TestShipped(t *testing.T) {
 	for i, w := range want {
 		c := Shipped(w.key)
 		if Surfaces()[i] != w.key || c.Surface != w.key || c.RemoteControl != w.remote || c.SystemPrompt != w.prompt ||
-			c.InitialPrompt != w.initial || !c.Shipped || c.Harness.String() != HarnessClaude || c.PermissionMode.String() != SkipPermissions ||
+			c.InitialPrompt != w.initial || !c.Shipped || c.Harness.String() != apigen.AgentHarnessClaude.String() || c.PermissionMode.String() != apigen.AgentPermissionModeSkipPermissions.String() ||
 			!c.ActivityTracking || c.Model != "" || c.Effort != "" || len(c.ExternalMcpServers) != 0 || c.ExternalMcpServers == nil ||
 			c.DisabledPlugins == nil || !slices.Equal(c.DisabledPlugins, w.disabled) {
 			t.Errorf("%s: %+v", w.key, c)

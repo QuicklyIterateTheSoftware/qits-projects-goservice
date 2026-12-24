@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
@@ -19,7 +20,7 @@ import (
 // slot is one property's wire name (the property's own when ""), whether a patch may clear it, and its
 // schema.
 type slot struct {
-	prop      string
+	prop      apigen.EntityProperty
 	wire      string
 	clearable bool
 	schema    *ojson.Map
@@ -60,8 +61,8 @@ const errorIssuePattern = "^[0-9a-f]{32}$"
 var errorIssueShape = regexp.MustCompile(errorIssuePattern)
 
 // wireName is a property's camelCase name: TICKET_TYPE is ticketType.
-func wireName(p string) string {
-	words := strings.Split(strings.ToLower(p), "_")
+func wireName(p apigen.EntityProperty) string {
+	words := strings.Split(strings.ToLower(p.String()), "_")
 	for i := 1; i < len(words); i++ {
 		words[i] = strings.ToUpper(words[i][:1]) + words[i][1:]
 	}
@@ -85,32 +86,32 @@ func dateTimeSchema(description string) *ojson.Map {
 }
 
 var slots = []slot{
-	{lifecycle.PropTitle, "", false, nonBlankSchema("The label.")},
-	{lifecycle.PropDescription, "", true, textSchema("The long-form Markdown body.")},
-	{lifecycle.PropStatus, "", true, oneOfSchema("The lifecycle status.", lifecycle.Lifecycle)},
-	{lifecycle.PropTicketType, "", false, oneOfSchema("A ticket's kind.", lifecycle.TicketTypes)},
-	{lifecycle.PropImpetus, "", true, nonBlankSchema("Why a ticket came about, in the reporter's words; usually one sentence.")},
-	{lifecycle.PropAssignee, "", true, textSchema("Who holds it: the name of a user or of a live agent of the project." +
+	{apigen.EntityPropertyTitle, "", false, nonBlankSchema("The label.")},
+	{apigen.EntityPropertyDescription, "", true, textSchema("The long-form Markdown body.")},
+	{apigen.EntityPropertyStatus, "", true, oneOfSchema("The lifecycle status.", lifecycle.Lifecycle)},
+	{apigen.EntityPropertyTicketType, "", false, oneOfSchema("A ticket's kind.", lifecycle.TicketTypes)},
+	{apigen.EntityPropertyImpetus, "", true, nonBlankSchema("Why a ticket came about, in the reporter's words; usually one sentence.")},
+	{apigen.EntityPropertyAssignee, "", true, textSchema("Who holds it: the name of a user or of a live agent of the project." +
 		" A name both have is written user:<name> or agent:<name>.")},
-	{lifecycle.PropAssignee, wireAssigneeType, true, oneOfSchema("What assigneeId is the id of. Stated with assigneeId, never alone.", assignees.Types)},
-	{lifecycle.PropAssignee, wireAssigneeID, true, textSchema("Who holds it, by id instead of by name: a user's subject at qits-idp, or an" +
+	{apigen.EntityPropertyAssignee, wireAssigneeType, true, oneOfSchema("What assigneeId is the id of. Stated with assigneeId, never alone.", assignees.Types)},
+	{apigen.EntityPropertyAssignee, wireAssigneeID, true, textSchema("Who holds it, by id instead of by name: a user's subject at qits-idp, or an" +
 		" agent's id at qits-workspaces.")},
-	{lifecycle.PropSupersededBy, "", true, textSchema("The id of the item a DROPPED entity names as what answers for it: the duplicate it" +
+	{apigen.EntityPropertySupersededBy, "", true, textSchema("The id of the item a DROPPED entity names as what answers for it: the duplicate it" +
 		" repeats, the item whose change resolved it, or the successor that replaced it." +
 		" Required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED, refused with" +
 		" the other three; an item of the same project, never the entity itself.")},
-	{lifecycle.PropRepositoryID, "", false, nonBlankSchema("The one repository a task works in, by its name or its id; it must be in the task's project.")},
-	{lifecycle.PropImplementedAt, "", true, dateTimeSchema("The implemented marker, an ISO-8601 instant. Moves only while the owning epic is" +
+	{apigen.EntityPropertyRepositoryID, "", false, nonBlankSchema("The one repository a task works in, by its name or its id; it must be in the task's project.")},
+	{apigen.EntityPropertyImplementedAt, "", true, dateTimeSchema("The implemented marker, an ISO-8601 instant. Moves only while the owning epic is" +
 		" READY_FOR_DEV or IMPLEMENTING.")},
-	{lifecycle.PropImplementingAt, "", false, dateTimeSchema("The implementing marker, an ISO-8601 instant: when the implementation was started." +
+	{apigen.EntityPropertyImplementingAt, "", false, dateTimeSchema("The implementing marker, an ISO-8601 instant: when the implementation was started." +
 		" Moves only while the owning epic is READY_FOR_DEV or IMPLEMENTING; history once" +
 		" implementedAt is set, so it is never cleared.")},
-	{lifecycle.PropAcceptanceCriteria, "", true, ojson.New().Set("type", "array").
+	{apigen.EntityPropertyAcceptanceCriteria, "", true, ojson.New().Set("type", "array").
 		Set("description", "What the work is accepted against, in order: short Markdown statements. The whole list"+
 			" is written at once; an empty list (or null on a patch) clears it. Frozen from"+
 			" READY_FOR_DEV on: restating the same list passes, a changed one is a 409.").
 		Set("items", ojson.New().Set("type", "string").Set("description", criteriaRules).Set("pattern", criteriaPattern))},
-	{lifecycle.PropRelatedTo, "", true, textSchema("The one work item of the same project an issue relates to, by qualified id or id.")},
+	{apigen.EntityPropertyRelatedTo, "", true, textSchema("The one work item of the same project an issue relates to, by qualified id or id.")},
 }
 
 func init() {
@@ -132,7 +133,9 @@ func slotByWire(name string) (slot, bool) {
 }
 
 // isMove: the properties a patch never writes (status, supersededBy).
-func isMove(p string) bool { return p == lifecycle.PropStatus || p == lifecycle.PropSupersededBy }
+func isMove(p apigen.EntityProperty) bool {
+	return p == apigen.EntityPropertyStatus || p == apigen.EntityPropertySupersededBy
+}
 
 func outcomeSchema() *ojson.Map {
 	return oneOfSchema("Why a DROPPED entity was closed: DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED (naming the"+
@@ -199,7 +202,7 @@ func inspiredBySchema() *ojson.Map {
 // setExpected adds the expected assignee to a write's properties. It is no
 // property of the item: it is stated beside the assignee.
 func setExpected(spec lifecycle.Spec, props *ojson.Map) {
-	if !spec.Permits(lifecycle.PropAssignee) {
+	if !spec.Permits(apigen.EntityPropertyAssignee) {
 		return
 	}
 	props.Set(wireExpectedName, nullable(textSchema("Who holds it now, by name, as its writer knows it; user:<name> and agent:<name> say"+
@@ -241,13 +244,6 @@ func writable(spec lifecycle.Spec) []slot {
 	return out
 }
 
-// The three schemas' doors.
-const (
-	doorCreate     = "create"
-	doorUpdate     = "update"
-	doorTransition = "transition"
-)
-
 func document(archetype, door, description string, properties *ojson.Map, required []string, minProperties int) *ojson.Map {
 	doc := ojson.New().
 		Set("$schema", "https://json-schema.org/draft/2020-12/schema").
@@ -265,15 +261,15 @@ func document(archetype, door, description string, properties *ojson.Map, requir
 // Schema is the JSON schema of one archetype's door (Java EntitySchemas.of).
 func Schema(archetype, door string) *ojson.Map {
 	switch door {
-	case doorUpdate:
+	case apigen.GetWorkArchetypeSchemaDoorUpdate.String():
 		return updateSchema(archetype)
-	case doorTransition:
+	case apigen.GetWorkArchetypeSchemaDoorTransition.String():
 		return transitionSchema(archetype)
 	}
 	return createSchema(archetype)
 }
 
-var notAtCreate = []string{lifecycle.PropStatus, lifecycle.PropSupersededBy, lifecycle.PropImplementedAt, lifecycle.PropImplementingAt}
+var notAtCreate = []apigen.EntityProperty{apigen.EntityPropertyStatus, apigen.EntityPropertySupersededBy, apigen.EntityPropertyImplementedAt, apigen.EntityPropertyImplementingAt}
 
 func createSchema(archetype string) *ojson.Map {
 	spec := lifecycle.SpecOf(archetype)
@@ -296,7 +292,7 @@ func createSchema(archetype string) *ojson.Map {
 		props.Set(wireParent, referenceSchema(parentDescription(archetype)))
 		required = append(required, wireParent)
 	}
-	if archetype != lifecycle.Issue {
+	if archetype != apigen.ArchetypeIssue.String() {
 		props.Set(wireInspiredBy, inspiredBySchema())
 	}
 	props.Set(wireTags, tagsSchema())
@@ -306,7 +302,7 @@ func createSchema(archetype string) *ojson.Map {
 	if lifecycle.HasErrorIssue(archetype) {
 		props.Set(wireErrorIssue, errorIssueSchema())
 	}
-	return document(archetype, doorCreate,
+	return document(archetype, apigen.GetWorkArchetypeSchemaDoorCreate.String(),
 		`The body of POST /projects/api/work, less its archetype ("archetype": "`+archetype+
 			`" is added beside these). The status is minted `+lifecycle.Initial(archetype)+" by the writer.",
 		props, required, 0)
@@ -326,7 +322,7 @@ func updateSchema(archetype string) *ojson.Map {
 		}
 	}
 	setExpected(spec, props)
-	if archetype != lifecycle.Issue {
+	if archetype != apigen.ArchetypeIssue.String() {
 		props.Set(wireInspiredBy, nullable(inspiredBySchema()))
 		props.Set(wirePriority, nullable(prioritySchema()))
 	}
@@ -337,7 +333,7 @@ func updateSchema(archetype string) *ojson.Map {
 	if lifecycle.HasErrorIssue(archetype) {
 		props.Set(wireErrorIssue, nullable(errorIssueSchema()))
 	}
-	return document(archetype, doorUpdate,
+	return document(archetype, apigen.GetWorkArchetypeSchemaDoorUpdate.String(),
 		"A JSON merge patch (RFC 7396) of one "+archetype+
 			", sent to PATCH /projects/api/work/{qualifiedId}: an absent property is left"+
 			" unchanged, null clears it. The status is moved through POST"+
@@ -351,7 +347,7 @@ func transitionSchema(archetype string) *ojson.Map {
 	props := ojson.New()
 	var required []string
 	for _, s := range writable(spec) {
-		if s.prop == lifecycle.PropImplementingAt {
+		if s.prop == apigen.EntityPropertyImplementingAt {
 			continue
 		}
 		props.Set(s.wire, s.schema)
@@ -360,7 +356,7 @@ func transitionSchema(archetype string) *ojson.Map {
 		}
 	}
 	if len(spec.LegalStatuses) > 0 {
-		if !spec.Permits(lifecycle.PropSupersededBy) {
+		if !spec.Permits(apigen.EntityPropertySupersededBy) {
 			s, _ := slotByWire("supersededBy")
 			props.Set(s.wire, s.schema)
 		}
@@ -371,7 +367,7 @@ func transitionSchema(archetype string) *ojson.Map {
 	if !spec.MayBeRoot {
 		required = append(required, wireMembership)
 	}
-	return document(archetype, doorTransition,
+	return document(archetype, apigen.GetWorkArchetypeSchemaDoorTransition.String(),
 		"The full post-state of one row turned into a "+archetype+
 			", one entry of POST /projects/api/work/transition (keyed by the row's id, with"+
 			` "archetype": "`+archetype+`" beside these). An absent property is CLEARED, and an absent membership means a`+
@@ -547,10 +543,10 @@ func whyNotAtCreate(archetype, name string) string {
 		return lifecycle.NotPermitted(archetype, s.prop)
 	}
 	switch s.prop {
-	case lifecycle.PropStatus:
+	case apigen.EntityPropertyStatus:
 		return "status is not written at create: a new " + archetype +
 			" is REPORTED, and moves through POST /projects/api/work/{qualifiedId}/status"
-	case lifecycle.PropSupersededBy:
+	case apigen.EntityPropertySupersededBy:
 		return name + " is not written at create: it is stated with a move into DROPPED, through POST" +
 			" /projects/api/work/{qualifiedId}/status"
 	}

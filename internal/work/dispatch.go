@@ -12,7 +12,6 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -23,12 +22,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
-)
-
-// The dispatch modes (Java DispatchMode).
-const (
-	modeFlow  = "FLOW"
-	modePhase = "PHASE"
 )
 
 // The dispatch refusals Java names as constants (EntityDispatch).
@@ -44,15 +37,17 @@ const (
 )
 
 // parseMode is Java DispatchMode.parse: a missing or unknown mode is a 400.
-func parseMode(raw *string) (string, error) {
+func parseMode(raw *string) (none apigen.DispatchMode, _ error) {
 	if raw == nil || strings.TrimSpace(*raw) == "" {
-		return "", badRequest("mode is required: FLOW (run the whole flow) or PHASE (run the next phase).")
+		return none, badRequest("mode is required: FLOW (run the whole flow) or PHASE (run the next phase).")
 	}
-	switch m := strings.ToUpper(strings.TrimSpace(*raw)); m {
-	case modeFlow, modePhase:
-		return m, nil
+	switch strings.ToUpper(strings.TrimSpace(*raw)) {
+	case apigen.DispatchModeFlow.String():
+		return apigen.DispatchModeFlow, nil
+	case apigen.DispatchModePhase.String():
+		return apigen.DispatchModePhase, nil
 	}
-	return "", badRequest("Unknown mode " + *raw + ": FLOW (run the whole flow) or PHASE (run the next phase).")
+	return none, badRequest("Unknown mode " + *raw + ": FLOW (run the whole flow) or PHASE (run the next phase).")
 }
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -89,8 +84,8 @@ func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchSta
 	}
 	b := blockOf(r.Entity, s.D.Clock())
 	out := DispatchState{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), r.ProjectID), r.Number), Archetype: r.Archetype, Status: r.Status, Blocked: b.blocked,
-		Dispatchable: flowRuns && !r.Blocked && !hasTag(r.Tags, lifecycle.ReservedForHuman) && !claimed(r.Entity) &&
-			!hasTag(r.Tags, lifecycle.Condition) && len(held) == 0 && room == nil,
+		Dispatchable: flowRuns && !r.Blocked && !hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) && !claimed(r.Entity) &&
+			!hasTag(r.Tags, apigen.WorkTagCondition.String()) && len(held) == 0 && room == nil,
 		PreApprovedBy: r.PreApprovedBy, BlockSource: enum.Or(b.source), BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy),
 		WaitingOn: enum.Or(b.waitingOn),
 		NextPhase: nil, Mode: nil}
@@ -98,11 +93,11 @@ func (s Service) dispatchState(ctx context.Context, e store.Entity) (DispatchSta
 		out.NextPhase = &next
 	}
 	if phased {
-		m := modePhase
+		m := apigen.DispatchModePhase
 		if r.DispatchContinues {
-			m = modeFlow
+			m = apigen.DispatchModeFlow
 		}
-		out.Mode = enum.Ptr(apigen.ParseDispatchMode, &m)
+		out.Mode = &m
 	}
 	return out, nil
 }
@@ -218,7 +213,7 @@ func (s Service) requireTarget(ctx context.Context, e store.Entity) (target, err
 // (EntityDispatch.phaseOrRefuse and its helpers).
 func (s Service) refuseHeld(ctx context.Context, r *row) error {
 	noun := lifecycle.Noun(r.Archetype)
-	if hasTag(r.Tags, lifecycle.ReservedForHuman) {
+	if hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) {
 		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is tagged reserved for human, so no agent is dispatched onto it — a person" +
 			" does this work and moves its status by hand. Clear the tag if an agent should take it after all, then dispatch.")
 	}
@@ -231,7 +226,7 @@ func (s Service) refuseHeld(ctx context.Context, r *row) error {
 
 func (s Service) refuseConditionOrNeeds(ctx context.Context, r *row) error {
 	noun := lifecycle.Noun(r.Archetype)
-	if hasTag(r.Tags, lifecycle.Condition) {
+	if hasTag(r.Tags, apigen.WorkTagCondition.String()) {
 		return conflict(noun + " " + s.nameOf(ctx, r.Entity) + " is tagged condition: other work waits for it, and it" +
 			" is not work of its own. A person or an agent moves its status; no agent is dispatched onto it.")
 	}
@@ -321,7 +316,7 @@ func (s Service) located(ctx context.Context, e store.Entity) (target, error) {
 
 // press is Java DispatchDoors.press then EntityDispatch.dispatch. The mode
 // was parsed (400) and the item resolved (404) before.
-func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mode string, rule *string) (Dispatch, error) {
+func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mode apigen.DispatchMode, rule *string) (Dispatch, error) {
 	m := s.moverOf(ctx, c, false)
 	r, err := loadOne(ctx, s.q(), e.ID)
 	if err != nil {
@@ -335,10 +330,10 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 			return Dispatch{}, err
 		}
 	}
-	schedules := mode == modeFlow && (m.person || (m.desk && m.declared != "")) &&
+	schedules := mode == apigen.DispatchModeFlow && (m.person || (m.desk && m.declared != "")) &&
 		lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined
 	var phase string
-	if r.Archetype == lifecycle.Issue {
+	if r.Archetype == apigen.ArchetypeIssue.String() {
 		return Dispatch{}, conflict(issueNotDispatched + s.nameOf(ctx, r.Entity))
 	}
 	if schedules {
@@ -371,7 +366,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 		s.afterMove(ctx, res, by)
 		recorded = res.r.Entity
 	}
-	if recorded, err = s.setDispatchContinues(ctx, recorded.ID, mode == modeFlow, by); err != nil {
+	if recorded, err = s.setDispatchContinues(ctx, recorded.ID, mode == apigen.DispatchModeFlow, by); err != nil {
 		return Dispatch{}, err
 	}
 	if recorded, err = s.recordPreApproval(ctx, recorded, mode, m, schedules); err != nil {
@@ -403,16 +398,16 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 		body += " Dispatched by the delivery desk under rule `" + deref(rule) + "`."
 	}
 	s.say(ctx, recorded, body, by)
-	s.D.Log.Info("dispatched an agent", "agent", made.AgentID, "item", recorded.ID, "phase", phase, "mode", mode,
+	s.D.Log.Info("dispatched an agent", "agent", made.AgentID, "item", recorded.ID, "phase", phase, "mode", mode.String(),
 		"branch", t.branch)
-	return Dispatch{EntityID: recorded.ID, QualifiedID: q, Archetype: recorded.Archetype, Phase: phase, Mode: enum.Of(apigen.ParseDispatchMode, mode), AgentID: made.AgentID,
+	return Dispatch{EntityID: recorded.ID, QualifiedID: q, Archetype: recorded.Archetype, Phase: phase, Mode: mode, AgentID: made.AgentID,
 		WorkspaceRowID: made.WorkspaceRowID, RepositoryID: t.repositoryID, RepositoryName: t.repositoryName, Branch: t.branch, Fresh: made.Fresh,
 		AgentLaunch: made.AgentLaunch, Assignee: recorded.Assignee}, nil
 }
 
 // deskChecked is Java EntityDispatch.deskChecked: the delivery desk's own
 // refusals, and its start_refined approval on a FLOW press.
-func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, rule *string) (mover, error) {
+func (s Service) deskChecked(ctx context.Context, r *row, mode apigen.DispatchMode, m mover, rule *string) (mover, error) {
 	if !m.deskServes(r.ProjectID) {
 		return m, forbidden(deskOtherProject)
 	}
@@ -429,7 +424,7 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, 
 	if !p.DeliveryEnabled {
 		return m, conflict(deskLoopOff)
 	}
-	if r.Archetype == lifecycle.Issue {
+	if r.Archetype == apigen.ArchetypeIssue.String() {
 		return m, conflict(issueNotDispatched + s.nameOf(ctx, r.Entity))
 	}
 	if err := s.refuseConditionOrNeeds(ctx, r); err != nil {
@@ -442,12 +437,12 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode string, m mover, 
 		if !startRefined {
 			return m, conflict(lifecycle.Noun(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " is REFINED. " + refinedWaits + " " + deskStartRefinedOff)
 		}
-		if mode == modeFlow {
+		if mode == apigen.DispatchModeFlow {
 			m.declared = deskPreApproval
 			return m, nil
 		}
 	}
-	if mode == modeFlow && startRefined && r.Status == lifecycle.Reported {
+	if mode == apigen.DispatchModeFlow && startRefined && r.Status == lifecycle.Reported {
 		m.declared = deskPreApproval
 	}
 	return m, nil
@@ -662,7 +657,7 @@ func (s Service) slotsOf(ctx context.Context, projectID, exceptID string) (SlotR
 func yielded(a workspaces.Agent) bool { return a.RunState != nil && *a.RunState == "YIELDED" }
 
 // recordPreApproval is Java EntityDispatch.recordPreApproval.
-func (s Service) recordPreApproval(ctx context.Context, e store.Entity, mode string, m mover, scheduled bool) (store.Entity, error) {
+func (s Service) recordPreApproval(ctx context.Context, e store.Entity, mode apigen.DispatchMode, m mover, scheduled bool) (store.Entity, error) {
 	now := e.PreApprovedBy
 	var wanted *string
 	switch {
@@ -677,7 +672,7 @@ func (s Service) recordPreApproval(ctx context.Context, e store.Entity, mode str
 			return e, nil
 		}
 		wanted = now
-		if mode == modePhase {
+		if mode == apigen.DispatchModePhase {
 			wanted = nil
 		} else if m.declared != "" && e.Status == lifecycle.Reported {
 			v := deskPreApproval
@@ -685,7 +680,7 @@ func (s Service) recordPreApproval(ctx context.Context, e store.Entity, mode str
 		}
 	case m.person:
 		wanted = now
-		if mode == modePhase || scheduled {
+		if mode == apigen.DispatchModePhase || scheduled {
 			wanted = nil
 		} else if e.Status == lifecycle.Reported {
 			wanted = m.name
@@ -767,7 +762,7 @@ func (s Service) setAssignee(ctx context.Context, id, agentID, name string, by *
 	var before held
 	e, err := s.setColumn(ctx, id, by, func(r *row) {
 		before = heldBy(r.Entity)
-		typ := assignees.Agent
+		typ := apigen.AssigneeTypeAgent.String()
 		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed = &name, &typ, &agentID, false
 	})
 	if err != nil {
@@ -794,9 +789,9 @@ func (s Service) say(ctx context.Context, e store.Entity, body string, by *strin
 }
 
 // dispatchComment is Java EntityDispatch.comment.
-func dispatchComment(noun, branch, holder string, made workspaces.Dispatched, phase, mode string, handedOn *workspaces.Turn) string {
+func dispatchComment(noun, branch, holder string, made workspaces.Dispatched, phase string, mode apigen.DispatchMode, handedOn *workspaces.Turn) string {
 	phaseSuffix := ""
-	if mode == modePhase {
+	if mode == apigen.DispatchModePhase {
 		phaseSuffix = " This run stops after that phase: the next one starts when somebody presses again."
 	}
 	assignee := " Assignee: `" + holder + "`."
@@ -813,7 +808,7 @@ func dispatchComment(noun, branch, holder string, made workspaces.Dispatched, ph
 			"`: " + reason + ". The status stands; prompt the agent by hand." + assignee + phaseSuffix
 	case made.AgentLaunch != nil && *made.AgentLaunch == skippedRunning:
 		stops := ""
-		if mode == modePhase {
+		if mode == apigen.DispatchModePhase {
 			stops = " It stops after its current phase: the next one starts when somebody presses again."
 		}
 		return "An agent is already working on this " + noun + " on `" + branch + "`; left it to carry on." + assignee + stops

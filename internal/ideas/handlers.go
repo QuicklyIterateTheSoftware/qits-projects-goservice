@@ -214,7 +214,7 @@ func statusOf(raw string) (*string, error) {
 		return nil, nil
 	}
 	s := strings.ToUpper(strings.TrimSpace(raw))
-	if s != Planned && s != Queued && s != Done {
+	if s != apigen.IdeaStatusPlanned.String() && s != apigen.IdeaStatusQueued.String() && s != apigen.IdeaStatusDone.String() {
 		return nil, badRequest("Unknown idea status: " + raw + " (PLANNED, QUEUED or DONE)")
 	}
 	return &s, nil

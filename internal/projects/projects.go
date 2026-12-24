@@ -151,10 +151,9 @@ var (
 )
 
 const (
-	maxSlugLength  = 31
-	maxDNSLength   = 253
-	dnsTypes       = "A AAAA CNAME"
-	lifecycleOnDem = "ON_DEMAND"
+	maxSlugLength = 31
+	maxDNSLength  = 253
+	dnsTypes      = "A AAAA CNAME"
 )
 
 // Create makes a project and its wrapper, then announces ProjectCreated.

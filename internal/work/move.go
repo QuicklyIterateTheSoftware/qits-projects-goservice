@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -205,7 +206,7 @@ func referenceRefusal(r store.Entity, named string, found *store.Entity) string 
 // moveSubject is how an illegal move names the row: "An epic", "A ticket",
 // and Java's "A issue".
 func moveSubject(archetype string) string {
-	if archetype == lifecycle.Epic {
+	if archetype == apigen.ArchetypeEpic.String() {
 		return "An epic"
 	}
 	return "A " + strings.ToLower(archetype)
@@ -227,7 +228,7 @@ func lookup(ctx context.Context, q *store.Queries, archetype, id string) (*row, 
 // epic's supersede; a 409 for a word or a move the lifecycle lacks.
 func targetStatus(r *row, target string) (string, error) {
 	to := target
-	if r.Archetype == lifecycle.Epic && target == supersede {
+	if r.Archetype == apigen.ArchetypeEpic.String() && target == supersede {
 		to = lifecycle.Dropped
 	} else if !lifecycle.IsStatus(target) {
 		return "", conflict("Unknown " + strings.ToLower(r.Archetype) + " status: " + target)
@@ -243,14 +244,14 @@ func targetStatus(r *row, target string) (string, error) {
 }
 
 func (s Service) requireSupersedable(ctx context.Context, r *row, target string) error {
-	if r.Archetype == lifecycle.Epic && target == supersede && r.Status == lifecycle.Reported {
+	if r.Archetype == apigen.ArchetypeEpic.String() && target == supersede && r.Status == lifecycle.Reported {
 		return conflict("Epic " + s.nameOf(ctx, r.Entity) + " is REPORTED, a draft with no frozen scope to supersede — edit it, or drop it.")
 	}
 	return nil
 }
 
 func requireDropShape(archetype, target string, d dropOutcome) error {
-	if archetype == lifecycle.Epic && target == supersede {
+	if archetype == apigen.ArchetypeEpic.String() && target == supersede {
 		if (d.outcome != nil && *d.outcome != "SUPERSEDED") || d.supersededBy != nil {
 			return badRequest("the supersede records outcome SUPERSEDED and the successor draft it spawns itself:" +
 				" state neither another outcome nor supersededBy")
@@ -330,7 +331,7 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 		return s.childrenVerified(ctx, q, r)
 	case lifecycle.GateConditionMet:
 		var refused []string
-		if !hasTag(r.Tags, lifecycle.Condition) {
+		if !hasTag(r.Tags, apigen.WorkTagCondition.String()) {
 			refused = append(refused, "it is not tagged condition — only a ticket tagged condition closes straight to DONE;"+
 				" any other ticket is set DONE by the platform when the wrapper release request"+
 				" carrying its branch is finalized")
@@ -526,7 +527,7 @@ func (s Service) requirePiece(ctx context.Context, q *store.Queries, r *row, to 
 	if err != nil {
 		return err
 	}
-	if epic.Archetype != lifecycle.Epic {
+	if epic.Archetype != apigen.ArchetypeEpic.String() {
 		return nil
 	}
 	noun, word := lifecycle.Noun(r.Archetype), strings.ToLower(r.Archetype)
@@ -634,7 +635,7 @@ func (s Service) write(ctx context.Context, q *store.Queries, r *row, to, target
 	now := s.D.Clock()
 	before := r.Status
 	var successor *row
-	if r.Archetype == lifecycle.Epic && target == supersede {
+	if r.Archetype == apigen.ArchetypeEpic.String() && target == supersede {
 		var err error
 		if successor, err = s.supersede(ctx, q, r, by, now); err != nil {
 			return nil, err
@@ -694,7 +695,7 @@ func clearBlocks(e *store.Entity, now time.Time) {
 // carry is Java carryDescendants: the six moves that carry descendants,
 // with stampImplemented on a move to IMPLEMENTED.
 func (s Service) carry(ctx context.Context, q *store.Queries, r *row, from, to string, by *string, now time.Time) ([]moved, error) {
-	epic := r.Archetype == lifecycle.Epic
+	epic := r.Archetype == apigen.ArchetypeEpic.String()
 	refining := epic && from == lifecycle.Reported && to == lifecycle.Refined
 	reopening := epic && from == lifecycle.Refined && to == lifecycle.Reported
 	scheduling := epic && from == lifecycle.Refined && to == lifecycle.ReadyForDev
@@ -780,14 +781,14 @@ func (s Service) supersede(ctx context.Context, q *store.Queries, old *row, by *
 	}
 	id := newID()
 	succ := &row{Entity: store.Entity{
-		ID: id, ProjectID: old.ProjectID, Archetype: lifecycle.Epic, Number: number, Title: old.Title,
+		ID: id, ProjectID: old.ProjectID, Archetype: apigen.ArchetypeEpic.String(), Number: number, Title: old.Title,
 		SlugScope: old.ProjectID, Description: old.Description, Status: lifecycle.Reported, DispatchContinues: true,
 		TicketType: old.TicketType, InspiredBy: old.InspiredBy, CreatedAt: now, UpdatedAt: now,
 	}, Criteria: slices.Clone(old.Criteria), Tags: slices.Clone(old.Tags), InspiredNumber: old.InspiredNumber}
-	if v := lifecycle.Validate(lifecycle.Epic, present(succ), succ.Status, true); len(v) > 0 {
+	if v := lifecycle.Validate(apigen.ArchetypeEpic.String(), present(succ), succ.Status, true); len(v) > 0 {
 		return nil, badRequest(strings.Join(v, "; "))
 	}
-	if succ.Slug, err = insertWithFreeSlug(ctx, q, slugify(succ.Title, id, lifecycle.Epic), old.ProjectID, entitySlugKey,
+	if succ.Slug, err = insertWithFreeSlug(ctx, q, slugify(succ.Title, id, apigen.ArchetypeEpic.String()), old.ProjectID, entitySlugKey,
 		slugsInScope(ctx, old.ProjectID), func(q *store.Queries, slug string) error {
 			r := *succ
 			r.Slug = slug
@@ -966,11 +967,11 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 		return Item{}, err
 	}
 	archetype := e.Archetype
-	if req.reason != nil && archetype != lifecycle.Issue {
+	if req.reason != nil && archetype != apigen.ArchetypeIssue.String() {
 		return Item{}, badRequest("reason belongs to an issue's move; this is a " + archetype)
 	}
 	target := deref(req.target)
-	epicByAgent := archetype == lifecycle.Epic && !c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) && !c.IsDesk()
+	epicByAgent := archetype == apigen.ArchetypeEpic.String() && !c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) && !c.IsDesk()
 	if epicByAgent && !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
 		return Item{}, forbidden("Moving an epic's status is qits:admin's, or an agent's in its own project.")
 	}
@@ -981,7 +982,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 		return Item{}, conflict("SUPERSEDED is an operation on a plan, not a status an agent claims — a person" +
 			" supersedes an epic from the board.")
 	}
-	if archetype == lifecycle.Issue {
+	if archetype == apigen.ArchetypeIssue.String() {
 		if err := requireIssueMove(c, target, req.reason); err != nil {
 			return Item{}, err
 		}
@@ -993,7 +994,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	if before == nil {
 		return Item{}, notFound(e.ID)
 	}
-	if archetype == lifecycle.Ticket && target == lifecycle.Done && e.Status != lifecycle.Done && !hasTag(before.Tags, lifecycle.Condition) {
+	if archetype == apigen.ArchetypeTicket.String() && target == lifecycle.Done && e.Status != lifecycle.Done && !hasTag(before.Tags, apigen.WorkTagCondition.String()) {
 		return Item{}, conflict("Ticket " + s.nameOf(ctx, e) + ": " + ticketDoneIsThePlatforms + ".")
 	}
 	m := s.moverOf(ctx, c, true)

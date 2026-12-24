@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -38,9 +39,9 @@ func (h held) same(o held) bool {
 // this name, holds the item.
 func (h held) isAgent(id, name string) bool {
 	if id != "" && h.id != nil {
-		return deref(h.typ) == assignees.Agent && strings.EqualFold(*h.id, id)
+		return deref(h.typ) == apigen.AssigneeTypeAgent.String() && strings.EqualFold(*h.id, id)
 	}
-	return name != "" && name == deref(h.name) && deref(h.typ) != assignees.User
+	return name != "" && name == deref(h.name) && deref(h.typ) != apigen.AssigneeTypeUser.String()
 }
 
 // statedHolder is the assignee as a body states it. Each value is nil when it
@@ -476,5 +477,5 @@ func (s Service) identify(ctx context.Context, r store.ListUnidentifiedHoldersRo
 
 // permitsHolder: an item of this archetype has an assignee.
 func permitsHolder(archetype string) bool {
-	return lifecycle.SpecOf(archetype).Permits(lifecycle.PropAssignee)
+	return lifecycle.SpecOf(archetype).Permits(apigen.EntityPropertyAssignee)
 }
