@@ -2,7 +2,6 @@ package desktriggers
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -10,7 +9,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
@@ -311,8 +309,8 @@ func (waitClosed) Resolved(context.Context, string, []store.DeskTriggerEvent) ma
 }
 
 type deskWaitClosed struct {
-	WaitID    string `json:"waitId"`
-	ProjectID string `json:"projectId"`
+	WaitID string `json:"waitId"`
+	projectNamed
 	Label     string `json:"label"`
 	State     string `json:"state"`
 	EventName string `json:"eventName"`
@@ -328,10 +326,10 @@ func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 	if err := f.Decode(&c); err != nil {
 		return nil, err
 	}
-	if blank(c.WaitID) || blank(c.ProjectID) {
+	if blank(c.WaitID) || c.projectNamed.named() == "" {
 		return nil, nil
 	}
-	p, err := project(ctx, q, c.ProjectID)
+	p, err := project(ctx, q, c.projectNamed.named())
 	if err != nil || p == nil {
 		return nil, err
 	}
@@ -443,9 +441,9 @@ func (waitBroken) Order() int      { return 56 }
 func (waitBroken) Names() []string { return []string{"AgentWaitClosed"} }
 
 type agentWaitClosed struct {
-	AgentID    string `json:"agentId"`
-	WorkID     string `json:"workId"`
-	ProjectID  string `json:"projectId"`
+	AgentID string `json:"agentId"`
+	itemNamed
+	projectNamed
 	WaitID     string `json:"waitId"`
 	State      string `json:"state"`
 	Label      string `json:"label"`
@@ -458,7 +456,7 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 	if err := f.Decode(&c); err != nil {
 		return nil, err
 	}
-	if c.State != "BROKEN" || blank(c.ProjectID) || blank(c.WaitID) || blank(c.AgentID) {
+	if c.State != "BROKEN" || c.projectNamed.named() == "" || blank(c.WaitID) || blank(c.AgentID) {
 		return nil, nil
 	}
 	id, err := eventID(f)
@@ -466,12 +464,12 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 		return nil, err
 	}
 	ref := "agent " + id8(c.AgentID)
-	if !blank(c.WorkID) {
-		e, err := q.GetEntity(ctx, c.WorkID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if c.itemNamed.named() != "" {
+		e, known, err := c.itemNamed.find(ctx, q)
+		if err != nil {
 			return nil, err
 		}
-		if err == nil && e.Number >= 1 {
+		if known && e.Number >= 1 {
 			if p, err := q.GetProject(ctx, e.ProjectID); err == nil && p.Slug != "" {
 				ref = p.Slug + "-" + strconv.FormatInt(e.Number, 10)
 			}
@@ -481,7 +479,7 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 	if !blank(c.Reason) {
 		label += ": " + cut(strings.TrimSpace(c.Reason))
 	}
-	return []Trigger{{ProjectID: c.ProjectID, ItemRef: ref, ItemID: c.WaitID, Cause: "agent " + id8(c.AgentID),
+	return []Trigger{{ProjectID: c.projectNamed.named(), ItemRef: ref, ItemID: c.WaitID, Cause: "agent " + id8(c.AgentID),
 		Label: label, EventID: id, OccurredAt: occurred(c.OccurredAt, f)}}, nil
 }
 

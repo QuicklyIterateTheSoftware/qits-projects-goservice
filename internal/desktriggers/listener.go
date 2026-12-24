@@ -43,10 +43,10 @@ const agentActivity = "AgentActivityChanged"
 // ended its turn.
 func idles(f eventstream.Frame) bool {
 	var a struct {
-		WorkID       string `json:"workId"`
+		itemNamed
 		WaitingSince string `json:"waitingSince"`
 	}
-	return f.Name == agentActivity && f.Decode(&a) == nil && a.WorkID == "" && a.WaitingSince != ""
+	return f.Name == agentActivity && f.Decode(&a) == nil && a.itemNamed.named() == "" && a.WaitingSince != ""
 }
 
 // Wake has Keep look at once what it can send: something was admitted, or a

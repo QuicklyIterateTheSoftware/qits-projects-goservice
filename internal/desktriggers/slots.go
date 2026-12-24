@@ -163,8 +163,8 @@ func (capacityOpened) RequestedByDesk() bool { return false }
 var freeingRemovals = []string{"DISCARDED", "UNKNOWN_TO_DAEMON"}
 
 type agentLeft struct {
-	AgentID     string `json:"agentId"`
-	WorkID      string `json:"workId"`
+	AgentID string `json:"agentId"`
+	itemNamed
 	Reason      string `json:"reason"`
 	OccurredAt  string `json:"occurredAt"`
 	DiscardedBy string `json:"discardedBy"`
@@ -179,19 +179,21 @@ func (c capacityOpened) Qualify(ctx context.Context, q *store.Queries, name stri
 		return nil, err
 	}
 	removed := name == "AgentRemoved"
-	if blank(left.AgentID) || blank(left.WorkID) || removed && !slices.Contains(freeingRemovals, left.Reason) {
+	if blank(left.AgentID) || left.itemNamed.named() == "" || removed && !slices.Contains(freeingRemovals, left.Reason) {
 		return nil, nil
 	}
 	if n, err := q.CountDeskTriggerLinesOfItem(ctx, store.CountDeskTriggerLinesOfItemParams{Source: c.ID(),
 		ItemID: &left.AgentID}); err != nil || n > 0 {
 		return nil, err
 	}
-	e, err := q.GetEntity(ctx, left.WorkID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
+	e, known, err := left.itemNamed.find(ctx, q)
 	if err != nil {
 		return nil, err
+	}
+	if !known {
+		c.d.Log.Warn("an agent left a work item this service does not know, so no slot is offered for it", "event", name,
+			"agent", left.AgentID, "names", left.itemNamed.named())
+		return nil, nil
 	}
 	if e.Blocked || e.Assignee == nil || blank(*e.Assignee) {
 		return nil, nil
