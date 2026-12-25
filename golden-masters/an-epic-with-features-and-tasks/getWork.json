@@ -1,7 +1,5 @@
 {
-  "id": "00000000-0000-4000-8000-000000000002",
   "archetype": "FEATURE",
-  "projectId": "00000000-0000-4000-8000-000000000001",
   "projectSlug": "contract-00000001",
   "number": 5,
   "qualifiedId": "contract-00000001-5",
@@ -24,7 +22,7 @@
   "repositoryName": null,
   "implementedAt": null,
   "implementingAt": null,
-  "parent": "00000000-0000-4000-8000-000000000003",
+  "parent": "00000000-0000-4000-8000-000000000002",
   "position": 1,
   "priority": 0,
   "createdAt": "2026-01-01T00:00:00Z",

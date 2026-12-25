@@ -119,6 +119,18 @@ func (f *fixture) set(id, column string, value any) {
 	}
 }
 
+// idOf is the row's id of the work item an answer names; the answers have the
+// qualified id alone.
+func (f *fixture) idOf(item map[string]any) string {
+	f.t.Helper()
+	var id string
+	if err := f.env.Deps.DB.QueryRow(context.Background(), "select e.id from entity e join project p on p.id = e.project_id where p.slug || '-' || e.number = $1",
+		item["qualifiedId"]).Scan(&id); err != nil {
+		f.t.Fatalf("%v: %v", item["qualifiedId"], err)
+	}
+	return id
+}
+
 func str(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 
 func keys(raw []byte) []string {
@@ -138,7 +150,7 @@ func TestCreateAndGet(t *testing.T) {
 	f := setup(t)
 	epic := f.epic("alpha", "Ship the thing")
 	if str(epic, "qualifiedId") != "alpha-1" || str(epic, "status") != "REPORTED" || str(epic, "slug") != "ship-the-thing" ||
-		f.row(str(epic, "id"), "slug_scope") != f.alpha || epic["blocked"] != false || epic["createdBy"] != nil {
+		f.row(f.idOf(epic), "slug_scope") != f.alpha || epic["blocked"] != false || epic["createdBy"] != nil {
 		t.Fatalf("epic: %v", epic)
 	}
 	if _, ok := epic["needs"]; ok {
@@ -164,13 +176,13 @@ func TestCreateAndGet(t *testing.T) {
 	var created map[string]any
 	raw, _ := json.Marshal(f.env.Bus.Events[1].Payload)
 	_ = json.Unmarshal(raw, &created)
-	if created["projectId"] != "alpha" || created["qualifiedId"] != "alpha-2" || created["rootEntityId"] != tk["id"] {
+	if created["projectId"] != "alpha" || created["qualifiedId"] != "alpha-2" || created["rootEntityId"] != f.idOf(tk) {
 		t.Fatalf("EntityCreated: %v", created)
 	}
 
 	// Features and tasks hang under their parents, in order.
 	feat := f.child("alpha-1", "Part one", nil)
-	if str(feat, "parent") != str(epic, "id") || feat["position"] != 0.0 || f.row(str(feat, "id"), "slug_scope") != str(epic, "id") {
+	if str(feat, "parent") != f.idOf(epic) || feat["position"] != 0.0 || f.row(f.idOf(feat), "slug_scope") != f.idOf(epic) {
 		t.Fatalf("feature: %v", feat)
 	}
 	if _, ok := feat["blocked"]; ok {
@@ -195,11 +207,11 @@ func TestCreateAndGet(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	want := "id archetype projectId projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy createdByName supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
+	want := "archetype projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy createdByName supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
 	if got := strings.Join(keys(body), " "); got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}
-	byID := f.must(200, "GET", "/work/"+str(tk, "id"), f.admin, nil)
+	byID := f.must(200, "GET", "/work/"+f.idOf(tk), f.admin, nil)
 	if byID["unmetNeeds"] != 0.0 || str(byID, "qualifiedId") != "alpha-2" {
 		t.Fatalf("by id: %v", byID)
 	}
@@ -256,7 +268,7 @@ func TestCreateRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f.t = t
-			msg := strings.ReplaceAll(c.message, "BETA1", str(beta1, "id"))
+			msg := strings.ReplaceAll(c.message, "BETA1", f.idOf(beta1))
 			f.refused(c.code, msg, "POST", "/work", c.bearer, c.body)
 		})
 	}
@@ -277,8 +289,8 @@ func TestCreateRefusals(t *testing.T) {
 		"POST", "/work/alpha-1/children", f.admin, map[string]any{"project": "x"})
 
 	// A frozen epic takes no new pieces.
-	f.set(str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id"), "status", "REFINED")
-	epicID := str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id")
+	f.set(f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil)), "status", "REFINED")
+	epicID := f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil))
 	f.refused(409, "The scope of epic "+f.name(epicID)+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
 		"POST", "/work/alpha-1/children", f.admin, map[string]any{"title": "x"})
 	f.set(epicID, "status", "DONE")
@@ -293,7 +305,7 @@ func TestCreateRefusals(t *testing.T) {
 	// Needs at create are written.
 	e := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Waits", "project": "alpha",
 		"needs": []any{map[string]any{"item": "alpha-2", "status": "VERIFIED"}}})
-	got := f.must(200, "GET", "/work/"+str(e, "id"), f.admin, nil)
+	got := f.must(200, "GET", "/work/"+f.idOf(e), f.admin, nil)
 	if got["unmetNeeds"] != 1.0 || str(got["needs"].([]any)[0].(map[string]any), "qualifiedId") != "alpha-2" {
 		t.Fatalf("needs: %v", got["needs"])
 	}
@@ -302,9 +314,9 @@ func TestCreateRefusals(t *testing.T) {
 func TestPatch(t *testing.T) {
 	f := setup(t)
 	epic := f.epic("alpha", "Epic")
-	eid := str(epic, "id")
+	eid := f.idOf(epic)
 	tk := f.ticket("alpha", "Ticket")
-	tid := str(tk, "id")
+	tid := f.idOf(tk)
 	f.epic("beta", "Elsewhere")
 	agent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 
@@ -367,7 +379,7 @@ func TestPatch(t *testing.T) {
 
 	// The epic's scope freezes; its pieces' markers move only while it is built.
 	feat := f.child("alpha-1", "Part", nil)
-	fid := str(feat, "id")
+	fid := f.idOf(feat)
 	task := f.child(str(feat, "qualifiedId"), "Do", map[string]any{"repositoryId": f.repoA})
 	tq := str(task, "qualifiedId")
 	f.refused(404, "Repository not found: ghost", "PATCH", "/work/"+tq, f.admin, map[string]any{"repositoryId": "ghost"})
@@ -444,8 +456,8 @@ func TestPatch(t *testing.T) {
 	if str(got, "status") != "IMPLEMENTING" || got["implementedAt"] != nil {
 		t.Fatalf("unmarked: %v", got)
 	}
-	f.set(str(task, "id"), "status", "DROPPED")
-	f.refused(409, "Task "+f.name(str(task, "id"))+" is DROPPED: it was decided against, so it takes no marker. Reopen it first if the work is to be done after all.",
+	f.set(f.idOf(task), "status", "DROPPED")
+	f.refused(409, "Task "+f.name(f.idOf(task))+" is DROPPED: it was decided against, so it takes no marker. Reopen it first if the work is to be done after all.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementedAt": "2026-12-02T10:00:00Z"})
 
 	// Issues: the desk or a person edits them.
@@ -462,34 +474,35 @@ func TestPatch(t *testing.T) {
 func TestDelete(t *testing.T) {
 	f := setup(t)
 	epic := f.epic("alpha", "Epic")
-	eid := str(epic, "id")
+	eid := f.idOf(epic)
 	f1 := f.child("alpha-1", "One", nil)
 	f2 := f.child("alpha-1", "Two", nil)
 	f3 := f.child("alpha-1", "Three", nil)
 	task := f.child(str(f1, "qualifiedId"), "Do", map[string]any{"repositoryId": f.repoA})
 	q := store.New(f.env.Deps.DB)
-	if err := q.InsertComment(context.Background(), store.InsertCommentParams{ID: "c1", EntityID: str(task, "id"), Body: "hi", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+	if err := q.InsertComment(context.Background(), store.InsertCommentParams{ID: "c1", EntityID: f.idOf(task), Body: "hi", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	agent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
 
-	f.refused(409, "An issue is not deleted: move it to OBSOLETE through POST /projects/api/work/{qualifiedId}/status.", "DELETE", "/work/"+str(issue, "id"), f.admin, nil)
+	f.refused(409, "An issue is not deleted: move it to OBSOLETE through POST /projects/api/work/{qualifiedId}/status.", "DELETE", "/work/"+f.idOf(issue), f.admin, nil)
 	f.refused(403, "Deleting an epic is qits:admin alone: deleting is on no agent's surface.", "DELETE", "/work/alpha-1", agent, nil)
 	f.set(eid, "status", "REFINED")
 	f.refused(409, "The scope of epic "+f.name(eid)+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
-		"DELETE", "/work/"+str(f1, "id"), agent, nil)
+		"DELETE", "/work/"+f.idOf(f1), agent, nil)
 	f.set(eid, "status", "REPORTED")
 
-	if out := f.must(200, "DELETE", "/work/"+str(f1, "id"), agent, nil); out["success"] != true {
+	taskID, f2ID := f.idOf(task), f.idOf(f2)
+	if out := f.must(200, "DELETE", "/work/"+f.idOf(f1), agent, nil); out["success"] != true {
 		t.Fatalf("delete: %v", out)
 	}
-	f.refused(404, "Entity not found: "+str(task, "id"), "GET", "/work/"+str(task, "id"), f.admin, nil)
-	if p := f.must(200, "GET", "/work/"+str(f3, "id"), f.admin, nil)["position"]; p != 1.0 {
+	f.refused(404, "Entity not found: "+taskID, "GET", "/work/"+taskID, f.admin, nil)
+	if p := f.must(200, "GET", "/work/"+f.idOf(f3), f.admin, nil)["position"]; p != 1.0 {
 		t.Fatalf("later sibling moved to %v", p)
 	}
-	if p := f.must(200, "GET", "/work/"+str(f2, "id"), f.admin, nil)["position"]; p != 0.0 {
+	if p := f.must(200, "GET", "/work/"+f.idOf(f2), f.admin, nil)["position"]; p != 0.0 {
 		t.Fatalf("sibling moved to %v", p)
 	}
 	audit, err := q.ListAuditOfRoot(context.Background(), eid)
@@ -505,7 +518,7 @@ func TestDelete(t *testing.T) {
 	}
 	// The epic, with its subtree, goes too.
 	f.must(200, "DELETE", "/work/alpha-1", f.admin, nil)
-	f.refused(404, "Entity not found: "+str(f2, "id"), "GET", "/work/"+str(f2, "id"), f.admin, nil)
+	f.refused(404, "Entity not found: "+f2ID, "GET", "/work/"+f2ID, f.admin, nil)
 }
 
 func TestPriority(t *testing.T) {
@@ -526,8 +539,8 @@ func TestPriority(t *testing.T) {
 	f.refused(400, "The anchor names no entity: alpha-9", "PUT", "/work/alpha-1/priority", f.admin, map[string]any{"above": " alpha-9 "})
 	f.refused(400, "The anchor is the item itself: an item is not moved relative to itself", "PUT", "/work/alpha-1/priority", f.admin, map[string]any{"above": "alpha-1"})
 	f.epic("beta", "B")
-	a1 := str(f.must(200, "GET", "/work/alpha-1", f.admin, nil), "id")
-	b1 := str(f.must(200, "GET", "/work/beta-1", f.admin, nil), "id")
+	a1 := f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil))
+	b1 := f.idOf(f.must(200, "GET", "/work/beta-1", f.admin, nil))
 	f.refused(400, "The anchor "+f.name(b1)+" is not a reorderable sibling of "+f.name(a1)+": it must hang under the same parent (or be a root of the same project, not an issue) and be neither DONE nor DROPPED",
 		"PUT", "/work/alpha-1/priority", f.admin, map[string]any{"above": "beta-1"})
 	f.set(a1, "status", "DROPPED")
@@ -535,8 +548,8 @@ func TestPriority(t *testing.T) {
 		"PUT", "/work/alpha-1/priority", f.admin, map[string]any{"above": "alpha-2"})
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
-	f.refused(400, "Issue "+f.name(str(issue, "id"))+" takes no part in an order: issues are not ranked among the project's roots",
-		"PUT", "/work/"+str(issue, "id")+"/priority", f.admin, map[string]any{"above": "alpha-2"})
+	f.refused(400, "Issue "+f.name(f.idOf(issue))+" takes no part in an order: issues are not ranked among the project's roots",
+		"PUT", "/work/"+f.idOf(issue)+"/priority", f.admin, map[string]any{"above": "alpha-2"})
 	f.refused(400, `a reprioritize must be a JSON object: {"above": <id>} or {"below": <id>}`, "PUT", "/work/alpha-2/priority", f.admin, "[")
 
 	// Children rank among their siblings.
@@ -586,7 +599,7 @@ func TestList(t *testing.T) {
 	code, raw := f.env.Call(t, "GET", api+"/projects/p-alpha/work", f.admin, nil)
 	var env struct{ Entities []json.RawMessage }
 	_ = json.Unmarshal(raw, &env)
-	want := "id archetype projectSlug number qualifiedId title excerpt slug status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
+	want := "archetype projectSlug number qualifiedId title excerpt slug status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
 	if got := strings.Join(keys(env.Entities[0]), " "); code != 200 || got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}

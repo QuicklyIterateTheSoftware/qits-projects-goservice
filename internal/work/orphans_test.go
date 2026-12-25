@@ -148,7 +148,7 @@ func TestTheOrphanedWorkOfAProject(t *testing.T) {
 	o.must(200, "PATCH", "/work/alpha-1", o.admin, map[string]any{"title": "One more"})
 	want(t, o.listed("alpha"), "alpha-1 09:02:00Z, alpha-2 09:02:00Z")
 	// Another holder who is gone starts anew.
-	id := str(o.must(200, "GET", "/work/alpha-1", o.admin, nil), "id")
+	id := o.idOf(o.must(200, "GET", "/work/alpha-1", o.admin, nil))
 	o.store(id, "old helper", nil, nil)
 	want(t, o.listed("alpha"), "alpha-1 -, alpha-2 09:02:00Z")
 	// Each as the work list shows it.
@@ -198,7 +198,7 @@ func TestOrphanedWorkIsNotKnown(t *testing.T) {
 // A dispatched agent holds its item while it is ACTIVE, by its token too.
 func TestADispatchedAgentHoldsItsItem(t *testing.T) {
 	o := orphans(t)
-	id := str(o.ticket("alpha", "One"), "id")
+	id := o.idOf(o.ticket("alpha", "One"))
 	o.store(id, "tok-workspace-agent-0194c0de-0000-7000-8000-000000000001", nil, nil)
 	o.set(id, "assignee_claimed", false)
 	want(t, o.listed("alpha"), "alpha-1 -")
@@ -253,7 +253,7 @@ func TestOneIssueForAllOrphanedWork(t *testing.T) {
 		t.Fatal(o.env.Bus.Names())
 	}
 	o.give("alpha-1", nil)
-	o.set(str(o.must(200, "GET", "/work/alpha-2", o.admin, nil), "id"), "status", "VERIFIED")
+	o.set(o.idOf(o.must(200, "GET", "/work/alpha-2", o.admin, nil)), "status", "VERIFIED")
 	o.sweep(5 * time.Minute)
 	if i = o.only("alpha"); !strings.HasPrefix(i.text, "1 item is assigned") || len(i.comments) != 2 {
 		t.Fatal(i)
@@ -298,7 +298,7 @@ func TestAnAnswerHolds(t *testing.T) {
 				t.Fatal(all)
 			}
 			// The status of an answered item changes: it counts again at once, in the open issue.
-			o.set(str(o.must(200, "GET", "/work/alpha-1", o.admin, nil), "id"), "status", "IMPLEMENTING")
+			o.set(o.idOf(o.must(200, "GET", "/work/alpha-1", o.admin, nil)), "status", "IMPLEMENTING")
 			o.sweep(time.Minute)
 			all = o.issues("alpha")
 			if len(all) != 2 || !strings.HasPrefix(all[1].text, "2 items are") ||
@@ -345,7 +345,7 @@ func TestNotKnownChangesNothing(t *testing.T) {
 	o.h.RemoveUser("both")
 	o.give("alpha-1", nil)
 	o.item("alpha", "Three", "red-fox")
-	id := str(o.must(200, "GET", "/work/alpha-1", o.admin, nil), "id")
+	id := o.idOf(o.must(200, "GET", "/work/alpha-1", o.admin, nil))
 	o.store(id, "old", nil, nil)
 	o.sweep(time.Minute)
 	want(t, o.only("alpha").status, "OPEN")

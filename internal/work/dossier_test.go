@@ -88,8 +88,8 @@ func TestDossierPages(t *testing.T) {
 	}
 
 	// The scope freezes past REPORTED.
-	f.set(epic["id"].(string), "status", "REFINED")
-	frozen := "The scope of epic " + f.name(epic["id"].(string)) + " is frozen: it is REFINED, and scope is editable only at REPORTED." +
+	f.set(f.idOf(epic), "status", "REFINED")
+	frozen := "The scope of epic " + f.name(f.idOf(epic)) + " is frozen: it is REFINED, and scope is editable only at REPORTED." +
 		" Move the epic back to REPORTED to reopen its scope."
 	f.refused(409, frozen, "POST", d, f.admin, map[string]any{"title": "Late"})
 	f.refused(409, frozen, "PUT", d+"/scope-2", f.admin, map[string]any{"version": 0})
@@ -103,7 +103,7 @@ func TestDossierRefusals(t *testing.T) {
 	d := "/work/" + ticket["qualifiedId"].(string) + "/dossier"
 	f.must(201, "POST", d, f.admin, map[string]any{"title": "Repro", "body": "1."})
 	// A ticket's dossier is written at any status; its pages hold no figure.
-	f.set(ticket["id"].(string), "status", "DONE")
+	f.set(f.idOf(ticket), "status", "DONE")
 	f.must(200, "PUT", d+"/repro", f.admin, map[string]any{"body": "![x](/epics/e/dossier-assets/a/content)", "version": 0})
 
 	code, raw := f.env.Call(t, "POST", api+d, f.admin, map[string]any{"title": " "})
@@ -159,7 +159,7 @@ func TestDossierFigures(t *testing.T) {
 	fig := &figures{id: "sketch-1", label: "Flow [v2]"}
 	f.env.Deps.Figures = fig
 	epic := f.epic("alpha", "Export")
-	fig.epic = epic["id"].(string)
+	fig.epic = f.idOf(epic)
 	qid := epic["qualifiedId"].(string)
 	a := "/work/" + qid + "/dossier-assets"
 	inlined := f.must(200, "POST", a, f.admin, map[string]any{"sourceId": "sketch-1", "kind": "image"})
@@ -204,7 +204,7 @@ func TestDossierFigures(t *testing.T) {
 	f.refused(404, "Entity not found: nope", "GET", "/work/nope/dossier-assets/x/content", f.admin, nil)
 	// Another epic's figure is absent here, and is not copied over it.
 	second := f.epic("alpha", "Second")
-	fig.epic = second["id"].(string)
+	fig.epic = f.idOf(second)
 	f.refused(404, "No such figure: sketch-1", "GET", "/work/"+second["qualifiedId"].(string)+"/dossier-assets/sketch-1/content", f.admin, nil)
 	f.refused(404, "No such figure: sketch-1", "POST", "/work/"+second["qualifiedId"].(string)+"/dossier-assets", f.admin,
 		map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"})
@@ -215,7 +215,7 @@ func TestDossierFigures(t *testing.T) {
 	// figure through the second epic stays a 404.
 	d2 := "/work/" + second["qualifiedId"].(string) + "/dossier"
 	foreign := f.must(201, "POST", d2, f.admin, map[string]any{"title": "Borrowed",
-		"body": "![x](/epics/" + second["id"].(string) + "/dossier-assets/sketch-1/content) ![y](/epics/" + second["id"].(string) + "/dossier-assets/unknown/content)"})
+		"body": "![x](/epics/" + f.idOf(second) + "/dossier-assets/sketch-1/content) ![y](/epics/" + f.idOf(second) + "/dossier-assets/unknown/content)"})
 	list = f.must(200, "GET", a, f.admin, nil)["assets"].([]any)
 	if len(list) != 1 || list[0].(map[string]any)["id"] != "sketch-1" || fmt.Sprint(list[0].(map[string]any)["pageIds"]) != "["+page["id"].(string)+"]" {
 		t.Fatalf("a borrowed reference is linked: %v (borrowed page %v)", list, foreign["id"])

@@ -192,7 +192,13 @@ func (b *backend) idea(p project, title, description, enabledBy string) string {
 func (b *backend) create(who string, body map[string]any) item {
 	b.t.Helper()
 	out := b.call(who, "POST", "/work", body)
-	return item{id: out["id"].(string), qid: out["qualifiedId"].(string), archetype: out["archetype"].(string)}
+	it := item{qid: out["qualifiedId"].(string), archetype: out["archetype"].(string)}
+	// The answer has the qualified id alone; the recorded requests name an item by its row's id too.
+	if err := b.env.Deps.DB.QueryRow(b.t.Context(), "select e.id from entity e join project p on p.id = e.project_id where p.slug || '-' || e.number = $1",
+		it.qid).Scan(&it.id); err != nil {
+		b.t.Fatal(err)
+	}
+	return it
 }
 
 // ticket is Java's ticket(project, title): a BUG with the seeded impetus and the criteria.

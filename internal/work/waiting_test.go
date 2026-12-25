@@ -31,7 +31,7 @@ func TestTheAgentsWaits(t *testing.T) {
 	f.env.Deps.Now = clk.Now
 	system := f.env.Idp.Mint(t, "qits:system")
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.set(id, "status", "IMPLEMENTING")
 	path := "/work/" + q + "/agent-waiting"
 

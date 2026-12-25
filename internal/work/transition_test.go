@@ -28,7 +28,7 @@ func ticketState(status string, extra map[string]any) map[string]any {
 func TestPutStatesTheWholeItem(t *testing.T) {
 	f := setup(t)
 	tk := f.ticket("alpha", "Bug")
-	tid := str(tk, "id")
+	tid := f.idOf(tk)
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"description": "long", "tags": []string{"CONDITION"}})
 	stranger := f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:agent")
 
@@ -125,7 +125,7 @@ func TestPutStatesTheWholeItem(t *testing.T) {
 	// Issues are not reshaped.
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
-	f.refused(409, str(issue, "id")+": an issue is not reshaped. The desk creates one through POST /projects/api/work, and it moves through"+
+	f.refused(409, f.idOf(issue)+": an issue is not reshaped. The desk creates one through POST /projects/api/work, and it moves through"+
 		" POST /projects/api/work/{qualifiedId}/status (qits work status).", "PUT", "/work/"+str(issue, "qualifiedId"), f.admin, ticketState("REPORTED", nil))
 }
 
@@ -159,9 +159,9 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 	f.refused(400, "a transition is a JSON object: {\"<id or qualified id>\": <the entity in full>, …}", "POST", "/work/transition", f.admin, []any{})
 	f.refused(400, "alpha-1: "+dependsOnRetired+"; alpha-2: "+dependsOnRetired, "POST", "/work/transition", f.admin, map[string]any{
 		"alpha-1": map[string]any{"dependsOn": "x"}, "alpha-2": map[string]any{"dependsOn": "y"}})
-	f.refused(400, str(e1, "id")+" and alpha-1 name the same entity", "POST", "/work/transition", f.admin, map[string]any{
-		"alpha-1": state("EPIC", "One", "REPORTED", nil), str(e1, "id"): state("EPIC", "One", "REPORTED", nil)})
-	f.refused(400, str(e1, "id")+" states no target state — a transition entry is the entity in full; "+str(e2, "id")+
+	f.refused(400, f.idOf(e1)+" and alpha-1 name the same entity", "POST", "/work/transition", f.admin, map[string]any{
+		"alpha-1": state("EPIC", "One", "REPORTED", nil), f.idOf(e1): state("EPIC", "One", "REPORTED", nil)})
+	f.refused(400, f.idOf(e1)+" states no target state — a transition entry is the entity in full; "+f.idOf(e2)+
 		" states no archetype, and the target archetype is what it is judged as", "POST", "/work/transition", f.admin,
 		map[string]any{"alpha-1": nil, "alpha-2": map[string]any{"title": "x"}})
 	f.refused(400, "there is no ghost to transition — a transition moves what exists and creates nothing", "POST", "/work/transition", f.admin,
@@ -175,14 +175,14 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 		map[string]any{str(task, "qualifiedId"): state("TASK", "Do", "REPORTED", map[string]any{"repositoryId": f.repoA})})
 	f.refused(400, "there is no ghost to be part of", "POST", "/work/transition", f.admin,
 		map[string]any{str(b, "qualifiedId"): state("FEATURE", "Other", "REPORTED", under("ghost", nil))})
-	f.refused(400, "this would make "+str(b, "id")+" part of itself", "POST", "/work/transition", f.admin,
+	f.refused(400, "this would make "+f.idOf(b)+" part of itself", "POST", "/work/transition", f.admin,
 		map[string]any{str(b, "qualifiedId"): state("FEATURE", "Other", "REPORTED", under(str(b, "qualifiedId"), nil))})
 	f.refused(400, "a FEATURE cannot be part of a TASK", "POST", "/work/transition", f.admin,
 		map[string]any{str(b, "qualifiedId"): state("FEATURE", "Other", "REPORTED", under(str(task, "qualifiedId"), nil))})
-	f.refused(400, "the slug part is already taken by "+str(c, "id")+" under "+str(e2, "id")+" — a move keeps its slug, so "+str(a, "id")+
-		" cannot become part of "+str(e2, "id"), "POST", "/work/transition", f.admin,
+	f.refused(400, "the slug part is already taken by "+f.idOf(c)+" under "+f.idOf(e2)+" — a move keeps its slug, so "+f.idOf(a)+
+		" cannot become part of "+f.idOf(e2), "POST", "/work/transition", f.admin,
 		map[string]any{str(a, "qualifiedId"): state("FEATURE", "Part", "REPORTED", under("alpha-2", nil))})
-	f.refused(400, str(b, "id")+" is in project alpha and "+str(f.must(200, "GET", "/work/beta-1", f.admin, nil), "id")+" is in project beta"+
+	f.refused(400, f.idOf(b)+" is in project alpha and "+f.idOf(f.must(200, "GET", "/work/beta-1", f.admin, nil))+" is in project beta"+
 		" — a transition does not move work between projects", "POST", "/work/transition", f.admin,
 		map[string]any{str(b, "qualifiedId"): state("FEATURE", "Other", "REPORTED", under("beta-1", nil))})
 	// A demoted epic's stored features are judged too.
@@ -203,31 +203,31 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 	got := out[str(b, "qualifiedId")].(map[string]any)
-	if got["position"] != 0.0 || got["parent"] != str(e1, "id") || got["statusBefore"] != "REPORTED" {
+	if got["position"] != 0.0 || got["parent"] != f.idOf(e1) || got["statusBefore"] != "REPORTED" {
 		t.Fatalf("reordered: %v", got)
 	}
-	if p := f.must(200, "GET", "/work/"+str(a, "id"), f.admin, nil)["position"]; p != 1.0 {
+	if p := f.must(200, "GET", "/work/"+f.idOf(a), f.admin, nil)["position"]; p != 1.0 {
 		t.Fatalf("sibling at %v", p)
 	}
 	// Promote a feature to an epic: its tasks stay with it.
-	code, out = tr(map[string]any{str(a, "id"): state("EPIC", "Part", "REPORTED", nil)})
+	code, out = tr(map[string]any{f.idOf(a): state("EPIC", "Part", "REPORTED", nil)})
 	if code != 200 {
 		t.Fatalf("%d %v", code, out)
 	}
-	got = out[str(a, "id")].(map[string]any)
-	if got["archetype"] != "EPIC" || got["parent"] != nil || f.row(str(a, "id"), "slug_scope") != f.alpha || got["acceptanceCriteria"] == nil {
+	got = out[f.idOf(a)].(map[string]any)
+	if got["archetype"] != "EPIC" || got["parent"] != nil || f.row(f.idOf(a), "slug_scope") != f.alpha || got["acceptanceCriteria"] == nil {
 		t.Fatalf("promoted: %v", got)
 	}
-	if p := f.must(200, "GET", "/work/"+str(b, "id"), f.admin, nil)["position"]; p != 0.0 {
+	if p := f.must(200, "GET", "/work/"+f.idOf(b), f.admin, nil)["position"]; p != 0.0 {
 		t.Fatalf("left sibling at %v", p)
 	}
-	audit, _ := store.New(f.env.Deps.DB).ListAuditOfEntity(context.Background(), store.ListAuditOfEntityParams{EntityType: "EPIC", EntityID: str(a, "id")})
-	if len(audit) != 1 || audit[0].EpicID != str(a, "id") {
+	audit, _ := store.New(f.env.Deps.DB).ListAuditOfEntity(context.Background(), store.ListAuditOfEntityParams{EntityType: "EPIC", EntityID: f.idOf(a)})
+	if len(audit) != 1 || audit[0].EpicID != f.idOf(a) {
 		t.Fatalf("audit: %v", audit)
 	}
 	// And back under the other epic, at the end.
-	code, out = tr(map[string]any{str(a, "id"): state("FEATURE", "Part", "REPORTED", map[string]any{"membership": map[string]any{"parent": "alpha-1", "position": 9}})})
-	if code != 200 || out[str(a, "id")].(map[string]any)["position"] != 1.0 {
+	code, out = tr(map[string]any{f.idOf(a): state("FEATURE", "Part", "REPORTED", map[string]any{"membership": map[string]any{"parent": "alpha-1", "position": 9}})})
+	if code != 200 || out[f.idOf(a)].(map[string]any)["position"] != 1.0 {
 		t.Fatalf("%d %v", code, out)
 	}
 }

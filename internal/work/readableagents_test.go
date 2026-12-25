@@ -19,7 +19,7 @@ import (
 func TestAnAgentIsItsItemsByItsQualifiedID(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk, other := f.ticket("alpha", "Fix it"), f.ticket("alpha", "Another")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	held := "HELD"
 	ws.Agents = []workspaces.Agent{{AgentID: testkit.AgentID, Repository: testkit.Repo("wrap-a"), Item: id, Slot: &held}}
 
@@ -99,7 +99,7 @@ func TestABranchsRepositoryIsTheProjects(t *testing.T) {
 	repo := func(n string) workspaces.Repository { return workspaces.Repository{Name: n} }
 	for project, want := range map[string][2]string{"alpha": {"wrap-a", "api-a"}, "beta": {"wrap-b", "api-b"}} {
 		tk := f.ticket(project, "Fix it")
-		id, q := str(tk, "id"), str(tk, "qualifiedId")
+		id, q := f.idOf(tk), str(tk, "qualifiedId")
 		ws.Agents = []workspaces.Agent{{AgentID: "a", Repository: repo(project + "-" + project), Item: q,
 			Branches: []workspaces.Branch{{Repository: repo(name), Branch: "ticket/" + q}}}}
 		f.set(id, "status", "VERIFYING")
@@ -160,7 +160,7 @@ func TestWhoseARepositoryIs(t *testing.T) {
 			svc := work.Service{D: f.env.Deps}
 			for _, of := range []string{"the branch", "the agent"} {
 				tk := f.ticket("alpha", "Fix it")
-				id, q := str(tk, "id"), str(tk, "qualifiedId")
+				id, q := f.idOf(tk), str(tk, "qualifiedId")
 				agent, branch, wantWrapper := wrapper, c.named, "wrap-a"
 				if of == "the agent" {
 					agent, branch = c.named, wrapper
@@ -212,7 +212,7 @@ func TestACommentStoresItsAuthorsItemByID(t *testing.T) {
 	f := setup(t)
 	ws := f.workspaces()
 	tk := f.ticket("alpha", "Broken invoice")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	agent := f.agent(f.alpha, agentA)
 	for _, c := range []struct {
 		named string
@@ -240,8 +240,8 @@ func TestAnAdhocAgentOfAnUnknownProject(t *testing.T) {
 	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "red-fox", ProjectSlug: "gone"}}
 	tk := f.ticket("alpha", "Mine")
 	f.ready(str(tk, "qualifiedId"))
-	f.set(str(tk, "id"), "status", "REFINED")
-	f.set(str(tk, "id"), "assignee", "red-fox")
+	f.set(f.idOf(tk), "status", "REFINED")
+	f.set(f.idOf(tk), "assignee", "red-fox")
 	bearer := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": fox, "context_kind": "workspace", "sub": "tok-workspace-agent-x"}, "qits:agent")
 	schedule := func() int {
 		code, _ := f.call("POST", "/work/"+str(tk, "qualifiedId")+"/status", bearer, target("READY_FOR_DEV"))
@@ -263,7 +263,7 @@ func TestAnAgentThatNamesAnotherItem(t *testing.T) {
 	f.env.Deps.Workspaces = strangers{}
 	tk := f.ticket("alpha", "Fix it")
 	rel.released = app.Released{NothingToRelease: true}
-	f.set(str(tk, "id"), "status", "VERIFYING")
+	f.set(f.idOf(tk), "status", "VERIFYING")
 	f.move(200, "alpha-1", f.admin, target("VERIFIED"))
 	work.Service{D: f.env.Deps}.ReconcileVerified(context.Background())
 	if said := last(f.said("alpha-1")); f.status("alpha-1") != "VERIFIED" || len(rel.verified) != 0 || !strings.Contains(said, "could not be told from others") {

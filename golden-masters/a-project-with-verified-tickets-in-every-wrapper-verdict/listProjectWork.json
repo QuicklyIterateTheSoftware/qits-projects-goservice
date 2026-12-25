@@ -1,7 +1,6 @@
 {
   "entities": [
     {
-      "id": "00000000-0000-4000-8000-000000000002",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 1,
@@ -36,7 +35,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000003",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 2,
@@ -71,7 +69,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000004",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 3,
@@ -106,7 +103,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000005",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 4,
@@ -141,7 +137,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000006",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 5,
@@ -176,7 +171,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000007",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 6,

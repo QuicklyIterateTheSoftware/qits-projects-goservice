@@ -1,7 +1,6 @@
 {
   "entities": [
     {
-      "id": "00000000-0000-4000-8000-000000000002",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 2,
@@ -15,7 +14,7 @@
       "impetus": "Seeded work.",
       "assignee": "red-fox",
       "assigneeType": "AGENT",
-      "assigneeId": "00000000-0000-4000-8000-000000000003",
+      "assigneeId": "00000000-0000-4000-8000-000000000002",
       "createdBy": "contract-seeder",
       "supersededBy": null,
       "supersededByQualifiedId": null,
@@ -37,7 +36,6 @@
       "holderGoneSince": "2026-01-01T00:00:00Z"
     },
     {
-      "id": "00000000-0000-4000-8000-000000000004",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 1,

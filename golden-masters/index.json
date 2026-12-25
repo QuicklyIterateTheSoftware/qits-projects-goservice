@@ -72,8 +72,6 @@
           "file": "a-bug-ticket-in-detail/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -94,8 +92,6 @@
           "file": "a-bug-ticket-in-detail/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -296,8 +292,6 @@
           "file": "a-done-epic-with-every-task-implemented/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -332,8 +326,6 @@
           "file": "a-dropped-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -354,8 +346,6 @@
           "file": "a-dropped-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -418,8 +408,6 @@
           "file": "a-dropped-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -455,8 +443,6 @@
           "file": "a-dropped-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -477,8 +463,6 @@
           "file": "a-dropped-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -528,8 +512,6 @@
           "file": "a-dropped-ticket/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -580,8 +562,6 @@
           "file": "a-feature-in-detail/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope",
               "$.parent"
             ],
@@ -604,8 +584,6 @@
           "file": "a-feature-in-detail/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -629,8 +607,6 @@
           "file": "a-feature-in-detail/listWorkChildren.json",
           "frozen": {
             "ids": [
-              "$.children[*].id",
-              "$.children[*].projectId",
               "$.children[*].slugScope",
               "$.children[*].repositoryId",
               "$.children[*].parent"
@@ -700,8 +676,6 @@
           "file": "a-maintenance-ticket-in-detail/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -722,8 +696,6 @@
           "file": "a-maintenance-ticket-in-detail/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -783,8 +755,6 @@
           "file": "a-maintenance-ticket-in-detail/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -826,8 +796,6 @@
           "file": "a-project-exists/createWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -1558,8 +1526,6 @@
           "file": "a-project-with-an-open-issue/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -1580,8 +1546,6 @@
           "file": "a-project-with-an-open-issue/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -1606,8 +1570,6 @@
           "file": "a-project-with-an-open-issue/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -1733,8 +1695,6 @@
           "file": "a-project-with-ideas/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -1875,8 +1835,6 @@
           "file": "a-project-with-no-work/createWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -1923,8 +1881,6 @@
           "file": "a-project-with-orphaned-work/listOrphanedWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -1956,8 +1912,6 @@
           "file": "a-project-with-refined-work/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -2069,8 +2023,6 @@
           "file": "a-project-with-verified-tickets-in-every-wrapper-verdict/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2091,8 +2043,6 @@
           "file": "a-project-with-verified-tickets-in-every-wrapper-verdict/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -2142,8 +2092,6 @@
           "file": "a-project-with-work-in-every-status/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -2237,8 +2185,6 @@
           "file": "a-ready-for-dev-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2259,8 +2205,6 @@
           "file": "a-ready-for-dev-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -2323,8 +2267,6 @@
           "file": "a-ready-for-dev-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2384,8 +2326,6 @@
           "file": "a-ready-for-dev-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2406,8 +2346,6 @@
           "file": "a-ready-for-dev-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -2459,8 +2397,6 @@
           "file": "a-ready-for-dev-ticket/patchWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2484,8 +2420,6 @@
           "file": "a-ready-for-dev-ticket/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2545,8 +2479,6 @@
           "file": "a-refined-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2567,8 +2499,6 @@
           "file": "a-refined-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -2631,8 +2561,6 @@
           "file": "a-refined-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2692,8 +2620,6 @@
           "file": "a-refined-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -2714,8 +2640,6 @@
           "file": "a-refined-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -2765,8 +2689,6 @@
           "file": "a-refined-ticket/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3236,8 +3158,6 @@
           "file": "a-released-request-whose-deploy-is-held-for-a-ticket/createWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3278,8 +3198,6 @@
           "file": "a-reported-epic/createWorkChild.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope",
               "$.parent"
             ],
@@ -3327,8 +3245,6 @@
           "file": "a-reported-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3349,8 +3265,6 @@
           "file": "a-reported-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -3413,8 +3327,6 @@
           "file": "a-reported-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3463,8 +3375,6 @@
           "file": "a-reported-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3534,8 +3444,6 @@
           "file": "a-reported-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -3598,8 +3506,6 @@
           "file": "a-reported-ticket/patchWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3631,8 +3537,6 @@
           "file": "a-reported-ticket/putWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3681,8 +3585,6 @@
           "file": "a-reported-ticket/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3774,8 +3676,6 @@
           "file": "a-task-in-detail/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope",
               "$.repositoryId",
               "$.parent"
@@ -3800,8 +3700,6 @@
           "file": "a-task-in-detail/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -3856,8 +3754,6 @@
           "file": "a-ticket-its-agent-is-waiting-on/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3905,8 +3801,6 @@
           "file": "a-ticket-its-agent-waits-on-a-declared-wait/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3962,8 +3856,6 @@
           "file": "a-ticket-made-from-an-error-issue/createWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -3987,8 +3879,6 @@
           "file": "a-ticket-made-from-an-error-issue/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -4012,8 +3902,6 @@
           "file": "a-ticket-made-from-an-error-issue/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -4044,8 +3932,6 @@
           "file": "a-ticket-of-every-type/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -4081,8 +3967,6 @@
           "file": "a-ticket-that-needs-another/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope",
               "$.needs[*].id"
             ],
@@ -4105,8 +3989,6 @@
           "file": "a-ticket-that-needs-another/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].needs[*].id",
               "$.entities[*].repositoryId"
@@ -4131,8 +4013,6 @@
           "file": "a-ticket-that-needs-another/listWorkChildren.json",
           "frozen": {
             "ids": [
-              "$.children[*].id",
-              "$.children[*].projectId",
               "$.children[*].slugScope",
               "$.children[*].repositoryId",
               "$.children[*].parent",
@@ -4168,8 +4048,6 @@
           "file": "a-ticket-that-waits-for-a-release/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -4190,8 +4068,6 @@
           "file": "a-ticket-that-waits-for-a-release/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].needs[*].id",
               "$.entities[*].repositoryId"
@@ -4230,8 +4106,6 @@
           "file": "a-ticket-that-waits-for-a-release/patchWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -4325,8 +4199,6 @@
           "file": "a-ticket-with-a-comment/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -4747,8 +4619,6 @@
           "file": "a-verified-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -4769,8 +4639,6 @@
           "file": "a-verified-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -4835,8 +4703,6 @@
           "file": "a-verified-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -4870,8 +4736,6 @@
           "file": "a-verified-epic-with-every-task-implemented/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -4906,8 +4770,6 @@
           "file": "a-verified-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -4928,8 +4790,6 @@
           "file": "a-verified-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -5006,8 +4866,6 @@
           "file": "a-verifying-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -5028,8 +4886,6 @@
           "file": "a-verifying-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -5092,8 +4948,6 @@
           "file": "a-verifying-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -5129,8 +4983,6 @@
           "file": "a-verifying-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -5151,8 +5003,6 @@
           "file": "a-verifying-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -5208,8 +5058,6 @@
           "file": "a-verifying-ticket/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -5312,8 +5160,6 @@
           "file": "an-epic-in-detail/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -5380,8 +5226,6 @@
           "file": "an-epic-in-detail/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -5405,8 +5249,6 @@
           "file": "an-epic-in-detail/listWorkChildren.json",
           "frozen": {
             "ids": [
-              "$.children[*].id",
-              "$.children[*].projectId",
               "$.children[*].slugScope",
               "$.children[*].parent"
             ],
@@ -5502,8 +5344,6 @@
           "file": "an-epic-with-a-feature-whose-tasks-are-all-verified/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -5647,8 +5487,6 @@
           "file": "an-epic-with-a-verified-feature-whose-tasks-are-all-verified/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -5683,8 +5521,6 @@
           "file": "an-epic-with-features-and-tasks/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope",
               "$.parent"
             ],
@@ -5706,8 +5542,6 @@
           "file": "an-epic-with-features-and-tasks/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -5754,8 +5588,6 @@
           "file": "an-epic-with-tasks-in-every-status/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -5961,8 +5793,6 @@
           "file": "an-implemented-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -5983,8 +5813,6 @@
           "file": "an-implemented-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -6047,8 +5875,6 @@
           "file": "an-implemented-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6108,8 +5934,6 @@
           "file": "an-implemented-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6130,8 +5954,6 @@
           "file": "an-implemented-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -6187,8 +6009,6 @@
           "file": "an-implemented-ticket/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6224,8 +6044,6 @@
           "file": "an-implementing-epic/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6246,8 +6064,6 @@
           "file": "an-implementing-epic/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -6310,8 +6126,6 @@
           "file": "an-implementing-epic/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6346,8 +6160,6 @@
           "file": "an-implementing-epic-with-features-in-mixed-statuses/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -6383,8 +6195,6 @@
           "file": "an-implementing-ticket/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6405,8 +6215,6 @@
           "file": "an-implementing-ticket/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -6456,8 +6264,6 @@
           "file": "an-implementing-ticket/setWorkStatus.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6508,8 +6314,6 @@
           "file": "an-improvement-ticket-in-detail/getWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -6530,8 +6334,6 @@
           "file": "an-improvement-ticket-in-detail/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].repositoryId"
             ],
@@ -6601,8 +6403,6 @@
           "file": "an-item-that-other-items-name-as-their-supersededby/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].supersededBy"
             ],
@@ -7024,8 +6824,6 @@
           "file": "three-reported-tickets-one-with-a-priority/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -7049,8 +6847,6 @@
           "file": "three-reported-tickets-one-with-a-priority/patchWork.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
               "$.slugScope"
             ],
             "instants": [
@@ -7100,8 +6896,6 @@
           "file": "two-projects-exist/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -7153,8 +6947,6 @@
           "file": "work-a-long-running-agent-holds/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [
@@ -7190,8 +6982,6 @@
           "file": "work-for-a-long-running-agent-to-take-and-hold/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].id",
-              "$.entities[*].projectId",
               "$.entities[*].slugScope"
             ],
             "instants": [

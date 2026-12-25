@@ -17,7 +17,7 @@ func TestARefusedPreApprovalIsSaidOnTheThread(t *testing.T) {
 	fq := str(first, "qualifiedId")
 	held := func(title, approver string) (string, string) {
 		tk := f.ticket("alpha", title)
-		id, q := str(tk, "id"), str(tk, "qualifiedId")
+		id, q := f.idOf(tk), str(tk, "qualifiedId")
 		f.ready(q)
 		f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{{"item": fq, "status": "IMPLEMENTED"}}})
 		f.set(id, "status", "REFINED")

@@ -19,7 +19,7 @@ func TestWrapperClosings(t *testing.T) {
 	var ids, qids []string
 	for _, title := range []string{"One", "Two", "Three", "Four"} {
 		tk := f.ticket(f.alpha, title)
-		ids, qids = append(ids, str(tk, "id")), append(qids, str(tk, "qualifiedId"))
+		ids, qids = append(ids, f.idOf(tk)), append(qids, str(tk, "qualifiedId"))
 	}
 	// The listing is oldest first: the oldest is the last by number, so the
 	// order is the read's own.
@@ -29,7 +29,7 @@ func TestWrapperClosings(t *testing.T) {
 	}
 	f.set(ids[3], "status", "REFINED")
 	epic := f.epic(f.alpha, "Not a ticket")
-	f.set(str(epic, "id"), "status", "VERIFIED")
+	f.set(f.idOf(epic), "status", "VERIFIED")
 
 	// Nothing on the ledger yet: NO_REQUEST, every member null but the names.
 	raw := f.raw(200, "/projects/alpha/wrapper-closings")
@@ -73,7 +73,7 @@ func TestWrapperClosings(t *testing.T) {
 
 	// No wrapper: NO_REQUEST, and qits-release is not asked.
 	beta := f.ticket(f.beta, "Elsewhere")
-	f.set(str(beta, "id"), "status", "VERIFIED")
+	f.set(f.idOf(beta), "status", "VERIFIED")
 	n := len(rel.asked)
 	if raw := f.raw(200, "/projects/beta/wrapper-closings"); !strings.Contains(raw, `"verdict":"NO_REQUEST","step":null`) {
 		t.Fatalf("no wrapper: %s", raw)
@@ -83,7 +83,7 @@ func TestWrapperClosings(t *testing.T) {
 	}
 
 	// A project with no VERIFIED ticket: an empty list.
-	f.set(str(beta, "id"), "status", "DONE")
+	f.set(f.idOf(beta), "status", "DONE")
 	if raw := f.raw(200, "/projects/beta/wrapper-closings"); strings.TrimSpace(raw) != `{"closings":[]}` {
 		t.Fatalf("empty: %s", raw)
 	}

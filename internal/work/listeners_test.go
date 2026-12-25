@@ -39,7 +39,7 @@ func TestAWrapperGoingLiveClosesItsTicket(t *testing.T) {
 	rel.released = app.Released{NothingToRelease: true}
 	l := work.Listeners(f.env.Deps)[0]
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	live := map[string]any{"projectId": "alpha", "repository": "alpha-alpha", "branch": "ticket/" + q, "requestId": "r-7",
 		"qualifiedId": "qits-release-7", "step": "LIVE", "version": "2026.1207.1"}
 	handle := func(p map[string]any) error {

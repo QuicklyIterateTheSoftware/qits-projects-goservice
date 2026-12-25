@@ -73,7 +73,7 @@ func (f *fixture) ticket(idea any) string {
 	if idea != nil {
 		b["inspiredBy"] = idea
 	}
-	return f.must(201, "POST", "/work", f.admin, b)["id"].(string)
+	return f.workID(f.must(201, "POST", "/work", f.admin, b))
 }
 
 // PLANNED, then QUEUED once work names it, and DONE only when the work is
@@ -156,7 +156,7 @@ func TestMovingTheIdeaReDerivesBoth(t *testing.T) {
 	}
 
 	late := f.idea("Late")
-	epic := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Epic", "project": "alpha"})["id"].(string)
+	epic := f.workID(f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Epic", "project": "alpha"}))
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update entity set status = 'IMPLEMENTING' where id = $1", epic); err != nil {
 		t.Fatal(err)
 	}
@@ -182,12 +182,12 @@ func TestAFeatureAndATaskNameAnIdeaToo(t *testing.T) {
 	if feature["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", feature)
 	}
-	fid := feature["id"].(string)
+	fid := f.workID(feature)
 	if w := f.must(200, "GET", "/work/"+fid, f.agent, nil); w["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", w)
 	}
-	task := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TASK", "parent": feature["qualifiedId"], "title": "Do it",
-		"repositoryId": "repo-a"})["id"].(string)
+	task := f.workID(f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TASK", "parent": feature["qualifiedId"], "title": "Do it",
+		"repositoryId": "repo-a"}))
 	if w := f.must(200, "PATCH", "/work/"+task, f.admin, map[string]any{"inspiredBy": idea}); w["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", w)
 	}
@@ -203,7 +203,7 @@ func TestAFeatureAndATaskNameAnIdeaToo(t *testing.T) {
 		t.Fatal(got, f.status(idea))
 	}
 	f.must(200, "PATCH", "/work/"+task, f.admin, map[string]any{"inspiredBy": nil})
-	f.must(200, "PATCH", "/work/"+epic["id"].(string), f.admin, map[string]any{"inspiredBy": nil})
+	f.must(200, "PATCH", "/work/"+f.workID(epic), f.admin, map[string]any{"inspiredBy": nil})
 	if got := archetypes(); fmt.Sprint(got) != "[FEATURE]" || f.status(idea) != "QUEUED" {
 		t.Fatal(got, f.status(idea))
 	}
@@ -231,8 +231,8 @@ func TestTheWholeStateDoorKeepsAndReDerivesTheIdea(t *testing.T) {
 	}
 
 	other := f.idea("Reshaped")
-	inspired := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Inspired", "project": "alpha",
-		"inspiredBy": other})["id"].(string)
+	inspired := f.workID(f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Inspired", "project": "alpha",
+		"inspiredBy": other}))
 	if f.status(other) != "QUEUED" {
 		t.Fatal(f.status(other))
 	}

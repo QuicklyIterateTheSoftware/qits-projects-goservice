@@ -42,7 +42,7 @@ func TestEveryWorkDoorCapsItsBody(t *testing.T) {
 func TestTheClosingsNeedTheGitHost(t *testing.T) {
 	f, _, _ := dispatching(t)
 	tk := f.ticket("alpha", "One")
-	f.set(str(tk, "id"), "status", "VERIFIED")
+	f.set(f.idOf(tk), "status", "VERIFIED")
 	gh := f.env.Deps.Githost.(*testkit.Githost)
 	gh.Err = errors.New("connection refused")
 	code, raw := f.env.Call(t, "GET", api+"/projects/alpha/wrapper-closings", f.admin, nil)
