@@ -16,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
+	"qits.wohlben.eu/qits-projects-goservice/internal/imagetype"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
@@ -317,12 +318,8 @@ func decode(data *string) ([]byte, error) {
 	if wording.Blank(data) {
 		return nil, badRequest("The attachment carries no data.")
 	}
-	enc := base64.RawStdEncoding
-	if strings.HasSuffix(*data, "=") {
-		enc = base64.StdEncoding
-	}
-	raw, err := enc.DecodeString(*data)
-	if err != nil || strings.ContainsAny(*data, "\r\n") {
+	raw, ok := imagetype.Decode(*data)
+	if !ok {
 		return nil, badRequest("The attachment data is not valid base64.")
 	}
 	if len(raw) > AttachmentMaxBytes {
@@ -331,13 +328,12 @@ func decode(data *string) ([]byte, error) {
 	return raw, nil
 }
 
-// sniff is the image's type, read from its first bytes: PNG or JPEG.
+// sniff is the image's type, read from its first bytes (imagetype.Sniff): a
+// prompt takes PNG and JPEG only.
 func sniff(b []byte) (string, error) {
-	switch {
-	case len(b) >= 8 && string(b[:8]) == "\x89PNG\r\n\x1a\n":
-		return "image/png", nil
-	case len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF:
-		return "image/jpeg", nil
+	switch t := imagetype.Sniff(b); t {
+	case imagetype.PNG, imagetype.JPEG:
+		return t, nil
 	}
 	return "", badRequest("Only PNG and JPEG images can be attached.")
 }

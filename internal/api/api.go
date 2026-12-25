@@ -181,6 +181,12 @@ var Routes = []Route{
 	op(apigen.OpReprioritizeIdea, Admin, AdminAgent, DeskAdmin, Desk),
 	op(apigen.OpArchiveIdea, Admin, AdminAgent, DeskAdmin, Desk),
 	op(apigen.OpUnarchiveIdea, Admin, AdminAgent, DeskAdmin, Desk),
+	// ImageController (qits-5210): the image store, no Java controller. A caller bound to another
+	// project reads none of its images (404), and only the uploader and qits:admin delete one (403).
+	op(apigen.OpAddImage, Admin, AdminAgent, DeskAdmin, Desk, Agent),
+	op(apigen.OpGetImage, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
+	op(apigen.OpGetImageContent, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
+	op(apigen.OpDeleteImage, Admin, AdminAgent, DeskAdmin, Desk, Agent),
 	// WorkDossierAssetController.
 	op(apigen.OpInlineWorkDossierAsset, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpListWorkDossierAssets, Admin, AdminAgent, DeskAdmin, Agent),

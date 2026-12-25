@@ -396,6 +396,15 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("name", "Contract-"+tok, "projectId", p.id), []string{tok}}
 	},
 	"two-projects-exist": twoProjectsExist,
+	// qits-5210: an image the seeder uploaded to the project.
+	"a-project-with-an-image": func(t testing.TB, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		image := b.call(seederName, "POST", "/projects/"+p.id+"/images", map[string]any{
+			"label": "Login page", "dataBase64": base64.StdEncoding.EncodeToString(figurePNG),
+		})["id"].(string)
+		return seeded{params("projectId", p.id, "imageId", image), []string{tok}}
+	},
 
 	"a-project-with-refined-work": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()

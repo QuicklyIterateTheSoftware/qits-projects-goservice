@@ -16,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/imagetype"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -472,7 +473,7 @@ func (s Service) inline(ctx context.Context, epic store.Entity, sourceID, kind s
 
 // sandboxCSP is the policy a figure is served under (Java
 // DossierAssetContent.SANDBOX_CSP).
-const sandboxCSP = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
+const sandboxCSP = imagetype.SandboxCSP
 
 // serveAsset writes a figure's bytes with its type and the sandbox headers.
 func serveAsset(w http.ResponseWriter, a store.DossierAsset) {

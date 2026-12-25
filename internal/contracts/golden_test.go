@@ -68,6 +68,8 @@ var served = []string{
 	"listWrapperClosings",
 	// qits-5036: the work whose holder is gone.
 	"listOrphanedWork",
+	// qits-5210: the image store.
+	"addImage", "getImage", "getImageContent", "deleteImage",
 }
 
 // offThread are the events this service publishes off the request, as the Java service did: when
@@ -161,6 +163,8 @@ var finerRules = func() map[string]string {
 		{"addPitchVersion", "only the pitch's agent adds a version", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
 		{"archivePitch", "only the pitch's agent archives it without an admin's role", []string{caller.Desk, caller.Agent, caller.System}},
 		{"editWorkComment", "only the comment's author edits it", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Agent}},
+		{"deleteImage", "only the image's uploader and qits:admin delete it; the recorded image is the seeder's",
+			[]string{caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent}},
 	} {
 		for _, role := range rule.callers {
 			out[rule.operation+" "+role] = rule.why

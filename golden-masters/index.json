@@ -843,6 +843,31 @@
       "dependsOn": [],
       "operations": [
         {
+          "operationId": "addImage",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/images",
+          "body": {
+            "label": "Login page",
+            "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          },
+          "status": 201,
+          "file": "a-project-exists/addImage.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [
+              "$.path",
+              "$.url",
+              "$.markdown"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "createWork",
           "method": "POST",
           "path": "/projects/api/work",
@@ -1788,6 +1813,76 @@
               "$.pitches[*].updatedAt"
             ],
             "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a project with an image",
+      "slug": "a-project-with-an-image",
+      "params": {
+        "imageId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "deleteImage",
+          "method": "DELETE",
+          "path": "/projects/api/images/{imageId}",
+          "status": 204,
+          "file": "a-project-with-an-image/deleteImage.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getImage",
+          "method": "GET",
+          "path": "/projects/api/images/{imageId}",
+          "status": 200,
+          "file": "a-project-with-an-image/getImage.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [
+              "$.path",
+              "$.url",
+              "$.markdown"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getImageContent",
+          "method": "GET",
+          "path": "/projects/api/images/{imageId}/content",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Type": "image/png",
+            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+            "Cache-Control": "private, max-age=300"
+          },
+          "file": null,
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "responseHeaders": [
+              "Content-Type",
+              "Content-Security-Policy",
+              "X-Content-Type-Options",
+              "Content-Disposition",
+              "Cache-Control"
+            ],
             "listFilteredTo": null
           }
         }
