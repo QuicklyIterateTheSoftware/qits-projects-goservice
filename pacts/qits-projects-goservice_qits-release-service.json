@@ -6,6 +6,675 @@
     {
       "comments": {
         "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "ApprovalRequirementChanged",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "approval-required"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "admits": [
+            "person",
+            "person"
+          ],
+          "changedAt": "2026-01-01T00:00:00Z",
+          "mergedSha": "0000000000000000000000000000000000000001",
+          "projectId": "contract",
+          "reason": "the repository asks a person to review every release (.config/qits/release-requests.yml)",
+          "releaseRequestId": "00000000-0000-4000-8000-000000000001",
+          "releaseRequestQualifiedId": "csa-rr-1",
+          "requirementId": "manual-review",
+          "state": "OPEN"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "ApprovalRequirementChanged published by approval-required to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.admits": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type",
+                "max": 2,
+                "min": 2
+              }
+            ]
+          },
+          "$.admits[*]": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              },
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.changedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.mergedSha": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.reason": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.releaseRequestId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.releaseRequestQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.requirementId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario approval-required"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "BranchDeliveryChanged",
+            "listener": "projects-goservice-outside-needs",
+            "occurrence": 2,
+            "scenario": "release"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "branch": "ticket/qits-12",
+          "repoId": "00000000-0000-4000-8000-000000000002"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "BranchDeliveryChanged published by release (2) to projects-goservice-outside-needs",
+      "matchingRules": {
+        "body": {
+          "$.branch": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.repoId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario release"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "BranchDeliveryChanged",
+            "listener": "projects-goservice-wrapper-endings",
+            "occurrence": 2,
+            "scenario": "release"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "branch": "ticket/qits-12",
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "qualifiedId": "csa-rr-1",
+          "repository": "contract-suite-app",
+          "requestId": "00000000-0000-4000-8000-000000000003",
+          "step": "LIVE",
+          "version": "2026.1208.170000"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "BranchDeliveryChanged published by release (2) to projects-goservice-wrapper-endings",
+      "matchingRules": {
+        "body": {
+          "$.branch": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.qualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.repository": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.requestId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.version": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario release"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "ReleaseRequestStalled",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "stall"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "detail": "Waiting for approval of fdc11df77b: manual-review (the repository asks a person to review every release (.config/qits/release-requests.yml)) admits person",
+          "mergedSha": "0000000000000000000000000000000000000001",
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "releaseRequestId": "00000000-0000-4000-8000-000000000002",
+          "releaseRequestQualifiedId": "csa-rr-1",
+          "since": "2026-01-01T00:00:00Z",
+          "stalledAt": "2026-01-01T00:00:00Z",
+          "state": "FOLDED"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "ReleaseRequestStalled published by stall to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.detail": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.mergedSha": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.releaseRequestId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.releaseRequestQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.since": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.stalledAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.state": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario stall"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "ReleaseRequestStateChanged",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "fold-conflicts"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "branches": [
+            "main",
+            "main"
+          ],
+          "changedAt": "2026-01-01T00:00:00Z",
+          "detail": "The sources do not fold: ticket/qits-12 conflicts with the sources before it in README.md.",
+          "mergedSha": "0000000000000000000000000000000000000001",
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "releaseRequestId": "00000000-0000-4000-8000-000000000003",
+          "releaseRequestQualifiedId": "csa-rr-1",
+          "state": "CONFLICTED"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "ReleaseRequestStateChanged published by fold-conflicts to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.branches": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type",
+                "max": 2,
+                "min": 2
+              }
+            ]
+          },
+          "$.branches[*]": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              },
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.changedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.detail": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.mergedSha": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.releaseRequestId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.releaseRequestQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario fold-conflicts"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "ReleaseRequestStateChanged",
+            "listener": "projects-goservice-outside-needs",
+            "occurrence": 2,
+            "scenario": "release"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "releaseRequestQualifiedId": "csa-rr-1"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "ReleaseRequestStateChanged published by release (2) to projects-goservice-outside-needs",
+      "matchingRules": {
+        "body": {
+          "$.releaseRequestQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario release"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-release-service",
+            "event": "ReleaseRequestThreadCommented",
+            "listener": "projects-goservice-desk-triggers",
+            "operationId": "addReleaseRequestThreadComment"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "author": "tok-workspace-agent-2",
+          "commentId": "00000000-0000-4000-8000-000000000033",
+          "edited": false,
+          "mentions": [
+            "desk",
+            "desk"
+          ],
+          "projectId": "00000000-0000-4000-8000-000000000001",
+          "releaseRequestQualifiedId": "csa-rr-1",
+          "requestId": "00000000-0000-4000-8000-000000000011",
+          "threadId": "00000000-0000-4000-8000-000000000031"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "ReleaseRequestThreadCommented published by addReleaseRequestThreadComment to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.author": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.commentId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.edited": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.mentions": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type",
+                "max": 2,
+                "min": 2
+              }
+            ]
+          },
+          "$.mentions[*]": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              },
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.releaseRequestQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.requestId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.threadId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a release request with a review thread on a line its branch changed",
+          "params": {
+            "commentId": "00000000-0000-4000-8000-000000000032",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "qualifiedId": "csa-rr-1",
+            "repoId": "00000000-0000-4000-8000-000000000002",
+            "requestId": "00000000-0000-4000-8000-000000000011",
+            "threadId": "00000000-0000-4000-8000-000000000031"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
           "qits-call": {
             "app": "qits-release-service",
             "operationId": "getProjectReleaseRequest"

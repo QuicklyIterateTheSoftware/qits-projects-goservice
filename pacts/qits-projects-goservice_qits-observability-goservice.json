@@ -1,0 +1,112 @@
+{
+  "consumer": {
+    "name": "qits-projects-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-observability-goservice",
+            "event": "ErrorIssueOpened",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "error-log-flushed"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "exceptionType": "java.lang.IllegalStateException",
+          "fingerprint": "bf0208feec2ddaa51292f5a810ed1009",
+          "location": "eu.example.InvoiceResource.list",
+          "message": "invoice store unreachable",
+          "occurredAt": "2026-01-01T00:00:00Z",
+          "serviceName": "qits-example",
+          "serviceVersion": "2026.1231.120000"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "ErrorIssueOpened published by error-log-flushed to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.exceptionType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.fingerprint": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.location": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.message": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.serviceName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.serviceVersion": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario error-log-flushed"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-observability-goservice"
+  }
+}

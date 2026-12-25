@@ -9,6 +9,7 @@
           "qits-event": {
             "app": "nodes-control-goservice",
             "event": "NodeDirectConnectionSuggested",
+            "listener": "projects-goservice-desk-triggers",
             "operationId": "putAgentReport"
           }
         }
@@ -25,7 +26,7 @@
         "contentType": "application/json",
         "encoded": false
       },
-      "description": "NodeDirectConnectionSuggested published by putAgentReport",
+      "description": "NodeDirectConnectionSuggested published by putAgentReport to projects-goservice-desk-triggers",
       "matchingRules": {
         "body": {
           "$.address": {
