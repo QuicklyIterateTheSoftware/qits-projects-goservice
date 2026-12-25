@@ -120,9 +120,11 @@ type (
 )
 
 // need is what an item waits for, an item or something else (needs.go). A
-// needed item's qualified id is set last, by qualifyNeeds.
+// needed item's qualified id is set last, by qualifyNeeds. The unexported
+// fields are of a needed item only, and no part of the answer.
 type need struct {
 	NeedRef
+	id        string
 	number    int64
 	projectID string
 }
@@ -157,12 +159,12 @@ func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[
 
 func needRef(id, wanted, title, archetype, current string, number int64, projectID string) need {
 	// QualifiedID follows from the number, once the project's slug is known.
-	n := NeedRef{ID: id, QualifiedID: nil, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
+	n := NeedRef{QualifiedID: nil, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
 		Met: lifecycle.NeedReached(current, wanted), Kind: apigen.NeedKindItem, State: apigen.NeedStateOpen}
 	if n.Met {
 		n.State = apigen.NeedStateMet
 	}
-	return need{n, number, projectID}
+	return need{n, id, number, projectID}
 }
 
 func unmet(needs []need) int {
@@ -364,10 +366,10 @@ func needsJSON(needs []need, slug string) (json.RawMessage, *int32) {
 	return enum.JSON(qualifyNeeds(needs, slug)), &u
 }
 
-func qualifyNeeds(needs []need, slug string) []NeedRef {
-	out := make([]NeedRef, len(needs))
+func qualifyNeeds(needs []need, slug string) []need {
+	out := make([]need, len(needs))
 	for i, n := range needs {
-		out[i] = n.NeedRef
+		out[i] = n
 		if n.Kind == apigen.NeedKindItem {
 			out[i].QualifiedID = qualify(slug, n.number)
 		}

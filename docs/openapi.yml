@@ -853,11 +853,9 @@ components:
           description: Who set the explicit block; absent otherwise
     EntityDispatchDto:
       type: object
-      required: [entityId, qualifiedId, archetype, phase, mode, agentId, workspaceRowId,
+      required: [qualifiedId, archetype, phase, mode, agentId, workspaceRowId,
         repositoryName, branch, fresh, agentLaunch, assignee]
       properties:
-        entityId:
-          type: string
         qualifiedId:
           type: string
           description: "The qualified id of the dispatched work item (qits-100)."
@@ -1359,18 +1357,15 @@ components:
       description: "One idea, with the work it inspired, the ideas it enables, and\
         \ the idea enabling it."
       type: object
-      required: [id, qualifiedId, projectId, projectSlug, title, description, enabledByQualifiedId,
+      required: [qualifiedId, projectSlug, title, description, enabledByQualifiedId,
         enabledByIdea, status, archived, archiveReason, archivedAt, priority, createdAt, updatedAt,
         inspired, enables]
       properties:
-        id:
-          type: string
         qualifiedId:
           type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
-            \ per project and never reused. Every idea API takes it beside the id."
-        projectId:
-          type: string
+            \ per project and never reused. Every idea API takes it. It and projectSlug are null only for an\
+            \ idea whose project is deleted, or cannot be read now."
         projectSlug:
           type: [string, "null"]
           description: "The project's slug."
@@ -1759,14 +1754,12 @@ components:
     NeedRef:
       type: object
       description: "One thing the item waits for (qits-5194): a work item, a release request, a branch or a time."
-      required: [id, qualifiedId, title, status, currentStatus, met, kind, state]
+      required: [qualifiedId, title, status, currentStatus, met, kind, state]
       properties:
-        id:
-          type: string
-          description: "The needed item's id; for another kind a text that names the need within the item."
         qualifiedId:
           type: [string, "null"]
-          description: "The qualified id of the needed item or release request; null for a branch and a date."
+          description: "The qualified id of the needed item or release request; null for a branch, which project,
+            repository and branch name, and for a date, which at names."
         title:
           type: string
           description: "The needed item's title, or what the need is, in words."
@@ -2171,18 +2164,17 @@ components:
           description: "With ASSIGNEE_HELD: the query parameter (name=value) with which the same request goes through."
     RefinementDto:
       type: object
-      required: [id, entityId, qualifiedId, projectSlug, repositoryName, label, runtimeStatus,
+      required: [id, qualifiedId, projectSlug, repositoryName, label, runtimeStatus,
         runtimeError, agentActivity, createdAt, sessionId, commandId, deskStatus, deskDetail,
         deskBase]
       properties:
         id:
           type: integer
           format: int64
-        entityId:
-          type: string
         qualifiedId:
           type: [string, "null"]
-          description: "The qualified id of the room's work item (qits-100)."
+          description: "The qualified id of the room's work item (qits-100); null when its project is deleted, or cannot
+            be read now."
         projectSlug:
           type: [string, "null"]
           description: "The project's slug."

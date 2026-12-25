@@ -146,7 +146,7 @@ func TestCreateAndRead(t *testing.T) {
 	}
 	enabled := f.idea("Share the cache", "enabledBy", id, "description", " ")
 	raw = f.raw(200, "GET", "/ideas/"+id, f.agent, nil)
-	if keys(raw) != "id,qualifiedId,projectId,projectSlug,title,description,enabledByQualifiedId,enabledByIdea,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt,inspired,enables" {
+	if keys(raw) != "qualifiedId,projectSlug,title,description,enabledByQualifiedId,enabledByIdea,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt,inspired,enables" {
 		t.Fatal(keys(raw))
 	}
 	d := f.must(200, "GET", "/ideas/"+id, f.agent, nil)
@@ -425,7 +425,7 @@ func TestLogicalIDs(t *testing.T) {
 
 	// Read, edit, rank, archive and unarchive by the logical id.
 	d := f.must(200, "GET", "/ideas/alpha-i-2", f.agent, nil)
-	if d["id"] != f.id(b) || d["qualifiedId"] != "alpha-i-2" || d["enabledByQualifiedId"] != "alpha-i-1" ||
+	if d["projectSlug"] != "alpha" || d["qualifiedId"] != "alpha-i-2" || d["enabledByQualifiedId"] != "alpha-i-1" ||
 		d["enabledByIdea"].(map[string]any)["qualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", d)
 	}

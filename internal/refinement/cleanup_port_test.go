@@ -58,13 +58,13 @@ func TestEpicResolutionDiscardsTheRoom(t *testing.T) {
 		id := room(qid)
 		move(qid, "REFINED", 200)
 		got := move(qid, "SUPERSEDED", 200)
-		successor, _ := got["supersededBy"].(string)
+		successor, _ := got["supersededByQualifiedId"].(string)
 		if got["status"] != "DROPPED" || successor == "" {
 			t.Fatal(got)
 		}
 		f.refused(404, "No refinement "+id, "GET", "/refinements/"+id, f.admin, nil)
 		for _, r := range f.must(200, "GET", "/projects/p-alpha/refinements", f.admin, nil)["refinements"].([]any) {
-			if r.(map[string]any)["entityId"] == successor {
+			if r.(map[string]any)["qualifiedId"] == successor {
 				t.Fatal("the successor has no room of its own", r)
 			}
 		}

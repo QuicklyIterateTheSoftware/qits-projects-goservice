@@ -33,7 +33,6 @@
       "tags": [],
       "needs": [
         {
-          "id": "00000000-0000-4000-8000-000000000005",
           "qualifiedId": "contract-00000001-5",
           "title": "First step",
           "archetype": "TASK",

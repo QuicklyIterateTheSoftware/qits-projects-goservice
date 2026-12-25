@@ -486,7 +486,7 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 		enablerQID = enabler.QualifiedID
 	}
 	w := wire(i, slug, nil)
-	return Detail{ID: i.ID, QualifiedID: w.QualifiedID, ProjectID: i.ProjectID, ProjectSlug: w.ProjectSlug, Title: w.Title, Description: w.Description,
+	return Detail{QualifiedID: w.QualifiedID, ProjectSlug: w.ProjectSlug, Title: w.Title, Description: w.Description,
 		EnabledByQualifiedID: enablerQID, EnabledByIdea: enabler, Status: w.Status, Archived: w.Archived, ArchiveReason: w.ArchiveReason, ArchivedAt: w.ArchivedAt,
 		Priority: w.Priority, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt, Inspired: inspired, Enables: enables}, nil
 }

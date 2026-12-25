@@ -109,7 +109,7 @@ func claimed(e store.Entity) bool {
 
 // holding are the unmet needs that hold r back, qualified; none unless r
 // is REFINED or READY_FOR_DEV (Java UnmetNeeds.holding).
-func (s Service) holding(ctx context.Context, r *row) ([]NeedRef, error) {
+func (s Service) holding(ctx context.Context, r *row) ([]need, error) {
 	if r.Status != lifecycle.Refined && r.Status != lifecycle.ReadyForDev {
 		return nil, nil
 	}
@@ -117,7 +117,7 @@ func (s Service) holding(ctx context.Context, r *row) ([]NeedRef, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []NeedRef
+	var out []need
 	for _, n := range qualifyNeeds(all[r.ID], s.slugOf(ctx, r.ProjectID)) {
 		if !n.Met {
 			out = append(out, n)
@@ -127,14 +127,14 @@ func (s Service) holding(ctx context.Context, r *row) ([]NeedRef, error) {
 }
 
 // describeNeeds is Java UnmetNeeds.describe.
-func describeNeeds(needs []NeedRef) string {
+func describeNeeds(needs []need) string {
 	parts := make([]string, len(needs))
 	for i, n := range needs {
 		if n.Kind != apigen.NeedKindItem {
-			parts[i] = describeOutside(n)
+			parts[i] = describeOutside(n.NeedRef)
 			continue
 		}
-		id := n.ID
+		id := n.id
 		if n.QualifiedID != nil {
 			id = *n.QualifiedID
 		}
@@ -404,7 +404,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 	s.say(ctx, recorded, body, by)
 	s.D.Log.Info("dispatched an agent", "agent", made.AgentID, "item", recorded.ID, "phase", phase, "mode", mode.String(),
 		"branch", t.branch)
-	return Dispatch{EntityID: recorded.ID, QualifiedID: q, Archetype: recorded.Archetype, Phase: phase, Mode: mode, AgentID: made.AgentID,
+	return Dispatch{QualifiedID: q, Archetype: recorded.Archetype, Phase: phase, Mode: mode, AgentID: made.AgentID,
 		WorkspaceRowID: made.WorkspaceRowID, RepositoryName: t.repositoryName, Branch: t.branch, Fresh: made.Fresh,
 		AgentLaunch: made.AgentLaunch, Assignee: recorded.Assignee}, nil
 }
