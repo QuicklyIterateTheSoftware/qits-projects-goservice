@@ -293,6 +293,18 @@ type IdeaNumberSequence struct {
 	NextNumber int64
 }
 
+type Image struct {
+	ID         string
+	ProjectID  string
+	Label      *string
+	MimeType   string
+	Size       int32
+	Sha256     string
+	Bytes      []byte
+	UploadedBy *string
+	CreatedAt  time.Time
+}
+
 type NamedAgent struct {
 	ProjectID    string
 	Name         string

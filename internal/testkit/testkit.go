@@ -265,6 +265,10 @@ type Env struct {
 	Register func(mux app.Mux)
 }
 
+// PublicURL is the service's public origin in the tests: the image store's
+// URLs name it.
+const PublicURL = "https://projects.qits.example.test"
+
 // Start runs the whole service for the test.
 func Start(t testing.TB) *Env {
 	t.Helper()
@@ -356,7 +360,7 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 		log = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
 	d := &app.Deps{
-		Config: config.Config{Addr: "127.0.0.1:0", DBRetryDeadline: 15 * time.Second},
+		Config: config.Config{Addr: "127.0.0.1:0", DBRetryDeadline: 15 * time.Second, PublicURL: PublicURL},
 		DB:     Database(t),
 		Auth:   idp.Validator(),
 		Bus:    bus,

@@ -1345,6 +1345,24 @@ type IdeaRef struct {
 // directly above or directly below one of them. Exactly one of above and below.
 type IdeaReprioritize = json.RawMessage
 
+// ImageDto: An image of the image store, without its bytes.
+type ImageDto struct {
+	ID        string  `json:"id"`
+	ProjectID string  `json:"projectId"`
+	Label     *string `json:"label"`
+	// image/png, image/jpeg, image/gif or image/webp, read from the bytes.
+	MimeType string `json:"mimeType"`
+	// The image's size in bytes.
+	Size      int32   `json:"size"`
+	CreatedAt Instant `json:"createdAt"`
+	// Where its bytes are served: /projects/api/images/{id}/content.
+	Path string `json:"path"`
+	// The path on the service's public address.
+	URL string `json:"url"`
+	// The Markdown line that shows the image: ![<label or image>](<url>).
+	Markdown string `json:"markdown"`
+}
+
 // Instant is the document's schema.
 type Instant = json.RawMessage
 
@@ -1675,6 +1693,14 @@ type NewAttachment struct {
 	Label      string          `json:"label"`
 	Source     string          `json:"source"`
 	DataBase64 string          `json:"dataBase64"`
+}
+
+// NewImage is the document's schema.
+type NewImage struct {
+	// The image's bytes, standard base64: padding optional, no line breaks.
+	DataBase64 string `json:"dataBase64"`
+	// One line; blank is none.
+	Label *string `json:"label"`
 }
 
 // NewDesign is the document's schema.
@@ -3863,6 +3889,71 @@ func UnarchiveIdea404(body Refusal) UnarchiveIdeaAnswer {
 // UnarchiveIdea401 answers 401. Not Authorized
 func UnarchiveIdea401() UnarchiveIdeaAnswer { return UnarchiveIdeaAnswer{apicall.Empty(401)} }
 
+// OpGetImage is the operation getImage.
+var OpGetImage = apicall.Operation{ID: "getImage", Pattern: "GET /projects/api/images/{id}"}
+
+// GetImageCall is a call of getImage.
+type GetImageCall struct{ isGetImageCall apicall.Call }
+
+// ID is the path parameter id. The image: its id.
+func (c GetImageCall) ID() string { return c.isGetImageCall.Text("path", "id") }
+
+// GetImageAnswer is an answer of getImage. Only the functions below make one.
+type GetImageAnswer struct{ isGetImageAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GetImageAnswer) With(name, value string) GetImageAnswer {
+	return GetImageAnswer{a.isGetImageAnswer.With(name, value)}
+}
+
+// GetImage200 answers 200. The image
+func GetImage200(body ImageDto) GetImageAnswer { return GetImageAnswer{apicall.JSON(200, body)} }
+
+// GetImage401 answers 401. Not Authorized
+func GetImage401() GetImageAnswer { return GetImageAnswer{apicall.Empty(401)} }
+
+// GetImage403 answers 403. Not Allowed
+func GetImage403() GetImageAnswer { return GetImageAnswer{apicall.Empty(403)} }
+
+// GetImage404 answers 404. No such image, or one of a project the caller is not bound to
+func GetImage404(body Refusal) GetImageAnswer { return GetImageAnswer{apicall.JSON(404, body)} }
+
+// OpDeleteImage is the operation deleteImage.
+var OpDeleteImage = apicall.Operation{ID: "deleteImage", Pattern: "DELETE /projects/api/images/{id}"}
+
+// DeleteImageCall is a call of deleteImage.
+type DeleteImageCall struct{ isDeleteImageCall apicall.Call }
+
+// ID is the path parameter id. The image: its id.
+func (c DeleteImageCall) ID() string { return c.isDeleteImageCall.Text("path", "id") }
+
+// DeleteImageAnswer is an answer of deleteImage. Only the functions below make one.
+type DeleteImageAnswer struct{ isDeleteImageAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a DeleteImageAnswer) With(name, value string) DeleteImageAnswer {
+	return DeleteImageAnswer{a.isDeleteImageAnswer.With(name, value)}
+}
+
+// DeleteImage204 answers 204. No Content
+func DeleteImage204() DeleteImageAnswer { return DeleteImageAnswer{apicall.Empty(204)} }
+
+// DeleteImage401 answers 401. Not Authorized
+func DeleteImage401() DeleteImageAnswer { return DeleteImageAnswer{apicall.Empty(401)} }
+
+// DeleteImage403 answers 403. Neither the image's uploader nor qits:admin
+func DeleteImage403(body Refusal) DeleteImageAnswer {
+	return DeleteImageAnswer{apicall.JSON(403, body)}
+}
+
+// DeleteImage404 answers 404. No such image, or one of a project the caller is not bound to
+func DeleteImage404(body Refusal) DeleteImageAnswer {
+	return DeleteImageAnswer{apicall.JSON(404, body)}
+}
+
+// OpGetImageContent is the operation getImageContent.
+var OpGetImageContent = apicall.Operation{ID: "getImageContent", Pattern: "GET /projects/api/images/{id}/content"}
+
 // OpListLaunchPins is the operation listLaunchPins.
 var OpListLaunchPins = apicall.Operation{ID: "listLaunchPins", Pattern: "GET /projects/api/pins"}
 
@@ -4687,6 +4778,53 @@ var OpGetFrontDeskLastAnswer = apicall.Operation{ID: "getFrontDeskLastAnswer", P
 
 // OpPromptFrontDesk is the operation promptFrontDesk.
 var OpPromptFrontDesk = apicall.Operation{ID: "promptFrontDesk", Pattern: "POST /projects/api/projects/{projectId}/front-desk/prompt"}
+
+// OpAddImage is the operation addImage.
+var OpAddImage = apicall.Operation{ID: "addImage", Pattern: "POST /projects/api/projects/{projectId}/images"}
+
+// AddImageCall is a call of addImage.
+type AddImageCall struct{ isAddImageCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c AddImageCall) ProjectID() string { return c.isAddImageCall.Text("path", "projectId") }
+
+// Body is the call's body, of at most limit bytes.
+func (c AddImageCall) Body(limit int64) (NewImage, error) {
+	return apicall.Body[NewImage](c.isAddImageCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c AddImageCall) ContentType() string { return c.isAddImageCall.ContentType() }
+
+// AddImageAnswer is an answer of addImage. Only the functions below make one.
+type AddImageAnswer struct{ isAddImageAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a AddImageAnswer) With(name, value string) AddImageAnswer {
+	return AddImageAnswer{a.isAddImageAnswer.With(name, value)}
+}
+
+// AddImage201 answers 201. The image as stored
+func AddImage201(body ImageDto) AddImageAnswer { return AddImageAnswer{apicall.JSON(201, body)} }
+
+// AddImage400 answers 400. Not a PNG, JPEG, GIF or WebP image, no valid base64, or a label of
+// more than one line
+func AddImage400(body Refusal) AddImageAnswer { return AddImageAnswer{apicall.JSON(400, body)} }
+
+// AddImage401 answers 401. Not Authorized
+func AddImage401() AddImageAnswer { return AddImageAnswer{apicall.Empty(401)} }
+
+// AddImage403 answers 403. An agent or a desk outside its own project
+func AddImage403(body Refusal) AddImageAnswer { return AddImageAnswer{apicall.JSON(403, body)} }
+
+// AddImage404 answers 404. No such project
+func AddImage404(body Refusal) AddImageAnswer { return AddImageAnswer{apicall.JSON(404, body)} }
+
+// AddImage409 answers 409. The name names several projects
+func AddImage409(body Refusal) AddImageAnswer { return AddImageAnswer{apicall.JSON(409, body)} }
+
+// AddImage413 answers 413. The image is larger than 5 MiB, or the body larger than 64 MiB
+func AddImage413(body Refusal) AddImageAnswer { return AddImageAnswer{apicall.JSON(413, body)} }
 
 // OpReconcileProject is the operation reconcileProject.
 var OpReconcileProject = apicall.Operation{ID: "reconcileProject", Pattern: "POST /projects/api/projects/{projectId}/reconcile"}
@@ -8085,6 +8223,41 @@ func RegisterIdeaController(mux apicall.Mux, h IdeaControllerEndpoints, gate api
 	mux.Handle(OpUnarchiveIdea.Pattern, gate(OpUnarchiveIdea, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.UnarchiveIdea(ctx, UnarchiveIdeaCall{c})
 		return a.isUnarchiveIdeaAnswer, err
+	}, options...)))
+}
+
+// ImageControllerEndpoints are the operations of the tag Image Controller.
+type ImageControllerEndpoints interface {
+	// GetImage answers GET /projects/api/images/{id}.
+	// One image of the image store
+	GetImage(ctx context.Context, call GetImageCall) (GetImageAnswer, error)
+	// DeleteImage answers DELETE /projects/api/images/{id}.
+	// Delete one image of the image store
+	DeleteImage(ctx context.Context, call DeleteImageCall) (DeleteImageAnswer, error)
+	// GetImageContent answers GET /projects/api/images/{id}/content.
+	// The bytes of one image of the image store, sandboxed
+	// It is raw: an image, under its own type
+	GetImageContent(w http.ResponseWriter, r *http.Request)
+	// AddImage answers POST /projects/api/projects/{projectId}/images.
+	// Upload an image to the project's image store
+	AddImage(ctx context.Context, call AddImageCall) (AddImageAnswer, error)
+}
+
+// RegisterImageController registers them on mux, each behind gate. fail is the body of a 500.
+// options, one at most, say how calls are read and answers written.
+func RegisterImageController(mux apicall.Mux, h ImageControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpGetImage.Pattern, gate(OpGetImage, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GetImage(ctx, GetImageCall{c})
+		return a.isGetImageAnswer, err
+	}, options...)))
+	mux.Handle(OpDeleteImage.Pattern, gate(OpDeleteImage, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.DeleteImage(ctx, DeleteImageCall{c})
+		return a.isDeleteImageAnswer, err
+	}, options...)))
+	mux.Handle(OpGetImageContent.Pattern, gate(OpGetImageContent, http.HandlerFunc(h.GetImageContent)))
+	mux.Handle(OpAddImage.Pattern, gate(OpAddImage, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.AddImage(ctx, AddImageCall{c})
+		return a.isAddImageAnswer, err
 	}, options...)))
 }
 
