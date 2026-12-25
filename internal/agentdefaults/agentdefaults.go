@@ -199,7 +199,7 @@ func BriefRollouts() []Rollout {
 		out = append(out, Rollout{Surface: s, Previous: []string{composedRunPrompt, before1724}, Current: composedRunBrief})
 	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
-		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT")})
+		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT")})
 	return out
 }
 

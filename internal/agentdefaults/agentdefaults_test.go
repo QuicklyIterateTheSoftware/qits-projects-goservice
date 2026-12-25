@@ -186,7 +186,7 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 7 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 3 {
+	if len(briefs) != 7 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 4 {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
