@@ -67,7 +67,6 @@
       "tags": [],
       "needs": [
         {
-          "id": "00000000-0000-4000-8000-000000000003",
           "qualifiedId": "contract-00000001-1",
           "title": "Shared work-id renderer",
           "archetype": "TICKET",
@@ -167,7 +166,7 @@
       "supersededByQualifiedId": null,
       "parentQualifiedId": "contract-00000001-4",
       "outcome": null,
-      "repositoryId": "00000000-0000-4000-8000-000000000004",
+      "repositoryId": "00000000-0000-4000-8000-000000000003",
       "repositoryName": "contract-service",
       "implementedAt": "2026-01-01T00:00:00Z",
       "implementingAt": null,
@@ -233,7 +232,7 @@
       "supersededByQualifiedId": null,
       "parentQualifiedId": "contract-00000001-6",
       "outcome": null,
-      "repositoryId": "00000000-0000-4000-8000-000000000004",
+      "repositoryId": "00000000-0000-4000-8000-000000000003",
       "repositoryName": "contract-service",
       "implementedAt": null,
       "implementingAt": null,
@@ -245,7 +244,6 @@
       "tags": [],
       "needs": [
         {
-          "id": "00000000-0000-4000-8000-000000000005",
           "qualifiedId": "contract-00000001-5",
           "title": "First step",
           "archetype": "TASK",

@@ -641,7 +641,7 @@ func (s Service) requireIssueRelatedNeedsMet(ctx context.Context, q *store.Queri
 	if err != nil {
 		return err
 	}
-	var unmet []NeedRef
+	var unmet []need
 	for _, n := range qualifyNeeds(all[rel.ID], s.slugOf(ctx, rel.ProjectID)) {
 		if !n.Met {
 			unmet = append(unmet, n)

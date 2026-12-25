@@ -35,7 +35,6 @@
   "tags": [],
   "needs": [
     {
-      "id": "branch ticket/contract-9 in 00000000-0000-4000-8000-000000000002",
       "qualifiedId": null,
       "title": "Branch ticket/contract-9 in contract-00000001/contract-service",
       "status": "LIVE",
@@ -48,7 +47,6 @@
       "branch": "ticket/contract-9"
     },
     {
-      "id": "date 2026-01-01T00:00:00Z",
       "qualifiedId": null,
       "title": "Date 2099-01-01 09:00 UTC",
       "status": "2026-01-01T00:00:00Z",
@@ -59,7 +57,6 @@
       "at": "2026-01-01T00:00:00Z"
     },
     {
-      "id": "release-request contract-service-rr-4",
       "qualifiedId": "contract-service-rr-4",
       "title": "Release request contract-service-rr-4",
       "status": "FINALIZED",

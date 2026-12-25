@@ -1,6 +1,5 @@
 {
   "dispatch": {
-    "entityId": "00000000-0000-4000-8000-000000000001",
     "qualifiedId": "contract-00000001-1",
     "archetype": "EPIC",
     "phase": "refine",

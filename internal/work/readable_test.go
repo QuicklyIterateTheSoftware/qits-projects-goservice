@@ -216,7 +216,7 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 	// needs, and a rank among siblings, with a mix of both.
 	for _, q := range forms("alpha-2") {
 		got := f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"needs": []any{map[string]any{"item": q, "status": "DONE"}}})
-		if n := got["needs"].([]any)[0].(map[string]any); n["id"] != ids["alpha-2"] || n["qualifiedId"] != "alpha-2" {
+		if n := got["needs"].([]any)[0].(map[string]any); n["qualifiedId"] != "alpha-2" {
 			t.Fatal(got)
 		}
 	}

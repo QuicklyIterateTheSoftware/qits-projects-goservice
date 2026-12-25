@@ -342,7 +342,7 @@ func withOutside(all map[string][]need, rows []store.WorkNeedOutside) map[string
 
 // outsideRef is the row as an answer has it.
 func outsideRef(r store.WorkNeedOutside) NeedRef {
-	n := NeedRef{ID: r.Key, QualifiedID: r.ReleaseRequest, Title: capital(outsideWords(r)), CurrentStatus: r.CurrentStatus,
+	n := NeedRef{QualifiedID: r.ReleaseRequest, Title: capital(outsideWords(r)), CurrentStatus: r.CurrentStatus,
 		Status: wantedOf(r), Met: r.State == apigen.NeedStateMet.String(), Kind: enum.Of(apigen.ParseNeedKind, r.Kind), State: enum.Of(apigen.ParseNeedState, r.State),
 		Reason: deref(r.Reason), ReleaseRequest: deref(r.ReleaseRequest), Project: deref(r.ProjectSlug), Repository: deref(r.Repository),
 		Branch: deref(r.Branch), At: r.DueAt}

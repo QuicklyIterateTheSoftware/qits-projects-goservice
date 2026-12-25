@@ -486,7 +486,7 @@ func (r Rooms) view(ctx context.Context, room Room) Dto {
 	if qualified != nil {
 		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
 	}
-	return Dto{ID: room.ID, EntityID: room.EntityID, QualifiedID: qualified,
+	return Dto{ID: room.ID, QualifiedID: qualified,
 		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Raw(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
 		DeskStatus: desk, DeskDetail: detail, DeskBase: containerPrefix + cmp.Or(slug, room.ProjectID) + "/", AgentID: enum.Or(agent),

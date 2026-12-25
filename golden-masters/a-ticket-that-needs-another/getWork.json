@@ -36,7 +36,6 @@
   "tags": [],
   "needs": [
     {
-      "id": "00000000-0000-4000-8000-000000000003",
       "qualifiedId": "contract-00000001-1",
       "title": "Shared work-id renderer",
       "archetype": "TICKET",

@@ -141,3 +141,17 @@ func (a adhocOnly) AdhocAgent(_ context.Context, id string) (*workspaces.AdhocAg
 	}
 	return &workspaces.AdhocAgent{Name: "adhoc-fox"}, nil
 }
+
+// A refusal names a needed item by its qualified id, or by its id while the
+// project's slug cannot be read. An answer never has the id.
+func TestANeedIsNamedWithoutASlugToo(t *testing.T) {
+	needs := []need{needRef("n-id", "DONE", "Needed", "TICKET", "REPORTED", 7, "p")}
+	for slug, want := range map[string]string{"alpha": "alpha-7 at DONE (now REPORTED)", "": "n-id at DONE (now REPORTED)"} {
+		if got := describeNeeds(qualifyNeeds(needs, slug)); got != want {
+			t.Errorf("slug %q: %q, want %q", slug, got, want)
+		}
+		if raw, _ := needsJSON(needs, slug); strings.Contains(string(raw), "n-id") || !strings.Contains(string(raw), `"title":"Needed"`) {
+			t.Errorf("slug %q: %s", slug, raw)
+		}
+	}
+}

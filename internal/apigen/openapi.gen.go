@@ -811,7 +811,6 @@ type EntityBlock struct {
 
 // EntityDispatchDto is the document's schema.
 type EntityDispatchDto struct {
-	EntityID string `json:"entityId"`
 	// The qualified id of the dispatched work item (qits-100).
 	QualifiedID    string       `json:"qualifiedId"`
 	Archetype      string       `json:"archetype"`
@@ -1230,11 +1229,10 @@ type IdeaCreate = json.RawMessage
 // IdeaDetail: One idea, with the work it inspired, the ideas it enables, and the idea
 // enabling it.
 type IdeaDetail struct {
-	ID string `json:"id"`
 	// The idea's logical id: <project slug>-i-<n>, n counting up per project and never reused.
-	// Every idea API takes it beside the id.
+	// Every idea API takes it. It and projectSlug are null only for an idea whose project is
+	// deleted, or cannot be read now.
 	QualifiedID *string `json:"qualifiedId"`
-	ProjectID   string  `json:"projectId"`
 	// The project's slug.
 	ProjectSlug *string `json:"projectSlug"`
 	Title       string  `json:"title"`
@@ -1643,9 +1641,8 @@ func (e *NeedState) UnmarshalText(text []byte) (err error) {
 // NeedRef: One thing the item waits for (qits-5194): a work item, a release request, a branch
 // or a time.
 type NeedRef struct {
-	// The needed item's id; for another kind a text that names the need within the item.
-	ID string `json:"id"`
-	// The qualified id of the needed item or release request; null for a branch and a date.
+	// The qualified id of the needed item or release request; null for a branch, which project,
+	// repository and branch name, and for a date, which at names.
 	QualifiedID *string `json:"qualifiedId"`
 	// The needed item's title, or what the need is, in words.
 	Title     string    `json:"title"`
@@ -2005,9 +2002,9 @@ type Refusal struct {
 
 // RefinementDto is the document's schema.
 type RefinementDto struct {
-	ID       int64  `json:"id"`
-	EntityID string `json:"entityId"`
-	// The qualified id of the room's work item (qits-100).
+	ID int64 `json:"id"`
+	// The qualified id of the room's work item (qits-100); null when its project is deleted, or
+	// cannot be read now.
 	QualifiedID *string `json:"qualifiedId"`
 	// The project's slug.
 	ProjectSlug *string `json:"projectSlug"`

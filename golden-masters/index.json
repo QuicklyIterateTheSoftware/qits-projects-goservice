@@ -1079,7 +1079,6 @@
           "file": "a-project-whose-agents-qits-workspaces-runs/getRefinement.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -1104,7 +1103,6 @@
           "file": "a-project-whose-agents-qits-workspaces-runs/getWorkRefinement.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -1671,10 +1669,6 @@
           "status": 200,
           "file": "a-project-with-ideas/getIdea.json",
           "frozen": {
-            "ids": [
-              "$.id",
-              "$.projectId"
-            ],
             "instants": [
               "$.createdAt",
               "$.updatedAt"
@@ -1943,10 +1937,6 @@
           "status": 200,
           "file": "a-project-with-three-ideas-one-with-a-priority/getIdea.json",
           "frozen": {
-            "ids": [
-              "$.id",
-              "$.projectId"
-            ],
             "instants": [
               "$.createdAt",
               "$.updatedAt"
@@ -2163,9 +2153,6 @@
           "status": 200,
           "file": "a-ready-for-dev-epic/dispatchWork.json",
           "frozen": {
-            "ids": [
-              "$.dispatch.entityId"
-            ],
             "instants": [],
             "strings": [
               "$.dispatch.branch"
@@ -2304,9 +2291,6 @@
           "status": 200,
           "file": "a-ready-for-dev-ticket/dispatchWork.json",
           "frozen": {
-            "ids": [
-              "$.dispatch.entityId"
-            ],
             "instants": [],
             "strings": [
               "$.dispatch.branch"
@@ -2457,9 +2441,6 @@
           "status": 200,
           "file": "a-refined-epic/dispatchWork.json",
           "frozen": {
-            "ids": [
-              "$.dispatch.entityId"
-            ],
             "instants": [],
             "strings": [
               "$.dispatch.branch"
@@ -2598,9 +2579,6 @@
           "status": 200,
           "file": "a-refined-ticket/dispatchWork.json",
           "frozen": {
-            "ids": [
-              "$.dispatch.entityId"
-            ],
             "instants": [],
             "strings": [
               "$.dispatch.branch"
@@ -2839,7 +2817,6 @@
           "file": "a-refinement-room-named-by-its-work-item/ensureRefinementSession.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -2864,7 +2841,6 @@
           "file": "a-refinement-room-named-by-its-work-item/getRefinement.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -2922,7 +2898,6 @@
           "file": "a-refinement-room-named-by-its-work-item/listProjectRefinements.json",
           "frozen": {
             "ids": [
-              "$.refinements[*].entityId",
               "$.refinements[*].epicId",
               "$.refinements[*].projectId",
               "$.refinements[*].repositoryId"
@@ -3022,7 +2997,6 @@
           "file": "a-refinement-room-named-by-its-work-item/startWorkRefinement.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId",
@@ -3048,7 +3022,6 @@
           "file": "a-refinement-room-named-by-its-work-item/stopRefinementSession.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -3224,9 +3197,6 @@
           "status": 200,
           "file": "a-reported-epic/dispatchWork.json",
           "frozen": {
-            "ids": [
-              "$.dispatch.entityId"
-            ],
             "instants": [],
             "strings": [
               "$.dispatch.branch"
@@ -3967,8 +3937,7 @@
           "file": "a-ticket-that-needs-another/getWork.json",
           "frozen": {
             "ids": [
-              "$.slugScope",
-              "$.needs[*].id"
+              "$.slugScope"
             ],
             "instants": [
               "$.createdAt",
@@ -3990,7 +3959,6 @@
           "frozen": {
             "ids": [
               "$.entities[*].slugScope",
-              "$.entities[*].needs[*].id",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -4015,8 +3983,7 @@
             "ids": [
               "$.children[*].slugScope",
               "$.children[*].repositoryId",
-              "$.children[*].parent",
-              "$.children[*].needs[*].id"
+              "$.children[*].parent"
             ],
             "instants": [
               "$.children[*].createdAt",
@@ -4069,7 +4036,6 @@
           "frozen": {
             "ids": [
               "$.entities[*].slugScope",
-              "$.entities[*].needs[*].id",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -4322,7 +4288,6 @@
           "file": "a-ticket-with-a-design/ensureRefinementContainer.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId",
@@ -4348,7 +4313,6 @@
           "file": "a-ticket-with-a-design/ensureRefinementSession.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -4373,7 +4337,6 @@
           "file": "a-ticket-with-a-design/getRefinement.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -4416,7 +4379,6 @@
           "file": "a-ticket-with-a-design/getWorkRefinement.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -4441,7 +4403,6 @@
           "file": "a-ticket-with-a-design/listProjectRefinements.json",
           "frozen": {
             "ids": [
-              "$.refinements[*].entityId",
               "$.refinements[*].epicId",
               "$.refinements[*].projectId",
               "$.refinements[*].repositoryId"
@@ -4502,7 +4463,6 @@
           "file": "a-ticket-with-a-design/startWorkRefinement.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -4527,7 +4487,6 @@
           "file": "a-ticket-with-a-design/stopRefinementSession.json",
           "frozen": {
             "ids": [
-              "$.refinement.entityId",
               "$.refinement.epicId",
               "$.refinement.projectId",
               "$.refinement.repositoryId"
@@ -5741,10 +5700,6 @@
           "status": 200,
           "file": "an-idea-enabled-by-another-idea/getIdea.json",
           "frozen": {
-            "ids": [
-              "$.id",
-              "$.projectId"
-            ],
             "instants": [
               "$.createdAt",
               "$.updatedAt"
@@ -5912,9 +5867,6 @@
           "status": 200,
           "file": "an-implemented-ticket/dispatchWork.json",
           "frozen": {
-            "ids": [
-              "$.dispatch.entityId"
-            ],
             "instants": [],
             "strings": [
               "$.dispatch.branch"

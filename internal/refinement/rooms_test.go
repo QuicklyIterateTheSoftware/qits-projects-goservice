@@ -173,7 +173,7 @@ func TestOpenShowAndList(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "export-invoices", "REPORTED")
 	room := f.open(qid)
-	want := map[string]any{"id": 1.0, "entityId": "export-invoices", "projectSlug": "alpha",
+	want := map[string]any{"id": 1.0, "qualifiedId": "alpha-1", "projectSlug": "alpha",
 		"label": "refining-export-invoices", "runtimeStatus": "STARTING", "runtimeError": nil,
 		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED",
 		// No lease client is wired in this unit test.
@@ -497,7 +497,7 @@ func TestAccess(t *testing.T) {
 	f.refused(403, refused, "GET", "/refinements/1/designs", boundElsewhere, nil)
 	f.refused(403, refused, "GET", "/work/"+qid+"/refinement", boundElsewhere, nil)
 	list := f.must(200, "GET", "/projects/p-alpha/refinements", boundElsewhere, nil)["refinements"].([]any)
-	if len(list) != 1 || list[0].(map[string]any)["entityId"] != "u" {
+	if len(list) != 1 || list[0].(map[string]any)["qualifiedId"] != "alpha-2" {
 		t.Fatal("a bound token sees only its own room", list)
 	}
 	// The claim names the item by its qualified id too (qits-4935).
@@ -510,7 +510,7 @@ func TestAccess(t *testing.T) {
 		f.refused(403, refusedByName, "GET", room, byName, nil)
 	}
 	list = f.must(200, "GET", "/projects/p-alpha/refinements", byName, nil)["refinements"].([]any)
-	if len(list) != 1 || list[0].(map[string]any)["entityId"] != "u" {
+	if len(list) != 1 || list[0].(map[string]any)["qualifiedId"] != "alpha-2" {
 		t.Fatal("a token bound by the qualified id sees only its own room", list)
 	}
 	// The claim binds whatever the roles.

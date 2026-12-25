@@ -1,7 +1,6 @@
 {
   "refinement": {
     "id": 1,
-    "entityId": "00000000-0000-4000-8000-000000000003",
     "qualifiedId": "contract-00000001-1",
     "projectSlug": "contract-00000001",
     "repositoryName": "contract-00000001-contract-00000001",
