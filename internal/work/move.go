@@ -1072,10 +1072,10 @@ func (s Service) publishBlockChanged(ctx context.Context, r *row, reason *string
 // commentAuthor is the agent claim when it is a UUID, else the principal
 // (Java EntitiesPrincipal.commentAuthor).
 func commentAuthor(c caller.Caller) *string {
-	if a := c.Claim("agent"); uuidShape.MatchString(a) {
+	if a := c.Author(); a != "" {
 		return &a
 	}
-	return changedBy(c)
+	return nil
 }
 
 var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
