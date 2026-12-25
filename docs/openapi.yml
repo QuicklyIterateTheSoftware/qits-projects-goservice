@@ -2936,8 +2936,12 @@ components:
           type: string
         url:
           type: string
+          description: "Where its bytes are served, on the service's public address:
+            <origin>/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content."
         markdown:
           type: string
+          description: "The Markdown line that shows the figure: ![<label>](<url>), the label's
+            backslashes and brackets escaped."
         pageIds:
           type: array
           items:
@@ -2977,8 +2981,12 @@ components:
           type: string
         url:
           type: string
+          description: "Where its bytes are served, on the service's public address:
+            <origin>/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content."
         markdown:
           type: string
+          description: "The Markdown line that shows the figure: ![<label>](<url>), the label's
+            backslashes and brackets escaped."
     WorkDossierAssetList:
       description: "The figures a dossier inlines, by label."
       type: object
@@ -9667,6 +9675,8 @@ paths:
         notes:
         - "`qits work dossier inline` adds one. -o json adds its type, its URL and the ids of the
           pages that name it."
+        - "The URL, which the Markdown line holds too, answers the figure's bytes to your bearer: `curl
+          -H \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <url>`."
         - "Refusals: 404 an item that is not an epic."
         examples:
         - "qits work --entity qits-100 dossier assets"
@@ -9729,6 +9739,8 @@ paths:
           belongs to another epic, and the page shows it broken."
         - "The table prints the Markdown line alone; -o json prints the figure's id, kind, label and
           URL too."
+        - "The address in the line answers the figure's bytes to your bearer: `curl -H
+          \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <address>`."
         - "Refusals: 403 another project, 404 an item that is not an epic or no such figure in its
           refinement."
         examples:
@@ -9927,6 +9939,10 @@ paths:
         notes:
         - "Read a page before you rewrite it: `qits work dossier put` needs the version this
           answers, and a page is somebody's prose."
+        - "To see a figure of the page, fetch its address, https://projects.qits.<domain>/projects/api/work/...,
+          with your bearer: `curl -H \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <address>`.
+          Send the bearer to no other host. An older page names a figure as /epics/..., which nothing
+          serves: `qits work dossier assets` lists the address that is served."
         - "Refusals: 404 no such item or no such page."
         examples:
         - "qits work --entity qits-100 dossier get --page data-flow"

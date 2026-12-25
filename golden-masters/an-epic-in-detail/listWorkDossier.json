@@ -15,7 +15,7 @@
       "slug": "data-flow",
       "title": "Data flow",
       "position": 1,
-      "body": "The export reads the invoices once and streams them out:\n\n![Export data flow](/epics/00000000-0000-4000-8000-000000000005/dossier-assets/00000000-0000-4000-8000-000000000007/content)\n\n1. the list sends its filter\n2. the service streams the rows\n3. the browser saves the file\n",
+      "body": "The export reads the invoices once and streams them out:\n\n![Export data flow](https://projects.qits.example.test/projects/api/work/contract-00000001-1/dossier-assets/00000000-0000-4000-8000-000000000007/content)\n\n1. the list sends its filter\n2. the service streams the rows\n3. the browser saves the file\n",
       "version": 0,
       "createdAt": "2026-01-01T00:00:00Z",
       "updatedAt": "2026-01-01T00:00:00Z"

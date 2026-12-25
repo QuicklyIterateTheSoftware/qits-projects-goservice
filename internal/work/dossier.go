@@ -16,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/images"
 	"qits.wohlben.eu/qits-projects-goservice/internal/imagetype"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
@@ -347,14 +348,14 @@ func figuresNamed(owner store.Entity, body string) []string {
 	return named
 }
 
-// contentURL is where a figure's bytes are read (Java DossierAssetService.contentUrl).
-func contentURL(epicID, assetID string) string {
-	return "/epics/" + epicID + "/dossier-assets/" + assetID + "/content"
-}
-
-// figureMarkdown is the line that renders the figure.
-func figureMarkdown(epicID string, a store.DossierAsset) string {
-	return "![" + strings.ReplaceAll(a.Label, "]", ")") + "](" + contentURL(epicID, a.ID) + ")"
+// figureLink is where the figure's bytes are served, and the Markdown line that
+// renders it. The address is the content route on this service's public origin,
+// so that an agent needs nothing but the page (qits-5256). item is nameOf the
+// epic: its qualified id, or its id while the project's slug cannot be read.
+// The route takes both, and neither changes.
+func (s Service) figureLink(item string, a store.DossierAsset) (url, markdown string) {
+	url = s.D.Config.PublicURL + "/projects/api/work/" + item + "/dossier-assets/" + a.ID + "/content"
+	return url, images.Markdown(&a.Label, url)
 }
 
 // syncAssets keeps an epic page's references to the figures its body names
@@ -459,6 +460,7 @@ func (s Service) assets(ctx context.Context, epic store.Entity) ([]Asset, error)
 	if err != nil {
 		return nil, err
 	}
+	item := s.nameOf(ctx, epic)
 	out := make([]Asset, len(rows))
 	for i, a := range rows {
 		pages, err := q.ListAssetPages(ctx, a.ID)
@@ -468,8 +470,9 @@ func (s Service) assets(ctx context.Context, epic store.Entity) ([]Asset, error)
 		if pages == nil {
 			pages = []string{}
 		}
-		out[i] = Asset{ID: a.ID, Kind: a.Kind, MimeType: a.MimeType, Label: a.Label, URL: contentURL(epic.ID, a.ID),
-			Markdown: figureMarkdown(epic.ID, a), PageIds: pages, CreatedAt: events.Raw(a.CreatedAt)}
+		url, markdown := s.figureLink(item, a)
+		out[i] = Asset{ID: a.ID, Kind: a.Kind, MimeType: a.MimeType, Label: a.Label, URL: url,
+			Markdown: markdown, PageIds: pages, CreatedAt: events.Raw(a.CreatedAt)}
 	}
 	return out, nil
 }
@@ -519,8 +522,8 @@ func (s Service) inline(ctx context.Context, epic store.Entity, sourceID, kind s
 	if err != nil {
 		return Inlined{}, err
 	}
-	return Inlined{ID: a.ID, Kind: a.Kind, MimeType: a.MimeType, Label: a.Label, URL: contentURL(epic.ID, a.ID),
-		Markdown: figureMarkdown(epic.ID, a)}, nil
+	url, markdown := s.figureLink(s.nameOf(ctx, epic), a)
+	return Inlined{ID: a.ID, Kind: a.Kind, MimeType: a.MimeType, Label: a.Label, URL: url, Markdown: markdown}, nil
 }
 
 // sandboxCSP is the policy a figure is served under (Java
