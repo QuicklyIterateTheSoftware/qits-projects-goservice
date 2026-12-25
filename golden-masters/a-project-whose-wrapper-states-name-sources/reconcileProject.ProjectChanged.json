@@ -1,0 +1,18 @@
+{
+  "changedAt": "2026-01-01T00:00:00Z",
+  "frontDeskLifecycle": "ON_DEMAND",
+  "names": [
+    {
+      "application": "contract-names",
+      "path": "/contract-names/api/names"
+    },
+    {
+      "application": "contract-service",
+      "path": "/contract-service/api/names"
+    }
+  ],
+  "projectId": "00000000-0000-4000-8000-000000000001",
+  "projectName": "Contract project",
+  "slug": "contract-00000001",
+  "supportsEnvironments": true
+}

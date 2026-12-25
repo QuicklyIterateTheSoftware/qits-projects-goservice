@@ -1,0 +1,17 @@
+{
+  "archetype": "TICKET",
+  "author": "dev",
+  "authorName": "dev",
+  "changedBy": "dev",
+  "commentId": "00000000-0000-4000-8000-000000000004",
+  "commentedAt": "2026-01-01T00:00:00Z",
+  "entityId": "00000000-0000-4000-8000-000000000003",
+  "neededBy": [],
+  "neededByQualifiedIds": [],
+  "number": 1,
+  "projectId": "contract-00000001",
+  "qualifiedId": "contract-00000001-1",
+  "rootEntityId": "00000000-0000-4000-8000-000000000003",
+  "rootQualifiedId": "contract-00000001-1",
+  "title": "Export fails for an empty quarter"
+}

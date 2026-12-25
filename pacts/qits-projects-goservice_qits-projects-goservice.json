@@ -1,0 +1,447 @@
+{
+  "consumer": {
+    "name": "qits-projects-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-projects-goservice",
+            "event": "EntityCommented",
+            "listener": "projects-goservice-desk-triggers",
+            "operationId": "addWorkComment"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "archetype": "TICKET",
+          "author": "00000000-0000-4000-8000-000000000005",
+          "authorAgentOf": "contract-00000001-2",
+          "authorName": "tok-workspace-agent-contract",
+          "changedBy": "tok-workspace-agent-contract",
+          "commentId": "00000000-0000-4000-8000-000000000004",
+          "commentedAt": "2026-01-01T00:00:00Z",
+          "entityId": "00000000-0000-4000-8000-000000000002",
+          "mentions": [
+            "developer",
+            "desk"
+          ],
+          "number": 1,
+          "projectId": "contract-00000001",
+          "title": "Shared work-id renderer"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "EntityCommented published by addWorkComment to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.archetype": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.author": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.authorAgentOf": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.authorName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.changedBy": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.commentId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.commentedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.entityId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.number": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.title": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an implementing ticket an agent holds and another needs",
+          "params": {
+            "agentAuthorization": "Bearer contract-work-agent",
+            "authorization": "Bearer contract-dana.weber",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "qualifiedId": "contract-00000001-1",
+            "ticketId": "00000000-0000-4000-8000-000000000002",
+            "waitingQualifiedId": "contract-00000001-2",
+            "waitingTicketId": "00000000-0000-4000-8000-000000000003"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-projects-goservice",
+            "event": "EntityTransitioned",
+            "listener": "projects-goservice-desk-triggers",
+            "operationId": "setWorkStatus"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "entities": [
+            {
+              "archetype": "TICKET",
+              "changedBy": "dev",
+              "entityId": "00000000-0000-4000-8000-000000000002",
+              "number": 1,
+              "projectId": "contract-00000001",
+              "status": "VERIFIED",
+              "statusBefore": "VERIFYING",
+              "title": "Database runs out of connection slots during deploys"
+            }
+          ],
+          "transitionedAt": "2026-01-01T00:00:00Z"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "EntityTransitioned published by setWorkStatus to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.entities": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type",
+                "max": 1,
+                "min": 1
+              }
+            ]
+          },
+          "$.entities[*].archetype": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].changedBy": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].entityId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.entities[*].number": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.entities[*].projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].status": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].statusBefore": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].title": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.transitionedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a verifying ticket",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "qualifiedId": "contract-00000001-1",
+            "ticketId": "00000000-0000-4000-8000-000000000002"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-projects-goservice",
+            "event": "EntityTransitioned",
+            "listener": "projects-goservice-desk-triggers",
+            "operationId": "setWorkStatus"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "entities": [
+            {
+              "archetype": "TICKET",
+              "changedBy": "dana.weber",
+              "changedByName": "dana.weber",
+              "entityId": "00000000-0000-4000-8000-000000000002",
+              "number": 1,
+              "projectId": "contract-00000001",
+              "status": "IMPLEMENTED",
+              "statusBefore": "IMPLEMENTING",
+              "title": "Shared work-id renderer"
+            }
+          ],
+          "transitionedAt": "2026-01-01T00:00:00Z"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "EntityTransitioned published by setWorkStatus to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.entities": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type",
+                "max": 1,
+                "min": 1
+              }
+            ]
+          },
+          "$.entities[*].archetype": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].changedBy": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].changedByName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].entityId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.entities[*].number": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.entities[*].projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].status": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].statusBefore": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.entities[*].title": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.transitionedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an implementing ticket an agent holds and another needs",
+          "params": {
+            "agentAuthorization": "Bearer contract-work-agent",
+            "authorization": "Bearer contract-dana.weber",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "qualifiedId": "contract-00000001-1",
+            "ticketId": "00000000-0000-4000-8000-000000000002",
+            "waitingQualifiedId": "contract-00000001-2",
+            "waitingTicketId": "00000000-0000-4000-8000-000000000003"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-projects-goservice"
+  }
+}

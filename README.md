@@ -27,6 +27,7 @@ from `docs/openapi.yml`, see "The generated API".
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
 | dispatch, agent waiting | 3 | qits-3396, served |
+| the image store (no Java route) | 4 | qits-5210, served |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
 
 A route checks the caller first: no or an invalid bearer is 401, a token without one of the route's
@@ -50,6 +51,13 @@ One route is registered loosely: `GET /work/{qualifiedId}/dossier-assets/{assetI
 overlaps `GET /work/archetypes/{archetype}/schemas/{door}`. JAX-RS lets the literal segment win; Go's
 ServeMux refuses the pair. So the first is registered with parameters for its later segments and
 checks them itself (`Route.Loose`).
+
+That route is a figure's address in a dossier page, on `QITS_PROJECTS_PUBLIC_URL` and with the epic's
+qualified id: `https://projects.qits.<domain>/projects/api/work/qits-100/dossier-assets/<assetId>/content`
+(qits-5256), so an agent fetches the figure with its bearer and nothing but the page. The line to paste
+escapes its label as the image store's does. Pages stored before hold `/epics/<epicId>/dossier-assets/<assetId>/content`,
+which no route serves; they are not rewritten, and a page references its figures in both forms, with
+or without a host. `work dossier assets` lists the served address of each.
 
 A pitch's agent is a named agent of the project: `app.Deps.NamedAgents` (the desk's resolver)
 names the agent a token subject belongs to, from what qits-workspaces said of its agents or, for
@@ -90,6 +98,40 @@ bytes.
 The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps. The import copies
 the rows as they are, then moves the identity sequence of `refinement.id` past the highest id. The
 token columns hold a live credential: copy them, never log them.
+
+## The image store (qits-5210)
+
+`internal/images`: images an agent, a desk or a person uploads to a project, to link from a comment,
+a dossier page or a prompt. No Java controller has it; the roles are in `internal/api`
+(`ImageController`).
+
+| Route | Roles | CLI |
+|---|---|---|
+| `POST /projects/api/projects/{projectId}/images` | admin, admin-agent, desk-admin, desk, agent | `qits images add --project` |
+| `GET /projects/api/images/{id}` | admin, admin-agent, desk-admin, desk, agent, system | `qits images show --id` |
+| `GET /projects/api/images/{id}/content` | admin, admin-agent, desk-admin, desk, agent, system | (the bytes) |
+| `DELETE /projects/api/images/{id}` | admin, admin-agent, desk-admin, desk, agent | `qits images delete --id` |
+
+- **Upload**: `{"dataBase64": "...", "label": "..."}`, base64 decoded as a prompt image's is
+  (standard alphabet, padding optional, no line breaks). The type is read from the bytes alone
+  (`internal/imagetype`, which the prompt images share): PNG, JPEG, GIF and WebP; anything else, SVG
+  and text included, is a 400 naming them. Over 5 MiB decoded (5 242 880 bytes) is a 413. A blank
+  label is none; a label is one line. A caller bound to a project (an agent's or a desk's token)
+  uploads to its own project only (403); an unknown project is a 404.
+- **The answer** (201, and the same shape from `GET /images/{id}`): `id`, `projectId`, `projectSlug`, `label`,
+  `mimeType`, `size`, `createdAt`, `path` (`/projects/api/images/{id}/content`), `url` (`path` on
+  `QITS_PROJECTS_PUBLIC_URL`) and `markdown`, `![<label or "image">](<url>)` with `\`, `[` and `]`
+  of the label escaped.
+- **Who reads**: every role above with a bearer; no anonymous and no cookie access. A caller bound to
+  a project reads only its project's images: another project's is the 404 of an unknown id. The
+  bytes are served under their stored type with `X-Content-Type-Options: nosniff`, the dossier
+  figures' sandbox `Content-Security-Policy`, `Content-Disposition: inline` and `Cache-Control:
+  private, max-age=300`, never compressed.
+- **Delete**: the uploader (the name a comment's author is: the agent id, else the principal) and
+  qits:admin; anyone else is a 403. The row and its bytes go; a link to it shows as missing, and a
+  browser may keep a copy for the five minutes of its cache.
+- **Retention**: an image is kept until it is deleted or its project is (`on delete cascade`). The
+  table is `V0022__images.sql`, the bytes in Postgres beside their sha256.
 
 ## Agent configuration
 
@@ -560,6 +602,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Default `https://system.qits.<QITS_DOMAIN>`. |
+| `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
@@ -608,8 +651,11 @@ This service publishes its own contracts (qits-3398). They are declared in
 - **The golden masters**, `golden-masters/`. `TestGoldenMasters` (`golden_test.go`) replays each
   recorded interaction: the request, as the recorded caller (the person `dev` with `qits:admin`
   and `qits:system`), in its provider state (`states_test.go`), and compares the answer and the
-  published event names. The set started as the Java recordings of the served operations. A
-  release publishes it as `eu.wohlben.qits:qits-projects-goservice-golden-masters`,
+  published events, names and payloads: `<state>/<operationId>.<Event>.json`, from which a consumer
+  builds the pact of its listener (qits-5244). Events published off the request
+  (`RefinementRoomChanged`, `NamedAgentStateChanged`) are left out. The set started as the Java
+  recordings of the served operations. A release publishes it as
+  `eu.wohlben.qits:qits-projects-goservice-golden-masters`,
   `@qits/projects-goservice-golden-masters` and the Go module
   `qits.<domain>/qits-projects-goservice-golden-masters`, each only when it changed.
 - **The OpenAPI document**, `docs/openapi.yml`: the Java document without the release and

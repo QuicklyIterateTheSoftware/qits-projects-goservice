@@ -54,6 +54,10 @@ type Config struct {
 	// ReleaseURL is qits-release's origin (QITS_PROJECTS_RELEASE_URL,
 	// else https://release.qits.<QITS_DOMAIN>).
 	ReleaseURL string
+	// PublicURL is this service's own public origin, which the URLs of
+	// the image store and of a dossier's figures name (QITS_PROJECTS_PUBLIC_URL, else
+	// https://projects.qits.<QITS_DOMAIN>). Without either the start stops.
+	PublicURL string
 	// NodesURL is the nodes control service's origin
 	// (QITS_PROJECTS_NODES_URL, else https://nodes.<QITS_DOMAIN>). Without
 	// either it is "": the service is not asked, and the start goes on.
@@ -163,6 +167,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if c.ReleaseURL, err = origin("QITS_PROJECTS_RELEASE_URL", "release", c.Domain); err != nil {
+		return Config{}, err
+	}
+	if c.PublicURL, err = origin("QITS_PROJECTS_PUBLIC_URL", "projects", c.Domain); err != nil {
 		return Config{}, err
 	}
 	if c.NodesURL, err = nodesOrigin(c.Domain); err != nil {

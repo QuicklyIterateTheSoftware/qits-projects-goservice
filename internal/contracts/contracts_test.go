@@ -104,6 +104,8 @@ func TestConsumerPacts(t *testing.T) {
 				DeployedPactsDir: dir,
 				Required:         true,
 				Operations:       served,
+				// An event a consumer reads is published anew, by the recorded request.
+				Golden: golden(),
 				Request: provider.VerifyRequest{
 					ProviderBaseURL: f.url,
 					StateHandlers:   handlers,
@@ -409,9 +411,11 @@ func TestOpenAPI(t *testing.T) {
 
 // ownPacts are this service's calls to other services, built from the
 // providers' golden masters (their modules in go.mod): the platform
-// libraries' kits, and the calls to qits-idp's tokens API.
+// libraries' kits, and the calls to qits-idp's tokens API; and the events
+// every durable listener reads (listenerPacts, certificateEventsPact,
+// nodesEventPact), from the payloads their providers recorded.
 func ownPacts(t *testing.T) []contracts.ConsumerPact {
-	return contracts.Merge(t,
+	return contracts.Merge(t, append([]contracts.ConsumerPact{
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{Discover: auth.PactDiscover, JWKS: auth.PactJWKS, Mint: auth.PactMint,
 			// The gate (qits-3260): a caller's client pair, and a qits_tok_ value.
 			Grant: auth.PactGrant, IntrospectToken: auth.PactIntrospectToken}),
@@ -420,10 +424,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Listeners: []contracts.CatchUpListener{{ConsumerID: work.WrapperEndingsConsumer, Names: []string{"BranchDeliveryChanged"}},
 				{ConsumerID: projects.ConfigConsumer, Names: []string{"SCMPublishCommit"}},
 				{ConsumerID: work.NeedsConsumer, Names: []string{"ReleaseRequestStateChanged", "BranchDeliveryChanged"}},
-				{ConsumerID: desktriggers.ConsumerID, Names: []string{"AgentActivityChanged", "DeskWaitClosed", "EntityTransitioned",
-					"EntityCommented", "ReleaseRequestThreadCommented", "ApprovalRequirementChanged", "ReleaseRequestStateChanged",
-					"ReleaseRequestStalled", "TargetOomKilled", "ErrorIssueOpened", "AgentWaitClosed", "AgentObsolete", "AgentRemoved", "TargetConnectionChanged",
-					"TargetMaintenanceStarted", "TargetMaintenanceEnded", desktriggers.NameNodeDirectConnectionSuggested}},
+				{ConsumerID: desktriggers.ConsumerID, Names: desktriggers.New(&app.Deps{}).Listener().Names},
 				{ConsumerID: internalcert.ListenerID, Names: internalcert.Events}}}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		idpTokensPact(t),
@@ -433,7 +434,8 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 		workspacesPact(t),
 		nodesControlPact(t),
 		nodesEventPact(t),
-	)
+		certificateEventsPact(t),
+	}, listenerPacts(t)...)...)
 }
 
 func TestOwnPacts(t *testing.T) {

@@ -1,0 +1,20 @@
+{
+  "archetype": "TICKET",
+  "blocked": true,
+  "changedAt": "2026-01-01T00:00:00Z",
+  "changedBy": "dana.weber",
+  "changedByName": "dana.weber",
+  "createdBy": "contract-seeder",
+  "entityId": "00000000-0000-4000-8000-000000000002",
+  "neededBy": [
+    "00000000-0000-4000-8000-000000000003"
+  ],
+  "neededByQualifiedIds": [
+    "contract-00000001-2"
+  ],
+  "number": 1,
+  "projectId": "contract-00000001",
+  "qualifiedId": "contract-00000001-1",
+  "reason": "Waiting for the design of the hover card.",
+  "status": "IMPLEMENTING"
+}

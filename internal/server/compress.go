@@ -37,6 +37,7 @@ var writesItsOwnAnswer = map[string]bool{
 	apigen.OpStreamRefinementEvents.ID:               true,
 	apigen.OpGetRefinementPromptAttachmentContent.ID: true,
 	apigen.OpGetWorkDossierAssetContent.ID:           true,
+	apigen.OpGetImageContent.ID:                      true,
 }
 
 var gzipWriters = sync.Pool{New: func() any {

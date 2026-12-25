@@ -1,7 +1,9 @@
 package projects_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,5 +51,60 @@ func TestThePlatformsDeskCreatesAProject(t *testing.T) {
 	made := create(token(platform, desk...), "nodes")
 	if code, raw := env.Call(t, "DELETE", base+"/"+made, token(platform, desk...), nil); code != http.StatusForbidden {
 		t.Fatalf("the desk deletes a project: %d %s", code, raw)
+	}
+}
+
+// An ad-hoc admin agent's token creates a project, of whatever project the
+// agent is; the same token without qits:admin-agent, an ordinary agent's,
+// creates none (qits-5065).
+func TestAnAdminAgentCreatesAProject(t *testing.T) {
+	env := testkit.Start(t)
+	const base, sub = "/projects/api/projects", "tok-agent-fox"
+	admin := env.Idp.Person(t, "qits:admin")
+	slugs := func() []string {
+		t.Helper()
+		code, raw := env.Call(t, "GET", base, admin, nil)
+		var list struct {
+			Entries []struct{ Project struct{ Slug string } }
+		}
+		if err := json.Unmarshal(raw, &list); code != http.StatusOK || err != nil {
+			t.Fatalf("the projects: %d %s %v", code, raw, err)
+		}
+		out := []string{}
+		for _, e := range list.Entries {
+			out = append(out, e.Project.Slug)
+		}
+		return out
+	}
+	create := func(bearer, name string) (int, []byte) {
+		t.Helper()
+		return env.Call(t, "POST", base, bearer, map[string]any{"name": name, "slug": name,
+			"dns": map[string]string{"domain": name + ".test.eu", "type": "A", "value": "203.0.113.9"}})
+	}
+	if code, raw := create(admin, "acme"); code != http.StatusOK {
+		t.Fatalf("the agent's own project: %d %s", code, raw)
+	}
+	_, raw := env.Call(t, "GET", base, admin, nil)
+	_, rest, _ := strings.Cut(string(raw), `"id":"`)
+	own, _, _ := strings.Cut(rest, `"`)
+	agent := func(kind string, more ...string) string {
+		return env.Idp.MintClaims(t, map[string]any{"sub": sub, "context_kind": kind, "project": own},
+			append([]string{"qits:agent", "clients/" + sub}, more...)...)
+	}
+
+	for _, kind := range []string{"workspace", "workspace-admin"} { // the role decides, not the kind
+		if code, raw := create(agent(kind), "nodes"); code != http.StatusForbidden {
+			t.Errorf("%s without qits:admin-agent: %d %s", kind, code, raw)
+		}
+	}
+	if got := slugs(); !slices.Equal(got, []string{"acme"}) {
+		t.Fatalf("after the refusals: %v", got)
+	}
+	code, raw := create(agent("workspace-admin", "qits:admin-agent"), "nodes")
+	if code != http.StatusOK {
+		t.Fatalf("the admin agent: %d %s", code, raw)
+	}
+	if got := slugs(); len(got) != 2 || !slices.Contains(got, "nodes") {
+		t.Errorf("the projects afterwards: %v", got)
 	}
 }

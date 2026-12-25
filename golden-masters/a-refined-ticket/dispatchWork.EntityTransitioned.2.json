@@ -1,0 +1,19 @@
+{
+  "entities": [
+    {
+      "archetype": "TICKET",
+      "changedBy": "dev",
+      "entityId": "00000000-0000-4000-8000-000000000002",
+      "neededBy": [],
+      "neededByQualifiedIds": [],
+      "number": 1,
+      "projectId": "contract-00000001",
+      "qualifiedId": "contract-00000001-1",
+      "slug": "database-runs-out-of-connection-slots-during-deploys",
+      "status": "IMPLEMENTING",
+      "statusBefore": "READY_FOR_DEV",
+      "title": "Database runs out of connection slots during deploys"
+    }
+  ],
+  "transitionedAt": "2026-01-01T00:00:00Z"
+}

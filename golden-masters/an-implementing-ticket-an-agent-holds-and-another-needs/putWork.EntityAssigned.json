@@ -1,0 +1,25 @@
+{
+  "archetype": "TICKET",
+  "assignedAt": "2026-01-01T00:00:00Z",
+  "assignee": "dana.weber",
+  "assigneeId": "00000000-0000-4000-8000-000000000004",
+  "assigneeType": "USER",
+  "changedBy": "dana.weber",
+  "changedByName": "dana.weber",
+  "claimed": true,
+  "entityId": "00000000-0000-4000-8000-000000000002",
+  "neededBy": [
+    "00000000-0000-4000-8000-000000000003"
+  ],
+  "neededByQualifiedIds": [
+    "contract-00000001-2"
+  ],
+  "number": 1,
+  "previousAssignee": "developer",
+  "previousAssigneeId": "00000000-0000-4000-8000-000000000005",
+  "previousAssigneeType": "AGENT",
+  "projectId": "contract-00000001",
+  "qualifiedId": "contract-00000001-1",
+  "status": "IMPLEMENTING",
+  "title": "Shared work-id renderer"
+}

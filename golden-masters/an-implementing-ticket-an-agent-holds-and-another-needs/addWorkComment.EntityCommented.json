@@ -1,0 +1,26 @@
+{
+  "archetype": "TICKET",
+  "author": "00000000-0000-4000-8000-000000000005",
+  "authorAgentOf": "contract-00000001-2",
+  "authorName": "tok-workspace-agent-contract",
+  "changedBy": "tok-workspace-agent-contract",
+  "commentId": "00000000-0000-4000-8000-000000000004",
+  "commentedAt": "2026-01-01T00:00:00Z",
+  "entityId": "00000000-0000-4000-8000-000000000002",
+  "mentions": [
+    "developer",
+    "desk"
+  ],
+  "neededBy": [
+    "00000000-0000-4000-8000-000000000003"
+  ],
+  "neededByQualifiedIds": [
+    "contract-00000001-2"
+  ],
+  "number": 1,
+  "projectId": "contract-00000001",
+  "qualifiedId": "contract-00000001-1",
+  "rootEntityId": "00000000-0000-4000-8000-000000000002",
+  "rootQualifiedId": "contract-00000001-1",
+  "title": "Shared work-id renderer"
+}

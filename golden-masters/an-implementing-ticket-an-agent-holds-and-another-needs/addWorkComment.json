@@ -1,0 +1,12 @@
+{
+  "comment": {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "author": "00000000-0000-4000-8000-000000000005",
+    "authorName": null,
+    "authorAgentOf": "contract-00000001-2",
+    "body": "@developer when does this ship? @desk contract-00000001-2 waits for it.",
+    "createdAt": "2026-01-01T00:00:00Z",
+    "updatedAt": "2026-01-01T00:00:00Z",
+    "editable": true
+  }
+}

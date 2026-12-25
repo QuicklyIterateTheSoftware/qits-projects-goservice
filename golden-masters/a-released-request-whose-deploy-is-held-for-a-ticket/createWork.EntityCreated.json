@@ -1,0 +1,13 @@
+{
+  "archetype": "ISSUE",
+  "changedBy": "dev",
+  "createdAt": "2026-01-01T00:00:00Z",
+  "entityId": "00000000-0000-4000-8000-000000000005",
+  "number": 2,
+  "projectId": "contract-00000001",
+  "qualifiedId": "contract-00000001-2",
+  "rootEntityId": "00000000-0000-4000-8000-000000000005",
+  "rootQualifiedId": "contract-00000001-2",
+  "status": "OPEN",
+  "title": "Deploy held: contract-service@2026.101.100400 in dev"
+}

@@ -1,0 +1,19 @@
+{
+  "entities": [
+    {
+      "archetype": "ISSUE",
+      "changedBy": "dev",
+      "entityId": "00000000-0000-4000-8000-000000000003",
+      "neededBy": [],
+      "neededByQualifiedIds": [],
+      "number": 1,
+      "projectId": "contract-00000001",
+      "qualifiedId": "contract-00000001-1",
+      "slug": "lift-the-runner-lease",
+      "status": "RESOLVED",
+      "statusBefore": "OPEN",
+      "title": "Lift the runner lease"
+    }
+  ],
+  "transitionedAt": "2026-01-01T00:00:00Z"
+}

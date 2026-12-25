@@ -2,6 +2,7 @@
   "formatVersion": 1,
   "provider": "qits-projects",
   "publishesRecorded": true,
+  "payloadsRecorded": true,
   "states": [
     {
       "name": "a bug ticket in detail",
@@ -209,6 +210,24 @@
           },
           "publishes": [
             "EntityBlockChanged"
+          ],
+          "events": [
+            {
+              "name": "EntityBlockChanged",
+              "file": "a-bug-ticket-in-detail/setWorkBlocked.EntityBlockChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -415,6 +434,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-dropped-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -517,6 +554,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-dropped-ticket/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -757,6 +812,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-maintenance-ticket-in-detail/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -769,6 +842,31 @@
       },
       "dependsOn": [],
       "operations": [
+        {
+          "operationId": "addImage",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/images",
+          "body": {
+            "label": "Login page",
+            "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          },
+          "status": 201,
+          "file": "a-project-exists/addImage.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [
+              "$.path",
+              "$.url",
+              "$.markdown"
+            ],
+            "listFilteredTo": null
+          }
+        },
         {
           "operationId": "createWork",
           "method": "POST",
@@ -798,6 +896,26 @@
           },
           "publishes": [
             "EntityCreated"
+          ],
+          "events": [
+            {
+              "name": "EntityCreated",
+              "file": "a-project-exists/createWork.EntityCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -813,6 +931,23 @@
           },
           "publishes": [
             "ProjectDeleted"
+          ],
+          "events": [
+            {
+              "name": "ProjectDeleted",
+              "file": "a-project-exists/deleteProject.ProjectDeleted.json",
+              "frozen": {
+                "ids": [
+                  "$.projectId"
+                ],
+                "instants": [
+                  "$.deletedAt"
+                ],
+                "strings": [
+                  "$.slug"
+                ]
+              }
+            }
           ]
         },
         {
@@ -880,6 +1015,23 @@
           },
           "publishes": [
             "ProjectChanged"
+          ],
+          "events": [
+            {
+              "name": "ProjectChanged",
+              "file": "a-project-exists/reconcileProject.ProjectChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.projectId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.slug"
+                ]
+              }
+            }
           ]
         },
         {
@@ -996,6 +1148,23 @@
           },
           "publishes": [
             "ProjectChanged"
+          ],
+          "events": [
+            {
+              "name": "ProjectChanged",
+              "file": "a-project-named-by-its-slug/reconcileProject.ProjectChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.projectId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.slug"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -1040,6 +1209,82 @@
           },
           "publishes": [
             "ProjectCreated"
+          ],
+          "events": [
+            {
+              "name": "ProjectCreated",
+              "file": "a-project-slug-that-names-no-project/createProject.ProjectCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.projectId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": [
+                  "$.slug"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a project slug whose wrapper states name sources",
+      "slug": "a-project-slug-whose-wrapper-states-name-sources",
+      "params": {
+        "slug": "contract-00000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "createProject",
+          "method": "POST",
+          "path": "/projects/api/projects",
+          "body": {
+            "name": "Contract project",
+            "slug": "{slug}",
+            "description": "Created by the contract.",
+            "dns": {
+              "domain": "example.test.eu",
+              "type": "A",
+              "value": "203.0.113.9"
+            }
+          },
+          "status": 200,
+          "file": "a-project-slug-whose-wrapper-states-name-sources/createProject.json",
+          "frozen": {
+            "ids": [
+              "$.project.id"
+            ],
+            "instants": [],
+            "strings": [
+              "$.project.slug",
+              "$.wrapper.name",
+              "$.wrapper.cloneUrl"
+            ],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "ProjectCreated"
+          ],
+          "events": [
+            {
+              "name": "ProjectCreated",
+              "file": "a-project-slug-whose-wrapper-states-name-sources/createProject.ProjectCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.projectId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": [
+                  "$.slug"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -1323,6 +1568,49 @@
       ]
     },
     {
+      "name": "a project whose wrapper states name sources",
+      "slug": "a-project-whose-wrapper-states-name-sources",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "slug": "contract-00000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "reconcileProject",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/reconcile",
+          "status": 200,
+          "file": "a-project-whose-wrapper-states-name-sources/reconcileProject.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "ProjectChanged"
+          ],
+          "events": [
+            {
+              "name": "ProjectChanged",
+              "file": "a-project-whose-wrapper-states-name-sources/reconcileProject.ProjectChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.projectId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.slug"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "a project with a pitch",
       "slug": "a-project-with-a-pitch",
       "params": {
@@ -1356,6 +1644,24 @@
           },
           "publishes": [
             "PitchChanged"
+          ],
+          "events": [
+            {
+              "name": "PitchChanged",
+              "file": "a-project-with-a-pitch/addPitchVersion.PitchChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.pitchId",
+                  "$.repositoryId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1379,6 +1685,24 @@
           },
           "publishes": [
             "PitchChanged"
+          ],
+          "events": [
+            {
+              "name": "PitchChanged",
+              "file": "a-project-with-a-pitch/archivePitch.PitchChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.pitchId",
+                  "$.repositoryId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1418,6 +1742,24 @@
           },
           "publishes": [
             "PitchChanged"
+          ],
+          "events": [
+            {
+              "name": "PitchChanged",
+              "file": "a-project-with-a-pitch/createPitch.PitchChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.pitchId",
+                  "$.repositoryId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1471,6 +1813,76 @@
               "$.pitches[*].updatedAt"
             ],
             "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a project with an image",
+      "slug": "a-project-with-an-image",
+      "params": {
+        "imageId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "deleteImage",
+          "method": "DELETE",
+          "path": "/projects/api/images/{imageId}",
+          "status": 204,
+          "file": "a-project-with-an-image/deleteImage.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getImage",
+          "method": "GET",
+          "path": "/projects/api/images/{imageId}",
+          "status": 200,
+          "file": "a-project-with-an-image/getImage.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [
+              "$.path",
+              "$.url",
+              "$.markdown"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getImageContent",
+          "method": "GET",
+          "path": "/projects/api/images/{imageId}/content",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Type": "image/png",
+            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+            "Cache-Control": "private, max-age=300"
+          },
+          "file": null,
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "responseHeaders": [
+              "Content-Type",
+              "Content-Security-Policy",
+              "X-Content-Type-Options",
+              "Content-Disposition",
+              "Cache-Control"
+            ],
             "listFilteredTo": null
           }
         }
@@ -1551,6 +1963,43 @@
           "publishes": [
             "EntityCommented",
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityCommented",
+              "file": "a-project-with-an-open-issue/setWorkStatus.EntityCommented.json",
+              "frozen": {
+                "ids": [
+                  "$.commentId",
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.commentedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "a-project-with-an-open-issue/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -1593,6 +2042,24 @@
           },
           "publishes": [
             "IdeaArchived"
+          ],
+          "events": [
+            {
+              "name": "IdeaArchived",
+              "file": "a-project-with-ideas/archiveIdea.IdeaArchived.json",
+              "frozen": {
+                "ids": [
+                  "$.ideaId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1718,6 +2185,24 @@
           },
           "publishes": [
             "IdeaUpdated"
+          ],
+          "events": [
+            {
+              "name": "IdeaUpdated",
+              "file": "a-project-with-ideas/patchIdea.IdeaUpdated.json",
+              "frozen": {
+                "ids": [
+                  "$.ideaId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1741,6 +2226,24 @@
           },
           "publishes": [
             "IdeaUnarchived"
+          ],
+          "events": [
+            {
+              "name": "IdeaUnarchived",
+              "file": "a-project-with-ideas/unarchiveIdea.IdeaUnarchived.json",
+              "frozen": {
+                "ids": [
+                  "$.ideaId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -1779,6 +2282,24 @@
           },
           "publishes": [
             "IdeaCreated"
+          ],
+          "events": [
+            {
+              "name": "IdeaCreated",
+              "file": "a-project-with-no-work/createIdea.IdeaCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.ideaId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1809,6 +2330,26 @@
           },
           "publishes": [
             "EntityCreated"
+          ],
+          "events": [
+            {
+              "name": "EntityCreated",
+              "file": "a-project-with-no-work/createWork.EntityCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1937,6 +2478,24 @@
           },
           "publishes": [
             "IdeaUpdated"
+          ],
+          "events": [
+            {
+              "name": "IdeaUpdated",
+              "file": "a-project-with-three-ideas-one-with-a-priority/patchIdea.IdeaUpdated.json",
+              "frozen": {
+                "ids": [
+                  "$.ideaId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -1957,6 +2516,24 @@
           },
           "publishes": [
             "IdeaUpdated"
+          ],
+          "events": [
+            {
+              "name": "IdeaUpdated",
+              "file": "a-project-with-three-ideas-one-with-a-priority/reprioritizeIdea.IdeaUpdated.json",
+              "frozen": {
+                "ids": [
+                  "$.ideaId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -2127,6 +2704,42 @@
           "publishes": [
             "EntityAssigned",
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "a-ready-for-dev-epic/dispatchWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.assigneeId",
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.assignee",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "a-ready-for-dev-epic/dispatchWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -2229,6 +2842,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-ready-for-dev-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -2262,6 +2893,42 @@
           "publishes": [
             "EntityAssigned",
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "a-ready-for-dev-ticket/dispatchWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.assigneeId",
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.assignee",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "a-ready-for-dev-ticket/dispatchWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -2377,6 +3044,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-ready-for-dev-ticket/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -2410,6 +3095,58 @@
           "publishes": [
             "EntityAssigned",
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "a-refined-epic/dispatchWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.assigneeId",
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.assignee",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "a-refined-epic/dispatchWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "a-refined-epic/dispatchWork.EntityTransitioned.2.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -2512,6 +3249,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-refined-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -2545,6 +3300,58 @@
           "publishes": [
             "EntityAssigned",
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "a-refined-ticket/dispatchWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.assigneeId",
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.assignee",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "a-refined-ticket/dispatchWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "a-refined-ticket/dispatchWork.EntityTransitioned.2.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -2635,6 +3442,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-refined-ticket/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -3091,6 +3916,26 @@
           },
           "publishes": [
             "EntityCreated"
+          ],
+          "events": [
+            {
+              "name": "EntityCreated",
+              "file": "a-released-request-whose-deploy-is-held-for-a-ticket/createWork.EntityCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -3130,6 +3975,26 @@
           },
           "publishes": [
             "EntityCreated"
+          ],
+          "events": [
+            {
+              "name": "EntityCreated",
+              "file": "a-reported-epic/createWorkChild.EntityCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -3150,6 +4015,26 @@
           },
           "publishes": [
             "EntityAssigned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "a-reported-epic/dispatchWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.assigneeId",
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.assignee",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -3252,6 +4137,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-reported-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -3457,6 +4360,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-reported-ticket/putWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -3479,6 +4400,24 @@
           },
           "publishes": [
             "EntityBlockChanged"
+          ],
+          "events": [
+            {
+              "name": "EntityBlockChanged",
+              "file": "a-reported-ticket/setWorkBlocked.EntityBlockChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -3505,6 +4444,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-reported-ticket/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -3546,6 +4503,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-reported-ticket/transitionWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -3775,6 +4750,26 @@
           },
           "publishes": [
             "EntityCreated"
+          ],
+          "events": [
+            {
+              "name": "EntityCreated",
+              "file": "a-ticket-made-from-an-error-issue/createWork.EntityCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -4055,6 +5050,27 @@
           },
           "publishes": [
             "EntityCommented"
+          ],
+          "events": [
+            {
+              "name": "EntityCommented",
+              "file": "a-ticket-with-a-comment/addWorkComment.EntityCommented.json",
+              "frozen": {
+                "ids": [
+                  "$.commentId",
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.commentedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -4602,6 +5618,26 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-verified-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId",
+                  "$.entities[*].parentId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId",
+                  "$.entities[*].parentQualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -4841,6 +5877,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-verifying-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -4950,6 +6004,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "a-verifying-ticket/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -5745,6 +6817,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "an-implemented-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -5778,6 +6868,42 @@
           "publishes": [
             "EntityAssigned",
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "an-implemented-ticket/dispatchWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.assigneeId",
+                  "$.entityId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.assignee",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "an-implemented-ticket/dispatchWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         },
         {
@@ -5875,6 +7001,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "an-implemented-ticket/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -5989,6 +7133,24 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "an-implementing-epic/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -6125,6 +7287,317 @@
           },
           "publishes": [
             "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "an-implementing-ticket/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an implementing ticket an agent holds and another needs",
+      "slug": "an-implementing-ticket-an-agent-holds-and-another-needs",
+      "params": {
+        "agentAuthorization": "Bearer contract-work-agent",
+        "authorization": "Bearer contract-dana.weber",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "ticketId": "00000000-0000-4000-8000-000000000002",
+        "waitingQualifiedId": "contract-00000001-2",
+        "waitingTicketId": "00000000-0000-4000-8000-000000000003"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "addWorkComment",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/comments",
+          "headers": {
+            "Authorization": "{agentAuthorization}"
+          },
+          "body": {
+            "body": "@developer when does this ship? @desk {waitingQualifiedId} waits for it."
+          },
+          "status": 200,
+          "file": "an-implementing-ticket-an-agent-holds-and-another-needs/addWorkComment.json",
+          "frozen": {
+            "ids": [
+              "$.comment.id",
+              "$.comment.author"
+            ],
+            "instants": [
+              "$.comment.createdAt",
+              "$.comment.updatedAt"
+            ],
+            "strings": [
+              "$.comment.authorAgentOf",
+              "$.comment.body"
+            ],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "EntityCommented"
+          ],
+          "events": [
+            {
+              "name": "EntityCommented",
+              "file": "an-implementing-ticket-an-agent-holds-and-another-needs/addWorkComment.EntityCommented.json",
+              "frozen": {
+                "ids": [
+                  "$.author",
+                  "$.commentId",
+                  "$.entityId",
+                  "$.neededBy[*]",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.commentedAt"
+                ],
+                "strings": [
+                  "$.authorAgentOf",
+                  "$.neededByQualifiedIds[*]",
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "operationId": "patchWork",
+          "method": "PATCH",
+          "path": "/projects/api/work/{qualifiedId}",
+          "headers": {
+            "Authorization": "{authorization}"
+          },
+          "body": {
+            "assignee": null,
+            "expectedAssignee": "developer"
+          },
+          "status": 200,
+          "file": "an-implementing-ticket-an-agent-holds-and-another-needs/patchWork.json",
+          "frozen": {
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [
+              "$.projectSlug",
+              "$.qualifiedId"
+            ],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "EntityAssigned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "an-implementing-ticket-an-agent-holds-and-another-needs/patchWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId",
+                  "$.neededBy[*]",
+                  "$.previousAssigneeId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.neededByQualifiedIds[*]",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "operationId": "putWork",
+          "method": "PUT",
+          "path": "/projects/api/work/{qualifiedId}",
+          "headers": {
+            "Authorization": "{authorization}"
+          },
+          "body": {
+            "archetype": "TICKET",
+            "title": "Shared work-id renderer",
+            "status": "IMPLEMENTING",
+            "ticketType": "IMPROVEMENT",
+            "impetus": "Every list renders work ids in its own way.",
+            "acceptanceCriteria": [
+              "It does what it says."
+            ],
+            "assignee": "dana.weber",
+            "expectedAssignee": "developer"
+          },
+          "status": 200,
+          "file": "an-implementing-ticket-an-agent-holds-and-another-needs/putWork.json",
+          "frozen": {
+            "ids": [
+              "$.assigneeId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [
+              "$.projectSlug",
+              "$.qualifiedId"
+            ],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "EntityAssigned",
+            "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityAssigned",
+              "file": "an-implementing-ticket-an-agent-holds-and-another-needs/putWork.EntityAssigned.json",
+              "frozen": {
+                "ids": [
+                  "$.assigneeId",
+                  "$.entityId",
+                  "$.neededBy[*]",
+                  "$.previousAssigneeId"
+                ],
+                "instants": [
+                  "$.assignedAt"
+                ],
+                "strings": [
+                  "$.neededByQualifiedIds[*]",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            },
+            {
+              "name": "EntityTransitioned",
+              "file": "an-implementing-ticket-an-agent-holds-and-another-needs/putWork.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "operationId": "setWorkBlocked",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/blocked",
+          "headers": {
+            "Authorization": "{authorization}"
+          },
+          "body": {
+            "blocked": true,
+            "reason": "Waiting for the design of the hover card."
+          },
+          "status": 200,
+          "file": "an-implementing-ticket-an-agent-holds-and-another-needs/setWorkBlocked.json",
+          "frozen": {
+            "instants": [],
+            "strings": [
+              "$.block.qualifiedId"
+            ],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "EntityBlockChanged"
+          ],
+          "events": [
+            {
+              "name": "EntityBlockChanged",
+              "file": "an-implementing-ticket-an-agent-holds-and-another-needs/setWorkBlocked.EntityBlockChanged.json",
+              "frozen": {
+                "ids": [
+                  "$.entityId",
+                  "$.neededBy[*]"
+                ],
+                "instants": [
+                  "$.changedAt"
+                ],
+                "strings": [
+                  "$.neededByQualifiedIds[*]",
+                  "$.projectId",
+                  "$.qualifiedId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "operationId": "setWorkStatus",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/status",
+          "headers": {
+            "Authorization": "{authorization}"
+          },
+          "body": {
+            "target": "IMPLEMENTED"
+          },
+          "status": 200,
+          "file": "an-implementing-ticket-an-agent-holds-and-another-needs/setWorkStatus.json",
+          "frozen": {
+            "ids": [
+              "$.assigneeId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt"
+            ],
+            "strings": [
+              "$.projectSlug",
+              "$.qualifiedId"
+            ],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "EntityTransitioned"
+          ],
+          "events": [
+            {
+              "name": "EntityTransitioned",
+              "file": "an-implementing-ticket-an-agent-holds-and-another-needs/setWorkStatus.EntityTransitioned.json",
+              "frozen": {
+                "ids": [
+                  "$.entities[*].entityId",
+                  "$.entities[*].neededBy[*]"
+                ],
+                "instants": [
+                  "$.transitionedAt"
+                ],
+                "strings": [
+                  "$.entities[*].neededByQualifiedIds[*]",
+                  "$.entities[*].projectId",
+                  "$.entities[*].qualifiedId"
+                ]
+              }
+            }
           ]
         }
       ]
@@ -6501,6 +7974,21 @@
           },
           "publishes": [
             "ProjectCreated"
+          ],
+          "events": [
+            {
+              "name": "ProjectCreated",
+              "file": "no-qits-project-exists/createProject.ProjectCreated.json",
+              "frozen": {
+                "ids": [
+                  "$.projectId"
+                ],
+                "instants": [
+                  "$.createdAt"
+                ],
+                "strings": []
+              }
+            }
           ]
         }
       ]

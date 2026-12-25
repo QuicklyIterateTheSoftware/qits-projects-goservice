@@ -1514,6 +1514,38 @@ components:
         below:
           type: string
           description: "The idea this one then sits directly below: its logical id or its UUID."
+    ImageDto:
+      type: object
+      description: "An image of the image store, without its bytes."
+      required: [id, projectId, projectSlug, label, mimeType, size, createdAt, path, url, markdown]
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        projectSlug:
+          type: string
+          description: "The project's slug, beside its id."
+        label:
+          type: [string, "null"]
+        mimeType:
+          type: string
+          description: "image/png, image/jpeg, image/gif or image/webp, read from the bytes."
+        size:
+          type: integer
+          format: int32
+          description: "The image's size in bytes."
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        path:
+          type: string
+          description: "Where its bytes are served: /projects/api/images/{id}/content."
+        url:
+          type: string
+          description: "The path on the service's public address."
+        markdown:
+          type: string
+          description: "The Markdown line that shows the image: ![<label or image>](<url>)."
     Instant:
       type: string
       format: date-time
@@ -1810,6 +1842,16 @@ components:
         dataBase64:
           type: string
           pattern: \S
+    NewImage:
+      type: object
+      required: [dataBase64]
+      properties:
+        dataBase64:
+          type: string
+          description: "The image's bytes, standard base64: padding optional, no line breaks."
+        label:
+          type: [string, "null"]
+          description: "One line; blank is none."
     NewDesign:
       type: object
       required: [title, html]
@@ -2894,8 +2936,12 @@ components:
           type: string
         url:
           type: string
+          description: "Where its bytes are served, on the service's public address:
+            <origin>/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content."
         markdown:
           type: string
+          description: "The Markdown line that shows the figure: ![<label>](<url>), the label's
+            backslashes and brackets escaped."
         pageIds:
           type: array
           items:
@@ -2935,8 +2981,12 @@ components:
           type: string
         url:
           type: string
+          description: "Where its bytes are served, on the service's public address:
+            <origin>/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content."
         markdown:
           type: string
+          description: "The Markdown line that shows the figure: ![<label>](<url>), the label's
+            backslashes and brackets escaped."
     WorkDossierAssetList:
       description: "The figures a dossier inlines, by label."
       type: object
@@ -4547,6 +4597,157 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:desk
+  /projects/api/images/{id}:
+    get:
+      summary: One image of the image store
+      description: "The image's metadata, the same shape addImage answers: no bytes, getImageContent\
+        \ serves those. A caller bound to another project gets the 404 of an unknown id."
+      operationId: getImage
+      x-qits-action:
+        version: 1
+        command: images show
+        summary: "Show one image of the image store: its id, type, size and URL, and the Markdown line that
+          shows it."
+        notes:
+        - "-o json adds its project, label, path and when it was uploaded."
+        - "Refusals: 404 no such image, or one of another project."
+        examples:
+        - "qits images show --id 0194f3c2-..."
+        - "qits images show --id 0194f3c2-... -o json"
+        args:
+          id: { option: --id }
+        output:
+          columns: [id, mimeType, size, url, markdown]
+      parameters:
+      - name: id
+        description: "The image: its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageDto"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: "No such image, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Image Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+        - qits:system
+    delete:
+      summary: Delete one image of the image store
+      description: "Deletes the row and its bytes. Its uploader may, and qits:admin; any other caller\
+        \ is refused with a 403. A caller bound to another project gets the 404 of an unknown id."
+      operationId: deleteImage
+      x-qits-action:
+        version: 1
+        command: images delete
+        summary: "Delete an image you uploaded to the image store, bytes and all."
+        notes:
+        - "Only its uploader and qits:admin delete an image."
+        - "A comment, dossier page or prompt that links the image shows it as missing from then on:
+          nothing rewrites the links."
+        - "A browser that already fetched the image may keep its copy for up to five minutes, the time
+          its content may be cached."
+        - "Refusals: 403 an image someone else uploaded, 404 no such image or one of another project."
+        examples:
+        - "qits images delete --id 0194f3c2-..."
+        args:
+          id: { option: --id }
+      parameters:
+      - name: id
+        description: "The image: its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Neither the image's uploader nor qits:admin"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such image, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Image Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+  /projects/api/images/{id}/content:
+    get:
+      summary: "The bytes of one image of the image store, sandboxed"
+      description: "Served under the image's own type with Content-Security-Policy: sandbox,\
+        \ X-Content-Type-Options: nosniff, Content-Disposition: inline and private caching for five\
+        \ minutes. A caller bound to another project gets the 404 of an unknown id."
+      operationId: getImageContent
+      x-qits-raw: "an image, under its own type"
+      parameters:
+      - name: id
+        description: "The image: its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The image's bytes
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/gif: {}
+            image/webp: {}
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: "No such image, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Image Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+        - qits:system
   /projects/api/pins:
     get:
       summary: The container images a launch by this service would pull right now
@@ -6061,6 +6262,98 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+  /projects/api/projects/{projectId}/images:
+    post:
+      summary: Upload an image to the project's image store
+      description: "Stores a PNG, JPEG, GIF or WebP image of at most 5 MiB for the project and answers\
+        \ its URL and the Markdown line that shows it, for a comment, a dossier page or a prompt. The\
+        \ type is read from the bytes alone. The image is kept until it is deleted or its project is."
+      operationId: addImage
+      x-qits-action:
+        version: 1
+        command: images add
+        summary: "Upload an image to a project's image store, and print its URL and the Markdown line to
+          paste into a comment or a page."
+        notes:
+        - "Reads the payload, {\"dataBase64\":\"...\",\"label\":\"...\"}, on stdin and sends it unchanged.
+          dataBase64 is the image's bytes, base64 without line breaks; label is optional, one line,
+          and becomes the Markdown line's alt text."
+        - "PNG, JPEG, GIF and WebP only, read from the bytes, never from a name; at most 5 MiB. SVG,
+          text and anything else are refused."
+        - "With nothing on stdin (a terminal, or empty) it sends nothing and prints the payload's JSON
+          schema."
+        - "Refusals: 400 not an image of those types, 403 another project, 404 no such project, 413
+          larger than 5 MiB."
+        examples:
+        - "jq -n --arg d \"$(base64 -w0 shot.png)\" '{label:\"Login page\", dataBase64:$d}' | qits images
+          add --project qits"
+        - "qits images add --project qits </dev/null"
+        args:
+          projectId: { option: --project, completes: projects list }
+        stdin: body
+        output:
+          columns: [id, mimeType, size, url]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewImage"
+        required: true
+      responses:
+        "201":
+          description: "The image as stored"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageDto"
+        "400":
+          description: "Not a PNG, JPEG, GIF or WebP image, no valid base64, or a label of more than one line"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "An agent or a desk outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "The name names several projects"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The image is larger than 5 MiB, or the body larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Image Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
   /projects/api/projects/{projectId}/reconcile:
     post:
       operationId: reconcileProject
@@ -7506,6 +7799,8 @@ paths:
         - qits:desk
   /projects/api/refinements/{id}/prompt-attachments/{attachmentId}/content:
     get:
+      description: "Served under the image's own type with Content-Security-Policy: sandbox and\
+        \ X-Content-Type-Options: nosniff, and not cached without asking again."
       operationId: getRefinementPromptAttachmentContent
       x-qits-raw: "an image"
       parameters:
@@ -9380,6 +9675,8 @@ paths:
         notes:
         - "`qits work dossier inline` adds one. -o json adds its type, its URL and the ids of the
           pages that name it."
+        - "The URL, which the Markdown line holds too, answers the figure's bytes to your bearer: `curl
+          -H \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <url>`."
         - "Refusals: 404 an item that is not an epic."
         examples:
         - "qits work --entity qits-100 dossier assets"
@@ -9442,6 +9739,8 @@ paths:
           belongs to another epic, and the page shows it broken."
         - "The table prints the Markdown line alone; -o json prints the figure's id, kind, label and
           URL too."
+        - "The address in the line answers the figure's bytes to your bearer: `curl -H
+          \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <address>`."
         - "Refusals: 403 another project, 404 an item that is not an epic or no such figure in its
           refinement."
         examples:
@@ -9640,6 +9939,10 @@ paths:
         notes:
         - "Read a page before you rewrite it: `qits work dossier put` needs the version this
           answers, and a page is somebody's prose."
+        - "To see a figure of the page, fetch its address, https://projects.qits.<domain>/projects/api/work/...,
+          with your bearer: `curl -H \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <address>`.
+          Send the bearer to no other host. An older page names a figure as /epics/..., which nothing
+          serves: `qits work dossier assets` lists the address that is served."
         - "Refusals: 404 no such item or no such page."
         examples:
         - "qits work --entity qits-100 dossier get --page data-flow"

@@ -117,3 +117,19 @@ func TestSelf(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+// A caller's author name is its agent id when that is a UUID, else its
+// principal's name; an anonymous caller has none.
+func TestAuthor(t *testing.T) {
+	const agent = "0194f3c2-0000-7000-8000-00000000000a"
+	for want, c := range map[string]caller.Caller{
+		agent: with(t, jwt.MapClaims{"agent": agent, "preferred_username": "p"}, ""),
+		"p":   with(t, jwt.MapClaims{"agent": "not-a-uuid", "preferred_username": "p"}, ""),
+		"s1":  with(t, nil, ""),
+		"":    caller.From(context.Background()),
+	} {
+		if got := c.Author(); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

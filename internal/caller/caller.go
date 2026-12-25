@@ -6,6 +6,7 @@ package caller
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -134,6 +135,18 @@ func (c Caller) Name() string {
 	}
 	return c.claims.Subject
 }
+
+// Author is the one name a caller writes under: its agent claim when that is
+// a UUID, else its principal's name (Java EntitiesPrincipal.commentAuthor); ""
+// for none. A comment's author and an image's uploader are this name.
+func (c Caller) Author() string {
+	if a := c.Claim("agent"); agentID.MatchString(a) {
+		return a
+	}
+	return c.Name()
+}
+
+var agentID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // IsDesk is true for the delivery desk's token: qits:desk without a wider
 // role (Java AgentAccess.isDesk).

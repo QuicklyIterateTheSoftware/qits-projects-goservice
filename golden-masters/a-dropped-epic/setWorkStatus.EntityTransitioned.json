@@ -1,0 +1,19 @@
+{
+  "entities": [
+    {
+      "archetype": "EPIC",
+      "changedBy": "dev",
+      "entityId": "00000000-0000-4000-8000-000000000001",
+      "neededBy": [],
+      "neededByQualifiedIds": [],
+      "number": 1,
+      "projectId": "contract-00000001",
+      "qualifiedId": "contract-00000001-1",
+      "slug": "work-item-actions",
+      "status": "REPORTED",
+      "statusBefore": "DROPPED",
+      "title": "Work item actions"
+    }
+  ],
+  "transitionedAt": "2026-01-01T00:00:00Z"
+}

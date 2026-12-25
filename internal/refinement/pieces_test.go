@@ -178,6 +178,12 @@ func TestPromptAttachments(t *testing.T) {
 		res.Header.Get("Cache-Control") != "no-cache" {
 		t.Fatal(res.StatusCode, res.Header)
 	}
+	if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options is %q", got)
+	}
+	if got := res.Header.Get("Content-Security-Policy"); got != "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" {
+		t.Errorf("Content-Security-Policy is %q", got)
+	}
 	f.refused(404, "No such attachment", "GET", base+"/nope/content", f.admin, nil)
 
 	f.must(200, "POST", "/work/"+qid+"/dossier-assets", f.admin, map[string]any{"sourceId": id, "kind": "IMAGE"})
@@ -230,6 +236,39 @@ func TestFigures(t *testing.T) {
 	f.env.Deps.DB.Close()
 	if _, err := figures.Figure(bg, "e", sketch, "IMAGE"); err == nil {
 		t.Fatal("a database that does not answer")
+	}
+}
+
+// A figure a dossier page still names stays in use in the room (inUse) when
+// another page lets it go, without a reference too, and the room's own
+// delete takes the source alone: the dossier keeps its copy (qits-5256).
+func TestAFigureAPageNamesStaysInUse(t *testing.T) {
+	f := setup(t)
+	qid := f.item("alpha", "EPIC", "e", "REPORTED")
+	f.open(qid)
+	design := f.must(201, "POST", "/refinements/1/designs", f.admin, map[string]any{"title": "Page", "html": "<p>"})["id"].(string)
+	item := "/work/" + qid
+	f.must(200, "POST", item+"/dossier-assets", f.admin, map[string]any{"sourceId": design, "kind": "DESIGN"})
+	f.must(201, "POST", item+"/dossier", f.admin, map[string]any{"title": "One", "body": "/epics/e/dossier-assets/" + design + "/content"})
+	f.must(201, "POST", item+"/dossier", f.admin,
+		map[string]any{"title": "Two", "body": "https://projects.example.test/projects/api" + item + "/dossier-assets/" + design + "/content"})
+	if _, err := f.env.Deps.DB.Exec(bg, "delete from dossier_page_asset using dossier_page where page_id = id and slug = 'two'"); err != nil {
+		t.Fatal(err)
+	}
+	inUse := func() any {
+		return f.must(200, "GET", "/refinements/1/designs", f.admin, nil)["designs"].([]any)[0].(map[string]any)["inUse"]
+	}
+	f.must(200, "DELETE", item+"/dossier/one", f.admin, nil)
+	if inUse() != true {
+		t.Fatal("the figure a page names is not in use")
+	}
+	f.must(204, "DELETE", "/refinements/1/designs/"+design, f.admin, nil)
+	if list := f.must(200, "GET", item+"/dossier-assets", f.admin, nil)["assets"].([]any); len(list) != 1 {
+		t.Fatal("the room's delete took the dossier's copy", list)
+	}
+	f.must(200, "DELETE", item+"/dossier/two", f.admin, nil)
+	if list := f.must(200, "GET", item+"/dossier-assets", f.admin, nil)["assets"].([]any); len(list) != 0 {
+		t.Fatal("no page names the figure any more", list)
 	}
 }
 

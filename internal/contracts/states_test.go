@@ -396,6 +396,15 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("name", "Contract-"+tok, "projectId", p.id), []string{tok}}
 	},
 	"two-projects-exist": twoProjectsExist,
+	// qits-5210: an image the seeder uploaded to the project.
+	"a-project-with-an-image": func(t testing.TB, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		image := b.call(seederName, "POST", "/projects/"+p.id+"/images", map[string]any{
+			"label": "Login page", "dataBase64": base64.StdEncoding.EncodeToString(figurePNG),
+		})["id"].(string)
+		return seeded{params("projectId", p.id, "imageId", image), []string{tok}}
+	},
 
 	"a-project-with-refined-work": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
@@ -1087,7 +1096,7 @@ func workInDetail(focus string) stateSetup {
 		b.sql("insert into dossier_asset (id, epic_id, kind, mime_type, label, bytes, created_at) values ($1, $2, 'IMAGE', 'image/png', 'Export data flow', $3, now())",
 			figure, epic.id, figurePNG)
 		flowPage := b.page(epic, "Data flow", "The export reads the invoices once and streams them out:\n\n"+
-			"![Export data flow](/epics/"+epic.id+"/dossier-assets/"+figure+"/content)\n\n"+
+			"![Export data flow]("+testkit.PublicURL+"/projects/api/work/"+epic.qid+"/dossier-assets/"+figure+"/content)\n\n"+
 			"1. the list sends its filter\n2. the service streams the rows\n3. the browser saves the file\n")
 		b.page(epic, "Rollout", "Ship the CSV export first. The PDF export follows once the accountants confirm the columns.")
 		taxes := b.epic(p, "Tax rates per country", "Bill each country at its own VAT rate.")

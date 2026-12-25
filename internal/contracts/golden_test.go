@@ -68,6 +68,8 @@ var served = []string{
 	"listWrapperClosings",
 	// qits-5036: the work whose holder is gone.
 	"listOrphanedWork",
+	// qits-5210: the image store.
+	"addImage", "getImage", "getImageContent", "deleteImage",
 }
 
 // offThread are the events this service publishes off the request, as the Java service did: when
@@ -77,12 +79,18 @@ var offThread = map[string]bool{"RefinementRoomChanged": true, "NamedAgentStateC
 // TestGoldenMasters keeps this service's golden masters current (golden-masters/, published as
 // qits-projects-goservice-golden-masters): each recorded request, as the recorded caller, against a
 // fresh backend in the interaction's provider state (states_test.go), the answer and the events it
-// published held to the recording. The set started as the Java service's recordings of the served
-// operations (qits-3398). With QITS_GOLDEN_UPDATE=true the answers and the index's publishes are
-// written again from this service's run.
+// published, with their payloads (qits-5244), held to the recording. The set started as the Java
+// service's recordings of the served operations (qits-3398). With QITS_GOLDEN_UPDATE=true the
+// answers, the payloads and the index's publishes are written again from this service's run.
 func TestGoldenMasters(t *testing.T) {
+	contracts.CheckGoldenMasters(t, golden())
+}
+
+// golden is how the golden masters are replayed, for TestGoldenMasters and for a consumer's pact of
+// an event (TestConsumerPacts). Every state has a backend, and so a bus, of its own.
+func golden() contracts.GoldenOptions {
 	var current *backend
-	contracts.CheckGoldenMasters(t, contracts.GoldenOptions{
+	return contracts.GoldenOptions{
 		Operations: served,
 		State: func(t *testing.T, state string) contracts.GoldenState {
 			setup := setupOf(t, state)
@@ -93,24 +101,22 @@ func TestGoldenMasters(t *testing.T) {
 		// The recorded caller: the person dev with qits:admin and qits:system. A recorded
 		// Authorization replaces it.
 		Prepare: func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+current.consumer) },
-		Published: func() []string {
-			bus := current.env.Bus
-			names := bus.Names()
-			bus.Reset()
-			out := []string{}
-			for _, name := range names {
-				if !offThread[name] {
-					out = append(out, name)
+		PublishedEvents: func() []contracts.PublishedEvent {
+			var out []contracts.PublishedEvent
+			for _, e := range current.env.Bus.Take() {
+				if !offThread[e.Name] {
+					out = append(out, contracts.PublishedEvent{Name: e.Name, Payload: e.Payload})
 				}
 			}
 			return out
 		},
 		VolatileParams: []string{
-			// A named agent's bearer: the recording holds "Bearer contract-ui-builder", the Java
-			// service's fixed token; this service's idp mints a JWT per run.
-			"authorization",
+			// The bearers of a named agent, a person and a work item's agent: the recordings hold
+			// "Bearer contract-<who>", the first of them the Java service's fixed token; this
+			// service's idp mints a JWT per run.
+			"authorization", "agentAuthorization",
 		},
-	})
+	}
 }
 
 // TestRoles holds the roles docs/openapi.yml names to the running service: every operation refuses a
@@ -157,6 +163,8 @@ var finerRules = func() map[string]string {
 		{"addPitchVersion", "only the pitch's agent adds a version", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
 		{"archivePitch", "only the pitch's agent archives it without an admin's role", []string{caller.Desk, caller.Agent, caller.System}},
 		{"editWorkComment", "only the comment's author edits it", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Agent}},
+		{"deleteImage", "only the image's uploader and qits:admin delete it; the recorded image is the seeder's",
+			[]string{caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent}},
 	} {
 		for _, role := range rule.callers {
 			out[rule.operation+" "+role] = rule.why

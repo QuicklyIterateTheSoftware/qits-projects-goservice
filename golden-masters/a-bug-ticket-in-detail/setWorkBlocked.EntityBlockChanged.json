@@ -1,0 +1,15 @@
+{
+  "archetype": "TICKET",
+  "blocked": false,
+  "changedAt": "2026-01-01T00:00:00Z",
+  "changedBy": "dev",
+  "createdBy": "contract-seeder",
+  "entityId": "00000000-0000-4000-8000-000000000001",
+  "neededBy": [],
+  "neededByQualifiedIds": [],
+  "number": 9,
+  "projectId": "contract-00000001",
+  "qualifiedId": "contract-00000001-9",
+  "reason": "The database team confirmed the new limit.",
+  "status": "IMPLEMENTING"
+}
