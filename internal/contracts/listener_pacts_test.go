@@ -119,9 +119,11 @@ type deskEvent struct {
 	consumes, exact, anyLength   []string
 	// publisher is the frame's: qits-workspaces' events are read only from it.
 	publisher string
-	// triggers are how many triggers the sources find in it, the projects it
-	// names known; -1 for AgentActivityChanged, which no source reads.
-	triggers int
+	// triggers are the ids of the sources that find a trigger in it, one per
+	// trigger in the sources' order, the projects it names known; nil for none.
+	triggers []string
+	// unread is set for AgentActivityChanged, which no source reads.
+	unread bool
 }
 
 // workspacesPublisher is the publisher the desk reads qits-workspaces' events from.
@@ -129,21 +131,21 @@ const workspacesPublisher = "qits-workspaces-goservice"
 
 // handleDesk gives the payload to every source of the desk triggers that reads
 // e.name (Source.Qualify), after the projects the payload names are made
-// known, and counts their triggers. AgentActivityChanged is read by no source
-// but by the listener itself (an idle desk wakes it), so it goes to OnFrame.
+// known, and holds their triggers to e.triggers. AgentActivityChanged is read
+// by no source but by the listener itself (an idle desk wakes it), so it goes to OnFrame.
 func (l *listenerDeps) handleDesk(e deskEvent) func(context.Context, []byte) error {
 	return func(ctx context.Context, payload []byte) error {
 		d := l.deps()
 		s := desktriggers.New(d)
 		f := frame(e.name, e.publisher, payload)
-		if e.triggers < 0 {
+		if e.unread {
 			return s.OnFrame(ctx, f)
 		}
 		q := store.New(d.DB)
 		if err := knowProjects(ctx, q, payload); err != nil {
 			return err
 		}
-		read, found := 0, 0
+		read, found := 0, []string(nil)
 		for _, src := range s.Sources {
 			if !slices.Contains(src.Names(), e.name) {
 				continue
@@ -153,13 +155,15 @@ func (l *listenerDeps) handleDesk(e deskEvent) func(context.Context, []byte) err
 			if err != nil {
 				return fmt.Errorf("the desk trigger source %s: %w", src.ID(), err)
 			}
-			found += len(got)
+			for range got {
+				found = append(found, src.ID())
+			}
 		}
 		if read == 0 {
 			return fmt.Errorf("no desk trigger source reads %s", e.name)
 		}
-		if found != e.triggers {
-			return fmt.Errorf("the desk trigger sources find %d triggers in %s, want %d", found, e.name, e.triggers)
+		if !slices.Equal(found, e.triggers) {
+			return fmt.Errorf("the desk trigger sources that find a trigger in %s are %v, want %v", e.name, found, e.triggers)
 		}
 		return nil
 	}
@@ -209,62 +213,63 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 	}{
 		{contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice"), []deskEvent{
 			// The desk's own turn ended: no work item.
-			{name: "AgentActivityChanged", scenario: "desk-idle", consumes: []string{"waitingSince"}, triggers: -1},
-			{name: "AgentActivityChanged", scenario: "agent-idle", consumes: []string{"workQualifiedId", "workId", "waitingSince"}, triggers: -1},
-			{name: "DeskWaitClosed", scenario: "desk-wait-matched", publisher: workspacesPublisher, triggers: 1,
+			{name: "AgentActivityChanged", scenario: "desk-idle", consumes: []string{"waitingSince"}, unread: true},
+			{name: "AgentActivityChanged", scenario: "agent-idle", consumes: []string{"workQualifiedId", "workId", "waitingSince"}, unread: true},
+			{name: "DeskWaitClosed", scenario: "desk-wait-matched", publisher: workspacesPublisher, triggers: []string{"wait"},
 				consumes: []string{"waitId", "projectSlug", "projectId", "label", "state", "eventName", "turn", "closedAt", "matchedEventId"}},
 			// occurredAt is not in the payload: the frame's time stands in.
-			{name: "AgentWaitClosed", scenario: "agent-wait-broken", triggers: 1, exact: []string{"state"},
+			{name: "AgentWaitClosed", scenario: "agent-wait-broken", triggers: []string{"wait-broken"}, exact: []string{"state"},
 				consumes: []string{"agentId", "workQualifiedId", "workId", "projectSlug", "projectId", "waitId", "state", "label", "reason"}},
 			// Neither reason, discardedBy nor occurredAt is in an AgentObsolete.
 			// The item is not known here, so no slot is offered.
-			{name: "AgentObsolete", scenario: "agent-of-a-dropped-item", publisher: workspacesPublisher, triggers: 0,
+			{name: "AgentObsolete", scenario: "agent-of-a-dropped-item", publisher: workspacesPublisher,
 				consumes: []string{"agentId", "workQualifiedId", "workId"}},
 			{name: "AgentRemoved", state: "an agent waiting for a workspace slot", operationID: "discardAgent", publisher: workspacesPublisher,
-				triggers: 0, exact: []string{"reason"}, consumes: []string{"agentId", "workQualifiedId", "workId", "reason", "discardedBy"}},
+				exact: []string{"reason"}, consumes: []string{"agentId", "workQualifiedId", "workId", "reason", "discardedBy"}},
 		}},
 		{contracts.MustReadGoldenMasters(t, releasegoldenmasters.FS, "qits-release-service"), []deskEvent{
+			// mentions is bound by value: the source acts on "desk" in it.
 			{name: "ReleaseRequestThreadCommented", state: "a release request with a review thread on a line its branch changed",
-				operationID: "addReleaseRequestThreadComment", triggers: 1,
+				operationID: "addReleaseRequestThreadComment", triggers: []string{"review-mentioned"}, exact: []string{"mentions"},
 				consumes: []string{"projectId", "requestId", "releaseRequestQualifiedId", "threadId", "commentId", "edited", "author", "mentions"}},
-			// The kit binds a list of strings by its first element, repeated: the
-			// payload's admits are [person, person], so the desk is not admitted.
-			{name: "ApprovalRequirementChanged", scenario: "approval-required", triggers: 0, exact: []string{"state"},
+			// admits is bound by value: the source acts on "desk" in it.
+			{name: "ApprovalRequirementChanged", scenario: "approval-required", triggers: []string{"approval-needed"},
+				exact:    []string{"state", "admits"},
 				consumes: []string{"releaseRequestId", "releaseRequestQualifiedId", "projectId", "mergedSha", "requirementId", "reason", "admits", "state", "changedAt"}},
-			{name: "ReleaseRequestStateChanged", scenario: "fold-conflicts", triggers: 1, exact: []string{"state"},
+			{name: "ReleaseRequestStateChanged", scenario: "fold-conflicts", triggers: []string{"request-failed"}, exact: []string{"state"},
 				consumes: []string{"releaseRequestId", "releaseRequestQualifiedId", "projectId", "state", "changedAt", "mergedSha", "detail", "branches"}},
-			{name: "ReleaseRequestStalled", scenario: "stall", triggers: 1,
+			{name: "ReleaseRequestStalled", scenario: "stall", triggers: []string{"request-stalled"},
 				consumes: []string{"releaseRequestId", "releaseRequestQualifiedId", "projectId", "state", "mergedSha", "detail", "since", "stalledAt"}},
 		}},
 		{contracts.MustReadGoldenMasters(t, systemgoldenmasters.FS, "qits-system-goservice"), []deskEvent{
-			{name: "TargetOomKilled", scenario: "lease-oom-killed", triggers: 1, anyLength: []string{"projectIds", "leaseIds"},
+			{name: "TargetOomKilled", scenario: "lease-oom-killed", triggers: []string{"target-oom-killed"}, anyLength: []string{"projectIds", "leaseIds"},
 				consumes: []string{"targetId", "targetName", "nodeOomKills", "kernelOomKills", "delta", "projectIds", "leaseIds", "occurredAt"}},
 			// The desk's project is not known here: a change of a target tells
 			// nobody.
-			{name: "TargetConnectionChanged", scenario: "runner-upgrading", triggers: 0,
+			{name: "TargetConnectionChanged", scenario: "runner-upgrading",
 				consumes: []string{"targetId", "targetName", "connected", "connectionState", "upgradingTo", "runnerVersion", "occurredAt"}},
-			{name: "TargetMaintenanceStarted", scenario: "maintenance-started", triggers: 0,
+			{name: "TargetMaintenanceStarted", scenario: "maintenance-started",
 				consumes: []string{"targetId", "targetName", "kind", "reason", "until", "startedBy", "leases", "occurredAt"}},
-			{name: "TargetMaintenanceEnded", scenario: "maintenance-cleared", triggers: 0,
+			{name: "TargetMaintenanceEnded", scenario: "maintenance-cleared",
 				consumes: []string{"targetId", "targetName", "endedBy", "occurredAt"}},
 		}},
 		{contracts.MustReadGoldenMasters(t, observabilitygoldenmasters.FS, "qits-observability-goservice"), []deskEvent{
-			{name: "ErrorIssueOpened", scenario: "error-log-flushed", triggers: 1,
+			{name: "ErrorIssueOpened", scenario: "error-log-flushed", triggers: []string{"error-opened"},
 				consumes: []string{"fingerprint", "serviceName", "serviceVersion", "exceptionType", "location", "message", "occurredAt"}},
 		}},
 		// This service's own events, from its own golden masters as they stand
 		// in the repository: the pact is with itself, verified by its own
 		// TestConsumerPacts.
 		{contracts.MustReadGoldenMasters(t, os.DirFS(contracts.RepositoryRoot(".")), "qits-projects-goservice"), []deskEvent{
-			{name: "EntityTransitioned", state: "a verifying ticket", operationID: "setWorkStatus", triggers: 1,
+			{name: "EntityTransitioned", state: "a verifying ticket", operationID: "setWorkStatus", triggers: []string{"work-verified"},
 				consumes: entityTransitioned},
 			// changedByName is in the payload only when the mover has a name.
 			{name: "EntityTransitioned", state: "an implementing ticket an agent holds and another needs", operationID: "setWorkStatus",
-				triggers: 0, consumes: append(slices.Clone(entityTransitioned), "entities[].changedByName")},
-			// mentions reach the handler as [developer, developer] (the kit binds
-			// a list of strings by its first element), so @desk is not mentioned.
+				consumes: append(slices.Clone(entityTransitioned), "entities[].changedByName")},
+			// mentions is bound by value, as in the review thread's comment.
 			{name: "EntityCommented", state: "an implementing ticket an agent holds and another needs", operationID: "addWorkComment",
-				triggers: 0, consumes: []string{"commentId", "entityId", "projectId", "archetype", "number", "title", "author", "authorName",
+				triggers: []string{"desk-mentioned"}, exact: []string{"mentions"},
+				consumes: []string{"commentId", "entityId", "projectId", "archetype", "number", "title", "author", "authorName",
 					"authorAgentOf", "changedBy", "mentions", "commentedAt"}},
 		}},
 	}
