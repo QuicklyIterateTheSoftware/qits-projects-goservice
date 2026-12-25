@@ -111,7 +111,7 @@ a dossier page or a prompt. No Java controller has it; the roles are in `interna
   and text included, is a 400 naming them. Over 5 MiB decoded (5 242 880 bytes) is a 413. A blank
   label is none; a label is one line. A caller bound to a project (an agent's or a desk's token)
   uploads to its own project only (403); an unknown project is a 404.
-- **The answer** (201, and the same shape from `GET /images/{id}`): `id`, `projectId`, `label`,
+- **The answer** (201, and the same shape from `GET /images/{id}`): `id`, `projectId`, `projectSlug`, `label`,
   `mimeType`, `size`, `createdAt`, `path` (`/projects/api/images/{id}/content`), `url` (`path` on
   `QITS_PROJECTS_PUBLIC_URL`) and `markdown`, `![<label or "image">](<url>)` with `\`, `[` and `]`
   of the label escaped.

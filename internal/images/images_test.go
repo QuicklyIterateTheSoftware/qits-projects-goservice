@@ -130,7 +130,7 @@ func TestEveryTypeRoundTrips(t *testing.T) {
 			path := "/projects/api/images/" + id + "/content"
 			url := testkit.PublicURL + path
 			if added["mimeType"] != c.mime || added["size"] != float64(len(c.data)) || added["projectId"] != "p-alpha" ||
-				added["label"] != "Login page "+c.mime || added["path"] != path || added["url"] != url ||
+				added["projectSlug"] != "alpha" || added["label"] != "Login page "+c.mime || added["path"] != path || added["url"] != url ||
 				added["markdown"] != "![Login page "+c.mime+"]("+url+")" || added["createdAt"] == nil {
 				t.Fatal(added)
 			}

@@ -50,10 +50,11 @@ func ContentPath(id string) string { return "/projects/api/images/" + id + "/con
 // meta is an image's row without its bytes.
 type meta = store.GetImageMetaRow
 
-func (s Service) imageOf(m meta) Image {
+// imageOf is the answer of an image of the project with slug.
+func (s Service) imageOf(m meta, slug string) Image {
 	path := ContentPath(m.ID)
 	url := s.D.Config.PublicURL + path
-	return Image{ID: m.ID, ProjectID: m.ProjectID, Label: m.Label, MimeType: m.MimeType, Size: m.Size,
+	return Image{ID: m.ID, ProjectID: m.ProjectID, ProjectSlug: slug, Label: m.Label, MimeType: m.MimeType, Size: m.Size,
 		CreatedAt: events.Raw(m.CreatedAt), Path: path, URL: url, Markdown: Markdown(m.Label, url)}
 }
 
@@ -125,7 +126,7 @@ func (s Service) add(ctx context.Context, rawProject string, req apigen.NewImage
 		return Image{}, err
 	}
 	return s.imageOf(meta{ID: row.ID, ProjectID: row.ProjectID, Label: row.Label, MimeType: row.MimeType, Size: row.Size,
-		Sha256: row.Sha256, UploadedBy: row.UploadedBy, CreatedAt: row.CreatedAt}), nil
+		Sha256: row.Sha256, UploadedBy: row.UploadedBy, CreatedAt: row.CreatedAt}, p.Slug), nil
 }
 
 func noImage(id string) error { return app.Errorf(http.StatusNotFound, "No such image: %s", id) }
@@ -149,7 +150,7 @@ func (s Service) get(ctx context.Context, id string) (Image, error) {
 	if err != nil {
 		return Image{}, err
 	}
-	return s.imageOf(m), nil
+	return s.imageOf(m, resolve.SlugOf(ctx, s.q(), m.ProjectID)), nil
 }
 
 func (s Service) content(ctx context.Context, id string) (store.Image, error) {

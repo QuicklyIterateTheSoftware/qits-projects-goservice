@@ -1,6 +1,7 @@
 {
   "id": "00000000-0000-4000-8000-000000000001",
   "projectId": "00000000-0000-4000-8000-000000000002",
+  "projectSlug": "contract-00000001",
   "label": "Login page",
   "mimeType": "image/png",
   "size": 70,
