@@ -17,4 +17,4 @@ technicalIds:
   - field: TransitionedEntity.repositoryId
     reason: as in EntitySummary, the only trace of a task's deleted repository (qits-4936)
   - field: ProjectDto.id
-    reason: other services still read it; qits-4967 drops it
+    reason: the claim project of an agent's token and the leases (projectId, spec.project) name a project by it. It stays (qits-4967, qits-5081)
