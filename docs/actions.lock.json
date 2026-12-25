@@ -130,6 +130,40 @@
       ],
       "stdin": "json"
     },
+    "images add": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ],
+      "stdin": "json"
+    },
+    "images delete": {
+      "args": [
+        {
+          "names": [
+            "--id"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "images show": {
+      "args": [
+        {
+          "names": [
+            "--id"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "pitches add-version": {
       "args": [
         {

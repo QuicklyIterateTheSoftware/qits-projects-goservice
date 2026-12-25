@@ -843,6 +843,49 @@
       "operations": []
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Image",
+      "table": "image",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "addImage",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/images",
+          "dto": "ImageDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "deleteImage",
+          "method": "DELETE",
+          "path": "/projects/api/images/{id}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getImage",
+          "method": "GET",
+          "path": "/projects/api/images/{id}",
+          "dto": "ImageDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getImageContent",
+          "method": "GET",
+          "path": "/projects/api/images/{id}/content",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.NamedAgent",
       "table": "named_agent",
       "marking": "domain",
