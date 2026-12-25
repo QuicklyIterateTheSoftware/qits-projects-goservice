@@ -130,9 +130,18 @@ func (s Service) pages(ctx context.Context, owner store.Entity) ([]Page, error) 
 	return out, nil
 }
 
-// dossierWrite runs fn in one transaction and tells the browsers.
+// dossierWrite runs fn in one transaction and tells the browsers. The
+// owner's row is locked before fn reads anything, so the writes to one
+// dossier run one after another: a write that drops a figure sees every page
+// that names it (qits-5256), and a write never puts back an older body.
 func (s Service) dossierWrite(ctx context.Context, owner store.Entity, fn func(q *store.Queries) error) error {
-	if err := s.inTx(ctx, fn); err != nil {
+	if err := s.inTx(ctx, func(q *store.Queries) error {
+		// An owner that is gone is requireWritable's to refuse.
+		if _, err := q.GetEntityForUpdate(ctx, owner.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		return fn(q)
+	}); err != nil {
 		return err
 	}
 	s.hint(owner.ProjectID, hints.TopicOf(owner.Archetype))
@@ -316,8 +325,27 @@ func (s Service) deletePage(ctx context.Context, owner store.Entity, key string,
 
 // --- figures ---
 
-// figureReference is a figure's content URL in a page body.
-var figureReference = regexp.MustCompile(`/epics/([A-Za-z0-9._~-]+)/dossier-assets/([A-Za-z0-9._~-]+)/content`)
+// figureReference is a figure's content URL in a page body, with or without
+// a scheme and host in front: the old address /epics/{epicId}/..., which no
+// route serves, or the route's own (qits-5256). Stored pages keep the old
+// one, so both are read for good.
+var figureReference = regexp.MustCompile(`/(epics|projects/api/work)/([A-Za-z0-9._~-]+)/dossier-assets/([A-Za-z0-9._~-]+)/content`)
+
+// figuresNamed are the ids of the figures body names, each once. The old
+// address counts only under the owner's id. In the route's address the item
+// is not compared: whose figure it is, is for the caller to ask of the store.
+func figuresNamed(owner store.Entity, body string) []string {
+	var named []string
+	for _, m := range figureReference.FindAllStringSubmatch(body, -1) {
+		if m[1] == "epics" && m[2] != owner.ID {
+			continue
+		}
+		if !slices.Contains(named, m[3]) {
+			named = append(named, m[3])
+		}
+	}
+	return named
+}
 
 // contentURL is where a figure's bytes are read (Java DossierAssetService.contentUrl).
 func contentURL(epicID, assetID string) string {
@@ -331,17 +359,13 @@ func figureMarkdown(epicID string, a store.DossierAsset) string {
 
 // syncAssets keeps an epic page's references to the figures its body names
 // (Java DossierAssetService.syncReferences); a figure no page references
-// any more is deleted. A ticket's pages reference no figure.
+// any more is deleted. A ticket's pages reference no figure. It runs under
+// dossierWrite's lock.
 func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageID, body string) error {
 	if owner.Archetype != apigen.ArchetypeEpic.String() {
 		return nil
 	}
-	var named []string
-	for _, m := range figureReference.FindAllStringSubmatch(body, -1) {
-		if m[1] == owner.ID && !slices.Contains(named, m[2]) {
-			named = append(named, m[2])
-		}
-	}
+	named := figuresNamed(owner, body)
 	// Only the owner's own figures: another epic's figure named under this
 	// epic's URL is no reference, and a stale cross-epic row is dropped below.
 	if len(named) > 0 {
@@ -381,12 +405,40 @@ func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageI
 			return err
 		}
 		if !used {
+			used, err = relinkAsset(ctx, q, owner, pageID, id)
+		}
+		if err != nil {
+			return err
+		}
+		if !used {
 			if err := q.DeleteDossierAsset(ctx, id); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// relinkAsset adds the missing references to a figure from the owner's pages
+// other than pageID whose bodies name it, and tells whether there are any. A
+// page can name a figure without a reference: a version that did not know the
+// address it uses saved it (qits-5256).
+func relinkAsset(ctx context.Context, q *store.Queries, owner store.Entity, pageID, assetID string) (bool, error) {
+	pages, err := q.ListDossierPages(ctx, owner.ID)
+	if err != nil {
+		return false, err
+	}
+	named := false
+	for _, p := range pages {
+		if p.ID == pageID || !slices.Contains(figuresNamed(owner, p.Body), assetID) {
+			continue
+		}
+		if err := q.InsertPageAsset(ctx, store.InsertPageAssetParams{PageID: p.ID, AssetID: assetID}); err != nil {
+			return false, err
+		}
+		named = true
+	}
+	return named, nil
 }
 
 // figureEpic is the epic raw names: only an epic's dossier inlines figures.

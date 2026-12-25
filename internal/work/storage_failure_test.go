@@ -358,6 +358,12 @@ func TestATransitionThatFailsMovesNothing(t *testing.T) {
 // audit row (Java DossierServiceTest, DossierAssetServiceTest): refused part
 // way, the page, its neighbours and the figures stay as they were.
 func TestADossierWriteThatFailsChangesNoPage(t *testing.T) {
+	for _, spelling := range spellings {
+		t.Run(spelling.name, func(t *testing.T) { failingDossierWrites(t, spelling.of) })
+	}
+}
+
+func failingDossierWrites(t *testing.T, address func(epicID, qid, asset string) string) {
 	f := setup(t)
 	fig := &figures{id: "sketch-1", label: "Flow"}
 	f.env.Deps.Figures = fig
@@ -366,7 +372,7 @@ func TestADossierWriteThatFailsChangesNoPage(t *testing.T) {
 	qid := str(epic, "qualifiedId")
 	d := "/work/" + qid + "/dossier"
 	f.must(200, "POST", "/work/"+qid+"/dossier-assets", f.admin, map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"})
-	url := "/epics/" + fig.epic + "/dossier-assets/sketch-1/content"
+	url := address(fig.epic, qid, "sketch-1")
 	f.must(201, "POST", d, f.admin, map[string]any{"title": "One", "body": "![f](" + url + ")"})
 	f.must(201, "POST", d, f.admin, map[string]any{"title": "Two"})
 	pages := func() string { return pageIDs(f.must(200, "GET", d, f.admin, nil)["pages"]) }
