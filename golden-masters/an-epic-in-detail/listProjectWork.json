@@ -1,7 +1,6 @@
 {
   "entities": [
     {
-      "id": "00000000-0000-4000-8000-000000000005",
       "archetype": "EPIC",
       "projectSlug": "contract-00000001",
       "number": 1,
@@ -36,7 +35,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000003",
       "archetype": "FEATURE",
       "projectSlug": "contract-00000001",
       "number": 2,
@@ -70,7 +68,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000004",
       "archetype": "TASK",
       "projectSlug": "contract-00000001",
       "number": 3,
@@ -104,7 +101,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000010",
       "archetype": "TASK",
       "projectSlug": "contract-00000001",
       "number": 4,
@@ -138,7 +134,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000006",
       "archetype": "FEATURE",
       "projectSlug": "contract-00000001",
       "number": 5,
@@ -172,7 +167,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-00000000000c",
       "archetype": "TASK",
       "projectSlug": "contract-00000001",
       "number": 6,
@@ -206,7 +200,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-00000000000d",
       "archetype": "TASK",
       "projectSlug": "contract-00000001",
       "number": 7,
@@ -240,7 +233,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000011",
       "archetype": "EPIC",
       "projectSlug": "contract-00000001",
       "number": 8,
@@ -275,7 +267,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000001",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 9,
@@ -313,7 +304,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-00000000000a",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 10,
@@ -348,7 +338,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-00000000000b",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 11,
@@ -383,7 +372,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000002",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 12,

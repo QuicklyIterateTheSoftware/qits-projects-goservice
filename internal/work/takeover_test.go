@@ -94,7 +94,7 @@ func TestTheExpectedHolder(t *testing.T) {
 	for _, d := range changers {
 		t.Run(d.name, func(t *testing.T) {
 			f := setup(t)
-			id := str(f.ticket("alpha", "Bug"), "id")
+			id := f.idOf(f.ticket("alpha", "Bug"))
 			f.holders()
 			for _, c := range []struct {
 				why           string
@@ -173,7 +173,7 @@ func TestTheExpectedHolder(t *testing.T) {
 // and an agent that sends its take again is answered as before.
 func TestTheExpectedHolderIsIgnoredWithoutAChange(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	f.holders()
 	f.store(id, "dana", "USER", testkit.HolderID("dana"))
 	wrong := map[string]any{"expectedAssignee": "gone"}
@@ -204,7 +204,7 @@ func TestAHeldItemIsNotOverwrittenByAccident(t *testing.T) {
 	for _, d := range changers {
 		t.Run(d.name, func(t *testing.T) {
 			f := setup(t)
-			id := str(f.ticket("alpha", "Bug"), "id")
+			id := f.idOf(f.ticket("alpha", "Bug"))
 			f.holders()
 			writers := map[string]string{"a person": f.admin, "the desk": f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk-admin"), "the holder": f.projectAgent("red-fox", fox),
 				"another agent": f.projectAgent("blue-owl", testkit.HolderID("blue-owl"))}
@@ -258,7 +258,7 @@ func TestWhatNeedsNoOverwrite(t *testing.T) {
 	for _, d := range changers {
 		t.Run(d.name, func(t *testing.T) {
 			f := setup(t)
-			id := str(f.ticket("alpha", "Bug"), "id")
+			id := f.idOf(f.ticket("alpha", "Bug"))
 			f.holders()
 			fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
 			ok := func(m map[string]any, holder any) {
@@ -305,7 +305,7 @@ func TestOverwriteTheHolder(t *testing.T) {
 	for _, d := range changers {
 		t.Run(d.name, func(t *testing.T) {
 			f := setup(t)
-			id := str(f.ticket("alpha", "Bug"), "id")
+			id := f.idOf(f.ticket("alpha", "Bug"))
 			f.holders()
 			fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
 			for _, bearer := range []string{f.admin, fox} {
@@ -347,7 +347,7 @@ func TestOverwriteTheHolder(t *testing.T) {
 // holder, one gets it, and the others are told who has it.
 func TestOneOfManyTakersGetsTheItem(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	const takers = 6
 	h := testkit.NewHolders("dana")
 	bearers := make([]string, takers)
@@ -452,7 +452,7 @@ func (f *fixture) overtaken(id string, write func()) {
 // A write that another take overtakes is judged against the new holder.
 func TestAnOvertakenWriteIsJudgedAgain(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	f.holders()
 	fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
 	for _, d := range changers {
@@ -496,7 +496,7 @@ func TestAnOvertakenWriteIsJudgedAgain(t *testing.T) {
 // it back to the old holder.
 func TestAnotherWriteDoesNotUndoATake(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	f.holders()
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 	for name, write := range map[string]func() (int, map[string]any){
@@ -523,7 +523,7 @@ func TestAnotherWriteDoesNotUndoATake(t *testing.T) {
 func TestATakenItemsAgentIsNotSentOn(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.ready(q)
 	f.holders()
 	f.set(id, "status", "IMPLEMENTING")

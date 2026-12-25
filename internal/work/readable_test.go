@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -77,7 +78,7 @@ func TestNoRepositoryNamesWithoutTheGithost(t *testing.T) {
 	f.child("alpha-1", "Feature", nil)
 	task := f.child("alpha-2", "One", map[string]any{"repositoryId": f.repoA})
 	other := githost.Repository{ID: "later", ProjectSlug: "alpha"}
-	f.set(str(task, "id"), "repository_id", other.ID)
+	f.set(f.idOf(task), "repository_id", other.ID)
 	gh.Err = errors.New("down")
 	gh.Asked = nil
 	for range 2 {
@@ -99,11 +100,11 @@ func TestAnswersNameTheRelatedItem(t *testing.T) {
 		return map[string]any{"archetype": "ISSUE", "title": "Odd " + related, "description": "d", "project": "alpha", "relatedTo": related}
 	}
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
-	for _, form := range []string{"alpha-1", str(tk, "id")} {
+	for _, form := range []string{"alpha-1", f.idOf(tk)} {
 		made := f.must(201, "POST", "/work", desk, issue(form))
 		got := f.must(200, "GET", "/work/"+str(made, "qualifiedId"), f.admin, nil)
 		for _, m := range []map[string]any{made, got} {
-			if f.row(str(m, "id"), "related_to") != tk["id"] || m["relatedToQualifiedId"] != "alpha-1" {
+			if f.row(f.idOf(m), "related_to") != f.idOf(tk) || m["relatedToQualifiedId"] != "alpha-1" {
 				t.Fatalf("%s: %v", form, m)
 			}
 		}
@@ -133,7 +134,7 @@ func TestAPatchNamesTheInspiringIdea(t *testing.T) {
 		f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"inspiredBy": form})
 		for _, m := range []map[string]any{f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"title": "Two " + form}),
 			f.must(200, "GET", "/work/alpha-1", f.admin, nil)} {
-			if f.row(str(m, "id"), "inspired_by") != id || m["inspiredByQualifiedId"] != "alpha-i-1" {
+			if f.row(f.idOf(m), "inspired_by") != id || m["inspiredByQualifiedId"] != "alpha-i-1" {
 				t.Fatalf("%s: %v", form, m)
 			}
 		}
@@ -151,7 +152,7 @@ func TestWorkspacesNameTheRepository(t *testing.T) {
 	f := setup(t)
 	f.namedRepos()
 	ws := f.workspaces()
-	id := str(f.ticket("alpha", "One"), "id")
+	id := f.idOf(f.ticket("alpha", "One"))
 	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: id}, {AgentID: "a2", Repository: testkit.Repo("gone"), Item: id},
 		{AgentID: "a3", Repository: workspaces.Repository{ProjectSlug: "beta", Name: "alpha-service"}, Item: id}, {AgentID: "a4", Repository: testkit.Repo(f.repoB), Item: id},
 		{AgentID: "a5", Repository: workspaces.Repository{Name: "alpha-service"}, Item: id}}
@@ -179,12 +180,12 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 	ids := map[string]string{}
 	for _, title := range []string{"One", "Two", "Three"} {
 		m := f.ticket("alpha", title)
-		ids[str(m, "qualifiedId")] = str(m, "id")
+		ids[str(m, "qualifiedId")] = f.idOf(m)
 	}
 	epic := f.epic("alpha", "Epic") // alpha-4
 	f.epic("beta", "Far")           // beta-1
 	forms := func(q string) []string { return []string{q, ids[q]} }
-	ids["alpha-4"] = str(epic, "id")
+	ids["alpha-4"] = f.idOf(epic)
 
 	for _, path := range []string{"", "/audit", "/children", "/comments", "/dispatch", "/dossier", "/dossier-assets", "/workspaces"} {
 		for _, q := range forms("alpha-4") {
@@ -250,7 +251,7 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 
 	// A whole item, by either form of every id in it.
 	f.child("alpha-5", "Task", map[string]any{"repositoryId": f.repoA}) // alpha-7
-	other := str(f.must(200, "GET", "/work/alpha-6", f.admin, nil), "id")
+	other := f.idOf(f.must(200, "GET", "/work/alpha-6", f.admin, nil))
 	for _, c := range [][2]string{{"alpha-6", "alpha-service"}, {other, f.repoA}} {
 		got := f.must(200, "PUT", "/work/alpha-7", f.admin, state("TASK", "Task", "REPORTED",
 			map[string]any{"repositoryId": c[1], "membership": map[string]any{"parent": c[0]}}))
@@ -266,7 +267,7 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 }
 
 // The answers name a thing by its readable id. These technical ids stood beside one and nobody
-// read them, so they were dropped (qits-4936); they do not come back.
+// read them, so they were dropped (qits-4936, qits-4935); they do not come back.
 func TestTheDroppedTechnicalIDsStayAway(t *testing.T) {
 	f := setup(t)
 	f.namedRepos()
@@ -279,7 +280,7 @@ func TestTheDroppedTechnicalIDsStayAway(t *testing.T) {
 	f.child("alpha-1", "Piece", nil)
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha", "relatedTo": "alpha-1"})
-	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: str(ep, "id")}}
+	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: f.idOf(ep)}}
 
 	first := func(m map[string]any, list string) map[string]any {
 		t.Helper()
@@ -298,7 +299,14 @@ func TestTheDroppedTechnicalIDsStayAway(t *testing.T) {
 		// readable is a field that has to be there, so that the item has what the dropped ones named.
 		readable string
 	}{
-		{"the work list", f.rows("/projects/alpha/work")["alpha-2"], []string{"parent"}, "parentQualifiedId"},
+		{"the work list", f.rows("/projects/alpha/work")["alpha-2"], []string{"id", "projectId", "parent"}, "parentQualifiedId"},
+		{"a listed item", f.rows("/projects/alpha/work")["alpha-1"], []string{"id", "projectId"}, "projectSlug"},
+		{"a created item", ep, []string{"id", "projectId"}, "qualifiedId"},
+		{"an item read by its id", get("/work/" + f.idOf(ep)), []string{"id", "projectId"}, "qualifiedId"},
+		{"an item's project", get("/work/alpha-1"), []string{"projectId"}, "projectSlug"},
+		{"a child", first(get("/work/alpha-1/children"), "children"), []string{"id", "projectId"}, "qualifiedId"},
+		{"a patched item", f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"title": "Plan B", "acceptanceCriteria": []string{"works"}}), []string{"id", "projectId"}, "qualifiedId"},
+		{"a moved item", f.must(200, "POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "REFINED"}), []string{"id", "projectId"}, "qualifiedId"},
 		{"an epic", get("/work/alpha-1"), []string{"inspiredBy", "relatedTo"}, "inspiredByQualifiedId"},
 		{"an issue", get("/work/alpha-3"), []string{"inspiredBy", "relatedTo"}, "relatedToQualifiedId"},
 		{"an item's workspaces", first(get("/work/alpha-1/workspaces"), "workspaces"), []string{"repositoryId"}, "repositoryName"},
@@ -317,5 +325,24 @@ func TestTheDroppedTechnicalIDsStayAway(t *testing.T) {
 				t.Errorf("%s has %s again: %v", a.what, name, v)
 			}
 		}
+	}
+}
+
+// An item outlives its project. It is still found by its id, and has no
+// readable id then: no slug, but its number.
+func TestAnItemOfADeletedProjectHasNoReadableID(t *testing.T) {
+	f := setup(t)
+	id := f.idOf(f.ticket("alpha", "One"))
+	if m := f.must(200, "GET", "/work/"+id, f.admin, nil); m["qualifiedId"] != "alpha-1" || m["projectSlug"] != "alpha" {
+		t.Fatal(m)
+	}
+	if _, err := store.New(f.env.Deps.DB).DeleteProject(context.Background(), f.alpha); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.must(200, "GET", "/work/"+id, f.admin, nil); m["qualifiedId"] != nil || m["projectSlug"] != nil || m["number"] != 1.0 {
+		t.Fatal(m)
+	}
+	if code, _ := f.call("GET", "/work/alpha-1", f.admin, nil); code != 404 {
+		t.Fatal(code)
 	}
 }

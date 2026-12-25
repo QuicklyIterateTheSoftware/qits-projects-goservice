@@ -962,7 +962,6 @@ func (e *AssigneeType) UnmarshalText(text []byte) (err error) {
 
 // EntitySummary is the document's schema.
 type EntitySummary struct {
-	ID        string    `json:"id"`
 	Archetype Archetype `json:"archetype"`
 	// The project's slug.
 	ProjectSlug  *string     `json:"projectSlug"`
@@ -1009,7 +1008,6 @@ type EntitySummary struct {
 
 // OrphanedWork: A work item whose holder is gone, as the work list shows it.
 type OrphanedWork struct {
-	ID        string    `json:"id"`
 	Archetype Archetype `json:"archetype"`
 	// The project's slug.
 	ProjectSlug  *string     `json:"projectSlug"`
@@ -2312,12 +2310,12 @@ func (e *TransitionKind) UnmarshalText(text []byte) (err error) {
 
 // TransitionedEntity is the document's schema.
 type TransitionedEntity struct {
-	ID        string    `json:"id"`
 	Archetype Archetype `json:"archetype"`
-	ProjectID string    `json:"projectId"`
 	// The project's slug.
-	ProjectSlug  *string     `json:"projectSlug"`
-	Number       int64       `json:"number"`
+	ProjectSlug *string `json:"projectSlug"`
+	Number      int64   `json:"number"`
+	// <projectSlug>-<number>, which names the item in every request. It and projectSlug are null
+	// only for an item whose project is deleted, or cannot be read now.
 	QualifiedID  *string     `json:"qualifiedId"`
 	Title        string      `json:"title"`
 	Slug         string      `json:"slug"`

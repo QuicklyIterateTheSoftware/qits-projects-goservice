@@ -103,7 +103,7 @@ func TestAPatchThatFailsChangesNothing(t *testing.T) {
 	f := setup(t)
 	f.ticket("alpha", "Needed")
 	tk := f.ticket("alpha", "Patched")
-	tid := str(tk, "id")
+	tid := f.idOf(tk)
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"tags": []string{"CONDITION"}, "acceptanceCriteria": []string{"Old."}})
 	edit := map[string]any{"title": "New", "tags": []string{}, "acceptanceCriteria": []string{"New."},
 		"needs": []any{map[string]any{"item": "alpha-1", "status": "DONE"}}}
@@ -139,12 +139,12 @@ func TestAPatchThatFailsChangesNothing(t *testing.T) {
 
 func TestAStatusMoveThatFailsMovesNothing(t *testing.T) {
 	f := setup(t)
-	eid := str(f.epic("alpha", "Plan"), "id")
+	eid := f.idOf(f.epic("alpha", "Plan"))
 	feat := f.child("alpha-1", "Part", nil)
 	f.child(str(feat, "qualifiedId"), "Do", map[string]any{"repositoryId": f.repoA})
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 	// The epic's own audit row, then a piece's: either rolls the epic and its plan back.
-	for _, cond := range []string{"NEW.entity_id = '" + eid + "'", "NEW.entity_id = '" + str(feat, "id") + "'"} {
+	for _, cond := range []string{"NEW.entity_id = '" + eid + "'", "NEW.entity_id = '" + f.idOf(feat) + "'"} {
 		heal := f.failing("audit_entry", "insert", cond)
 		f.broken("POST", "/work/alpha-1/status", f.admin, target("REFINED"))
 		heal()
@@ -152,7 +152,7 @@ func TestAStatusMoveThatFailsMovesNothing(t *testing.T) {
 			t.Fatalf("a failed move moved the plan")
 		}
 	}
-	heal := f.failing("entity", "update", "NEW.id = '"+str(feat, "id")+"'")
+	heal := f.failing("entity", "update", "NEW.id = '"+f.idOf(feat)+"'")
 	f.broken("POST", "/work/alpha-1/status", f.admin, target("REFINED"))
 	heal()
 	if f.status("alpha-1") != "REPORTED" {
@@ -176,7 +176,7 @@ func TestADeleteThatFailsKeepsTheSubtree(t *testing.T) {
 		{"audit_entry", "insert", "NEW.operation = 'DELETE' and NEW.entity_type = 'TASK'"},
 		{"audit_entry", "insert", "NEW.operation = 'DELETE' and NEW.entity_type = 'FEATURE'"},
 		{"entity", "delete", ""},
-		{"entity", "delete", "OLD.id = '" + str(feat, "id") + "'"},
+		{"entity", "delete", "OLD.id = '" + f.idOf(feat) + "'"},
 		{"entity_comment", "delete", ""},
 		{"entity_membership", "delete", ""},
 		{"entity_membership", "update", ""},
@@ -321,10 +321,10 @@ func TestAReadThatFailsAnswersNoPartialItem(t *testing.T) {
 // rows, the criteria, the edges and the audit together.
 func TestATransitionThatFailsMovesNothing(t *testing.T) {
 	f := setup(t)
-	one := str(f.epic("alpha", "One"), "id")
+	one := f.idOf(f.epic("alpha", "One"))
 	f.epic("alpha", "Two")
 	a := f.child("alpha-1", "Part", nil)
-	aq, aid := str(a, "qualifiedId"), str(a, "id")
+	aq, aid := str(a, "qualifiedId"), f.idOf(a)
 	f.ticket("alpha", "Bug")
 	body := map[string]any{
 		aq:        state("FEATURE", "Moved", "REPORTED", map[string]any{"membership": map[string]any{"parent": "alpha-2", "position": 0}}),
@@ -362,7 +362,7 @@ func TestADossierWriteThatFailsChangesNoPage(t *testing.T) {
 	fig := &figures{id: "sketch-1", label: "Flow"}
 	f.env.Deps.Figures = fig
 	epic := f.epic("alpha", "Export")
-	fig.epic = str(epic, "id")
+	fig.epic = f.idOf(epic)
 	qid := str(epic, "qualifiedId")
 	d := "/work/" + qid + "/dossier"
 	f.must(200, "POST", "/work/"+qid+"/dossier-assets", f.admin, map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"})
@@ -448,16 +448,16 @@ func TestASupersedeThatFailsLeavesNoSuccessor(t *testing.T) {
 // whole carry.
 func TestAnImplementedCarryThatFailsStampsNothing(t *testing.T) {
 	f := setup(t)
-	eid := str(f.epic("alpha", "Plan"), "id")
+	eid := f.idOf(f.epic("alpha", "Plan"))
 	feat := f.child("alpha-1", "Part", nil)
 	task := f.child(str(feat, "qualifiedId"), "Do", map[string]any{"repositoryId": f.repoA})
 	f.set(eid, "status", "IMPLEMENTING")
-	f.set(str(feat, "id"), "status", "IMPLEMENTING")
-	f.set(str(task, "id"), "status", "IMPLEMENTING")
+	f.set(f.idOf(feat), "status", "IMPLEMENTING")
+	f.set(f.idOf(task), "status", "IMPLEMENTING")
 	for _, c := range []struct{ table, op, cond string }{
-		{"audit_entry", "insert", "NEW.entity_id = '" + str(task, "id") + "'"},
-		{"entity", "update", "NEW.id = '" + str(task, "id") + "'"},
-		{"audit_entry", "insert", "NEW.entity_id = '" + str(feat, "id") + "'"},
+		{"audit_entry", "insert", "NEW.entity_id = '" + f.idOf(task) + "'"},
+		{"entity", "update", "NEW.id = '" + f.idOf(task) + "'"},
+		{"audit_entry", "insert", "NEW.entity_id = '" + f.idOf(feat) + "'"},
 	} {
 		heal := f.failing(c.table, c.op, c.cond)
 		f.broken("POST", "/work/"+str(feat, "qualifiedId")+"/status", f.admin, target("IMPLEMENTED"))

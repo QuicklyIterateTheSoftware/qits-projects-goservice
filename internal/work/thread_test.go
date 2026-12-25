@@ -40,7 +40,7 @@ func TestComments(t *testing.T) {
 	f := setup(t)
 	ws := f.workspaces()
 	tk := f.ticket("alpha", "Broken invoice")
-	tq, tid := str(tk, "qualifiedId"), str(tk, "id")
+	tq, tid := str(tk, "qualifiedId"), f.idOf(tk)
 	ep := f.epic("alpha", "Billing")
 	feat := f.child(str(ep, "qualifiedId"), "Ranges", nil)
 	ws.Works = map[string]string{agentA: tid}
@@ -88,7 +88,7 @@ func TestComments(t *testing.T) {
 	}
 	// On another root, the agent is named by its item; the root is the epic.
 	f.must(200, "POST", "/work/"+str(feat, "qualifiedId")+"/comments", agent, map[string]any{"body": "Seen."})
-	if turns := ws.WaitTurns(2); len(turns) != 2 || turns[1].WorkID != str(ep, "id") ||
+	if turns := ws.WaitTurns(2); len(turns) != 2 || turns[1].WorkID != f.idOf(ep) ||
 		turns[1].Text != "("+tq+"'s agent just commented on "+str(feat, "qualifiedId")+")" {
 		t.Fatalf("turns: %v", turns)
 	}
@@ -200,7 +200,7 @@ func TestBlocked(t *testing.T) {
 	f := setup(t)
 	ws := f.workspaces()
 	tk := f.ticket("alpha", "Limits")
-	tq, tid := str(tk, "qualifiedId"), str(tk, "id")
+	tq, tid := str(tk, "qualifiedId"), f.idOf(tk)
 	block := func(bearer string, body any) map[string]any {
 		t.Helper()
 		got := f.must(200, "POST", "/work/"+tq+"/blocked", bearer, body)
@@ -268,10 +268,10 @@ func TestBlocked(t *testing.T) {
 
 	// What takes no block.
 	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
-	f.refused(409, "Issue "+f.name(str(issue, "id"))+" runs no phase, so there is nothing to block.", "POST", "/work/"+str(issue, "qualifiedId")+"/blocked", f.admin, map[string]any{"blocked": true, "reason": "x"})
+	f.refused(409, "Issue "+f.name(f.idOf(issue))+" runs no phase, so there is nothing to block.", "POST", "/work/"+str(issue, "qualifiedId")+"/blocked", f.admin, map[string]any{"blocked": true, "reason": "x"})
 	ep := f.epic("alpha", "Plan")
 	feat := f.child(str(ep, "qualifiedId"), "Piece", nil)
-	f.refused(409, "Feature "+f.name(str(feat, "id"))+" runs no phase of its own, so there is nothing to block — its phase is its epic's; block the epic instead.",
+	f.refused(409, "Feature "+f.name(f.idOf(feat))+" runs no phase of its own, so there is nothing to block — its phase is its epic's; block the epic instead.",
 		"POST", "/work/"+str(feat, "qualifiedId")+"/blocked", f.admin, map[string]any{"blocked": true, "reason": "x"})
 	f.set(tid, "status", "VERIFIED")
 	f.refused(409, "Ticket "+f.name(tid)+" is VERIFIED, so no phase is running and there is nothing to block — a block says the work that runs now cannot finish, and no work runs while this status holds.",
@@ -304,13 +304,14 @@ func TestAudit(t *testing.T) {
 	if n := len(f.must(200, "GET", "/work/"+str(ep, "qualifiedId")+"/audit", f.admin, nil)["entries"].([]any)); n != 3 {
 		t.Fatalf("epic: %d", n)
 	}
-	fe := f.must(200, "GET", "/work/"+str(feat, "id")+"/audit", f.admin, nil)["entries"].([]any)
-	if len(fe) != 1 || str(fe[0].(map[string]any), "entityType") != "FEATURE" || !strings.HasPrefix(str(fe[0].(map[string]any), "snapshot"), `{"id":"`+str(feat, "id")+`"`) {
+	fe := f.must(200, "GET", "/work/"+f.idOf(feat)+"/audit", f.admin, nil)["entries"].([]any)
+	if len(fe) != 1 || str(fe[0].(map[string]any), "entityType") != "FEATURE" || !strings.HasPrefix(str(fe[0].(map[string]any), "snapshot"), `{"id":"`+f.idOf(feat)+`"`) {
 		t.Fatalf("feature: %v", fe)
 	}
 	// History outlives a delete; a qualified id naming nothing is a 404.
+	epicID := f.idOf(ep)
 	f.must(200, "DELETE", "/work/"+str(ep, "qualifiedId"), f.admin, nil)
-	if n := len(f.must(200, "GET", "/work/"+str(ep, "id")+"/audit", f.admin, nil)["entries"].([]any)); n != 6 {
+	if n := len(f.must(200, "GET", "/work/"+epicID+"/audit", f.admin, nil)["entries"].([]any)); n != 6 {
 		t.Fatalf("after the delete: %d", n)
 	}
 	f.refused(404, "Entity not found: "+str(ep, "qualifiedId"), "GET", "/work/"+str(ep, "qualifiedId")+"/audit", f.admin, nil)
@@ -331,7 +332,7 @@ func TestWorkspaces(t *testing.T) {
 	feat := f.child(str(ep, "qualifiedId"), "Piece", nil)
 	tk := f.ticket("alpha", "Fix")
 	f.ticket("alpha", "Idle")
-	eid, tid := str(ep, "id"), str(tk, "id")
+	eid, tid := f.idOf(ep), f.idOf(tk)
 	row, label, branch, active, obsolete := int64(4), str(tk, "qualifiedId"), "ticket/x", "ACTIVE", "OBSOLETE"
 	ws.Agents = []workspaces.Agent{
 		{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: tid, WorkspaceRowID: &row, EntityID: &label, WrapperBranch: &branch, State: &active},
@@ -392,7 +393,7 @@ func TestIssueReasonIsAComment(t *testing.T) {
 	f := setup(t)
 	ws := f.workspaces()
 	tk := f.ticket("alpha", "Holder")
-	ws.Works = map[string]string{agentA: str(tk, "id")}
+	ws.Works = map[string]string{agentA: f.idOf(tk)}
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": agentA}, "qits:desk")
 	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
 	iq := str(issue, "qualifiedId")
@@ -401,7 +402,7 @@ func TestIssueReasonIsAComment(t *testing.T) {
 	if c["author"] != agentA || c["authorAgentOf"] != str(tk, "qualifiedId") {
 		t.Fatalf("reason: %v", c)
 	}
-	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0].WorkID != str(issue, "id") || turns[0].Text != "("+str(tk, "qualifiedId")+"'s agent just commented on "+iq+")" {
+	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0].WorkID != f.idOf(issue) || turns[0].Text != "("+str(tk, "qualifiedId")+"'s agent just commented on "+iq+")" {
 		t.Fatalf("turns: %v", turns)
 	}
 }

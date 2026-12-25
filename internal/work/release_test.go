@@ -18,7 +18,7 @@ const asksAgain = "The platform asks again every 10 minutes."
 // the wrapper and to repo-a, moved to VERIFIED.
 func verifiedTicket(f *fixture, agents *[]workspaces.Agent) (id, q string, verify func()) {
 	tk := f.ticket("alpha", "Fix it")
-	id, q = str(tk, "id"), str(tk, "qualifiedId")
+	id, q = f.idOf(tk), str(tk, "qualifiedId")
 	*agents = append(*agents, workspaces.Agent{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, Branches: []workspaces.Branch{
 		{Repository: testkit.Repo("wrap-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q}}})
 	return id, q, func() {
@@ -120,7 +120,7 @@ func TestATicketWithoutAnAgentWaitsForItsBranches(t *testing.T) {
 	f, _, rel := dispatching(t)
 	svc := work.Service{D: f.env.Deps}
 	tk := f.ticket("alpha", "By hand")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.set(id, "status", "VERIFYING")
 	rel.ending = app.WrapperEnding{Ending: "NO_BRANCH"}
 	f.move(200, q, f.admin, target("VERIFIED"))
@@ -140,9 +140,9 @@ func TestThePassAsksAgainForAnEpicItSaidSoOf(t *testing.T) {
 	f, ws, rel := dispatching(t)
 	svc := work.Service{D: f.env.Deps}
 	old, ep := f.epic("alpha", "Old"), f.epic("alpha", "Billing")
-	f.set(str(old, "id"), "status", "VERIFIED")
-	id, q := str(ep, "id"), str(ep, "qualifiedId")
-	oldID := str(old, "id")
+	f.set(f.idOf(old), "status", "VERIFIED")
+	id, q := f.idOf(ep), str(ep, "qualifiedId")
+	oldID := f.idOf(old)
 	ws.Agents = []workspaces.Agent{{AgentID: "a", Repository: testkit.Repo("wrap-a"), Item: id}, {AgentID: "b", Repository: testkit.Repo("wrap-a"), Item: oldID}}
 	rel.released = app.Released{Held: []string{"One failed."}, Failed: true}
 	f.set(id, "status", "VERIFYING")

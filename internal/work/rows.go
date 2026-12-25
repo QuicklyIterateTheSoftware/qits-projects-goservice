@@ -215,7 +215,7 @@ func BlockSource(e store.Entity, now time.Time) (bool, *string) {
 func (r *row) wire(slug string, now time.Time) Item {
 	e := r.Entity
 	it := Item{
-		ID: e.ID, Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), ProjectID: e.ProjectID, Number: e.Number,
+		Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), Number: e.Number,
 		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug,
 		Description: e.Description, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType), Impetus: e.Impetus,
 		Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
@@ -258,7 +258,8 @@ func (s Service) named(ctx context.Context, answered ...answer[Item]) {
 		it := a.as
 		refs = append(refs, itemRef{it.Parent, &it.ParentQualifiedID}, itemRef{it.SupersededBy, &it.SupersededByQualifiedID},
 			itemRef{a.of.RelatedTo, &related[i]})
-		repositories[it.ProjectID] = append(repositories[it.ProjectID], repositoryRef{it.RepositoryID, &it.RepositoryName})
+		project := a.of.ProjectID
+		repositories[project] = append(repositories[project], repositoryRef{it.RepositoryID, &it.RepositoryName})
 	}
 	s.qualifyAll(ctx, refs)
 	for i, a := range answered {
@@ -379,7 +380,7 @@ func qualifyNeeds(needs []need, slug string) []NeedRef {
 func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 	e := r.Entity
 	s := Summary{
-		ID: e.ID, Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), ProjectSlug: nil, Number: e.Number, QualifiedID: qualify(slug, e.Number),
+		Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), ProjectSlug: nil, Number: e.Number, QualifiedID: qualify(slug, e.Number),
 		Title: e.Title, Slug: e.Slug, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType),
 		Impetus: e.Impetus, Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
 		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, RepositoryName: nil, ImplementedAt: events.RawPtr(e.ImplementedAt),

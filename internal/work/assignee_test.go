@@ -193,7 +193,7 @@ func TestEveryDoorChecksTheAssignee(t *testing.T) {
 // name without an id, and a body read from the service goes back whole.
 func TestTheSameAssigneeStaysWhenNobodyAnswers(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	h := f.holders()
 	h.Fail(errors.New("down"), errors.New("down"))
 	stored := func(name string, typ, holder any) {
@@ -255,7 +255,7 @@ func TestTheSameAssigneeStaysWhenNobodyAnswers(t *testing.T) {
 // EntityAssigned names both holders by type and id, null for nobody.
 func TestEntityAssignedCarriesTheIds(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	f.holders()
 	expect := func(want ...any) {
 		t.Helper()
@@ -286,7 +286,7 @@ func TestEntityAssignedCarriesTheIds(t *testing.T) {
 func TestDispatchToANewAgentIsAnnounced(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.set(id, "status", "IMPLEMENTING")
 	f.press(200, q, "PHASE", f.admin)
 	second := testkit.HolderID("second")
@@ -334,7 +334,7 @@ func TestListByAssigneeID(t *testing.T) {
 // that it gives its item away.
 func TestOnlyARestatedHolderNeedsNothing(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	f.holders()
 	as := func(agent string) string {
 		claims := map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-both"}
@@ -375,7 +375,7 @@ func TestIdentifyHolders(t *testing.T) {
 	ids := map[string]string{}
 	add := func(title, assignee string, claimed bool, status string) {
 		t.Helper()
-		id := str(f.ticket("alpha", title), "id")
+		id := f.idOf(f.ticket("alpha", title))
 		ids[title] = id
 		f.set(id, "assignee", assignee)
 		f.set(id, "assignee_claimed", claimed)
@@ -444,7 +444,7 @@ func TestIdentifyHolders(t *testing.T) {
 // The table refuses half an identity, and an id without a name.
 func TestTheAssigneeConstraints(t *testing.T) {
 	f := setup(t)
-	id := str(f.ticket("alpha", "Bug"), "id")
+	id := f.idOf(f.ticket("alpha", "Bug"))
 	h := testkit.HolderID("dana")
 	for _, v := range [][3]any{{"dana", "USER", nil}, {"dana", nil, h}, {"dana", "ROBOT", h}, {nil, "USER", h}, {" ", "USER", h}} {
 		if _, err := f.env.Deps.DB.Exec(context.Background(),

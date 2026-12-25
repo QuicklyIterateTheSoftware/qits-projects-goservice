@@ -79,7 +79,7 @@ func TestBlockRemarkAuthor(t *testing.T) {
 	f := setup(t)
 	tk := f.ticket("alpha", "Broken")
 	tq := str(tk, "qualifiedId")
-	f.workspaces().Works = map[string]string{agentA: str(tk, "id")}
+	f.workspaces().Works = map[string]string{agentA: f.idOf(tk)}
 	blk := f.must(200, "POST", "/work/"+tq+"/blocked", f.agent(f.alpha, agentA), map[string]any{"blocked": true, "reason": "Waiting."})
 	if b, _ := blk["block"].(map[string]any); b["blockedBy"] != "bot" {
 		t.Fatalf("blockedBy: %v", blk)

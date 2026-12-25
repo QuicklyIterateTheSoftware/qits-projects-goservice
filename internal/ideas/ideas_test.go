@@ -95,6 +95,17 @@ func (f *fixture) id(idea map[string]any) string {
 	return id
 }
 
+// workID is id for a work item.
+func (f *fixture) workID(item map[string]any) string {
+	f.t.Helper()
+	var id string
+	if err := f.env.Deps.DB.QueryRow(context.Background(), "select e.id from entity e join project p on p.id = e.project_id where p.slug || '-' || e.number = $1",
+		item["qualifiedId"]).Scan(&id); err != nil {
+		f.t.Fatal(err)
+	}
+	return id
+}
+
 func (f *fixture) ids(list []any) []string {
 	f.t.Helper()
 	var out []string
@@ -352,7 +363,7 @@ func TestInspiredWork(t *testing.T) {
 	}
 	ticket := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "Bug", "project": "alpha",
 		"ticketType": "BUG", "impetus": "broke"})
-	tid := ticket["id"].(string)
+	tid := f.workID(ticket)
 	f.must(200, "PATCH", "/work/"+tid, f.admin, map[string]any{"inspiredBy": idea})
 	f.refused(400, "inspiredBy names no idea: nope", "PATCH", "/work/"+tid, f.admin, map[string]any{"inspiredBy": "nope"})
 	// Dropping the epic leaves the ticket counted.
@@ -377,10 +388,10 @@ func TestInspiredWork(t *testing.T) {
 	// Every counted item DONE: DONE, and a DONE idea takes no rank.
 	t2 := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "Bug2", "project": "alpha",
 		"ticketType": "BUG", "impetus": "broke", "inspiredBy": idea})
-	if _, err := f.env.Deps.DB.Exec(context.Background(), "update entity set status = 'DONE' where id = $1", t2["id"]); err != nil {
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "update entity set status = 'DONE' where id = $1", f.workID(t2)); err != nil {
 		t.Fatal(err)
 	}
-	f.must(200, "PATCH", "/work/"+t2["id"].(string), f.admin, map[string]any{"title": "Bug two"})
+	f.must(200, "PATCH", "/work/"+f.workID(t2), f.admin, map[string]any{"title": "Bug two"})
 	if status() != "DONE" {
 		t.Fatal(status())
 	}
@@ -470,15 +481,15 @@ func TestLogicalIDs(t *testing.T) {
 	if epic["inspiredByQualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", epic)
 	}
-	if w := f.must(200, "GET", "/work/"+epic["id"].(string), f.agent, nil); w["inspiredByQualifiedId"] != "alpha-i-1" {
+	if w := f.must(200, "GET", "/work/"+f.workID(epic), f.agent, nil); w["inspiredByQualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", w)
 	}
-	p := f.must(200, "PATCH", "/work/"+epic["id"].(string), f.admin, map[string]any{"inspiredBy": "alpha-i-2"})
+	p := f.must(200, "PATCH", "/work/"+f.workID(epic), f.admin, map[string]any{"inspiredBy": "alpha-i-2"})
 	if p["inspiredByQualifiedId"] != "alpha-i-2" {
 		t.Fatalf("%v", p)
 	}
-	f.refused(400, "inspiredBy names no idea: alpha-i-99", "PATCH", "/work/"+epic["id"].(string), f.admin, map[string]any{"inspiredBy": "alpha-i-99"})
-	f.refused(400, "inspiredBy must name an idea of the same project: beta-i-1 is another project's", "PATCH", "/work/"+epic["id"].(string),
+	f.refused(400, "inspiredBy names no idea: alpha-i-99", "PATCH", "/work/"+f.workID(epic), f.admin, map[string]any{"inspiredBy": "alpha-i-99"})
+	f.refused(400, "inspiredBy must name an idea of the same project: beta-i-1 is another project's", "PATCH", "/work/"+f.workID(epic),
 		f.admin, map[string]any{"inspiredBy": "beta-i-1"})
 	if d := f.must(200, "GET", "/ideas/alpha-i-2", f.agent, nil); d["status"] != "QUEUED" || len(d["inspired"].([]any)) != 1 {
 		t.Fatalf("%v", d)

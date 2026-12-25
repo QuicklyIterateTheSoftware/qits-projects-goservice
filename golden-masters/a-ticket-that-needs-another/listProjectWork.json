@@ -1,7 +1,6 @@
 {
   "entities": [
     {
-      "id": "00000000-0000-4000-8000-000000000003",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 1,
@@ -36,7 +35,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000002",
       "archetype": "TICKET",
       "projectSlug": "contract-00000001",
       "number": 2,
@@ -83,7 +81,6 @@
       "unmetNeeds": 1
     },
     {
-      "id": "00000000-0000-4000-8000-000000000004",
       "archetype": "EPIC",
       "projectSlug": "contract-00000001",
       "number": 3,
@@ -118,7 +115,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000005",
       "archetype": "FEATURE",
       "projectSlug": "contract-00000001",
       "number": 4,
@@ -152,7 +148,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000006",
       "archetype": "TASK",
       "projectSlug": "contract-00000001",
       "number": 5,
@@ -172,7 +167,7 @@
       "supersededByQualifiedId": null,
       "parentQualifiedId": "contract-00000001-4",
       "outcome": null,
-      "repositoryId": "00000000-0000-4000-8000-000000000007",
+      "repositoryId": "00000000-0000-4000-8000-000000000004",
       "repositoryName": "contract-service",
       "implementedAt": "2026-01-01T00:00:00Z",
       "implementingAt": null,
@@ -186,7 +181,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000008",
       "archetype": "FEATURE",
       "projectSlug": "contract-00000001",
       "number": 6,
@@ -220,7 +214,6 @@
       "unmetNeeds": 0
     },
     {
-      "id": "00000000-0000-4000-8000-000000000009",
       "archetype": "TASK",
       "projectSlug": "contract-00000001",
       "number": 7,
@@ -240,7 +233,7 @@
       "supersededByQualifiedId": null,
       "parentQualifiedId": "contract-00000001-6",
       "outcome": null,
-      "repositoryId": "00000000-0000-4000-8000-000000000007",
+      "repositoryId": "00000000-0000-4000-8000-000000000004",
       "repositoryName": "contract-service",
       "implementedAt": null,
       "implementingAt": null,
@@ -252,7 +245,7 @@
       "tags": [],
       "needs": [
         {
-          "id": "00000000-0000-4000-8000-000000000006",
+          "id": "00000000-0000-4000-8000-000000000005",
           "qualifiedId": "contract-00000001-5",
           "title": "First step",
           "archetype": "TASK",

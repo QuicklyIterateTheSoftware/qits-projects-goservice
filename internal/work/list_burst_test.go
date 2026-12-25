@@ -143,7 +143,7 @@ func TestTheWholeListOfALargeProject(t *testing.T) {
 		if e.Excerpt != nil {
 			excerpts++
 			if !strings.HasPrefix(*e.Excerpt, "The service answers a long paragraph of prose, with code and a link, so") || !strings.HasSuffix(*e.Excerpt, "…") {
-				t.Fatalf("%s: excerpt %q", e.ID, *e.Excerpt)
+				t.Fatalf("%s: excerpt %q", *e.QualifiedID, *e.Excerpt)
 			}
 		}
 	}

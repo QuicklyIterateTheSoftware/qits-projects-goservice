@@ -100,8 +100,8 @@ func TestAnIssueRelatesToAnotherItemOfItsProject(t *testing.T) {
 	f.ticket("beta", "Far")
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha", "relatedTo": "alpha-1"})
-	iq, iid := str(issue, "qualifiedId"), str(issue, "id")
-	far := str(f.must(200, "GET", "/work/beta-1", f.admin, nil), "id")
+	iq, iid := str(issue, "qualifiedId"), f.idOf(issue)
+	far := f.idOf(f.must(200, "GET", "/work/beta-1", f.admin, nil))
 	f.refused(400, "relatedTo must name another work item of the same project: "+far, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": "beta-1"})
 	f.refused(400, "relatedTo must name another work item of the same project: "+iid, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": iq})
 	if got := f.must(200, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": nil}); got["relatedToQualifiedId"] != nil || f.row(iid, "related_to") != nil {
@@ -120,14 +120,14 @@ func TestAPatchLinksAndUnlinksAnIdea(t *testing.T) {
 	f.refused(400, "inspiredBy must name an idea of the same project: beta-i-1 is another project's", "PATCH", "/work/alpha-1", f.admin,
 		map[string]any{"inspiredBy": "beta-i-1"})
 	got := f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"inspiredBy": "alpha-i-1"})
-	if f.row(str(got, "id"), "inspired_by") != "idea-a" || str(got, "inspiredByQualifiedId") != "alpha-i-1" {
+	if f.row(f.idOf(got), "inspired_by") != "idea-a" || str(got, "inspiredByQualifiedId") != "alpha-i-1" {
 		t.Fatalf("linked: %v", got)
 	}
 	if raw := f.raw(200, "/work/alpha-1"); !strings.Contains(raw, `"inspiredByQualifiedId":"alpha-i-1"`) {
 		t.Fatalf("the read names no idea: %s", raw)
 	}
 	got = f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"inspiredBy": nil})
-	if _, has := got["inspiredByQualifiedId"]; has || f.row(str(got, "id"), "inspired_by") != nil {
+	if _, has := got["inspiredByQualifiedId"]; has || f.row(f.idOf(got), "inspired_by") != nil {
 		t.Fatalf("unlinked: %v", got)
 	}
 	// A create links one the same way.

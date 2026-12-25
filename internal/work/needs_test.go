@@ -132,7 +132,7 @@ func TestAnOutsideNeedHoldsTheDispatch(t *testing.T) {
 	rel.stands("a-rr-1", app.NeededRequest{State: "PENDING"})
 	q := f.waits(m{"releaseRequest": "a-rr-1"}, m{"at": "2999-01-02T04:04:05+01:00"})
 	f.ready(q)
-	f.set(str(f.must(200, "GET", "/work/"+q, f.admin, nil), "id"), "status", "REFINED")
+	f.set(f.idOf(f.must(200, "GET", "/work/"+q, f.admin, nil)), "status", "REFINED")
 	code, raw := f.env.Call(t, "POST", api+"/work/"+q+"/dispatch", f.admin, m{"mode": "FLOW"})
 	if code != 409 || !strings.Contains(string(raw), "release request a-rr-1 at FINALIZED (now PENDING)") ||
 		!strings.Contains(string(raw), "the date 2999-01-02 03:04:05 UTC") {

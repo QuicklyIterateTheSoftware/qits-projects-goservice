@@ -1,7 +1,6 @@
 {
   "entities": [
     {
-      "id": "00000000-0000-4000-8000-000000000002",
       "archetype": "ISSUE",
       "projectSlug": "contract-00000001",
       "number": 1,

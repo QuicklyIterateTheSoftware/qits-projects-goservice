@@ -26,7 +26,7 @@ func last(said []string) string {
 func TestTheNextPhaseIsHandedOn(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	branch := "`ticket/" + q + "`"
 	for _, c := range []struct {
 		outcome, detail, said, status string
@@ -73,7 +73,7 @@ func TestTheNextPhaseIsHandedOn(t *testing.T) {
 	}
 	// A project with no wrapper has no branch to start a phase on.
 	beta := f.ticket("beta", "Elsewhere")
-	f.set(str(beta, "id"), "status", "IMPLEMENTING")
+	f.set(f.idOf(beta), "status", "IMPLEMENTING")
 	f.move(200, str(beta, "qualifiedId"), f.admin, target("IMPLEMENTED"))
 	if len(ws.Turns()) != turns+1 {
 		t.Fatal("a project with no wrapper was handed on")
@@ -94,7 +94,7 @@ func TestADroppedItemsAgentIsToldToStop(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
 	other := f.ticket("alpha", "Better")
-	id, q, oq := str(tk, "id"), str(tk, "qualifiedId"), str(other, "qualifiedId")
+	id, q, oq := f.idOf(tk), str(tk, "qualifiedId"), str(other, "qualifiedId")
 	f.set(id, "status", "IMPLEMENTING")
 	f.move(200, q, f.admin, map[string]any{"target": "DROPPED", "outcome": "SUPERSEDED", "supersededBy": oq})
 	turn := ws.Turns()[len(ws.Turns())-1]
@@ -142,7 +142,7 @@ func TestADroppedItemsAgentIsToldToStop(t *testing.T) {
 func TestARefinedFlowRun(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.ready(q)
 	f.set(id, "pre_approved_by", "dana")
 	f.move(200, q, f.admin, target("REFINED"))
@@ -183,10 +183,10 @@ func TestARefinedFlowRun(t *testing.T) {
 func TestAHeldRunResumes(t *testing.T) {
 	f, _, _ := dispatching(t)
 	first := f.ticket("alpha", "First")
-	fid, fq := str(first, "id"), str(first, "qualifiedId")
+	fid, fq := f.idOf(first), str(first, "qualifiedId")
 	held := func(title string) (string, string) {
 		tk := f.ticket("alpha", title)
-		id, q := str(tk, "id"), str(tk, "qualifiedId")
+		id, q := f.idOf(tk), str(tk, "qualifiedId")
 		f.ready(q)
 		f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{{"item": fq, "status": "IMPLEMENTED"}}})
 		f.set(id, "status", "REFINED")
@@ -231,7 +231,7 @@ func TestAHeldRunResumes(t *testing.T) {
 func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 	f, ws, rel := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	verify := func(want string) {
 		t.Helper()
 		f.set(id, "status", "VERIFYING")
@@ -246,7 +246,7 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 		t.Fatalf("no agent: %q", got)
 	}
 	ep := f.epic("alpha", "Billing")
-	f.set(str(ep, "id"), "status", "VERIFYING")
+	f.set(f.idOf(ep), "status", "VERIFYING")
 	f.move(200, str(ep, "qualifiedId"), f.admin, target("VERIFIED"))
 	if got := last(f.said(str(ep, "qualifiedId"))); got != "No agent is working on this epic, so no release was asked for." {
 		t.Fatalf("an epic: %q", got)
@@ -303,7 +303,7 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 	f.env.Deps.Releases = rel
 	rel.err = nil
 	beta := f.ticket("beta", "Elsewhere")
-	bid, bq := str(beta, "id"), str(beta, "qualifiedId")
+	bid, bq := f.idOf(beta), str(beta, "qualifiedId")
 	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-50", Repository: testkit.Repo(f.repoB), Item: bid})
 	f.set(bid, "status", "VERIFYING")
 	f.move(200, bq, f.admin, target("VERIFIED"))
@@ -318,7 +318,7 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 func TestTheReleaseThatStandsOpen(t *testing.T) {
 	f, ws, rel := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, Branches: []workspaces.Branch{
 		{Repository: testkit.Repo("wrap-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q + "-api"},
 		{Repository: testkit.Repo("repo-a"), Branch: "unrelated"}}}}
@@ -357,8 +357,8 @@ func TestTheWrapperDoneReconcile(t *testing.T) {
 	f, _, rel := dispatching(t)
 	svc := work.Service{D: f.env.Deps}
 	a, b := f.ticket("alpha", "Fix it"), f.ticket("beta", "Elsewhere")
-	f.set(str(a, "id"), "status", "VERIFIED")
-	f.set(str(b, "id"), "status", "VERIFIED")
+	f.set(f.idOf(a), "status", "VERIFIED")
+	f.set(f.idOf(b), "status", "VERIFIED")
 	rel.err = errors.New("unknown")
 	if n := svc.ReconcileVerified(context.Background()); n != 0 {
 		t.Fatalf("unknown: %d", n)
@@ -390,7 +390,7 @@ func TestNoSignalsWithoutTheDispatch(t *testing.T) {
 	f := setup(t)
 	ws := f.workspaces()
 	tk := f.ticket("alpha", "Fix it")
-	f.set(str(tk, "id"), "status", "IMPLEMENTING")
+	f.set(f.idOf(tk), "status", "IMPLEMENTING")
 	f.move(200, str(tk, "qualifiedId"), f.admin, target("IMPLEMENTED"))
 	if len(ws.Signals()) != 0 || len(ws.Turns()) != 0 {
 		t.Fatalf("told %v %v", ws.Signals(), ws.Turns())

@@ -111,7 +111,7 @@ func TestEventsHaveTheReadableIDs(t *testing.T) {
 		if p["rootQualifiedId"] != want {
 			t.Errorf("EntityCreated of %v: root %v, want %s", p["qualifiedId"], p["rootQualifiedId"], want)
 		}
-		if created <= 3 && p["rootEntityId"] != epic["id"] {
+		if created <= 3 && p["rootEntityId"] != f.idOf(epic) {
 			t.Errorf("EntityCreated of %v: root %v", p["qualifiedId"], p["rootEntityId"])
 		}
 	}

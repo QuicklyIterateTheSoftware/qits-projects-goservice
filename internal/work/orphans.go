@@ -135,7 +135,7 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 }
 
 func orphanOf(s Summary) Orphan {
-	return Orphan{ID: s.ID, Archetype: s.Archetype, ProjectSlug: s.ProjectSlug, Number: s.Number, QualifiedID: s.QualifiedID,
+	return Orphan{Archetype: s.Archetype, ProjectSlug: s.ProjectSlug, Number: s.Number, QualifiedID: s.QualifiedID,
 		Title: s.Title, Excerpt: s.Excerpt, Slug: s.Slug, Status: s.Status, StatusBefore: s.StatusBefore,
 		TicketType: s.TicketType, Impetus: s.Impetus, Assignee: s.Assignee, AssigneeType: s.AssigneeType, AssigneeID: s.AssigneeID, CreatedBy: s.CreatedBy,
 		SupersededBy: s.SupersededBy, SupersededByQualifiedID: s.SupersededByQualifiedID, ParentQualifiedID: s.ParentQualifiedID,

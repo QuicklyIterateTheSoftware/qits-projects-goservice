@@ -940,14 +940,12 @@ components:
       - AGENT
     EntitySummary:
       type: object
-      required: [id, archetype, projectSlug, number, qualifiedId, title, excerpt, slug, status,
+      required: [archetype, projectSlug, number, qualifiedId, title, excerpt, slug, status,
         statusBefore, ticketType, impetus, assignee, assigneeType, assigneeId, createdBy,
         supersededBy, supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
         repositoryName, implementedAt, implementingAt, position, priority, createdAt, updatedAt,
         changedBy, tags]
       properties:
-        id:
-          type: string
         archetype:
           $ref: "#/components/schemas/Archetype"
         projectSlug:
@@ -2426,18 +2424,14 @@ components:
       - SETTLE
     TransitionedEntity:
       type: object
-      required: [id, archetype, projectId, projectSlug, number, qualifiedId, title, slug,
+      required: [archetype, projectSlug, number, qualifiedId, title, slug,
         description, status, statusBefore, ticketType, impetus, assignee, assigneeType,
         assigneeId, createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId,
         outcome, repositoryId, repositoryName, implementedAt, implementingAt, parent, position,
         priority, createdAt, updatedAt, changedBy, tags]
       properties:
-        id:
-          type: string
         archetype:
           $ref: "#/components/schemas/Archetype"
-        projectId:
-          type: string
         projectSlug:
           type: [string, "null"]
           description: "The project's slug."
@@ -2446,6 +2440,8 @@ components:
           format: int64
         qualifiedId:
           type: [string, "null"]
+          description: "<projectSlug>-<number>, which names the item in every request. It and projectSlug are null
+            only for an item whose project is deleted, or cannot be read now."
         title:
           type: string
         slug:

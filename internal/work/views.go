@@ -94,15 +94,15 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.list(ctx, p.ID, listQuery{})
+	rows, err := s.treeOrder(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := []WorkWorkspaces{}
 	var items []workspaces.Item
 	for _, r := range rows {
-		if dispatched(r.Archetype.String()) {
-			items = append(items, workspaces.Item{ID: r.ID, QualifiedID: deref(r.QualifiedID)})
+		if dispatched(r.Archetype) {
+			items = append(items, resolve.ItemIn(p, r.Entity))
 		}
 	}
 	if len(items) == 0 {
@@ -111,7 +111,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	byID := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, items), items...)
 	for _, r := range rows {
 		if agents, ok := byID[r.ID]; ok {
-			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: references(agents)})
+			out = append(out, WorkWorkspaces{QualifiedID: qualify(p.Slug, r.Number), Workspaces: references(agents)})
 		}
 	}
 	return out, nil

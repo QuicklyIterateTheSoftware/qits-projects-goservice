@@ -1,7 +1,5 @@
 {
-  "id": "00000000-0000-4000-8000-000000000002",
   "archetype": "TICKET",
-  "projectId": "00000000-0000-4000-8000-000000000001",
   "projectSlug": "contract-00000001",
   "number": 1,
   "qualifiedId": "contract-00000001-1",
@@ -38,7 +36,7 @@
   "tags": [],
   "needs": [
     {
-      "id": "branch ticket/contract-9 in 00000000-0000-4000-8000-000000000003",
+      "id": "branch ticket/contract-9 in 00000000-0000-4000-8000-000000000002",
       "qualifiedId": null,
       "title": "Branch ticket/contract-9 in contract-00000001/contract-service",
       "status": "LIVE",

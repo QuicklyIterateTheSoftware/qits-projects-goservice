@@ -189,14 +189,14 @@ func TestDispatchRefusals(t *testing.T) {
 	ep := f.epic("alpha", "Billing")
 	feat := f.child(str(ep, "qualifiedId"), "Ranges", nil)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	path := "/work/" + q + "/dispatch"
 	flow := map[string]any{"mode": "FLOW"}
 
 	f.refused(409, "A FEATURE runs no phase of its own, so there is no phase to dispatch an agent onto — dispatch its epic instead.",
 		"POST", "/work/"+str(feat, "qualifiedId")+"/dispatch", f.admin, flow)
 	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "It fails.", "project": "alpha"})
-	f.refused(409, "An issue is never dispatched: "+f.name(str(issue, "id")), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", f.admin, flow)
+	f.refused(409, "An issue is never dispatched: "+f.name(f.idOf(issue)), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", f.admin, flow)
 
 	f.set(id, "status", "REFINED")
 	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
@@ -245,7 +245,7 @@ func TestDispatchRefusals(t *testing.T) {
 func TestDispatchNeedsItsWiring(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	beta := f.ticket("beta", "Elsewhere")
 	f.refused(409, "Project beta has no wrapper repository (beta-beta), so there is nothing to dispatch an agent onto.",
 		"POST", "/work/"+str(beta, "qualifiedId")+"/dispatch", f.admin, map[string]any{"mode": "PHASE"})
@@ -275,7 +275,7 @@ func TestDispatchNeedsItsWiring(t *testing.T) {
 func TestDispatchStartsThePhase(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.set(id, "status", "READY_FOR_DEV")
 	f.set(id, "pre_approved_by", "dana")
 	row := int64(41)
@@ -322,7 +322,7 @@ func TestDispatchStartsThePhase(t *testing.T) {
 func TestAPersonsFlowPress(t *testing.T) {
 	f, _, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.ready(q)
 	f.press(200, q, "FLOW", f.admin)
 	if f.status(q) != "REPORTED" || f.row(id, "pre_approved_by") != "dev" || f.row(id, "dispatch_continues") != true {
@@ -359,10 +359,10 @@ func (f *fixture) openRoom(entityID string) int64 {
 func TestAnOpenRoomRefusesTheRefinePress(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Being refined")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	ep := f.epic("alpha", "Being planned")
 	room := f.openRoom(id)
-	epicRoom := f.openRoom(str(ep, "id"))
+	epicRoom := f.openRoom(f.idOf(ep))
 	says := func(noun, name string, room int64) string {
 		return fmt.Sprintf("%s %s has a refinement room open (refinement %d), so no agent is dispatched to refine it beside"+
 			" the room — two authors on one draft would overwrite each other. Finish refining in the room, or discard it,"+
@@ -399,7 +399,7 @@ func TestDispatchOntoARunningAgent(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	ws.Made = workspaces.Dispatched{AgentLaunch: text("SKIPPED_RUNNING")}
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.set(id, "status", "IMPLEMENTING")
 	f.press(200, q, "PHASE", f.admin)
 	said := f.said(q)
@@ -438,7 +438,7 @@ func TestTheDesksPress(t *testing.T) {
 		return f.env.Idp.MintClaims(t, map[string]any{"project": project}, "qits:desk")
 	}
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.ready(q)
 	path := "/work/" + q + "/dispatch"
 	rule := map[string]any{"mode": "FLOW", "rule": "ready-tickets"}
@@ -449,7 +449,7 @@ func TestTheDesksPress(t *testing.T) {
 		t.Fatal(err)
 	}
 	issue := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "It fails.", "project": "alpha"})
-	f.refused(409, "An issue is never dispatched: "+f.name(str(issue, "id")), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
+	f.refused(409, "An issue is never dispatched: "+f.name(f.idOf(issue)), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"CONDITION"}})
 	f.refused(409, "Ticket "+q+" is tagged condition: other work waits for it, and it is not work of its own. A person or an"+
 		" agent moves its status; no agent is dispatched onto it.", "POST", path, desk(f.alpha), rule)
@@ -476,20 +476,20 @@ func TestTheDesksPress(t *testing.T) {
 	next := f.ticket("alpha", "Next")
 	nq := str(next, "qualifiedId")
 	f.must(200, "POST", "/work/"+nq+"/dispatch", desk(f.alpha), rule)
-	if f.row(str(next, "id"), "pre_approved_by") != "delivery desk (start-refined, .config/qits/project.yml)" {
-		t.Fatalf("reported: %v", f.row(str(next, "id"), "pre_approved_by"))
+	if f.row(f.idOf(next), "pre_approved_by") != "delivery desk (start-refined, .config/qits/project.yml)" {
+		t.Fatalf("reported: %v", f.row(f.idOf(next), "pre_approved_by"))
 	}
 	// A person's pre-approval is kept by the desk's press; a PHASE press
 	// clears the desk's own.
-	f.set(str(next, "id"), "pre_approved_by", "dana")
+	f.set(f.idOf(next), "pre_approved_by", "dana")
 	f.must(200, "POST", "/work/"+nq+"/dispatch", desk(f.alpha), map[string]any{"mode": "PHASE", "rule": "r"})
-	if f.row(str(next, "id"), "pre_approved_by") != "dana" {
-		t.Fatalf("kept: %v", f.row(str(next, "id"), "pre_approved_by"))
+	if f.row(f.idOf(next), "pre_approved_by") != "dana" {
+		t.Fatalf("kept: %v", f.row(f.idOf(next), "pre_approved_by"))
 	}
-	f.set(str(next, "id"), "pre_approved_by", "delivery desk (start-refined, .config/qits/project.yml)")
+	f.set(f.idOf(next), "pre_approved_by", "delivery desk (start-refined, .config/qits/project.yml)")
 	f.must(200, "POST", "/work/"+nq+"/dispatch", desk(f.alpha), map[string]any{"mode": "PHASE", "rule": "r"})
-	if f.row(str(next, "id"), "pre_approved_by") != nil {
-		t.Fatalf("cleared: %v", f.row(str(next, "id"), "pre_approved_by"))
+	if f.row(f.idOf(next), "pre_approved_by") != nil {
+		t.Fatalf("cleared: %v", f.row(f.idOf(next), "pre_approved_by"))
 	}
 
 	// An item of the project whose agent waits for a workspace refuses
@@ -499,7 +499,7 @@ func TestTheDesksPress(t *testing.T) {
 	third := f.ticket("alpha", "Third")
 	f.refused(409, "1 of this project's items waits for a workspace: "+q+". Dispatch again once its lease is granted.",
 		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
-	nid := str(next, "id")
+	nid := f.idOf(next)
 	ws.Agents = append(ws.Agents, workspaces.Agent{AgentID: "agent-42", Repository: testkit.Repo("wrap-a"), Item: nid, Slot: &queued})
 	f.refused(409, "2 of this project's items wait for a workspace: "+q+", "+nq+". Dispatch again once their leases are granted.",
 		"POST", "/work/"+str(third, "qualifiedId")+"/dispatch", desk(f.alpha), rule)
@@ -528,7 +528,7 @@ func TestTheDesksPress(t *testing.T) {
 func TestDispatchState(t *testing.T) {
 	f, _, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	own := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 	code, raw := f.env.Call(t, "GET", api+"/work/"+q+"/dispatch", own, nil)
 	want := `{"state":{"qualifiedId":"` + q + `","archetype":"TICKET","status":"REPORTED","nextPhase":"refine","blocked":false,` +
@@ -605,9 +605,9 @@ func TestTheNoSlotRefusalBreaksTheLeasesDown(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_enabled = true where id = $1", f.alpha); err != nil {
 		t.Fatal(err)
 	}
-	run := str(f.ticket("alpha", "Running"), "id")
+	run := f.idOf(f.ticket("alpha", "Running"))
 	f.set(run, "assignee", "bot")
-	asking := str(f.ticket("alpha", "Asking"), "id")
+	asking := f.idOf(f.ticket("alpha", "Asking"))
 	f.set(asking, "assignee", "bot")
 	f.set(asking, "blocked", true)
 	next := f.ticket("alpha", "Next")
@@ -645,11 +645,11 @@ func TestTheNoSlotRefusalHoldsWhenTheAgentsCannotBeRead(t *testing.T) {
 	}
 	f.env.Deps.Capacity = &testkit.Leases{Room: &systemleases.Capacity{Held: 3}}
 	t.Cleanup(func() { f.env.Deps.Capacity = nil })
-	run := str(f.ticket("alpha", "Running"), "id") // a running item is what makes the slots ask qits-workspaces
+	run := f.idOf(f.ticket("alpha", "Running")) // a running item is what makes the slots ask qits-workspaces
 	f.set(run, "assignee", "bot")
 	next := f.ticket("alpha", "Next")
 	f.ready(str(next, "qualifiedId"))
-	id := str(next, "id")
+	id := f.idOf(next)
 	before := f.row(id, "status")
 	held := "HELD"
 	ws.Agents = []workspaces.Agent{{AgentID: "agent-run", Item: run, Slot: &held}}
@@ -685,7 +685,7 @@ func TestThePlatformsDeskServesEveryProject(t *testing.T) {
 		"a desk admin without a desk":  token("p-qits", "qits:agent", "qits:desk-admin"),
 	}
 	tk := f.ticket("alpha", "Fix it")
-	id, q := str(tk, "id"), str(tk, "qualifiedId")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	path := "/work/" + q
 	rule := map[string]any{"mode": "FLOW", "rule": "ready-tickets"}
 	f.refused(409, "The delivery loop is off for this project (front_desk.delivery.enabled in .config/qits/project.yml).",
