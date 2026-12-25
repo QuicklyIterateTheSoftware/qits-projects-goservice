@@ -81,13 +81,25 @@ func (f *fixture) idea(title string, extra ...string) string {
 	for i := 0; i+1 < len(extra); i += 2 {
 		b[extra[i]] = extra[i+1]
 	}
-	return f.must(201, "POST", "/ideas", f.admin, b)["id"].(string)
+	return f.id(f.must(201, "POST", "/ideas", f.admin, b))
 }
 
-func ids(list []any) []string {
+// id is the row's id of the idea an answer names; the answers have the logical id alone.
+func (f *fixture) id(idea map[string]any) string {
+	f.t.Helper()
+	var id string
+	if err := f.env.Deps.DB.QueryRow(context.Background(), "select i.id from idea i join project p on p.id = i.project_id where p.slug || '-i-' || i.number = $1",
+		idea["qualifiedId"]).Scan(&id); err != nil {
+		f.t.Fatal(err)
+	}
+	return id
+}
+
+func (f *fixture) ids(list []any) []string {
+	f.t.Helper()
 	var out []string
 	for _, i := range list {
-		out = append(out, i.(map[string]any)["id"].(string))
+		out = append(out, f.id(i.(map[string]any)))
 	}
 	return out
 }
@@ -109,12 +121,12 @@ func TestCreateAndRead(t *testing.T) {
 	f := setup(t)
 	raw := f.raw(201, "POST", "/ideas", f.desk, map[string]any{"projectId": "p-alpha", "title": "Faster builds",
 		"description": "  Cache the dependencies.\n\n\nShare it.  "})
-	if keys(raw) != "id,qualifiedId,projectSlug,title,description,enabledBy,enabledByQualifiedId,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt" {
+	if keys(raw) != "qualifiedId,projectSlug,title,description,enabledByQualifiedId,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt" {
 		t.Fatal(keys(raw))
 	}
 	var made map[string]any
 	_ = json.Unmarshal(raw, &made)
-	id := made["id"].(string)
+	id := f.id(made)
 	if made["projectSlug"] != "alpha" || made["status"] != "PLANNED" || made["description"] != "Cache the dependencies.\n\n\nShare it." {
 		t.Fatalf("%s", raw)
 	}
@@ -123,11 +135,11 @@ func TestCreateAndRead(t *testing.T) {
 	}
 	enabled := f.idea("Share the cache", "enabledBy", id, "description", " ")
 	raw = f.raw(200, "GET", "/ideas/"+id, f.agent, nil)
-	if keys(raw) != "id,qualifiedId,projectId,projectSlug,title,description,enabledBy,enabledByQualifiedId,enabledByIdea,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt,inspired,enables" {
+	if keys(raw) != "id,qualifiedId,projectId,projectSlug,title,description,enabledByQualifiedId,enabledByIdea,status,archived,archiveReason,archivedAt,priority,createdAt,updatedAt,inspired,enables" {
 		t.Fatal(keys(raw))
 	}
 	d := f.must(200, "GET", "/ideas/"+id, f.agent, nil)
-	if d["enabledByIdea"] != nil || len(d["inspired"].([]any)) != 0 || ids(d["enables"].([]any))[0] != enabled {
+	if d["enabledByIdea"] != nil || len(d["inspired"].([]any)) != 0 || f.ids(d["enables"].([]any))[0] != enabled {
 		t.Fatalf("%v", d)
 	}
 	d = f.must(200, "GET", "/ideas/"+enabled, f.agent, nil)
@@ -141,7 +153,7 @@ func TestCreateRefusals(t *testing.T) {
 	f := setup(t)
 	first := f.idea("Faster builds")
 	second := f.idea("Shared cache", "enabledBy", first)
-	other := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"})["id"].(string)
+	other := f.id(f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"}))
 	long := strings.Repeat("a", 601)
 	for _, c := range []struct {
 		body   any
@@ -178,11 +190,11 @@ func TestList(t *testing.T) {
 	f.must(200, "PATCH", "/ideas/"+b, f.admin, map[string]any{"priority": 1})
 	f.must(200, "POST", "/ideas/"+a+"/archive", f.admin, map[string]any{"reason": "no"})
 	list := f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any)
-	if got := ids(list); fmt.Sprint(got) != fmt.Sprint([]string{c, b}) {
+	if got := f.ids(list); fmt.Sprint(got) != fmt.Sprint([]string{c, b}) {
 		t.Fatal(got)
 	}
 	list = f.must(200, "GET", "/ideas?project=p-alpha&archived=TRUE&status=planned", f.agent, nil)["ideas"].([]any)
-	if got := ids(list); fmt.Sprint(got) != fmt.Sprint([]string{c, b, a}) {
+	if got := f.ids(list); fmt.Sprint(got) != fmt.Sprint([]string{c, b, a}) {
 		t.Fatal(got)
 	}
 	if l := f.must(200, "GET", "/ideas?project=alpha&status=DONE", f.agent, nil)["ideas"].([]any); len(l) != 0 {
@@ -199,7 +211,7 @@ func TestPatch(t *testing.T) {
 	b := f.idea("B")
 	f.env.Bus.Reset()
 	out := f.must(200, "PATCH", "/ideas/"+b, f.desk, map[string]any{"title": "B2", "description": "more", "enabledBy": a, "priority": 3})
-	if out["title"] != "B2" || out["description"] != "more" || out["enabledBy"] != a || out["priority"] != 3.0 {
+	if out["title"] != "B2" || out["description"] != "more" || out["enabledByQualifiedId"] != "alpha-i-1" || out["priority"] != 3.0 {
 		t.Fatalf("%v", out)
 	}
 	before := out["updatedAt"]
@@ -212,7 +224,7 @@ func TestPatch(t *testing.T) {
 		t.Fatal(got)
 	}
 	out = f.must(200, "PATCH", "/ideas/"+b, f.desk, map[string]any{"description": nil, "enabledBy": nil, "priority": nil})
-	if out["description"] != nil || out["enabledBy"] != nil || out["priority"] != nil {
+	if out["description"] != nil || out["enabledByQualifiedId"] != nil || out["priority"] != nil {
 		t.Fatalf("%v", out)
 	}
 	f.must(200, "PATCH", "/ideas/"+b, f.desk, map[string]any{"enabledBy": a})
@@ -276,30 +288,30 @@ func TestReprioritize(t *testing.T) {
 	f.must(200, "PATCH", "/ideas/"+a, f.admin, map[string]any{"priority": 2})
 	f.env.Bus.Reset()
 	items := f.must(200, "PUT", "/ideas/"+c+"/priority", f.desk, map[string]any{"above": a})["items"].([]any)
-	if fmt.Sprint(items) != fmt.Sprintf("[map[id:%s priority:3 qualifiedId:alpha-i-3]]", c) {
+	if fmt.Sprint(items) != "[map[priority:3 qualifiedId:alpha-i-3]]" {
 		t.Fatal(items)
 	}
 	if got := f.env.Bus.Names(); len(got) != 1 {
 		t.Fatal(got)
 	}
 	items = f.must(200, "PUT", "/ideas/"+b+"/priority", f.desk, map[string]any{"below": a})["items"].([]any)
-	if fmt.Sprint(items) != fmt.Sprintf("[map[id:%s priority:3 qualifiedId:alpha-i-3] map[id:%s priority:2 qualifiedId:alpha-i-1] map[id:%s priority:1 qualifiedId:alpha-i-2]]", c, a, b) {
+	if fmt.Sprint(items) != "[map[priority:3 qualifiedId:alpha-i-3] map[priority:2 qualifiedId:alpha-i-1] map[priority:1 qualifiedId:alpha-i-2]]" {
 		t.Fatal(items)
 	}
 	if got := f.env.Bus.Names(); len(got) != 2 {
 		t.Fatal(got)
 	}
-	list := ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any))
+	list := f.ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any))
 	if fmt.Sprint(list) != fmt.Sprint([]string{c, a, b}) {
 		t.Fatal(list)
 	}
 	// One named by its qualified id, the other by its UUID.
 	f.must(200, "PUT", "/ideas/alpha-i-2/priority", f.desk, map[string]any{"above": a})
 	f.must(200, "PUT", "/ideas/"+b+"/priority", f.desk, map[string]any{"below": "alpha-i-1"})
-	if got := ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any)); fmt.Sprint(got) != fmt.Sprint(list) {
+	if got := f.ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any)); fmt.Sprint(got) != fmt.Sprint(list) {
 		t.Fatal(got)
 	}
-	other := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"})["id"].(string)
+	other := f.id(f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"}))
 	anchor := `a reprioritize names exactly one anchor: {"above": <id>} or {"below": <id>}`
 	f.refused(400, anchor, "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{})
 	f.refused(400, anchor, "PUT", "/ideas/"+a+"/priority", f.desk, map[string]any{"above": b, "below": c})
@@ -319,12 +331,12 @@ func TestReprioritize(t *testing.T) {
 func TestInspiredWork(t *testing.T) {
 	f := setup(t)
 	idea := f.idea("Faster builds")
-	other := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"})["id"].(string)
+	other := f.id(f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Elsewhere"}))
 	f.refused(400, "inspiredBy must name an idea of the same project: "+other+" is another project's", "POST", "/work", f.admin,
 		map[string]any{"archetype": "EPIC", "title": "x", "project": "alpha", "inspiredBy": other})
 	f.env.Bus.Reset()
 	epic := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Cache", "project": "alpha", "inspiredBy": idea})
-	if epic["inspiredBy"] != idea {
+	if epic["inspiredByQualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", epic)
 	}
 	if got := f.env.Bus.Names(); fmt.Sprint(got) != "[IdeaUpdated EntityCreated]" {
@@ -390,7 +402,7 @@ func TestLogicalIDs(t *testing.T) {
 		t.Fatalf("%v", other)
 	}
 	b := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "alpha", "title": "B", "enabledBy": "alpha-i-1"})
-	if b["qualifiedId"] != "alpha-i-2" || b["enabledBy"] != a["id"] || b["enabledByQualifiedId"] != "alpha-i-1" {
+	if b["qualifiedId"] != "alpha-i-2" || b["enabledByQualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", b)
 	}
 	// A create that fails after its number is taken leaves a gap.
@@ -402,11 +414,11 @@ func TestLogicalIDs(t *testing.T) {
 
 	// Read, edit, rank, archive and unarchive by the logical id.
 	d := f.must(200, "GET", "/ideas/alpha-i-2", f.agent, nil)
-	if d["id"] != b["id"] || d["qualifiedId"] != "alpha-i-2" || d["enabledByQualifiedId"] != "alpha-i-1" ||
+	if d["id"] != f.id(b) || d["qualifiedId"] != "alpha-i-2" || d["enabledByQualifiedId"] != "alpha-i-1" ||
 		d["enabledByIdea"].(map[string]any)["qualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", d)
 	}
-	d = f.must(200, "GET", "/ideas/"+a["id"].(string), f.agent, nil)
+	d = f.must(200, "GET", "/ideas/"+f.id(a), f.agent, nil)
 	if e := d["enables"].([]any)[0].(map[string]any); e["qualifiedId"] != "alpha-i-2" {
 		t.Fatalf("%v", d)
 	}
@@ -422,7 +434,7 @@ func TestLogicalIDs(t *testing.T) {
 		t.Fatalf("%v", c)
 	}
 	items := f.must(200, "PUT", "/ideas/alpha-i-5/priority", f.desk, map[string]any{"above": "alpha-i-1"})["items"].([]any)
-	if it := items[0].(map[string]any); it["id"] != c["id"] || it["qualifiedId"] != "alpha-i-5" {
+	if it := items[0].(map[string]any); it["qualifiedId"] != "alpha-i-5" {
 		t.Fatal(items)
 	}
 	f.refused(400, "The anchor names no idea: alpha-i-9", "PUT", "/ideas/alpha-i-5/priority", f.desk, map[string]any{"above": "alpha-i-9"})
@@ -446,7 +458,7 @@ func TestLogicalIDs(t *testing.T) {
 
 	// Archived or deleted, a number is never handed out again.
 	f.must(200, "POST", "/ideas/alpha-i-5/archive", f.desk, map[string]any{"reason": "later"})
-	if _, err := f.env.Deps.DB.Exec(context.Background(), "delete from idea where id = $1", c["id"]); err != nil {
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "delete from idea where id = $1", f.id(c)); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "alpha", "title": "D"}); n["qualifiedId"] != "alpha-i-6" {
@@ -455,14 +467,14 @@ func TestLogicalIDs(t *testing.T) {
 
 	// Work names an idea by its logical id, and answers it.
 	epic := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Cache", "project": "alpha", "inspiredBy": "alpha-i-1"})
-	if epic["inspiredBy"] != a["id"] || epic["inspiredByQualifiedId"] != "alpha-i-1" {
+	if epic["inspiredByQualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", epic)
 	}
 	if w := f.must(200, "GET", "/work/"+epic["id"].(string), f.agent, nil); w["inspiredByQualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", w)
 	}
 	p := f.must(200, "PATCH", "/work/"+epic["id"].(string), f.admin, map[string]any{"inspiredBy": "alpha-i-2"})
-	if p["inspiredBy"] != b["id"] || p["inspiredByQualifiedId"] != "alpha-i-2" {
+	if p["inspiredByQualifiedId"] != "alpha-i-2" {
 		t.Fatalf("%v", p)
 	}
 	f.refused(400, "inspiredBy names no idea: alpha-i-99", "PATCH", "/work/"+epic["id"].(string), f.admin, map[string]any{"inspiredBy": "alpha-i-99"})

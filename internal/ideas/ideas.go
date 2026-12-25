@@ -97,8 +97,8 @@ func wire(i store.Idea, slug string, n numbers) Idea {
 	if slug != "" {
 		project = &slug
 	}
-	return Idea{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), ProjectSlug: project, Title: i.Title,
-		Description: i.Description, EnabledBy: i.EnabledBy, EnabledByQualifiedID: n.qualified(slug, i.EnabledBy),
+	return Idea{QualifiedID: resolve.QualifiedIdea(slug, i.Number), ProjectSlug: project, Title: i.Title,
+		Description: i.Description, EnabledByQualifiedID: n.qualified(slug, i.EnabledBy),
 		Status: enum.Of(apigen.ParseIdeaStatus, i.Status), Archived: i.Archived, ArchiveReason: i.ArchiveReason, ArchivedAt: events.RawPtr(i.ArchivedAt),
 		Priority: i.Priority, CreatedAt: events.Raw(i.CreatedAt), UpdatedAt: events.Raw(i.UpdatedAt)}
 }
@@ -115,7 +115,7 @@ func (s Service) wireOf(ctx context.Context, i store.Idea) (Idea, error) {
 }
 
 func ref(i store.Idea, slug string) Ref {
-	return Ref{ID: i.ID, QualifiedID: resolve.QualifiedIdea(slug, i.Number), Title: i.Title, Status: i.Status, Archived: i.Archived}
+	return Ref{QualifiedID: resolve.QualifiedIdea(slug, i.Number), Title: i.Title, Status: i.Status, Archived: i.Archived}
 }
 
 // Change is one thing that happened to an idea, announced after its write
@@ -471,7 +471,7 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 	}
 	inspired := make([]InspiredWork, len(work))
 	for n, w := range work {
-		inspired[n] = InspiredWork{ID: w.ID, QualifiedID: resolve.Qualified(slug, w.Number), Title: w.Title, Status: w.Status, Archetype: enum.Of(apigen.ParseArchetype, w.Archetype)}
+		inspired[n] = InspiredWork{QualifiedID: resolve.Qualified(slug, w.Number), Title: w.Title, Status: w.Status, Archetype: enum.Of(apigen.ParseArchetype, w.Archetype)}
 	}
 	enabled, err := q.ListIdeasEnabledBy(ctx, &i.ID)
 	if err != nil {
@@ -486,8 +486,8 @@ func (s Service) get(ctx context.Context, id string) (Detail, error) {
 		enablerQID = enabler.QualifiedID
 	}
 	w := wire(i, slug, nil)
-	return Detail{ID: w.ID, QualifiedID: w.QualifiedID, ProjectID: i.ProjectID, ProjectSlug: w.ProjectSlug, Title: w.Title, Description: w.Description,
-		EnabledBy: w.EnabledBy, EnabledByQualifiedID: enablerQID, EnabledByIdea: enabler, Status: w.Status, Archived: w.Archived, ArchiveReason: w.ArchiveReason, ArchivedAt: w.ArchivedAt,
+	return Detail{ID: i.ID, QualifiedID: w.QualifiedID, ProjectID: i.ProjectID, ProjectSlug: w.ProjectSlug, Title: w.Title, Description: w.Description,
+		EnabledByQualifiedID: enablerQID, EnabledByIdea: enabler, Status: w.Status, Archived: w.Archived, ArchiveReason: w.ArchiveReason, ArchivedAt: w.ArchivedAt,
 		Priority: w.Priority, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt, Inspired: inspired, Enables: enables}, nil
 }
 
@@ -727,7 +727,7 @@ func (s Service) reprioritize(ctx context.Context, id, anchorID string, below bo
 		for j := 0; j <= at; j++ {
 			p := floor + int32(at+1-j)
 			idea := rows[j]
-			out = append(out, Ranked{ID: idea.ID, QualifiedID: resolve.QualifiedIdea(slug, idea.Number), Priority: p})
+			out = append(out, Ranked{QualifiedID: resolve.QualifiedIdea(slug, idea.Number), Priority: p})
 			if idea.Priority != nil && *idea.Priority == p {
 				continue
 			}

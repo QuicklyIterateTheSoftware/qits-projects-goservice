@@ -117,11 +117,11 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 	now := s.D.Clock()
 	known := make([]*row, 0, len(gone))
 	sums := make([]Summary, len(gone))
-	answered := make([]*Summary, len(gone))
+	answered := make([]answer[Summary], len(gone))
 	for i, e := range gone {
 		known = append(known, rows[e.ID])
 		sums[i] = rows[e.ID].summary(p.Slug, now, needs[e.ID])
-		answered[i] = &sums[i]
+		answered[i] = answer[Summary]{rows[e.ID], &sums[i]}
 	}
 	s.namedRows(ctx, p, known, answered...)
 	for i, e := range gone {
@@ -140,7 +140,7 @@ func orphanOf(s Summary) Orphan {
 		TicketType: s.TicketType, Impetus: s.Impetus, Assignee: s.Assignee, AssigneeType: s.AssigneeType, AssigneeID: s.AssigneeID, CreatedBy: s.CreatedBy,
 		SupersededBy: s.SupersededBy, SupersededByQualifiedID: s.SupersededByQualifiedID, ParentQualifiedID: s.ParentQualifiedID,
 		Outcome: s.Outcome, RepositoryID: s.RepositoryID, RepositoryName: s.RepositoryName, ImplementedAt: s.ImplementedAt,
-		ImplementingAt: s.ImplementingAt, Parent: s.Parent, Position: s.Position, Priority: s.Priority, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		ImplementingAt: s.ImplementingAt, Position: s.Position, Priority: s.Priority, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		ChangedBy: s.ChangedBy, Blocked: s.Blocked, BlockSource: s.BlockSource, BlockReason: s.BlockReason, BlockedBy: s.BlockedBy, WaitingOn: s.WaitingOn,
 		Tags: s.Tags, Needs: s.Needs, UnmetNeeds: s.UnmetNeeds,
 		HolderGoneSince: nil}

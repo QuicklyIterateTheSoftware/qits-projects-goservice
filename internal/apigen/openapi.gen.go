@@ -819,7 +819,6 @@ type EntityDispatchDto struct {
 	Mode           DispatchMode `json:"mode"`
 	AgentID        string       `json:"agentId"`
 	WorkspaceRowID *int64       `json:"workspaceRowId"`
-	RepositoryID   string       `json:"repositoryId"`
 	// The repository's name.
 	RepositoryName string  `json:"repositoryName"`
 	Branch         string  `json:"branch"`
@@ -993,7 +992,6 @@ type EntitySummary struct {
 	RepositoryName *string         `json:"repositoryName"`
 	ImplementedAt  json.RawMessage `json:"implementedAt"`
 	ImplementingAt json.RawMessage `json:"implementingAt"`
-	Parent         *string         `json:"parent"`
 	Position       *int32          `json:"position"`
 	Priority       int32           `json:"priority"`
 	CreatedAt      Instant         `json:"createdAt"`
@@ -1041,7 +1039,6 @@ type OrphanedWork struct {
 	RepositoryName *string         `json:"repositoryName"`
 	ImplementedAt  json.RawMessage `json:"implementedAt"`
 	ImplementingAt json.RawMessage `json:"implementingAt"`
-	Parent         *string         `json:"parent"`
 	Position       *int32          `json:"position"`
 	Priority       int32           `json:"priority"`
 	CreatedAt      Instant         `json:"createdAt"`
@@ -1203,9 +1200,8 @@ type HarnessCapabilityReport struct {
 
 // Idea: An idea of a project. Its status is derived, never written.
 type Idea struct {
-	ID string `json:"id"`
 	// The idea's logical id: <project slug>-i-<n>, n counting up per project and never reused.
-	// Every idea API takes it beside the id.
+	// Every idea API takes it, and the UUID too.
 	QualifiedID *string `json:"qualifiedId"`
 	// The project's slug.
 	ProjectSlug *string `json:"projectSlug"`
@@ -1213,9 +1209,8 @@ type Idea struct {
 	Title string `json:"title"`
 	// At most 3 paragraphs and 600 characters.
 	Description *string `json:"description"`
-	// The one idea of the same project enabling this one.
-	EnabledBy *string `json:"enabledBy"`
-	// The enabling idea's logical id (<project slug>-i-<n>); null when enabledBy is.
+	// The logical id (<project slug>-i-<n>) of the one idea of the same project enabling this
+	// one; null when none does.
 	EnabledByQualifiedID *string         `json:"enabledByQualifiedId"`
 	Status               IdeaStatus      `json:"status"`
 	Archived             bool            `json:"archived"`
@@ -1246,11 +1241,10 @@ type IdeaDetail struct {
 	ProjectSlug *string `json:"projectSlug"`
 	Title       string  `json:"title"`
 	Description *string `json:"description"`
-	EnabledBy   *string `json:"enabledBy"`
-	// The enabling idea's logical id (<project slug>-i-<n>); null when enabledBy is.
+	// The enabling idea's logical id (<project slug>-i-<n>); null when no idea enables this one.
 	EnabledByQualifiedID *string `json:"enabledByQualifiedId"`
-	// The enabling idea in brief, so a client can say when it is archived; null when enabledBy
-	// is.
+	// The enabling idea in brief, so a client can say when it is archived; null when no idea
+	// enables this one.
 	EnabledByIdea *IdeaRef        `json:"enabledByIdea"`
 	Status        IdeaStatus      `json:"status"`
 	Archived      bool            `json:"archived"`
@@ -1269,7 +1263,6 @@ type IdeaDetail struct {
 // IdeaInspiredWork: A work item naming the idea as its inspiration. DROPPED items are listed
 // and are not counted by the idea's status.
 type IdeaInspiredWork struct {
-	ID          string    `json:"id"`
 	QualifiedID *string   `json:"qualifiedId"`
 	Title       string    `json:"title"`
 	Status      string    `json:"status"`
@@ -1294,9 +1287,8 @@ type IdeaPriorities struct {
 
 // IdeaPriority: One idea and the priority it now holds.
 type IdeaPriority struct {
-	ID string `json:"id"`
 	// The idea's logical id: <project slug>-i-<n>, n counting up per project and never reused.
-	// Every idea API takes it beside the id.
+	// Every idea API takes it, and the UUID too.
 	QualifiedID *string `json:"qualifiedId"`
 	Priority    int32   `json:"priority"`
 }
@@ -1347,9 +1339,8 @@ func (e *IdeaStatus) UnmarshalText(text []byte) (err error) {
 
 // IdeaRef: Another idea, in brief.
 type IdeaRef struct {
-	ID string `json:"id"`
 	// The idea's logical id: <project slug>-i-<n>, n counting up per project and never reused.
-	// Every idea API takes it beside the id.
+	// Every idea API takes it, and the UUID too.
 	QualifiedID *string `json:"qualifiedId"`
 	Title       string  `json:"title"`
 	Status      string  `json:"status"`
@@ -2367,12 +2358,11 @@ type TransitionedEntity struct {
 	BlockReason        string          `json:"blockReason,omitempty"`
 	BlockedBy          string          `json:"blockedBy,omitempty"`
 	WaitingOn          string          `json:"waitingOn,omitempty"`
-	InspiredBy         string          `json:"inspiredBy,omitempty"`
-	// The inspiring idea's logical id (<project slug>-i-<n>); absent when inspiredBy is.
+	// The inspiring idea's logical id (<project slug>-i-<n>); absent when no idea inspired the
+	// item.
 	InspiredByQualifiedID string    `json:"inspiredByQualifiedId,omitempty"`
 	Tags                  []WorkTag `json:"tags"`
-	RelatedTo             string    `json:"relatedTo,omitempty"`
-	// The qualified id of the item relatedTo names; absent when relatedTo is.
+	// The qualified id of the one item this one concerns; absent when there is none.
 	RelatedToQualifiedID string          `json:"relatedToQualifiedId,omitempty"`
 	ErrorIssue           string          `json:"errorIssue,omitempty"`
 	Needs                json.RawMessage `json:"needs,omitempty"`
@@ -2758,7 +2748,6 @@ type WorkWorkspaces struct {
 type WorkspaceReferenceDto struct {
 	AgentID        string `json:"agentId"`
 	WorkspaceRowID *int64 `json:"workspaceRowId"`
-	RepositoryID   string `json:"repositoryId"`
 	// The repository's name; null when it could not be read.
 	RepositoryName *string `json:"repositoryName"`
 	WorkspaceID    *string `json:"workspaceId"`

@@ -286,7 +286,7 @@ func TestDispatchStartsThePhase(t *testing.T) {
 		t.Fatalf("%d %s", code, raw)
 	}
 	want := `{"dispatch":{"entityId":"` + id + `","qualifiedId":"` + q + `","archetype":"TICKET","phase":"implement","mode":"PHASE","agentId":"` + testkit.AgentID + `",` +
-		`"workspaceRowId":41,"repositoryId":"wrap-a","repositoryName":"alpha-alpha","branch":"ticket/` + q + `","fresh":true,"agentLaunch":"SCHEDULED",` +
+		`"workspaceRowId":41,"repositoryName":"alpha-alpha","branch":"ticket/` + q + `","fresh":true,"agentLaunch":"SCHEDULED",` +
 		`"assignee":"` + q + `"}}`
 	if strings.TrimSpace(string(raw)) != want {
 		t.Fatalf("answer\n%s\nwant\n%s", raw, want)

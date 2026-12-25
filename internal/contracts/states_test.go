@@ -170,7 +170,8 @@ func (b *backend) page(owner item, title, body string) string {
 	return b.call(seederName, "POST", "/work/"+owner.qid+"/dossier", map[string]any{"title": title, "body": body})["id"].(string)
 }
 
-// idea is a new idea of p; description and enabledBy are left out when "".
+// idea is a new idea of p, its row's id: the answer has the logical id alone, and the recorded
+// requests name an idea by both. description and enabledBy are left out when "".
 func (b *backend) idea(p project, title, description, enabledBy string) string {
 	body := map[string]any{"project": p.id, "title": title}
 	if description != "" {
@@ -179,7 +180,13 @@ func (b *backend) idea(p project, title, description, enabledBy string) string {
 	if enabledBy != "" {
 		body["enabledBy"] = enabledBy
 	}
-	return b.call(seederName, "POST", "/ideas", body)["id"].(string)
+	qid := b.call(seederName, "POST", "/ideas", body)["qualifiedId"].(string)
+	var id string
+	if err := b.env.Deps.DB.QueryRow(b.t.Context(), "select id from idea where project_id = $1 and number = $2::int", p.id,
+		qid[strings.LastIndex(qid, "-")+1:]).Scan(&id); err != nil {
+		b.t.Fatal(err)
+	}
+	return id
 }
 
 func (b *backend) create(who string, body map[string]any) item {

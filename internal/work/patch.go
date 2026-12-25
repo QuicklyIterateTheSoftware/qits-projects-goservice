@@ -290,7 +290,7 @@ func (s Service) answer(ctx context.Context, written, before *row) (Item, error)
 	written.Parent, written.Position = before.Parent, before.Position
 	slug := s.slugOf(ctx, written.ProjectID)
 	it := written.wire(slug, s.D.Clock())
-	s.named(ctx, &it)
+	s.named(ctx, answer[Item]{written, &it})
 	needs, err := needsOf(ctx, s.q(), []string{written.ID})
 	if err != nil {
 		return Item{}, err

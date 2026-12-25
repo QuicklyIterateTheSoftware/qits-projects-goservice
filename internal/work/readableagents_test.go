@@ -110,7 +110,7 @@ func TestABranchsRepositoryIsTheProjects(t *testing.T) {
 			t.Errorf("%s: %+v", project, got)
 		}
 		refs := f.must(200, "GET", "/work/"+q+"/workspaces", f.admin, nil)["workspaces"].([]any)
-		if r := refs[0].(map[string]any); r["repositoryId"] != want[0] || r["repositoryName"] != project+"-"+project {
+		if r := refs[0].(map[string]any); r["repositoryName"] != project+"-"+project {
 			t.Errorf("%s answers %v", project, r)
 		}
 

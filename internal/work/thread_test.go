@@ -340,8 +340,8 @@ func TestWorkspaces(t *testing.T) {
 		{AgentID: "a4", Repository: testkit.Repo(f.repoA)}, // names no work item: never a link
 	}
 	code, raw := f.env.Call(t, "GET", api+"/work/"+str(tk, "qualifiedId")+"/workspaces", f.admin, nil)
-	want := `{"workspaces":[{"agentId":"a1","workspaceRowId":4,"repositoryId":"repo-a","repositoryName":"alpha-service","workspaceId":"` + label + `","branch":"ticket/x","status":"ACTIVE"},` +
-		`{"agentId":"a2","workspaceRowId":null,"repositoryId":"repo-a","repositoryName":"alpha-service","workspaceId":null,"branch":null,"status":"OBSOLETE"}]}` + "\n"
+	want := `{"workspaces":[{"agentId":"a1","workspaceRowId":4,"repositoryName":"alpha-service","workspaceId":"` + label + `","branch":"ticket/x","status":"ACTIVE"},` +
+		`{"agentId":"a2","workspaceRowId":null,"repositoryName":"alpha-service","workspaceId":null,"branch":null,"status":"OBSOLETE"}]}` + "\n"
 	if code != 200 || string(raw) != want {
 		t.Fatalf("%d %s", code, raw)
 	}

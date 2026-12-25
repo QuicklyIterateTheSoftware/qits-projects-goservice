@@ -400,7 +400,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 	}
 	s.hint(made.ProjectID, hints.TopicOf(archetype))
 	it := made.wire(s.slugOf(ctx, made.ProjectID), s.D.Clock())
-	s.named(ctx, &it)
+	s.named(ctx, answer[Item]{made, &it})
 	return it, nil
 }
 

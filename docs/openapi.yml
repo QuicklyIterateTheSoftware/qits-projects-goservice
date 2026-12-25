@@ -854,7 +854,7 @@ components:
     EntityDispatchDto:
       type: object
       required: [entityId, qualifiedId, archetype, phase, mode, agentId, workspaceRowId,
-        repositoryId, repositoryName, branch, fresh, agentLaunch, assignee]
+        repositoryName, branch, fresh, agentLaunch, assignee]
       properties:
         entityId:
           type: string
@@ -872,8 +872,6 @@ components:
         workspaceRowId:
           type: [integer, "null"]
           format: int64
-        repositoryId:
-          type: string
         repositoryName:
           type: string
           description: "The repository's name."
@@ -945,7 +943,7 @@ components:
       required: [id, archetype, projectSlug, number, qualifiedId, title, excerpt, slug, status,
         statusBefore, ticketType, impetus, assignee, assigneeType, assigneeId, createdBy,
         supersededBy, supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
-        repositoryName, implementedAt, implementingAt, parent, position, priority, createdAt, updatedAt,
+        repositoryName, implementedAt, implementingAt, position, priority, createdAt, updatedAt,
         changedBy, tags]
       properties:
         id:
@@ -1019,8 +1017,6 @@ components:
           format: date-time
           # As Java writes it, like Instant.
           x-qits-raw: true
-        parent:
-          type: [string, "null"]
         position:
           type: [integer, "null"]
           format: int32
@@ -1282,15 +1278,13 @@ components:
     Idea:
       description: "An idea of a project. Its status is derived, never written."
       type: object
-      required: [id, qualifiedId, projectSlug, title, description, enabledBy, enabledByQualifiedId,
-        status, archived, archiveReason, archivedAt, priority, createdAt, updatedAt]
+      required: [qualifiedId, projectSlug, title, description, enabledByQualifiedId, status,
+        archived, archiveReason, archivedAt, priority, createdAt, updatedAt]
       properties:
-        id:
-          type: string
         qualifiedId:
           type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
-            \ per project and never reused. Every idea API takes it beside the id."
+            \ per project and never reused. Every idea API takes it, and the UUID too."
         projectSlug:
           type: [string, "null"]
           description: "The project's slug."
@@ -1301,13 +1295,10 @@ components:
         description:
           type: [string, "null"]
           description: At most 3 paragraphs and 600 characters.
-        enabledBy:
-          type: [string, "null"]
-          description: The one idea of the same project enabling this one.
         enabledByQualifiedId:
           type: [string, "null"]
-          description: "The enabling idea's logical id (<project slug>-i-<n>); null\
-            \ when enabledBy is."
+          description: "The logical id (<project slug>-i-<n>) of the one idea of the same project\
+            \ enabling this one; null when none does."
         status:
           $ref: "#/components/schemas/IdeaStatus"
         archived:
@@ -1370,9 +1361,9 @@ components:
       description: "One idea, with the work it inspired, the ideas it enables, and\
         \ the idea enabling it."
       type: object
-      required: [id, qualifiedId, projectId, projectSlug, title, description, enabledBy,
-        enabledByQualifiedId, enabledByIdea, status, archived, archiveReason, archivedAt, priority,
-        createdAt, updatedAt, inspired, enables]
+      required: [id, qualifiedId, projectId, projectSlug, title, description, enabledByQualifiedId,
+        enabledByIdea, status, archived, archiveReason, archivedAt, priority, createdAt, updatedAt,
+        inspired, enables]
       properties:
         id:
           type: string
@@ -1389,15 +1380,13 @@ components:
           type: string
         description:
           type: [string, "null"]
-        enabledBy:
-          type: [string, "null"]
         enabledByQualifiedId:
           type: [string, "null"]
           description: "The enabling idea's logical id (<project slug>-i-<n>); null\
-            \ when enabledBy is."
+            \ when no idea enables this one."
         enabledByIdea:
           description: "The enabling idea in brief, so a client can say when it is\
-            \ archived; null when enabledBy is."
+            \ archived; null when no idea enables this one."
           type: [object, "null"]
           anyOf:
           - $ref: "#/components/schemas/IdeaRef"
@@ -1435,10 +1424,8 @@ components:
       type: object
       description: A work item naming the idea as its inspiration. DROPPED items are
         listed and are not counted by the idea's status.
-      required: [id, qualifiedId, title, status, archetype]
+      required: [qualifiedId, title, status, archetype]
       properties:
-        id:
-          type: string
         qualifiedId:
           type: [string, "null"]
         title:
@@ -1494,14 +1481,12 @@ components:
     IdeaPriority:
       type: object
       description: One idea and the priority it now holds.
-      required: [id, qualifiedId, priority]
+      required: [qualifiedId, priority]
       properties:
-        id:
-          type: string
         qualifiedId:
           type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
-            \ per project and never reused. Every idea API takes it beside the id."
+            \ per project and never reused. Every idea API takes it, and the UUID too."
         priority:
           type: integer
           format: int32
@@ -1516,14 +1501,12 @@ components:
     IdeaRef:
       type: object
       description: "Another idea, in brief."
-      required: [id, qualifiedId, title, status, archived]
+      required: [qualifiedId, title, status, archived]
       properties:
-        id:
-          type: string
         qualifiedId:
           type: [string, "null"]
           description: "The idea's logical id: <project slug>-i-<n>, n counting up\
-            \ per project and never reused. Every idea API takes it beside the id."
+            \ per project and never reused. Every idea API takes it, and the UUID too."
         title:
           type: string
         status:
@@ -2556,21 +2539,17 @@ components:
           type: string
         waitingOn:
           type: string
-        inspiredBy:
-          type: string
         inspiredByQualifiedId:
           type: string
           description: "The inspiring idea's logical id (<project slug>-i-<n>); absent\
-            \ when inspiredBy is."
+            \ when no idea inspired the item."
         tags:
           type: array
           items:
             $ref: "#/components/schemas/WorkTag"
-        relatedTo:
-          type: string
         relatedToQualifiedId:
           type: string
-          description: "The qualified id of the item relatedTo names; absent when relatedTo is."
+          description: "The qualified id of the one item this one concerns; absent when there is none."
         errorIssue:
           type: string
         needs:
@@ -3331,16 +3310,13 @@ components:
             $ref: "#/components/schemas/WorkspaceReferenceDto"
     WorkspaceReferenceDto:
       type: object
-      required: [agentId, workspaceRowId, repositoryId, repositoryName, workspaceId, branch,
-        status]
+      required: [agentId, workspaceRowId, repositoryName, workspaceId, branch, status]
       properties:
         agentId:
           type: string
         workspaceRowId:
           type: [integer, "null"]
           format: int64
-        repositoryId:
-          type: string
         repositoryName:
           type: [string, "null"]
           description: "The repository's name; null when it could not be read."
@@ -4457,7 +4433,7 @@ paths:
           new priority. `qits ideas list` then answers in the new order."
         - "Only rankable ideas move or anchor a move: not archived and not DONE."
         - "-o json prints the service's answer:
-          {\"items\":[{\"id\",\"qualifiedId\",\"priority\"},...]}."
+          {\"items\":[{\"qualifiedId\",\"priority\"},...]}."
         - "Refusals: 400 an anchor that is the idea itself, unknown, of another project, archived or
           DONE, 403 an agent, or the desk in another project, 404 an idea it does not know, 409 an
           idea that is archived or DONE."

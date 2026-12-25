@@ -325,15 +325,15 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	for _, p := range projects {
 		s.hint(p, hints.Epics, hints.Tickets)
 	}
-	answer := ojson.New()
+	byKey := ojson.New()
 	now := s.D.Clock()
 	items := make([]Item, len(done.written))
-	answered := make([]*Item, len(done.written))
+	answered := make([]answer[Item], len(done.written))
 	for i, w := range done.written {
 		items[i] = w.r.wire(s.slugOf(ctx, w.r.ProjectID), now)
 		before := w.before
 		items[i].StatusBefore, items[i].ChangedBy = &before, by
-		answered[i] = &items[i]
+		answered[i] = answer[Item]{w.r, &items[i]}
 	}
 	s.named(ctx, answered...)
 	for i, w := range done.written {
@@ -341,9 +341,9 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 		if k, ok := asSent[key]; ok {
 			key = k
 		}
-		answer.Set(key, items[i])
+		byKey.Set(key, items[i])
 	}
-	return answer, nil
+	return byKey, nil
 }
 
 // requireAgentProjects: a bound agent or desk writes only its project's

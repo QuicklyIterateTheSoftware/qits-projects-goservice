@@ -5,7 +5,6 @@
   "projectSlug": "contract-00000001",
   "title": "Faster builds",
   "description": "Cache the dependencies between runs.\n\nShare the cache across runners.",
-  "enabledBy": null,
   "enabledByQualifiedId": null,
   "enabledByIdea": null,
   "status": "QUEUED",
@@ -17,7 +16,6 @@
   "updatedAt": "2026-01-01T00:00:00Z",
   "inspired": [
     {
-      "id": "00000000-0000-4000-8000-000000000005",
       "qualifiedId": "contract-00000001-1",
       "title": "Cache the build dependencies",
       "status": "REPORTED",
@@ -26,7 +24,6 @@
   ],
   "enables": [
     {
-      "id": "00000000-0000-4000-8000-000000000002",
       "qualifiedId": "contract-00000001-i-2",
       "title": "Share the build cache",
       "status": "PLANNED",

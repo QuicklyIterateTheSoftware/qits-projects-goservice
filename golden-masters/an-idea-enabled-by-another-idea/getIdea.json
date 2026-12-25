@@ -5,10 +5,8 @@
   "projectSlug": "contract-00000001",
   "title": "Share the build cache",
   "description": null,
-  "enabledBy": "00000000-0000-4000-8000-000000000001",
   "enabledByQualifiedId": "contract-00000001-i-1",
   "enabledByIdea": {
-    "id": "00000000-0000-4000-8000-000000000001",
     "qualifiedId": "contract-00000001-i-1",
     "title": "Faster builds",
     "status": "PLANNED",
