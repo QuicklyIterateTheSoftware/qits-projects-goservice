@@ -178,6 +178,12 @@ func TestPromptAttachments(t *testing.T) {
 		res.Header.Get("Cache-Control") != "no-cache" {
 		t.Fatal(res.StatusCode, res.Header)
 	}
+	if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options is %q", got)
+	}
+	if got := res.Header.Get("Content-Security-Policy"); got != "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" {
+		t.Errorf("Content-Security-Policy is %q", got)
+	}
 	f.refused(404, "No such attachment", "GET", base+"/nope/content", f.admin, nil)
 
 	f.must(200, "POST", "/work/"+qid+"/dossier-assets", f.admin, map[string]any{"sourceId": id, "kind": "IMAGE"})

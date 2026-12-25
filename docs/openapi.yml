@@ -7791,6 +7791,8 @@ paths:
         - qits:desk
   /projects/api/refinements/{id}/prompt-attachments/{attachmentId}/content:
     get:
+      description: "Served under the image's own type with Content-Security-Policy: sandbox and\
+        \ X-Content-Type-Options: nosniff, and not cached without asking again."
       operationId: getRefinementPromptAttachmentContent
       x-qits-raw: "an image"
       parameters:

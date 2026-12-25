@@ -16,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
+	"qits.wohlben.eu/qits-projects-goservice/internal/imagetype"
 )
 
 const prefix = "/projects/api"
@@ -289,8 +290,11 @@ func (a API) GetRefinementPromptAttachmentContent(w http.ResponseWriter, r *http
 		app.WriteError(w, r, a.D.Log, err)
 		return
 	}
-	w.Header().Set("Content-Type", image.MimeType)
-	w.Header().Set("Cache-Control", "no-cache")
+	h := w.Header()
+	h.Set("Content-Type", image.MimeType)
+	h.Set("Content-Security-Policy", imagetype.SandboxCSP)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(image.Bytes)
 }
