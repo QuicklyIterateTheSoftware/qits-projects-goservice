@@ -141,6 +141,7 @@ func TestADroppedItemsAgentIsToldToStop(t *testing.T) {
 // PhaseAdvance's REFINED arm).
 func TestARefinedFlowRun(t *testing.T) {
 	f, ws, _ := dispatching(t)
+	f.platformProject()
 	tk := f.ticket("alpha", "Fix it")
 	id, q := f.idOf(tk), str(tk, "qualifiedId")
 	f.ready(q)
@@ -157,18 +158,18 @@ func TestARefinedFlowRun(t *testing.T) {
 	if f.status(q) != "REFINED" || last(f.said(q)) != "Refined; waiting for a person to schedule it (READY_FOR_DEV)." {
 		t.Fatalf("waits: %s %q", f.status(q), f.said(q))
 	}
-	// The desk's pre-approval with the loop off is withdrawn.
+	// The desk's pre-approval with the loop off in qits is withdrawn, whatever
+	// the item's project sets.
+	f.delivery(f.alpha, true, true)
 	f.set(id, "status", "REPORTED")
 	f.set(id, "pre_approved_by", "delivery desk (start-refined, .config/qits/project.yml)")
 	f.move(200, q, f.admin, target("REFINED"))
 	if f.status(q) != "REFINED" || f.row(id, "pre_approved_by") != nil {
 		t.Fatalf("withdrawn: %s %v", f.status(q), f.row(id, "pre_approved_by"))
 	}
-	// With the loop and start_refined on, the desk schedules it.
-	if _, err := f.env.Deps.DB.Exec(context.Background(),
-		"update project set delivery_enabled = true, delivery_start_refined = true where id = $1", f.alpha); err != nil {
-		t.Fatal(err)
-	}
+	// With the loop and start_refined on in qits, the desk schedules it.
+	f.delivery(f.alpha, false, false)
+	f.delivery("p-qits", true, true)
 	f.set(id, "status", "REPORTED")
 	f.set(id, "pre_approved_by", "delivery desk (start-refined, .config/qits/project.yml)")
 	f.move(200, q, f.admin, target("REFINED"))

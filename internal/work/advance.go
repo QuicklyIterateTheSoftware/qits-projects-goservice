@@ -10,6 +10,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -251,10 +252,14 @@ func (s Service) scheduleOnItsPreApproval(ctx context.Context, e store.Entity, b
 	return true
 }
 
+// scheduleOnTheDeskPreApproval schedules e as the platform's desk, while the
+// platform's project still has the delivery loop and start_refined on; else the
+// pre-approval is withdrawn. The project is read by its slug: the caller here is mostly the
+// item's agent or the boot sweep, and only a desk's request carries its id.
 func (s Service) scheduleOnTheDeskPreApproval(ctx context.Context, e store.Entity, by string) {
-	p, err := s.q().GetProject(ctx, e.ProjectID)
+	p, err := s.q().GetProjectBySlug(ctx, caller.PlatformProject)
 	if err != nil {
-		s.D.Log.Warn("an item carries the desk's pre-approval, but its project's delivery settings could not be read",
+		s.D.Log.Warn("an item carries the desk's pre-approval, but the delivery settings of the platform's project could not be read",
 			"item", e.ID, "error", err)
 		s.noteTheFlowWaitsForAPerson(ctx, e, by)
 		return
@@ -267,7 +272,7 @@ func (s Service) scheduleOnTheDeskPreApproval(ctx context.Context, e store.Entit
 		return
 	}
 	name := deskPreApproval
-	s.scheduleAs(ctx, e, mover{name: &name, desk: true, project: e.ProjectID, declared: deskPreApproval},
+	s.scheduleAs(ctx, e, mover{name: &name, desk: true, project: p.ID, everywhere: true, declared: deskPreApproval},
 		"the delivery desk (start_refined)", func(refusal string) string {
 			return "The delivery desk (start_refined) pre-approved scheduling this " + strings.ToLower(e.Archetype) +
 				", but the platform could not schedule it: " + refusal + ". It stays REFINED. Once that is fixed, a person" +

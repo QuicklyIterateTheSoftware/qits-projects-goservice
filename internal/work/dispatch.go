@@ -418,13 +418,12 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode apigen.DispatchMo
 	if rule == nil || strings.TrimSpace(*rule) == "" {
 		return m, badRequest(deskNoRule)
 	}
-	// The loop is the desk's own project's; start_refined opens only that
-	// project's items (personApproval).
+	// The loop and start_refined are the desk's own project's, for the items of
+	// every project it serves (personApproval).
 	p, err := s.q().GetProject(ctx, m.project)
 	if err != nil {
 		return m, err
 	}
-	startRefined := p.DeliveryStartRefined && m.project == r.ProjectID
 	if !p.DeliveryEnabled {
 		return m, conflict(deskLoopOff)
 	}
@@ -438,7 +437,7 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode apigen.DispatchMo
 		return m, err
 	}
 	if lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined {
-		if !startRefined {
+		if !p.DeliveryStartRefined {
 			return m, conflict(lifecycle.Noun(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " is REFINED. " + refinedWaits + " " + deskStartRefinedOff)
 		}
 		if mode == apigen.DispatchModeFlow {
@@ -446,7 +445,7 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode apigen.DispatchMo
 			return m, nil
 		}
 	}
-	if mode == apigen.DispatchModeFlow && startRefined && r.Status == lifecycle.Reported {
+	if mode == apigen.DispatchModeFlow && p.DeliveryStartRefined && r.Status == lifecycle.Reported {
 		m.declared = deskPreApproval
 	}
 	return m, nil

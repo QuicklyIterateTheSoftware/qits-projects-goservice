@@ -1549,8 +1549,9 @@ components:
           description: "The quality gates the move has to pass, by name (ACCEPTANCE_CRITERIA:\
             \ the entity carries acceptance criteria; PERSON_APPROVAL: a person makes\
             \ the move — a browser session or a person's qits CLI, never\
-            \ a service client or asserted headers — or, while the project sets front_desk.delivery.start_refined,\
-            \ its delivery desk, or its project agent on an item assigned to it — or an ad-hoc\
+            \ a service client or asserted headers — or the platform's delivery desk, on an item of any\
+            \ project, while the project qits sets front_desk.delivery.start_refined — or a project agent, on an item of its project assigned\
+            \ to it, while its own project sets that — or an ad-hoc\
             \ agent, which a person leads, on an item of its project assigned to its name; CHILDREN_CLOSED: every child is\
             \ DONE or DROPPED and a person or the delivery desk makes the move; CHILDREN_VERIFIED:\
             \ every feature and task under it is VERIFIED, DONE or DROPPED; CONDITION_MET:\
@@ -5788,7 +5789,8 @@ paths:
       summary: "What a project's delivery desk may do"
       description: "The settings of front_desk.delivery in the wrapper's project.yml, each with its default
         when the wrapper declares none. The platform has one delivery desk, that of the project qits, and
-        it serves every project; in any other project the settings are ignored and read as off."
+        it serves every project: startRefined of qits holds for the items of every project. In any other
+        project the settings are ignored and read as off."
       operationId: getProjectDelivery
       x-qits-action:
         version: 1
@@ -5799,8 +5801,9 @@ paths:
         notes:
         - "The project's wrapper declares it in .config/qits/project.yml under front_desk.delivery. A
           setting it does not declare has its default: false, or no approvals."
-        - "Only the settings of the project qits count: its desk serves every project, with these approvals.
-          In any other project they are ignored and read as off."
+        - "Only the settings of the project qits count: its desk serves every project, with these approvals,
+          and startRefined of qits holds for the items of every project. In any other project they are
+          ignored and read as off."
         examples:
         - "qits projects delivery --project qits"
         - "qits projects delivery --project qits -o json"
@@ -9325,10 +9328,11 @@ paths:
         notes:
         - "--mode FLOW runs the phase the item's status starts and every phase after it, until a
           status starts none. --mode PHASE runs that one phase, then stops. A machine at REFINED
-          waits for a person to move it to READY_FOR_DEV, unless the project's delivery desk may
-          start refined items (`qits projects delivery` shows whether it may)."
+          waits for a person to move it to READY_FOR_DEV, unless it is the platform's delivery desk and
+          the project qits lets it start refined items, which holds for the items of every project
+          (`qits projects delivery --project qits` shows whether it may)."
         - "It prints the item, the mode, the phase started, the agent's branch and the assignee."
-        - "Pressing takes qits:admin, or the project's delivery desk, which names the rule it
+        - "Pressing takes qits:admin, or the platform's delivery desk, which names the rule it
           presses under; a plain agent is answered HTTP 403."
         - "The service refuses a status that starts no phase, a feature or a task, a blocked item,
           an item at REFINED or READY_FOR_DEV whose needs are not all met, or a project with no
@@ -9372,7 +9376,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: "A delivery desk reaching for another project's item, or a\
+          description: "A desk that is not the platform's reaching for another project's item, or a\
             \ qits:desk-admin token without qits:desk"
           content:
             application/json:
@@ -10291,10 +10295,11 @@ paths:
         \ by the same path as the archetype's own transition and under its roles:\
         \ an agent may move a ticket, an issue, a feature or a task of its own project,\
         \ a platform service (qits:system) one of any project, and an epic is qits:admin's,\
-        \ or an agent's of its own project, which may not supersede it. The project's\
+        \ or an agent's of its own project, which may not supersede it. The platform's\
         \ delivery desk (qits:desk) moves what qits:admin-agent moves, superseding\
-        \ included, in its own project only; its scheduling (REFINED to READY_FOR_DEV)\
-        \ needs the project's front_desk.delivery.start_refined, and starts no agent. A feature or\
+        \ included, in every project; its scheduling (REFINED to READY_FOR_DEV)\
+        \ needs front_desk.delivery.start_refined of the project qits, which holds for the items of\
+        \ every project, and starts no agent. A feature or\
         \ a task moves only once its epic is past REPORTED, and its scheduling (to\
         \ READY_FOR_DEV, or back) is the epic's. Nobody moves a ticket to DONE: the\
         \ platform does, once the wrapper release request carrying its branch is finalized,\
@@ -10332,8 +10337,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: "A platform service moving an epic, or an agent or the delivery\
-            \ desk moving an entity outside its own project; nothing is written"
+          description: "A platform service moving an epic, or an agent, or a\
+            \ desk that is not the platform's, moving an entity outside its own project; nothing is written"
           content:
             application/json:
               schema:
@@ -10521,8 +10526,9 @@ x-qits-action-groups:
     - "Reading takes qits:admin or qits:agent; so does writing. An agent writes only in its own
       project."
     - "REFINED to READY_FOR_DEV takes a person signed in with their own `qits` CLI or the browser.
-      While the project sets front_desk.delivery.start_refined, its delivery desk may do it too, and
-      a project agent on an item assigned to it. An ad-hoc agent (`qits agents adhoc`), which a person
+      While the project qits sets front_desk.delivery.start_refined, the platform's delivery desk may
+      do it too, on an item of any project. A project agent may do it on an item of its project
+      assigned to it while its own project sets that. An ad-hoc agent (`qits agents adhoc`), which a person
       leads, may do it on an item of its project assigned to its name. Any other agent credential is
       refused (HTTP 409)."
     - "An issue is one thing the delivery desk cannot resolve. Only the desk creates one; a person

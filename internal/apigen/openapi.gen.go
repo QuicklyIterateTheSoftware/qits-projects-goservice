@@ -1364,15 +1364,16 @@ type LegalMove struct {
 	Kind TransitionKind `json:"kind"`
 	// The quality gates the move has to pass, by name (ACCEPTANCE_CRITERIA: the entity carries
 	// acceptance criteria; PERSON_APPROVAL: a person makes the move — a browser session or a
-	// person's qits CLI, never a service client or asserted headers — or, while the project
-	// sets front_desk.delivery.start_refined, its delivery desk, or its project agent on an item
-	// assigned to it — or an ad-hoc agent, which a person leads, on an item of its project
-	// assigned to its name; CHILDREN_CLOSED: every child is DONE or DROPPED and a person or the
-	// delivery desk makes the move; CHILDREN_VERIFIED: every feature and task under it is
-	// VERIFIED, DONE or DROPPED; CONDITION_MET: a ticket closing straight to DONE is tagged
-	// CONDITION and a person or the delivery desk makes the move). Only a FORWARD, SKIP or CLOSE
-	// move has any, and the key is absent when there are none. A move that fails one is a 409
-	// naming every failing gate.
+	// person's qits CLI, never a service client or asserted headers — or the platform's
+	// delivery desk, on an item of any project, while the project qits sets
+	// front_desk.delivery.start_refined — or a project agent, on an item of its project
+	// assigned to it, while its own project sets that — or an ad-hoc agent, which a person
+	// leads, on an item of its project assigned to its name; CHILDREN_CLOSED: every child is DONE
+	// or DROPPED and a person or the delivery desk makes the move; CHILDREN_VERIFIED: every
+	// feature and task under it is VERIFIED, DONE or DROPPED; CONDITION_MET: a ticket closing
+	// straight to DONE is tagged CONDITION and a person or the delivery desk makes the move).
+	// Only a FORWARD, SKIP or CLOSE move has any, and the key is absent when there are none. A
+	// move that fails one is a 409 naming every failing gate.
 	Gates []string `json:"gates,omitempty"`
 }
 
@@ -7142,8 +7143,8 @@ func DispatchWork400(body Refusal) DispatchWorkAnswer {
 	return DispatchWorkAnswer{apicall.JSON(400, body)}
 }
 
-// DispatchWork403 answers 403. A delivery desk reaching for another project's item, or a
-// qits:desk-admin token without qits:desk
+// DispatchWork403 answers 403. A desk that is not the platform's reaching for another
+// project's item, or a qits:desk-admin token without qits:desk
 func DispatchWork403(body Refusal) DispatchWorkAnswer {
 	return DispatchWorkAnswer{apicall.JSON(403, body)}
 }
@@ -7841,8 +7842,8 @@ func SetWorkStatus400(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(400, body)}
 }
 
-// SetWorkStatus403 answers 403. A platform service moving an epic, or an agent or the
-// delivery desk moving an entity outside its own project; nothing is written
+// SetWorkStatus403 answers 403. A platform service moving an epic, or an agent, or a desk
+// that is not the platform's, moving an entity outside its own project; nothing is written
 func SetWorkStatus403(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(403, body)}
 }

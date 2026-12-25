@@ -187,8 +187,10 @@ role, whose `project` claim is the id of the project with the slug `qits`, cover
 `internal/server` reads that id for a desk's request; when it cannot be read the desk covers its own
 project only. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
 warning and stores it as off, so it starts no desk, mints no desk token and gives nobody a right. No
-project agent, named agent or other desk covers more than its own project. `start_refined` opens the
-items of `qits` only: a REFINED item of another project waits for a person.
+project agent, named agent or other desk covers more than its own project. `start_refined` of
+`qits` holds for the items of every project (qits-5340): while it is on, the desk moves a REFINED item
+to READY_FOR_DEV or dispatches it, and its FLOW press at REPORTED goes on past REFINED. While it is
+off, a REFINED item of any project waits for a person.
 
 **Desk triggers** (`internal/desktriggers`, Java `desktriggers`, qits-3455). The listener
 `projects-goservice-desk-triggers` reads the platform's events from the head of the log; each
@@ -416,9 +418,10 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   mode is read first (400), then the item (404). Then Java's refusals in Java's order: the desk's
   own (other project 403, no rule 400, loop off 409, an item of the project waiting for a workspace
   409, no target able to grant a workspace lease by qits-system's capacity read 409 (a capacity that
-  cannot be read passes, with a warning), REFINED with `start_refined` off 409), an issue, a feature or task, REFINED, a block, the
+  cannot be read passes, with a warning), REFINED with `start_refined` of `qits` off 409, whichever
+  project the item is in), an issue, a feature or task, REFINED, a block, the
   `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
-  press of a person (or of the desk under `start_refined`) at REFINED schedules the item first. The
+  press of a person (or of the desk under that `start_refined`) at REFINED schedules the item first. The
   press records FLOW or PHASE and the pre-approval, moves the item into the status its phase runs
   in, asks qits-workspaces for the agent, assigns the item to it (by the agent's id; its name is the
   item's qualified id) and says so on the thread.

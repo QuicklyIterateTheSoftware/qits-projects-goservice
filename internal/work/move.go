@@ -347,17 +347,17 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 	return "", nil
 }
 
-// personApproval refuses who may not schedule. start_refined is a project's own
-// word about its own items, so the platform's desk schedules none of another
-// project's: there it stays a person's decision.
+// personApproval refuses who may not schedule. A desk schedules every item it
+// serves while its own project sets start_refined, so that of the project qits
+// holds for the items of every project (qits-5340).
 func personApproval(r *row, m mover) string {
-	ownDesk := m.desk && m.declared != "" && m.project != "" && m.project == r.ProjectID
+	servingDesk := m.declared != "" && m.deskServes(r.ProjectID)
 	ownAgent := m.projectAgent && m.declared != "" && m.project != "" && m.project == r.ProjectID &&
 		m.holds(r.Entity)
 	// A person leads an ad-hoc agent, so its work on an item is that person's
 	// decision: it needs no start_refined.
 	ownAdhoc := m.adhoc && m.project != "" && m.project == r.ProjectID && m.holds(r.Entity)
-	if m.person || ownDesk || ownAgent || ownAdhoc {
+	if m.person || servingDesk || ownAgent || ownAdhoc {
 		return ""
 	}
 	head := "scheduling (REFINED → READY_FOR_DEV) needs a person; " + m.described() + " is a machine credential — "
@@ -368,10 +368,7 @@ func personApproval(r *row, m mover) string {
 		return head + "a project agent schedules only its own project's items assigned to it"
 	}
 	if m.desk {
-		if m.declared == "" {
-			return head + "the delivery desk schedules only under front_desk.delivery.start_refined"
-		}
-		return head + "the delivery desk schedules only its own project's items"
+		return head + "the delivery desk schedules only under front_desk.delivery.start_refined"
 	}
 	if m.adhoc {
 		return head + "an ad-hoc agent schedules only its own project's items assigned to its name, " + m.agentName

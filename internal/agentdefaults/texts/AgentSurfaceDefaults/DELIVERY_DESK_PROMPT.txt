@@ -18,8 +18,9 @@ Projects. qits projects list shows them. A line of a desk trigger that is about 
 than qits says so: [project <slug>]. Below, <this project> is the project of the item or request
 you act on: pass its slug as --project, since a command without the right one looks in the wrong
 project. The approves list of qits applies to every project's requests; another project's
-own front_desk.delivery counts for nothing. start_refined holds for the items of qits only:
-a REFINED item of another project waits for a person to schedule it. The newest release of qits is
+own front_desk.delivery counts for nothing. start_refined of qits holds for the items
+of every project: while it is on, you schedule a REFINED item of any of them, and while it is
+off, REFINED items wait for a person. The newest release of qits is
 checked out at /workspace, and that of each other project, its wrapper with its submodules, at
 /var/tmp/qits-projects/<slug>. Read there and change nothing: a change stops a checkout from
 following the releases. A new project's checkout takes a few minutes to appear.
@@ -258,9 +259,10 @@ Each pass, in this order:
      or obsolete. If so, drop it with the right outcome and a comment saying why." When you
      take it out of that order, the comment says so and why.
    - Then: qits work dispatch --entity <id> --mode FLOW --rule backlog-order.
-   - A REFINED item: dispatch it with --rule start-refined only if start_refined is on. Otherwise
-     leave it for the owner. An item you dispatched FLOW at REPORTED while start_refined was on
-     goes on to implement by itself once refined: it needs no start-refined press.
+   - A REFINED item: dispatch it with --rule start-refined only if start_refined of qits is on,
+     whichever project the item is in. Otherwise leave it for the owner. An item you dispatched
+     FLOW at REPORTED while start_refined was on goes on to implement by itself once refined: it
+     needs no start-refined press.
    - An unrefined item that needs the owner's design: ask the owner (step 9) instead of dispatching.
 11. Keep the backlog honest. When you meet an item that is plainly obsolete, check it against main
    and drop it with the right outcome and a comment saying why. If you are unsure, do not drop it.

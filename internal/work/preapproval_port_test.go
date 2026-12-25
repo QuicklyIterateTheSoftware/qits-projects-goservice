@@ -40,10 +40,8 @@ func TestARefusedPreApprovalIsSaidOnTheThread(t *testing.T) {
 		t.Fatalf("a person's: %s %q", f.status(q), f.said(q))
 	}
 
-	if _, err := f.env.Deps.DB.Exec(context.Background(),
-		"update project set delivery_enabled = true, delivery_start_refined = true where id = $1", f.alpha); err != nil {
-		t.Fatal(err)
-	}
+	f.platformProject()
+	f.delivery("p-qits", true, true)
 	id, q = held("By the desk", "delivery desk (start-refined, .config/qits/project.yml)")
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{}})
 	if want := "The delivery desk (start_refined) pre-approved scheduling this ticket, but the platform could not schedule it: " + gate(id) +
