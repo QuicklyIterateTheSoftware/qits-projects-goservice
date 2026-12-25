@@ -2544,11 +2544,15 @@ type WorkDossier struct {
 // WorkDossierAssetEntry: One inlined figure: what it is, the URL and markdown line that
 // render it, and the pages that name it.
 type WorkDossierAssetEntry struct {
-	ID        string   `json:"id"`
-	Kind      string   `json:"kind"`
-	MimeType  string   `json:"mimeType"`
-	Label     string   `json:"label"`
-	URL       string   `json:"url"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	MimeType string `json:"mimeType"`
+	Label    string `json:"label"`
+	// Where its bytes are served, on the service's public address:
+	// <origin>/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content.
+	URL string `json:"url"`
+	// The Markdown line that shows the figure: ![<label>](<url>), the label's backslashes and
+	// brackets escaped.
 	Markdown  string   `json:"markdown"`
 	PageIds   []string `json:"pageIds"`
 	CreatedAt Instant  `json:"createdAt"`
@@ -2563,7 +2567,11 @@ type WorkDossierAssetInlined struct {
 	Kind     string `json:"kind"`
 	MimeType string `json:"mimeType"`
 	Label    string `json:"label"`
-	URL      string `json:"url"`
+	// Where its bytes are served, on the service's public address:
+	// <origin>/projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content.
+	URL string `json:"url"`
+	// The Markdown line that shows the figure: ![<label>](<url>), the label's backslashes and
+	// brackets escaped.
 	Markdown string `json:"markdown"`
 }
 

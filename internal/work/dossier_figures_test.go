@@ -307,3 +307,102 @@ func (e illustrated) waiting(n int, answer <-chan string) {
 	}
 	e.t.Fatalf("no %d statements came to wait", n)
 }
+
+// fetch answers the bytes at a figure's address as an agent of the project
+// gets them, with the scheme and host taken off.
+func (e illustrated) fetch(address string) string {
+	e.t.Helper()
+	path, ok := strings.CutPrefix(address, testkit.PublicURL)
+	if !ok {
+		e.t.Fatalf("not on the public origin: %s", address)
+	}
+	code, raw := e.env.Call(e.t, "GET", path, e.env.Idp.MintClaims(e.t, map[string]any{"project": "p-alpha"}, "qits:agent"), nil)
+	if code != 200 {
+		e.t.Fatalf("GET %s: %d %s", path, code, raw)
+	}
+	return string(raw)
+}
+
+// inlined inlines the figure sketch-1 (once more).
+func (e illustrated) inlined(item string) map[string]any {
+	e.t.Helper()
+	return e.must(200, "POST", "/work/"+item+"/dossier-assets", e.admin, map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"})
+}
+
+// listed is the one figure the dossier lists.
+func (e illustrated) listed(item string) map[string]any {
+	e.t.Helper()
+	list := e.must(200, "GET", "/work/"+item+"/dossier-assets", e.admin, nil)["assets"].([]any)
+	if len(list) != 1 {
+		e.t.Fatalf("%v", list)
+	}
+	return list[0].(map[string]any)
+}
+
+// An agent fetches a figure by the address in the page and nothing else.
+func TestAFigureIsFetchedByTheAddressInThePage(t *testing.T) {
+	e := illustratedEpic(t)
+	want := spellings[2].of(e.id, e.qid, "sketch-1")
+	// The epic's id in the path answers the same address as its qualified id.
+	for _, item := range []string{e.qid, e.id} {
+		for name, got := range map[string]map[string]any{"inlined": e.inlined(item), "listed": e.listed(item)} {
+			if got["url"] != want || got["markdown"] != "![Flow]("+want+")" {
+				t.Fatalf("%s by %s: %v", name, item, got)
+			}
+		}
+	}
+	one := e.page("One", "See "+str(e.inlined(e.qid), "markdown")+".")
+	e.held("pasted", one)
+	body := str(e.must(200, "GET", e.dossier+"/one", e.admin, nil), "body")
+	_, address, _ := strings.Cut(body, "](")
+	address, _, _ = strings.Cut(address, ")")
+	if got := e.fetch(address); got != "PNG" {
+		t.Fatalf("%s answers %q", address, got)
+	}
+}
+
+// A stored page in the old address is not rewritten and keeps its figure,
+// which is listed and inlined again under the served address.
+func TestAnOldPageStaysAsItIs(t *testing.T) {
+	e := illustratedEpic(t)
+	body := "![Flow](" + spellings[0].of(e.id, e.qid, "sketch-1") + ")"
+	one := e.page("One", body)
+	want := spellings[2].of(e.id, e.qid, "sketch-1")
+	if again, listed := e.inlined(e.qid), e.listed(e.qid); again["url"] != want || listed["url"] != want {
+		t.Fatalf("%v %v", again, listed)
+	}
+	e.page("Two", str(e.inlined(e.qid), "markdown"))
+	e.drop("two", 0)
+	e.held("a page in the new address came and went", one)
+	if got := e.must(200, "GET", e.dossier+"/one", e.admin, nil); got["body"] != body || got["version"] != 0.0 {
+		t.Fatalf("the old page changed: %v", got)
+	}
+}
+
+// While the project's slug cannot be read, a figure's address names the epic
+// by its id: the route serves that too, then and later.
+func TestAFigureIsAddressedWithoutASlugToo(t *testing.T) {
+	e := illustratedEpic(t)
+	want := spellings[2].of(e.id, e.id, "sketch-1")
+	back := e.unreadable("project")
+	inlined, listed := e.inlined(e.id), e.listed(e.id)
+	served := e.fetch(want)
+	back()
+	if inlined["url"] != want || inlined["markdown"] != "![Flow]("+want+")" || listed["url"] != want || served != "PNG" {
+		t.Fatalf("%v %v %q", inlined, listed, served)
+	}
+	e.held("pasted", e.page("One", str(inlined, "markdown")))
+	if got := e.fetch(want); got != "PNG" {
+		t.Fatalf("later: %q", got)
+	}
+}
+
+// A label cannot end its line early or break it.
+func TestAFigureLabelStaysInItsLine(t *testing.T) {
+	e := illustratedEpic(t)
+	e.env.Deps.Figures = &figures{epic: e.id, id: "sketch-2", label: "a\n\nb [c] \\"}
+	got := e.must(200, "POST", "/work/"+e.qid+"/dossier-assets", e.admin, map[string]any{"sourceId": "sketch-2", "kind": "IMAGE"})
+	if want := `![a  b \[c\] \\](` + spellings[2].of(e.id, e.qid, "sketch-2") + ")"; got["markdown"] != want {
+		t.Fatalf("%v, want %s", got["markdown"], want)
+	}
+}

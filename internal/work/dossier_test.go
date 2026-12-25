@@ -163,13 +163,14 @@ func TestDossierFigures(t *testing.T) {
 	qid := epic["qualifiedId"].(string)
 	a := "/work/" + qid + "/dossier-assets"
 	inlined := f.must(200, "POST", a, f.admin, map[string]any{"sourceId": "sketch-1", "kind": "image"})
-	url := "/epics/" + fig.epic + "/dossier-assets/sketch-1/content"
-	if inlined["id"] != "sketch-1" || inlined["kind"] != "IMAGE" || inlined["url"] != url || inlined["markdown"] != "![Flow [v2)]("+url+")" {
+	url := "https://projects.qits.example.test/projects/api/work/alpha-1/dossier-assets/sketch-1/content"
+	if inlined["id"] != "sketch-1" || inlined["kind"] != "IMAGE" || inlined["url"] != url || inlined["markdown"] != `![Flow \[v2\]](`+url+")" {
 		t.Fatalf("%v", inlined)
 	}
 	// Inlining again answers the same copy.
 	fig.label = ""
-	if again := f.must(200, "POST", a, f.admin, map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"}); again["label"] != "Flow [v2]" {
+	if again := f.must(200, "POST", a, f.admin, map[string]any{"sourceId": "sketch-1", "kind": "IMAGE"}); again["label"] != "Flow [v2]" ||
+		again["url"] != url || again["markdown"] != inlined["markdown"] {
 		t.Fatalf("%v", again)
 	}
 	code, raw := f.env.Call(t, "POST", api+a, f.admin, map[string]any{"sourceId": "sketch-1"})

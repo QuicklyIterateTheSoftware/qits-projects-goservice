@@ -3,6 +3,6 @@
   "kind": "IMAGE",
   "mimeType": "image/png",
   "label": "Export data flow",
-  "url": "/epics/00000000-0000-4000-8000-000000000001/dossier-assets/00000000-0000-4000-8000-000000000003/content",
-  "markdown": "![Export data flow](/epics/00000000-0000-4000-8000-000000000001/dossier-assets/00000000-0000-4000-8000-000000000003/content)"
+  "url": "https://projects.qits.example.test/projects/api/work/contract-00000001-1/dossier-assets/00000000-0000-4000-8000-000000000003/content",
+  "markdown": "![Export data flow](https://projects.qits.example.test/projects/api/work/contract-00000001-1/dossier-assets/00000000-0000-4000-8000-000000000003/content)"
 }

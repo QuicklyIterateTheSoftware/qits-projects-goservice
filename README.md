@@ -52,6 +52,13 @@ overlaps `GET /work/archetypes/{archetype}/schemas/{door}`. JAX-RS lets the lite
 ServeMux refuses the pair. So the first is registered with parameters for its later segments and
 checks them itself (`Route.Loose`).
 
+That route is a figure's address in a dossier page, on `QITS_PROJECTS_PUBLIC_URL` and with the epic's
+qualified id: `https://projects.qits.<domain>/projects/api/work/qits-100/dossier-assets/<assetId>/content`
+(qits-5256), so an agent fetches the figure with its bearer and nothing but the page. The line to paste
+escapes its label as the image store's does. Pages stored before hold `/epics/<epicId>/dossier-assets/<assetId>/content`,
+which no route serves; they are not rewritten, and a page references its figures in both forms, with
+or without a host. `work dossier assets` lists the served address of each.
+
 A pitch's agent is a named agent of the project: `app.Deps.NamedAgents` (the desk's resolver)
 names the agent a token subject belongs to, from what qits-workspaces said of its agents or, for
 older entries, from the tokens this service minted itself before (qits-4856).
@@ -595,7 +602,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Default `https://system.qits.<QITS_DOMAIN>`. |
-| `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the image store's URLs name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
+| `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
