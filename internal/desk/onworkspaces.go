@@ -131,7 +131,7 @@ func (n noWrapper) Error() string { return "project " + string(n) + " has no wra
 
 // wantedAgents are the agents the project wants, each with what its token is
 // minted with. keys are the keys of their sessions here, by the agent's name.
-func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.GetFrontDeskRow) (out workspaces.ProjectAgents, keys map[string]string, err error) {
+func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.FrontDesk) (out workspaces.ProjectAgents, keys map[string]string, err error) {
 	out.Agents, keys = []workspaces.ProjectAgent{}, map[string]string{}
 	q := s.q()
 	p, err := q.GetProject(ctx, projectID)

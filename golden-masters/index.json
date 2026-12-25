@@ -1277,9 +1277,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -1301,9 +1299,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -3561,9 +3557,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -3585,9 +3579,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -3641,9 +3633,7 @@
             "instants": [
               "$.refinements[*].createdAt"
             ],
-            "strings": [
-              "$.refinements[*].deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinements[*].id"
             ],
@@ -3740,9 +3730,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -3764,9 +3752,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -5206,9 +5192,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -5230,9 +5214,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -5254,9 +5236,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -5296,9 +5276,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -5320,9 +5298,7 @@
             "instants": [
               "$.refinements[*].createdAt"
             ],
-            "strings": [
-              "$.refinements[*].deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinements[*].id"
             ],
@@ -5379,9 +5355,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],
@@ -5403,9 +5377,7 @@
             "instants": [
               "$.refinement.createdAt"
             ],
-            "strings": [
-              "$.refinement.deskBase"
-            ],
+            "strings": [],
             "numbers": [
               "$.refinement.id"
             ],

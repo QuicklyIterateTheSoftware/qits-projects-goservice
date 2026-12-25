@@ -241,26 +241,3 @@ func (s *Service) runnerViews(ctx context.Context, projectID string) ([]AgentVie
 	}
 	return out, nil
 }
-
-// runnerState is the state of a desk that qits-workspaces runs, and its detail:
-// RUNNING once a wanted agent's session is up, PROVISIONING until then.
-func (s *Service) runnerState(ctx context.Context, p store.Project, row store.GetFrontDeskRow) (string, *string) {
-	if row.Desired != Running {
-		return Stopped, nil
-	}
-	running, err := s.running(ctx, p.ID)
-	if err != nil {
-		detail := "qits-workspaces could not be asked: " + err.Error()
-		return deskProvisioning, &detail
-	}
-	var detail *string
-	for _, a := range running {
-		switch stateOf(a) {
-		case apigen.NamedAgentStateIdle, apigen.NamedAgentStateBusy:
-			return Running, nil
-		case apigen.NamedAgentStateFailed:
-			detail = a.StartRefusal
-		}
-	}
-	return deskProvisioning, detail
-}

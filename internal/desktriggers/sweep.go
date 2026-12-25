@@ -297,7 +297,7 @@ func (s *Service) warn(err error, msg string, args ...any) {
 }
 
 // window is a window's row, as every query of whole windows selects it.
-type window = store.GetDeskTriggerWindowRow
+type window = store.DeskTriggerWindow
 
 // locked runs fn on the window under its row lock, then saves it when fn
 // answers true. A window that is gone runs nothing.
@@ -310,7 +310,7 @@ func (s *Service) locked(ctx context.Context, id string, fn func(q *store.Querie
 		if err != nil {
 			return err
 		}
-		w := window(row)
+		w := row
 		changed, err := fn(q, &w)
 		if err != nil || !changed {
 			return err
@@ -488,7 +488,7 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 		if err != nil {
 			return err
 		}
-		w := window(row)
+		w := row
 		m, n, err := s.render(ctx, q, w, slots)
 		if err != nil {
 			return err

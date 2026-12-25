@@ -4,7 +4,7 @@
 //
 // Which agents a project wants, with their surfaces, rights and sessions, is
 // decided here; qits-workspaces is told through Runner. Without one (unit
-// tests) a wanted desk waits QUEUED and nothing starts.
+// tests) nothing starts.
 package desk
 
 import (
@@ -77,10 +77,10 @@ func (s *Service) recent(t *time.Time, now time.Time) bool {
 }
 
 // deskOf is the project's desk row; ok is false for none.
-func (s *Service) deskOf(ctx context.Context, projectID string) (store.GetFrontDeskRow, bool, error) {
+func (s *Service) deskOf(ctx context.Context, projectID string) (store.FrontDesk, bool, error) {
 	row, err := s.q().GetFrontDesk(ctx, projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.GetFrontDeskRow{}, false, nil
+		return store.FrontDesk{}, false, nil
 	}
 	return row, err == nil, err
 }
@@ -105,7 +105,7 @@ func (s *Service) project(ctx context.Context, projectID string) (store.Project,
 // wants: something wants the project's desk up (Java FrontDeskDemand and
 // its sources): ALWAYS_ON, delivery, recent use, a refinement room or a
 // named agent within its idle window.
-func (s *Service) wants(ctx context.Context, p store.Project, row *store.GetFrontDeskRow, now time.Time) (bool, error) {
+func (s *Service) wants(ctx context.Context, p store.Project, row *store.FrontDesk, now time.Time) (bool, error) {
 	if p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled || (row != nil && s.recent(row.LastDemandAt, now)) {
 		return true, nil
 	}
@@ -178,37 +178,6 @@ func (s *Service) reconcile(ctx context.Context, projectID string, now time.Time
 		s.D.Log.Info("the front desk is now desired "+next, "project", projectID)
 	}
 	return err
-}
-
-// The states of a desk, as a refinement room shows them.
-const (
-	deskAbsent       = "ABSENT"
-	deskQueued       = "QUEUED"
-	deskProvisioning = "PROVISIONING"
-)
-
-// Status is the desk's state and detail for a refinement room (Java
-// FrontDeskRefinementDesk).
-func (s *Service) Status(ctx context.Context, projectID string) (*string, *string, bool) {
-	p, err := s.project(ctx, projectID)
-	if err != nil {
-		return nil, nil, false
-	}
-	row, ok, err := s.deskOf(ctx, projectID)
-	if err != nil {
-		return nil, nil, false
-	}
-	state, detail := deskAbsent, (*string)(nil)
-	switch {
-	case !ok:
-	case s.runs(ctx, projectID):
-		state, detail = s.runnerState(ctx, p, row)
-	case row.Desired == Running:
-		state = deskQueued
-	default:
-		state = Stopped
-	}
-	return &state, detail, true
 }
 
 // Ensure wants the project's desk up now (Java FrontDesks.ensure).

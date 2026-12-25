@@ -137,20 +137,30 @@ func (f *fixture) events(n int) []map[string]any {
 	return out
 }
 
+// desired is the desired state of the project's desk.
+func (f *fixture) desired() string {
+	f.t.Helper()
+	var state string
+	if err := f.env.Deps.DB.QueryRow(bg, "select desired from front_desk where project_id = 'p-alpha'").Scan(&state); err != nil {
+		f.t.Fatal(err)
+	}
+	return state
+}
+
 func TestOpenShowAndList(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "export-invoices", "REPORTED")
 	room := f.open(qid)
 	want := map[string]any{"id": 1.0, "qualifiedId": "alpha-1", "projectSlug": "alpha",
 		"label": "refining-export-invoices", "runtimeStatus": "STARTING", "runtimeError": nil,
-		"agentActivity": nil, "sessionId": nil, "commandId": nil, "deskStatus": "QUEUED",
-		// No lease client is wired in this unit test.
-		"deskDetail": nil,
-		"deskBase":   "/projects/container/alpha/"}
+		"agentActivity": nil, "sessionId": nil, "commandId": nil}
 	for k, v := range want {
 		if room[k] != v {
 			t.Errorf("%s: %v, want %v", k, room[k], v)
 		}
+	}
+	if got := f.desired(); got != "RUNNING" {
+		t.Error("an open room wants the desk", got)
 	}
 	if _, err := time.Parse(time.RFC3339Nano, room["createdAt"].(string)); err != nil {
 		t.Fatal(err)
@@ -326,8 +336,8 @@ func TestTheCap(t *testing.T) {
 	}
 
 	if stopped := f.must(200, "POST", "/refinements/1/stop", f.admin, nil)["refinement"].(map[string]any); stopped["runtimeStatus"] != "STOPPED" ||
-		stopped["deskStatus"] != "QUEUED" {
-		t.Fatal(stopped)
+		f.desired() != "RUNNING" {
+		t.Fatal("one stopped, the other rooms still want the desk", stopped, f.desired())
 	}
 	f.open(qids[4])
 	// Room 1 is not wanted and four others are: its open answers it unasked, its ensure is refused.
@@ -367,14 +377,14 @@ func TestSessionAndDiscard(t *testing.T) {
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
 	f.open(qid)
 	stopped := f.must(200, "POST", "/refinements/1/stop", f.admin, nil)["refinement"].(map[string]any)
-	if stopped["runtimeStatus"] != "STOPPED" || stopped["deskStatus"] != "STOPPED" {
-		t.Fatal("a stopped room, and nothing else wants the desk", stopped)
+	if stopped["runtimeStatus"] != "STOPPED" || f.desired() != "STOPPED" {
+		t.Fatal("a stopped room, and nothing else wants the desk", stopped, f.desired())
 	}
 	if _, err := f.env.Deps.DB.Exec(bg, "update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-alpha'"); err != nil {
 		t.Fatal(err)
 	}
 	f.env.Deps.Desks().ProjectChanged(bg, "p-alpha") // as the project reconcile tells it
-	if got := f.must(200, "GET", "/refinements/1", f.admin, nil)["refinement"].(map[string]any); got["deskStatus"] != "QUEUED" {
+	if got := f.desired(); got != "RUNNING" {
 		t.Fatal("an always-on desk is wanted", got)
 	}
 	ensured := f.must(200, "POST", "/refinements/1/ensure-container", f.admin, nil)
@@ -390,8 +400,8 @@ func TestSessionAndDiscard(t *testing.T) {
 		t.Fatal("the desk's report wins", got)
 	}
 	if _, err := f.env.Deps.DB.Exec(bg, "delete from project where id = 'p-alpha'"); err == nil {
-		if got := f.must(200, "GET", "/refinements/1", f.admin, nil)["refinement"].(map[string]any); got["deskStatus"] != nil {
-			t.Fatal("a desk of no project", got)
+		if got := f.must(200, "GET", "/refinements/1", f.admin, nil)["refinement"].(map[string]any); got["projectSlug"] != nil {
+			t.Fatal("a room of no project", got)
 		}
 		f.must(200, "POST", "/refinements/1/stop", f.admin, nil)
 		f.refused(404, "Project not found: p-alpha", "POST", "/refinements/1/ensure", f.admin, nil)

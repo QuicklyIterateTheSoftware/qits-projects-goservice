@@ -238,9 +238,6 @@ func (d *Deps) Named() NamedAgents {
 
 // Desk is what the rest of the service tells and asks the front desks.
 type Desk interface {
-	// Status is the project's desk state and its detail, as a refinement
-	// room shows them; ok is false when it cannot be read.
-	Status(ctx context.Context, projectID string) (status, detail *string, ok bool)
 	// RoomAgent is the agent at qits-workspaces that runs the refinement
 	// session of the item with this qualified id; nil when none does.
 	RoomAgent(ctx context.Context, projectID, qualifiedID string) *string
@@ -255,9 +252,6 @@ type Desk interface {
 
 // NoDesk has no desk and does nothing.
 type NoDesk struct{}
-
-// Status reads nothing.
-func (NoDesk) Status(context.Context, string) (*string, *string, bool) { return nil, nil, false }
 
 // RoomAgent finds none.
 func (NoDesk) RoomAgent(context.Context, string, string) *string { return nil }

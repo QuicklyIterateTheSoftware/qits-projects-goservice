@@ -39,19 +39,10 @@ select project_id, desired, last_demand_at, created_at, session_id, on_workspace
 from front_desk where project_id = $1
 `
 
-type GetFrontDeskRow struct {
-	ProjectID    string
-	Desired      string
-	LastDemandAt *time.Time
-	CreatedAt    time.Time
-	SessionID    *string
-	OnWorkspaces bool
-}
-
 // The front desk, its named agents and its trigger windows (qits-3395).
-func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (GetFrontDeskRow, error) {
+func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (FrontDesk, error) {
 	row := q.db.QueryRow(ctx, getFrontDesk, projectID)
-	var i GetFrontDeskRow
+	var i FrontDesk
 	err := row.Scan(
 		&i.ProjectID,
 		&i.Desired,
@@ -237,37 +228,16 @@ type ListDeskTriggerWindowsParams struct {
 	Limit     int32
 }
 
-type ListDeskTriggerWindowsRow struct {
-	ID              string
-	ProjectID       string
-	OpenedAt        time.Time
-	State           string
-	Message         *string
-	ClosedAt        *time.Time
-	Attempts        int32
-	LastAttemptAt   *time.Time
-	LastStatus      *int32
-	LastDetail      *string
-	AcceptedAt      *time.Time
-	CommandID       *string
-	QueuePosition   *int32
-	SentAt          *time.Time
-	NudgedAt        *time.Time
-	ConfirmedAt     *time.Time
-	Issue           *string
-	IssueResolvedAt *time.Time
-}
-
 // A project's windows, newest first.
-func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]ListDeskTriggerWindowsRow, error) {
+func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]DeskTriggerWindow, error) {
 	rows, err := q.db.Query(ctx, listDeskTriggerWindows, arg.ProjectID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListDeskTriggerWindowsRow
+	var items []DeskTriggerWindow
 	for rows.Next() {
-		var i ListDeskTriggerWindowsRow
+		var i DeskTriggerWindow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ProjectID,

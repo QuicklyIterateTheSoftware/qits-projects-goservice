@@ -10,10 +10,7 @@
     "agentActivity": null,
     "createdAt": "2026-01-01T00:00:00Z",
     "sessionId": null,
-    "commandId": null,
-    "deskStatus": "QUEUED",
-    "deskDetail": null,
-    "deskBase": "/projects/container/contract-00000001/"
+    "commandId": null
   },
   "technicalProcessId": "00000000-0000-4000-8000-000000000004"
 }

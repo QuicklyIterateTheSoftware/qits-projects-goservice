@@ -72,8 +72,8 @@ func TestWiredRoomsAndUnwiredDesk(t *testing.T) {
 		t.Fatalf("%v", r.discarded)
 	}
 	desk := (&app.Deps{}).Desks()
-	if s, det, ok := desk.Status(ctx, "p"); s != nil || det != nil || ok {
-		t.Fatal("an unset desk reports a status")
+	if a := desk.RoomAgent(ctx, "p", "p-1"); a != nil {
+		t.Fatal("an unset desk runs a room's agent", *a)
 	}
 	desk.RoomsChanged(ctx, "p")
 	desk.ProjectChanged(ctx, "p")

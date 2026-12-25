@@ -53,7 +53,7 @@ func (s *Service) sweep(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		var current *store.GetFrontDeskRow
+		var current *store.FrontDesk
 		if ok {
 			current = &row
 		}

@@ -603,7 +603,7 @@ components:
           # As Java writes it, like Instant.
           x-qits-raw: true
         acceptedAt:
-          description: When the desk's daemon took the message; null until it did
+          description: When qits-workspaces took the message for the desk; null until it did
           type: [string, "null"]
           format: date-time
           # As Java writes it, like Instant.
@@ -622,14 +622,14 @@ components:
             not
         commandId:
           type: [string, "null"]
-          description: The desk command the message was given to; null until accepted
+          description: "Of an older window, the desk command the message was given to; null in every other"
         queuePosition:
           type: [integer, "null"]
           format: int32
-          description: "Its place in the desk's prompt queue when QUEUED, else null"
+          description: "Of an older window, its place in the desk's prompt queue; null in every other"
         sentAt:
-          description: "When the desk's daemon typed it, from which the confirmation\
-            \ bound runs; null until it did"
+          description: "When the desk was seen to have taken it; of an older window, when\
+            \ it was typed into the desk's session. Null until then"
           type: [string, "null"]
           format: date-time
           # As Java writes it, like Instant.
@@ -642,9 +642,9 @@ components:
           # As Java writes it, like Instant.
           x-qits-raw: true
         confirmedAt:
-          description: "When the desk's transcript shows the user turn carrying this\
-            \ window; null until it does, and for a window counted delivered by a\
-            \ daemon too old to confirm it"
+          description: "When the desk was seen to have taken it: qits-workspaces had\
+            \ nothing left to tell it. Null until then, and in an older window that was\
+            \ counted delivered unconfirmed"
           type: [string, "null"]
           format: date-time
           # As Java writes it, like Instant.
@@ -1114,13 +1114,14 @@ components:
       properties:
         commandId:
           type: string
-          description: The kept desk command
+          description: The command that runs the desk's session now
         sessionId:
           type: string
           description: Its agent session
         state:
           type: string
-          description: "That command's state, as the daemon reports it"
+          description: "What the session does now, as qits-workspaces reports it: IDLE, BUSY,\
+            \ WAITING or ENDED; null when not known"
         text:
           type: [string, "null"]
           description: The last answer's text; null before the first
@@ -1145,20 +1146,23 @@ components:
       properties:
         commandId:
           type: string
-          description: The kept desk command the prompt was given to
+          description: "The command that runs the desk's session; null while none does, or when\
+            \ it could not be read"
         state:
           type: string
-          description: "That command's state, as the daemon reports it"
+          description: "The desk's state, as the named agents' listing words it; STARTING when\
+            \ it could not be read"
         delivered:
           type: boolean
-          description: Whether the prompt was handed to the session at once
+          description: "Always false: qits-workspaces keeps the prompt until the desk's session\
+            \ takes it"
         queued:
           type: boolean
-          description: Whether it waits behind a running turn instead
+          description: Always true
         position:
           type: [integer, "null"]
           format: int32
-          description: "Its place in the queue when queued, else null"
+          description: Always null
     FrontDeskRefusal:
       type: object
       required: [reason]
@@ -1616,7 +1620,7 @@ components:
           type: string
           description: "STOPPED (no session, none asked for), STARTING (asked for,\
             \ not running yet), IDLE (running, between turns), BUSY (running, in a\
-            \ turn) or FAILED (the daemon could not run it)"
+            \ turn) or FAILED (qits-workspaces could not start it)"
           enum:
           - STOPPED
           - STARTING
@@ -1641,13 +1645,14 @@ components:
       properties:
         commandId:
           type: [string, "null"]
-          description: The command that gave it
+          description: The command that runs the agent's session now; null while none does
         sessionId:
           type: [string, "null"]
           description: Its agent session
         state:
           type: [string, "null"]
-          description: "That command's state, as the daemon reports it"
+          description: "What the session does now, as qits-workspaces reports it: IDLE, BUSY,\
+            \ WAITING or ENDED; null when not known"
         text:
           type: [string, "null"]
           description: The last answer's text; null before the first
@@ -1667,22 +1672,23 @@ components:
       properties:
         commandId:
           type: [string, "null"]
-          description: The command the prompt was given to; null while it is held
+          description: "The command that runs the agent's session; null while none does, or when\
+            \ it could not be read"
         state:
           type: string
-          description: "That command's state as the daemon reports it, or STARTING\
-            \ when held"
+          description: "The agent's state, as the listing words it; STARTING when it could not\
+            \ be read"
         delivered:
           type: boolean
-          description: Whether the prompt was handed to the session at once
+          description: "Always false: qits-workspaces keeps the prompt until the agent's session\
+            \ takes it"
         queued:
           type: boolean
-          description: "Whether it waits instead: behind a running turn, or for the\
-            \ session"
+          description: Always true
         position:
           type: [integer, "null"]
           format: int32
-          description: "Its place in the daemon's queue when queued there, else null"
+          description: Always null
     NamedAgentRefusal:
       type: object
       properties:
@@ -2131,8 +2137,7 @@ components:
     RefinementDto:
       type: object
       required: [id, qualifiedId, projectSlug, repositoryName, label, runtimeStatus,
-        runtimeError, agentActivity, createdAt, sessionId, commandId, deskStatus, deskDetail,
-        deskBase]
+        runtimeError, agentActivity, createdAt, sessionId, commandId]
       properties:
         id:
           type: integer
@@ -2161,20 +2166,10 @@ components:
           type: [string, "null"]
         commandId:
           type: [string, "null"]
-        deskStatus:
-          type: [string, "null"]
-        deskDetail:
-          type: [string, "null"]
-        deskBase:
-          type: string
-          description: "/projects/container/{project}/, the project named by its slug: where the\
-            \ project's desk was reached until qits-workspaces ran it. Nothing answers there\
-            \ any more; use agentId"
         agentId:
           type: string
           description: "The session's agent at qits-workspaces while that service runs\
-            \ it, else absent: its terminal and chat are under /workspaces/agent/{agentId}/\
-            \ then, not under deskBase"
+            \ it, else absent: its terminal and chat are under /workspaces/agent/{agentId}/"
     RefinementResponse:
       type: object
       required: [refinement]
@@ -3349,7 +3344,7 @@ paths:
       x-qits-action:
         version: 1
         command: projects agent-capabilities
-        summary: "Show what each agent harness can do, as the agent containers last reported it: its
+        summary: "Show what each agent harness can do, as the workspaces' daemons last reported it: its
           version, its models, whether it is signed in, and who reported it when."
         examples:
         - "qits projects agent-capabilities"
@@ -4643,11 +4638,13 @@ paths:
         - qits:system
   /projects/api/pins:
     get:
-      summary: The container images a launch by this service would pull right now
+      summary: The workspace image versions this service pins
+      description: "Listed so that no garbage collection takes them. This service launches nothing\
+        \ from them: qits-workspaces runs the agents, on the image it pins itself."
       operationId: listLaunchPins
       responses:
         "200":
-          description: "The effective launch pins, image order"
+          description: "The pins, by image"
           content:
             application/json:
               schema:
@@ -5558,21 +5555,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/NamedAgentLastAnswer"
         "404":
-          description: "No such project, no named agent of that name, or the daemon\
-            \ keeps none"
+          description: "No such project, or no named agent of that name"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
         "409":
-          description: The desk's daemon predates the door
+          description: "The project's name is the name of several; use its slug"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
         "503":
-          description: "No daemon is connected for the project, or it could not be\
-            \ reached"
+          description: "qits-workspaces has not started the agent yet, or could not be asked"
           content:
             application/json:
               schema:
@@ -5594,12 +5589,11 @@ paths:
         - qits:desk-admin
   /projects/api/projects/{projectId}/agents/{name}/prompt:
     post:
-      summary: Hand a named agent a prompt; a stopped desk container is started for
-        it
+      summary: Hand a named agent a prompt
       description: "The desk receives the text behind the brief pointer, as on the\
-        \ front desk's own door; any other agent receives the text alone. A prompt\
-        \ that cannot reach the agent's session yet (the container stopped or starting)\
-        \ is held and answered 202 STARTING, and delivered once the session is up."
+        \ front desk's own door; any other agent receives the text alone, and\
+        \ is started for it when it does not run. qits-workspaces keeps the prompt until the\
+        \ agent's session takes it: at once when idle, else when its turn ends or once it is up."
       operationId: promptAgent
       x-qits-raw: "qits-workspaces' answer goes on as it came"
       x-qits-action:
@@ -5608,13 +5602,13 @@ paths:
         summary: "Type a turn into a named agent's kept session. The words after the options are joined with
           spaces into the turn's text."
         notes:
-        - "When the agent's session is idle the turn is typed at once (delivered). While it is busy, the
-          turn waits in the agent's own queue and is typed once it is idle (queued, with its position).
-          When the desk container is stopped, prompting it starts the container; the turn then waits and
-          is delivered once the agent's session first comes up. Either way it prints the command id;
-          `qits projects agents answer` shows what the agent answered."
-        - "A named agent is a kept Claude session in the project's desk container: `desk` is the front
-          desk, `ui-builder` the UI builder's agent."
+        - "qits-workspaces keeps the turn until the agent's session takes it: at once when it is idle, when
+          its turn ends while it is busy, and once it is up when it still starts. The
+          answer comes before that, so it always says queued, with no position. `qits projects agents
+          answer` shows what the agent answered."
+        - "A named agent is a Claude session that qits-workspaces runs as an agent in the project's
+          workspace: `desk` is the front desk, which runs while the project keeps it (ALWAYS_ON, or
+          delivery on), `ui-builder` the UI builder's agent, which a prompt starts."
         - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
           refused (HTTP 403)."
         - "The turn goes to the named agent's own session, beside the desk's; prompting it never
@@ -5650,14 +5644,14 @@ paths:
         required: true
       responses:
         "200":
-          description: Delivered or queued by the agent's session
+          description: "qits-workspaces took the prompt for the agent: queued true"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NamedAgentPromptResponse"
         "202":
-          description: "Held until the agent's session is up: state STARTING, queued\
-            \ true"
+          description: "Not answered any more: a prompt for an agent that is not up yet is a 200\
+            \ with state STARTING"
           content:
             application/json:
               schema:
@@ -5675,21 +5669,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
         "409":
-          description: "A prompt already waits for the agent, the agent is not running,\
-            \ or the desk's daemon predates the door"
+          description: "The agent was removed at qits-workspaces, the project has no slug, or its\
+            \ name is the name of several"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
         "429":
-          description: The agent's prompt queue is full
+          description: "Not answered any more: no queue of prompts is ever full"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
         "503":
-          description: "The desk's daemon could not be reached (for the desk: is not\
-            \ connected yet)"
+          description: "The agent was not told: qits-workspaces has not started it yet, or could\
+            \ not be reached"
           content:
             application/json:
               schema:
@@ -5723,13 +5717,12 @@ paths:
         - qits:desk-admin
   /projects/api/projects/{projectId}/agents/{name}/start:
     post:
-      summary: Start a named agent if it is not running; a stopped desk container
-        is started
+      summary: Start a named agent if it is not running
       description: "Asks for the agent's session without a prompt (qits-2499): the\
-        \ agent's demand is stamped and the desk ensured, so a stopped container is\
-        \ started and the agent's session asked for. A running agent is left as it\
-        \ is. Answers the agent as the listing does, at once: STARTING while it comes\
-        \ up."
+        \ agent's demand is stamped, and qits-workspaces is told which agents to run in the\
+        \ project's workspace. The desk runs there only while the project keeps it\
+        \ (ALWAYS_ON, or delivery on). A running agent is left as it is. Answers the agent as\
+        \ the listing does, at once: STARTING while it comes up."
       operationId: startAgent
       parameters:
       - name: name
@@ -6008,27 +6001,25 @@ paths:
           type: string
       responses:
         "200":
-          description: The kept desk command's last answer; text and at are null before
-            the first
+          description: The desk's last answer; text and at are null before the first
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FrontDeskLastAnswer"
         "404":
-          description: "No such project, or the desk keeps no command"
+          description: No such project
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FrontDeskRefusal"
         "409":
-          description: The desk's daemon predates this door
+          description: "The project's name is the name of several; use its slug"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FrontDeskRefusal"
         "503":
-          description: "No daemon is connected for the project, or it could not be\
-            \ reached"
+          description: "qits-workspaces has not started the desk yet, or could not be asked"
           content:
             application/json:
               schema:
@@ -6050,10 +6041,11 @@ paths:
         - qits:desk-admin
   /projects/api/projects/{projectId}/front-desk/prompt:
     post:
-      summary: "Hand the project's front desk a prompt: delivered at once, or queued"
+      summary: Hand the project's front desk a prompt
       description: "The desk receives the text prefixed with the brief pointer — run\
         \ `qits help guide` and follow the brief, with the desk guide's current hash\
-        \ — and a blank line, so it re-reads its guide only when that hash moved."
+        \ — and a blank line, so it re-reads its guide only when that hash moved.\
+        \ qits-workspaces keeps the prompt until the desk's session takes it."
       operationId: promptFrontDesk
       x-qits-raw: "qits-workspaces' answer goes on as it came"
       x-qits-action:
@@ -6062,10 +6054,9 @@ paths:
         summary: "Type a turn into the project's front desk session. The words after the options are joined
           with spaces into the turn's text."
         notes:
-        - "When the session is idle the turn is typed at once (delivered). While it is busy or waiting
-          on a permission prompt, the turn waits in the desk's queue and is typed in order once the
-          session is idle (queued, with its position). Either way it prints the command id; `qits
-          projects desk answer` shows what the desk answered."
+        - "qits-workspaces keeps the turn until the desk's session takes it: at once when it is idle, else
+          when its turn ends. The answer comes before that, so it always says queued, with no position.
+          `qits projects desk answer` shows what the desk answered."
         - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
           refused (HTTP 403)."
         - "The turn goes to the session the front desk keeps. While the turn runs the session is busy,
@@ -6097,7 +6088,7 @@ paths:
         required: true
       responses:
         "200":
-          description: Delivered or queued
+          description: "qits-workspaces took the prompt for the desk: queued true"
           content:
             application/json:
               schema:
@@ -6115,20 +6106,20 @@ paths:
               schema:
                 $ref: "#/components/schemas/FrontDeskRefusal"
         "409":
-          description: "No kept desk command is running, or the desk's daemon predates\
-            \ this door"
+          description: "The desk was removed at qits-workspaces, or the project's name is the name\
+            \ of several"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FrontDeskRefusal"
         "429":
-          description: The desk's prompt queue is full
+          description: "Not answered any more: no queue of prompts is ever full"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FrontDeskRefusal"
         "503":
-          description: "No daemon is connected for the project, or it could not be\
+          description: "The desk was not told: qits-workspaces has not started it yet, or could not be\
             \ reached"
           content:
             application/json:
@@ -7243,8 +7234,8 @@ paths:
     post:
       summary: Ask for a refinement room's session
       description: "Stamps the room's demand, so its session is wanted for the idle\
-        \ window, tells the project's front desk (an ON_DEMAND desk is started for\
-        \ it) and sends the desk's daemon its sessions list; answers the room."
+        \ window, and tells qits-workspaces, which runs the session as an agent in the\
+        \ project's workspace. Answers the room at once."
       operationId: ensureRefinementSession
       x-qits-action:
         version: 1
@@ -7922,7 +7913,7 @@ paths:
     post:
       summary: Stop a refinement room's session
       description: "Clears the room's demand, so its session is no longer wanted,\
-        \ and sends the project's desk daemon its sessions list, which stops it; idempotent.\
+        \ and tells qits-workspaces, which stops its agent; idempotent.\
         \ The room, its draft and its designs stay."
       operationId: stopRefinementSession
       x-qits-action:
@@ -10146,7 +10137,7 @@ paths:
       description: "Find-or-create: an entity has at most one room, and a second open\
         \ answers the first. The room is a session of the project's front desk, asked\
         \ for by the open. Refused for a feature or a task, an entity not at REPORTED,\
-        \ one an ACTIVE workspace names, a project with no wrapper, and beyond the\
+        \ one an ACTIVE agent works on, a project with no wrapper, and beyond the\
         \ project's refinement-sessions cap. The path names the entity (an epic or\
         \ a ticket) by qualified id (<projectSlug>-<n>) or UUID."
       operationId: startWorkRefinement
@@ -10561,11 +10552,12 @@ x-qits-action-groups:
       while the epic is REPORTED; a ticket's at every status."
     - "Reading and writing take qits:admin or qits:agent; an agent writes only in its own project."
   work refinement:
-    summary: "An epic's or a ticket's refinement room: the workspace with its own container and its own
-      refining/<slug> branch where the item's scope is worked out, and where its designs live."
+    summary: "An epic's or a ticket's refinement room: the agent session in which the item's scope is
+      worked out, with its unsent prompt, its images and its designs."
     notes:
-    - "open opens the room and brings its container up, show shows it, discard tears it down. start
-      and stop start and stop the agent session in the room. prompt is the room's unsent prompt
+    - "qits-workspaces runs the session as an agent in the project's workspace, beside the desk."
+    - "open opens the room and asks for its session, show shows it, discard deletes it with all it
+      holds. start and stop start and stop the agent session in the room. prompt is the room's unsent prompt
       (show, save, discard), images the images it carries (list, add, replace, delete)."
     - "An item has at most one room, opened only while the item is at REPORTED and never for a
       feature or a task. The move from REPORTED to REFINED is the gate on the plan; the room stays
@@ -10578,18 +10570,18 @@ x-qits-action-groups:
     summary: "A project's front desk: prompt types a turn into its kept front desk session, answer shows that
       session's last answer, triggers shows the messages its desk triggers sent it."
     notes:
-    - "The session is the one the project's front desk keeps running in its agent container. It runs
-      only when a person prompts it; nothing prompts it on a schedule. It is not a session a person
-      started from the desk panel."
+    - "The session is an agent that qits-workspaces runs in the project's workspace. A prompt or a desk
+      trigger starts a turn; nothing prompts it on a schedule."
     - "prompt and answer take qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent
       alone is refused (HTTP 403). triggers is a plain read, open to qits:agent too."
   projects agents:
     summary: "A project's named agents: list shows them, prompt types a turn into one's kept session, answer
       shows that session's last answer."
     notes:
-    - "A named agent is a kept Claude session in the project's desk container: `desk` is the
-      front desk, `ui-builder` the UI builder's agent. Each runs only when prompted and stops when idle;
-      prompting one starts the desk container when it is stopped."
+    - "A named agent is a Claude session that qits-workspaces runs as an agent in the project's
+      workspace: `desk` is the front desk, which runs while the project keeps it (ALWAYS_ON, or delivery
+      on), `ui-builder` the UI builder's agent, which a prompt starts and which stops once nothing wants
+      the project's agents any more."
     - "Every subcommand takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent
       alone is refused (HTTP 403), list and answer included, although neither writes."
   work refinement prompt:

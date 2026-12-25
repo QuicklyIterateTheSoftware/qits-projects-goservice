@@ -201,8 +201,8 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	if got := l.told["id-ui-builder"]; len(got) != 1 || got[0] != "draw" {
 		t.Fatalf("told %v", l.told)
 	}
-	if got := f.status(); got != "RUNNING" {
-		t.Fatalf("the desk reads %v", got)
+	if row := f.row(); row.Desired != desk.Running || !row.OnWorkspaces {
+		t.Fatalf("the desk is %+v", row)
 	}
 	agents := f.must(200, "GET", "/projects/p-alpha/agents", f.admin, nil)["agents"].([]any)
 	for _, a := range agents {

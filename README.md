@@ -60,8 +60,7 @@ which no route serves; they are not rewritten, and a page references its figures
 or without a host. `work dossier assets` lists the served address of each.
 
 A pitch's agent is a named agent of the project: `app.Deps.NamedAgents` (the desk's resolver)
-names the agent a token subject belongs to, from what qits-workspaces said of its agents or, for
-older entries, from the tokens this service minted itself before (qits-4856).
+names the agent a token subject belongs to, from what qits-workspaces said of its agents.
 
 The repository writes are a third seam, `app.Deps.Repositories`: `internal/repostub` answers the
 wrapper row and a project's `qits-agent-config` row as created, creating neither, and deletes
@@ -77,9 +76,9 @@ project's front desk. Java's limits stay: 4 rooms wanted at once per project (40
 4 194 304 bytes, an image or a draft of at most 2 097 152. An image must be PNG or JPEG by its
 bytes.
 
-- **A room is a session of the desk** (`app.Deps.Desk`): its `deskStatus` and `deskDetail` are the
-  desk's state, and each open, demand, stop and discard tells qits-workspaces which sessions the
-  project wants. `ensure-container` still answers a
+- **A room is a session of the desk** (`app.Deps.Desk`): each open, demand, stop and discard
+  tells qits-workspaces which sessions the project wants, and what it says of the room's own
+  session is the room's `runtimeStatus` and `runtimeError`. `ensure-container` still answers a
   fresh `technicalProcessId` that is stored nowhere. Java keeps a settled process under it in
   memory, readable only through `GET /technical-processes/{id}/events`, and that API moves to the
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
@@ -93,8 +92,9 @@ bytes.
 - **Events.** Each debounced room hint (session, chat, draft, images, designs) and each open and
   discard publish `RefinementRoomChanged`, off the request.
 
-The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps. The import copies
-the rows as they are, then moves the identity sequence of `refinement.id` past the highest id.
+The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps, but for the token
+columns, which `V0023__drop_the_desk_token_columns.sql` dropped. The import copies the rows as they
+are, then moves the identity sequence of `refinement.id` past the highest id.
 
 ## The image store (qits-5210)
 
@@ -302,10 +302,10 @@ Dropped, with the reason:
   containers, direct agent containers). Java runs them at every boot until the cutover, and nothing
   this service does creates such leftovers.
 
-The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps. The import copies the rows
-of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are, with
-two transformations: `front_desk.project_id` and `named_agent.project_id` must name a project the
-import brought; and the token columns hold live credentials (copy them, never log them).
+The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps, but for those of the desks
+this service leased (`V0019`) and of their tokens (`V0023`). The import copies the rows
+of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are;
+`front_desk.project_id` and `named_agent.project_id` must name a project the import brought.
 
 ## Name sources
 

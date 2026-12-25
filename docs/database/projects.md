@@ -138,7 +138,6 @@ erDiagram
     timestamptz opened_at "not null"
     text project_id FK "not null"
     integer queue_position
-    timestamptz queue_seen_at
     timestamptz sent_at
     text state "not null"
   }
@@ -254,19 +253,10 @@ erDiagram
   front_desk {
     text project_id PK, FK "not null"
     timestamptz created_at "not null"
-    text delivery_token_id
-    text delivery_token_subject
-    text delivery_token_value
     text desired "not null"
     timestamptz last_demand_at
     boolean on_workspaces "not null"
     text session_id
-    text session_token_id
-    text session_token_subject
-    text session_token_value
-    text token_id
-    text token_subject
-    text token_value
   }
   %% idea: qits.wohlben.eu/qits-projects-goservice/internal/store.Idea (service)
   idea {
@@ -310,9 +300,6 @@ erDiagram
     timestamptz last_demand_at
     text session_id
     text surface "not null"
-    text token_id
-    text token_subject
-    text token_value
   }
   %% orphaned_work: qits.wohlben.eu/qits-projects-goservice/internal/store.OrphanedWork (service)
   orphaned_work {
@@ -397,9 +384,6 @@ erDiagram
     text session_detail
     text session_id
     text session_state
-    text token_id
-    text token_subject
-    text token_value
   }
   %% refinement_design: qits.wohlben.eu/qits-projects-goservice/internal/store.RefinementDesign (service)
   refinement_design {

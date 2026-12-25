@@ -6,7 +6,6 @@
 package refinement
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -43,11 +42,6 @@ const (
 	TokenKind = "refinement"
 )
 
-// containerPrefix goes before the project in a room's deskBase, the address of
-// the desk's daemon. Nothing answers there since qits-workspaces runs the
-// sessions; the field stays until no consumer reads it.
-const containerPrefix = "/projects/container/"
-
 // The topics of a room's hints (Java RefinementChangeHint.Topic, lower case
 // with hyphens).
 const (
@@ -80,9 +74,8 @@ func Attach(d *app.Deps) {
 	d.RoomHints.OnEmit = r.announceHint
 }
 
-// Room is a refinement room's row as every query of rooms answers it: without
-// the token columns, which nothing uses.
-type Room = store.GetRefinementRow
+// Room is a refinement room's row.
+type Room = store.Refinement
 
 func (r Rooms) q() *store.Queries { return store.New(r.D.DB) }
 
@@ -116,8 +109,7 @@ func (r Rooms) get(ctx context.Context, id int64) (Room, error) {
 
 // ofEntity is the room of a work item; pgx.ErrNoRows when it has none.
 func (r Rooms) ofEntity(ctx context.Context, entityID string) (Room, error) {
-	row, err := r.q().GetRefinementByEntity(ctx, entityID)
-	return Room(row), err
+	return r.q().GetRefinementByEntity(ctx, entityID)
 }
 
 // find is the room raw names: by its own id, or by its work item, as every
@@ -193,8 +185,8 @@ func (r Rooms) running(ctx context.Context, projectID string, now time.Time) ([]
 	}
 	var out []Room
 	for _, room := range rooms {
-		if r.wanted(Room(room), now) {
-			out = append(out, Room(room))
+		if r.wanted(room, now) {
+			out = append(out, room)
 		}
 	}
 	return out, nil
@@ -349,7 +341,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
 	if err := r.refuseBeyondCap(ctx, p, nil, now); err != nil {
 		return Room{}, err
 	}
-	row, err := r.q().InsertRefinement(ctx, store.InsertRefinementParams{EntityID: e.ID, ProjectID: p.ID,
+	room, err := r.q().InsertRefinement(ctx, store.InsertRefinementParams{EntityID: e.ID, ProjectID: p.ID,
 		RepositoryID: wrapper, Label: label(e.Slug), CreatedAt: now})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Two opens raced: the unique entity key decided, and this one adopts the winner.
@@ -362,7 +354,6 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
 	if err != nil {
 		return Room{}, err
 	}
-	room := Room(row)
 	r.D.Log.Info("opened a refinement room as a session of the project's front desk", "refinement", room.ID,
 		"entity", e.ID, "project", p.ID)
 	r.announce(ctx, room, "ROOM")
@@ -472,7 +463,6 @@ func (r Rooms) view(ctx context.Context, room Room) Dto {
 	case r.wanted(room, now):
 		status = "STARTING"
 	}
-	desk, detail, _ := r.D.Desks().Status(ctx, room.ProjectID)
 	var project, repository *string
 	slug := resolve.SlugOf(ctx, r.q(), room.ProjectID)
 	if slug != "" {
@@ -487,8 +477,7 @@ func (r Rooms) view(ctx context.Context, room Room) Dto {
 	return Dto{ID: room.ID, QualifiedID: qualified,
 		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
 		CreatedAt: events.Raw(room.CreatedAt), SessionID: room.SessionID, CommandID: room.SessionCommandID,
-		DeskStatus: desk, DeskDetail: detail, DeskBase: containerPrefix + cmp.Or(slug, room.ProjectID) + "/", AgentID: enum.Or(agent),
-		AgentActivity: nil}
+		AgentID: enum.Or(agent), AgentActivity: nil}
 }
 
 // list is the project's rooms the caller sees, oldest first (Java
@@ -508,7 +497,7 @@ func (r Rooms) list(ctx context.Context, c caller.Caller, projectID string) ([]D
 			return nil, err
 		}
 		if access.SeesEntity(c, item.ID, item.QualifiedID) {
-			out = append(out, r.view(ctx, Room(room)))
+			out = append(out, r.view(ctx, room))
 		}
 	}
 	return out, nil

@@ -589,7 +589,7 @@ type DeskTriggerMessage struct {
 	OpenedAt Instant `json:"openedAt"`
 	// When it was closed, to be sent to the desk; null while OPEN
 	ClosedAt json.RawMessage `json:"closedAt"`
-	// When the desk's daemon took the message; null until it did
+	// When qits-workspaces took the message for the desk; null until it did
 	AcceptedAt json.RawMessage `json:"acceptedAt"`
 	// How many deliveries were tried
 	Attempts int32 `json:"attempts"`
@@ -597,17 +597,18 @@ type DeskTriggerMessage struct {
 	LastStatus *int32 `json:"lastStatus"`
 	// Why the last attempt was refused or failed; null when it was not
 	LastDetail *string `json:"lastDetail"`
-	// The desk command the message was given to; null until accepted
+	// Of an older window, the desk command the message was given to; null in every other
 	CommandID *string `json:"commandId"`
-	// Its place in the desk's prompt queue when QUEUED, else null
+	// Of an older window, its place in the desk's prompt queue; null in every other
 	QueuePosition *int32 `json:"queuePosition"`
-	// When the desk's daemon typed it, from which the confirmation bound runs; null until it did
+	// When the desk was seen to have taken it; of an older window, when it was typed into the
+	// desk's session. Null until then
 	SentAt json.RawMessage `json:"sentAt"`
 	// Of an older window, when a lone Enter was sent because its turn was not taken in time; null
 	// in every other
 	NudgedAt json.RawMessage `json:"nudgedAt"`
-	// When the desk's transcript shows the user turn carrying this window; null until it does,
-	// and for a window counted delivered by a daemon too old to confirm it
+	// When the desk was seen to have taken it: qits-workspaces had nothing left to tell it. Null
+	// until then, and in an older window that was counted delivered unconfirmed
 	ConfirmedAt json.RawMessage `json:"confirmedAt"`
 	// The qualified id of the issue filed when it went UNDELIVERED, else null
 	Issue *string `json:"issue"`
@@ -1050,11 +1051,12 @@ type Entry2 struct {
 
 // FrontDeskLastAnswer is the document's schema.
 type FrontDeskLastAnswer struct {
-	// The kept desk command
+	// The command that runs the desk's session now
 	CommandID string `json:"commandId"`
 	// Its agent session
 	SessionID string `json:"sessionId"`
-	// That command's state, as the daemon reports it
+	// What the session does now, as qits-workspaces reports it: IDLE, BUSY, WAITING or ENDED;
+	// null when not known
 	State string `json:"state"`
 	// The last answer's text; null before the first
 	Text *string `json:"text"`
@@ -1110,15 +1112,16 @@ type FrontDeskPromptRequest struct {
 
 // FrontDeskPromptResponse is the document's schema.
 type FrontDeskPromptResponse struct {
-	// The kept desk command the prompt was given to
+	// The command that runs the desk's session; null while none does, or when it could not be
+	// read
 	CommandID string `json:"commandId"`
-	// That command's state, as the daemon reports it
+	// The desk's state, as the named agents' listing words it; STARTING when it could not be read
 	State string `json:"state"`
-	// Whether the prompt was handed to the session at once
+	// Always false: qits-workspaces keeps the prompt until the desk's session takes it
 	Delivered bool `json:"delivered"`
-	// Whether it waits behind a running turn instead
+	// Always true
 	Queued bool `json:"queued"`
-	// Its place in the queue when queued, else null
+	// Always null
 	Position *int32 `json:"position"`
 }
 
@@ -1407,8 +1410,8 @@ type Membership struct {
 }
 
 // NamedAgentState: STOPPED (no session, none asked for), STARTING (asked for, not running
-// yet), IDLE (running, between turns), BUSY (running, in a turn) or FAILED (the daemon could
-// not run it)
+// yet), IDLE (running, between turns), BUSY (running, in a turn) or FAILED (qits-workspaces
+// could not start it)
 type NamedAgentState struct{ isNamedAgentState string }
 
 // The values of NamedAgentState. There are no others: the zero NamedAgentState is no value, and is not written.
@@ -1464,7 +1467,7 @@ type NamedAgent struct {
 	// The agent surface its session launches as
 	Surface string `json:"surface"`
 	// STOPPED (no session, none asked for), STARTING (asked for, not running yet), IDLE (running,
-	// between turns), BUSY (running, in a turn) or FAILED (the daemon could not run it)
+	// between turns), BUSY (running, in a turn) or FAILED (qits-workspaces could not start it)
 	State NamedAgentState `json:"state"`
 	// Its harness session, which the next launch resumes; null before it ran
 	SessionID *string `json:"sessionId"`
@@ -1477,11 +1480,12 @@ type NamedAgent struct {
 
 // NamedAgentLastAnswer is the document's schema.
 type NamedAgentLastAnswer struct {
-	// The command that gave it
+	// The command that runs the agent's session now; null while none does
 	CommandID *string `json:"commandId"`
 	// Its agent session
 	SessionID *string `json:"sessionId"`
-	// That command's state, as the daemon reports it
+	// What the session does now, as qits-workspaces reports it: IDLE, BUSY, WAITING or ENDED;
+	// null when not known
 	State *string `json:"state"`
 	// The last answer's text; null before the first
 	Text *string `json:"text"`
@@ -1497,15 +1501,16 @@ type NamedAgentPromptRequest struct {
 
 // NamedAgentPromptResponse is the document's schema.
 type NamedAgentPromptResponse struct {
-	// The command the prompt was given to; null while it is held
+	// The command that runs the agent's session; null while none does, or when it could not be
+	// read
 	CommandID *string `json:"commandId"`
-	// That command's state as the daemon reports it, or STARTING when held
+	// The agent's state, as the listing words it; STARTING when it could not be read
 	State string `json:"state"`
-	// Whether the prompt was handed to the session at once
+	// Always false: qits-workspaces keeps the prompt until the agent's session takes it
 	Delivered bool `json:"delivered"`
-	// Whether it waits instead: behind a running turn, or for the session
+	// Always true
 	Queued bool `json:"queued"`
-	// Its place in the daemon's queue when queued there, else null
+	// Always null
 	Position *int32 `json:"position"`
 }
 
@@ -1999,13 +2004,8 @@ type RefinementDto struct {
 	CreatedAt      Instant `json:"createdAt"`
 	SessionID      *string `json:"sessionId"`
 	CommandID      *string `json:"commandId"`
-	DeskStatus     *string `json:"deskStatus"`
-	DeskDetail     *string `json:"deskDetail"`
-	// /projects/container/{project}/, the project named by its slug: where the project's desk was
-	// reached until qits-workspaces ran it. Nothing answers there any more; use agentId
-	DeskBase string `json:"deskBase"`
 	// The session's agent at qits-workspaces while that service runs it, else absent: its
-	// terminal and chat are under /workspaces/agent/{agentId}/ then, not under deskBase
+	// terminal and chat are under /workspaces/agent/{agentId}/
 	AgentID string `json:"agentId,omitempty"`
 }
 
@@ -3887,7 +3887,7 @@ func (a ListLaunchPinsAnswer) With(name, value string) ListLaunchPinsAnswer {
 	return ListLaunchPinsAnswer{a.isListLaunchPinsAnswer.With(name, value)}
 }
 
-// ListLaunchPins200 answers 200. The effective launch pins, image order
+// ListLaunchPins200 answers 200. The pins, by image
 func ListLaunchPins200(body LaunchPins) ListLaunchPinsAnswer {
 	return ListLaunchPinsAnswer{apicall.JSON(200, body)}
 }
@@ -8176,7 +8176,7 @@ func RegisterImageController(mux apicall.Mux, h ImageControllerEndpoints, gate a
 // PinsControllerEndpoints are the operations of the tag Pins Controller.
 type PinsControllerEndpoints interface {
 	// ListLaunchPins answers GET /projects/api/pins.
-	// The container images a launch by this service would pull right now
+	// The workspace image versions this service pins
 	ListLaunchPins(ctx context.Context, call ListLaunchPinsCall) (ListLaunchPinsAnswer, error)
 }
 
@@ -8315,11 +8315,11 @@ type ProjectAgentsControllerEndpoints interface {
 	// It is raw: qits-workspaces' answer goes on as it came
 	GetAgentLastAnswer(w http.ResponseWriter, r *http.Request)
 	// PromptAgent answers POST /projects/api/projects/{projectId}/agents/{name}/prompt.
-	// Hand a named agent a prompt; a stopped desk container is started for it
+	// Hand a named agent a prompt
 	// It is raw: qits-workspaces' answer goes on as it came
 	PromptAgent(w http.ResponseWriter, r *http.Request)
 	// StartAgent answers POST /projects/api/projects/{projectId}/agents/{name}/start.
-	// Start a named agent if it is not running; a stopped desk container is started
+	// Start a named agent if it is not running
 	StartAgent(ctx context.Context, call StartAgentCall) (StartAgentAnswer, error)
 }
 
@@ -8375,7 +8375,7 @@ type ProjectFrontDeskControllerEndpoints interface {
 	// It is raw: qits-workspaces' answer goes on as it came
 	GetFrontDeskLastAnswer(w http.ResponseWriter, r *http.Request)
 	// PromptFrontDesk answers POST /projects/api/projects/{projectId}/front-desk/prompt.
-	// Hand the project's front desk a prompt: delivered at once, or queued
+	// Hand the project's front desk a prompt
 	// It is raw: qits-workspaces' answer goes on as it came
 	PromptFrontDesk(w http.ResponseWriter, r *http.Request)
 }

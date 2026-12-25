@@ -142,7 +142,6 @@ type DeskTriggerWindow struct {
 	ConfirmedAt     *time.Time
 	Issue           *string
 	IssueResolvedAt *time.Time
-	QueueSeenAt     *time.Time
 }
 
 type DossierAsset struct {
@@ -254,21 +253,12 @@ type EntityTag struct {
 }
 
 type FrontDesk struct {
-	ProjectID            string
-	Desired              string
-	LastDemandAt         *time.Time
-	TokenID              *string
-	TokenValue           *string
-	TokenSubject         *string
-	CreatedAt            time.Time
-	DeliveryTokenID      *string
-	DeliveryTokenValue   *string
-	DeliveryTokenSubject *string
-	SessionTokenID       *string
-	SessionTokenValue    *string
-	SessionTokenSubject  *string
-	SessionID            *string
-	OnWorkspaces         bool
+	ProjectID    string
+	Desired      string
+	LastDemandAt *time.Time
+	CreatedAt    time.Time
+	SessionID    *string
+	OnWorkspaces bool
 }
 
 type Idea struct {
@@ -310,9 +300,6 @@ type NamedAgent struct {
 	Name         string
 	Surface      string
 	SessionID    *string
-	TokenID      *string
-	TokenValue   *string
-	TokenSubject *string
 	LastDemandAt *time.Time
 	CreatedAt    time.Time
 }
@@ -394,9 +381,6 @@ type Refinement struct {
 	Label            string
 	CreatedAt        time.Time
 	CausationID      *string
-	TokenID          *string
-	TokenValue       *string
-	TokenSubject     *string
 	LastDemandAt     *time.Time
 	SessionID        *string
 	SessionState     *string

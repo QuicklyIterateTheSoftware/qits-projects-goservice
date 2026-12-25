@@ -173,24 +173,9 @@ select id, entity_id, project_id, repository_id, label, created_at, causation_id
 from refinement where id = $1
 `
 
-type GetRefinementRow struct {
-	ID               int64
-	EntityID         string
-	ProjectID        string
-	RepositoryID     string
-	Label            string
-	CreatedAt        time.Time
-	CausationID      *string
-	LastDemandAt     *time.Time
-	SessionID        *string
-	SessionState     *string
-	SessionDetail    *string
-	SessionCommandID *string
-}
-
-func (q *Queries) GetRefinement(ctx context.Context, id int64) (GetRefinementRow, error) {
+func (q *Queries) GetRefinement(ctx context.Context, id int64) (Refinement, error) {
 	row := q.db.QueryRow(ctx, getRefinement, id)
-	var i GetRefinementRow
+	var i Refinement
 	err := row.Scan(
 		&i.ID,
 		&i.EntityID,
@@ -214,24 +199,9 @@ select id, entity_id, project_id, repository_id, label, created_at, causation_id
 from refinement where entity_id = $1
 `
 
-type GetRefinementByEntityRow struct {
-	ID               int64
-	EntityID         string
-	ProjectID        string
-	RepositoryID     string
-	Label            string
-	CreatedAt        time.Time
-	CausationID      *string
-	LastDemandAt     *time.Time
-	SessionID        *string
-	SessionState     *string
-	SessionDetail    *string
-	SessionCommandID *string
-}
-
-func (q *Queries) GetRefinementByEntity(ctx context.Context, entityID string) (GetRefinementByEntityRow, error) {
+func (q *Queries) GetRefinementByEntity(ctx context.Context, entityID string) (Refinement, error) {
 	row := q.db.QueryRow(ctx, getRefinementByEntity, entityID)
-	var i GetRefinementByEntityRow
+	var i Refinement
 	err := row.Scan(
 		&i.ID,
 		&i.EntityID,
@@ -327,25 +297,9 @@ type InsertRefinementParams struct {
 	CreatedAt    time.Time
 }
 
-type InsertRefinementRow struct {
-	ID               int64
-	EntityID         string
-	ProjectID        string
-	RepositoryID     string
-	Label            string
-	CreatedAt        time.Time
-	CausationID      *string
-	LastDemandAt     *time.Time
-	SessionID        *string
-	SessionState     *string
-	SessionDetail    *string
-	SessionCommandID *string
-}
-
-// Refinement rooms (qits-3393). Its queries name their columns and leave
-// out the token columns, which nothing reads (qits-5213).
+// Refinement rooms (qits-3393).
 // A new room; no row when the entity has one already (two opens racing).
-func (q *Queries) InsertRefinement(ctx context.Context, arg InsertRefinementParams) (InsertRefinementRow, error) {
+func (q *Queries) InsertRefinement(ctx context.Context, arg InsertRefinementParams) (Refinement, error) {
 	row := q.db.QueryRow(ctx, insertRefinement,
 		arg.EntityID,
 		arg.ProjectID,
@@ -353,7 +307,7 @@ func (q *Queries) InsertRefinement(ctx context.Context, arg InsertRefinementPara
 		arg.Label,
 		arg.CreatedAt,
 	)
-	var i InsertRefinementRow
+	var i Refinement
 	err := row.Scan(
 		&i.ID,
 		&i.EntityID,
@@ -415,31 +369,16 @@ select id, entity_id, project_id, repository_id, label, created_at, causation_id
 from refinement where project_id = $1 order by created_at, id
 `
 
-type ListProjectRefinementsRow struct {
-	ID               int64
-	EntityID         string
-	ProjectID        string
-	RepositoryID     string
-	Label            string
-	CreatedAt        time.Time
-	CausationID      *string
-	LastDemandAt     *time.Time
-	SessionID        *string
-	SessionState     *string
-	SessionDetail    *string
-	SessionCommandID *string
-}
-
 // A project's rooms, oldest first.
-func (q *Queries) ListProjectRefinements(ctx context.Context, projectID string) ([]ListProjectRefinementsRow, error) {
+func (q *Queries) ListProjectRefinements(ctx context.Context, projectID string) ([]Refinement, error) {
 	rows, err := q.db.Query(ctx, listProjectRefinements, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListProjectRefinementsRow
+	var items []Refinement
 	for rows.Next() {
-		var i ListProjectRefinementsRow
+		var i Refinement
 		if err := rows.Scan(
 			&i.ID,
 			&i.EntityID,
@@ -503,30 +442,15 @@ select id, entity_id, project_id, repository_id, label, created_at, causation_id
 from refinement order by id
 `
 
-type ListRefinementsRow struct {
-	ID               int64
-	EntityID         string
-	ProjectID        string
-	RepositoryID     string
-	Label            string
-	CreatedAt        time.Time
-	CausationID      *string
-	LastDemandAt     *time.Time
-	SessionID        *string
-	SessionState     *string
-	SessionDetail    *string
-	SessionCommandID *string
-}
-
-func (q *Queries) ListRefinements(ctx context.Context) ([]ListRefinementsRow, error) {
+func (q *Queries) ListRefinements(ctx context.Context) ([]Refinement, error) {
 	rows, err := q.db.Query(ctx, listRefinements)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListRefinementsRow
+	var items []Refinement
 	for rows.Next() {
-		var i ListRefinementsRow
+		var i Refinement
 		if err := rows.Scan(
 			&i.ID,
 			&i.EntityID,

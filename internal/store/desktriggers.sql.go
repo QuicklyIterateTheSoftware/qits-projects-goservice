@@ -68,33 +68,12 @@ type ClaimOwedDeskTriggerWindowParams struct {
 	UntriedSince *time.Time
 }
 
-type ClaimOwedDeskTriggerWindowRow struct {
-	ID              string
-	ProjectID       string
-	OpenedAt        time.Time
-	State           string
-	Message         *string
-	ClosedAt        *time.Time
-	Attempts        int32
-	LastAttemptAt   *time.Time
-	LastStatus      *int32
-	LastDetail      *string
-	AcceptedAt      *time.Time
-	CommandID       *string
-	QueuePosition   *int32
-	SentAt          *time.Time
-	NudgedAt        *time.Time
-	ConfirmedAt     *time.Time
-	Issue           *string
-	IssueResolvedAt *time.Time
-}
-
 // The OWED window, locked while it is typed; none when another process types
 // it. The version before (qits-5067) types without the lock, but writes the
 // message first: one never tried is left to it until it had its time.
-func (q *Queries) ClaimOwedDeskTriggerWindow(ctx context.Context, arg ClaimOwedDeskTriggerWindowParams) (ClaimOwedDeskTriggerWindowRow, error) {
+func (q *Queries) ClaimOwedDeskTriggerWindow(ctx context.Context, arg ClaimOwedDeskTriggerWindowParams) (DeskTriggerWindow, error) {
 	row := q.db.QueryRow(ctx, claimOwedDeskTriggerWindow, arg.ID, arg.UntriedSince)
-	var i ClaimOwedDeskTriggerWindowRow
+	var i DeskTriggerWindow
 	err := row.Scan(
 		&i.ID,
 		&i.ProjectID,
@@ -253,30 +232,9 @@ select id, project_id, opened_at, state, message, closed_at, attempts, last_atte
 from desk_trigger_window where id = $1
 `
 
-type GetDeskTriggerWindowRow struct {
-	ID              string
-	ProjectID       string
-	OpenedAt        time.Time
-	State           string
-	Message         *string
-	ClosedAt        *time.Time
-	Attempts        int32
-	LastAttemptAt   *time.Time
-	LastStatus      *int32
-	LastDetail      *string
-	AcceptedAt      *time.Time
-	CommandID       *string
-	QueuePosition   *int32
-	SentAt          *time.Time
-	NudgedAt        *time.Time
-	ConfirmedAt     *time.Time
-	Issue           *string
-	IssueResolvedAt *time.Time
-}
-
-func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (GetDeskTriggerWindowRow, error) {
+func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTriggerWindow, error) {
 	row := q.db.QueryRow(ctx, getDeskTriggerWindow, id)
-	var i GetDeskTriggerWindowRow
+	var i DeskTriggerWindow
 	err := row.Scan(
 		&i.ID,
 		&i.ProjectID,
@@ -550,30 +508,9 @@ select id, project_id, opened_at, state, message, closed_at, attempts, last_atte
 from desk_trigger_window where id = $1 for update
 `
 
-type LockDeskTriggerWindowRow struct {
-	ID              string
-	ProjectID       string
-	OpenedAt        time.Time
-	State           string
-	Message         *string
-	ClosedAt        *time.Time
-	Attempts        int32
-	LastAttemptAt   *time.Time
-	LastStatus      *int32
-	LastDetail      *string
-	AcceptedAt      *time.Time
-	CommandID       *string
-	QueuePosition   *int32
-	SentAt          *time.Time
-	NudgedAt        *time.Time
-	ConfirmedAt     *time.Time
-	Issue           *string
-	IssueResolvedAt *time.Time
-}
-
-func (q *Queries) LockDeskTriggerWindow(ctx context.Context, id string) (LockDeskTriggerWindowRow, error) {
+func (q *Queries) LockDeskTriggerWindow(ctx context.Context, id string) (DeskTriggerWindow, error) {
 	row := q.db.QueryRow(ctx, lockDeskTriggerWindow, id)
-	var i LockDeskTriggerWindowRow
+	var i DeskTriggerWindow
 	err := row.Scan(
 		&i.ID,
 		&i.ProjectID,

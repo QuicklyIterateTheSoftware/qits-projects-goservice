@@ -1,5 +1,4 @@
--- Refinement rooms (qits-3393). Its queries name their columns and leave
--- out the token columns, which nothing reads (qits-5213).
+-- Refinement rooms (qits-3393).
 
 -- name: InsertRefinement :one
 -- A new room; no row when the entity has one already (two opens racing).

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -96,7 +98,7 @@ func (f *fixture) must(want int, method, path, bearer string, body any) map[stri
 	return out
 }
 
-func (f *fixture) row() store.GetFrontDeskRow {
+func (f *fixture) row() store.FrontDesk {
 	f.t.Helper()
 	row, err := f.q.GetFrontDesk(bg, "p-alpha")
 	if err != nil {
@@ -116,14 +118,17 @@ func (f *fixture) ensure() {
 	f.must(200, "POST", "/projects/p-alpha/agents/desk/start", f.admin, nil)
 }
 
-// status is the desk's state as a refinement room shows it.
-func (f *fixture) status() string {
+// desired is the desk's desired state; "" for a project without a desk.
+func (f *fixture) desired() string {
 	f.t.Helper()
-	state, _, ok := f.env.Deps.Desks().Status(bg, "p-alpha")
-	if !ok {
-		f.t.Fatal("the desk's state cannot be read")
+	row, err := f.q.GetFrontDesk(bg, "p-alpha")
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ""
 	}
-	return *state
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return row.Desired
 }
 
 // waitFor polls cond for up to five seconds.
@@ -137,14 +142,13 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Fatal("never: " + what)
 }
 
-func TestARefinementRoomReadsTheDesk(t *testing.T) {
+func TestARefinementRoomWantsTheDesk(t *testing.T) {
 	f := setup(t)
-	status, detail, ok := f.env.Deps.Desks().Status(bg, "p-alpha")
-	if !ok || *status != "ABSENT" || detail != nil {
-		t.Fatal(status, detail, ok)
-	}
-	if _, _, ok := f.env.Deps.Desks().Status(bg, "p-nope"); ok {
-		t.Fatal("no project, no desk")
+	for _, project := range []string{"p-alpha", "p-nope"} {
+		f.env.Deps.Desks().RoomsChanged(bg, project)
+		if row, err := f.q.GetFrontDesk(bg, project); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatal("no room and no project makes a desk", project, row, err)
+		}
 	}
 	// A room's demand wants the desk up.
 	f.sql("insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at) values ('p-alpha', 'e', 'r', 'l', now(), now())")
@@ -154,24 +158,24 @@ func TestARefinementRoomReadsTheDesk(t *testing.T) {
 	}
 }
 
-func TestADeskAbsentQueuedStoppedRemoved(t *testing.T) {
+func TestADeskAbsentWantedStoppedRemoved(t *testing.T) {
 	f := setup(t)
-	if got := f.status(); got != "ABSENT" {
+	if got := f.desired(); got != "" {
 		t.Fatal(got)
 	}
 	// Told to nobody yet, a wanted desk waits.
 	f.ensure()
-	if got := f.status(); got != "QUEUED" {
-		t.Fatal(got)
+	if row := f.row(); row.Desired != desk.Running || row.OnWorkspaces {
+		t.Fatal(row)
 	}
 	f.sql("update front_desk set last_demand_at = null")
 	f.env.Deps.Desks().RoomsChanged(bg, "p-alpha")
-	if got := f.status(); got != "STOPPED" {
+	if got := f.desired(); got != desk.Stopped {
 		t.Fatal(got)
 	}
 	// The project goes: its desk goes.
 	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
-	if got := f.status(); got != "ABSENT" {
+	if got := f.desired(); got != "" {
 		t.Fatal(got)
 	}
 	// Removing what is gone is quiet.
