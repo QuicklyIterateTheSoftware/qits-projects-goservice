@@ -174,17 +174,18 @@ which. Then carry on: a REJECTED request means fix and push, then wait again.
 `qits wait list` shows your open waits and `qits wait cancel <id>` ends one.
 
 A change that reaches a repository only through a machine bump (an adoption, a
-pin, a golden master) has no branch of yours there, and a branch wait on the
-bump's `maintenance/` branch never fires: the delivery ledger follows only a
-request's named branches, so the platform refuses it. Wait on the requests
-instead, by the bump branch when you know it, or by the repository when you do
-not, since the bump may land in a later request under a new name:
+pin, a golden master) has no branch of yours there, and no branch of its own
+either: qits-release commits the bump onto the fold of that repository's
+release request, whose sources are `main` and whatever ticket or epic branches
+joined it. A wait that selects a bump branch therefore never fires, and the
+platform refuses it. Wait on the repository's requests instead:
 
-    qits wait --event ReleaseRequestStateChanged --when 'branches[]=<bump branch> state=FINALIZED' --when 'branches[]=<bump branch> state=REJECTED'
-    qits wait --event ReleaseRequestStateChanged --when 'repoName=<repository> branches[]^=maintenance/ state=FINALIZED' --when 'repoName=<repository> branches[]^=maintenance/ state=REJECTED'
+    qits wait --event ReleaseRequestStateChanged --when 'repoName=<repository> state=FINALIZED' --when 'repoName=<repository> state=REJECTED'
 
-When it fires, check that your change is in the request that finished; if not,
-wait again.
+When it fires, check that your change is in the request that finished:
+`qits release-request dependencies --project <project> --repository <repository>
+--request <id>` lists what the fold's bumps moved. If it is not there, wait
+again.
 
 ## Ask the delivery desk
 
@@ -242,9 +243,9 @@ the release is published, but deploys only when an agent, the desk or a person s
 ## Libraries pull their consumers along
 
 When a library releases, you do not go around updating the things that depend on
-it. qits-maintenance notices the new version, commits the bump onto a
-`maintenance/*` branch in each consumer, and that branch goes through a release
-request like anything else. Forcing this by hand is for work that genuinely
+it. qits-maintenance notices the new version, and the bump goes through a
+release request of each consumer like anything else: qits-release commits it
+onto that request's fold. Forcing this by hand is for work that genuinely
 cannot wait. Never move a pin or a submodule gitlink yourself — the bump owns
 it, and a hand-written pin is overwritten by the next one.
 
