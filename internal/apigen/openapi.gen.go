@@ -439,22 +439,6 @@ func (e *BackupOutcome) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// CapabilityReportRequest is the document's schema.
-type CapabilityReportRequest struct {
-	// Free text naming the reporting container — a daemon name, a workspace id. Display only.
-	ReportedBy string `json:"reportedBy,omitempty"`
-	// The image build the container runs. Blank is allowed and means the reporter could not name
-	// it; reports then share one row per harness.
-	ImageVersion string                    `json:"imageVersion,omitempty"`
-	Capabilities []HarnessCapabilityReport `json:"capabilities,omitempty"`
-}
-
-// CapabilityReportResponse is the document's schema.
-type CapabilityReportResponse struct {
-	// How many (harness, image version) rows the report wrote.
-	Recorded int32 `json:"recorded"`
-}
-
 // CatalogEntryRequest is the document's schema.
 type CatalogEntryRequest struct {
 	// What an operator reads in the list. Never rendered into a command.
@@ -1165,32 +1149,6 @@ type GuideVariantDto struct {
 // GuideVariantsResponse is the document's schema.
 type GuideVariantsResponse struct {
 	Variants []GuideVariantDto `json:"variants"`
-}
-
-// HarnessCapabilityReport is the document's schema.
-type HarnessCapabilityReport struct {
-	// CLAUDE, KIMI or AGY. A harness this service does not know is skipped, not refused.
-	Harness *string `json:"harness"`
-	// What the binary answers for --version. Empty when unread.
-	HarnessVersion string `json:"harnessVersion,omitempty"`
-	// Model ids or aliases, in the order the harness enumerated them.
-	Models []*string `json:"models,omitempty"`
-	// False when the harness has no listing command and `models` is a shipped alias set —
-	// Claude Code. The editor then leads with the free-text escape.
-	ModelsEnumerated *bool `json:"modelsEnumerated,omitempty"`
-	// False when the harness has no effort flag at all — Kimi. The editor shows no effort
-	// control, not a disabled one carrying the other harness's values.
-	EffortSupported *bool `json:"effortSupported,omitempty"`
-	// Effort levels. Ignored when effortSupported is false.
-	EffortLevels []*string `json:"effortLevels,omitempty"`
-	// Whether anybody is signed in on this container's credential volume.
-	Authenticated *bool `json:"authenticated,omitempty"`
-	// What the harness said about that. Never a credential.
-	AuthDetail string `json:"authDetail,omitempty"`
-	// True when the probe fell back rather than reading the binary.
-	ProbeFailed *bool `json:"probeFailed,omitempty"`
-	// Why it fell back. Empty when it did not.
-	ProbeDetail string `json:"probeDetail,omitempty"`
 }
 
 // Idea: An idea of a project. Its status is derived, never written.
@@ -2859,55 +2817,6 @@ type WrapperClosing struct {
 type WrapperClosings struct {
 	// One per VERIFIED ticket, ordered by ticket number
 	Closings []WrapperClosing `json:"closings"`
-}
-
-// OpReportAgentCapabilities is the operation reportAgentCapabilities.
-var OpReportAgentCapabilities = apicall.Operation{ID: "reportAgentCapabilities", Pattern: "PUT /projects/api/agent-capabilities"}
-
-// ReportAgentCapabilitiesCall is a call of reportAgentCapabilities.
-type ReportAgentCapabilitiesCall struct{ isReportAgentCapabilitiesCall apicall.Call }
-
-// Body is the call's body, of at most limit bytes.
-func (c ReportAgentCapabilitiesCall) Body(limit int64) (CapabilityReportRequest, error) {
-	return apicall.Body[CapabilityReportRequest](c.isReportAgentCapabilitiesCall, limit)
-}
-
-// ContentType is the header of that name.
-func (c ReportAgentCapabilitiesCall) ContentType() string {
-	return c.isReportAgentCapabilitiesCall.ContentType()
-}
-
-// ReportAgentCapabilitiesAnswer is an answer of reportAgentCapabilities. Only the functions below make one.
-type ReportAgentCapabilitiesAnswer struct{ isReportAgentCapabilitiesAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a ReportAgentCapabilitiesAnswer) With(name, value string) ReportAgentCapabilitiesAnswer {
-	return ReportAgentCapabilitiesAnswer{a.isReportAgentCapabilitiesAnswer.With(name, value)}
-}
-
-// ReportAgentCapabilities200 answers 200. OK
-func ReportAgentCapabilities200(body CapabilityReportResponse) ReportAgentCapabilitiesAnswer {
-	return ReportAgentCapabilitiesAnswer{apicall.JSON(200, body)}
-}
-
-// ReportAgentCapabilities401 answers 401. Not Authorized
-func ReportAgentCapabilities401() ReportAgentCapabilitiesAnswer {
-	return ReportAgentCapabilitiesAnswer{apicall.Empty(401)}
-}
-
-// ReportAgentCapabilities403 answers 403. Not Allowed
-func ReportAgentCapabilities403() ReportAgentCapabilitiesAnswer {
-	return ReportAgentCapabilitiesAnswer{apicall.Empty(403)}
-}
-
-// ReportAgentCapabilities400 answers 400. Bad Request
-func ReportAgentCapabilities400(body Refusal) ReportAgentCapabilitiesAnswer {
-	return ReportAgentCapabilitiesAnswer{apicall.JSON(400, body)}
-}
-
-// ReportAgentCapabilities413 answers 413. The body is larger than 64 MiB
-func ReportAgentCapabilities413(body Refusal) ReportAgentCapabilitiesAnswer {
-	return ReportAgentCapabilitiesAnswer{apicall.JSON(413, body)}
 }
 
 // OpGetAgentCapabilities is the operation getAgentCapabilities.
@@ -8016,9 +7925,6 @@ func ListWorkWorkspaces403() ListWorkWorkspacesAnswer {
 
 // AgentCapabilityControllerEndpoints are the operations of the tag Agent Capability Controller.
 type AgentCapabilityControllerEndpoints interface {
-	// ReportAgentCapabilities answers PUT /projects/api/agent-capabilities.
-	// Report
-	ReportAgentCapabilities(ctx context.Context, call ReportAgentCapabilitiesCall) (ReportAgentCapabilitiesAnswer, error)
 	// GetAgentCapabilities answers GET /projects/api/agent-capabilities.
 	// Catalogue
 	GetAgentCapabilities(ctx context.Context, call GetAgentCapabilitiesCall) (GetAgentCapabilitiesAnswer, error)
@@ -8027,10 +7933,6 @@ type AgentCapabilityControllerEndpoints interface {
 // RegisterAgentCapabilityController registers them on mux, each behind gate. fail is the body of a 500.
 // options, one at most, say how calls are read and answers written.
 func RegisterAgentCapabilityController(mux apicall.Mux, h AgentCapabilityControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
-	mux.Handle(OpReportAgentCapabilities.Pattern, gate(OpReportAgentCapabilities, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.ReportAgentCapabilities(ctx, ReportAgentCapabilitiesCall{c})
-		return a.isReportAgentCapabilitiesAnswer, err
-	}, options...)))
 	mux.Handle(OpGetAgentCapabilities.Pattern, gate(OpGetAgentCapabilities, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetAgentCapabilities(ctx, GetAgentCapabilitiesCall{c})
 		return a.isGetAgentCapabilitiesAnswer, err

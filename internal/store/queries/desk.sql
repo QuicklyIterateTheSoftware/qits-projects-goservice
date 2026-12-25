@@ -1,8 +1,7 @@
 -- The front desk, its named agents and its trigger windows (qits-3395).
 
 -- name: GetFrontDesk :one
-select project_id, desired, last_demand_at, created_at, session_id, on_workspaces, token_subject,
-    delivery_token_subject, session_token_subject
+select project_id, desired, last_demand_at, created_at, session_id, on_workspaces
 from front_desk where project_id = $1;
 
 -- name: InsertFrontDesk :execrows
@@ -29,9 +28,6 @@ where project_id = $1 and (session_id is null or session_id <> $2);
 -- name: ListNamedAgents :many
 select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name;
 
--- name: FindNamedAgentBySubject :one
-select name from named_agent where project_id = $1 and token_subject = $2 limit 1;
-
 -- name: InsertNamedAgent :execrows
 insert into named_agent (project_id, name, surface, created_at) values ($1, $2, $3, $4)
 on conflict (project_id, name) do nothing;
@@ -49,8 +45,7 @@ delete from named_agent where project_id = $1;
 -- name: ListDeskTriggerWindows :many
 -- A project's windows, newest first.
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window where project_id = $1 order by opened_at desc, id desc limit $2;
 
 -- name: ListDeskTriggerEvents :many

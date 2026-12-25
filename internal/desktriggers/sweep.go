@@ -297,7 +297,7 @@ func (s *Service) warn(err error, msg string, args ...any) {
 }
 
 // window is a window's row, as every query of whole windows selects it.
-type window = store.DeskTriggerWindow
+type window = store.GetDeskTriggerWindowRow
 
 // locked runs fn on the window under its row lock, then saves it when fn
 // answers true. A window that is gone runs nothing.
@@ -324,7 +324,7 @@ func save(ctx context.Context, q *store.Queries, w window) error {
 		ClosedAt: w.ClosedAt, Attempts: w.Attempts, LastAttemptAt: w.LastAttemptAt, LastStatus: w.LastStatus,
 		LastDetail: w.LastDetail, AcceptedAt: w.AcceptedAt, CommandID: w.CommandID, QueuePosition: w.QueuePosition,
 		SentAt: w.SentAt, NudgedAt: w.NudgedAt, ConfirmedAt: w.ConfirmedAt, Issue: w.Issue,
-		IssueResolvedAt: w.IssueResolvedAt, QueueSeenAt: w.QueueSeenAt})
+		IssueResolvedAt: w.IssueResolvedAt})
 }
 
 // recheck drops the live lines of an OWED window that no longer hold (Java DeskTriggerSweep.recheck): the checks run outside any

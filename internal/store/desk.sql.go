@@ -33,39 +33,19 @@ func (q *Queries) DeleteNamedAgents(ctx context.Context, projectID string) (int6
 	return result.RowsAffected(), nil
 }
 
-const findNamedAgentBySubject = `-- name: FindNamedAgentBySubject :one
-select name from named_agent where project_id = $1 and token_subject = $2 limit 1
-`
-
-type FindNamedAgentBySubjectParams struct {
-	ProjectID    string
-	TokenSubject *string
-}
-
-func (q *Queries) FindNamedAgentBySubject(ctx context.Context, arg FindNamedAgentBySubjectParams) (string, error) {
-	row := q.db.QueryRow(ctx, findNamedAgentBySubject, arg.ProjectID, arg.TokenSubject)
-	var name string
-	err := row.Scan(&name)
-	return name, err
-}
-
 const getFrontDesk = `-- name: GetFrontDesk :one
 
-select project_id, desired, last_demand_at, created_at, session_id, on_workspaces, token_subject,
-    delivery_token_subject, session_token_subject
+select project_id, desired, last_demand_at, created_at, session_id, on_workspaces
 from front_desk where project_id = $1
 `
 
 type GetFrontDeskRow struct {
-	ProjectID            string
-	Desired              string
-	LastDemandAt         *time.Time
-	CreatedAt            time.Time
-	SessionID            *string
-	OnWorkspaces         bool
-	TokenSubject         *string
-	DeliveryTokenSubject *string
-	SessionTokenSubject  *string
+	ProjectID    string
+	Desired      string
+	LastDemandAt *time.Time
+	CreatedAt    time.Time
+	SessionID    *string
+	OnWorkspaces bool
 }
 
 // The front desk, its named agents and its trigger windows (qits-3395).
@@ -79,9 +59,6 @@ func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (GetFrontD
 		&i.CreatedAt,
 		&i.SessionID,
 		&i.OnWorkspaces,
-		&i.TokenSubject,
-		&i.DeliveryTokenSubject,
-		&i.SessionTokenSubject,
 	)
 	return i, err
 }
@@ -251,8 +228,7 @@ func (q *Queries) ListDeskTriggerEvents(ctx context.Context, windowIds []string)
 
 const listDeskTriggerWindows = `-- name: ListDeskTriggerWindows :many
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window where project_id = $1 order by opened_at desc, id desc limit $2
 `
 
@@ -261,16 +237,37 @@ type ListDeskTriggerWindowsParams struct {
 	Limit     int32
 }
 
+type ListDeskTriggerWindowsRow struct {
+	ID              string
+	ProjectID       string
+	OpenedAt        time.Time
+	State           string
+	Message         *string
+	ClosedAt        *time.Time
+	Attempts        int32
+	LastAttemptAt   *time.Time
+	LastStatus      *int32
+	LastDetail      *string
+	AcceptedAt      *time.Time
+	CommandID       *string
+	QueuePosition   *int32
+	SentAt          *time.Time
+	NudgedAt        *time.Time
+	ConfirmedAt     *time.Time
+	Issue           *string
+	IssueResolvedAt *time.Time
+}
+
 // A project's windows, newest first.
-func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]DeskTriggerWindow, error) {
+func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTriggerWindowsParams) ([]ListDeskTriggerWindowsRow, error) {
 	rows, err := q.db.Query(ctx, listDeskTriggerWindows, arg.ProjectID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DeskTriggerWindow
+	var items []ListDeskTriggerWindowsRow
 	for rows.Next() {
-		var i DeskTriggerWindow
+		var i ListDeskTriggerWindowsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ProjectID,
@@ -290,7 +287,6 @@ func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTrigge
 			&i.ConfirmedAt,
 			&i.Issue,
 			&i.IssueResolvedAt,
-			&i.QueueSeenAt,
 		); err != nil {
 			return nil, err
 		}

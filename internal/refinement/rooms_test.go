@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
-	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -27,41 +25,12 @@ const api = "/projects/api"
 
 var bg = context.Background()
 
-// tokens is a fake qits-idp tokens API: it records what it was asked.
-type tokens struct {
-	mu        sync.Mutex
-	keep      bool // Delete answers false
-	live      []idptokens.Live
-	listFails bool
-	deleted   []string
-}
-
-func (k *tokens) Delete(_ context.Context, id string) bool {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.deleted = append(k.deleted, id)
-	return !k.keep
-}
-
-func (k *tokens) List(context.Context) ([]idptokens.Live, bool) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return k.live, !k.listFails
-}
-
-func (k *tokens) gone() []string {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return append([]string{}, k.deleted...)
-}
-
 type fixture struct {
 	t      *testing.T
 	env    *testkit.Env
 	q      *store.Queries
 	gh     *testkit.Githost
 	agents *testkit.Workspaces
-	tokens *tokens
 	admin  string
 	n      map[string]int64
 }
@@ -70,11 +39,10 @@ type fixture struct {
 // alpha-alpha) and beta (no wrapper).
 func setup(t *testing.T, configure ...func(*app.Deps)) *fixture {
 	t.Helper()
-	f := &fixture{t: t, gh: &testkit.Githost{}, agents: &testkit.Workspaces{}, tokens: &tokens{}, n: map[string]int64{}}
+	f := &fixture{t: t, gh: &testkit.Githost{}, agents: &testkit.Workspaces{}, n: map[string]int64{}}
 	f.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Githost = f.gh
 		d.Workspaces = f.agents
-		d.Tokens = f.tokens
 		for _, c := range configure {
 			c(d)
 		}

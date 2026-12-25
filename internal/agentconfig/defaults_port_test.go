@@ -42,16 +42,13 @@ func TestAReportKeepsTheEffortLevelsOfAHarnessThatHasThem(t *testing.T) {
 	f := setup(t)
 	claude := map[string]any{"harness": "CLAUDE", "models": []any{"opus"}, "effortSupported": true,
 		"effortLevels": []any{"low", nil, "max"}, "modelsEnumerated": true}
-	if code, out := f.call("PUT", "/agent-capabilities", f.admin, report("3.0", claude)); code != 200 || out["recorded"] != float64(1) {
-		t.Fatal(code, out)
+	if n, err := f.record(report("3.0", claude)); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	_, out := f.call("GET", "/agent-capabilities", f.admin, nil)
 	c := harnessOf(out, 0)
 	if c["shipped"] != false || strings.Join(asStrings(c["effortLevels"]), ",") != "low,null,max" || c["effortSupported"] != true {
 		t.Fatal(c)
-	}
-	if code, out := f.call("PUT", "/agent-capabilities", f.admin, "{"); code != 400 || out["message"] == nil {
-		t.Fatal("not JSON", code, out)
 	}
 }
 

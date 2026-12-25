@@ -35,7 +35,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
-	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-projects-goservice/internal/nodescontrol"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
@@ -148,7 +147,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 		RoomHints:    &hints.Hub{},
-		Tokens:       idptokens.New(auth.IdpURL(), tokens.ClientID, tokens.ClientSecret),
 	}
 	d.Assignees = &assignees.Directory{Users: assignees.NewIdpUsers(auth.IdpURL(), tokens),
 		Agents: workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("assignees"))}

@@ -230,7 +230,6 @@ var Routes = []Route{
 	op(apigen.OpGetWorkRefinement, Admin, AdminAgent, DeskAdmin, Agent),
 	// AgentCapabilityController.
 	op(apigen.OpGetAgentCapabilities, Admin, AdminAgent, DeskAdmin, System, Agent),
-	op(apigen.OpReportAgentCapabilities, Admin, AdminAgent, DeskAdmin, System),
 	// AgentConfigurationController.
 	op(apigen.OpGetAgentConfiguration, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpGetAgentConfigurationDocument, System),

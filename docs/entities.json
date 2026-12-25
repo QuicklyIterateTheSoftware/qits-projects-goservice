@@ -18,14 +18,6 @@
           "dto": "AgentCapabilityCatalogueDto",
           "kind": "schema",
           "cardinality": "single"
-        },
-        {
-          "operationId": "reportAgentCapabilities",
-          "method": "PUT",
-          "path": "/projects/api/agent-capabilities",
-          "dto": "CapabilityReportResponse",
-          "kind": "schema",
-          "cardinality": "single"
         }
       ]
     },

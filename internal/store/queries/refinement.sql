@@ -1,32 +1,32 @@
--- Refinement rooms (qits-3393). Its queries name their columns: token_id and
--- token_value go in a later release (README, qits-4856).
+-- Refinement rooms (qits-3393). Its queries name their columns and leave
+-- out the token columns, which nothing reads (qits-5213).
 
 -- name: InsertRefinement :one
 -- A new room; no row when the entity has one already (two opens racing).
 insert into refinement (entity_id, project_id, repository_id, label, created_at, last_demand_at)
 values ($1, $2, $3, $4, $5, $5)
 on conflict (entity_id) do nothing
-returning id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+returning id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id;
 
 -- name: GetRefinement :one
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement where id = $1;
 
 -- name: GetRefinementByEntity :one
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement where entity_id = $1;
 
 -- name: ListProjectRefinements :many
 -- A project's rooms, oldest first.
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement where project_id = $1 order by created_at, id;
 
 -- name: ListRefinements :many
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement order by id;
 

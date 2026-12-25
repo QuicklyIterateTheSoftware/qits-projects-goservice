@@ -170,13 +170,6 @@ func TestUnsetSeams(t *testing.T) {
 	ctx := context.Background()
 	r := d.ReleasesOf()
 	d.RoomsOf().DiscardOf(ctx, "e")
-	tokens := d.IdpTokensOf()
-	if tokens.Delete(ctx, "t") {
-		t.Fatal("an unset idp deletes")
-	}
-	if _, ok := tokens.List(ctx); ok {
-		t.Fatal("an unset idp lists")
-	}
 	if _, err := r.ReleaseVerified(ctx, app.VerifiedItem{}); !errors.Is(err, app.ErrUnknown) {
 		t.Fatal("unset release requests answer", err)
 	}

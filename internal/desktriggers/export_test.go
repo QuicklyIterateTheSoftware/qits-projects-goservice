@@ -21,7 +21,7 @@ func (s *Service) Slots(windowID string) string {
 }
 
 // Message is message, for the Slots section no source fills yet.
-func (s *Service) Message(slug, hash string, w store.DeskTriggerWindow, grouped map[string][]store.DeskTriggerEvent, slots string) string {
+func (s *Service) Message(slug, hash string, w window, grouped map[string][]store.DeskTriggerEvent, slots string) string {
 	return s.message(slug, hash, w, grouped, slots)
 }
 

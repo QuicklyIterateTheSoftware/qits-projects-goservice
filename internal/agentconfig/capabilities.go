@@ -10,6 +10,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -78,20 +79,13 @@ func instant(r store.AgentHarnessCapability) *string {
 	return &v
 }
 
-// HarnessReport is one harness as a container's daemon probed it.
-type HarnessReport = apigen.HarnessCapabilityReport
-
-// CapabilityReport is one container's whole report (Java
-// CapabilityReportRequest); other members, such as agents, are ignored.
-type CapabilityReport = apigen.CapabilityReportRequest
-
 // Record writes a report, one row per (harness, image version): a
 // container restarting on the same build replaces its own row. It answers
 // the number of rows written. A harness this build does not know yet — one a
 // newer image probes — is skipped with a warning rather than refusing the
 // report, so the harnesses it does know are still recorded (qits-5160); a
 // report entry naming no harness at all is malformed and still refused.
-func (s Service) Record(ctx context.Context, r CapabilityReport) (int, error) {
+func (s Service) Record(ctx context.Context, r workspaces.CapabilityReport) (int, error) {
 	if len(r.Capabilities) == 0 {
 		return 0, badRequest("A capability report must name at least one harness")
 	}

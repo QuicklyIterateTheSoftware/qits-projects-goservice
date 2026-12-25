@@ -251,44 +251,6 @@
             "strings": [],
             "listFilteredTo": null
           }
-        },
-        {
-          "operationId": "reportAgentCapabilities",
-          "method": "PUT",
-          "path": "/projects/api/agent-capabilities",
-          "body": {
-            "reportedBy": "contract-daemon",
-            "imageVersion": "2026.101.0",
-            "capabilities": [
-              {
-                "harness": "CLAUDE",
-                "harnessVersion": "2.1.0 (Claude Code)",
-                "models": [
-                  "opus",
-                  "sonnet",
-                  "haiku"
-                ],
-                "modelsEnumerated": false,
-                "effortSupported": true,
-                "effortLevels": [
-                  "low",
-                  "medium",
-                  "high"
-                ],
-                "authenticated": true,
-                "authDetail": "Signed in.",
-                "probeFailed": false,
-                "probeDetail": ""
-              }
-            ]
-          },
-          "status": 200,
-          "file": "a-container-reported-its-harness-capabilities/reportAgentCapabilities.json",
-          "frozen": {
-            "instants": [],
-            "strings": [],
-            "listFilteredTo": null
-          }
         }
       ]
     },

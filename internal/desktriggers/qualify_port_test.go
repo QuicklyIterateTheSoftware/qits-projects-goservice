@@ -205,16 +205,16 @@ func TestASourceOfItsOwnIsAdmittedLikeAnyOther(t *testing.T) {
 }
 
 // A window that cannot be written fails the event, so it is offered again:
-// the desk read fails, or the line cannot be inserted.
+// the read of the agent that caused it fails, or the line cannot be inserted.
 func TestAnEventWhoseWindowCannotBeWrittenFails(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	ev := f.frame("EntityTransitioned", verified("p1", 7, "Fix", "dana"))
-	f.exec("alter table front_desk rename to front_desk_gone")
+	f.exec("alter table runner_agent rename to runner_agent_gone")
 	if err := f.s.OnFrame(bg, ev); err == nil {
-		t.Fatal("a desk that cannot be read fails the event")
+		t.Fatal("an agent that cannot be read fails the event")
 	}
-	f.exec("alter table front_desk_gone rename to front_desk")
+	f.exec("alter table runner_agent_gone rename to runner_agent")
 	f.exec(`create function boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$;
 		create trigger boom before insert on desk_trigger_event for each row execute function boom()`)
 	if err := f.s.OnFrame(bg, ev); err == nil {

@@ -17,9 +17,7 @@ const (
 )
 
 // readCatalogue records what the harnesses in the workspaces of the projects'
-// agents can do. The leased desks' daemons were asked for it whenever they
-// connected; a workspace's daemon has the same report, and qits-workspaces
-// hands the question on (qits-4854).
+// agents can do: qits-workspaces asks the workspace's daemon (qits-4854).
 func (s *Service) readCatalogue(ctx context.Context, now time.Time) {
 	list, err := s.q().ListProjects(ctx)
 	if err != nil {

@@ -125,21 +125,21 @@ func TestAnnouncingAgentStates(t *testing.T) {
 	}
 }
 
-// The subjects of the tokens this service minted before qits-workspaces ran the
-// agents still name them: older comments carry them.
-func TestTheNamedAgentsOlderTokens(t *testing.T) {
+// The subject of an agent's token names it in its own project only; a
+// refinement session's names nobody.
+func TestTheNamedAgentsTokens(t *testing.T) {
 	f := setup(t)
 	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
 	waitFor(t, "the agent is announced starting", func() bool { return len(f.announced()) == 1 })
-	f.sql("update front_desk set token_subject = 's-desk', session_token_subject = 's-session', delivery_token_subject = 's-delivery'")
-	f.sql("update named_agent set token_subject = 's-agent'")
+	f.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ('p-alpha', 'desk', 'a-1', 's-desk'),
+		('p-alpha', 'ui-builder', 'a-2', 's-agent'), ('p-alpha', 'refinement-alpha-7', 'a-3', 's-room')`)
 	resolve := f.env.Deps.NamedAgents.Resolve
-	for subject, want := range map[string]string{"s-agent": "ui-builder", "s-session": "desk", "s-delivery": "desk", "s-desk": "desk"} {
+	for subject, want := range map[string]string{"s-agent": "ui-builder", "s-desk": "desk"} {
 		if got, ok := resolve(bg, "p-alpha", subject); !ok || got != want {
 			t.Fatal(subject, got, ok)
 		}
 	}
-	for _, c := range [][2]string{{"p-alpha", "tok-nobody"}, {"p-alpha", ""}, {"p-beta", "s-agent"}} {
+	for _, c := range [][2]string{{"p-alpha", "tok-nobody"}, {"p-alpha", ""}, {"p-alpha", "s-room"}, {"p-beta", "s-agent"}} {
 		if _, ok := resolve(bg, c[0], c[1]); ok {
 			t.Fatal(c)
 		}

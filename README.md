@@ -24,7 +24,7 @@ from `docs/openapi.yml`, see "The generated API".
 | `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393, served |
-| `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 15 | qits-3394, served |
+| `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
 | dispatch, agent waiting | 3 | qits-3396, served |
 | the image store (no Java route) | 4 | qits-5210, served |
@@ -85,10 +85,8 @@ bytes.
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
   id, the landing app reads only qits-workspaces' processes. Storing it here would have no reader
   (qits-3455 leaves it; the cutover decides who answers that path).
-- **A room's token is minted by qits-workspaces**, as every agent's. At start and every hour
-  the reconcile revokes what is left of the ones this service minted before (kind `refinement`,
-  `app.Deps.Tokens`), older than 5 minutes. The hourly sweep
-  also discards rooms whose item is gone. No answer, log or event carries a token value.
+- **A room's token is minted by qits-workspaces**, as every agent's. The sweep, at start and every
+  hour, discards rooms whose item is gone.
 - **The work APIs discard rooms through `app.Deps.Refinements`**: the status move to a resolved
   status and the delete. The batch transition and PUT do not, as in Java.
 - **An epic's dossier inlines figures** from its room through `app.Deps.Figures`.
@@ -96,8 +94,7 @@ bytes.
   discard publish `RefinementRoomChanged`, off the request.
 
 The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps. The import copies
-the rows as they are, then moves the identity sequence of `refinement.id` past the highest id. The
-token columns hold a live credential: copy them, never log them.
+the rows as they are, then moves the identity sequence of `refinement.id` past the highest id.
 
 ## The image store (qits-5210)
 
@@ -181,13 +178,8 @@ nothing prompts it on a schedule.
 request; one look per project runs at a time in a process, so an older reading never follows a newer
 one.
 
-**What the leased desks left** (qits-4856). Until 2026-12-23 this service ran the desks itself, in a
-container leased at qits-system. V0019 dropped the columns of those leases. Of the token columns of
-`front_desk`, `named_agent` and `refinement` only the subjects are read, because older comments name
-them. Nothing reads or writes the ids and values (`token_id`, `token_value`, and those of the delivery
-and session token) any more; a release may drop them once no version in use selects them, the one a
-rollback goes to included. An installation whose desks are still leased must run the release that moves
-them (2026.1224.125107) before this one: no code here ends a lease.
+**Leased desks** (qits-4856). An installation whose desks are still leased at qits-system must first
+run 2026.1224.125107, which moves them to qits-workspaces: no code here ends a lease.
 
 **One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
 there is no second one. `caller.IsPlatformDesk` is the rule: a token with `qits:desk` and no wider
@@ -287,10 +279,6 @@ Where it is stricter than Java, on purpose:
 
 **Boot and background parts** (qits-3455):
 
-- **Desk token reconcile** (Java `FrontDeskTokenReconcile`), in the keeper's first pass and hourly,
-  while qits-workspaces runs the desks: what is left at qits-idp of the desk, delivery, session and
-  named-agent tokens this service minted itself is revoked; one minted within 5 minutes, and any token
-  after a failed listing, is left alone. One that qits-idp does not revoke stays for the next hour.
 - **Project config at boot** (Java `ProjectConfigBootPass`): each project's `project.yml` is
   re-asserted and its `ProjectChanged` restated. It runs at every boot, beside serving. A
   `project.yml` that could not be read keeps the stored configuration and is asked for again, after
@@ -667,7 +655,7 @@ This service publishes its own contracts (qits-3398). They are declared in
   migrations and the sqlc models by `TestEntityExposure` and `TestEntityDiagram`
   (`entitydocs_test.go`). A new table needs its marking there.
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
-  libraries'. The tokens API of qits-idp (`internal/idptokens`) has its own pact, written from
+  libraries'. The user list of qits-idp (`internal/assignees`) has its own pact, written from
   qits-idp's Go golden masters, and qits-system's capacity read (`internal/systemleases`) from
   qits-system's. Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
@@ -686,7 +674,6 @@ also touch repositories.
 | Java controller | Method | Path | operationId | Roles | Where |
 |---|---|---|---|---|---|
 | AgentCapabilityController | GET | `/projects/api/agent-capabilities` | getAgentCapabilities | admin, admin-agent, desk-admin, system, agent | here, qits-3394 |
-| AgentCapabilityController | PUT | `/projects/api/agent-capabilities` | reportAgentCapabilities | admin, admin-agent, desk-admin, system | here, qits-3394 |
 | AgentConfigurationController | GET | `/projects/api/agent-configuration` | getAgentConfiguration | admin, admin-agent, desk-admin, system, agent | here, qits-3394 |
 | AgentMcpCatalogController | GET | `/projects/api/agent-mcp-catalog` | listAgentMcpCatalog | admin, admin-agent, desk-admin, agent | here, qits-3394 |
 | AgentMcpCatalogController | GET | `/projects/api/agent-mcp-catalog/credentials` | listAgentMcpCredentials | admin, admin-agent, desk-admin, agent | here, qits-3394 |

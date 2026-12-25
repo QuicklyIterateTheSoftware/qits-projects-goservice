@@ -22,7 +22,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
-	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -107,10 +106,6 @@ type Deps struct {
 	// RoomHints tells browsers watching a refinement room what to read
 	// again, keyed by the room's id.
 	RoomHints *hints.Hub
-	// Tokens revokes what is left of the tokens this service minted for the
-	// desks and the refinement rooms before qits-workspaces ran their agents;
-	// nil is NoTokens. *idptokens.Client is one.
-	Tokens IdpTokens
 
 	once  sync.Once
 	names repositoryNames
@@ -225,30 +220,6 @@ func (d *Deps) RoomsOf() Rooms {
 		return NoRooms{}
 	}
 	return d.Refinements
-}
-
-// IdpTokens is qits-idp's tokens API (Java IdpTokens): delete a token (true
-// when it is gone), list this service's (ok false when the listing failed).
-type IdpTokens interface {
-	Delete(ctx context.Context, tokenID string) bool
-	List(ctx context.Context) ([]idptokens.Live, bool)
-}
-
-// NoTokens is an idp client that is not wired: it deletes and lists nothing.
-type NoTokens struct{}
-
-// Delete deletes nothing.
-func (NoTokens) Delete(context.Context, string) bool { return false }
-
-// List lists nothing.
-func (NoTokens) List(context.Context) ([]idptokens.Live, bool) { return nil, false }
-
-// IdpTokensOf are d.Tokens, NoTokens when unset.
-func (d *Deps) IdpTokensOf() IdpTokens {
-	if d.Tokens == nil {
-		return NoTokens{}
-	}
-	return d.Tokens
 }
 
 // NoNamedAgents knows no named agent.

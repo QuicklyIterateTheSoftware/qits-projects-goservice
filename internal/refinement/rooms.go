@@ -2,9 +2,7 @@
 // APIs): one room per REPORTED epic or ticket, a session of the project's
 // front desk, with its prompt draft, prompt images and HTML designs.
 //
-// qits-workspaces runs the session (qits-4854) and mints its token. A room
-// opened before that may still hold a token of its own: it is revoked when the
-// room goes.
+// qits-workspaces runs the session (qits-4854) and mints its token.
 package refinement
 
 import (
@@ -83,7 +81,7 @@ func Attach(d *app.Deps) {
 }
 
 // Room is a refinement room's row as every query of rooms answers it: without
-// the token columns, which nothing uses any more (qits-4856).
+// the token columns, which nothing uses.
 type Room = store.GetRefinementRow
 
 func (r Rooms) q() *store.Queries { return store.New(r.D.DB) }

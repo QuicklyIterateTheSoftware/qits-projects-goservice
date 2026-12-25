@@ -8,8 +8,6 @@ import (
 	"net/url"
 	"strconv"
 	"time"
-
-	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
 
 // The project agents (qits-4854): the desk, the named agents and the
@@ -130,10 +128,45 @@ func (c *Client) PromptProjectAgent(ctx context.Context, agentID, text string) e
 	return c.exchange(ctx, promptTimeout, http.MethodPost, "/workspaces/api/agents/"+url.PathEscape(agentID)+"/prompt", body, nil)
 }
 
+// CapabilityReport is what the harnesses in one container can do, as its
+// daemon answers it. Its other members, such as agents, are ignored.
+type CapabilityReport struct {
+	// ReportedBy names the container. Display only.
+	ReportedBy string `json:"reportedBy,omitempty"`
+	// ImageVersion is the image build the container runs. Blank when the
+	// daemon could not name it; such reports share one row per harness.
+	ImageVersion string          `json:"imageVersion,omitempty"`
+	Capabilities []HarnessReport `json:"capabilities,omitempty"`
+}
+
+// HarnessReport is one harness as a container's daemon probed it.
+type HarnessReport struct {
+	// Harness is CLAUDE, KIMI or AGY.
+	Harness *string `json:"harness"`
+	// HarnessVersion is what the binary answers for --version. Empty when unread.
+	HarnessVersion string `json:"harnessVersion,omitempty"`
+	// Models are ids or aliases, in the order the harness listed them.
+	Models []*string `json:"models,omitempty"`
+	// ModelsEnumerated is false when Models is a shipped alias set.
+	ModelsEnumerated *bool `json:"modelsEnumerated,omitempty"`
+	// EffortSupported is false when the harness has no effort flag;
+	// EffortLevels are ignored then.
+	EffortSupported *bool     `json:"effortSupported,omitempty"`
+	EffortLevels    []*string `json:"effortLevels,omitempty"`
+	// Authenticated: somebody is signed in on the container's credential volume.
+	Authenticated *bool `json:"authenticated,omitempty"`
+	// AuthDetail is what the harness said about that. Never a credential.
+	AuthDetail string `json:"authDetail,omitempty"`
+	// ProbeFailed: the probe fell back rather than reading the binary.
+	// ProbeDetail says why.
+	ProbeFailed *bool  `json:"probeFailed,omitempty"`
+	ProbeDetail string `json:"probeDetail,omitempty"`
+}
+
 // WorkspaceHarnesses is what the harnesses in a workspace can do, as its
 // daemon probed them at its start: no capabilities until it has.
-func (c *Client) WorkspaceHarnesses(ctx context.Context, workspace int64) (apigen.CapabilityReportRequest, error) {
-	var out apigen.CapabilityReportRequest
+func (c *Client) WorkspaceHarnesses(ctx context.Context, workspace int64) (CapabilityReport, error) {
+	var out CapabilityReport
 	err := c.exchange(ctx, agentTimeout, http.MethodGet, "/workspaces/container/"+strconv.FormatInt(workspace, 10)+"/agents/available", nil, &out)
 	return out, err
 }

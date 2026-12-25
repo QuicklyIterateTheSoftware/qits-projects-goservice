@@ -102,6 +102,15 @@ func (s Service) qualifiedWorks(ctx context.Context, ids []string) map[string]st
 	return out
 }
 
+// agentAuthors are the names of the agents whose token subjects start as the
+// key says. An agent gets another token at each renewal, so older comments
+// name subjects no table has.
+var agentAuthors = map[string]string{
+	"tok-desk-":            "desk",
+	"tok-agent-container-": "desk",
+	"tok-named-agent-":     "ui-builder",
+}
+
 // authorName is how people know the author of a comment in the project: the
 // username, or the name of the desk or agent; nil when nobody knows it (qits-5075).
 func (s Service) authorName(ctx context.Context, projectID, author string) *string {
@@ -116,10 +125,10 @@ func (s Service) authorName(ctx context.Context, projectID, author string) *stri
 			return &n
 		}
 	}
-	// The desk's token is another one after each renewal.
-	if strings.HasPrefix(author, "tok-desk-") {
-		desk := "desk"
-		return &desk
+	for prefix, name := range agentAuthors {
+		if strings.HasPrefix(author, prefix) {
+			return &name
+		}
 	}
 	if uuidShape.MatchString(author) {
 		if a, err := s.D.Agents().AdhocAgent(ctx, author); err == nil && a != nil && a.Name != "" {

@@ -124,6 +124,18 @@ func (b *backend) bootSurfaces() {
 	}
 }
 
+// reportCapabilities records a container's report, as the desk keeper does.
+func (b *backend) reportCapabilities(report string) {
+	b.t.Helper()
+	var r workspaces.CapabilityReport
+	if err := json.Unmarshal([]byte(report), &r); err != nil {
+		b.t.Fatal(err)
+	}
+	if _, err := (agentconfig.Service{D: b.env.Deps}).Record(context.Background(), r); err != nil {
+		b.t.Fatalf("seeding: a capability report: %v", err)
+	}
+}
+
 // token is eight random hex characters, as Java's token().
 func token() string {
 	raw := make([]byte, 4)
@@ -377,10 +389,10 @@ var stateSetups = map[string]stateSetup{
 	},
 	"a-container-reported-its-harness-capabilities": func(t testing.TB, b *backend, state string) seeded {
 		b.bootSurfaces()
-		b.call(seederName, "PUT", "/agent-capabilities", json.RawMessage(`{"reportedBy":"contract-daemon","imageVersion":"2026.101.0",`+
-			`"capabilities":[{"harness":"CLAUDE","harnessVersion":"2.1.0 (Claude Code)","models":["opus","sonnet","haiku"],`+
-			`"modelsEnumerated":false,"effortSupported":true,"effortLevels":["low","medium","high"],"authenticated":true,`+
-			`"authDetail":"Signed in.","probeFailed":false,"probeDetail":""}]}`))
+		b.reportCapabilities(`{"reportedBy":"contract-daemon","imageVersion":"2026.101.0",` +
+			`"capabilities":[{"harness":"CLAUDE","harnessVersion":"2.1.0 (Claude Code)","models":["opus","sonnet","haiku"],` +
+			`"modelsEnumerated":false,"effortSupported":true,"effortLevels":["low","medium","high"],"authenticated":true,` +
+			`"authDetail":"Signed in.","probeFailed":false,"probeDetail":""}]}`)
 		return seeded{params: params()}
 	},
 	"a-project-exists":       projectOnly,
@@ -618,14 +630,13 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params: params("refinementId", "987654321")}
 	},
 	"a-project-with-a-pitch": func(t testing.TB, b *backend, state string) seeded {
-		// The named agent's row is written straight to the table with a subject of its own, as Java
-		// writes it; its bearer is a qits:agent token with the project's claim, which is all a named
+		// The named agent is one qits-workspaces runs, with a token subject of its own; its bearer is a qits:agent token with the project's claim, which is all a named
 		// agent's token is.
 		tok := token()
 		p := b.contract(tok, state)
 		repo := b.repo(p, "contract-app", "FRONTEND")
 		subject := "tok-ui-builder-" + tok
-		b.sql(`insert into named_agent (project_id, name, surface, token_subject) values ($1, 'ui-builder', 'project.ui-builder', $2)`,
+		b.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ($1, 'ui-builder', 'agent-ui-builder', $2)`,
 			p.id, subject)
 		bearer := b.env.Idp.MintClaims(t, map[string]any{"sub": subject, "project": p.id}, "qits:agent")
 		b.bearers["ui-builder"] = bearer

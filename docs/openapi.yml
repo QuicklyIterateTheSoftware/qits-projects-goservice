@@ -326,29 +326,6 @@ components:
       - AUTH_REQUIRED
       - UNREACHABLE
       - FAILED
-    CapabilityReportRequest:
-      type: object
-      properties:
-        reportedBy:
-          type: string
-          description: "Free text naming the reporting container — a daemon name,\
-            \ a workspace id. Display only."
-        imageVersion:
-          type: string
-          description: The image build the container runs. Blank is allowed and means
-            the reporter could not name it; reports then share one row per harness.
-        capabilities:
-          type: array
-          items:
-            $ref: "#/components/schemas/HarnessCapabilityReport"
-    CapabilityReportResponse:
-      type: object
-      required: [recorded]
-      properties:
-        recorded:
-          type: integer
-          format: int32
-          description: "How many (harness, image version) rows the report wrote."
     CatalogEntryRequest:
       type: object
       properties:
@@ -1222,50 +1199,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GuideVariantDto"
-    HarnessCapabilityReport:
-      type: object
-      properties:
-        harness:
-          type: [string, "null"]
-          description: CLAUDE, KIMI or AGY. A harness this service does not know is skipped,
-            not refused.
-        harnessVersion:
-          type: string
-          description: What the binary answers for --version. Empty when unread.
-        models:
-          type: array
-          items:
-            type: [string, "null"]
-          description: "Model ids or aliases, in the order the harness enumerated\
-            \ them."
-        modelsEnumerated:
-          type: boolean
-          description: False when the harness has no listing command and `models`
-            is a shipped alias set — Claude Code. The editor then leads with the free-text
-            escape.
-        effortSupported:
-          type: boolean
-          description: "False when the harness has no effort flag at all — Kimi. The\
-            \ editor shows no effort control, not a disabled one carrying the other\
-            \ harness's values."
-        effortLevels:
-          type: array
-          items:
-            type: [string, "null"]
-          description: Effort levels. Ignored when effortSupported is false.
-        authenticated:
-          type: boolean
-          description: Whether anybody is signed in on this container's credential
-            volume.
-        authDetail:
-          type: string
-          description: What the harness said about that. Never a credential.
-        probeFailed:
-          type: boolean
-          description: True when the probe fell back rather than reading the binary.
-        probeDetail:
-          type: string
-          description: Why it fell back. Empty when it did not.
     Idea:
       description: "An idea of a project. Its status is derived, never written."
       type: object
@@ -3411,46 +3344,6 @@ components:
       description: Authentication
 paths:
   /projects/api/agent-capabilities:
-    put:
-      operationId: reportAgentCapabilities
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CapabilityReportRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CapabilityReportResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-        "400":
-          description: Bad Request
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "413":
-          description: "The body is larger than 64 MiB"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      summary: Report
-      tags:
-      - Agent Capability Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:system
     get:
       operationId: getAgentCapabilities
       x-qits-action:
@@ -6447,7 +6340,7 @@ paths:
         version: 1
         command: projects refinements
         summary: "List a project's open refinement rooms, as the Refinement page does: the work item, its
-          label, the room's status and its desk session's status."
+          label and the room's status."
         notes:
         - "`qits work --entity <item> refinement` acts on one room."
         examples:
@@ -6457,7 +6350,7 @@ paths:
           projectId: { option: --project, completes: projects list }
         output:
           rows: refinements
-          columns: [qualifiedId, label, runtimeStatus, deskStatus, runtimeError]
+          columns: [qualifiedId, label, runtimeStatus, runtimeError]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."
@@ -7359,14 +7252,14 @@ paths:
         summary: "Start the agent session in an epic's or a ticket's refinement room, as the room's Start
           button does. A session that already runs is kept."
         notes:
-        - "Shows the room with its status and its desk status. An item with no open room is HTTP 404."
+        - "Shows the room with its status. An item with no open room is HTTP 404."
         examples:
         - "qits work --entity qits-100 refinement start"
         - "qits work --entity qits-100 refinement start -o json"
         args:
           id: { option: --entity }
         output:
-          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.runtimeError]
       parameters:
       - name: id
         description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
@@ -8038,13 +7931,13 @@ paths:
         summary: "Stop the agent session in an epic's or a ticket's refinement room, as the room's Stop button
           does. The room and its designs stay."
         notes:
-        - "Shows the room with its status and its desk status. An item with no open room is HTTP 404."
+        - "Shows the room with its status. An item with no open room is HTTP 404."
         examples:
         - "qits work --entity qits-100 refinement stop"
         args:
           id: { option: --entity }
         output:
-          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.runtimeError]
       parameters:
       - name: id
         description: "The refinement room: its work item's qualified id (qits-100), or the room's or the item's own
@@ -10272,7 +10165,7 @@ paths:
           qualifiedId: { option: --entity }
           ensureSession: { fixed: true }
         output:
-          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.runtimeError]
       parameters:
       - name: qualifiedId
         description: "The work item: its qualified id (qits-100) or its id."
@@ -10356,7 +10249,7 @@ paths:
         args:
           qualifiedId: { option: --entity }
         output:
-          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.deskStatus, refinement.runtimeError]
+          columns: [refinement.qualifiedId, refinement.label, refinement.runtimeStatus, refinement.runtimeError]
       parameters:
       - name: qualifiedId
         description: "The work item: its qualified id (qits-100) or its id."

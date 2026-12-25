@@ -86,8 +86,7 @@ order by w.closed_at, w.opened_at;
 -- it. The version before (qits-5067) types without the lock, but writes the
 -- message first: one never tried is left to it until it had its time.
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window
 where id = sqlc.arg(id) and state = 'OWED'
     and (message is null or last_attempt_at is not null or closed_at <= sqlc.arg(untried_since))
@@ -106,20 +105,18 @@ order by closed_at, opened_at;
 
 -- name: GetDeskTriggerWindow :one
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window where id = $1;
 
 -- name: LockDeskTriggerWindow :one
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window where id = $1 for update;
 
 -- name: SaveDeskTriggerWindow :exec
 update desk_trigger_window set state = $2, message = $3, closed_at = $4, attempts = $5, last_attempt_at = $6,
     last_status = $7, last_detail = $8, accepted_at = $9, command_id = $10, queue_position = $11, sent_at = $12,
-    nudged_at = $13, confirmed_at = $14, issue = $15, issue_resolved_at = $16, queue_seen_at = $17
+    nudged_at = $13, confirmed_at = $14, issue = $15, issue_resolved_at = $16
 where id = $1;
 
 -- name: ListLiveDeskTriggerLines :many

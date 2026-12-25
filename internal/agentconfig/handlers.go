@@ -130,18 +130,6 @@ func (s Service) getAgentCapabilities(ctx context.Context, call apigen.GetAgentC
 	return apigen.GetAgentCapabilities200(apigen.AgentCapabilityCatalogueDto{Harnesses: list}), nil
 }
 
-func (s Service) reportAgentCapabilities(ctx context.Context, call apigen.ReportAgentCapabilitiesCall) (none apigen.ReportAgentCapabilitiesAnswer, _ error) {
-	req, err := app.Body(call.Body)
-	if err != nil {
-		return none, err
-	}
-	n, err := s.Record(ctx, req)
-	if err != nil {
-		return none, err
-	}
-	return apigen.ReportAgentCapabilities200(apigen.CapabilityReportResponse{Recorded: int32(n)}), nil
-}
-
 func (s Service) getAgentConfiguration(ctx context.Context, call apigen.GetAgentConfigurationCall) (none apigen.GetAgentConfigurationAnswer, _ error) {
 	doc, err := s.Readout(ctx)
 	if err != nil {

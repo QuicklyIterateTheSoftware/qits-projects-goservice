@@ -168,7 +168,7 @@ func (q *Queries) GetPromptDraft(ctx context.Context, refinementIDFk int64) (Ref
 }
 
 const getRefinement = `-- name: GetRefinement :one
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement where id = $1
 `
@@ -181,7 +181,6 @@ type GetRefinementRow struct {
 	Label            string
 	CreatedAt        time.Time
 	CausationID      *string
-	TokenSubject     *string
 	LastDemandAt     *time.Time
 	SessionID        *string
 	SessionState     *string
@@ -200,7 +199,6 @@ func (q *Queries) GetRefinement(ctx context.Context, id int64) (GetRefinementRow
 		&i.Label,
 		&i.CreatedAt,
 		&i.CausationID,
-		&i.TokenSubject,
 		&i.LastDemandAt,
 		&i.SessionID,
 		&i.SessionState,
@@ -211,7 +209,7 @@ func (q *Queries) GetRefinement(ctx context.Context, id int64) (GetRefinementRow
 }
 
 const getRefinementByEntity = `-- name: GetRefinementByEntity :one
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement where entity_id = $1
 `
@@ -224,7 +222,6 @@ type GetRefinementByEntityRow struct {
 	Label            string
 	CreatedAt        time.Time
 	CausationID      *string
-	TokenSubject     *string
 	LastDemandAt     *time.Time
 	SessionID        *string
 	SessionState     *string
@@ -243,7 +240,6 @@ func (q *Queries) GetRefinementByEntity(ctx context.Context, entityID string) (G
 		&i.Label,
 		&i.CreatedAt,
 		&i.CausationID,
-		&i.TokenSubject,
 		&i.LastDemandAt,
 		&i.SessionID,
 		&i.SessionState,
@@ -319,7 +315,7 @@ const insertRefinement = `-- name: InsertRefinement :one
 insert into refinement (entity_id, project_id, repository_id, label, created_at, last_demand_at)
 values ($1, $2, $3, $4, $5, $5)
 on conflict (entity_id) do nothing
-returning id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+returning id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 `
 
@@ -339,7 +335,6 @@ type InsertRefinementRow struct {
 	Label            string
 	CreatedAt        time.Time
 	CausationID      *string
-	TokenSubject     *string
 	LastDemandAt     *time.Time
 	SessionID        *string
 	SessionState     *string
@@ -347,8 +342,8 @@ type InsertRefinementRow struct {
 	SessionCommandID *string
 }
 
-// Refinement rooms (qits-3393). Its queries name their columns: token_id and
-// token_value go in a later release (README, qits-4856).
+// Refinement rooms (qits-3393). Its queries name their columns and leave
+// out the token columns, which nothing reads (qits-5213).
 // A new room; no row when the entity has one already (two opens racing).
 func (q *Queries) InsertRefinement(ctx context.Context, arg InsertRefinementParams) (InsertRefinementRow, error) {
 	row := q.db.QueryRow(ctx, insertRefinement,
@@ -367,7 +362,6 @@ func (q *Queries) InsertRefinement(ctx context.Context, arg InsertRefinementPara
 		&i.Label,
 		&i.CreatedAt,
 		&i.CausationID,
-		&i.TokenSubject,
 		&i.LastDemandAt,
 		&i.SessionID,
 		&i.SessionState,
@@ -416,7 +410,7 @@ func (q *Queries) ListDesigns(ctx context.Context, refinementIDFk int64) ([]Refi
 }
 
 const listProjectRefinements = `-- name: ListProjectRefinements :many
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement where project_id = $1 order by created_at, id
 `
@@ -429,7 +423,6 @@ type ListProjectRefinementsRow struct {
 	Label            string
 	CreatedAt        time.Time
 	CausationID      *string
-	TokenSubject     *string
 	LastDemandAt     *time.Time
 	SessionID        *string
 	SessionState     *string
@@ -455,7 +448,6 @@ func (q *Queries) ListProjectRefinements(ctx context.Context, projectID string) 
 			&i.Label,
 			&i.CreatedAt,
 			&i.CausationID,
-			&i.TokenSubject,
 			&i.LastDemandAt,
 			&i.SessionID,
 			&i.SessionState,
@@ -506,7 +498,7 @@ func (q *Queries) ListPromptAttachments(ctx context.Context, refinementIDFk int6
 }
 
 const listRefinements = `-- name: ListRefinements :many
-select id, entity_id, project_id, repository_id, label, created_at, causation_id, token_subject, last_demand_at,
+select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
     session_id, session_state, session_detail, session_command_id
 from refinement order by id
 `
@@ -519,7 +511,6 @@ type ListRefinementsRow struct {
 	Label            string
 	CreatedAt        time.Time
 	CausationID      *string
-	TokenSubject     *string
 	LastDemandAt     *time.Time
 	SessionID        *string
 	SessionState     *string
@@ -544,7 +535,6 @@ func (q *Queries) ListRefinements(ctx context.Context) ([]ListRefinementsRow, er
 			&i.Label,
 			&i.CreatedAt,
 			&i.CausationID,
-			&i.TokenSubject,
 			&i.LastDemandAt,
 			&i.SessionID,
 			&i.SessionState,
