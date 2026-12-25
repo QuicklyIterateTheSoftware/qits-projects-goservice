@@ -43,3 +43,6 @@ contracts:
     qits-release-service: { packages: [maven] }
     qits-workspaces-goservice: { packages: [maven] }
     nodes-control-goservice: { packages: [maven] }
+    qits-observability-goservice: { packages: [maven] }
+    # The events of its own the desk triggers read (EntityTransitioned, EntityCommented).
+    qits-projects-goservice: { packages: [maven] }

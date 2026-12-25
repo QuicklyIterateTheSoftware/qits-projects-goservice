@@ -22,6 +22,7 @@ func nodesEventPact(t *testing.T) contracts.ConsumerPact {
 	const name = desktriggers.NameNodeDirectConnectionSuggested
 	return nodesControl(t).EventPact(t, "qits-projects-goservice", contracts.GoldenEvent{
 		Event: name, State: "two nodes at one place, asked by the agent of one", OperationID: "putAgentReport",
+		Listener: desktriggers.ConsumerID,
 		Consumes: []string{"suggestionId", "callerName", "calleeName", "address", "port", "roundTripMicros"},
 		Handle: func(ctx context.Context, payload []byte) error {
 			var sent struct {
