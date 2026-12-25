@@ -39,7 +39,7 @@ func TestRefinementRooms(t *testing.T) {
 	if l, _ := q.ListProjectRefinements(bg, "p"); len(l) != 2 || l[0].ID != b.ID || l[1].ID != a.ID {
 		t.Fatal("a project's rooms, oldest first", l)
 	}
-	// The desk daemon's report of a room's session.
+	// A room's session as qits-workspaces reports it.
 	if err := q.SetRefinementSession(bg, store.SetRefinementSessionParams{ID: a.ID, SessionState: ptr("FAILED"),
 		SessionDetail: ptr("no clone"), SessionCommandID: ptr("c"), SessionID: ptr("s")}); err != nil {
 		t.Fatal(err)

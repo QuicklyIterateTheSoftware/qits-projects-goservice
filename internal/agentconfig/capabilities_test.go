@@ -1,9 +1,14 @@
 package agentconfig_test
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 func report(image string, harnesses ...map[string]any) map[string]any {
@@ -12,6 +17,21 @@ func report(image string, harnesses ...map[string]any) map[string]any {
 		list = append(list, h)
 	}
 	return map[string]any{"reportedBy": " daemon-1 ", "imageVersion": image, "agents": []any{"CLAUDE"}, "capabilities": list}
+}
+
+// record records a report as qits-workspaces answers it; it says how many rows
+// it wrote.
+func (f *fixture) record(report any) (int, error) {
+	f.t.Helper()
+	raw, err := json.Marshal(report)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var r workspaces.CapabilityReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		f.t.Fatal(err)
+	}
+	return f.s.Record(bg, r)
 }
 
 func harnessOf(out map[string]any, i int) map[string]any {
@@ -43,14 +63,14 @@ func TestTheNewestReportWins(t *testing.T) {
 	f.env.Deps.Now = func() time.Time { return clock }
 	kimi := map[string]any{"harness": " KIMI ", "models": []any{"k1", nil}, "effortSupported": false, "effortLevels": []any{"x"},
 		"authenticated": true}
-	if code, out := f.call("PUT", "/agent-capabilities", f.admin, report(" 1.0 ", kimi)); code != 200 || out["recorded"] != float64(1) {
-		t.Fatal(code, out)
+	if n, err := f.record(report(" 1.0 ", kimi)); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	clock = clock.Add(time.Hour)
 	b := report("2.0", kimi, kimi)
 	b["reportedBy"] = " "
-	if code, out := f.call("PUT", "/agent-capabilities", f.admin, b); code != 200 || out["recorded"] != float64(2) {
-		t.Fatal(code, out)
+	if n, err := f.record(b); err != nil || n != 2 {
+		t.Fatal(n, err)
 	}
 	_, out := f.call("GET", "/agent-capabilities", f.admin, nil)
 	k := harnessOf(out, 1)
@@ -65,7 +85,9 @@ func TestTheNewestReportWins(t *testing.T) {
 	}
 	// The same build reports again: its row is replaced, not added.
 	clock = clock.Add(time.Hour)
-	f.call("PUT", "/agent-capabilities", f.admin, report("1.0", kimi))
+	if _, err := f.record(report("1.0", kimi)); err != nil {
+		t.Fatal(err)
+	}
 	_, out = f.call("GET", "/agent-capabilities", f.admin, nil)
 	if k := harnessOf(out, 1); k["imageVersion"] != "1.0" || k["reportedBy"] != "daemon-1" || len(k["otherImageVersions"].([]any)) != 1 {
 		t.Fatal(k)
@@ -83,8 +105,9 @@ func TestAReportNamesKnownHarnesses(t *testing.T) {
 		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{}), "A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)"},
 		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{"harness": " "}), "A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)"},
 	} {
-		if code, out := f.call("PUT", "/agent-capabilities", f.admin, c.body); code != 400 || out["message"] != c.want {
-			t.Errorf("%v: %d %v", c.body, code, out)
+		var he *app.HTTPError
+		if _, err := f.record(c.body); !errors.As(err, &he) || he.Status != 400 || he.Message != c.want {
+			t.Errorf("%v: %v", c.body, err)
 		}
 	}
 	// A refused report writes nothing, not even its valid harnesses.
@@ -97,12 +120,12 @@ func TestAReportNamesKnownHarnesses(t *testing.T) {
 // refused: the harnesses it knows are still recorded (qits-5160).
 func TestAnUnknownHarnessIsSkipped(t *testing.T) {
 	f := setup(t)
-	code, out := f.call("PUT", "/agent-capabilities", f.admin, report("1",
+	n, err := f.record(report("1",
 		map[string]any{"harness": "FUTURE"}, map[string]any{"harness": "claude"}, map[string]any{"harness": "AGY", "harnessVersion": "1.6.4"}))
-	if code != 200 || out["recorded"] != float64(1) {
-		t.Fatal(code, out)
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
-	_, out = f.call("GET", "/agent-capabilities", f.admin, nil)
+	_, out := f.call("GET", "/agent-capabilities", f.admin, nil)
 	if a := harnessOf(out, 2); a["harness"] != "AGY" || a["shipped"] != false || a["harnessVersion"] != "1.6.4" {
 		t.Fatal(out)
 	}
@@ -114,7 +137,7 @@ func TestTheCapabilitiesDatabaseFails(t *testing.T) {
 	if _, err := f.s.Capabilities(bg); err == nil {
 		t.Fatal("read")
 	}
-	if code, _ := f.call("PUT", "/agent-capabilities", f.admin, report("1", map[string]any{"harness": "KIMI"})); code != 500 {
-		t.Fatal(code)
+	if _, err := f.record(report("1", map[string]any{"harness": "KIMI"})); err == nil {
+		t.Fatal("write")
 	}
 }

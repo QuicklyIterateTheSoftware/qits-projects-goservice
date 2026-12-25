@@ -33,7 +33,6 @@ func (s *Service) Pass(ctx context.Context) {
 		return
 	}
 	s.sweep(ctx)
-	s.reapTokensIfDue(ctx, s.D.Clock())
 	s.readCatalogue(ctx, s.D.Clock())
 }
 

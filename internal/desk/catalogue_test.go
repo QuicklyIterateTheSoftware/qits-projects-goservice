@@ -7,14 +7,13 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
-	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // probed is a live runner whose agents run in workspace 7, which answers report.
 type probed struct {
 	*live
-	report agentconfig.CapabilityReport
+	report workspaces.CapabilityReport
 	fails  error
 	placed bool
 	asked  []int64
@@ -31,7 +30,7 @@ func (p *probed) ProjectAgents(ctx context.Context, project string) ([]workspace
 	return out, err
 }
 
-func (p *probed) WorkspaceHarnesses(_ context.Context, workspace int64) (agentconfig.CapabilityReport, error) {
+func (p *probed) WorkspaceHarnesses(_ context.Context, workspace int64) (workspaces.CapabilityReport, error) {
 	p.asked = append(p.asked, workspace)
 	return p.report, p.fails
 }
@@ -72,8 +71,8 @@ func TestTheKeeperReadsTheHarnessCatalogue(t *testing.T) {
 		t.Fatalf("an empty report changed the catalogue: %+v", c)
 	}
 	claude, yes, model := "CLAUDE", true, "opus"
-	p.report = agentconfig.CapabilityReport{ReportedBy: "qits-workspace-daemon", ImageVersion: "2026.1224.1",
-		Capabilities: []apigen.HarnessCapabilityReport{{Harness: &claude, HarnessVersion: "2.1.0", Models: []*string{&model}, Authenticated: &yes}}}
+	p.report = workspaces.CapabilityReport{ReportedBy: "qits-workspace-daemon", ImageVersion: "2026.1224.1",
+		Capabilities: []workspaces.HarnessReport{{Harness: &claude, HarnessVersion: "2.1.0", Models: []*string{&model}, Authenticated: &yes}}}
 	pass(5*time.Minute, 3, "nothing was probed yet")
 	c := catalogue()
 	if c.Shipped || c.ImageVersion != "2026.1224.1" || c.HarnessVersion != "2.1.0" || c.ReportedBy != "qits-workspace-daemon" || !c.Authenticated ||

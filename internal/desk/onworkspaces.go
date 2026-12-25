@@ -25,7 +25,7 @@ type Runner interface {
 	ProjectAgents(ctx context.Context, project string) ([]workspaces.RunningAgent, error)
 	ProjectAgentAnswer(ctx context.Context, project, name string) (workspaces.AgentAnswer, error)
 	PromptProjectAgent(ctx context.Context, agentID, text string) error
-	WorkspaceHarnesses(ctx context.Context, workspace int64) (apigen.CapabilityReportRequest, error)
+	WorkspaceHarnesses(ctx context.Context, workspace int64) (workspaces.CapabilityReport, error)
 }
 
 // roomAgentPrefix goes before a work item's qualified id in the name of its

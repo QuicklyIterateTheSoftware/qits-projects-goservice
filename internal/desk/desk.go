@@ -22,9 +22,8 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// The token kinds a desk holds at qits-idp (Java FrontDeskTokens).
+// The kinds of the tokens qits-workspaces mints for a project's agents (Java FrontDeskTokens).
 const (
-	KindDesk       = "agent-container"
 	KindDelivery   = "desk-delivery"
 	KindSession    = "desk-session"
 	KindNamedAgent = "named-agent"
@@ -44,8 +43,6 @@ type Service struct {
 	Runner Runner
 
 	named *namedStates
-	// reapedAt is when the keeper last reaped tokens.
-	reapedAt time.Time
 	// catalogueDue is when the keeper next reads a project's harness report.
 	catalogueDue map[string]time.Time
 }

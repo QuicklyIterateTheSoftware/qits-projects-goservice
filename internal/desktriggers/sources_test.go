@@ -111,8 +111,8 @@ func TestReviewMentioned(t *testing.T) {
 	f.on("ReleaseRequestThreadCommented", comment("erin", "0194eeee-ffff", false, "dana"))
 	f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "nope", "releaseRequestQualifiedId": "x-rr-1",
 		"mentions": []string{"desk"}})
-	f.exec("insert into front_desk (project_id, delivery_token_subject, session_token_subject, token_subject) values ('p1', 'sub-d', 'sub-s', 'sub-t')")
-	f.on("ReleaseRequestThreadCommented", comment("sub-s", "0194gggg-hhhh", false, "desk"))
+	f.exec("insert into runner_agent (project_id, name, agent_id, token_subject) values ('p1', 'desk', 'a-1', 'sub-desk')")
+	f.on("ReleaseRequestThreadCommented", comment("sub-desk", "0194gggg-hhhh", false, "desk"))
 	got := strings.Join(f.said("p1"), "\n")
 	want := "review-mentioned qits-rr-7 (review thread 0194aaaa; comment from erin) comment 0194c0de <nil>\n" +
 		"review-mentioned qits-rr-7 (review thread 0194cccc; edited comment from erin) comment 0194c0de <nil>"

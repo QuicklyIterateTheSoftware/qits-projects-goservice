@@ -23,22 +23,3 @@ func TestTheFakeLeases(t *testing.T) {
 		t.Fatal("down")
 	}
 }
-
-func TestTheFakeTokens(t *testing.T) {
-	k := &testkit.Tokens{}
-	ctx := t.Context()
-	if !k.Delete(ctx, "a") || k.Deleted[0] != "a" {
-		t.Fatal(k.Deleted)
-	}
-	k.Keep = true
-	if k.Delete(ctx, "x") {
-		t.Fatal("kept")
-	}
-	if live, ok := k.List(ctx); live != nil || !ok {
-		t.Fatal(live, ok)
-	}
-	k.ListFails = true
-	if _, ok := k.List(ctx); ok {
-		t.Fatal("fails")
-	}
-}

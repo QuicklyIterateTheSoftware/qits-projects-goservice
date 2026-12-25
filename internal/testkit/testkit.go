@@ -79,8 +79,8 @@ const (
 	// OwnClientID and OwnClientSecret are the service's own idp client, the
 	// only one allowed to introspect.
 	OwnClientID, OwnClientSecret = "dev-qits-projects-goservice", "secret"
-	// LiveToken is a qits_tok_ value introspection knows: an agent's or a
-	// desk daemon's QITS_TOKEN. It stands for a qits:agent JWT with
+	// LiveToken is a qits_tok_ value introspection knows: an agent's
+	// QITS_TOKEN. It stands for a qits:agent JWT with
 	// LiveTokenSubject.
 	LiveToken        = "qits_tok_live"
 	LiveTokenSubject = "live-token-subject"

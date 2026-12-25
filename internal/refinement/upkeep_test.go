@@ -2,43 +2,13 @@ package refinement_test
 
 import (
 	"context"
-	"slices"
+	"errors"
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/idptokens"
+	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 )
-
-func TestReconcile(t *testing.T) {
-	f := setup(t)
-	rooms := refinement.Rooms{D: f.env.Deps}
-	f.open(f.item("alpha", "TICKET", "t", "REPORTED"))
-	now := time.Now()
-	f.tokens.live = []idptokens.Live{
-		{TokenID: "tok-1", ContextKind: refinement.TokenKind, ContextID: "1", CreatedAt: now.Add(-time.Hour)},
-		{TokenID: "orphan", ContextKind: refinement.TokenKind, ContextID: "7", CreatedAt: now.Add(-time.Hour)},
-		{TokenID: "undated", ContextKind: refinement.TokenKind, ContextID: "8"},
-		{TokenID: "young", ContextKind: refinement.TokenKind, ContextID: "9", CreatedAt: now.Add(-time.Minute)},
-		{TokenID: "desk", ContextKind: "agent-container", ContextID: "p", CreatedAt: now.Add(-time.Hour)},
-	}
-	if revoked := rooms.Reconcile(bg, now); revoked != 3 {
-		t.Fatal(revoked)
-	}
-	if gone := f.tokens.gone(); !slices.Equal(gone, []string{"tok-1", "orphan", "undated"}) {
-		t.Fatal("only refinement tokens, past the grace", gone)
-	}
-
-	// A listing that failed revokes nothing; a revoke qits-idp refuses is not counted.
-	f.tokens.listFails = true
-	if revoked := rooms.Reconcile(bg, now); revoked != 0 {
-		t.Fatal(revoked)
-	}
-	f.tokens.listFails, f.tokens.keep = false, true
-	if revoked := rooms.Reconcile(bg, now); revoked != 0 {
-		t.Fatal(revoked)
-	}
-}
 
 func TestSweep(t *testing.T) {
 	f := setup(t)
@@ -73,19 +43,27 @@ func TestSweep(t *testing.T) {
 // Upkeep runs a pass at once, then waits for the interval or the end.
 func TestUpkeep(t *testing.T) {
 	f := setup(t)
-	f.tokens.live = []idptokens.Live{{TokenID: "orphan", ContextKind: refinement.TokenKind}}
+	f.item("alpha", "TICKET", "kept", "REPORTED")
+	f.open(f.item("alpha", "TICKET", "gone", "REPORTED"))
+	if _, err := f.env.Deps.DB.Exec(bg, "delete from entity where id = 'gone'"); err != nil {
+		t.Fatal(err)
+	}
+	swept := func() bool {
+		_, err := f.q.GetRefinementByEntity(bg, "gone")
+		return errors.Is(err, pgx.ErrNoRows)
+	}
 	ctx, cancel := context.WithCancel(bg)
 	done := make(chan struct{})
 	go func() { refinement.Rooms{D: f.env.Deps}.Upkeep(ctx); close(done) }()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if len(f.tokens.gone()) > 0 {
+		if swept() {
 			break
 		}
 	}
 	cancel()
 	<-done
-	if gone := f.tokens.gone(); len(gone) != 1 {
-		t.Fatal("the boot pass reconciles", gone)
+	if !swept() {
+		t.Fatal("the boot pass sweeps")
 	}
 	// A pass that fails is a warning, and the loop goes on until the end.
 	f.env.Deps.DB.Close()

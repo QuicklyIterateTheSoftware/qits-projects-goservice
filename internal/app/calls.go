@@ -115,8 +115,8 @@ func unread(err error) error {
 // bodyNames are the names callers know the bodies by, from the message of a
 // member of another type.
 var bodyNames = map[string]string{
-	"CapabilityReportRequest": "agentconfig.CapabilityReport", "CatalogEntryRequest": "agentconfig.EntryRequest",
-	"CreateProjectRequest": "projects.CreateRequest", "HarnessCapabilityReport": "agentconfig.HarnessReport",
+	"CatalogEntryRequest":  "agentconfig.EntryRequest",
+	"CreateProjectRequest": "projects.CreateRequest",
 	"McpAttachmentRequest": "agentconfig.AttachmentRequest", "NewAttachment": "refinement.image", "NewDesign": "refinement.newDesign",
 	"SaveRequest": "refinement.draftWrite", "SurfaceUpdateRequest": "agentconfig.SurfaceRequest", "UpdateDesign": "refinement.designUpdate",
 }

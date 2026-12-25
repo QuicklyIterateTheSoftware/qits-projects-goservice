@@ -107,14 +107,6 @@ func TestNamedAgents(t *testing.T) {
 	if l, _ := q.ListNamedAgents(bg, "p"); len(l) != 2 || l[0].Name != "another" {
 		t.Fatal("by name", l)
 	}
-	run(t, pool, "update named_agent set token_subject = 'tok-n1' where project_id = 'p' and name = 'ui-builder'")
-	if got, err := q.FindNamedAgentBySubject(bg, store.FindNamedAgentBySubjectParams{ProjectID: "p", TokenSubject: ptr("tok-n1")}); err != nil || got != "ui-builder" {
-		t.Fatal(got, err)
-	}
-	if _, err := q.FindNamedAgentBySubject(bg, store.FindNamedAgentBySubjectParams{ProjectID: "q", TokenSubject: ptr("tok-n1")}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal("a subject of another project", err)
-	}
-
 	_ = q.SetNamedAgentDemand(bg, store.SetNamedAgentDemandParams{ProjectID: "p", Name: "ui-builder", LastDemandAt: ptr(at(5))})
 	_ = q.SetNamedAgentSessionID(bg, store.SetNamedAgentSessionIDParams{ProjectID: "p", Name: "ui-builder", SessionID: ptr("s")})
 	if l, _ := q.ListNamedAgents(bg, "p"); !l[1].LastDemandAt.Equal(at(5)) || *l[1].SessionID != "s" || l[0].SessionID != nil {

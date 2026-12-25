@@ -71,11 +71,6 @@ func (a API) GetAgentCapabilities(ctx context.Context, call apigen.GetAgentCapab
 	return app.Refusals[apigen.GetAgentCapabilitiesAnswer]{}.Of(a.getAgentCapabilities(ctx, call))
 }
 
-// ReportAgentCapabilities answers PUT /projects/api/agent-capabilities.
-func (a API) ReportAgentCapabilities(ctx context.Context, call apigen.ReportAgentCapabilitiesCall) (apigen.ReportAgentCapabilitiesAnswer, error) {
-	return app.Refusals[apigen.ReportAgentCapabilitiesAnswer]{400: apigen.ReportAgentCapabilities400, 413: apigen.ReportAgentCapabilities413}.Of(a.reportAgentCapabilities(ctx, call))
-}
-
 // GetAgentConfiguration answers GET /projects/api/agent-configuration.
 func (a API) GetAgentConfiguration(ctx context.Context, call apigen.GetAgentConfigurationCall) (apigen.GetAgentConfigurationAnswer, error) {
 	return app.Refusals[apigen.GetAgentConfigurationAnswer]{}.Of(a.getAgentConfiguration(ctx, call))

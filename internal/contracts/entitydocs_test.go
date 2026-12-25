@@ -60,7 +60,7 @@ var entityDocs = entitydocs.Options{
 		"agent_surface_external_mcp_attachment": entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration", "getAgentConfigurationDocument"),
 		"agent_mcp_catalog_entry":               entitydocs.Domain("listAgentMcpCatalog", "getAgentMcpCatalogEntry", "saveAgentMcpCatalogEntry", "getAgentConfiguration", "getAgentConfigurationDocument"),
 		"agent_mcp_credential":                  entitydocs.Domain("listAgentMcpCredentials", "setAgentMcpCredential"),
-		"agent_harness_capability":              entitydocs.Domain("getAgentCapabilities", "reportAgentCapabilities"),
+		"agent_harness_capability":              entitydocs.Domain("getAgentCapabilities"),
 		// refinement rooms
 		"refinement": entitydocs.Domain("listProjectRefinements", "getRefinement", "getWorkRefinement",
 			"startWorkRefinement", "ensureRefinementSession"),

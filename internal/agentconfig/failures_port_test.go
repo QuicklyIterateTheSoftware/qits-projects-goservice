@@ -73,7 +73,6 @@ func TestAQueryThatFailsMidwayIsAnError(t *testing.T) {
 		{"agent_surface_configuration", "PUT", "/agent-surfaces/epic.agent", func() any { return work("") }, nil},
 		{"agent_surface_configuration_revision", "PUT", "/agent-surfaces/epic.agent", func() any { return work("") }, nil},
 		{"agent_surface_configuration_revision", "GET", "/agent-configuration/document", nil, system},
-		{"agent_harness_capability", "PUT", "/agent-capabilities", func() any { return report("1", map[string]any{"harness": "KIMI"}) }, nil},
 	} {
 		t.Run(c.table+" "+c.method+" "+c.path, func(t *testing.T) {
 			f := attached(t)
@@ -98,9 +97,13 @@ func TestAQueryThatFailsMidwayIsAnError(t *testing.T) {
 	}
 }
 
-// The in-process writes the boot makes fail the same way.
-func TestABootWriteThatFailsMidwayIsAnError(t *testing.T) {
+// The in-process writes of the boot and of the desk keeper fail the same way.
+func TestAnInProcessWriteThatFailsMidwayIsAnError(t *testing.T) {
 	f := attached(t)
+	f.away("agent_harness_capability")
+	if _, err := f.record(report("1", map[string]any{"harness": "KIMI"})); err == nil {
+		t.Fatal("a report without its table")
+	}
 	f.sql("update agent_surface_configuration set system_prompt = 'old' where surface_key = 'epic.chat'")
 	f.away("agent_surface_mcp_attachment")
 	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "epic.chat", "old", "new"); wrote || err == nil {

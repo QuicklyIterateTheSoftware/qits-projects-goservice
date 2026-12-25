@@ -8,23 +8,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// MintGrace is how young a token may be before the reconcile revokes it (Java
-// RefinementTokenReconcile.MINT_GRACE).
-const MintGrace = 5 * time.Minute
-
 // UpkeepInterval is how often Upkeep runs after the boot (Java
-// qits.projects.refinement-credentials.reconcile-interval and
 // qits.projects.refinement-orphans.sweep-interval).
 const UpkeepInterval = time.Hour
 
-// Upkeep reconciles the rooms' tokens and sweeps the orphaned rooms at boot
-// and every UpkeepInterval, until ctx ends. A failed pass is a warning; the
-// next one retries.
+// Upkeep sweeps the orphaned rooms at boot and every UpkeepInterval, until ctx
+// ends. A failed pass is a warning; the next one retries.
 func (r Rooms) Upkeep(ctx context.Context) {
 	tick := time.NewTicker(UpkeepInterval)
 	defer tick.Stop()
 	for {
-		r.Reconcile(ctx, r.D.Clock())
 		if _, err := r.Sweep(ctx); err != nil {
 			r.D.Log.Warn("the orphaned refinement sweep failed; retried on the next interval", "error", err)
 		}
@@ -34,28 +27,6 @@ func (r Rooms) Upkeep(ctx context.Context) {
 		case <-tick.C:
 		}
 	}
-}
-
-// Reconcile revokes the refinement tokens this service still has at qits-idp
-// (Java RefinementTokenReconcile.reconcile): it mints none any more, the rooms'
-// agents run on what qits-workspaces mints (qits-4856). A listing that failed
-// revokes nothing.
-func (r Rooms) Reconcile(ctx context.Context, now time.Time) (revoked int) {
-	tokens := r.D.IdpTokensOf()
-	live, ok := tokens.List(ctx)
-	if !ok {
-		return 0
-	}
-	for _, t := range live {
-		if t.ContextKind != TokenKind || (!t.CreatedAt.IsZero() && t.CreatedAt.After(now.Add(-MintGrace))) {
-			continue
-		}
-		if tokens.Delete(ctx, t.TokenID) {
-			r.D.Log.Info("revoked a refinement token from when this service ran the rooms", "token", t.TokenID, "refinement", t.ContextID)
-			revoked++
-		}
-	}
-	return revoked
 }
 
 // Sweep discards the rooms whose work item is gone (Java

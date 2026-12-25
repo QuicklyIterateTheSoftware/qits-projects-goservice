@@ -63,10 +63,8 @@ func (r Reply) write(w http.ResponseWriter) {
 	writeMessage(w, r.Status, r.Message)
 }
 
-// resolver tells which named agent a token subject is. The subjects on the
-// desk's and the named agents' own rows are of tokens this service minted
-// before qits-workspaces ran the agents (qits-4854): older comments and audit
-// entries carry them.
+// resolver tells which named agent a token subject is, by the agents
+// qits-workspaces runs.
 type resolver struct{ s *Service }
 
 // Resolve is the name subject goes by in the project.
@@ -74,21 +72,10 @@ func (r resolver) Resolve(ctx context.Context, projectID, subject string) (strin
 	if subject == "" {
 		return "", false
 	}
-	q := r.s.q()
-	// A refinement session is no named agent on either side.
-	if a, err := q.FindRunnerAgentBySubject(ctx, store.FindRunnerAgentBySubjectParams{ProjectID: projectID, TokenSubject: subject}); err == nil {
+	// A refinement session is no named agent.
+	if a, err := r.s.q().FindRunnerAgentBySubject(ctx, store.FindRunnerAgentBySubjectParams{ProjectID: projectID, TokenSubject: subject}); err == nil {
 		if named, ok := findAgent(a.Name); ok {
 			return named.Name, true
-		}
-	}
-	if name, err := q.FindNamedAgentBySubject(ctx, store.FindNamedAgentBySubjectParams{ProjectID: projectID, TokenSubject: &subject}); err == nil {
-		return name, true
-	}
-	if row, ok, err := r.s.deskOf(ctx, projectID); err == nil && ok {
-		for _, s := range []*string{row.SessionTokenSubject, row.DeliveryTokenSubject, row.TokenSubject} {
-			if s != nil && *s == subject {
-				return DeskAgent.Name, true
-			}
 		}
 	}
 	return "", false

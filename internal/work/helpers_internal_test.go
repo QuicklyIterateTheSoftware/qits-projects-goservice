@@ -122,6 +122,7 @@ func TestAuthorName(t *testing.T) {
 	for author, want := range map[string]string{
 		person: "dana", "dana": "dana", agent: "adhoc-fox", "qits-projects": "qits-projects",
 		"tok-desk-delivery-8273c743-e0bb-4d93-90d4-Z5u0": "desk", "01a2a4d6-0000-7000-8000-000000000002": "",
+		"tok-agent-container-01a2-Z5u0": "desk", "tok-named-agent-01a2-Z5u0": "ui-builder",
 		"tok-workspace-agent-01a2a338-dcad-72ca-8649-d6a18e069b78": "",
 	} {
 		if got := s.authorName(t.Context(), "", author); (got == nil) != (want == "") || got != nil && *got != want {

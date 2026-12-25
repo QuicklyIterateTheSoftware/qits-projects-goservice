@@ -79,13 +79,11 @@ func TestTheDrops(t *testing.T) {
 		t.Fatal("delivery off")
 	}
 	f.exec("update project set delivery_enabled = true where id = 'p1'")
-	f.exec("insert into front_desk (project_id, delivery_token_subject, session_token_subject, token_subject) values ('p1', 'sub-d', 'sub-s', 'sub-t')")
-	// The desk's token where qits-workspaces runs it (qits-4854); a refinement session's is not the desk's.
+	// The desk's token; a refinement session's is not the desk's.
 	f.exec(`insert into runner_agent (project_id, name, agent_id, token_subject) values
-		('p1', 'desk', 'a-1', 'sub-elsewhere'), ('p1', 'refinement-qits-9', 'a-2', 'sub-other')`)
-	for _, by := range []string{"sub-d", "sub-s", "sub-t", "sub-elsewhere"} {
-		f.on("EntityTransitioned", verified("p1", 1, "x", by))
-		f.on("EntityTransitioned", verified("p2", 1, "x", by))
+		('p1', 'desk', 'a-1', 'sub-desk'), ('p1', 'refinement-qits-9', 'a-2', 'sub-other')`)
+	for _, p := range []string{"p1", "p2"} {
+		f.on("EntityTransitioned", verified(p, 1, "x", "sub-desk"))
 	}
 	if len(f.windows("p1")) != 0 {
 		t.Fatal("caused by the desk")

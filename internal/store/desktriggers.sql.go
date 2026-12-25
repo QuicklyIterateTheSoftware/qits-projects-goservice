@@ -56,8 +56,7 @@ func (q *Queries) AdmitDeskTriggerEvent(ctx context.Context, arg AdmitDeskTrigge
 
 const claimOwedDeskTriggerWindow = `-- name: ClaimOwedDeskTriggerWindow :one
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window
 where id = $1 and state = 'OWED'
     and (message is null or last_attempt_at is not null or closed_at <= $2)
@@ -69,12 +68,33 @@ type ClaimOwedDeskTriggerWindowParams struct {
 	UntriedSince *time.Time
 }
 
+type ClaimOwedDeskTriggerWindowRow struct {
+	ID              string
+	ProjectID       string
+	OpenedAt        time.Time
+	State           string
+	Message         *string
+	ClosedAt        *time.Time
+	Attempts        int32
+	LastAttemptAt   *time.Time
+	LastStatus      *int32
+	LastDetail      *string
+	AcceptedAt      *time.Time
+	CommandID       *string
+	QueuePosition   *int32
+	SentAt          *time.Time
+	NudgedAt        *time.Time
+	ConfirmedAt     *time.Time
+	Issue           *string
+	IssueResolvedAt *time.Time
+}
+
 // The OWED window, locked while it is typed; none when another process types
 // it. The version before (qits-5067) types without the lock, but writes the
 // message first: one never tried is left to it until it had its time.
-func (q *Queries) ClaimOwedDeskTriggerWindow(ctx context.Context, arg ClaimOwedDeskTriggerWindowParams) (DeskTriggerWindow, error) {
+func (q *Queries) ClaimOwedDeskTriggerWindow(ctx context.Context, arg ClaimOwedDeskTriggerWindowParams) (ClaimOwedDeskTriggerWindowRow, error) {
 	row := q.db.QueryRow(ctx, claimOwedDeskTriggerWindow, arg.ID, arg.UntriedSince)
-	var i DeskTriggerWindow
+	var i ClaimOwedDeskTriggerWindowRow
 	err := row.Scan(
 		&i.ID,
 		&i.ProjectID,
@@ -94,7 +114,6 @@ func (q *Queries) ClaimOwedDeskTriggerWindow(ctx context.Context, arg ClaimOwedD
 		&i.ConfirmedAt,
 		&i.Issue,
 		&i.IssueResolvedAt,
-		&i.QueueSeenAt,
 	)
 	return i, err
 }
@@ -230,14 +249,34 @@ func (q *Queries) FindToldWaitWindow(ctx context.Context, arg FindToldWaitWindow
 
 const getDeskTriggerWindow = `-- name: GetDeskTriggerWindow :one
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window where id = $1
 `
 
-func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTriggerWindow, error) {
+type GetDeskTriggerWindowRow struct {
+	ID              string
+	ProjectID       string
+	OpenedAt        time.Time
+	State           string
+	Message         *string
+	ClosedAt        *time.Time
+	Attempts        int32
+	LastAttemptAt   *time.Time
+	LastStatus      *int32
+	LastDetail      *string
+	AcceptedAt      *time.Time
+	CommandID       *string
+	QueuePosition   *int32
+	SentAt          *time.Time
+	NudgedAt        *time.Time
+	ConfirmedAt     *time.Time
+	Issue           *string
+	IssueResolvedAt *time.Time
+}
+
+func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (GetDeskTriggerWindowRow, error) {
 	row := q.db.QueryRow(ctx, getDeskTriggerWindow, id)
-	var i DeskTriggerWindow
+	var i GetDeskTriggerWindowRow
 	err := row.Scan(
 		&i.ID,
 		&i.ProjectID,
@@ -257,7 +296,6 @@ func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTrig
 		&i.ConfirmedAt,
 		&i.Issue,
 		&i.IssueResolvedAt,
-		&i.QueueSeenAt,
 	)
 	return i, err
 }
@@ -508,14 +546,34 @@ func (q *Queries) ListUnmatchedDeskTriggerLines(ctx context.Context, arg ListUnm
 
 const lockDeskTriggerWindow = `-- name: LockDeskTriggerWindow :one
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,
-    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at,
-    queue_seen_at
+    last_detail, accepted_at, command_id, queue_position, sent_at, nudged_at, confirmed_at, issue, issue_resolved_at
 from desk_trigger_window where id = $1 for update
 `
 
-func (q *Queries) LockDeskTriggerWindow(ctx context.Context, id string) (DeskTriggerWindow, error) {
+type LockDeskTriggerWindowRow struct {
+	ID              string
+	ProjectID       string
+	OpenedAt        time.Time
+	State           string
+	Message         *string
+	ClosedAt        *time.Time
+	Attempts        int32
+	LastAttemptAt   *time.Time
+	LastStatus      *int32
+	LastDetail      *string
+	AcceptedAt      *time.Time
+	CommandID       *string
+	QueuePosition   *int32
+	SentAt          *time.Time
+	NudgedAt        *time.Time
+	ConfirmedAt     *time.Time
+	Issue           *string
+	IssueResolvedAt *time.Time
+}
+
+func (q *Queries) LockDeskTriggerWindow(ctx context.Context, id string) (LockDeskTriggerWindowRow, error) {
 	row := q.db.QueryRow(ctx, lockDeskTriggerWindow, id)
-	var i DeskTriggerWindow
+	var i LockDeskTriggerWindowRow
 	err := row.Scan(
 		&i.ID,
 		&i.ProjectID,
@@ -535,7 +593,6 @@ func (q *Queries) LockDeskTriggerWindow(ctx context.Context, id string) (DeskTri
 		&i.ConfirmedAt,
 		&i.Issue,
 		&i.IssueResolvedAt,
-		&i.QueueSeenAt,
 	)
 	return i, err
 }
@@ -593,7 +650,7 @@ func (q *Queries) OpenDeskTriggerWindow(ctx context.Context, arg OpenDeskTrigger
 const saveDeskTriggerWindow = `-- name: SaveDeskTriggerWindow :exec
 update desk_trigger_window set state = $2, message = $3, closed_at = $4, attempts = $5, last_attempt_at = $6,
     last_status = $7, last_detail = $8, accepted_at = $9, command_id = $10, queue_position = $11, sent_at = $12,
-    nudged_at = $13, confirmed_at = $14, issue = $15, issue_resolved_at = $16, queue_seen_at = $17
+    nudged_at = $13, confirmed_at = $14, issue = $15, issue_resolved_at = $16
 where id = $1
 `
 
@@ -614,7 +671,6 @@ type SaveDeskTriggerWindowParams struct {
 	ConfirmedAt     *time.Time
 	Issue           *string
 	IssueResolvedAt *time.Time
-	QueueSeenAt     *time.Time
 }
 
 func (q *Queries) SaveDeskTriggerWindow(ctx context.Context, arg SaveDeskTriggerWindowParams) error {
@@ -635,7 +691,6 @@ func (q *Queries) SaveDeskTriggerWindow(ctx context.Context, arg SaveDeskTrigger
 		arg.ConfirmedAt,
 		arg.Issue,
 		arg.IssueResolvedAt,
-		arg.QueueSeenAt,
 	)
 	return err
 }

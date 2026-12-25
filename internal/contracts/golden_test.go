@@ -49,7 +49,7 @@ var served = []string{
 	"deleteAgentMcpCatalogEntry", "listAgentMcpCredentials", "setAgentMcpCredential",
 	"deleteAgentMcpCredential",
 	// qits-3394: the harness capabilities.
-	"getAgentCapabilities", "reportAgentCapabilities",
+	"getAgentCapabilities",
 	// qits-3394: the agent configuration document.
 	"getAgentConfiguration", "getAgentConfigurationDocument",
 	// qits-3394: a project's agent configuration repository, behind the repository stub.

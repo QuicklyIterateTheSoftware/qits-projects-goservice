@@ -41,23 +41,21 @@ func (l *logs) String() string {
 }
 
 type fixture struct {
-	t      *testing.T
-	env    *testkit.Env
-	svc    *desk.Service
-	q      *store.Queries
-	tokens *testkit.Tokens
-	log    *logs
-	admin  string
+	t     *testing.T
+	env   *testkit.Env
+	svc   *desk.Service
+	q     *store.Queries
+	log   *logs
+	admin string
 }
 
 // setup runs the service with project p-alpha (slug alpha); no Runner runs its
 // agents unless a configure says so.
 func setup(t *testing.T, configure ...func(f *fixture) func(*app.Deps)) *fixture {
 	t.Helper()
-	f := &fixture{t: t, tokens: &testkit.Tokens{}, log: &logs{}}
+	f := &fixture{t: t, log: &logs{}}
 	f.env = testkit.StartWith(t, func(d *app.Deps) {
 		d.Config.Domain = "example.test"
-		d.Tokens = f.tokens
 		d.Log = slog.New(slog.NewTextHandler(f.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		for _, c := range configure {
 			c(f)(d)
