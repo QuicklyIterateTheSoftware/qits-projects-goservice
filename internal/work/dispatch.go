@@ -405,7 +405,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 	s.D.Log.Info("dispatched an agent", "agent", made.AgentID, "item", recorded.ID, "phase", phase, "mode", mode.String(),
 		"branch", t.branch)
 	return Dispatch{EntityID: recorded.ID, QualifiedID: q, Archetype: recorded.Archetype, Phase: phase, Mode: mode, AgentID: made.AgentID,
-		WorkspaceRowID: made.WorkspaceRowID, RepositoryID: t.repositoryID, RepositoryName: t.repositoryName, Branch: t.branch, Fresh: made.Fresh,
+		WorkspaceRowID: made.WorkspaceRowID, RepositoryName: t.repositoryName, Branch: t.branch, Fresh: made.Fresh,
 		AgentLaunch: made.AgentLaunch, Assignee: recorded.Assignee}, nil
 }
 

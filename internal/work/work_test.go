@@ -586,7 +586,7 @@ func TestList(t *testing.T) {
 	code, raw := f.env.Call(t, "GET", api+"/projects/p-alpha/work", f.admin, nil)
 	var env struct{ Entities []json.RawMessage }
 	_ = json.Unmarshal(raw, &env)
-	want := "id archetype projectSlug number qualifiedId title excerpt slug status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
+	want := "id archetype projectSlug number qualifiedId title excerpt slug status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
 	if got := strings.Join(keys(env.Entities[0]), " "); code != 200 || got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}

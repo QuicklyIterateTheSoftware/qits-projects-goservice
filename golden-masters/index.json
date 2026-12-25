@@ -97,7 +97,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -300,7 +299,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -609,7 +607,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -728,7 +725,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -1653,9 +1649,7 @@
           "file": "a-project-with-ideas/archiveIdea.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
-              "$.enabledBy"
+              "$.projectId"
             ],
             "instants": [
               "$.archivedAt",
@@ -1717,9 +1711,7 @@
           "frozen": {
             "ids": [
               "$.id",
-              "$.projectId",
-              "$.inspired[*].id",
-              "$.enables[*].id"
+              "$.projectId"
             ],
             "instants": [
               "$.createdAt",
@@ -1743,8 +1735,7 @@
             "ids": [
               "$.id",
               "$.projectId",
-              "$.slugScope",
-              "$.inspiredBy"
+              "$.slugScope"
             ],
             "instants": [
               "$.createdAt",
@@ -1768,9 +1759,7 @@
           "file": "a-project-with-ideas/listIdeas.json",
           "frozen": {
             "ids": [
-              "$.ideas[*].id",
-              "$.ideas[*].projectId",
-              "$.ideas[*].enabledBy"
+              "$.ideas[*].projectId"
             ],
             "instants": [
               "$.ideas[*].createdAt",
@@ -1794,9 +1783,7 @@
           "file": "a-project-with-ideas/patchIdea.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.projectId",
-              "$.enabledBy"
+              "$.projectId"
             ],
             "instants": [
               "$.createdAt",
@@ -1820,7 +1807,6 @@
           "file": "a-project-with-ideas/unarchiveIdea.json",
           "frozen": {
             "ids": [
-              "$.id",
               "$.projectId"
             ],
             "instants": [
@@ -1859,7 +1845,6 @@
           "file": "a-project-with-no-work/createIdea.json",
           "frozen": {
             "ids": [
-              "$.id",
               "$.projectId"
             ],
             "instants": [
@@ -2029,7 +2014,6 @@
           "file": "a-project-with-three-ideas-one-with-a-priority/patchIdea.json",
           "frozen": {
             "ids": [
-              "$.id",
               "$.projectId"
             ],
             "instants": [
@@ -2055,9 +2039,7 @@
           "status": 200,
           "file": "a-project-with-three-ideas-one-with-a-priority/reprioritizeIdea.json",
           "frozen": {
-            "ids": [
-              "$.items[*].id"
-            ],
+            "ids": [],
             "instants": [],
             "strings": [
               "$.items[*].qualifiedId"
@@ -2163,7 +2145,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -2235,8 +2216,7 @@
           "file": "a-ready-for-dev-epic/dispatchWork.json",
           "frozen": {
             "ids": [
-              "$.dispatch.entityId",
-              "$.dispatch.repositoryId"
+              "$.dispatch.entityId"
             ],
             "instants": [],
             "strings": [
@@ -2383,8 +2363,7 @@
           "file": "a-ready-for-dev-ticket/dispatchWork.json",
           "frozen": {
             "ids": [
-              "$.dispatch.entityId",
-              "$.dispatch.repositoryId"
+              "$.dispatch.entityId"
             ],
             "instants": [],
             "strings": [
@@ -2545,8 +2524,7 @@
           "file": "a-refined-epic/dispatchWork.json",
           "frozen": {
             "ids": [
-              "$.dispatch.entityId",
-              "$.dispatch.repositoryId"
+              "$.dispatch.entityId"
             ],
             "instants": [],
             "strings": [
@@ -2693,8 +2671,7 @@
           "file": "a-refined-ticket/dispatchWork.json",
           "frozen": {
             "ids": [
-              "$.dispatch.entityId",
-              "$.dispatch.repositoryId"
+              "$.dispatch.entityId"
             ],
             "instants": [],
             "strings": [
@@ -3261,8 +3238,7 @@
             "ids": [
               "$.id",
               "$.projectId",
-              "$.slugScope",
-              "$.relatedTo"
+              "$.slugScope"
             ],
             "instants": [
               "$.createdAt",
@@ -3331,8 +3307,7 @@
           "file": "a-reported-epic/dispatchWork.json",
           "frozen": {
             "ids": [
-              "$.dispatch.entityId",
-              "$.dispatch.repositoryId"
+              "$.dispatch.entityId"
             ],
             "instants": [],
             "strings": [
@@ -3828,7 +3803,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -4135,7 +4109,6 @@
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].needs[*].id",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -4221,7 +4194,6 @@
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
               "$.entities[*].needs[*].id",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -4800,7 +4772,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -4902,7 +4873,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -5413,7 +5383,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -5536,7 +5505,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -5682,7 +5650,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -5742,7 +5709,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -5791,7 +5757,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -5946,9 +5911,7 @@
           "frozen": {
             "ids": [
               "$.id",
-              "$.projectId",
-              "$.enabledBy",
-              "$.enabledByIdea.id"
+              "$.projectId"
             ],
             "instants": [
               "$.createdAt",
@@ -6124,8 +6087,7 @@
           "file": "an-implemented-ticket/dispatchWork.json",
           "frozen": {
             "ids": [
-              "$.dispatch.entityId",
-              "$.dispatch.repositoryId"
+              "$.dispatch.entityId"
             ],
             "instants": [],
             "strings": [
@@ -6387,7 +6349,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [
@@ -6572,7 +6533,6 @@
               "$.entities[*].id",
               "$.entities[*].projectId",
               "$.entities[*].slugScope",
-              "$.entities[*].parent",
               "$.entities[*].repositoryId"
             ],
             "instants": [

@@ -148,7 +148,7 @@ func TestMovingTheIdeaReDerivesBoth(t *testing.T) {
 	if f.status(first) != "PLANNED" || f.status(second) != "QUEUED" {
 		t.Fatal("the idea it left and the one it names now:", f.status(first), f.status(second))
 	}
-	if w := f.must(200, "PATCH", "/work/"+ticket, f.admin, map[string]any{"inspiredBy": nil}); w["inspiredBy"] != nil {
+	if w := f.must(200, "PATCH", "/work/"+ticket, f.admin, map[string]any{"inspiredBy": nil}); w["inspiredByQualifiedId"] != nil {
 		t.Fatalf("%v", w)
 	}
 	if f.status(second) != "PLANNED" {
@@ -174,21 +174,21 @@ func TestAFeatureAndATaskNameAnIdeaToo(t *testing.T) {
 	f := setupWithRepository(t)
 	idea := f.idea("For features too")
 	epic := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Epic", "project": "alpha", "inspiredBy": idea})
-	if epic["inspiredBy"] != idea {
+	if epic["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", epic)
 	}
 	feature := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "FEATURE", "parent": epic["qualifiedId"], "title": "A part",
 		"inspiredBy": idea})
-	if feature["inspiredBy"] != idea {
+	if feature["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", feature)
 	}
 	fid := feature["id"].(string)
-	if w := f.must(200, "GET", "/work/"+fid, f.agent, nil); w["inspiredBy"] != idea {
+	if w := f.must(200, "GET", "/work/"+fid, f.agent, nil); w["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", w)
 	}
 	task := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TASK", "parent": feature["qualifiedId"], "title": "Do it",
 		"repositoryId": "repo-a"})["id"].(string)
-	if w := f.must(200, "PATCH", "/work/"+task, f.admin, map[string]any{"inspiredBy": idea}); w["inspiredBy"] != idea {
+	if w := f.must(200, "PATCH", "/work/"+task, f.admin, map[string]any{"inspiredBy": idea}); w["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", w)
 	}
 	archetypes := func() []string {
@@ -222,7 +222,7 @@ func TestTheWholeStateDoorKeepsAndReDerivesTheIdea(t *testing.T) {
 	if out[ticket].(map[string]any)["archetype"] != "FEATURE" {
 		t.Fatalf("%v", out)
 	}
-	if w := f.must(200, "GET", "/work/"+ticket, f.agent, nil); w["archetype"] != "FEATURE" || w["inspiredBy"] != idea {
+	if w := f.must(200, "GET", "/work/"+ticket, f.agent, nil); w["archetype"] != "FEATURE" || w["inspiredByQualifiedId"] != f.name(idea) {
 		t.Fatalf("%v", w)
 	}
 	d := f.must(200, "GET", "/ideas/"+idea, f.agent, nil)
@@ -241,7 +241,7 @@ func TestTheWholeStateDoorKeepsAndReDerivesTheIdea(t *testing.T) {
 	if f.status(other) != "PLANNED" {
 		t.Fatal("the idea's only work is no longer counted:", f.status(other))
 	}
-	if w := f.must(200, "GET", "/work/"+inspired, f.agent, nil); w["inspiredBy"] != other {
+	if w := f.must(200, "GET", "/work/"+inspired, f.agent, nil); w["inspiredByQualifiedId"] != f.name(other) {
 		t.Fatalf("the transition keeps the idea: %v", w)
 	}
 }
@@ -254,13 +254,13 @@ func TestAnArchivedEnablerIsAllowed(t *testing.T) {
 	enabler := f.idea("Archived enabler")
 	f.must(200, "POST", "/ideas/"+enabler+"/archive", f.desk, map[string]any{"reason": "parked"})
 	enabled := f.must(201, "POST", "/ideas", f.desk, map[string]any{"projectId": "p-alpha", "title": "Still enabled", "enabledBy": enabler})
-	if enabled["enabledBy"] != enabler {
+	if enabled["enabledByQualifiedId"] != f.name(enabler) {
 		t.Fatalf("%v", enabled)
 	}
-	id := enabled["id"].(string)
+	id := f.id(enabled)
 	f.refused(400, "enabledBy names no idea: nope", "PATCH", "/ideas/"+id, f.desk, map[string]any{"enabledBy": "nope"})
 	f.refused(400, "enabledBy must not be blank; null clears it", "PATCH", "/ideas/"+id, f.desk, map[string]any{"enabledBy": " "})
-	if out := f.must(200, "PATCH", "/ideas/"+id, f.desk, map[string]any{"enabledBy": nil}); out["enabledBy"] != nil {
+	if out := f.must(200, "PATCH", "/ideas/"+id, f.desk, map[string]any{"enabledBy": nil}); out["enabledByQualifiedId"] != nil {
 		t.Fatalf("%v", out)
 	}
 	// A caller without a name is announced as no one.
@@ -289,7 +289,7 @@ func TestADropAnnouncesWhatMoved(t *testing.T) {
 	a, b, c, d := f.idea("A"), f.idea("B"), f.idea("C"), f.idea("D")
 	f.must(200, "PATCH", "/ideas/"+a, f.admin, map[string]any{"priority": 2})
 	listed := func() string {
-		return fmt.Sprint(ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any)))
+		return fmt.Sprint(f.ids(f.must(200, "GET", "/ideas?project=alpha", f.agent, nil)["ideas"].([]any)))
 	}
 	if listed() != fmt.Sprint([]string{a, b, c, d}) {
 		t.Fatal(listed())
@@ -298,7 +298,7 @@ func TestADropAnnouncesWhatMoved(t *testing.T) {
 		var out []string
 		for _, i := range items {
 			m := i.(map[string]any)
-			out = append(out, fmt.Sprintf("%s=%v", m["id"], m["priority"]))
+			out = append(out, fmt.Sprintf("%s=%v", f.id(m), m["priority"]))
 		}
 		return fmt.Sprint(out)
 	}

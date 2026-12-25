@@ -1,11 +1,9 @@
 package work
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
@@ -65,25 +63,11 @@ func (s Service) auditOf(ctx context.Context, named string) ([]AuditEntry, error
 	return out, nil
 }
 
-// references are the agents of an item of the project with this slug as the API
-// answers them. This API names a repository by its id too, which the git host
-// has for its name; "" when it is not known.
-func (s Service) references(ctx context.Context, slug string, agents []workspaces.Agent) []WorkspaceRef {
-	projectOf := func(a workspaces.Agent) string { return cmp.Or(a.Repository.ProjectSlug, slug) }
-	names := map[string][]string{} // by project
-	for _, a := range agents {
-		if p, n := projectOf(a), a.Repository.Name; n != "" && !slices.Contains(names[p], n) {
-			names[p] = append(names[p], n)
-		}
-	}
-	ids := map[string]map[string]string{}
-	for p, wanted := range names {
-		ids[p] = s.D.RepositoryIDs(ctx, p, wanted...)
-	}
+// references are the agents of an item as the API answers them.
+func references(agents []workspaces.Agent) []WorkspaceRef {
 	out := make([]WorkspaceRef, len(agents))
 	for i, a := range agents {
-		out[i] = WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID,
-			RepositoryID: ids[projectOf(a)][a.Repository.Name], RepositoryName: blankToNil(&a.Repository.Name),
+		out[i] = WorkspaceRef{AgentID: a.AgentID, WorkspaceRowID: a.WorkspaceRowID, RepositoryName: blankToNil(&a.Repository.Name),
 			WorkspaceID: a.EntityID, Branch: a.WrapperBranch, Status: a.State}
 	}
 	return out
@@ -100,7 +84,7 @@ func (s Service) workspacesOf(ctx context.Context, e store.Entity) []WorkspaceRe
 	if !dispatched(e.Archetype) {
 		return []WorkspaceRef{}
 	}
-	return s.references(ctx, s.slugOf(ctx, e.ProjectID), s.agentsFor(ctx, e))
+	return references(s.agentsFor(ctx, e))
 }
 
 // projectWorkspaces is GET /projects/{project}/work/workspaces: one entry
@@ -127,7 +111,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	byID := workspaces.ByItem(s.D.Log, s.D.Agents().AgentsFor(ctx, items), items...)
 	for _, r := range rows {
 		if agents, ok := byID[r.ID]; ok {
-			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: s.references(ctx, p.Slug, agents)})
+			out = append(out, WorkWorkspaces{QualifiedID: r.QualifiedID, Workspaces: references(agents)})
 		}
 	}
 	return out, nil

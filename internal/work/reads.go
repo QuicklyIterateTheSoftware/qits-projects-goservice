@@ -47,6 +47,7 @@ func (s Service) get(ctx context.Context, e store.Entity) (Item, error) {
 // feature's tasks, in position order, with their needs.
 func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, error) {
 	out := []Item{}
+	var of []*row
 	kind := lifecycle.ChildKind(parent.Archetype)
 	if kind == "" {
 		return out, nil
@@ -77,11 +78,11 @@ func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, err
 		}
 		it := r.wire(slug, now)
 		withNeeds(&it, needs[id], slug)
-		out = append(out, it)
+		out, of = append(out, it), append(of, r)
 	}
-	answered := make([]*Item, len(out))
+	answered := make([]answer[Item], len(out))
 	for i := range out {
-		answered[i] = &out[i]
+		answered[i] = answer[Item]{of[i], &out[i]}
 	}
 	s.named(ctx, answered...)
 	return out, nil
@@ -277,10 +278,10 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 		kept = kept[:limit]
 	}
 	out := make([]Summary, len(kept))
-	answered := make([]*Summary, len(kept))
+	answered := make([]answer[Summary], len(kept))
 	for i, r := range kept {
 		out[i] = r.summary(p.Slug, now, needs[r.ID])
-		answered[i] = &out[i]
+		answered[i] = answer[Summary]{r, &out[i]}
 	}
 	s.namedRows(ctx, p, rows, answered...)
 	return out, nil

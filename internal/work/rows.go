@@ -222,7 +222,7 @@ func (r *row) wire(slug string, now time.Time) Item {
 		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, RepositoryName: nil, ImplementedAt: events.RawPtr(e.ImplementedAt),
 		ImplementingAt: events.RawPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
 		Priority: e.Priority, CreatedAt: events.Raw(e.CreatedAt), UpdatedAt: events.Raw(e.UpdatedAt),
-		InspiredBy: enum.Or(e.InspiredBy), Tags: enum.All(apigen.ParseWorkTag, append([]string{}, r.Tags...)), RelatedTo: enum.Or(e.RelatedTo), ErrorIssue: enum.Or(e.ErrorIssue),
+		Tags: enum.All(apigen.ParseWorkTag, append([]string{}, r.Tags...)), ErrorIssue: enum.Or(e.ErrorIssue),
 		ProjectSlug: nil, StatusBefore: nil, SupersededByQualifiedID: nil, ParentQualifiedID: nil, ChangedBy: nil,
 	}
 	if slug != "" {
@@ -241,21 +241,28 @@ func (r *row) wire(slug string, now time.Time) Item {
 	return it
 }
 
+// answer is a row and its answer, which lacks some of the ids the row has.
+type answer[T Item | Summary] struct {
+	of *row
+	as *T
+}
+
 // named reads the names of what the answers name by id: the qualified ids of a
 // parent, a successor and a related item, and the repository's name. One that
 // cannot be read stays null or absent, as without a slug.
-func (s Service) named(ctx context.Context, answered ...*Item) {
+func (s Service) named(ctx context.Context, answered ...answer[Item]) {
 	refs := make([]itemRef, 0, 3*len(answered))
 	related := make([]*string, len(answered))
 	repositories := map[string][]repositoryRef{}
-	for i, it := range answered {
+	for i, a := range answered {
+		it := a.as
 		refs = append(refs, itemRef{it.Parent, &it.ParentQualifiedID}, itemRef{it.SupersededBy, &it.SupersededByQualifiedID},
-			itemRef{blankToNil(&it.RelatedTo), &related[i]})
+			itemRef{a.of.RelatedTo, &related[i]})
 		repositories[it.ProjectID] = append(repositories[it.ProjectID], repositoryRef{it.RepositoryID, &it.RepositoryName})
 	}
 	s.qualifyAll(ctx, refs)
-	for i, it := range answered {
-		it.RelatedToQualifiedID = enum.Or(related[i])
+	for i, a := range answered {
+		a.as.RelatedToQualifiedID = enum.Or(related[i])
 	}
 	for projectID, refs := range repositories {
 		s.nameRepositories(ctx, s.slugOf(ctx, projectID), refs)
@@ -264,15 +271,16 @@ func (s Service) named(ctx context.Context, answered ...*Item) {
 
 // namedRows is named for rows of the project's list. known are rows already
 // read: what they name costs no query.
-func (s Service) namedRows(ctx context.Context, p store.Project, known []*row, answered ...*Summary) {
+func (s Service) namedRows(ctx context.Context, p store.Project, known []*row, answered ...answer[Summary]) {
 	numbers := make(map[string]int64, len(known))
 	for _, r := range known {
 		numbers[r.ID] = r.Number
 	}
 	var refs []itemRef
 	repositories := make([]repositoryRef, 0, len(answered))
-	for _, it := range answered {
-		for _, ref := range []itemRef{{it.Parent, &it.ParentQualifiedID}, {it.SupersededBy, &it.SupersededByQualifiedID}} {
+	for _, a := range answered {
+		it := a.as
+		for _, ref := range []itemRef{{a.of.Parent, &it.ParentQualifiedID}, {it.SupersededBy, &it.SupersededByQualifiedID}} {
 			if ref.id == nil {
 				continue
 			}
@@ -375,7 +383,7 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 		Title: e.Title, Slug: e.Slug, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType),
 		Impetus: e.Impetus, Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
 		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, RepositoryName: nil, ImplementedAt: events.RawPtr(e.ImplementedAt),
-		ImplementingAt: events.RawPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position, Priority: e.Priority,
+		ImplementingAt: events.RawPtr(e.ImplementingAt), Position: r.Position, Priority: e.Priority,
 		CreatedAt: events.Raw(e.CreatedAt), UpdatedAt: events.Raw(e.UpdatedAt), Tags: enum.All(apigen.ParseWorkTag, r.Tags),
 		Excerpt: nil, StatusBefore: nil, SupersededByQualifiedID: nil, ParentQualifiedID: nil, ChangedBy: nil,
 	}

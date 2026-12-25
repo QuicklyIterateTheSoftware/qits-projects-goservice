@@ -6,7 +6,6 @@
         {
           "agentId": "agent-41",
           "workspaceRowId": 41,
-          "repositoryId": "repo-1",
           "repositoryName": "invoices",
           "workspaceId": null,
           "branch": "ticket/contract-00000001-1",
@@ -15,7 +14,6 @@
         {
           "agentId": "agent-40",
           "workspaceRowId": 40,
-          "repositoryId": "repo-1",
           "repositoryName": "invoices",
           "workspaceId": null,
           "branch": "ticket/contract-00000001-1",
@@ -29,7 +27,6 @@
         {
           "agentId": "agent-42",
           "workspaceRowId": 42,
-          "repositoryId": "repo-1",
           "repositoryName": "invoices",
           "workspaceId": null,
           "branch": "epic/contract-00000001-2",

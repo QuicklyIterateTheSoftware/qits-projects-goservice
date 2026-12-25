@@ -1,6 +1,7 @@
 package work_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -102,7 +103,7 @@ func TestAnswersNameTheRelatedItem(t *testing.T) {
 		made := f.must(201, "POST", "/work", desk, issue(form))
 		got := f.must(200, "GET", "/work/"+str(made, "qualifiedId"), f.admin, nil)
 		for _, m := range []map[string]any{made, got} {
-			if m["relatedTo"] != tk["id"] || m["relatedToQualifiedId"] != "alpha-1" {
+			if f.row(str(m, "id"), "related_to") != tk["id"] || m["relatedToQualifiedId"] != "alpha-1" {
 				t.Fatalf("%s: %v", form, m)
 			}
 		}
@@ -121,14 +122,18 @@ func TestAnswersNameTheRelatedItem(t *testing.T) {
 // A patch of anything else still names the idea.
 func TestAPatchNamesTheInspiringIdea(t *testing.T) {
 	f := setup(t)
-	idea := f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "alpha", "title": "Later"})
+	f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "alpha", "title": "Later"})
+	var id string
+	if err := f.env.Deps.DB.QueryRow(context.Background(), "select id from idea where project_id = $1", f.alpha).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
 	f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "beta", "title": "Far"})
 	f.ticket("alpha", "One") // the ideas have their own numbers
-	for _, form := range []string{"alpha-i-1", str(idea, "id")} {
+	for _, form := range []string{"alpha-i-1", id} {
 		f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"inspiredBy": form})
 		for _, m := range []map[string]any{f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"title": "Two " + form}),
 			f.must(200, "GET", "/work/alpha-1", f.admin, nil)} {
-			if m["inspiredBy"] != idea["id"] || m["inspiredByQualifiedId"] != "alpha-i-1" {
+			if f.row(str(m, "id"), "inspired_by") != id || m["inspiredByQualifiedId"] != "alpha-i-1" {
 				t.Fatalf("%s: %v", form, m)
 			}
 		}
@@ -152,12 +157,12 @@ func TestWorkspacesNameTheRepository(t *testing.T) {
 		{AgentID: "a5", Repository: workspaces.Repository{Name: "alpha-service"}, Item: id}}
 	check := func(got []any) {
 		t.Helper()
-		want := [][2]any{{f.repoA, "alpha-service"}, {"", nil}, {"", "alpha-service"}, {f.repoB, "beta-service"}, {f.repoA, "alpha-service"}}
+		want := []any{"alpha-service", nil, "alpha-service", "beta-service", "alpha-service"}
 		if len(got) != len(want) {
 			t.Fatal(got)
 		}
 		for i, w := range want {
-			if r := got[i].(map[string]any); r["repositoryId"] != w[0] || r["repositoryName"] != w[1] {
+			if r := got[i].(map[string]any); r["repositoryName"] != w {
 				t.Errorf("%v, want %v", r, w)
 			}
 		}
@@ -256,6 +261,61 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 	for _, repo := range []string{"nope", "beta-service", f.repoB} {
 		if code, _ := f.call("PATCH", "/work/alpha-7", f.admin, map[string]any{"repositoryId": repo}); code/100 != 4 {
 			t.Errorf("repository %s: %d", repo, code)
+		}
+	}
+}
+
+// The answers name a thing by its readable id. These technical ids stood beside one and nobody
+// read them, so they were dropped (qits-4936); they do not come back.
+func TestTheDroppedTechnicalIDsStayAway(t *testing.T) {
+	f := setup(t)
+	f.namedRepos()
+	ws := f.workspaces()
+	for _, title := range []string{"First", "Second"} {
+		f.must(201, "POST", "/ideas", f.admin, map[string]any{"project": "alpha", "title": title})
+	}
+	f.must(200, "PATCH", "/ideas/alpha-i-2", f.admin, map[string]any{"enabledBy": "alpha-i-1"})
+	ep := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Plan", "project": "alpha", "inspiredBy": "alpha-i-1"})
+	f.child("alpha-1", "Piece", nil)
+	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
+	f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha", "relatedTo": "alpha-1"})
+	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: str(ep, "id")}}
+
+	first := func(m map[string]any, list string) map[string]any {
+		t.Helper()
+		l, _ := m[list].([]any)
+		if len(l) == 0 {
+			t.Fatalf("no %s: %v", list, m)
+		}
+		return l[0].(map[string]any)
+	}
+	get := func(path string) map[string]any { return f.must(200, "GET", path, f.admin, nil) }
+	idea, enabled := get("/ideas/alpha-i-1"), get("/ideas/alpha-i-2")
+	for _, a := range []struct {
+		what    string
+		answer  map[string]any
+		dropped []string
+		// readable is a field that has to be there, so that the item has what the dropped ones named.
+		readable string
+	}{
+		{"the work list", f.rows("/projects/alpha/work")["alpha-2"], []string{"parent"}, "parentQualifiedId"},
+		{"an epic", get("/work/alpha-1"), []string{"inspiredBy", "relatedTo"}, "inspiredByQualifiedId"},
+		{"an issue", get("/work/alpha-3"), []string{"inspiredBy", "relatedTo"}, "relatedToQualifiedId"},
+		{"an item's workspaces", first(get("/work/alpha-1/workspaces"), "workspaces"), []string{"repositoryId"}, "repositoryName"},
+		{"the ideas", first(get("/ideas?project=alpha"), "ideas"), []string{"id", "enabledBy"}, "qualifiedId"},
+		{"an enabled idea", enabled, []string{"enabledBy"}, "enabledByQualifiedId"},
+		{"the enabling idea", enabled["enabledByIdea"].(map[string]any), []string{"id"}, "qualifiedId"},
+		{"an idea it enables", first(idea, "enables"), []string{"id"}, "qualifiedId"},
+		{"the work an idea inspired", first(idea, "inspired"), []string{"id"}, "qualifiedId"},
+		{"a ranked idea", first(f.must(200, "PUT", "/ideas/alpha-i-2/priority", f.admin, map[string]any{"above": "alpha-i-1"}), "items"), []string{"id"}, "qualifiedId"},
+	} {
+		if v, _ := a.answer[a.readable].(string); v == "" {
+			t.Errorf("%s has no %s: %v", a.what, a.readable, a.answer)
+		}
+		for _, name := range a.dropped {
+			if v, has := a.answer[name]; has {
+				t.Errorf("%s has %s again: %v", a.what, name, v)
+			}
 		}
 	}
 }

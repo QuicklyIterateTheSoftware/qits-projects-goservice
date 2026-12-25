@@ -16,7 +16,7 @@ func TestReconcileAllAtBoot(t *testing.T) {
 	f := setup(t)
 	ok := f.must(201, "POST", "/ideas", f.desk, map[string]any{"projectId": "p-alpha", "title": "Right"})
 	off := f.must(201, "POST", "/ideas", f.desk, map[string]any{"projectId": "p-alpha", "title": "Wrong"})
-	if _, err := f.env.Deps.DB.Exec(context.Background(), "update idea set status = 'DONE' where id = $1", off["id"]); err != nil {
+	if _, err := f.env.Deps.DB.Exec(context.Background(), "update idea set status = 'DONE' where id = $1", f.id(off)); err != nil {
 		t.Fatal(err)
 	}
 	f.env.Bus.Reset()
@@ -26,8 +26,8 @@ func TestReconcileAllAtBoot(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	q := store.New(f.env.Deps.DB)
-	for _, id := range []any{ok["id"], off["id"]} {
-		if row, _ := q.GetIdea(context.Background(), id.(string)); row.Status != "PLANNED" {
+	for _, id := range []string{f.id(ok), f.id(off)} {
+		if row, _ := q.GetIdea(context.Background(), id); row.Status != "PLANNED" {
 			t.Fatal(row.Status)
 		}
 	}
