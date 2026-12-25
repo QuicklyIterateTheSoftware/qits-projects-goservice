@@ -608,8 +608,11 @@ This service publishes its own contracts (qits-3398). They are declared in
 - **The golden masters**, `golden-masters/`. `TestGoldenMasters` (`golden_test.go`) replays each
   recorded interaction: the request, as the recorded caller (the person `dev` with `qits:admin`
   and `qits:system`), in its provider state (`states_test.go`), and compares the answer and the
-  published event names. The set started as the Java recordings of the served operations. A
-  release publishes it as `eu.wohlben.qits:qits-projects-goservice-golden-masters`,
+  published events, names and payloads: `<state>/<operationId>.<Event>.json`, from which a consumer
+  builds the pact of its listener (qits-5244). Events published off the request
+  (`RefinementRoomChanged`, `NamedAgentStateChanged`) are left out. The set started as the Java
+  recordings of the served operations. A release publishes it as
+  `eu.wohlben.qits:qits-projects-goservice-golden-masters`,
   `@qits/projects-goservice-golden-masters` and the Go module
   `qits.<domain>/qits-projects-goservice-golden-masters`, each only when it changed.
 - **The OpenAPI document**, `docs/openapi.yml`: the Java document without the release and

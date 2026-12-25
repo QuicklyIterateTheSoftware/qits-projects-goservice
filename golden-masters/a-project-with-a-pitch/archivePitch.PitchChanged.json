@@ -1,0 +1,12 @@
+{
+  "agentName": "ui-builder",
+  "change": "ARCHIVED",
+  "changedAt": "2026-01-01T00:00:00Z",
+  "pitchId": "00000000-0000-4000-8000-000000000002",
+  "projectId": "contract-00000001",
+  "repositoryId": "00000000-0000-4000-8000-000000000004",
+  "repositoryName": "contract-app",
+  "route": "/work",
+  "screenshot": "work/board-desktop-light.html",
+  "version": 2
+}

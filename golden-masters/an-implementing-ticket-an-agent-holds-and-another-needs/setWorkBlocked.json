@@ -1,0 +1,11 @@
+{
+  "block": {
+    "qualifiedId": "contract-00000001-1",
+    "archetype": "TICKET",
+    "status": "IMPLEMENTING",
+    "blocked": true,
+    "blockSource": "EXPLICIT",
+    "blockReason": "Waiting for the design of the hover card.",
+    "blockedBy": "dana.weber"
+  }
+}

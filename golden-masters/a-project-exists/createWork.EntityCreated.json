@@ -1,0 +1,13 @@
+{
+  "archetype": "TICKET",
+  "changedBy": "dev",
+  "createdAt": "2026-01-01T00:00:00Z",
+  "entityId": "00000000-0000-4000-8000-000000000002",
+  "number": 1,
+  "projectId": "contract-00000001",
+  "qualifiedId": "contract-00000001-1",
+  "rootEntityId": "00000000-0000-4000-8000-000000000002",
+  "rootQualifiedId": "contract-00000001-1",
+  "status": "REPORTED",
+  "title": "remove toggle checkout-v2"
+}

@@ -1,0 +1,53 @@
+{
+  "entities": [
+    {
+      "archetype": "EPIC",
+      "changedBy": "dev",
+      "entityId": "00000000-0000-4000-8000-000000000001",
+      "neededBy": [],
+      "neededByQualifiedIds": [],
+      "number": 1,
+      "projectId": "contract-00000001",
+      "qualifiedId": "contract-00000001-1",
+      "slug": "verified-epic",
+      "status": "DONE",
+      "statusBefore": "VERIFIED",
+      "title": "Verified epic"
+    },
+    {
+      "archetype": "FEATURE",
+      "changedBy": "dev",
+      "entityId": "00000000-0000-4000-8000-000000000003",
+      "neededBy": [],
+      "neededByQualifiedIds": [],
+      "number": 2,
+      "parentId": "00000000-0000-4000-8000-000000000001",
+      "parentQualifiedId": "contract-00000001-1",
+      "position": 0,
+      "projectId": "contract-00000001",
+      "qualifiedId": "contract-00000001-2",
+      "slug": "a-feature",
+      "status": "DONE",
+      "statusBefore": "VERIFIED",
+      "title": "A feature"
+    },
+    {
+      "archetype": "TASK",
+      "changedBy": "dev",
+      "entityId": "00000000-0000-4000-8000-000000000004",
+      "neededBy": [],
+      "neededByQualifiedIds": [],
+      "number": 3,
+      "parentId": "00000000-0000-4000-8000-000000000003",
+      "parentQualifiedId": "contract-00000001-2",
+      "position": 0,
+      "projectId": "contract-00000001",
+      "qualifiedId": "contract-00000001-3",
+      "slug": "a-task",
+      "status": "DONE",
+      "statusBefore": "VERIFIED",
+      "title": "A task"
+    }
+  ],
+  "transitionedAt": "2026-01-01T00:00:00Z"
+}

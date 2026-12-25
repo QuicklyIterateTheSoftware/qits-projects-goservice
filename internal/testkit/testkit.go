@@ -334,6 +334,16 @@ func (b *Bus) Reset() {
 	b.Events = nil
 }
 
+// Take answers the recorded events and forgets them, in one step, so that none
+// published in between is lost.
+func (b *Bus) Take() []eventstream.Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := b.Events
+	b.Events = nil
+	return out
+}
+
 // StartWith runs the whole service for the test; configure, when set,
 // changes the dependencies first (fakes of the other services). The event
 // prefix is empty, so tests see the Java names.

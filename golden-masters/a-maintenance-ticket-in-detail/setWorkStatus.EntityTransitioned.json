@@ -1,0 +1,19 @@
+{
+  "entities": [
+    {
+      "archetype": "TICKET",
+      "changedBy": "dev",
+      "entityId": "00000000-0000-4000-8000-00000000000b",
+      "neededBy": [],
+      "neededByQualifiedIds": [],
+      "number": 11,
+      "projectId": "contract-00000001",
+      "qualifiedId": "contract-00000001-11",
+      "slug": "release-request-for-billing-service-is-stuck",
+      "status": "DROPPED",
+      "statusBefore": "REPORTED",
+      "title": "Release request for billing-service is stuck"
+    }
+  ],
+  "transitionedAt": "2026-01-01T00:00:00Z"
+}

@@ -104,6 +104,8 @@ func TestConsumerPacts(t *testing.T) {
 				DeployedPactsDir: dir,
 				Required:         true,
 				Operations:       served,
+				// An event a consumer reads is published anew, by the recorded request.
+				Golden: golden(),
 				Request: provider.VerifyRequest{
 					ProviderBaseURL: f.url,
 					StateHandlers:   handlers,
