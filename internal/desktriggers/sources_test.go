@@ -100,19 +100,22 @@ func TestReviewMentioned(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	comment := func(author, thread string, edited bool, mentions ...string) map[string]any {
-		return map[string]any{"projectId": "p1", "requestId": "r-1", "releaseRequestQualifiedId": "qits-rr-7",
+		return map[string]any{"projectId": "p1", "releaseRequestQualifiedId": "qits-rr-7",
 			"threadId": thread, "commentId": "0194c0de-0000-7000-8000-000000000001", "edited": edited, "author": author, "mentions": mentions}
 	}
 	f.on("ReleaseRequestThreadCommented", comment("erin", "0194aaaa-bbbb", false, "desk"))
-	f.on("ReleaseRequestThreadCommented", comment("erin", "0194cccc-dddd", true, "dana", "desk"))
+	bySlug := comment("erin", "0194cccc-dddd", true, "dana", "desk")
+	delete(bySlug, "projectId")
+	bySlug["projectSlug"] = "qits"
+	f.on("ReleaseRequestThreadCommented", bySlug)
 	f.on("ReleaseRequestThreadCommented", comment("erin", "0194eeee-ffff", false, "dana"))
 	f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "nope", "releaseRequestQualifiedId": "x-rr-1",
 		"mentions": []string{"desk"}})
 	f.exec("insert into front_desk (project_id, delivery_token_subject, session_token_subject, token_subject) values ('p1', 'sub-d', 'sub-s', 'sub-t')")
 	f.on("ReleaseRequestThreadCommented", comment("sub-s", "0194gggg-hhhh", false, "desk"))
 	got := strings.Join(f.said("p1"), "\n")
-	want := "review-mentioned qits-rr-7 (review thread 0194aaaa; comment from erin) comment 0194c0de r-1\n" +
-		"review-mentioned qits-rr-7 (review thread 0194cccc; edited comment from erin) comment 0194c0de r-1"
+	want := "review-mentioned qits-rr-7 (review thread 0194aaaa; comment from erin) comment 0194c0de <nil>\n" +
+		"review-mentioned qits-rr-7 (review thread 0194cccc; edited comment from erin) comment 0194c0de <nil>"
 	if got != want {
 		t.Fatal(got)
 	}
@@ -388,8 +391,8 @@ func (f *fixture) source(id string) desktriggers.Source {
 }
 
 func requirementChanged(projectID, state string, admits ...string) map[string]any {
-	return map[string]any{"releaseRequestId": "r-7", "releaseRequestQualifiedId": "qits-rr-7", "projectId": projectID,
-		"repoId": "repo", "repoName": "qits-service", "mergedSha": "5eed5eed0123", "requirementId": "manual-review",
+	return map[string]any{"releaseRequestQualifiedId": "qits-rr-7", "projectId": projectID,
+		"repoName": "qits-service", "mergedSha": "5eed5eed0123", "requirementId": "manual-review",
 		"reason": "a person approves", "admits": admits, "excludesAuthors": false, "authors": []string{},
 		"state": state, "changedAt": "2026-12-08T09:58:00Z"}
 }
@@ -409,8 +412,8 @@ func TestApprovalNeeded(t *testing.T) {
 	noRef["releaseRequestQualifiedId"] = ""
 	f.on("ApprovalRequirementChanged", noRef)
 	got := strings.Join(f.said("p1"), "\n")
-	want := "approval-needed qits-rr-7 (waits on agent-review) fold unknown r-7\n" +
-		"approval-needed qits-rr-7 (waits on manual-review: a person approves) fold 5eed5eed r-7"
+	want := "approval-needed qits-rr-7 (waits on agent-review) fold unknown <nil>\n" +
+		"approval-needed qits-rr-7 (waits on manual-review: a person approves) fold 5eed5eed <nil>"
 	if got != want {
 		t.Fatal(got)
 	}
@@ -509,11 +512,22 @@ func TestRequirementOf(t *testing.T) {
 	}
 }
 
+// ofProject is an event of qits-release with its project: the slug alone, or
+// the id alone (p1), as before qits-4876. It has no other technical id.
+func ofProject(project string, event map[string]any) map[string]any {
+	name := "projectSlug"
+	if project == "p1" {
+		name = "projectId"
+	}
+	event[name] = project
+	return event
+}
+
 func stateChanged(projectID, state string, detail any, branches ...string) map[string]any {
-	return map[string]any{"releaseRequestId": "r-9", "releaseRequestQualifiedId": "qits-rr-9", "projectId": projectID,
-		"repoId": "repo", "repoName": "qits-service", "backingBranch": "release/qits-rr-9", "state": state,
+	return ofProject(projectID, map[string]any{"releaseRequestQualifiedId": "qits-rr-9",
+		"repoName": "qits-service", "backingBranch": "release/qits-rr-9", "state": state,
 		"previousState": "FOLDED", "changedAt": "2026-12-08T09:57:00Z", "mergedSha": "c0ffee0012345", "detail": detail,
-		"branches": branches, "version": nil}
+		"branches": branches, "version": nil})
 }
 
 // request-failed: a failed request no active agent owns; one an active
@@ -540,10 +554,10 @@ func TestRequestFailed(t *testing.T) {
 	f.on("ReleaseRequestStateChanged", stateChanged("nope", "REJECTED", nil, "main"))
 	got := f.said("p1")
 	want := []string{
-		"request-failed qits-rr-9 (CONFLICTED; no agent owns maintenance/bump-1) fold c0ffee00 r-9",
-		"request-failed qits-rr-9 (FAILED: " + strings.Repeat("y", 299) + "…; its agent is gone) fold c0ffee00 r-9",
-		"request-failed qits-rr-9 (REJECTED: build red; no agent owns it) fold c0ffee00 r-9",
-		"request-failed qits-rr-9 (REJECTED; no agent owns ticket/qits-5, epic/beta-1) fold c0ffee00 r-9",
+		"request-failed qits-rr-9 (CONFLICTED; no agent owns maintenance/bump-1) fold c0ffee00 <nil>",
+		"request-failed qits-rr-9 (FAILED: " + strings.Repeat("y", 299) + "…; its agent is gone) fold c0ffee00 <nil>",
+		"request-failed qits-rr-9 (REJECTED: build red; no agent owns it) fold c0ffee00 <nil>",
+		"request-failed qits-rr-9 (REJECTED; no agent owns ticket/qits-5, epic/beta-1) fold c0ffee00 <nil>",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatal(strings.Join(got, "\n"))
@@ -558,7 +572,7 @@ func TestRequestFailed(t *testing.T) {
 	ws.AgentsErr = errBoom
 	f.on("ReleaseRequestStateChanged", stateChanged("p1", "FAILED", nil, "ticket/qits-3"))
 	if got := f.said("p1"); len(got) != 5 || !slices.Contains(got,
-		"request-failed qits-rr-9 (FAILED; whether an agent owns it could not be read) fold c0ffee00 r-9") {
+		"request-failed qits-rr-9 (FAILED; whether an agent owns it could not be read) fold c0ffee00 <nil>") {
 		t.Fatal(strings.Join(got, "\n"))
 	}
 }
@@ -597,10 +611,10 @@ func TestRequestFailedResolved(t *testing.T) {
 }
 
 func stalled(projectID, state string, detail any) map[string]any {
-	return map[string]any{"releaseRequestId": "r-11", "releaseRequestQualifiedId": "qits-rr-11", "projectId": projectID,
-		"repoId": "repo", "repoName": "qits-service", "backingBranch": "release/qits-rr-11",
+	return ofProject(projectID, map[string]any{"releaseRequestQualifiedId": "qits-rr-11",
+		"repoName": "qits-service", "backingBranch": "release/qits-rr-11",
 		"branches": []string{"main", "ticket/qits-3"}, "state": state, "mergedSha": "facade0012345", "detail": detail,
-		"version": nil, "since": "2026-12-08T07:55:00Z", "stalledAt": "2026-12-08T10:00:00Z"}
+		"version": nil, "since": "2026-12-08T07:55:00Z", "stalledAt": "2026-12-08T10:00:00Z"})
 }
 
 // request-stalled: qits-release's announcement of a request that sat in
@@ -617,16 +631,13 @@ func TestRequestStalled(t *testing.T) {
 	noRef := stalled("p1", "PENDING", nil)
 	noRef["releaseRequestQualifiedId"] = " "
 	f.on("ReleaseRequestStalled", noRef)
-	noID := stalled("p1", "PENDING", nil)
-	noID["releaseRequestId"] = ""
-	f.on("ReleaseRequestStalled", noID)
 	f.on("ReleaseRequestStalled", stalled("nope", "PENDING", nil))
 	got := f.said("p1")
 	want := []string{
-		"request-stalled qits-rr-11 (FOLDED: waits) fold unknown r-11",
-		"request-stalled qits-rr-11 (PENDING for 2h 5m) fold facade00 r-11",
-		"request-stalled qits-rr-11 (READY for 2h 5m: " + strings.Repeat("z", 299) + "…) fold facade00 r-11",
-		"request-stalled qits-rr-11 (RELEASED for 2h 5m: publish failed) fold facade00 r-11",
+		"request-stalled qits-rr-11 (FOLDED: waits) fold unknown <nil>",
+		"request-stalled qits-rr-11 (PENDING for 2h 5m) fold facade00 <nil>",
+		"request-stalled qits-rr-11 (READY for 2h 5m: " + strings.Repeat("z", 299) + "…) fold facade00 <nil>",
+		"request-stalled qits-rr-11 (RELEASED for 2h 5m: publish failed) fold facade00 <nil>",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatal(strings.Join(got, "\n"))
@@ -720,7 +731,7 @@ func TestADeskReadsNamesNotIDs(t *testing.T) {
 			"number": 30 + i, "title": "T", "author": dana, "authorName": name, "changedBy": dana, "mentions": []string{"desk"}})
 	}
 	for i, author := range []string{dana, stranger} {
-		f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "p1", "requestId": "r", "author": author,
+		f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "p1", "author": author,
 			"releaseRequestQualifiedId": "qits-rr-" + string(rune('1'+i)), "threadId": "0194aaaa-bbbb", "commentId": "", "mentions": []string{"desk"}})
 	}
 	got := strings.Join(f.said("p1"), "\n")

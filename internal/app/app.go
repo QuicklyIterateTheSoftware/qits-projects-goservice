@@ -518,9 +518,9 @@ type NeededRequest struct {
 }
 
 // NeededBranch names a branch of a repository, which may be of another project
-// than the work item that needs it.
+// than the work item that needs it. Repository is the name it has now.
 type NeededBranch struct {
-	ProjectID, ProjectSlug, RepositoryID, Repository, Branch string
+	ProjectID, ProjectSlug, Repository, Branch string
 }
 
 // BranchStanding is where a branch is on its way to production.

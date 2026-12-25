@@ -67,19 +67,18 @@ func missingRequest(status int, body []byte) bool {
 	return status == http.StatusNotFound && json.Unmarshal(body, &answer) == nil && answer.Code == noSuchReleaseRequest
 }
 
-// NeededBranch is where branch stands in the repository with this id; its Step
-// is "" while no release request carried it.
+// NeededBranch is where branch stands in the project's repository of this name;
+// its Step is "" while no release request carried it.
 func (c *Client) NeededBranch(ctx context.Context, b app.NeededBranch) (app.BranchStanding, error) {
 	rows, err := c.deliveries(ctx, b.ProjectID, "", b.Branch)
 	if err != nil {
 		return app.BranchStanding{}, err
 	}
-	// By the id: a repository's name can be another one's later.
-	i := slices.IndexFunc(rows, func(d deliveryRow) bool { return d.RepoID == b.RepositoryID })
-	if i < 0 {
+	found := deliveryOf(rows, b.Repository)
+	if found == nil {
 		return app.BranchStanding{}, nil
 	}
-	row := rows[i]
+	row := *found
 	out := app.BranchStanding{Step: row.Step}
 	if row.QualifiedID != nil {
 		out.Request = *row.QualifiedID

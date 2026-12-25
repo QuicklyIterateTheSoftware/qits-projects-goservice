@@ -58,6 +58,8 @@ const (
 	// NeedsConsumer keys the listener's claims and watermark. It is storage: a
 	// new value is a new consumer.
 	NeedsConsumer = "projects-goservice-outside-needs"
+	// NeedRenamesConsumer is that of needRenamesListener.
+	NeedRenamesConsumer = "projects-goservice-need-renames"
 	// NeedsSweepInterval is how often the requests and branches are read again;
 	// needsRetryAfter how soon when one could not be read.
 	NeedsSweepInterval = 10 * time.Minute
@@ -495,7 +497,7 @@ func quotedDetail(detail string) string {
 
 func (s Service) readBranch(ctx context.Context, r store.WorkNeedOutside) (reading, error) {
 	b, err := s.D.ReleasesOf().NeededBranch(ctx, app.NeededBranch{ProjectID: *r.ProjectID, ProjectSlug: *r.ProjectSlug,
-		RepositoryID: *r.RepositoryID, Repository: *r.Repository, Branch: *r.Branch})
+		Repository: *r.Repository, Branch: *r.Branch})
 	if err != nil {
 		return reading{}, err
 	}
@@ -823,11 +825,45 @@ func (s Service) needsNamedBy(ctx context.Context, f eventstream.Frame) ([]store
 		return s.q().ListOutsideNeedsOfRequest(ctx, &ev.ReleaseRequestQualifiedID)
 	}
 	var ev branchDeliveryChanged
-	if err := f.Decode(&ev); err != nil || ev.RepoID == "" || ev.Branch == "" {
+	if err := f.Decode(&ev); err != nil || ev.Named() == "" || ev.Repository == "" || ev.Branch == "" {
 		s.D.Log.Warn("an unreadable BranchDeliveryChanged is skipped", "event", f.ID, "error", err)
 		return nil, nil
 	}
-	return s.q().ListOutsideNeedsOfBranch(ctx, store.ListOutsideNeedsOfBranchParams{RepositoryID: &ev.RepoID, Branch: &ev.Branch})
+	project := ev.Named()
+	return s.q().ListOutsideNeedsOfBranch(ctx, store.ListOutsideNeedsOfBranchParams{Project: &project, Repository: &ev.Repository, Branch: &ev.Branch})
+}
+
+// needRenamesListener has the needs of a branch follow the name of its
+// repository: qits-release's events and rows have the new one from then on
+// (qits-5157). Until both have heard of the rename the need finds no delivery
+// and stays open; the sweep reads it again.
+func (s Service) needRenamesListener() eventstream.Listener {
+	return eventstream.Listener{
+		ConsumerID: NeedRenamesConsumer,
+		Names:      []string{"RepositoryRenamed"},
+		Handle: func(ctx context.Context, _ pgx.Tx, f eventstream.Frame) error {
+			var ev struct {
+				ProjectID string `json:"projectId"` // the project's slug
+				OldName   string `json:"oldName"`
+				NewName   string `json:"newName"`
+				RenamedAt string `json:"renamedAt"`
+			}
+			if err := f.Decode(&ev); err != nil || ev.ProjectID == "" || ev.OldName == "" || ev.NewName == "" {
+				s.D.Log.Warn("an unreadable RepositoryRenamed is skipped", "event", f.ID, "error", err)
+				return nil
+			}
+			at, err := time.Parse(time.RFC3339Nano, ev.RenamedAt)
+			if err != nil {
+				at = f.OccurredAt
+			}
+			n, err := s.q().RenameNeededRepository(ctx, store.RenameNeededRepositoryParams{Project: &ev.ProjectID,
+				OldName: &ev.OldName, NewName: &ev.NewName, RenamedAt: at})
+			if err == nil && n > 0 {
+				s.D.Log.Info("needs follow their renamed repository", "project", ev.ProjectID, "from", ev.OldName, "to", ev.NewName, "needs", n)
+			}
+			return err
+		},
+	}
 }
 
 // SweepNeeds reads every open need of a request or a branch again, for the

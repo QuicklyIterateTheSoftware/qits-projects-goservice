@@ -1229,17 +1229,19 @@ func (q *Queries) ListOutsideNeedsOf(ctx context.Context, ids []string) ([]WorkN
 
 const listOutsideNeedsOfBranch = `-- name: ListOutsideNeedsOfBranch :many
 select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
-where w.status not in ('DONE', 'DROPPED') and n.state <> 'MET' and n.repository_id = $1 and n.branch = $2
+where w.status not in ('DONE', 'DROPPED') and n.state <> 'MET' and n.branch = $1 and n.repository = $2
+  and (n.project_slug = $3 or n.project_id = $3)
 order by n.created_at, n.entity_id, n.key
 `
 
 type ListOutsideNeedsOfBranchParams struct {
-	RepositoryID *string
-	Branch       *string
+	Branch     *string
+	Repository *string
+	Project    *string
 }
 
 func (q *Queries) ListOutsideNeedsOfBranch(ctx context.Context, arg ListOutsideNeedsOfBranchParams) ([]WorkNeedOutside, error) {
-	rows, err := q.db.Query(ctx, listOutsideNeedsOfBranch, arg.RepositoryID, arg.Branch)
+	rows, err := q.db.Query(ctx, listOutsideNeedsOfBranch, arg.Branch, arg.Repository, arg.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -1985,6 +1987,33 @@ func (q *Queries) RecordAgentWaiting(ctx context.Context, arg RecordAgentWaiting
 		arg.ID,
 	)
 	return err
+}
+
+const renameNeededRepository = `-- name: RenameNeededRepository :execrows
+update work_need_outside set repository = $1
+where repository = $2 and (project_slug = $3 or project_id = $3) and created_at < $4::timestamptz
+`
+
+type RenameNeededRepositoryParams struct {
+	NewName   *string
+	OldName   *string
+	Project   *string
+	RenamedAt time.Time
+}
+
+// A repository got another name: the needs stated before that follow it. A later one that has the old name
+// means the repository that has it now.
+func (q *Queries) RenameNeededRepository(ctx context.Context, arg RenameNeededRepositoryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameNeededRepository,
+		arg.NewName,
+		arg.OldName,
+		arg.Project,
+		arg.RenamedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveEntity = `-- name: SaveEntity :exec

@@ -275,10 +275,10 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a folded release request with two branches",
 			OperationID: "getBranchDeliveries", Client: releaseClient,
-			Consumes: []string{"deliveries[].repoId", "deliveries[].step", "deliveries[].qualifiedId"},
+			Consumes: []string{"deliveries[].repository", "deliveries[].step", "deliveries[].qualifiedId"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
-				b, err := c.NeededBranch(ctx, app.NeededBranch{RepositoryID: op.Params["repoId"], Branch: op.Params["branch"]})
+				b, err := c.NeededBranch(ctx, app.NeededBranch{Repository: deliveredRepository, Branch: op.Params["branch"]})
 				if err == nil && (b.Step == "" || b.Request != op.Params["qualifiedId"]) {
 					err = fmt.Errorf("the needed branch reads %+v", b)
 				}

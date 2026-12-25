@@ -257,10 +257,10 @@ func (r reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string
 	if err := f.Decode(&c); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(c.Mentions, "desk") || blank(c.ProjectID) || blank(c.ReleaseRequestQualifiedID) {
+	if !slices.Contains(c.Mentions, "desk") || blank(c.ReleaseRequestQualifiedID) {
 		return nil, nil
 	}
-	p, err := project(ctx, q, c.ProjectID)
+	p, err := project(ctx, q, c.Named())
 	if err != nil || p == nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func (r reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string
 	}
 	name := r.names(ctx, c.Author)
 	label := "review thread " + id8(c.ThreadID) + "; " + verb + " from " + somebody(shown(&name, &c.Author))
-	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.RequestID,
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
 		Cause: commentCause(c.CommentID), Label: label, EventID: id, OccurredAt: occurred("", f), CommentID: c.CommentID,
 		Principal: c.Author}}, nil
 }

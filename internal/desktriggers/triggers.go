@@ -57,7 +57,8 @@ type Trigger struct {
 	ProjectID string
 	// deskProjectID is the project whose desk is told; the listener sets it.
 	deskProjectID string
-	// ItemRef is what the desk is shown; ItemID the item's own id.
+	// ItemRef is what the desk is shown; ItemID the item's own id, "" for a
+	// release request, whose qualified id is its name everywhere.
 	ItemRef, ItemID string
 	// Cause is who or what caused it, as a person reads it.
 	Cause string

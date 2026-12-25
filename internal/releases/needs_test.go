@@ -37,24 +37,25 @@ func TestNeededRequest(t *testing.T) {
 }
 
 func TestNeededBranch(t *testing.T) {
-	b := app.NeededBranch{ProjectID: "p", ProjectSlug: "alpha", RepositoryID: "r", Repository: "app", Branch: "ticket/x"}
+	b := app.NeededBranch{ProjectID: "p", ProjectSlug: "alpha", Repository: "app", Branch: "ticket/x"}
 	gh := branchesErr{rows: map[string][]githost.Branch{"app": {{Name: "main"}}}}
 	here := branchesErr{rows: map[string][]githost.Branch{"app": {{Name: "ticket/x"}}}}
 	down := branchesErr{errs: map[string]error{"app": errors.New("down")}}
-	other := `{"repoId":"other","step":"LIVE","version":"1"},`
+	other := `{"repository":"other","step":"LIVE","version":"1"},`
 	for name, c := range map[string]struct {
 		rows  string
 		gh    branchesErr
 		want  app.BranchStanding
 		fails bool
 	}{
-		"never carried":             {other + `{"repoId":"x","step":"LIVE"}`, gh, app.BranchStanding{}, false},
-		"live":                      {other + `{"repoId":"r","step":"LIVE","version":"1","qualifiedId":"a-rr-1"}`, down, app.BranchStanding{Step: "LIVE", Request: "a-rr-1"}, false},
-		"joined and gone":           {`{"repoId":"r","step":"JOINED","qualifiedId":"a-rr-1"}`, gh, app.BranchStanding{Step: "JOINED", Request: "a-rr-1"}, false},
-		"pushed":                    {`{"repoId":"r","step":"PUSHED"}`, here, app.BranchStanding{Step: "PUSHED"}, false},
-		"pushed and deleted":        {`{"repoId":"r","step":"PUSHED"}`, gh, app.BranchStanding{Step: "PUSHED", Dropped: true}, false},
-		"failed after a release":    {`{"repoId":"r","step":"FAILED","version":"1"}`, gh, app.BranchStanding{Step: "FAILED"}, false},
-		"the git host is not there": {`{"repoId":"r","step":"FAILED"}`, down, app.BranchStanding{}, true},
+		"never carried":             {other + `{"repository":"x","step":"LIVE"}`, gh, app.BranchStanding{}, false},
+		"two of one name":           {`{"repository":"app","step":"LIVE"},{"repository":"app","step":"JOINED"}`, gh, app.BranchStanding{}, false},
+		"live":                      {other + `{"repository":"app","step":"LIVE","version":"1","qualifiedId":"a-rr-1"}`, down, app.BranchStanding{Step: "LIVE", Request: "a-rr-1"}, false},
+		"joined and gone":           {`{"repository":"app","step":"JOINED","qualifiedId":"a-rr-1"}`, gh, app.BranchStanding{Step: "JOINED", Request: "a-rr-1"}, false},
+		"pushed":                    {`{"repository":"app","step":"PUSHED"}`, here, app.BranchStanding{Step: "PUSHED"}, false},
+		"pushed and deleted":        {`{"repository":"app","step":"PUSHED"}`, gh, app.BranchStanding{Step: "PUSHED", Dropped: true}, false},
+		"failed after a release":    {`{"repository":"app","step":"FAILED","version":"1"}`, gh, app.BranchStanding{Step: "FAILED"}, false},
+		"the git host is not there": {`{"repository":"app","step":"FAILED"}`, down, app.BranchStanding{}, true},
 	} {
 		_, client := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
 			"GET /release/api/branch-deliveries": say(200, `{"deliveries":[`+c.rows+`]}`)})

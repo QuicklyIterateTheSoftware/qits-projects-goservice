@@ -90,11 +90,10 @@ func (approvalNeeded) Qualify(ctx context.Context, q *store.Queries, _ string, f
 	if err := f.Decode(&c); err != nil {
 		return nil, err
 	}
-	if c.State != "OPEN" || !slices.Contains(c.Admits, "desk") || blank(c.ReleaseRequestQualifiedID) ||
-		blank(c.ReleaseRequestID) {
+	if c.State != "OPEN" || !slices.Contains(c.Admits, "desk") || blank(c.ReleaseRequestQualifiedID) {
 		return nil, nil
 	}
-	p, err := project(ctx, q, c.ProjectID)
+	p, err := project(ctx, q, c.Named())
 	if err != nil || p == nil {
 		return nil, err
 	}
@@ -106,7 +105,7 @@ func (approvalNeeded) Qualify(ctx context.Context, q *store.Queries, _ string, f
 	if !blank(c.Reason) {
 		label += ": " + strings.TrimSpace(c.Reason)
 	}
-	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.ReleaseRequestID,
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
 		Cause: foldCause(c.MergedSha), Label: label, EventID: id, OccurredAt: occurred(c.ChangedAt, f)}}, nil
 }
 
@@ -204,10 +203,10 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	if err := f.Decode(&c); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(failedStates, c.State) || blank(c.ReleaseRequestQualifiedID) || blank(c.ReleaseRequestID) {
+	if !slices.Contains(failedStates, c.State) || blank(c.ReleaseRequestQualifiedID) {
 		return nil, nil
 	}
-	p, err := project(ctx, q, c.ProjectID)
+	p, err := project(ctx, q, c.Named())
 	if err != nil || p == nil {
 		return nil, err
 	}
@@ -261,7 +260,7 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	if detail := text(c.Detail); !blank(detail) {
 		label += ": " + cut(detail)
 	}
-	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.ReleaseRequestID,
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
 		Cause: foldCause(text(c.MergedSha)), Label: label + "; " + why, EventID: id, OccurredAt: occurred(c.ChangedAt, f)}}, nil
 }
 
@@ -318,10 +317,10 @@ func (requestStalled) Qualify(ctx context.Context, q *store.Queries, _ string, f
 	if err := f.Decode(&c); err != nil {
 		return nil, err
 	}
-	if blank(c.ReleaseRequestQualifiedID) || blank(c.ReleaseRequestID) {
+	if blank(c.ReleaseRequestQualifiedID) {
 		return nil, nil
 	}
-	p, err := project(ctx, q, c.ProjectID)
+	p, err := project(ctx, q, c.Named())
 	if err != nil || p == nil {
 		return nil, err
 	}
@@ -338,7 +337,7 @@ func (requestStalled) Qualify(ctx context.Context, q *store.Queries, _ string, f
 	if detail := text(c.Detail); !blank(detail) {
 		label += ": " + cut(detail)
 	}
-	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID, ItemID: c.ReleaseRequestID,
+	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
 		Cause: foldCause(text(c.MergedSha)), Label: label, EventID: id, OccurredAt: occurred(c.StalledAt, f)}}, nil
 }
 

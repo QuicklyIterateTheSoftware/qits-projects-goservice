@@ -83,8 +83,8 @@ func (r *releases) NeededRequest(_ context.Context, ref string) (*app.NeededRequ
 func (r *releases) NeededBranch(_ context.Context, b app.NeededBranch) (app.BranchStanding, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.asked = append(r.asked, "branch "+b.ProjectSlug+"/"+b.RepositoryID+" "+b.Branch)
-	return r.branches[b.RepositoryID+" "+b.Branch], r.err
+	r.asked = append(r.asked, "branch "+b.ProjectSlug+"/"+b.Repository+" "+b.Branch)
+	return r.branches[b.Repository+" "+b.Branch], r.err
 }
 
 // stands sets a release request's state.
@@ -99,13 +99,13 @@ func (r *releases) stands(q string, n app.NeededRequest) {
 }
 
 // branch sets where a branch stands.
-func (r *releases) branch(repositoryID, branch string, b app.BranchStanding) {
+func (r *releases) branch(repository, branch string, b app.BranchStanding) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.branches == nil {
 		r.branches = map[string]app.BranchStanding{}
 	}
-	r.branches[repositoryID+" "+branch] = b
+	r.branches[repository+" "+branch] = b
 }
 
 // fails sets every read's error; nil for none.

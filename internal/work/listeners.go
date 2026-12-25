@@ -11,6 +11,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -23,11 +24,9 @@ const WrapperEndingsConsumer = "projects-goservice-wrapper-endings"
 // branchDeliveryChanged is the part of a BranchDeliveryChanged this service
 // reads (the Java vocabulary qits-release publishes, epic qits-3367).
 type branchDeliveryChanged struct {
-	ProjectID   string `json:"projectId"`
-	RepoID      string `json:"repoId"`
+	events.NamedProject
 	Repository  string `json:"repository"`
 	Branch      string `json:"branch"`
-	RequestID   string `json:"requestId"`
 	QualifiedID string `json:"qualifiedId"`
 	Step        string `json:"step"`
 	Version     string `json:"version"`
@@ -43,6 +42,9 @@ type branchDeliveryChanged struct {
 // (projects.Service.Listener).
 //
 // The third: a release request or a branch that an item needs moved
+// (needs.go).
+//
+// The fourth: a repository whose branch an item needs got another name
 // (needs.go).
 func Listeners(d *app.Deps) []eventstream.Listener {
 	s := Service{D: d}
@@ -61,7 +63,7 @@ func Listeners(d *app.Deps) []eventstream.Listener {
 			}
 			return s.wrapperLive(ctx, ev)
 		},
-	}, projects.Service{D: d}.Listener(), s.needsListener()}
+	}, projects.Service{D: d}.Listener(), s.needsListener(), s.needRenamesListener()}
 }
 
 // wrapperLive closes the ticket a LIVE wrapper branch names, unless another
@@ -73,7 +75,7 @@ func (s Service) wrapperLive(ctx context.Context, ev branchDeliveryChanged) erro
 	if ev.Step != "LIVE" || !strings.HasPrefix(ev.Branch, "ticket/") {
 		return nil
 	}
-	p, err := s.resolveProject(ctx, ev.ProjectID)
+	p, err := s.resolveProject(ctx, ev.Named())
 	if err != nil {
 		return transient(err)
 	}
@@ -91,11 +93,7 @@ func (s Service) wrapperLive(ctx context.Context, ev branchDeliveryChanged) erro
 	if e.Status != lifecycle.Verified || !s.nothingLeft(ctx, e) {
 		return nil
 	}
-	request := ev.QualifiedID
-	if request == "" {
-		request = ev.RequestID
-	}
-	s.done(ctx, e, endedSentence(ev.Branch, app.WrapperEnding{Ending: "FINALIZED", QualifiedID: request, Version: ev.Version}))
+	s.done(ctx, e, endedSentence(ev.Branch, app.WrapperEnding{Ending: "FINALIZED", QualifiedID: ev.QualifiedID, Version: ev.Version}))
 	return nil
 }
 

@@ -20,7 +20,7 @@ func qualifying() map[string]any {
 			entry("p1", "TICKET", "VERIFIED", "IMPLEMENTING", 1), entry("p1", "ISSUE", "RESOLVED", "OPEN", 2)}},
 		"EntityCommented": map[string]any{"commentId": "c0123456789", "entityId": "e-9", "projectId": "p1", "archetype": "ISSUE",
 			"number": 9, "author": "erin", "changedBy": "erin", "mentions": []string{"desk"}},
-		"ReleaseRequestThreadCommented": map[string]any{"projectId": "p1", "requestId": "r-1", "releaseRequestQualifiedId": "qits-rr-7",
+		"ReleaseRequestThreadCommented": map[string]any{"projectId": "p1", "releaseRequestQualifiedId": "qits-rr-7",
 			"threadId": "0194aaaa-bbbb", "commentId": "0194c0de", "author": "erin", "mentions": []string{"desk"}},
 		"DeskWaitClosed":             map[string]any{"waitId": "w-1", "projectId": "p1", "label": "ci", "state": "MATCHED"},
 		"AgentWaitClosed":            map[string]any{"agentId": "agent-1", "workId": "e-1", "projectId": "p1", "waitId": "w-1", "state": "BROKEN"},
@@ -105,7 +105,7 @@ func TestEverySourceReadsTheProjectByIDOrSlug(t *testing.T) {
 	f.project("p1", "qits")
 	byName := qualifying()
 	slugged := map[string]any{
-		"ReleaseRequestThreadCommented": map[string]any{"projectId": "qits", "requestId": "r-2", "releaseRequestQualifiedId": "qits-rr-8",
+		"ReleaseRequestThreadCommented": map[string]any{"projectSlug": "qits", "releaseRequestQualifiedId": "qits-rr-8",
 			"threadId": "0194aaaa-cccc", "commentId": "0194c0df", "author": "erin", "mentions": []string{"desk"}},
 		"DeskWaitClosed":             map[string]any{"waitId": "w-2", "projectId": "qits", "label": "ci", "state": "MATCHED"},
 		"AgentWaitClosed":            map[string]any{"agentId": "agent-2", "projectId": "qits", "waitId": "w-2", "state": "BROKEN"},
@@ -128,6 +128,7 @@ func TestEverySourceReadsTheProjectByIDOrSlug(t *testing.T) {
 		if _, ok := raw["projectIds"]; ok {
 			raw["projectIds"] = []string{"gamma"}
 		} else {
+			delete(raw, "projectSlug")
 			raw["projectId"] = "gamma"
 		}
 		f.on(name, raw)

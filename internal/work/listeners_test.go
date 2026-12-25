@@ -22,11 +22,11 @@ func frame(t *testing.T, payload any) eventstream.Frame {
 }
 
 // Listeners registers the wrapper-endings listener on BranchDeliveryChanged
-// the wrapper-configuration listener and the needs' listener, starting from the head of the log.
+// the wrapper-configuration listener and the needs' two listeners, starting from the head of the log.
 func TestListeners(t *testing.T) {
 	f := setup(t)
 	got := work.Listeners(f.env.Deps)
-	if len(got) != 3 || got[2].ConsumerID != work.NeedsConsumer || got[2].ReplayFromEpoch || got[1].ConsumerID != projects.ConfigConsumer || got[0].ConsumerID != work.WrapperEndingsConsumer ||
+	if len(got) != 4 || got[3].ConsumerID != work.NeedRenamesConsumer || got[3].ReplayFromEpoch || got[2].ConsumerID != work.NeedsConsumer || got[2].ReplayFromEpoch || got[1].ConsumerID != projects.ConfigConsumer || got[0].ConsumerID != work.WrapperEndingsConsumer ||
 		len(got[0].Names) != 1 || got[0].Names[0] != "BranchDeliveryChanged" || got[0].ReplayFromEpoch {
 		t.Fatalf("listeners: %+v", got)
 	}
@@ -40,7 +40,7 @@ func TestAWrapperGoingLiveClosesItsTicket(t *testing.T) {
 	l := work.Listeners(f.env.Deps)[0]
 	tk := f.ticket("alpha", "Fix it")
 	id, q := f.idOf(tk), str(tk, "qualifiedId")
-	live := map[string]any{"projectId": "alpha", "repository": "alpha-alpha", "branch": "ticket/" + q, "requestId": "r-7",
+	live := map[string]any{"projectSlug": "alpha", "repository": "alpha-alpha", "branch": "ticket/" + q,
 		"qualifiedId": "qits-release-7", "step": "LIVE", "version": "2026.1207.1"}
 	handle := func(p map[string]any) error {
 		t.Helper()
@@ -64,7 +64,7 @@ func TestAWrapperGoingLiveClosesItsTicket(t *testing.T) {
 	}
 	f.set(id, "status", "VERIFIED")
 	for _, p := range []map[string]any{
-		with("step", "MERGED"), with("repository", "repo-a"), with("projectId", "nope"),
+		with("step", "MERGED"), with("repository", "repo-a"), with("projectSlug", "nope"),
 		with("branch", "ticket/nope-9"), with("branch", "ticket/"+id),
 	} {
 		if err := handle(p); err != nil || f.status(q) != "VERIFIED" {
@@ -85,11 +85,12 @@ func TestAWrapperGoingLiveClosesItsTicket(t *testing.T) {
 		" reached main. The platform moves this ticket to **DONE**." {
 		t.Fatalf("said %q", got)
 	}
-	// No qualified id on the request: its id names it.
+	// An event of before qits-4876 has no projectSlug: its projectId names the project.
 	f.set(id, "status", "VERIFIED")
-	if err := handle(with("qualifiedId", "")); err != nil || last(f.said(q)) != "The wrapper release request `r-7` carrying `ticket/"+q+
-		"` is **FINALIZED**: `2026.1207.1` reached main. The platform moves this ticket to **DONE**." {
-		t.Fatalf("by id: %v %q", err, last(f.said(q)))
+	old := with("projectId", f.alpha)
+	delete(old, "projectSlug")
+	if err := handle(old); err != nil || f.status(q) != "DONE" {
+		t.Fatalf("by the project's id: %v %s", err, f.status(q))
 	}
 	// A database that cannot be read fails, so the event is offered again.
 	f.env.Deps.DB.Close()

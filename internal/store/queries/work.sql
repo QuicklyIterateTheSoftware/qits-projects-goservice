@@ -188,8 +188,15 @@ order by n.created_at, n.entity_id, n.key;
 
 -- name: ListOutsideNeedsOfBranch :many
 select n.* from work_need_outside n join entity w on w.id = n.entity_id
-where w.status not in ('DONE', 'DROPPED') and n.state <> 'MET' and n.repository_id = @repository_id and n.branch = @branch
+where w.status not in ('DONE', 'DROPPED') and n.state <> 'MET' and n.branch = @branch and n.repository = @repository
+  and (n.project_slug = @project or n.project_id = @project)
 order by n.created_at, n.entity_id, n.key;
+
+-- name: RenameNeededRepository :execrows
+-- A repository got another name: the needs stated before that follow it. A later one that has the old name
+-- means the repository that has it now.
+update work_need_outside set repository = @new_name
+where repository = @old_name and (project_slug = @project or project_id = @project) and created_at < @renamed_at::timestamptz;
 
 -- name: ListDueNeeds :many
 select n.* from work_need_outside n join entity w on w.id = n.entity_id

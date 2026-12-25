@@ -464,8 +464,9 @@ withdrawn request, a withdrawn branch and a branch deleted unreleased are IMPOSS
 met; such a branch that is pushed again is OPEN again. An OBSOLETE request's need follows the
 successor. What is MET stays MET. The state is always read from qits-release (and the githost),
 never taken from an event: on the write, on `ReleaseRequestStateChanged` and `BranchDeliveryChanged`
-(consumer `projects-goservice-outside-needs`), and by a sweep at start and every 10 minutes. A read
-that fails says nothing and is repeated after a minute; at a write it is a 503. One timer sleeps
+(consumer `projects-goservice-outside-needs`), and by a sweep at start and every 10 minutes. A branch's
+repository is named by project and name, and the stored name follows the githost's `RepositoryRenamed`
+(consumer `projects-goservice-need-renames`). A read that fails says nothing and is repeated after a minute; at a write it is a 503. One timer sleeps
 until the next date is due. `WorkNeedMet` is published for these needs too, with `kind` and what was
 waited for. When the last need is met, or one can no longer be met, the platform comments on the
 item, in the transaction of the state: the comment names the holder, and is a turn for an agent.

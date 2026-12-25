@@ -81,7 +81,8 @@ func (l *listenerDeps) handleWork(consumerID, name string, selected bool) func(c
 
 // workListenerPacts are the wrapper endings, the wrapper configuration and the
 // outside needs: BranchDeliveryChanged and ReleaseRequestStateChanged of
-// qits-release, SCMPublishCommit of the githost.
+// qits-release, SCMPublishCommit and RepositoryRenamed of the githost. No
+// technical id of qits-release's is in them (qits-4928).
 func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 	release := contracts.MustReadGoldenMasters(t, releasegoldenmasters.FS, "qits-release-service")
 	githost := contracts.MustReadGoldenMasters(t, githostgoldenmasters.FS, "qits-githost-goservice")
@@ -90,12 +91,12 @@ func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			// The wrapper endings select a LIVE ticket branch: the second
 			// BranchDeliveryChanged of the release.
 			contracts.GoldenEvent{Event: "BranchDeliveryChanged", Scenario: "release", Occurrence: 2, Listener: work.WrapperEndingsConsumer,
-				Consumes: []string{"projectId", "repository", "branch", "requestId", "qualifiedId", "step", "version"}, Exact: []string{"step"},
+				Consumes: []string{"projectSlug", "repository", "branch", "qualifiedId", "step", "version"}, Exact: []string{"step"},
 				Handle: l.handleWork(work.WrapperEndingsConsumer, "BranchDeliveryChanged", true)},
-			// The needs read a branch by its repository's id, a request by its
-			// qualified id.
+			// The needs read a branch by its repository's name and project, a
+			// request by its qualified id.
 			contracts.GoldenEvent{Event: "BranchDeliveryChanged", Scenario: "release", Occurrence: 2, Listener: work.NeedsConsumer,
-				Consumes: []string{"repoId", "branch"},
+				Consumes: []string{"projectSlug", "repository", "branch"},
 				Handle:   l.handleWork(work.NeedsConsumer, "BranchDeliveryChanged", true)},
 			contracts.GoldenEvent{Event: "ReleaseRequestStateChanged", Scenario: "release", Occurrence: 2, Listener: work.NeedsConsumer,
 				Consumes: []string{"releaseRequestQualifiedId"},
@@ -107,6 +108,9 @@ func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			contracts.GoldenEvent{Event: "SCMPublishCommit", State: "a new project", OperationID: "createProjectWrapperRepository",
 				Listener: projects.ConfigConsumer, Consumes: []string{"projectId", "repoName", "branch"},
 				Handle: l.handleWork(projects.ConfigConsumer, "SCMPublishCommit", true)},
+			contracts.GoldenEvent{Event: "RepositoryRenamed", State: "a project with a wrapper repository", OperationID: "renameProjectRepository",
+				Listener: work.NeedRenamesConsumer, Consumes: []string{"projectId", "oldName", "newName", "renamedAt"},
+				Handle: l.handleWork(work.NeedRenamesConsumer, "RepositoryRenamed", true)},
 		),
 	}
 }
@@ -231,15 +235,16 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			// mentions is bound by value: the source acts on "desk" in it.
 			{name: "ReleaseRequestThreadCommented", state: "a release request with a review thread on a line its branch changed",
 				operationID: "addReleaseRequestThreadComment", triggers: []string{"review-mentioned"}, exact: []string{"mentions"},
-				consumes: []string{"projectId", "requestId", "releaseRequestQualifiedId", "threadId", "commentId", "edited", "author", "mentions"}},
-			// admits is bound by value: the source acts on "desk" in it.
+				consumes: []string{"projectSlug", "releaseRequestQualifiedId", "threadId", "commentId", "edited", "author", "mentions"}},
+			// admits is bound by value: the source acts on "desk" in it. projectId
+			// is the project's slug there, and the event has no projectSlug.
 			{name: "ApprovalRequirementChanged", scenario: "approval-required", triggers: []string{"approval-needed"},
 				exact:    []string{"state", "admits"},
-				consumes: []string{"releaseRequestId", "releaseRequestQualifiedId", "projectId", "mergedSha", "requirementId", "reason", "admits", "state", "changedAt"}},
+				consumes: []string{"releaseRequestQualifiedId", "projectId", "mergedSha", "requirementId", "reason", "admits", "state", "changedAt"}},
 			{name: "ReleaseRequestStateChanged", scenario: "fold-conflicts", triggers: []string{"request-failed"}, exact: []string{"state"},
-				consumes: []string{"releaseRequestId", "releaseRequestQualifiedId", "projectId", "state", "changedAt", "mergedSha", "detail", "branches"}},
+				consumes: []string{"releaseRequestQualifiedId", "projectSlug", "state", "changedAt", "mergedSha", "detail", "branches"}},
 			{name: "ReleaseRequestStalled", scenario: "stall", triggers: []string{"request-stalled"},
-				consumes: []string{"releaseRequestId", "releaseRequestQualifiedId", "projectId", "state", "mergedSha", "detail", "since", "stalledAt"}},
+				consumes: []string{"releaseRequestQualifiedId", "projectSlug", "state", "mergedSha", "detail", "since", "stalledAt"}},
 		}},
 		{contracts.MustReadGoldenMasters(t, systemgoldenmasters.FS, "qits-system-goservice"), []deskEvent{
 			{name: "TargetOomKilled", scenario: "lease-oom-killed", triggers: []string{"target-oom-killed"}, anyLength: []string{"projectIds", "leaseIds"},

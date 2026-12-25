@@ -50,9 +50,14 @@ func (f *fixture) need(q, state, reason string) m {
 
 func (f *fixture) offer(name string, payload any) {
 	f.t.Helper()
+	f.offerTo(work.NeedsConsumer, name, payload)
+}
+
+func (f *fixture) offerTo(consumer, name string, payload any) {
+	f.t.Helper()
 	raw, _ := json.Marshal(payload)
 	for _, l := range work.Listeners(f.env.Deps) {
-		if l.ConsumerID == work.NeedsConsumer {
+		if l.ConsumerID == consumer {
 			if err := l.Handle(context.Background(), nil, eventstream.Frame{ID: "e", Name: name, Payload: string(raw)}); err != nil {
 				f.t.Fatal(err)
 			}
@@ -65,7 +70,7 @@ func (f *fixture) requestMoved(q string) {
 }
 
 func (f *fixture) branchMoved(repo, branch string) {
-	f.offer("BranchDeliveryChanged", m{"repoId": repo, "branch": branch, "step": "IGNORED"})
+	f.offer("BranchDeliveryChanged", m{"projectSlug": "beta", "repository": repo, "branch": branch, "step": "IGNORED"})
 }
 
 func (f *fixture) sweep() bool { return work.Service{D: f.env.Deps}.SweepNeeds(context.Background()) }
@@ -157,12 +162,15 @@ func TestNeedsABranch(t *testing.T) {
 		t.Fatal(n)
 	}
 	// The same branch in another repository says nothing.
-	rel.branch("r-beta", "ticket/beta-4", app.BranchStanding{Step: "LIVE"})
-	f.branchMoved("r-other", "ticket/beta-4")
+	rel.branch("beta-app", "ticket/beta-4", app.BranchStanding{Step: "LIVE"})
+	f.branchMoved("beta-other", "ticket/beta-4")
+	f.need(q, "OPEN", "")
+	// Nor does one of the same name in another project.
+	f.offer("BranchDeliveryChanged", m{"projectSlug": "alpha", "repository": "beta-app", "branch": "ticket/beta-4"})
 	f.need(q, "OPEN", "")
 	// Withdrawn, then joined again, then live.
-	rel.branch("r-beta", "ticket/beta-4", app.BranchStanding{Step: "WITHDRAWN", Request: "beta-app-rr-2"})
-	f.branchMoved("r-beta", "ticket/beta-4")
+	rel.branch("beta-app", "ticket/beta-4", app.BranchStanding{Step: "WITHDRAWN", Request: "beta-app-rr-2"})
+	f.branchMoved("beta-app", "ticket/beta-4")
 	f.need(q, "IMPOSSIBLE", "branch ticket/beta-4 was withdrawn from release request beta-app-rr-2")
 	if got := newest(f.said(q)); !strings.HasPrefix(got, "@desk This ticket waits for something that can no longer be met: branch ticket/beta-4 in beta/beta-app") {
 		t.Fatal(got)
@@ -171,23 +179,66 @@ func TestNeedsABranch(t *testing.T) {
 	if said := f.said(q); len(said) != 1 {
 		t.Fatal(said)
 	}
-	rel.branch("r-beta", "ticket/beta-4", app.BranchStanding{Step: "JOINED"})
+	rel.branch("beta-app", "ticket/beta-4", app.BranchStanding{Step: "JOINED"})
 	f.sweep()
 	f.need(q, "OPEN", "")
-	rel.branch("r-beta", "ticket/beta-4", app.BranchStanding{Step: "FAILED", Dropped: true})
+	rel.branch("beta-app", "ticket/beta-4", app.BranchStanding{Step: "FAILED", Dropped: true})
 	f.sweep()
 	f.need(q, "IMPOSSIBLE", "branch ticket/beta-4 was deleted before it was released")
-	rel.branch("r-beta", "ticket/beta-4", app.BranchStanding{Step: "LIVE"})
-	f.branchMoved("r-beta", "ticket/beta-4")
+	rel.branch("beta-app", "ticket/beta-4", app.BranchStanding{Step: "LIVE"})
+	f.branchMoved("beta-app", "ticket/beta-4")
 	f.need(q, "MET", "")
 	// What is released stays released.
-	rel.branch("r-beta", "ticket/beta-4", app.BranchStanding{Step: "PUSHED"})
-	f.branchMoved("r-beta", "ticket/beta-4")
+	rel.branch("beta-app", "ticket/beta-4", app.BranchStanding{Step: "PUSHED"})
+	f.branchMoved("beta-app", "ticket/beta-4")
 	f.sweep()
 	f.need(q, "MET", "")
 	if said := f.said(q); len(said) != 3 {
 		t.Fatal(said)
 	}
+}
+
+// The need follows the name of its repository, which is all that qits-release's
+// events and rows say of it; one stated after the rename means the repository
+// that has the old name now.
+func TestANeedFollowsARenamedRepository(t *testing.T) {
+	f, _, rel := dispatching(t)
+	gh := f.env.Deps.Githost.(*testkit.Githost)
+	app1, app2 := "beta-app", "beta-new"
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "r-beta", ProjectSlug: "beta", Name: &app1})
+	need := m{"project": "beta", "repository": "beta-app", "branch": "ticket/beta-4"}
+	q := f.waits(need)
+	renamedAt := time.Now()
+	gh.Repos[len(gh.Repos)-1].Name = &app2
+	gh.Repos = append(gh.Repos, githost.Repository{ID: "r-next", ProjectSlug: "beta", Name: &app1})
+	later := f.waits(need)
+	renamed := func(project string) {
+		f.offerTo(work.NeedRenamesConsumer, "RepositoryRenamed",
+			m{"projectId": project, "oldName": "beta-app", "newName": "beta-new", "renamedAt": renamedAt.Format(time.RFC3339Nano)})
+	}
+	renamed("alpha") // another project's repository of that name
+	if n := f.need(q, "OPEN", ""); n["repository"] != "beta-app" {
+		t.Fatal(n)
+	}
+	renamed("beta")
+	renamed("beta") // a redelivery
+	if n, l := f.need(q, "OPEN", ""), f.need(later, "OPEN", ""); n["repository"] != "beta-new" || l["repository"] != "beta-app" {
+		t.Fatal(n, l)
+	}
+	rel.branch("beta-new", "ticket/beta-4", app.BranchStanding{Step: "LIVE"})
+	f.branchMoved("beta-new", "ticket/beta-4")
+	f.need(q, "MET", "")
+	f.need(later, "OPEN", "")
+	f.offerTo(work.NeedRenamesConsumer, "RepositoryRenamed", "nope") // settled
+}
+
+// An event of before qits-4876 has no projectSlug: its projectId names the project.
+func TestANeedHearsOfABranchByTheProjectsID(t *testing.T) {
+	f, _, rel := dispatching(t)
+	q := f.waits(m{"repository": "repo-a", "branch": "ticket/x"})
+	rel.branch("repo-a", "ticket/x", app.BranchStanding{Step: "LIVE"})
+	f.offer("BranchDeliveryChanged", m{"projectId": f.alpha, "repository": "repo-a", "branch": "ticket/x"})
+	f.need(q, "MET", "")
 }
 
 func TestARequestThatEnded(t *testing.T) {

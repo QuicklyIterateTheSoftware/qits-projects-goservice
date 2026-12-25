@@ -17,10 +17,12 @@
 package events
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"qits.wohlben.eu/qits-eventstream-golib"
@@ -300,11 +302,23 @@ type EntityCommented struct {
 // wakes no desk.
 const NameReleaseRequestThreadCommented = "ReleaseRequestThreadCommented"
 
+// NamedProject is how an event of qits-release names its project: by its slug.
+// projectId stands in for it in an event from before qits-4876, and is the slug
+// itself in an ApprovalRequirementChanged, which has no projectSlug.
+type NamedProject struct {
+	ProjectSlug string `json:"projectSlug"`
+	ProjectID   string `json:"projectId"`
+}
+
+// Named is the project's slug, else what stands in projectId.
+func (p NamedProject) Named() string {
+	return cmp.Or(strings.TrimSpace(p.ProjectSlug), strings.TrimSpace(p.ProjectID))
+}
+
 // ReleaseRequestThreadCommented is the part of it a desk reads. The body is
 // not in it; the lower-cased @names of it are.
 type ReleaseRequestThreadCommented struct {
-	ProjectID                 string   `json:"projectId"`
-	RequestID                 string   `json:"requestId"`
+	NamedProject
 	ReleaseRequestQualifiedID string   `json:"releaseRequestQualifiedId"`
 	ThreadID                  string   `json:"threadId"`
 	CommentID                 string   `json:"commentId"`
@@ -327,12 +341,10 @@ const (
 	NameReleaseRequestStalled      = "ReleaseRequestStalled"
 )
 
-// ApprovalRequirementChanged is the part of it a desk reads. projectId is
-// the project's slug where the request has one.
+// ApprovalRequirementChanged is the part of it a desk reads.
 type ApprovalRequirementChanged struct {
-	ReleaseRequestID          string   `json:"releaseRequestId"`
+	NamedProject
 	ReleaseRequestQualifiedID string   `json:"releaseRequestQualifiedId"`
-	ProjectID                 string   `json:"projectId"`
 	MergedSha                 string   `json:"mergedSha"`
 	RequirementID             string   `json:"requirementId"`
 	Reason                    string   `json:"reason"`
@@ -341,13 +353,11 @@ type ApprovalRequirementChanged struct {
 	ChangedAt                 string   `json:"changedAt"`
 }
 
-// ReleaseRequestStateChanged is the part of it a desk reads. projectId is
-// the project's slug where the request has one; branches are the request's
-// sources, main among them.
+// ReleaseRequestStateChanged is the part of it a desk reads. branches are the
+// request's sources, main among them.
 type ReleaseRequestStateChanged struct {
-	ReleaseRequestID          string   `json:"releaseRequestId"`
+	NamedProject
 	ReleaseRequestQualifiedID string   `json:"releaseRequestQualifiedId"`
-	ProjectID                 string   `json:"projectId"`
 	State                     string   `json:"state"`
 	ChangedAt                 string   `json:"changedAt"`
 	MergedSha                 *string  `json:"mergedSha"`
@@ -355,13 +365,11 @@ type ReleaseRequestStateChanged struct {
 	Branches                  []string `json:"branches"`
 }
 
-// ReleaseRequestStalled is the part of it a desk reads. projectId is the
-// project's slug where the request has one; since is when the request
-// entered state, stalledAt when qits-release announced the stall.
+// ReleaseRequestStalled is the part of it a desk reads. since is when the
+// request entered state, stalledAt when qits-release announced the stall.
 type ReleaseRequestStalled struct {
-	ReleaseRequestID          string  `json:"releaseRequestId"`
+	NamedProject
 	ReleaseRequestQualifiedID string  `json:"releaseRequestQualifiedId"`
-	ProjectID                 string  `json:"projectId"`
 	State                     string  `json:"state"`
 	MergedSha                 *string `json:"mergedSha"`
 	Detail                    *string `json:"detail"`
