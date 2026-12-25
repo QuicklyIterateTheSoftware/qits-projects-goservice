@@ -98,7 +98,9 @@ func TestRequireEntity(t *testing.T) {
 	}{
 		{"no claim", with(t, "p", caller.Agent), ""},
 		{"its own entity", bound(t, " e1 ", caller.Agent), ""},
+		{"its own entity by its qualified id", bound(t, " Alpha-1 ", caller.Agent), ""},
 		{"another entity", bound(t, "e2", caller.Agent), "e2"},
+		{"another entity by its qualified id", bound(t, "alpha-10", caller.Agent), "alpha-10"},
 		{"another entity, whatever the roles", bound(t, "e2", caller.Admin, caller.System), "e2"},
 		// Java EntitiesPrincipal.entityOf: a blank claim binds to nothing,
 		// as an absent one does (qits-3441).
@@ -107,7 +109,7 @@ func TestRequireEntity(t *testing.T) {
 		{"a claim that is no string is read as text", bound(t, 7, caller.Agent), "7"},
 	}
 	for _, c := range cases {
-		status, msg := refusal(access.RequireEntity(c.c, "e1"))
+		status, msg := refusal(access.RequireEntity(c.c, "e1", "alpha-1"))
 		want := ""
 		if c.msg != "" {
 			want = fmt.Sprintf(refused, c.msg)
@@ -115,9 +117,13 @@ func TestRequireEntity(t *testing.T) {
 		if msg != want || (want != "" && status != http.StatusForbidden) {
 			t.Errorf("%s: %d %q, want %q", c.name, status, msg, want)
 		}
-		if access.SeesEntity(c.c, "e1") != (want == "") {
+		if access.SeesEntity(c.c, "e1", "alpha-1") != (want == "") {
 			t.Errorf("%s: sees %v", c.name, !(want == ""))
 		}
+	}
+	// An item without a qualified id is reached by its id alone, whatever the claim.
+	if access.SeesEntity(bound(t, "alpha-1", caller.Agent), "e1", "") || !access.SeesEntity(bound(t, "", caller.Agent), "e1", "") {
+		t.Error("an item without a qualified id")
 	}
 }
 

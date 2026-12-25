@@ -324,7 +324,11 @@ func (rooms Rooms) item(ctx context.Context, named string) (store.Entity, error)
 	if err != nil {
 		return e, err
 	}
-	if err := access.RequireEntity(c, e.ID); err != nil {
+	item, err := rooms.claimed(ctx, c, e.ID)
+	if err != nil {
+		return e, err
+	}
+	if err := access.RequireEntity(c, item.ID, item.QualifiedID); err != nil {
 		return e, err
 	}
 	return e, access.RequireProject(c, e.ProjectID)

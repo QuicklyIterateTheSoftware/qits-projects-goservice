@@ -146,7 +146,29 @@ func (r Rooms) reach(ctx context.Context, c caller.Caller, raw string) (Room, er
 	if err != nil {
 		return Room{}, err
 	}
-	return room, access.RequireEntity(c, room.EntityID)
+	item, err := r.claimed(ctx, c, room.EntityID)
+	if err != nil {
+		return Room{}, err
+	}
+	return room, access.RequireEntity(c, item.ID, item.QualifiedID)
+}
+
+// claimed is the item by the ids the caller's entity claim may name it by. The
+// qualified id is read only when the claim does not name the id, and an error
+// says that it could not be read: the caller may be bound to this item.
+func (r Rooms) claimed(ctx context.Context, c caller.Caller, entityID string) (workspaces.Item, error) {
+	named := workspaces.Item{ID: entityID}
+	if bound, ok := c.BoundEntity(); !ok || bound == entityID {
+		return named, nil
+	}
+	e, err := r.q().GetEntity(ctx, entityID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return named, nil
+	}
+	if err != nil {
+		return named, err
+	}
+	return resolve.Item(ctx, r.q(), e)
 }
 
 // reachWrite is reach, the caller also bound to the room's project (Java
@@ -483,7 +505,11 @@ func (r Rooms) list(ctx context.Context, c caller.Caller, projectID string) ([]D
 	}
 	out := []Dto{}
 	for _, room := range rooms {
-		if access.SeesEntity(c, room.EntityID) {
+		item, err := r.claimed(ctx, c, room.EntityID)
+		if err != nil {
+			return nil, err
+		}
+		if access.SeesEntity(c, item.ID, item.QualifiedID) {
 			out = append(out, r.view(ctx, Room(room)))
 		}
 	}

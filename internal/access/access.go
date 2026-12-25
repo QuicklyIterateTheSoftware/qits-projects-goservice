@@ -5,6 +5,7 @@ package access
 
 import (
 	"net/http"
+	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
@@ -76,9 +77,10 @@ func RequireIdeaWriter(c caller.Caller) error {
 // RequireEntity: a token bound to one entity (a refinement room's own token
 // carries the entity claim) reaches only that entity's refinement (Java
 // EntitiesAgentAccess.requireEntity). It applies whatever roles the caller
-// holds; a token without the claim passes.
-func RequireEntity(c caller.Caller, entityID string) error {
-	if bound, ok := c.BoundEntity(); ok && bound != entityID {
+// holds; a token without the claim passes. The claim names the entity by its id
+// or by its qualified id, "" when it has none (qits-4935).
+func RequireEntity(c caller.Caller, entityID, qualifiedID string) error {
+	if bound, ok := c.BoundEntity(); ok && bound != entityID && !strings.EqualFold(bound, qualifiedID) {
 		return app.Errorf(http.StatusForbidden, "This credential is bound to entity %s and may not reach the refinement of entity %s.",
 			bound, entityID)
 	}
@@ -87,4 +89,6 @@ func RequireEntity(c caller.Caller, entityID string) error {
 
 // SeesEntity is RequireEntity answered rather than refused: the filter of a
 // list of refinements (Java EntitiesAgentAccess.seesEntity).
-func SeesEntity(c caller.Caller, entityID string) bool { return RequireEntity(c, entityID) == nil }
+func SeesEntity(c caller.Caller, entityID, qualifiedID string) bool {
+	return RequireEntity(c, entityID, qualifiedID) == nil
+}

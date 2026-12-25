@@ -500,6 +500,19 @@ func TestAccess(t *testing.T) {
 	if len(list) != 1 || list[0].(map[string]any)["entityId"] != "u" {
 		t.Fatal("a bound token sees only its own room", list)
 	}
+	// The claim names the item by its qualified id too (qits-4935).
+	byName := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha", "entity": "alpha-2"}, "qits:agent")
+	refusedByName := "This credential is bound to entity alpha-2 and may not reach the refinement of entity t."
+	for _, room := range []string{"/refinements/2", "/refinements/alpha-2", "/refinements/2/designs", "/work/alpha-2/refinement", "/work/u/refinement"} {
+		f.must(200, "GET", room, byName, nil)
+	}
+	for _, room := range []string{"/refinements/1", "/refinements/" + qid, "/refinements/1/designs", "/work/" + qid + "/refinement"} {
+		f.refused(403, refusedByName, "GET", room, byName, nil)
+	}
+	list = f.must(200, "GET", "/projects/p-alpha/refinements", byName, nil)["refinements"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["entityId"] != "u" {
+		t.Fatal("a token bound by the qualified id sees only its own room", list)
+	}
 	// The claim binds whatever the roles.
 	boundAdmin := f.env.Idp.MintClaims(t, map[string]any{"entity": "u"}, "qits:admin")
 	f.refused(403, refused, "POST", "/refinements/1/stop", boundAdmin, nil)
