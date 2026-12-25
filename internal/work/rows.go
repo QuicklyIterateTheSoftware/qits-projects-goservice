@@ -220,9 +220,9 @@ func (r *row) wire(slug string, now time.Time) Item {
 		Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), Number: e.Number,
 		QualifiedID: qualify(slug, e.Number), Title: e.Title, Slug: e.Slug,
 		Description: e.Description, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType), Impetus: e.Impetus,
-		Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
+		Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy,
 		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, RepositoryName: nil, ImplementedAt: events.RawPtr(e.ImplementedAt),
-		ImplementingAt: events.RawPtr(e.ImplementingAt), Parent: r.Parent, Position: r.Position,
+		ImplementingAt: events.RawPtr(e.ImplementingAt), Position: r.Position,
 		Priority: e.Priority, CreatedAt: events.Raw(e.CreatedAt), UpdatedAt: events.Raw(e.UpdatedAt),
 		Tags: enum.All(apigen.ParseWorkTag, append([]string{}, r.Tags...)), ErrorIssue: enum.Or(e.ErrorIssue),
 		ProjectSlug: nil, StatusBefore: nil, SupersededByQualifiedID: nil, ParentQualifiedID: nil, ChangedBy: nil,
@@ -258,7 +258,7 @@ func (s Service) named(ctx context.Context, answered ...answer[Item]) {
 	repositories := map[string][]repositoryRef{}
 	for i, a := range answered {
 		it := a.as
-		refs = append(refs, itemRef{it.Parent, &it.ParentQualifiedID}, itemRef{it.SupersededBy, &it.SupersededByQualifiedID},
+		refs = append(refs, itemRef{a.of.Parent, &it.ParentQualifiedID}, itemRef{a.of.SupersededByEntityID, &it.SupersededByQualifiedID},
 			itemRef{a.of.RelatedTo, &related[i]})
 		project := a.of.ProjectID
 		repositories[project] = append(repositories[project], repositoryRef{it.RepositoryID, &it.RepositoryName})
@@ -283,7 +283,7 @@ func (s Service) namedRows(ctx context.Context, p store.Project, known []*row, a
 	repositories := make([]repositoryRef, 0, len(answered))
 	for _, a := range answered {
 		it := a.as
-		for _, ref := range []itemRef{{a.of.Parent, &it.ParentQualifiedID}, {it.SupersededBy, &it.SupersededByQualifiedID}} {
+		for _, ref := range []itemRef{{a.of.Parent, &it.ParentQualifiedID}, {a.of.SupersededByEntityID, &it.SupersededByQualifiedID}} {
 			if ref.id == nil {
 				continue
 			}
@@ -384,7 +384,7 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 	s := Summary{
 		Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), ProjectSlug: nil, Number: e.Number, QualifiedID: qualify(slug, e.Number),
 		Title: e.Title, Slug: e.Slug, Status: e.Status, TicketType: enum.Ptr(apigen.ParseTicketType, e.TicketType),
-		Impetus: e.Impetus, Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy, SupersededBy: e.SupersededByEntityID,
+		Impetus: e.Impetus, Assignee: e.Assignee, AssigneeType: enum.Ptr(apigen.ParseAssigneeType, e.AssigneeType), AssigneeID: e.AssigneeID, CreatedBy: e.CreatedBy,
 		Outcome: enum.Ptr(apigen.ParseWorkOutcome, e.Outcome), RepositoryID: e.RepositoryID, RepositoryName: nil, ImplementedAt: events.RawPtr(e.ImplementedAt),
 		ImplementingAt: events.RawPtr(e.ImplementingAt), Position: r.Position, Priority: e.Priority,
 		CreatedAt: events.Raw(e.CreatedAt), UpdatedAt: events.Raw(e.UpdatedAt), Tags: enum.All(apigen.ParseWorkTag, r.Tags),

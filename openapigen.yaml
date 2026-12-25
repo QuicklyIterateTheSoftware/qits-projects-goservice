@@ -9,3 +9,12 @@ exceptions:
     reason: a health probe
   - file: internal/api/api.go
     reason: it hands on the operations the generated code registers, one of them under a pattern of its own
+# The fields that keep a technical id beside a readable one. openapigen ids counts them
+# as excepted, and refuses one that is no finding any more.
+technicalIds:
+  - field: EntitySummary.repositoryId
+    reason: 288 tasks are of repositories that are deleted. Nothing knows a name for them, so repositoryName is null and the id is the only trace (qits-4936)
+  - field: TransitionedEntity.repositoryId
+    reason: as in EntitySummary, the only trace of a task's deleted repository (qits-4936)
+  - field: ProjectDto.id
+    reason: other services still read it; qits-4967 drops it

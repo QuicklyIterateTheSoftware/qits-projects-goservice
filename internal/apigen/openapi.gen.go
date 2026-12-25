@@ -574,8 +574,6 @@ type DeskTriggerEvent struct {
 	Source string `json:"source"`
 	// The item as the desk is shown it, e.g. qits-1580
 	ItemRef string `json:"itemRef"`
-	// The item's own id, when the source knows one; for capacity-opened, the agent's id
-	ItemID *string `json:"itemId"`
 	// What follows the item in brackets
 	Label *string `json:"label"`
 	// Who or what caused it
@@ -977,12 +975,12 @@ type EntitySummary struct {
 	Assignee     *string       `json:"assignee"`
 	AssigneeType *AssigneeType `json:"assigneeType"`
 	// The holder's id: a user's subject at qits-idp, or an agent's id at qits-workspaces.
-	AssigneeID   *string `json:"assigneeId"`
-	CreatedBy    *string `json:"createdBy"`
-	SupersededBy *string `json:"supersededBy"`
-	// The qualified id of the item supersededBy names.
+	AssigneeID *string `json:"assigneeId"`
+	CreatedBy  *string `json:"createdBy"`
+	// The qualified id of the item that answers for the drop; null when none does, or it cannot
+	// be read now.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
-	// The qualified id of the parent.
+	// The qualified id of the parent; null when there is none, or it cannot be read now.
 	ParentQualifiedID *string      `json:"parentQualifiedId"`
 	Outcome           *WorkOutcome `json:"outcome"`
 	RepositoryID      *string      `json:"repositoryId"`
@@ -1023,12 +1021,12 @@ type OrphanedWork struct {
 	Assignee     *string       `json:"assignee"`
 	AssigneeType *AssigneeType `json:"assigneeType"`
 	// The holder's id: a user's subject at qits-idp, or an agent's id at qits-workspaces.
-	AssigneeID   *string `json:"assigneeId"`
-	CreatedBy    *string `json:"createdBy"`
-	SupersededBy *string `json:"supersededBy"`
-	// The qualified id of the item supersededBy names.
+	AssigneeID *string `json:"assigneeId"`
+	CreatedBy  *string `json:"createdBy"`
+	// The qualified id of the item that answers for the drop; null when none does, or it cannot
+	// be read now.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
-	// The qualified id of the parent.
+	// The qualified id of the parent; null when there is none, or it cannot be read now.
 	ParentQualifiedID *string      `json:"parentQualifiedId"`
 	Outcome           *WorkOutcome `json:"outcome"`
 	RepositoryID      *string      `json:"repositoryId"`
@@ -1737,7 +1735,6 @@ func (e *PitchColorScheme) UnmarshalText(text []byte) (err error) {
 type PitchDetail struct {
 	ID              string                `json:"id"`
 	Agent           string                `json:"agent"`
-	RepositoryID    string                `json:"repositoryId"`
 	RepositoryName  *string               `json:"repositoryName"`
 	Route           string                `json:"route"`
 	Screenshot      string                `json:"screenshot"`
@@ -1809,8 +1806,7 @@ type PitchList struct {
 type PitchSummary struct {
 	ID string `json:"id"`
 	// The named agent that pitched it, e.g. ui-builder
-	Agent        string `json:"agent"`
-	RepositoryID string `json:"repositoryId"`
+	Agent string `json:"agent"`
 	// The repository's name, null when it answers to none
 	RepositoryName *string `json:"repositoryName"`
 	// The freeze's route
@@ -2329,11 +2325,11 @@ type TransitionedEntity struct {
 	CreatedBy  *string `json:"createdBy"`
 	// How people know who created the item: the username, or the name of the desk or agent. Only
 	// GET of one item answers it; absent when nobody knows the name.
-	CreatedByName string  `json:"createdByName,omitempty"`
-	SupersededBy  *string `json:"supersededBy"`
-	// The qualified id of the item supersededBy names.
+	CreatedByName string `json:"createdByName,omitempty"`
+	// The qualified id of the item that answers for the drop; null when none does, or it cannot
+	// be read now.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
-	// The qualified id of the parent.
+	// The qualified id of the parent; null when there is none, or it cannot be read now.
 	ParentQualifiedID *string      `json:"parentQualifiedId"`
 	Outcome           *WorkOutcome `json:"outcome"`
 	RepositoryID      *string      `json:"repositoryId"`
@@ -2341,7 +2337,6 @@ type TransitionedEntity struct {
 	RepositoryName     *string         `json:"repositoryName"`
 	ImplementedAt      json.RawMessage `json:"implementedAt"`
 	ImplementingAt     json.RawMessage `json:"implementingAt"`
-	Parent             *string         `json:"parent"`
 	Position           *int32          `json:"position"`
 	Priority           int32           `json:"priority"`
 	CreatedAt          Instant         `json:"createdAt"`

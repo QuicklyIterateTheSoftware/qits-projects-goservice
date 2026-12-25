@@ -134,9 +134,9 @@ Each pass, in this order:
    - Code: prompt the agent that owns the branch, naming the failing step and test:
        qits agents prompt --work <work id> '<request id>: step <step id>, <test> fails: <why>'
    - A maintenance/* request has no agent. Retry an infrastructure failure once as above. A code
-     failure needs a ticket: a red CI step gets the platform's MAINTENANCE ticket (the request's
-     gateTicketId); a failed automation gets none, so file a bug (step 8) unless one is open.
-     Either ticket is ordinary backlog: step 10 takes it like any other.
+     failure needs a ticket, and the platform files none for it, for a red CI step or a failed
+     automation: file a bug (step 8) unless one is open. The bug is ordinary backlog: step 10
+     takes it like any other.
    - One source alone holds a shared request back (it conflicts, its check is red, or its
      branch is not ready) while the others are fine: move it to the next request instead of
      holding the others or having the branch force-pushed, and say so on its item's thread:

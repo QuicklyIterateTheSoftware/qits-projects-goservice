@@ -238,7 +238,7 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 	// supersededBy, in a status body.
 	for item, q := range map[string]string{"alpha-1": "alpha-2", ids["alpha-3"]: ids["alpha-2"]} {
 		got := f.must(200, "POST", "/work/"+item+"/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": q})
-		if got["supersededBy"] != ids["alpha-2"] || got["supersededByQualifiedId"] != "alpha-2" {
+		if got["supersededByQualifiedId"] != "alpha-2" {
 			t.Fatal(got)
 		}
 	}
@@ -255,7 +255,7 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 	for _, c := range [][2]string{{"alpha-6", "alpha-service"}, {other, f.repoA}} {
 		got := f.must(200, "PUT", "/work/alpha-7", f.admin, state("TASK", "Task", "REPORTED",
 			map[string]any{"repositoryId": c[1], "membership": map[string]any{"parent": c[0]}}))
-		if got["parent"] != other || got["repositoryId"] != f.repoA {
+		if got["parentQualifiedId"] != "alpha-6" || got["repositoryId"] != f.repoA {
 			t.Fatal(got)
 		}
 	}
@@ -280,6 +280,7 @@ func TestTheDroppedTechnicalIDsStayAway(t *testing.T) {
 	f.child("alpha-1", "Piece", nil)
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha", "relatedTo": "alpha-1"})
+	f.ticket("alpha", "Twice") // alpha-4
 	ws.Agents = []workspaces.Agent{{AgentID: "a1", Repository: testkit.Repo(f.repoA), Item: f.idOf(ep)}}
 
 	first := func(m map[string]any, list string) map[string]any {
@@ -304,11 +305,14 @@ func TestTheDroppedTechnicalIDsStayAway(t *testing.T) {
 		{"a created item", ep, []string{"id", "projectId"}, "qualifiedId"},
 		{"an item read by its id", get("/work/" + f.idOf(ep)), []string{"id", "projectId"}, "qualifiedId"},
 		{"an item's project", get("/work/alpha-1"), []string{"projectId"}, "projectSlug"},
-		{"a child", first(get("/work/alpha-1/children"), "children"), []string{"id", "projectId"}, "qualifiedId"},
+		{"a child", first(get("/work/alpha-1/children"), "children"), []string{"id", "projectId", "parent"}, "parentQualifiedId"},
 		{"a patched item", f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"title": "Plan B", "acceptanceCriteria": []string{"works"}}), []string{"id", "projectId"}, "qualifiedId"},
 		{"a moved item", f.must(200, "POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "REFINED"}), []string{"id", "projectId"}, "qualifiedId"},
 		{"an epic", get("/work/alpha-1"), []string{"inspiredBy", "relatedTo"}, "inspiredByQualifiedId"},
 		{"an issue", get("/work/alpha-3"), []string{"inspiredBy", "relatedTo"}, "relatedToQualifiedId"},
+		{"a dropped item", f.must(200, "POST", "/work/alpha-4/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": "alpha-1"}), []string{"supersededBy"}, "supersededByQualifiedId"},
+		{"a dropped item read", get("/work/alpha-4"), []string{"supersededBy"}, "supersededByQualifiedId"},
+		{"a dropped item listed", f.rows("/projects/alpha/work")["alpha-4"], []string{"supersededBy"}, "supersededByQualifiedId"},
 		{"an item's workspaces", first(get("/work/alpha-1/workspaces"), "workspaces"), []string{"repositoryId"}, "repositoryName"},
 		{"the ideas", first(get("/ideas?project=alpha"), "ideas"), []string{"id", "enabledBy"}, "qualifiedId"},
 		{"an enabled idea", enabled, []string{"enabledBy"}, "enabledByQualifiedId"},

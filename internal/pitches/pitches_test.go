@@ -95,10 +95,13 @@ func TestCreateAndRead(t *testing.T) {
 	f := setup(t)
 	made := f.must(201, "POST", "/pitches", f.ui, pitch("note", " ", "versionNote", "First", "colorScheme", "dark"))
 	id := made["id"].(string)
-	if made["agent"] != "ui-builder" || made["repositoryId"] != "r-app" || made["repositoryName"] != "app" ||
+	if made["agent"] != "ui-builder" || made["repositoryName"] != "app" ||
 		made["kind"] != "DATA" || made["viewport"] != "DESKTOP" || made["colorScheme"] != "DARK" || made["note"] != nil ||
 		made["latestVersion"] != 1.0 || len(made["versions"].([]any)) != 1 {
 		t.Fatalf("%v", made)
+	}
+	if v, has := made["repositoryId"]; has {
+		t.Fatalf("the answer names the repository by its name alone (qits-4936): %v", v)
 	}
 	if v := made["versions"].([]any)[0].(map[string]any); v["htmlBytes"] != 15.0 || v["note"] != "First" {
 		t.Fatalf("%v", v)

@@ -67,7 +67,7 @@ func TestStatusWalksAnEpicAndCarriesItsPlan(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}
-	want := "archetype projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags"
+	want := "archetype projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags"
 	if got := strings.Join(keys(raw), " "); got != want {
 		t.Fatalf("keys: %s", got)
 	}
@@ -184,11 +184,11 @@ func TestStatusDropsReopensAndSupersedes(t *testing.T) {
 	f.refused(400, "a status move must be a JSON object: {\"target\": <status>}", "POST", "/work/alpha-1/status", f.admin, []string{})
 
 	got := f.move(200, "alpha-1", f.admin, map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": " alpha-2 "})
-	if got["outcome"] != "DUPLICATE" || got["supersededBy"] != f.idOf(tk) {
+	if got["outcome"] != "DUPLICATE" || got["supersededByQualifiedId"] != tk["qualifiedId"] {
 		t.Fatalf("dropped: %v", got)
 	}
 	got = f.move(200, "alpha-1", f.admin, target("REPORTED"))
-	if got["outcome"] != nil || got["supersededBy"] != nil || got["statusBefore"] != "DROPPED" {
+	if got["outcome"] != nil || got["supersededByQualifiedId"] != nil || got["statusBefore"] != "DROPPED" {
 		t.Fatalf("reopened: %v", got)
 	}
 
@@ -201,10 +201,10 @@ func TestStatusDropsReopensAndSupersedes(t *testing.T) {
 		"POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "SUPERSEDED", "outcome": "WONT_DO"})
 	f.env.Bus.Reset()
 	got = f.move(200, "alpha-1", f.admin, map[string]any{"target": "SUPERSEDED", "outcome": "SUPERSEDED"})
-	succ := str(got, "supersededBy")
-	if got["status"] != "DROPPED" || got["outcome"] != "SUPERSEDED" || succ == "" {
+	if got["status"] != "DROPPED" || got["outcome"] != "SUPERSEDED" || got["supersededByQualifiedId"] != "alpha-5" {
 		t.Fatalf("superseded: %v", got)
 	}
+	succ := f.idOf(m{"qualifiedId": got["supersededByQualifiedId"]})
 	s := f.must(200, "GET", "/work/"+succ, f.admin, nil)
 	if s["status"] != "REPORTED" || s["title"] != "Plan" || s["slug"] != "plan-2" || s["qualifiedId"] != "alpha-5" ||
 		len(s["acceptanceCriteria"].([]any)) != 1 || len(s["tags"].([]any)) != 1 {

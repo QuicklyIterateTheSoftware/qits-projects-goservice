@@ -182,7 +182,7 @@ func TestCreateAndGet(t *testing.T) {
 
 	// Features and tasks hang under their parents, in order.
 	feat := f.child("alpha-1", "Part one", nil)
-	if str(feat, "parent") != f.idOf(epic) || feat["position"] != 0.0 || f.row(f.idOf(feat), "slug_scope") != f.idOf(epic) {
+	if feat["parentQualifiedId"] != epic["qualifiedId"] || feat["position"] != 0.0 || f.row(f.idOf(feat), "slug_scope") != f.idOf(epic) {
 		t.Fatalf("feature: %v", feat)
 	}
 	if _, ok := feat["blocked"]; ok {
@@ -207,7 +207,7 @@ func TestCreateAndGet(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	want := "archetype projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy createdByName supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt parent position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
+	want := "archetype projectSlug number qualifiedId title slug description status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy createdByName supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt position priority createdAt updatedAt changedBy blocked acceptanceCriteria tags errorIssue needs unmetNeeds"
 	if got := strings.Join(keys(body), " "); got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}
@@ -599,7 +599,7 @@ func TestList(t *testing.T) {
 	code, raw := f.env.Call(t, "GET", api+"/projects/p-alpha/work", f.admin, nil)
 	var env struct{ Entities []json.RawMessage }
 	_ = json.Unmarshal(raw, &env)
-	want := "archetype projectSlug number qualifiedId title excerpt slug status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
+	want := "archetype projectSlug number qualifiedId title excerpt slug status statusBefore ticketType impetus assignee assigneeType assigneeId createdBy supersededByQualifiedId parentQualifiedId outcome repositoryId repositoryName implementedAt implementingAt position priority createdAt updatedAt changedBy blocked tags needs unmetNeeds"
 	if got := strings.Join(keys(env.Entities[0]), " "); code != 200 || got != want {
 		t.Fatalf("keys:\n%s\n%s", got, want)
 	}

@@ -58,7 +58,6 @@
           "status": 200,
           "file": "a-bug-ticket-in-detail/deleteWorkDossierPage.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -227,7 +226,6 @@
           "status": 200,
           "file": "a-container-reported-its-harness-capabilities/getAgentCapabilities.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.harnesses[*].reportedAt"
             ],
@@ -268,7 +266,6 @@
           "status": 200,
           "file": "a-container-reported-its-harness-capabilities/reportAgentCapabilities.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -365,7 +362,6 @@
           "status": 200,
           "file": "a-dropped-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -378,7 +374,6 @@
           "status": 200,
           "file": "a-dropped-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -391,7 +386,6 @@
           "status": 200,
           "file": "a-dropped-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -482,7 +476,6 @@
           "status": 200,
           "file": "a-dropped-ticket/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -495,7 +488,6 @@
           "status": 200,
           "file": "a-dropped-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -562,8 +554,7 @@
           "file": "a-feature-in-detail/getWork.json",
           "frozen": {
             "ids": [
-              "$.slugScope",
-              "$.parent"
+              "$.slugScope"
             ],
             "instants": [
               "$.implementingAt",
@@ -608,8 +599,7 @@
           "frozen": {
             "ids": [
               "$.children[*].slugScope",
-              "$.children[*].repositoryId",
-              "$.children[*].parent"
+              "$.children[*].repositoryId"
             ],
             "instants": [
               "$.children[*].implementingAt",
@@ -718,7 +708,6 @@
           "status": 200,
           "file": "a-maintenance-ticket-in-detail/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -818,7 +807,6 @@
           "status": 200,
           "file": "a-project-exists/deleteProject.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -886,7 +874,6 @@
           "status": 200,
           "file": "a-project-exists/reconcileProject.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -951,7 +938,6 @@
           "status": 200,
           "file": "a-project-named-by-its-name/getProjectDelivery.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -992,7 +978,6 @@
           "status": 200,
           "file": "a-project-named-by-its-slug/getProjectDelivery.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1005,7 +990,6 @@
           "status": 200,
           "file": "a-project-named-by-its-slug/reconcileProject.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1126,7 +1110,6 @@
           "status": 200,
           "file": "a-project-whose-agents-qits-workspaces-runs/listAgents.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1151,7 +1134,6 @@
           "frozen": {
             "ids": [
               "$.messages[*].id",
-              "$.messages[*].events[*].itemId",
               "$.messages[*].events[*].eventId"
             ],
             "instants": [
@@ -1186,7 +1168,6 @@
           "frozen": {
             "ids": [
               "$.messages[*].id",
-              "$.messages[*].events[*].itemId",
               "$.messages[*].events[*].commentId",
               "$.messages[*].events[*].eventId"
             ],
@@ -1220,7 +1201,6 @@
           "status": 200,
           "file": "a-project-whose-front-desk-is-running/getFrontDeskLastAnswer.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.at"
             ],
@@ -1238,7 +1218,6 @@
           "status": 200,
           "file": "a-project-whose-front-desk-is-running/promptFrontDesk.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1262,7 +1241,6 @@
           "status": 200,
           "file": "a-project-whose-named-agent-is-running/getAgentLastAnswer.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.at"
             ],
@@ -1277,7 +1255,6 @@
           "status": 200,
           "file": "a-project-whose-named-agent-is-running/listAgents.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1293,7 +1270,6 @@
           "status": 200,
           "file": "a-project-whose-named-agent-is-running/promptAgent.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1306,7 +1282,6 @@
           "status": 200,
           "file": "a-project-whose-named-agent-is-running/startAgent.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1373,7 +1348,6 @@
           "status": 201,
           "file": "a-project-with-a-pitch/addPitchVersion.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.createdAt"
             ],
@@ -1392,8 +1366,7 @@
           "file": "a-project-with-a-pitch/archivePitch.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.repositoryId"
+              "$.id"
             ],
             "instants": [
               "$.archivedAt",
@@ -1433,8 +1406,7 @@
           "file": "a-project-with-a-pitch/createPitch.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.repositoryId"
+              "$.id"
             ],
             "instants": [
               "$.createdAt",
@@ -1456,8 +1428,7 @@
           "file": "a-project-with-a-pitch/getPitch.json",
           "frozen": {
             "ids": [
-              "$.id",
-              "$.repositoryId"
+              "$.id"
             ],
             "instants": [
               "$.createdAt",
@@ -1475,7 +1446,6 @@
           "status": 200,
           "file": "a-project-with-a-pitch/getPitchVersion.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.createdAt"
             ],
@@ -1494,8 +1464,7 @@
           "file": "a-project-with-a-pitch/listPitches.json",
           "frozen": {
             "ids": [
-              "$.pitches[*].id",
-              "$.pitches[*].repositoryId"
+              "$.pitches[*].id"
             ],
             "instants": [
               "$.pitches[*].createdAt",
@@ -1637,7 +1606,6 @@
           "status": 400,
           "file": "a-project-with-ideas/createIdea.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1656,7 +1624,6 @@
           "status": 400,
           "file": "a-project-with-ideas/createWork.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1851,7 +1818,6 @@
           "status": 200,
           "file": "a-project-with-no-work/listProjectWork.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -1983,7 +1949,6 @@
           "status": 200,
           "file": "a-project-with-three-ideas-one-with-a-priority/reprioritizeIdea.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [
               "$.items[*].qualifiedId"
@@ -2211,7 +2176,6 @@
           "status": 200,
           "file": "a-ready-for-dev-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2224,7 +2188,6 @@
           "status": 200,
           "file": "a-ready-for-dev-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2237,7 +2200,6 @@
           "status": 200,
           "file": "a-ready-for-dev-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2349,7 +2311,6 @@
           "status": 200,
           "file": "a-ready-for-dev-ticket/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2362,7 +2323,6 @@
           "status": 200,
           "file": "a-ready-for-dev-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2499,7 +2459,6 @@
           "status": 200,
           "file": "a-refined-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2512,7 +2471,6 @@
           "status": 200,
           "file": "a-refined-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2525,7 +2483,6 @@
           "status": 200,
           "file": "a-refined-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2637,7 +2594,6 @@
           "status": 200,
           "file": "a-refined-ticket/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2650,7 +2606,6 @@
           "status": 200,
           "file": "a-refined-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2689,7 +2644,6 @@
           "status": 409,
           "file": "a-refined-ticket/startWorkRefinement.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [
               "$.message"
@@ -2764,7 +2718,6 @@
           "status": 204,
           "file": "a-refinement-room-named-by-its-work-item/deleteRefinementDesign.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2777,7 +2730,6 @@
           "status": 204,
           "file": "a-refinement-room-named-by-its-work-item/deleteRefinementPromptAttachment.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2790,7 +2742,6 @@
           "status": 204,
           "file": "a-refinement-room-named-by-its-work-item/deleteRefinementPromptDraft.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2803,7 +2754,6 @@
           "status": 200,
           "file": "a-refinement-room-named-by-its-work-item/discardRefinement.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -2882,7 +2832,6 @@
           "status": 200,
           "file": "a-refinement-room-named-by-its-work-item/getRefinementPromptDraft.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.draft.updatedAt"
             ],
@@ -2981,7 +2930,6 @@
           "status": 200,
           "file": "a-refinement-room-named-by-its-work-item/saveRefinementPromptDraft.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.draft.updatedAt"
             ],
@@ -3081,7 +3029,6 @@
           "status": 204,
           "file": "a-refinement-room-with-a-prompt-draft/deleteRefinementPromptDraft.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3094,7 +3041,6 @@
           "status": 200,
           "file": "a-refinement-room-with-a-prompt-draft/getRefinementPromptDraft.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.draft.updatedAt"
             ],
@@ -3171,8 +3117,7 @@
           "file": "a-reported-epic/createWorkChild.json",
           "frozen": {
             "ids": [
-              "$.slugScope",
-              "$.parent"
+              "$.slugScope"
             ],
             "instants": [
               "$.createdAt",
@@ -3254,7 +3199,6 @@
           "status": 200,
           "file": "a-reported-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3267,7 +3211,6 @@
           "status": 200,
           "file": "a-reported-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3280,7 +3223,6 @@
           "status": 200,
           "file": "a-reported-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3331,7 +3273,6 @@
           "status": 200,
           "file": "a-reported-ticket/deleteWork.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3400,7 +3341,6 @@
           "status": 200,
           "file": "a-reported-ticket/getWorkRefinement.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3433,7 +3373,6 @@
           "status": 200,
           "file": "a-reported-ticket/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3446,7 +3385,6 @@
           "status": 200,
           "file": "a-reported-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3459,7 +3397,6 @@
           "status": 200,
           "file": "a-reported-ticket/listWorkWorkspaces.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -3647,8 +3584,7 @@
           "frozen": {
             "ids": [
               "$.slugScope",
-              "$.repositoryId",
-              "$.parent"
+              "$.repositoryId"
             ],
             "instants": [
               "$.implementedAt",
@@ -3982,8 +3918,7 @@
           "frozen": {
             "ids": [
               "$.children[*].slugScope",
-              "$.children[*].repositoryId",
-              "$.children[*].parent"
+              "$.children[*].repositoryId"
             ],
             "instants": [
               "$.children[*].createdAt",
@@ -4129,7 +4064,6 @@
           "status": 200,
           "file": "a-ticket-with-a-comment/deleteWorkComment.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4261,7 +4195,6 @@
           "status": 204,
           "file": "a-ticket-with-a-design/deleteRefinementDesign.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4274,7 +4207,6 @@
           "status": 200,
           "file": "a-ticket-with-a-design/discardRefinement.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4447,7 +4379,6 @@
           "status": 200,
           "file": "a-ticket-with-a-design/saveRefinementPromptDraft.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.draft.updatedAt"
             ],
@@ -4552,7 +4483,6 @@
           "status": 204,
           "file": "a-ticket-with-a-dispatched-agent/reportWorkAgentWaiting.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4619,7 +4549,6 @@
           "status": 200,
           "file": "a-verified-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4632,7 +4561,6 @@
           "status": 200,
           "file": "a-verified-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4645,7 +4573,6 @@
           "status": 200,
           "file": "a-verified-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4768,7 +4695,6 @@
           "status": 200,
           "file": "a-verified-ticket/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4781,7 +4707,6 @@
           "status": 200,
           "file": "a-verified-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4797,7 +4722,6 @@
           "status": 409,
           "file": "a-verified-ticket/setWorkStatus.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [
               "$.message"
@@ -4864,7 +4788,6 @@
           "status": 200,
           "file": "a-verifying-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4877,7 +4800,6 @@
           "status": 200,
           "file": "a-verifying-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -4890,7 +4812,6 @@
           "status": 200,
           "file": "a-verifying-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5000,7 +4921,6 @@
           "status": 200,
           "file": "a-verifying-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5047,7 +4967,6 @@
           "status": 200,
           "file": "an-agent-launch-image-in-use/listLaunchPins.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.generatedAt"
             ],
@@ -5144,7 +5063,6 @@
           },
           "file": null,
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "responseHeaders": [
@@ -5208,8 +5126,7 @@
           "file": "an-epic-in-detail/listWorkChildren.json",
           "frozen": {
             "ids": [
-              "$.children[*].slugScope",
-              "$.children[*].parent"
+              "$.children[*].slugScope"
             ],
             "instants": [
               "$.children[*].implementedAt",
@@ -5339,7 +5256,6 @@
           "status": 204,
           "file": "an-epic-with-a-sketch-to-inline/deleteRefinementPromptAttachment.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5356,7 +5272,6 @@
           },
           "file": null,
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "responseHeaders": [
@@ -5480,8 +5395,7 @@
           "file": "an-epic-with-features-and-tasks/getWork.json",
           "frozen": {
             "ids": [
-              "$.slugScope",
-              "$.parent"
+              "$.slugScope"
             ],
             "instants": [
               "$.createdAt",
@@ -5522,7 +5436,6 @@
           "status": 200,
           "file": "an-epic-with-features-and-tasks/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5580,7 +5493,6 @@
           "status": 204,
           "file": "an-external-mcp-server-in-the-catalog/deleteAgentMcpCatalogEntry.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5593,7 +5505,6 @@
           "status": 204,
           "file": "an-external-mcp-server-in-the-catalog/deleteAgentMcpCredential.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5606,7 +5517,6 @@
           "status": 200,
           "file": "an-external-mcp-server-in-the-catalog/getAgentMcpCatalogEntry.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5619,7 +5529,6 @@
           "status": 200,
           "file": "an-external-mcp-server-in-the-catalog/listAgentMcpCatalog.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5632,7 +5541,6 @@
           "status": 200,
           "file": "an-external-mcp-server-in-the-catalog/listAgentMcpCredentials.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.credentials[*].updatedAt"
             ],
@@ -5657,7 +5565,6 @@
           "status": 200,
           "file": "an-external-mcp-server-in-the-catalog/saveAgentMcpCatalogEntry.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5673,7 +5580,6 @@
           "status": 200,
           "file": "an-external-mcp-server-in-the-catalog/setAgentMcpCredential.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.updatedAt"
             ],
@@ -5722,7 +5628,6 @@
           "status": 400,
           "file": "an-idea-enabled-by-another-idea/patchIdea.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5787,7 +5692,6 @@
           "status": 200,
           "file": "an-implemented-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5800,7 +5704,6 @@
           "status": 200,
           "file": "an-implemented-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5813,7 +5716,6 @@
           "status": 200,
           "file": "an-implemented-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -5944,7 +5846,6 @@
           "status": 200,
           "file": "an-implemented-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6035,7 +5936,6 @@
           "status": 200,
           "file": "an-implementing-epic/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6048,7 +5948,6 @@
           "status": 200,
           "file": "an-implementing-epic/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6061,7 +5960,6 @@
           "status": 200,
           "file": "an-implementing-epic/listWorkDossierAssets.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6186,7 +6084,6 @@
           "status": 200,
           "file": "an-implementing-ticket/listWorkComments.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6199,7 +6096,6 @@
           "status": 200,
           "file": "an-implementing-ticket/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6327,7 +6223,6 @@
           "status": 200,
           "file": "an-improvement-ticket-in-detail/listWorkDossier.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6355,8 +6250,7 @@
           "file": "an-item-that-other-items-name-as-their-supersededby/listProjectWork.json",
           "frozen": {
             "ids": [
-              "$.entities[*].slugScope",
-              "$.entities[*].supersededBy"
+              "$.entities[*].slugScope"
             ],
             "instants": [
               "$.entities[*].createdAt",
@@ -6386,7 +6280,6 @@
           "status": 400,
           "file": "an-mcp-credential-a-catalog-entry-names/deleteAgentMcpCredential.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6409,7 +6302,6 @@
           "status": 200,
           "file": "every-agent-surface-at-its-shipped-default/getAgentConfiguration.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.generatedAt"
             ],
@@ -6424,7 +6316,6 @@
           "status": 200,
           "file": "every-agent-surface-at-its-shipped-default/getAgentConfigurationDocument.json",
           "frozen": {
-            "ids": [],
             "instants": [
               "$.generatedAt"
             ],
@@ -6439,7 +6330,6 @@
           "status": 200,
           "file": "every-agent-surface-at-its-shipped-default/getAgentSurface.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6452,7 +6342,6 @@
           "status": 200,
           "file": "every-agent-surface-at-its-shipped-default/listAgentSurfaces.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6485,7 +6374,6 @@
           "status": 200,
           "file": "every-agent-surface-at-its-shipped-default/updateAgentSurface.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6508,7 +6396,6 @@
           "status": 404,
           "file": "no-entity-with-the-given-id/getWork.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [
               "$.message"
@@ -6534,7 +6421,6 @@
           "status": 404,
           "file": "no-project-with-the-given-id/getProject.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [
               "$.message"
@@ -6549,7 +6435,6 @@
           "status": 404,
           "file": "no-project-with-the-given-id/streamProjectEvents.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [
               "$.message"
@@ -6572,7 +6457,6 @@
           "status": 200,
           "file": "no-projects-exist/listProjects.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": "$.entries"
@@ -6636,7 +6520,6 @@
           "status": 404,
           "file": "no-refinement-with-the-given-id/streamRefinementEvents.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6657,7 +6540,6 @@
           "status": 200,
           "file": "the-archetype-registry/getWorkArchetypeSchema.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6670,7 +6552,6 @@
           "status": 200,
           "file": "the-archetype-registry/listWorkArchetypes.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6691,7 +6572,6 @@
           "status": 200,
           "file": "the-archetype-registry-s-transition-schema/getWorkArchetypeSchema.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6712,7 +6592,6 @@
           "status": 200,
           "file": "the-archetype-registry-s-update-schema/getWorkArchetypeSchema.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6736,7 +6615,6 @@
           "status": 200,
           "file": "the-development-guide-ships/getDevelopmentGuide.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6749,7 +6627,6 @@
           "status": 200,
           "file": "the-development-guide-ships/listDevelopmentGuideVariants.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [],
             "listFilteredTo": null
@@ -6821,7 +6698,6 @@
           "status": 200,
           "file": "three-reported-tickets-one-with-a-priority/reprioritizeWork.json",
           "frozen": {
-            "ids": [],
             "instants": [],
             "strings": [
               "$.items[*].qualifiedId"

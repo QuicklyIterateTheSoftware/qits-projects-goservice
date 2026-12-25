@@ -20,11 +20,10 @@
         {
           "source": "work-verified",
           "itemRef": "contract-00000001-1580",
-          "itemId": "00000000-0000-4000-8000-000000000003",
           "label": "Desk triggers read door",
           "cause": "tok-workspace-agent-contract",
           "commentId": null,
-          "eventId": "00000000-0000-4000-8000-000000000004",
+          "eventId": "00000000-0000-4000-8000-000000000003",
           "occurredAt": "2026-01-01T00:00:00Z",
           "droppedAt": null,
           "droppedReason": null
@@ -32,11 +31,10 @@
         {
           "source": "approval-needed",
           "itemRef": "contract-service-rr-7",
-          "itemId": "00000000-0000-4000-8000-000000000005",
           "label": "Release qits-1580; waits on manual-review: a person approves",
           "cause": "fold 5eed5eed",
           "commentId": null,
-          "eventId": "00000000-0000-4000-8000-000000000006",
+          "eventId": "00000000-0000-4000-8000-000000000004",
           "occurredAt": "2026-01-01T00:00:00Z",
           "droppedAt": null,
           "droppedReason": null

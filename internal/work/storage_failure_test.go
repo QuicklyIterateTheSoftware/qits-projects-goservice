@@ -321,7 +321,7 @@ func TestAReadThatFailsAnswersNoPartialItem(t *testing.T) {
 // rows, the criteria, the edges and the audit together.
 func TestATransitionThatFailsMovesNothing(t *testing.T) {
 	f := setup(t)
-	one := f.idOf(f.epic("alpha", "One"))
+	f.epic("alpha", "One")
 	f.epic("alpha", "Two")
 	a := f.child("alpha-1", "Part", nil)
 	aq, aid := str(a, "qualifiedId"), f.idOf(a)
@@ -341,7 +341,7 @@ func TestATransitionThatFailsMovesNothing(t *testing.T) {
 		f.broken("POST", "/work/transition", f.admin, body)
 		heal()
 		got := f.must(200, "GET", "/work/"+aid, f.admin, nil)
-		if str(got, "title") != "Part" || str(got, "parent") != one {
+		if str(got, "title") != "Part" || str(got, "parentQualifiedId") != "alpha-1" {
 			t.Fatalf("%s %s: a failed transition moved the feature: %v", c.table, c.op, got)
 		}
 		if tk := f.must(200, "GET", "/work/alpha-4", f.admin, nil); len(tk["acceptanceCriteria"].([]any)) != 0 {

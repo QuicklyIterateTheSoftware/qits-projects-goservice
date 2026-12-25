@@ -108,8 +108,8 @@ func TestDeskTriggerMessages(t *testing.T) {
 			f.sql(`update desk_trigger_window set state = 'DELIVERED' where id = $1`, id)
 		}
 	}
-	f.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, event_id, occurred_at, admitted_at, dropped_at, dropped_reason)
-		values ('16040000-0000-4000-8000-000000000011', '16040000-0000-4000-8000-000000000003', 'work-verified', 'alpha-1',
+	f.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, item_id, event_id, occurred_at, admitted_at, dropped_at, dropped_reason)
+		values ('16040000-0000-4000-8000-000000000011', '16040000-0000-4000-8000-000000000003', 'work-verified', 'alpha-1', '16040000-0000-4000-8000-000000000031',
 		'16040000-0000-4000-8000-000000000021', $1, $1, $1, 'moved on')`, opened)
 	got := f.must(200, "GET", "/projects/p-alpha/desk-triggers?limit=2", f.admin, nil)["messages"].([]any)
 	if len(got) != 2 {
@@ -120,6 +120,10 @@ func TestDeskTriggerMessages(t *testing.T) {
 	if newest["id"] != "16040000-0000-4000-8000-000000000003" || len(events) != 1 ||
 		events[0].(map[string]any)["droppedReason"] != "moved on" || fmt.Sprint(got[1].(map[string]any)["events"]) != "[]" {
 		t.Fatal(got)
+	}
+	// The line names the item as the desk is shown it, never by its own id (qits-4936).
+	if line := events[0].(map[string]any); line["itemRef"] != "alpha-1" || strings.Contains(fmt.Sprint(line), "16040000-0000-4000-8000-000000000031") {
+		t.Fatal(line)
 	}
 	// An agent reads only its own project's messages, a 403 after the 404 (Java
 	// AgentAccess.requireCallerProject, qits-3454).

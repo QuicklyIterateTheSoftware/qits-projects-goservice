@@ -559,7 +559,7 @@ components:
     DeskTriggerEvent:
       description: One item a desk trigger source admitted into a window.
       type: object
-      required: [source, itemRef, itemId, label, cause, commentId, eventId, occurredAt, droppedAt,
+      required: [source, itemRef, label, cause, commentId, eventId, occurredAt, droppedAt,
         droppedReason]
       properties:
         source:
@@ -570,10 +570,6 @@ components:
         itemRef:
           type: string
           description: "The item as the desk is shown it, e.g. qits-1580"
-        itemId:
-          type: [string, "null"]
-          description: "The item's own id, when the source knows one; for capacity-opened,\
-            \ the agent's id"
         label:
           type: [string, "null"]
           description: What follows the item in brackets
@@ -940,7 +936,7 @@ components:
       type: object
       required: [archetype, projectSlug, number, qualifiedId, title, excerpt, slug, status,
         statusBefore, ticketType, impetus, assignee, assigneeType, assigneeId, createdBy,
-        supersededBy, supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
+        supersededByQualifiedId, parentQualifiedId, outcome, repositoryId,
         repositoryName, implementedAt, implementingAt, position, priority, createdAt, updatedAt,
         changedBy, tags]
       properties:
@@ -985,14 +981,13 @@ components:
             qits-workspaces."
         createdBy:
           type: [string, "null"]
-        supersededBy:
-          type: [string, "null"]
         supersededByQualifiedId:
           type: [string, "null"]
-          description: "The qualified id of the item supersededBy names."
+          description: "The qualified id of the item that answers for the drop; null when none does, or it cannot
+            be read now."
         parentQualifiedId:
           type: [string, "null"]
-          description: "The qualified id of the parent."
+          description: "The qualified id of the parent; null when there is none, or it cannot be read now."
         outcome:
           oneOf:
           - $ref: "#/components/schemas/WorkOutcome"
@@ -1907,15 +1902,13 @@ components:
     PitchDetail:
       description: "A pitch with every version, oldest first, no HTML."
       type: object
-      required: [id, agent, repositoryId, repositoryName, route, screenshot, kind, viewport,
+      required: [id, agent, repositoryName, route, screenshot, kind, viewport,
         colorScheme, manifestVersion, title, note, latestVersion, archivedAt, createdAt, updatedAt,
         versions]
       properties:
         id:
           type: string
         agent:
-          type: string
-        repositoryId:
           type: string
         repositoryName:
           type: [string, "null"]
@@ -1971,7 +1964,7 @@ components:
     PitchSummary:
       type: object
       description: A pitch without its versions or its HTML.
-      required: [id, agent, repositoryId, repositoryName, route, screenshot, kind, viewport,
+      required: [id, agent, repositoryName, route, screenshot, kind, viewport,
         colorScheme, manifestVersion, title, note, latestVersion, archivedAt, createdAt, updatedAt]
       properties:
         id:
@@ -1979,8 +1972,6 @@ components:
         agent:
           type: string
           description: "The named agent that pitched it, e.g. ui-builder"
-        repositoryId:
-          type: string
         repositoryName:
           type: [string, "null"]
           description: "The repository's name, null when it answers to none"
@@ -2418,8 +2409,8 @@ components:
       type: object
       required: [archetype, projectSlug, number, qualifiedId, title, slug,
         description, status, statusBefore, ticketType, impetus, assignee, assigneeType,
-        assigneeId, createdBy, supersededBy, supersededByQualifiedId, parentQualifiedId,
-        outcome, repositoryId, repositoryName, implementedAt, implementingAt, parent, position,
+        assigneeId, createdBy, supersededByQualifiedId, parentQualifiedId,
+        outcome, repositoryId, repositoryName, implementedAt, implementingAt, position,
         priority, createdAt, updatedAt, changedBy, tags]
       properties:
         archetype:
@@ -2469,14 +2460,13 @@ components:
           type: string
           description: "How people know who created the item: the username, or the name of the desk or
             agent. Only GET of one item answers it; absent when nobody knows the name."
-        supersededBy:
-          type: [string, "null"]
         supersededByQualifiedId:
           type: [string, "null"]
-          description: "The qualified id of the item supersededBy names."
+          description: "The qualified id of the item that answers for the drop; null when none does, or it cannot
+            be read now."
         parentQualifiedId:
           type: [string, "null"]
-          description: "The qualified id of the parent."
+          description: "The qualified id of the parent; null when there is none, or it cannot be read now."
         outcome:
           oneOf:
           - $ref: "#/components/schemas/WorkOutcome"
@@ -2497,8 +2487,6 @@ components:
           format: date-time
           # As Java writes it, like Instant.
           x-qits-raw: true
-        parent:
-          type: [string, "null"]
         position:
           type: [integer, "null"]
           format: int32

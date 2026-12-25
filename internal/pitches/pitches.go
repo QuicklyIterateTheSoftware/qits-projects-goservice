@@ -61,14 +61,14 @@ type (
 )
 
 func summary(p store.Pitch, latest int32, name *string) Summary {
-	return Summary{ID: p.ID, Agent: p.AgentName, RepositoryID: p.RepositoryID, RepositoryName: name, Route: p.Route,
+	return Summary{ID: p.ID, Agent: p.AgentName, RepositoryName: name, Route: p.Route,
 		Screenshot: p.Screenshot, Kind: enum.Of(apigen.ParsePitchKind, p.Kind), Viewport: enum.Of(apigen.ParsePitchViewport, p.Viewport), ColorScheme: enum.Ptr(apigen.ParsePitchColorScheme, p.ColorScheme),
 		ManifestVersion: p.ManifestVersion, Title: p.Title, Note: p.Note, LatestVersion: latest,
 		ArchivedAt: events.RawPtr(p.ArchivedAt), CreatedAt: events.Raw(p.CreatedAt), UpdatedAt: events.Raw(p.UpdatedAt)}
 }
 
 func detailOf(s Summary, versions []VersionSummary) Detail {
-	return Detail{ID: s.ID, Agent: s.Agent, RepositoryID: s.RepositoryID, RepositoryName: s.RepositoryName, Route: s.Route,
+	return Detail{ID: s.ID, Agent: s.Agent, RepositoryName: s.RepositoryName, Route: s.Route,
 		Screenshot: s.Screenshot, Kind: s.Kind, Viewport: s.Viewport, ColorScheme: s.ColorScheme,
 		ManifestVersion: s.ManifestVersion, Title: s.Title, Note: s.Note, LatestVersion: s.LatestVersion,
 		ArchivedAt: s.ArchivedAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Versions: versions}

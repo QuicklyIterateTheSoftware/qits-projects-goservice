@@ -2,6 +2,8 @@ package work_test
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -203,7 +205,7 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 	got := out[str(b, "qualifiedId")].(map[string]any)
-	if got["position"] != 0.0 || got["parent"] != f.idOf(e1) || got["statusBefore"] != "REPORTED" {
+	if got["position"] != 0.0 || got["parentQualifiedId"] != e1["qualifiedId"] || got["statusBefore"] != "REPORTED" {
 		t.Fatalf("reordered: %v", got)
 	}
 	if p := f.must(200, "GET", "/work/"+f.idOf(a), f.admin, nil)["position"]; p != 1.0 {
@@ -215,7 +217,7 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 	got = out[f.idOf(a)].(map[string]any)
-	if got["archetype"] != "EPIC" || got["parent"] != nil || f.row(f.idOf(a), "slug_scope") != f.alpha || got["acceptanceCriteria"] == nil {
+	if got["archetype"] != "EPIC" || got["parentQualifiedId"] != nil || f.row(f.idOf(a), "slug_scope") != f.alpha || got["acceptanceCriteria"] == nil {
 		t.Fatalf("promoted: %v", got)
 	}
 	if p := f.must(200, "GET", "/work/"+f.idOf(b), f.admin, nil)["position"]; p != 0.0 {
@@ -229,5 +231,63 @@ func TestTransitionReshapesAndNests(t *testing.T) {
 	code, out = tr(map[string]any{f.idOf(a): state("FEATURE", "Part", "REPORTED", map[string]any{"membership": map[string]any{"parent": "alpha-1", "position": 9}})})
 	if code != 200 || out[f.idOf(a)].(map[string]any)["position"] != 1.0 {
 		t.Fatalf("%d %v", code, out)
+	}
+}
+
+// A qits CLI up to 2026.1224.12528 sends an item back as it read it, with the ids parent and
+// supersededBy. No answer has them any more (qits-4936), so it leaves them out. The door must
+// refuse that: absent clears, and the item would lose its place or its successor.
+func TestAnItemWithoutItsParentOrSuccessorIsRefused(t *testing.T) {
+	f := setup(t)
+	f.epic("alpha", "Plan")
+	f.child("alpha-1", "Part", nil)
+	f.child("alpha-2", "Do", map[string]any{"repositoryId": f.repoA})
+	f.ticket("alpha", "First") // alpha-4
+	type held struct {
+		q, says string
+		body    map[string]any
+	}
+	var items []held
+	for q, body := range map[string]map[string]any{
+		"alpha-2": state("FEATURE", "Part", "REPORTED", nil),
+		"alpha-3": state("TASK", "Do", "REPORTED", map[string]any{"repositoryId": f.repoA}),
+	} {
+		says := "a " + str(body, "archetype") + " cannot stand on its own"
+		items = append(items, held{q, says, body})
+		placed := map[string]any{"membership": map[string]any{"position": 0}}
+		for k, v := range body {
+			placed[k] = v
+		}
+		items = append(items, held{q, says, placed})
+	}
+	for i, outcome := range []string{"DUPLICATE", "RESOLVED_ELSEWHERE", "SUPERSEDED"} {
+		q := fmt.Sprintf("alpha-%d", 5+i)
+		f.ticket("alpha", "Bug "+outcome)
+		f.move(200, q, f.admin, map[string]any{"target": "DROPPED", "outcome": outcome, "supersededBy": "alpha-4"})
+		items = append(items, held{q, "outcome " + outcome + " requires supersededBy",
+			ticketState("DROPPED", map[string]any{"title": "Bug " + outcome, "outcome": outcome})})
+	}
+	for _, it := range items {
+		before := f.must(200, "GET", "/work/"+it.q, f.admin, nil)
+		if str(before, "parentQualifiedId") == "" && before["supersededByQualifiedId"] != "alpha-4" {
+			t.Fatalf("%s names nothing that could be lost: %v", it.q, before)
+		}
+		f.env.Bus.Reset()
+		for _, send := range []func() (int, map[string]any){
+			func() (int, map[string]any) { return f.call("PUT", "/work/"+it.q, f.admin, it.body) },
+			func() (int, map[string]any) {
+				return f.call("POST", "/work/transition", f.admin, map[string]any{it.q: it.body})
+			},
+		} {
+			if code, out := send(); code != 400 || !strings.Contains(str(out, "message"), it.says) {
+				t.Errorf("%s: %d %v", it.q, code, out)
+			}
+		}
+		if after := f.must(200, "GET", "/work/"+it.q, f.admin, nil); !reflect.DeepEqual(before, after) {
+			t.Errorf("%s changed: %v, was %v", it.q, after, before)
+		}
+		if names := f.env.Bus.Names(); len(names) != 0 {
+			t.Errorf("%s: events %v", it.q, names)
+		}
 	}
 }

@@ -20,11 +20,10 @@
         {
           "source": "desk-mentioned",
           "itemRef": "contract-00000001-1",
-          "itemId": "00000000-0000-4000-8000-000000000003",
           "label": "Desk mentions carry their comment; from contract-seeder",
           "cause": "comment 16600000",
-          "commentId": "00000000-0000-4000-8000-000000000004",
-          "eventId": "00000000-0000-4000-8000-000000000005",
+          "commentId": "00000000-0000-4000-8000-000000000003",
+          "eventId": "00000000-0000-4000-8000-000000000004",
           "occurredAt": "2026-01-01T00:00:00Z",
           "droppedAt": null,
           "droppedReason": null

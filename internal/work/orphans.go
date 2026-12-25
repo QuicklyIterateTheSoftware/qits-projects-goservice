@@ -138,7 +138,7 @@ func orphanOf(s Summary) Orphan {
 	return Orphan{Archetype: s.Archetype, ProjectSlug: s.ProjectSlug, Number: s.Number, QualifiedID: s.QualifiedID,
 		Title: s.Title, Excerpt: s.Excerpt, Slug: s.Slug, Status: s.Status, StatusBefore: s.StatusBefore,
 		TicketType: s.TicketType, Impetus: s.Impetus, Assignee: s.Assignee, AssigneeType: s.AssigneeType, AssigneeID: s.AssigneeID, CreatedBy: s.CreatedBy,
-		SupersededBy: s.SupersededBy, SupersededByQualifiedID: s.SupersededByQualifiedID, ParentQualifiedID: s.ParentQualifiedID,
+		SupersededByQualifiedID: s.SupersededByQualifiedID, ParentQualifiedID: s.ParentQualifiedID,
 		Outcome: s.Outcome, RepositoryID: s.RepositoryID, RepositoryName: s.RepositoryName, ImplementedAt: s.ImplementedAt,
 		ImplementingAt: s.ImplementingAt, Position: s.Position, Priority: s.Priority, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		ChangedBy: s.ChangedBy, Blocked: s.Blocked, BlockSource: s.BlockSource, BlockReason: s.BlockReason, BlockedBy: s.BlockedBy, WaitingOn: s.WaitingOn,

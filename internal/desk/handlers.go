@@ -311,7 +311,7 @@ func (s *Service) triggerMessages(ctx context.Context, projectID string, limit i
 	}
 	byWindow := map[string][]triggerEvent{}
 	for _, e := range lines {
-		byWindow[e.WindowID] = append(byWindow[e.WindowID], triggerEvent{Source: e.Source, ItemRef: e.ItemRef, ItemID: e.ItemID,
+		byWindow[e.WindowID] = append(byWindow[e.WindowID], triggerEvent{Source: e.Source, ItemRef: e.ItemRef,
 			Label: e.Label, Cause: e.Cause, CommentID: e.CommentID, EventID: e.EventID, OccurredAt: events.Raw(e.OccurredAt),
 			DroppedAt: events.RawPtr(e.DroppedAt), DroppedReason: e.DroppedReason})
 	}
