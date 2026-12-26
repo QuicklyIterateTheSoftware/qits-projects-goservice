@@ -338,6 +338,25 @@ GC (BuildKit keepDuration, a cache TTL). Trigger or prune it and check the
 outcome now, or leave the housekeeping to its daemon and keep it out of the
 criteria. Never block an item to wait for a timer.
 
+## Calls to the outside go through the egress proxy
+
+Your container sends outside HTTP through qits-egress (`HTTPS_PROXY`), which
+logs each call and adds credentials by grant. The network does not enforce it,
+so the rule is yours to keep: **a 403 of the proxy is the answer. Do not go
+around it**, not with `--noproxy`, not by unsetting the proxy variables and not
+with a raw connection. The same holds for private addresses of the machine's own
+network.
+
+- curl reports a refusal as exit 56, `CONNECT tunnel failed, response 403`.
+  That is the proxy, not the target.
+- Never use `curl -v` through the proxy: it can print your token.
+  `-w '%{http_connect}'` shows the proxy's status.
+- Our own public paths, `https://<project>.public.<domain>:8443`, go through the
+  proxy. The call then starts on the platform host, so it shows that the path
+  answers, not that the internet reaches it.
+- If you need a host that is refused, or a check from another network, ask with
+  an `@desk` comment.
+
 ## Transition when the phase is done
 
 When a phase is finished, transition the ticket or epic with the transition
