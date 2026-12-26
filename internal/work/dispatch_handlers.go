@@ -94,10 +94,11 @@ func refuseDeskAdminAlone(c caller.Caller) error {
 
 // requireDispatchReader is Java WorkDispatchController.state's binding
 // (qits-3459): every caller but a platform-wide one reads the dispatch
-// state of its own project's items only. The item is resolved first, so an
+// state of its own project's items only, and an agent without the project
+// claim that of every project's. The item is resolved first, so an
 // unknown one is still a 404.
 func requireDispatchReader(c caller.Caller, projectID string) error {
-	if !platformWide(c) && !c.CoversProject(projectID) {
+	if !platformWide(c) && !c.IsFreeAgent() && !c.CoversProject(projectID) {
 		return app.Errorf(http.StatusForbidden, "This token may read the dispatch state of its own project's items only.")
 	}
 	return nil

@@ -108,7 +108,7 @@ func (s Service) add(ctx context.Context, rawProject string, req apigen.NewImage
 		return Image{}, err
 	}
 	c := caller.From(ctx)
-	if err := access.RequireProject(c, p.ID); err != nil {
+	if err := access.RequireCreate(c, p.ID); err != nil {
 		return Image{}, err
 	}
 	data, mime, label, err := read(req)
@@ -133,8 +133,9 @@ func noImage(id string) error { return app.Errorf(http.StatusNotFound, "No such 
 
 // sees: the caller may read an image of the project. A caller bound to
 // another project (an agent's, a desk's token) does not, and is told nothing
-// of the image: the 404 of an unknown id.
-func sees(c caller.Caller, projectID string) bool { return access.RequireProject(c, projectID) == nil }
+// of the image: the 404 of an unknown id. An agent without the project claim
+// reads the images of every project.
+func sees(c caller.Caller, projectID string) bool { return access.RequireRead(c, projectID) == nil }
 
 // meta is the image id names, as the caller may see it.
 func (s Service) meta(ctx context.Context, id string) (meta, error) {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
@@ -27,6 +28,9 @@ type Service struct {
 }
 
 func (s Service) q() *store.Queries { return store.New(s.D.DB) }
+
+// items judges what a caller may do to work items.
+func (s Service) items() access.Items { return access.Items{D: s.D} }
 
 // notFound is the answer for an id that names no work item.
 func notFound(raw string) error { return resolve.EntityNotFound(raw) }

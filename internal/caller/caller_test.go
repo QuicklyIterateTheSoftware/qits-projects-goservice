@@ -2,6 +2,7 @@ package caller_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -199,5 +200,45 @@ func TestIsPlatformDesk(t *testing.T) {
 	}
 	if c := caller.From(context.Background()); c.IsPlatformDesk() || c.HomeProject() != "" {
 		t.Error("nobody")
+	}
+}
+
+// Who is an agent of no project, and by which id it holds items (qits-5427).
+func TestFreeAgent(t *testing.T) {
+	const a, b = "0196a000-0000-7000-8000-0000000000aa", "0196a000-0000-7000-8000-0000000000bb"
+	for _, c := range []struct {
+		name   string
+		claims jwt.MapClaims
+		roles  []string
+		free   bool
+		id     string
+	}{
+		{"a work agent", jwt.MapClaims{"context_kind": "workspace", "agent": a, "agent_id": strings.ToUpper(a)}, nil, true, a},
+		{"a blank project", jwt.MapClaims{"context_kind": "workspace", "agent": a, "project": " "}, nil, true, a},
+		{"a container", jwt.MapClaims{"context_kind": "workspace", "workspace": "w"}, nil, true, ""},
+		{"a work agent's agent_id alone", jwt.MapClaims{"context_kind": "workspace", "agent_id": a}, nil, true, ""},
+		{"a project agent", jwt.MapClaims{"context_kind": "project-agent", "agent_id": a}, nil, true, a},
+		{"no UUID", jwt.MapClaims{"context_kind": "project-agent", "agent_id": "x"}, nil, true, ""},
+		{"a named agent", jwt.MapClaims{"context_kind": "named-agent", "agent_id": a, "agent": a}, nil, true, ""},
+		{"a refinement room", jwt.MapClaims{"context_kind": "refinement", "agent_id": a}, nil, true, ""},
+		{"a desk session", jwt.MapClaims{"context_kind": "desk-session", "agent_id": a}, nil, true, ""},
+		{"two agents", jwt.MapClaims{"context_kind": "workspace", "agent": a, "agent_id": b}, nil, false, ""},
+		{"two agents of a project agent", jwt.MapClaims{"context_kind": "project-agent", "agent": a, "agent_id": b}, nil, false, ""},
+		{"a project", jwt.MapClaims{"context_kind": "workspace", "agent": a, "project": "p"}, nil, false, ""},
+		{"every project", jwt.MapClaims{"context_kind": "workspace", "agent": a, "project": "*"}, nil, false, ""},
+		{"a project that is no string", jwt.MapClaims{"context_kind": "workspace", "agent": a, "project": 7}, nil, false, ""},
+		{"a CI run", jwt.MapClaims{"context_kind": "ci-run", "agent": a}, nil, false, ""},
+		{"no kind", jwt.MapClaims{"agent": a}, nil, false, ""},
+		{"the desk", jwt.MapClaims{"context_kind": "desk-delivery", "agent_id": a}, []string{caller.Desk}, false, ""},
+		{"an admin agent", jwt.MapClaims{"context_kind": "workspace-admin", "agent": a}, []string{caller.AdminAgent}, false, a},
+		{"a service", jwt.MapClaims{"context_kind": "workspace", "agent": a}, []string{caller.System}, false, a},
+	} {
+		got := with(t, c.claims, "", append(c.roles, caller.Agent)...)
+		if got.IsFreeAgent() != c.free || got.HolderID() != c.id {
+			t.Errorf("%s: free %v, id %q", c.name, got.IsFreeAgent(), got.HolderID())
+		}
+	}
+	if with(t, jwt.MapClaims{"context_kind": "workspace", "agent": a}, "").IsFreeAgent() {
+		t.Error("free without qits:agent")
 	}
 }

@@ -68,13 +68,20 @@ func (r Reply) write(w http.ResponseWriter) {
 // qits-workspaces runs.
 type resolver struct{ s *Service }
 
-// Resolve is the name subject goes by in the project.
+// Resolve is the name subject goes by in the project; in any, when projectID
+// is "".
 func (r resolver) Resolve(ctx context.Context, projectID, subject string) (string, bool) {
 	if subject == "" {
 		return "", false
 	}
 	// A refinement session is no named agent.
-	if a, err := r.s.q().FindRunnerAgentBySubject(ctx, store.FindRunnerAgentBySubjectParams{ProjectID: projectID, TokenSubject: subject}); err == nil {
+	find := func() (store.RunnerAgent, error) {
+		if projectID == "" {
+			return r.s.q().FindRunnerAgentOfAnyProject(ctx, subject)
+		}
+		return r.s.q().FindRunnerAgentBySubject(ctx, store.FindRunnerAgentBySubjectParams{ProjectID: projectID, TokenSubject: subject})
+	}
+	if a, err := find(); err == nil {
 		if named, ok := findAgent(a.Name); ok {
 			return named.Name, true
 		}

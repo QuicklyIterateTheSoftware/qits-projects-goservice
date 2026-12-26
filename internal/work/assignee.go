@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -57,6 +58,16 @@ type statedHolder struct {
 // hasHolder: the body has one of the assignee's three members.
 func hasHolder(body ojson.Object) bool {
 	return body.Has(wireAssignee) || body.Has(wireAssigneeType) || body.Has(wireAssigneeID)
+}
+
+// onlyHolder: the body states nothing but the assignee.
+func onlyHolder(body ojson.Object) bool {
+	for _, m := range body {
+		if m.Name != wireAssignee && m.Name != wireAssigneeType && m.Name != wireAssigneeID {
+			return false
+		}
+	}
+	return hasHolder(body)
 }
 
 // statedHolderOf is the assignee that body states, its three values read by
@@ -156,8 +167,9 @@ func (c holderChange) changes(cur held) bool {
 
 // find looks the holder of c up among the users and the agents of the
 // project, when it must be: 400 when it names nobody, 503 when the system to
-// ask does not answer.
-func (s Service) find(ctx context.Context, c holderChange, h statedHolder, cur held, projectID string) (holderChange, error) {
+// ask does not answer. A caller without the project claim finds itself in
+// every project.
+func (s Service) find(ctx context.Context, by caller.Caller, c holderChange, h statedHolder, cur held, projectID string) (holderChange, error) {
 	if c.verdict != findByName && c.verdict != findByID && c.verdict != findAgain {
 		return c, nil
 	}
@@ -166,8 +178,11 @@ func (s Service) find(ctx context.Context, c holderChange, h statedHolder, cur h
 		return c, err
 	}
 	in := assignees.Project{ID: project.ID, Slug: project.Slug}
+	in.Also, err = s.itself(ctx, by, c, h)
 	var found assignees.Holder
-	if c.verdict != findByID {
+	if err != nil {
+		// qits-workspaces does not say who the caller is.
+	} else if c.verdict != findByID {
 		found, err = s.D.Assignees.ByName(ctx, in, *h.name)
 	} else {
 		found, err = s.D.Assignees.ByID(ctx, in, *h.typ, *h.id)
@@ -194,6 +209,28 @@ func (s Service) find(ctx context.Context, c holderChange, h statedHolder, cur h
 	return holderChange{setHolder, found}, nil
 }
 
+// itself is the calling agent, when it is bound to no project and h may mean
+// it: it holds items of every project (qits-5427). Which other agents can hold
+// an item is still asked per project.
+func (s Service) itself(ctx context.Context, by caller.Caller, c holderChange, h statedHolder) ([]assignees.Holder, error) {
+	id := by.HolderID()
+	if id == "" {
+		return nil, nil
+	}
+	if c.verdict == findByID {
+		if *h.typ != apigen.AssigneeTypeAgent.String() || !strings.EqualFold(*h.id, id) {
+			return nil, nil
+		}
+	} else if typ, _ := assignees.SplitName(*h.name); typ == apigen.AssigneeTypeUser.String() {
+		return nil, nil
+	}
+	a, err := s.D.Assignees.Agent(ctx, id, by.IsProjectAgent())
+	if err != nil || a == nil {
+		return nil, err
+	}
+	return []assignees.Holder{*a}, nil
+}
+
 // apply writes c into r. An assignee a person or an agent wrote is claimed.
 func (c holderChange) apply(r *store.Entity) {
 	switch c.verdict {
@@ -208,8 +245,14 @@ func (c holderChange) apply(r *store.Entity) {
 	}
 }
 
-// holds: the calling agent holds e.
-func (m mover) holds(e store.Entity) bool { return heldBy(e).isAgent(m.agentID, m.agentName) }
+// holds: the calling agent holds e. A name means an agent of one project, so
+// an agent of no project holds by its id alone.
+func (m mover) holds(e store.Entity) bool {
+	if m.everywhere {
+		return m.agentID != "" && e.AssigneeID != nil && heldBy(e).isAgent(m.agentID, "")
+	}
+	return heldBy(e).isAgent(m.agentID, m.agentName)
+}
 
 // The codes of the 409 of a write that would take an item from its holder: its
 // writer states another holder than the present one, or does not say that it

@@ -161,14 +161,15 @@ func (r Rooms) claimed(ctx context.Context, c caller.Caller, entityID string) (w
 	return resolve.Item(ctx, r.q(), e)
 }
 
-// reachWrite is reach, the caller also bound to the room's project (Java
+// reachWrite is reach, the room's item also the caller's to change (Java
 // RefinementAccess.reachWrite).
 func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (Room, error) {
 	room, err := r.reach(ctx, c, raw)
 	if err != nil {
 		return Room{}, err
 	}
-	return room, access.RequireProject(c, room.ProjectID)
+	_, err = access.Items{D: r.D}.Allow(ctx, c, room.ProjectID, access.Change(room.EntityID))
+	return room, err
 }
 
 // wanted: somebody asked for the room's session within the idle window,

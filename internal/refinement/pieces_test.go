@@ -326,3 +326,31 @@ func TestRoomEvents(t *testing.T) {
 		t.Fatal(fmt.Sprint(before, " ", after))
 	}
 }
+
+// An agent whose token names no project reads every room and writes the
+// designs of the items it holds (qits-5427).
+func TestDesignsOfAnAgentWithoutAProject(t *testing.T) {
+	f := setup(t)
+	const id = "0196a000-0000-7000-8000-0000000000aa"
+	epic := f.item("alpha", "EPIC", "e", "REPORTED")
+	f.open(epic)
+	free := func(kind string, claims map[string]any) string {
+		claims["context_kind"] = kind
+		return f.env.Idp.MintClaims(t, claims, "qits:agent")
+	}
+	agent := free("workspace", map[string]any{"agent": id})
+	base, body := "/refinements/1/designs", map[string]any{"title": "t", "html": "<p>"}
+	f.must(200, "GET", base, agent, nil)
+	f.must(200, "GET", "/work/"+epic+"/refinement", agent, nil)
+	f.must(403, "GET", "/work/"+epic+"/refinement", free("ci-run", map[string]any{"agent": id}), nil)
+	f.refused(403, "An agent may change only the items it holds; "+epic+" is held by nobody. Take it first.", "POST", base, agent, body)
+	room := free("refinement", map[string]any{"entity": epic})
+	design := f.must(201, "POST", base, room, body)["id"].(string)
+	f.refused(403, "An agent may change only the items it holds; "+epic+" is held by nobody. Take it first.", "PUT", base+"/"+design, agent,
+		map[string]any{"title": "u", "version": 0})
+	if _, err := f.env.Deps.DB.Exec(bg, "update entity set assignee = 'fox', assignee_type = 'AGENT', assignee_id = $1 where id = 'e'", id); err != nil {
+		t.Fatal(err)
+	}
+	f.must(200, "PUT", base+"/"+design, agent, map[string]any{"title": "u", "version": 0})
+	f.must(201, "POST", base, agent, body)
+}

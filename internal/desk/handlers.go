@@ -43,12 +43,13 @@ func (s *Service) promptText(w http.ResponseWriter, r *http.Request) (string, bo
 }
 
 // reaches reads the project (404 first), then binds every caller that is not
-// platform-wide to it (Java AgentAccess.requireCallerProject, qits-3454).
+// platform-wide to it (Java AgentAccess.requireCallerProject, qits-3454). It is
+// for doors that only read, so an agent without the project claim passes.
 func (s *Service) reaches(ctx context.Context, id string) error {
 	if err := s.exists(ctx, id); err != nil {
 		return err
 	}
-	return access.RequireCallerProject(caller.From(ctx), id)
+	return access.RequireCallerRead(caller.From(ctx), id)
 }
 
 // unknown is a 404 refusal of the agents and front-desk APIs, which say it as
