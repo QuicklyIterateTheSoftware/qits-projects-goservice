@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,9 +153,21 @@ func (s *Service) ensureRow(ctx context.Context, projectID string) error {
 // qits-workspaces after the one that wants it. It returns when a pass that
 // began after the call is over, or when ctx ends; the pass goes on then.
 func (s *Service) reconcileAndApply(ctx context.Context, projectID string) {
-	detached := context.WithoutCancel(ctx)
-	s.passes.do(ctx, projectID, func() { s.pass(detached, projectID) })
+	s.passes.do(ctx, projectID, func() {
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), passTimeout)
+		defer cancel()
+		defer func() {
+			if r := recover(); r != nil {
+				s.D.Log.Error("a pass over a project's agents panicked; the keeper asks again", "project", projectID, "panic", r,
+					"stack", string(debug.Stack()))
+			}
+		}()
+		s.pass(detached, projectID)
+	})
 }
+
+// passTimeout ends a pass that hangs: the project's later ones wait for it.
+const passTimeout = 3 * time.Minute
 
 func (s *Service) pass(ctx context.Context, projectID string) {
 	now := s.D.Clock()

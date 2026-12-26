@@ -26,7 +26,8 @@ type pass struct {
 }
 
 // do has fn run and waits for it, or until ctx ends. fn runs on without the
-// caller, since others may wait for it, so it must not depend on ctx.
+// caller, since others may wait for it, so it must not depend on ctx;
+// nor may it panic, which nobody would recover.
 func (p *passes) do(ctx context.Context, project string, fn func()) {
 	p.mu.Lock()
 	q := p.projects[project]
@@ -64,7 +65,12 @@ func (p *passes) work(q *queue) {
 		if now == nil {
 			return
 		}
-		now.run()
-		close(now.done)
+		p.one(now)
 	}
+}
+
+// one runs a pass; its callers are answered however it ends.
+func (p *passes) one(now *pass) {
+	defer close(now.done)
+	now.run()
 }

@@ -2,6 +2,8 @@ package desk_test
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +21,12 @@ type slow struct {
 func (s *slow) WantProjectAgents(ctx context.Context, project string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
 	s.asked <- struct{}{}
 	<-s.through
+	if ctx.Err() != nil {
+		return nil, ctx.Err() // as a call over HTTP does
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, errors.New("a pass without an end")
+	}
 	return s.live.WantProjectAgents(ctx, project, want)
 }
 
@@ -80,5 +88,33 @@ func TestACallerThatGivesUpDoesNotWait(t *testing.T) {
 		}
 		r.through <- struct{}{}
 		waitFor(t, name+": the statement arrives", func() bool { _, n := r.last(); return n == before+1 })
+	}
+}
+
+// panics is a live runner that panics once.
+type panics struct {
+	*live
+	done bool
+}
+
+func (p *panics) WantProjectAgents(ctx context.Context, project string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
+	if !p.done {
+		p.done = true
+		panic("boom")
+	}
+	return p.live.WantProjectAgents(ctx, project, want)
+}
+
+func TestAPassThatPanicsEndsNothingElse(t *testing.T) {
+	r := &panics{live: &live{}}
+	f := setup(t, elsewhere(r))
+	f.alwaysOn(true)
+	f.svc.Pass(bg) // its caller is answered
+	if l := f.log.String(); !strings.Contains(l, "boom") || !strings.Contains(l, "passes_test.go") {
+		t.Fatal("the panic is not logged with its stack")
+	}
+	f.svc.Pass(bg)
+	if _, n := r.last(); n != 1 {
+		t.Fatalf("the next pass stated %d times", n)
 	}
 }
