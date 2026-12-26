@@ -186,8 +186,8 @@ type Rollout struct {
 	Current  string
 }
 
-// BriefRollouts are the workspace and composed surfaces' briefs and the UI
-// builder's (Java AgentBriefRollout).
+// BriefRollouts are the workspace and composed surfaces' briefs, the UI
+// builder's (Java AgentBriefRollout) and the project agent's.
 func BriefRollouts() []Rollout {
 	var out []Rollout
 	for _, s := range []string{EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent} {
@@ -199,6 +199,7 @@ func BriefRollouts() []Rollout {
 	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
 		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT")})
+	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: surfaceTexts("QITS_5415_PREVIOUS_PROJECT_AGENT_PROMPT")})
 	return out
 }
 

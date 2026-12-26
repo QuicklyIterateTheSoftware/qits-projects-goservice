@@ -185,7 +185,7 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 7 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 4 {
+	if len(briefs) != 8 || briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 1 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 4 {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
@@ -223,7 +223,7 @@ func TestTheGuidesSaySubagentsHaveAGoal(t *testing.T) {
 	for _, k := range []string{"project-agent", "adhoc"} {
 		text := Shipped(GuideKey(k)).SystemPrompt
 		for _, has := range []string{"fresh subagent of its own", "So no context carries all phases, and nobody\nchecks their own work",
-			"the work is released and live everywhere", "A verifier reports a defect and does not fix it.", "You move the item, after the subagent's report.",
+			"the work is released and live everywhere", "A verifier reports a defect and does not fix it.", "Move it to IMPLEMENTING or VERIFYING when you start its subagent, and on after its\nreport.",
 			"If you have to wait for a release or a person, end and\n    say for what.", "`anon` in `/sys/fs/cgroup/memory.stat`", "flock ", "in every brief"} {
 			if strings.Count(text, has) != 1 {
 				t.Errorf("%s has %q %d times", k, has, strings.Count(text, has))

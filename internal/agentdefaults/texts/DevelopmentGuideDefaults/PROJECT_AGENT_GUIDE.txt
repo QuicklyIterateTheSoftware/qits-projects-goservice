@@ -60,8 +60,9 @@ state, its worktrees, the decisions made so far, and its goal, which is to finis
   A verifier reports a defect and does not fix it. The fix goes to another subagent, and so does the
   next verification.
 
-You move the item, after the subagent's report. The subagent ends earlier only at a block, and
-anything it has to wait for is one. It then tells you what is in the way. For example:
+You move the item. Move it to IMPLEMENTING or VERIFYING when you start its subagent, and on after its
+report. The subagent ends earlier only at a block, and anything it has to wait for is one. It then
+tells you what is in the way. For example:
 
     Implement qits-1234. Your goal: it is released and live everywhere, and you have reported what
     you did. Do not move the item, I do that. If you have to wait for a release or a person, end and
