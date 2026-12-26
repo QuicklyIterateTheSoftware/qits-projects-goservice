@@ -1,6 +1,6 @@
 // Package assignees finds who a work item can be assigned to (qits-5034): a
-// user, whom qits-idp knows, or a live agent of the item's project, which
-// qits-workspaces knows. It is the one place that turns a name into an id.
+// user, whom qits-idp knows, or a live agent of any project, which
+// qits-workspaces knows. A name means the item's own project first. It is the one place that turns a name into an id.
 package assignees
 
 import (
@@ -33,8 +33,6 @@ type Holder struct {
 	Type, ID, Name string
 }
 
-func (h Holder) is(o Holder) bool { return h.Type == o.Type && strings.EqualFold(h.ID, o.ID) }
-
 // Person is one user of qits-idp.
 type Person struct {
 	Subject  string `json:"subject"`
@@ -48,7 +46,8 @@ type Users interface {
 
 // Agents reads the agents. *workspaces.Client is one.
 type Agents interface {
-	// LiveAgents are the ACTIVE agents of the project with this slug.
+	// LiveAgents are the ACTIVE agents of the project with this slug, or of all
+	// projects for "".
 	LiveAgents(ctx context.Context, projectSlug string) ([]workspaces.LiveAgent, error)
 	// AgentByID is the agent in any state; nil when there is none.
 	AgentByID(ctx context.Context, agentID string) (*workspaces.LiveAgent, error)
@@ -57,9 +56,6 @@ type Agents interface {
 // Project is the item's project.
 type Project struct {
 	ID, Slug string
-	// Also are agents that can hold an item of the project beside its own ones:
-	// the calling agent, which takes items of every project (qits-5427).
-	Also []Holder
 }
 
 // Refused is an assignee that names nobody, or more than one.
@@ -94,8 +90,9 @@ type Directory struct {
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 
-	mu     sync.Mutex
-	users  answer[Person]
+	mu    sync.Mutex
+	users answer[Person]
+	// agents are by the project's slug; "" for those of all projects.
 	agents map[string]answer[workspaces.LiveAgent]
 	// asked is the running question for names; unanswered when the last one failed.
 	asked      *asking
@@ -160,7 +157,7 @@ func peopleOf(rows []Person) []Holder {
 	return out
 }
 
-// live are the project's live agents; fresh asks again.
+// live are the project's live agents, or all for ""; fresh asks again.
 func (d *Directory) live(ctx context.Context, slug string, fresh bool) ([]workspaces.LiveAgent, error) {
 	if d == nil || d.Agents == nil {
 		return nil, &Unavailable{"qits-workspaces", errNotConfigured}
@@ -247,18 +244,23 @@ func (d *Directory) candidates(ctx context.Context, p Project, typ string, fresh
 		if agents, err = d.machines(ctx, p.Slug, fresh); err != nil {
 			return nil, nil, err
 		}
-		for _, h := range p.Also {
-			if !slices.ContainsFunc(agents, h.is) {
-				agents = append(agents, h)
-			}
-		}
 	}
 	return users, agents, nil
 }
 
-// ByName is the one user or live agent of p that stated names: a name,
-// user:<name> or agent:<name>.
+// ByName is the one user or live agent that stated names: a name, user:<name>
+// or agent:<name>. An agent of p comes first; the agents of the other projects
+// count only when p has none of that name.
 func (d *Directory) ByName(ctx context.Context, p Project, stated string) (Holder, error) {
+	return d.byName(ctx, p, stated, true)
+}
+
+// ByNameWithin is ByName without the agents of the other projects.
+func (d *Directory) ByNameWithin(ctx context.Context, p Project, stated string) (Holder, error) {
+	return d.byName(ctx, p, stated, false)
+}
+
+func (d *Directory) byName(ctx context.Context, p Project, stated string, everywhere bool) (Holder, error) {
 	typ, name := SplitName(stated)
 	var users, agents, u, a []Holder
 	for _, fresh := range []bool{false, true} {
@@ -269,6 +271,11 @@ func (d *Directory) ByName(ctx context.Context, p Project, stated string) (Holde
 		u, a = named(users, name), named(agents, name)
 		if len(u)+len(a) > 0 {
 			break
+		}
+	}
+	if len(u)+len(a) == 0 && everywhere && typ != apigen.AssigneeTypeUser.String() {
+		if h, err := d.elsewhere(ctx, name); h != nil || err != nil {
+			return deref(h), err
 		}
 	}
 	switch {
@@ -292,8 +299,45 @@ func (d *Directory) ByName(ctx context.Context, p Project, stated string) (Holde
 	return append(u, a...)[0], nil
 }
 
-// ByID is the user with that subject, or the agent of p with that id that is
-// not removed.
+// elsewhere is the one live agent of all projects with that name; nil for
+// none. More than one is Refused, for only the id says which is meant.
+func (d *Directory) elsewhere(ctx context.Context, name string) (*Holder, error) {
+	for _, fresh := range []bool{false, true} {
+		rows, err := d.live(ctx, "", fresh)
+		if err != nil {
+			return nil, err
+		}
+		found := named(machinesOf(rows), name)
+		switch len(found) {
+		case 0:
+			continue
+		case 1:
+			return &found[0], nil
+		}
+		which := make([]string, len(found))
+		for i, h := range found {
+			which[i] = h.Name + " of an unknown project"
+			at := slices.IndexFunc(rows, func(a workspaces.LiveAgent) bool { return a.AgentID == h.ID })
+			if slug := rows[at].Project(); slug != "" {
+				which[i] = h.Name + " of " + slug
+			}
+		}
+		slices.Sort(which)
+		return nil, &Refused{"assignee " + name + " names more than one live agent: " + strings.Join(which, ", ") +
+			". State assigneeType " + apigen.AssigneeTypeAgent.String() + " and the agent's id as assigneeId"}
+	}
+	return nil, nil
+}
+
+func deref(h *Holder) Holder {
+	if h == nil {
+		return Holder{}
+	}
+	return *h
+}
+
+// ByID is the user with that subject, or the agent with that id: one of p that
+// is not removed, or an ACTIVE one of any other project.
 func (d *Directory) ByID(ctx context.Context, p Project, typ, id string) (Holder, error) {
 	if typ == apigen.AssigneeTypeAgent.String() {
 		return d.agentByID(ctx, p, id)
@@ -312,9 +356,6 @@ func (d *Directory) ByID(ctx context.Context, p Project, typ, id string) (Holder
 }
 
 func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder, error) {
-	if i := slices.IndexFunc(p.Also, Holder{Type: apigen.AssigneeTypeAgent.String(), ID: id}.is); i >= 0 {
-		return p.Also[i], nil
-	}
 	if d == nil || d.Agents == nil {
 		return Holder{}, &Unavailable{"qits-workspaces", errNotConfigured}
 	}
@@ -322,7 +363,10 @@ func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder
 	if err != nil {
 		return Holder{}, &Unavailable{"qits-workspaces", err}
 	}
-	if a != nil && !a.Removed() && a.DisplayName() != "" && a.Of(p.Slug) {
+	if a != nil && a.State == "" && !a.Of(p.Slug) {
+		return Holder{}, &Unavailable{"qits-workspaces", errNoState}
+	}
+	if a != nil && a.DisplayName() != "" && (a.Active() || !a.Removed() && a.Of(p.Slug)) {
 		return Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, a.DisplayName()}, nil
 	}
 	agents, err := d.machines(ctx, p.Slug, false)

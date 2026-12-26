@@ -2615,7 +2615,7 @@ type WorkList struct {
 // A branch: repository and branch, and project when it is another one, met once the branch is
 // live. A date: at, met once it has passed.
 type WorkNeedWrite struct {
-	// The needed work item of the same project — an epic, a ticket, a feature or a task — by
+	// The needed work item, of any project — an epic, a ticket, a feature or a task — by
 	// qualified id or UUID; never the item itself.
 	Item string `json:"item,omitempty"`
 	// REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED, VERIFYING, VERIFIED, DONE or
@@ -6210,8 +6210,8 @@ func (c ListWorkCall) ErrorIssue() string { return c.isListWorkCall.Text("query"
 // HasErrorIssue reports whether the call has the parameter errorIssue, be it empty.
 func (c ListWorkCall) HasErrorIssue() bool { return c.isListWorkCall.Given("query", "errorIssue") }
 
-// Limit is the query parameter limit. At most this many items (1 to 200, by default 200), the
-// first after filtering and ordering.
+// Limit is the query parameter limit. At most this many items (1 to 200, by default 200, and
+// all with assigneeId), the first after filtering and ordering.
 func (c ListWorkCall) Limit() (*int64, error) {
 	return apicall.Optional(c.isListWorkCall, "query", "limit", apicall.Int64)
 }
@@ -6354,8 +6354,8 @@ func CreateWork201(body TransitionedEntity) CreateWorkAnswer {
 // CreateWork400 answers 400. Every complaint about the body in one message: not an object, no
 // or an unknown archetype, a property the create schema does not list, a missing required
 // one, a value of the wrong shape, a parent of the wrong kind, a repository outside the
-// project; or an assignee that names no user and no live agent of the project (the message
-// lists the names), or one of each
+// project; or an assignee that names no user and no live agent, or a name that several
+// projects' agents have (the message lists the names), or one of each
 func CreateWork400(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apicall.JSON(400, body)} }
 
 // CreateWork403 answers 403. An agent creating in a project other than its own, a plain agent
@@ -6532,8 +6532,8 @@ func TransitionWork200(body json.RawMessage) TransitionWorkAnswer {
 }
 
 // TransitionWork400 answers 400. Every violation of the stated post-state, in one message; or
-// an assignee that names no user and no live agent of the project (the message lists the
-// names), or one of each
+// an assignee that names no user and no live agent, or a name that several projects' agents
+// have (the message lists the names), or one of each
 func TransitionWork400(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(400, body)}
 }
@@ -6616,8 +6616,8 @@ func (a PutWorkAnswer) With(name, value string) PutWorkAnswer {
 func PutWork200(body TransitionedEntity) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(200, body)} }
 
 // PutWork400 answers 400. Every violation of the stated state, in one message; or an assignee
-// that names no user and no live agent of the project (the message lists the names), or one
-// of each
+// that names no user and no live agent, or a name that several projects' agents have (the
+// message lists the names), or one of each
 func PutWork400(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(400, body)} }
 
 // PutWork403 answers 403. An agent writing an item outside the project its token names, or,
@@ -6688,8 +6688,8 @@ func PatchWork200(body TransitionedEntity) PatchWorkAnswer {
 // PatchWork400 answers 400. Every complaint about the body in one message: not an object,
 // empty, a property that is a move or server-owned or unknown, one the archetype has no slot
 // for, a null where the property cannot be cleared, a value of the wrong shape; or an
-// assignee that names no user and no live agent of the project (the message lists the names),
-// or one of each
+// assignee that names no user and no live agent, or a name that several projects' agents have
+// (the message lists the names), or one of each
 func PatchWork400(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(400, body)} }
 
 // PatchWork403 answers 403. An agent writing an entity outside the project its token names,
@@ -8180,7 +8180,7 @@ func SetWorkStatus200(body TransitionedEntity) SetWorkStatusAnswer {
 // SetWorkStatus400 answers 400. No target; a move into DROPPED without an outcome; an outcome
 // or a supersededBy on a move not into DROPPED; DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED
 // without supersededBy; OBSOLETE, INVALID or WONT_DO with one; or a supersededBy naming no
-// item, an item of another project, or the item itself. Each names the rule
+// item, or the item itself. Each names the rule
 func SetWorkStatus400(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(400, body)}
 }

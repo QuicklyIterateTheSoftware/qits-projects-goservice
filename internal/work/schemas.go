@@ -91,7 +91,7 @@ var slots = []slot{
 	{apigen.EntityPropertyStatus, "", true, oneOfSchema("The lifecycle status.", lifecycle.Lifecycle)},
 	{apigen.EntityPropertyTicketType, "", false, oneOfSchema("A ticket's kind.", lifecycle.TicketTypes)},
 	{apigen.EntityPropertyImpetus, "", true, nonBlankSchema("Why a ticket came about, in the reporter's words; usually one sentence.")},
-	{apigen.EntityPropertyAssignee, "", true, textSchema("Who holds it: the name of a user or of a live agent of the project." +
+	{apigen.EntityPropertyAssignee, "", true, textSchema("Who holds it: the name of a user or of a live agent, of the item's project first and else of any." +
 		" A name both have is written user:<name> or agent:<name>.")},
 	{apigen.EntityPropertyAssignee, wireAssigneeType, true, oneOfSchema("What assigneeId is the id of. Stated with assigneeId, never alone.", assignees.Types)},
 	{apigen.EntityPropertyAssignee, wireAssigneeID, true, textSchema("Who holds it, by id instead of by name: a user's subject at qits-idp, or an" +
@@ -99,7 +99,7 @@ var slots = []slot{
 	{apigen.EntityPropertySupersededBy, "", true, textSchema("The id of the item a DROPPED entity names as what answers for it: the duplicate it" +
 		" repeats, the item whose change resolved it, or the successor that replaced it." +
 		" Required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED, refused with" +
-		" the other three; an item of the same project, never the entity itself.")},
+		" the other three; an item of any project, never the entity itself.")},
 	{apigen.EntityPropertyRepositoryID, "", false, nonBlankSchema("The one repository a task works in, by its name or its id; it must be in the task's project.")},
 	{apigen.EntityPropertyImplementedAt, "", true, dateTimeSchema("The implemented marker, an ISO-8601 instant. Moves only while the owning epic is" +
 		" READY_FOR_DEV or IMPLEMENTING.")},
@@ -111,7 +111,7 @@ var slots = []slot{
 			" is written at once; an empty list (or null on a patch) clears it. Frozen from"+
 			" READY_FOR_DEV on: restating the same list passes, a changed one is a 409.").
 		Set("items", ojson.New().Set("type", "string").Set("description", criteriaRules).Set("pattern", criteriaPattern))},
-	{apigen.EntityPropertyRelatedTo, "", true, textSchema("The one work item of the same project an issue relates to, by qualified id or id.")},
+	{apigen.EntityPropertyRelatedTo, "", true, textSchema("The one work item, of any project, an issue relates to, by qualified id or id.")},
 }
 
 func init() {
@@ -173,7 +173,7 @@ func needsSchema() *ojson.Map {
 	// kinds. From qits-5194 on the CLI's pact leaves items out, so once no
 	// deployed or rollback CLI is older, required can say it.
 	properties := ojson.New().
-		Set(needItem, text("The needed work item of the same project — an epic, a ticket, a feature or a task — by"+
+		Set(needItem, text("The needed work item, of any project — an epic, a ticket, a feature or a task — by"+
 			" qualified id or UUID; never the item itself.")).
 		Set(needStatus, ojson.New().Set("type", "string").Set("enum", lifecycle.Needable).Set("description",
 			"The status the needed item must reach: met once it is at or past it on the walk; a"+
@@ -192,7 +192,7 @@ func needsSchema() *ojson.Map {
 				" them, but releaseRequest alone, repository and branch (and project), or at alone.").
 			Set("properties", properties).Set("required", []string{needItem, needStatus}).Set("additionalProperties", false)).
 		Set("description",
-			"What this work waits for, the whole list, each entry of one kind: a work item of the same project and"+
+			"What this work waits for, the whole list, each entry of one kind: a work item of any project and"+
 				" the status it must reach (item, status), a release request (releaseRequest), a branch (repository,"+
 				" branch, project) or a date (at). The desk and the dispatch hold the item at"+
 				" REFINED and READY_FOR_DEV while a need is unmet, and its holder is told when the last one is"+

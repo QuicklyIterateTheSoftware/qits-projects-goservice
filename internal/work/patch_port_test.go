@@ -92,8 +92,8 @@ func TestNeedsNameOnlyWork(t *testing.T) {
 }
 
 // Java WorkIssueApiTest.itMayRelateToOneItemOfItsProjectByQualifiedId: an
-// issue relates to another item of its own project, never to itself, and a
-// null clears it.
+// issue relates to another item, since qits-5428 of any project, never to
+// itself, and a null clears it.
 func TestAnIssueRelatesToAnotherItemOfItsProject(t *testing.T) {
 	f := setup(t)
 	f.ticket("alpha", "Bug")
@@ -101,9 +101,10 @@ func TestAnIssueRelatesToAnotherItemOfItsProject(t *testing.T) {
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha", "relatedTo": "alpha-1"})
 	iq, iid := str(issue, "qualifiedId"), f.idOf(issue)
-	far := f.idOf(f.must(200, "GET", "/work/beta-1", f.admin, nil))
-	f.refused(400, "relatedTo must name another work item of the same project: "+far, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": "beta-1"})
-	f.refused(400, "relatedTo must name another work item of the same project: "+iid, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": iq})
+	if got := f.must(200, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": "beta-1"}); got["relatedToQualifiedId"] != "beta-1" {
+		t.Fatalf("of another project: %v", got)
+	}
+	f.refused(400, "relatedTo must name another work item: "+iid, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": iq})
 	if got := f.must(200, "PATCH", "/work/"+iq, f.admin, map[string]any{"relatedTo": nil}); got["relatedToQualifiedId"] != nil || f.row(iid, "related_to") != nil {
 		t.Fatalf("cleared: %v", got)
 	}

@@ -80,7 +80,7 @@ func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, err
 			continue
 		}
 		it := r.wire(slug, now)
-		withNeeds(&it, needs[id], slug)
+		withNeeds(&it, needs[id])
 		out, of = append(out, it), append(of, r)
 	}
 	answered := make([]answer[Item], len(out))
@@ -146,7 +146,7 @@ const maxListLimit = 200
 
 // list is GET /projects/{project}/work (Java WorkEntityDoors.list) and, without
 // a project, GET /work: the same rows of every project, oldest first, at most
-// maxListLimit.
+// maxListLimit unless they are all that one user or agent holds.
 func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Summary, error) {
 	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
 		return nil, badRequest(errorIssueMalformed(*lq.errorIssue))
@@ -245,12 +245,12 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Sum
 	if project != nil {
 		rows, err = s.treeOrder(ctx, p.ID)
 	} else {
-		if limit == 0 {
+		if limit == 0 && holderID == "" {
 			limit = maxListLimit
 		}
 		// The database cuts the list too, unless what follows filters or orders it.
 		var most *int64
-		if lq.order == nil && parentID == "" && closedAs == "" && successorID == "" && tag == "" && lq.errorIssue == nil &&
+		if limit > 0 && lq.order == nil && parentID == "" && closedAs == "" && successorID == "" && tag == "" && lq.errorIssue == nil &&
 			holder == "" && !takeable && !activeOnly {
 			n := int64(limit)
 			most = &n

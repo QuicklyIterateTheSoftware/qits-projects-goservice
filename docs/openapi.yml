@@ -1072,7 +1072,7 @@ components:
         assignee:
           type: string
           description: "Who holds an epic or a ticket: the name of a user or of a live
-            agent of the project; user:<name> or agent:<name> where both have the name. The present
+            agent, of the item's project first and else of any; user:<name> or agent:<name> where both have the name. The present
             holder restated is never refused."
         assigneeType:
           $ref: "#/components/schemas/AssigneeType"
@@ -2715,7 +2715,7 @@ components:
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What the child waits for (qits-1903): each entry a work item\
-            \ of the same project and the status it must reach, a release request, a\
+            \ of any project and the status it must reach, a release request, a\
             \ branch or a date (qits-5194)."
     WorkChildren:
       description: "A work entity's direct children, in membership order."
@@ -2819,7 +2819,7 @@ components:
         assignee:
           type: string
           description: "Who holds an epic or a ticket: the name of a user or of a live
-            agent of the project; user:<name> or agent:<name> where both have the name. The present
+            agent, of the item's project first and else of any; user:<name> or agent:<name> where both have the name. The present
             holder restated is never refused."
         assigneeType:
           $ref: "#/components/schemas/AssigneeType"
@@ -2849,7 +2849,7 @@ components:
             \ of its own; no agent is dispatched onto it."
         relatedTo:
           type: string
-          description: "An issue's one related work item of the same project, by qualified\
+          description: "An issue's one related work item, of any project, by qualified\
             \ id or UUID."
         errorIssue:
           type: string
@@ -2862,7 +2862,7 @@ components:
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What an epic, a ticket, a feature or a task waits for (qits-1903):\
-            \ each entry a work item of the same project and the status it must reach.\
+            \ each entry a work item of any project and the status it must reach.\
             \ Refused on an issue."
     WorkDeleted:
       description: The entity and its subtree are gone.
@@ -3069,7 +3069,7 @@ components:
       properties:
         item:
           type: string
-          description: "The needed work item of the same project — an epic, a ticket,\
+          description: "The needed work item, of any project — an epic, a ticket,\
             \ a feature or a task — by qualified id or UUID; never the item itself."
         status:
           type: string
@@ -3130,7 +3130,7 @@ components:
         assignee:
           type: [string, "null"]
           description: "Who holds an epic or a ticket: the name of a user or of a live
-            agent of the project; user:<name> or agent:<name> where both have the name. Null or blank
+            agent, of the item's project first and else of any; user:<name> or agent:<name> where both have the name. Null or blank
             clears the assignee. The present holder restated is never refused."
         assigneeType:
           type: [string, "null"]
@@ -3216,7 +3216,7 @@ components:
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What an epic, a ticket, a feature or a task waits for (qits-1903),\
-            \ the whole list: each entry a work item of the same project and the status\
+            \ the whole list: each entry a work item of any project and the status\
             \ it must reach. Editable at every status, outside every scope freeze;\
             \ an empty array or null clears them. A transition never changes them."
         errorIssue:
@@ -3302,7 +3302,7 @@ components:
           description: "The item that answers for the drop, by qualified id (<projectSlug>-<n>)\
             \ or UUID: required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED,\
             \ refused with OBSOLETE, INVALID or WONT_DO and with any move not into\
-            \ DROPPED. It must name an item of the same project, never the item itself.\
+            \ DROPPED. It may name an item of any project, never the item itself.\
             \ Reopening clears it."
         reason:
           type: [string, "null"]
@@ -8070,7 +8070,9 @@ paths:
         \ needs at least one of archetype, status and assigneeId: the work of all\
         \ projects is never answered whole. The other filters and order are those\
         \ of one project's list. It answers at most limit items, 200 without one:\
-        \ the first after filtering and ordering. Every role that may read one project's work\
+        \ the first after filtering and ordering. With assigneeId and without limit it answers all, also\
+        \ those at an end: qits-workspaces settles an agent's claims by this list, and what it leaves out\
+        \ loses its push right. Every role that may read one project's work\
         \ may read all."
       operationId: listWork
       parameters:
@@ -8103,8 +8105,8 @@ paths:
           type: string
         name: errorIssue
         in: query
-      - description: "At most this many items (1 to 200, by default 200), the first after\
-          \ filtering and ordering."
+      - description: "At most this many items (1 to 200, by default 200, and all with\
+          \ assigneeId), the first after filtering and ordering."
         schema:
           maximum: 200
           minimum: 1
@@ -8213,7 +8215,7 @@ paths:
           description: "Every complaint about the body in one message: not an object,\
             \ no or an unknown archetype, a property the create schema does not list,\
             \ a missing required one, a value of the wrong shape, a parent of the\
-            \ wrong kind, a repository outside the project; or an assignee that names no user and no live agent of the project\
+            \ wrong kind, a repository outside the project; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -8397,7 +8399,7 @@ paths:
                 additionalProperties:
                   $ref: "#/components/schemas/TransitionedEntity"
         "400":
-          description: "Every violation of the stated post-state, in one message; or an assignee that names no user and no live agent of the project\
+          description: "Every violation of the stated post-state, in one message; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -8521,7 +8523,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/TransitionedEntity"
         "400":
-          description: "Every violation of the stated state, in one message; or an assignee that names no user and no live agent of the project\
+          description: "Every violation of the stated state, in one message; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -8662,7 +8664,7 @@ paths:
           description: "Every complaint about the body in one message: not an object,\
             \ empty, a property that is a move or server-owned or unknown, one the\
             \ archetype has no slot for, a null where the property cannot be cleared,\
-            \ a value of the wrong shape; or an assignee that names no user and no live agent of the project\
+            \ a value of the wrong shape; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -10679,7 +10681,7 @@ paths:
           description: "No target; a move into DROPPED without an outcome; an outcome\
             \ or a supersededBy on a move not into DROPPED; DUPLICATE, RESOLVED_ELSEWHERE\
             \ or SUPERSEDED without supersededBy; OBSOLETE, INVALID or WONT_DO with\
-            \ one; or a supersededBy naming no item, an item of another project, or\
+            \ one; or a supersededBy naming no item, or\
             \ the item itself. Each names the rule"
           content:
             application/json:
@@ -10855,8 +10857,8 @@ x-qits-action-groups:
     - "An item can need other items: \"needs\" names each one and the status it must reach, such as
       qits-1897 at VERIFIED. It can also need a release request ({\"releaseRequest\":\"qits-ci-service-rr-12\"},
       met at FINALIZED), a branch ({\"repository\":\"qits-ci-service\",\"branch\":\"ticket/qits-12\"}, met when it
-      is live) and a date ({\"at\":\"2026-12-25T11:34:00Z\"}, with its zone, met when it has passed). A
-      request or a branch may be of another project; name a branch's with \"project\". An item whose needs are
+      is live) and a date ({\"at\":\"2026-12-25T11:34:00Z\"}, with its zone, met when it has passed). An
+      item, a request or a branch may be of another project; name a branch's with \"project\". An item whose needs are
       not all met is not dispatched from REFINED or READY_FOR_DEV. Its holder is told when the last one is
       met. A need whose request was withdrawn or whose branch was dropped can no longer be met: it is shown
       so, the holder and the desk are told, and it still holds the item. create and update write the whole
