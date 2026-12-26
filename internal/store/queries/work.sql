@@ -43,9 +43,11 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
 from entity where project_id = @project_id order by created_at, id;
 
--- name: ListHolderEntityRows :many
--- The rows of ListProjectEntityRows, of every project, that one user or agent
--- holds, but those a deleted project left behind. The two read the same columns.
+-- name: ListEntityRowsByStatus :many
+-- The rows of ListProjectEntityRows of every project with this archetype and
+-- status (qits-5417), at most @most. The app asks for the open issues on every
+-- page: plain equality, so that a generic plan too finds them by the index.
+-- What a deleted project left behind is not among them.
 select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     coalesce(left(case when archetype = any(@excerpted::text[]) then description end,
         (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * @lead::int), '')::text as description,
@@ -53,8 +55,27 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
     related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
-from entity where assignee_id = @holder_id::uuid and exists (select 1 from project p where p.id = entity.project_id)
-order by created_at, id;
+from entity
+where archetype = @archetype and status = @status
+    and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
+    and exists (select 1 from project p where p.id = entity.project_id)
+order by created_at, id limit sqlc.narg('most')::bigint;
+
+-- name: ListEntityRows :many
+-- ListEntityRowsByStatus with any of the filters left out.
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
+    coalesce(left(case when archetype = any(@excerpted::text[]) then description end,
+        (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * @lead::int), '')::text as description,
+    status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
+    agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
+    created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+from entity
+where (sqlc.narg('archetype')::text is null or archetype = sqlc.narg('archetype')::text)
+    and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
+    and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
+    and exists (select 1 from project p where p.id = entity.project_id)
+order by created_at, id limit sqlc.narg('most')::bigint;
 
 -- name: ListProjectRoots :many
 -- A project's roots but its issues: the siblings a root's priority ranks among.

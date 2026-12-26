@@ -123,7 +123,7 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 		sums[i] = rows[e.ID].summary(p.Slug, now, needs[e.ID])
 		answered[i] = answer[Summary]{rows[e.ID], &sums[i]}
 	}
-	s.namedRows(ctx, slugs{p.ID: p.Slug}, known, answered...)
+	s.namedRows(ctx, map[string]string{p.ID: p.Slug}, known, answered...)
 	for i, e := range gone {
 		o := orphanOf(sums[i])
 		if k, seen := since[e.ID]; seen && holderOf(k).same(heldBy(e)) {

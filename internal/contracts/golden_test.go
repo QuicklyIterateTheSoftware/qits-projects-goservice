@@ -26,7 +26,7 @@ var served = []string{
 	"reconcileProject", "deleteProject", "streamProjectEvents",
 	"getDevelopmentGuide", "listDevelopmentGuideVariants",
 	// qits-3391: work.
-	"listProjectWorkWorkspaces", "listWorkWorkspaces", "listProjectWork", "listWork",
+	"listProjectWorkWorkspaces", "listWorkWorkspaces", "listProjectWork",
 	"listProjectWorkBriefs", "listWorkArchetypes", "getWorkArchetypeSchema",
 	"getWorkAudit", "listWorkChildren", "createWorkChild", "listWorkComments",
 	"addWorkComment", "editWorkComment", "deleteWorkComment", "getWork",
@@ -68,6 +68,8 @@ var served = []string{
 	"listWrapperClosings",
 	// qits-5036: the work whose holder is gone.
 	"listOrphanedWork",
+	// qits-5417: the work of all projects.
+	"listWork",
 	// qits-5210: the image store.
 	"addImage", "getImage", "getImageContent", "deleteImage",
 }

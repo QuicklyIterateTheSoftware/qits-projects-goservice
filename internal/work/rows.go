@@ -270,12 +270,9 @@ func (s Service) named(ctx context.Context, answered ...answer[Item]) {
 	}
 }
 
-// slugs are the slugs of projects by their ids.
-type slugs map[string]string
-
-// namedRows is named for rows of a list. in are the projects of the rows, and
+// namedRows is named for list rows; slugs are those of their projects, by id.
 // known are rows already read: what they name costs no query.
-func (s Service) namedRows(ctx context.Context, in slugs, known []*row, answered ...answer[Summary]) {
+func (s Service) namedRows(ctx context.Context, slugs map[string]string, known []*row, answered ...answer[Summary]) {
 	byID := make(map[string]*row, len(known))
 	for _, r := range known {
 		byID[r.ID] = r
@@ -288,8 +285,8 @@ func (s Service) namedRows(ctx context.Context, in slugs, known []*row, answered
 			if ref.id == nil {
 				continue
 			}
-			if r := byID[*ref.id]; r != nil {
-				*ref.to = qualify(in[r.ProjectID], r.Number)
+			if r, ok := byID[*ref.id]; ok {
+				*ref.to = qualify(slugs[r.ProjectID], r.Number)
 			} else {
 				refs = append(refs, ref)
 			}
@@ -298,8 +295,8 @@ func (s Service) namedRows(ctx context.Context, in slugs, known []*row, answered
 		repositories[project] = append(repositories[project], repositoryRef{it.RepositoryID, &it.RepositoryName})
 	}
 	s.qualifyAll(ctx, refs)
-	for projectID, refs := range repositories {
-		s.nameRepositories(ctx, in[projectID], refs)
+	for project, refs := range repositories {
+		s.nameRepositories(ctx, slugs[project], refs)
 	}
 }
 

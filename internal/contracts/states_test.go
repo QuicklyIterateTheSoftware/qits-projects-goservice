@@ -587,6 +587,19 @@ var stateSetups = map[string]stateSetup{
 			"description": "The CI runner's lease on target one is stuck; a person lifts it."})
 		return seeded{params("projectId", p.id, "qualifiedId", issue.qid), []string{tok}}
 	},
+	// qits-5417: beside the open issues, one that is resolved and a ticket the list leaves out.
+	"two-projects-with-open-issues": func(t testing.TB, b *backend, state string) seeded {
+		first, second := token(), token()
+		one, two := b.contract(first, state), b.contract(second, state)
+		issue := func(p project, title, description string) item {
+			return b.create(seederName, map[string]any{"archetype": "ISSUE", "project": p.id, "title": title, "description": description})
+		}
+		issue(one, "Lift the runner lease", "The CI runner's lease on target one is stuck; a person lifts it.")
+		b.ticket(one, "Export fails for an empty quarter")
+		b.move(issue(two, "Renew the signing key", "The key ends this week."), "RESOLVED")
+		issue(two, "Decide the retention of the logs", "Thirty days or ninety?")
+		return seeded{params("projectId", one.id, "secondProjectId", two.id), []string{first, second}}
+	},
 	"a-ticket-made-from-an-error-issue": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)

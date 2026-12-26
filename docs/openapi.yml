@@ -536,8 +536,8 @@ components:
     DeskTriggerEvent:
       description: One item a desk trigger source admitted into a window.
       type: object
-      required: [source, itemRef, label, cause, commentId, eventId, occurredAt, droppedAt,
-        droppedReason]
+      required: [source, itemRef, projectSlug, label, cause, commentId, eventId, occurredAt,
+        droppedAt, droppedReason]
       properties:
         source:
           type: string
@@ -547,6 +547,10 @@ components:
         itemRef:
           type: string
           description: "The item as the desk is shown it, e.g. qits-1580"
+        projectSlug:
+          type: string
+          description: "The slug of the project the item belongs to, which need not\
+            \ be the desk's own"
         label:
           type: [string, "null"]
           description: What follows the item in brackets
@@ -8004,21 +8008,18 @@ paths:
         - qits:desk
   /projects/api/work:
     get:
-      summary: List the items one user or agent holds, in every project
-      description: "The items of all projects that this user or agent holds by its id, in the entries of\
-        \ GET /projects/api/projects/{project}/work, each with its projectSlug and qualifiedId. active,\
-        \ archetype, status, order and limit mean what they mean there. Without limit every item is\
-        \ answered, also those at an end. An item that is held by a name alone is not in it. An id that\
-        \ nobody has, or that holds nothing, answers an empty list."
+      summary: List the work of all projects
+      description: "The rows of GET /projects/api/projects/{project}/work of every\
+        \ project, flat and oldest first; projectSlug names the project of each. It\
+        \ needs at least one of archetype, status and assigneeId: the work of all\
+        \ projects is never answered whole. The other filters and order are those\
+        \ of one project's list. It answers at most limit items, 200 without one:\
+        \ the first after filtering and ordering. With assigneeId and without limit it answers all, also\
+        \ those at an end: qits-workspaces settles an agent's claims by this list, and what it leaves out\
+        \ loses its push right. Every role that may read one project's work\
+        \ may read all."
       operationId: listWork
       parameters:
-      - description: "Whose items: the user's subject at qits-idp, or the agent's id at qits-workspaces."
-        name: assigneeId
-        in: query
-        required: true
-        schema:
-          type: string
-          format: uuid
       - description: "true: only the items not VERIFIED, DONE or DROPPED."
         schema:
           type: boolean
@@ -8028,15 +8029,35 @@ paths:
         in: query
         schema:
           type: string
-      - description: "At most this many items (1 to 200), the first after filtering\
-          \ and ordering."
+      - description: "Only the items assigned to this name, matched exactly after\
+          \ trimming both. Excludes unassigned=true."
+        name: assignee
+        in: query
+        schema:
+          type: string
+      - description: "Only the items this user or agent holds: the user's subject at qits-idp,\
+          \ or the agent's id at qits-workspaces. Excludes unassigned=true."
+        name: assigneeId
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - description: "Only the tickets made from this qits-observability error issue:\
+          \ its fingerprint, 32 lower-case hex digits, matched exactly."
+        schema:
+          pattern: "^[0-9a-f]{32}$"
+          type: string
+        name: errorIssue
+        in: query
+      - description: "At most this many items (1 to 200, by default 200, and all with\
+          \ assigneeId), the first after filtering and ordering."
         schema:
           maximum: 200
           minimum: 1
           type: integer
         name: limit
         in: query
-      - description: "priority: the backlog order instead of tree order — bugs first,\
+      - description: "priority: the backlog order instead of oldest first — bugs first,\
           \ then priority (highest first), then oldest by createdAt, then id."
         schema:
           type: string
@@ -8044,10 +8065,41 @@ paths:
           - priority
         name: order
         in: query
+      - description: "Only the DROPPED items closed with this outcome: DUPLICATE,\
+          \ RESOLVED_ELSEWHERE, SUPERSEDED, OBSOLETE, INVALID or WONT_DO."
+        schema:
+          $ref: "#/components/schemas/WorkOutcome"
+        name: outcome
+        in: query
+      - description: Only the children of this entity (qualified id or UUID).
+        name: parent
+        in: query
+        schema:
+          type: string
       - name: status
         in: query
         schema:
           type: string
+      - description: Only the items naming this entity (qualified id or UUID) as their
+          supersededBy.
+        name: supersededBy
+        in: query
+        schema:
+          type: string
+      - description: "Only the items carrying this tag: RESERVED_FOR_HUMAN (any case,\
+          \ or its kebab form reserved-for-human)."
+        name: tag
+        in: query
+        schema:
+          type: string
+      - description: "true: only the work an agent may take — an epic or a ticket\
+          \ with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED\
+          \ or VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION,\
+          \ with no unmet need. Excludes assignee and assigneeId."
+        schema:
+          type: boolean
+        name: unassigned
+        in: query
       responses:
         "200":
           description: The work entities
@@ -8056,8 +8108,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkList"
         "400":
-          description: "No assigneeId, or one that is no UUID; an archetype or a status naming none; active\
-            \ other than true; an order other than priority; a limit outside 1 to 200"
+          description: "None of archetype, status and assigneeId, or a value the list\
+            \ of one project refuses too"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such parent, or no such supersededBy entity"
           content:
             application/json:
               schema:

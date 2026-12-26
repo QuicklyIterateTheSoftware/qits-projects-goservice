@@ -310,9 +310,28 @@ func (s *Service) triggerMessages(ctx context.Context, projectID string, limit i
 	if err != nil {
 		return nil, err
 	}
+	// A line without a project is about its window's (desktriggers.projectOf).
+	about := []string{projectID}
+	for _, e := range lines {
+		if e.ProjectID != nil {
+			about = append(about, *e.ProjectID)
+		}
+	}
+	projects, err := q.ProjectSlugs(ctx, about)
+	if err != nil {
+		return nil, err
+	}
+	slugs := map[string]string{}
+	for _, p := range projects {
+		slugs[p.ID] = p.Slug
+	}
 	byWindow := map[string][]triggerEvent{}
 	for _, e := range lines {
-		byWindow[e.WindowID] = append(byWindow[e.WindowID], triggerEvent{Source: e.Source, ItemRef: e.ItemRef,
+		of := projectID
+		if e.ProjectID != nil {
+			of = *e.ProjectID
+		}
+		byWindow[e.WindowID] = append(byWindow[e.WindowID], triggerEvent{Source: e.Source, ItemRef: e.ItemRef, ProjectSlug: slugs[of],
 			Label: e.Label, Cause: e.Cause, CommentID: e.CommentID, EventID: e.EventID, OccurredAt: events.Raw(e.OccurredAt),
 			DroppedAt: events.RawPtr(e.DroppedAt), DroppedReason: e.DroppedReason})
 	}

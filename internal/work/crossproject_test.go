@@ -80,7 +80,7 @@ func TestWhatOneHoldsInEveryProject(t *testing.T) {
 
 	const noID = "assigneeId must be the id of a user or an agent (a UUID); by name, use assignee"
 	for query, want := range map[string]string{
-		"":                                  "assigneeId is required: the id of the user or the agent whose items to list",
+		"":                                  "the work of all projects needs at least one of archetype, status and assigneeId",
 		"?assigneeId=":                      noID,
 		"?assigneeId=fox":                   noID,
 		"?assigneeId=" + fox + "&active=no": "active must be true",
@@ -127,7 +127,12 @@ func TestWhatOneHoldsIsNeverCut(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(t.Context(), "delete from project where id = $1", f.beta); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.heldBy(testkit.HolderID("agent fox")); len(got) != n/2 {
+	for query, want := range map[string]int{"": n / 2, "&limit=100": 100} { // the limit counts what is left
+		if got := f.heldBy(testkit.HolderID("agent fox") + query); len(got) != want {
+			t.Fatal(query, len(got))
+		}
+	}
+	if got := f.must(200, "GET", "/work?archetype=TICKET&status=DONE&limit=30", f.admin, nil)["entities"].([]any); len(got) != 30 {
 		t.Fatal(len(got))
 	}
 }
@@ -242,6 +247,9 @@ func TestANeedOfAnotherProject(t *testing.T) {
 	}
 	shown("get", f.must(200, "GET", "/work/"+q, f.admin, nil)["needs"])
 	shown("list", f.rows("/projects/alpha/work")[q]["needs"])
+	across := f.must(200, "GET", "/work?archetype=TICKET", f.admin, nil)["entities"].([]any)
+	at := slices.IndexFunc(across, func(e any) bool { return e.(m)["qualifiedId"] == q })
+	shown("list of all projects", across[at].(m)["needs"])
 	epic := f.epic("alpha", "Epic")
 	f.child(str(epic, "qualifiedId"), "Part", m{"needs": []any{item(fid, "DONE")}})
 	shown("children", f.must(200, "GET", "/work/"+str(epic, "qualifiedId")+"/children", f.admin, nil)["children"].([]any)[0].(m)["needs"])
