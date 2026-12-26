@@ -152,7 +152,7 @@ func TestTheStatementNamesItsAgentsReadably(t *testing.T) {
 	f.alwaysOn(true)
 	f.sql(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
 		values ('e-1', 'p-alpha', 'TICKET', 7, 'Export', 'e-1', 'p-alpha', 'REPORTED', now(), now())`)
-	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-alpha', 'e-1', 'r', 'l', now())`)
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at) values ('p-alpha', 'e-1', 'r', 'l', now(), now())`)
 	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-alpha', 'e-gone', 'r', 'l', now())`)
 	f.sql(`insert into named_agent (project_id, name, surface, last_demand_at) values ('p-alpha', 'ui-builder', 'project.ui-builder', now())
 		on conflict (project_id, name) do update set last_demand_at = now()`)

@@ -36,12 +36,12 @@ const roomAgentPrefix = "refinement-"
 func roomAgent(qualifiedID string) string { return roomAgentPrefix + strings.ToLower(qualifiedID) }
 
 // apply brings the project's agents in line in qits-workspaces.
-func (s *Service) apply(ctx context.Context, projectID string) {
+func (s *Service) apply(ctx context.Context, projectID string, done doneRooms, live readAgents) {
 	row, ok, err := s.deskOf(ctx, projectID)
 	if err != nil || !ok || s.Runner == nil {
 		return
 	}
-	want, keys, err := s.wantedAgents(ctx, projectID, row)
+	want, keys, err := s.wantedAgents(ctx, projectID, row, done, live)
 	if err != nil {
 		s.D.Log.Warn("could not tell which agents the project wants", "project", projectID, "error", err)
 		return
@@ -57,6 +57,15 @@ func (s *Service) apply(ctx context.Context, projectID string) {
 	if err != nil {
 		s.D.Log.Warn("qits-workspaces did not take the project's agents; the keeper asks again", "project", projectID, "error", err)
 		return
+	}
+	// Forgotten only now: a statement that did not arrive is made again.
+	for id, asked := range done {
+		if asked == nil {
+			continue
+		}
+		if err := s.q().ClearRefinementDemand(ctx, store.ClearRefinementDemandParams{ID: id, Asked: *asked}); err != nil {
+			s.D.Log.Warn("could not forget that a refinement room was asked for; the next pass does", "refinement", id, "error", err)
+		}
 	}
 	s.remember(ctx, projectID, running)
 	s.onReport(ctx, projectID, reportOf(keys, running))
@@ -143,7 +152,7 @@ func inUse(a workspaces.RunningAgent, idle time.Duration, now time.Time) bool {
 
 // wantedAgents are the agents the project wants, each with what its token is
 // minted with. keys are the keys of their sessions here, by the agent's name.
-func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.FrontDesk) (out workspaces.ProjectAgents, keys map[string]string, err error) {
+func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.FrontDesk, done doneRooms, live readAgents) (out workspaces.ProjectAgents, keys map[string]string, err error) {
 	out.Agents, keys = []workspaces.ProjectAgent{}, map[string]string{}
 	q := s.q()
 	p, err := q.GetProject(ctx, projectID)
@@ -177,6 +186,10 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 	}
 	now := s.D.Clock()
 	for _, r := range rooms {
+		// Asked for since it was settled, it is stated after all.
+		if asked, ok := done[r.ID]; ok && (r.LastDemandAt == nil || asked != nil && r.LastDemandAt.Equal(*asked)) {
+			continue
+		}
 		e, err := q.GetEntity(ctx, r.EntityID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return out, nil, err // left out, its agent would be removed
@@ -187,15 +200,15 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 		}
 		keys[roomAgent(item.QualifiedID)] = r.EntityID
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: roomAgent(item.QualifiedID),
-			Surface: roomSurface, Description: e.Title, State: state(s.recent(r.LastDemandAt, now)), SessionID: text(r.SessionID),
-			Token: workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: itoa(int(r.ID)), Entity: item.QualifiedID}})
+			Surface: roomSurface, Description: e.Title, State: state(s.roomWants(r, nil, now)),
+			SessionID: text(r.SessionID),
+			Token:     workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: itoa(int(r.ID)), Entity: item.QualifiedID}})
 	}
 	agents, err := q.ListNamedAgents(ctx, projectID)
 	if err != nil {
 		return out, nil, err
 	}
 	idle := s.D.Config.Desk.UIBuilderIdle()
-	var live map[string]workspaces.RunningAgent
 	for _, a := range agents {
 		if a.LastDemandAt == nil {
 			continue // a named agent is stated once it was asked for
@@ -203,12 +216,11 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 		used := idle == 0 || now.Sub(*a.LastDemandAt) < idle
 		if !used {
 			// Not read, the agent may work: then nothing is stated.
-			if live == nil {
-				if live, err = s.running(ctx, projectID); err != nil {
-					return out, nil, err
-				}
+			running, err := live()
+			if err != nil {
+				return out, nil, err
 			}
-			used = inUse(live[a.Name], idle, now)
+			used = inUse(running[a.Name], idle, now)
 		}
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: a.Name, Surface: a.Surface, State: state(used),
 			SessionID: text(a.SessionID), Token: workspaces.ProjectAgentToken{Kind: KindNamedAgent, Context: p.Slug}})

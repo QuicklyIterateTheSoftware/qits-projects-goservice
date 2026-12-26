@@ -10,6 +10,21 @@ import (
 	"time"
 )
 
+const clearRefinementDemand = `-- name: ClearRefinementDemand :exec
+update refinement set last_demand_at = null where id = $1 and last_demand_at = $2::timestamptz
+`
+
+type ClearRefinementDemandParams struct {
+	ID    int64
+	Asked time.Time
+}
+
+// Forgets a demand of the session, unless it was asked for again since.
+func (q *Queries) ClearRefinementDemand(ctx context.Context, arg ClearRefinementDemandParams) error {
+	_, err := q.db.Exec(ctx, clearRefinementDemand, arg.ID, arg.Asked)
+	return err
+}
+
 const deleteDesign = `-- name: DeleteDesign :execrows
 delete from refinement_design where refinement_id_fk = $1 and id = $2
 `
@@ -169,7 +184,7 @@ func (q *Queries) GetPromptDraft(ctx context.Context, refinementIDFk int64) (Ref
 
 const getRefinement = `-- name: GetRefinement :one
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement where id = $1
 `
 
@@ -189,13 +204,14 @@ func (q *Queries) GetRefinement(ctx context.Context, id int64) (Refinement, erro
 		&i.SessionState,
 		&i.SessionDetail,
 		&i.SessionCommandID,
+		&i.ReadySince,
 	)
 	return i, err
 }
 
 const getRefinementByEntity = `-- name: GetRefinementByEntity :one
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement where entity_id = $1
 `
 
@@ -215,6 +231,7 @@ func (q *Queries) GetRefinementByEntity(ctx context.Context, entityID string) (R
 		&i.SessionState,
 		&i.SessionDetail,
 		&i.SessionCommandID,
+		&i.ReadySince,
 	)
 	return i, err
 }
@@ -286,7 +303,7 @@ insert into refinement (entity_id, project_id, repository_id, label, created_at,
 values ($1, $2, $3, $4, $5, $5)
 on conflict (entity_id) do nothing
 returning id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 `
 
 type InsertRefinementParams struct {
@@ -321,6 +338,7 @@ func (q *Queries) InsertRefinement(ctx context.Context, arg InsertRefinementPara
 		&i.SessionState,
 		&i.SessionDetail,
 		&i.SessionCommandID,
+		&i.ReadySince,
 	)
 	return i, err
 }
@@ -365,7 +383,7 @@ func (q *Queries) ListDesigns(ctx context.Context, refinementIDFk int64) ([]Refi
 
 const listProjectRefinements = `-- name: ListProjectRefinements :many
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement where project_id = $1 order by created_at, id
 `
 
@@ -392,6 +410,7 @@ func (q *Queries) ListProjectRefinements(ctx context.Context, projectID string) 
 			&i.SessionState,
 			&i.SessionDetail,
 			&i.SessionCommandID,
+			&i.ReadySince,
 		); err != nil {
 			return nil, err
 		}
@@ -438,7 +457,7 @@ func (q *Queries) ListPromptAttachments(ctx context.Context, refinementIDFk int6
 
 const listRefinements = `-- name: ListRefinements :many
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement order by id
 `
 
@@ -464,6 +483,7 @@ func (q *Queries) ListRefinements(ctx context.Context) ([]Refinement, error) {
 			&i.SessionState,
 			&i.SessionDetail,
 			&i.SessionCommandID,
+			&i.ReadySince,
 		); err != nil {
 			return nil, err
 		}
@@ -585,6 +605,21 @@ type SetRefinementDemandParams struct {
 // Stamps (a time) or clears (null) when the session was last asked for.
 func (q *Queries) SetRefinementDemand(ctx context.Context, arg SetRefinementDemandParams) error {
 	_, err := q.db.Exec(ctx, setRefinementDemand, arg.ID, arg.LastDemandAt)
+	return err
+}
+
+const setRefinementReadySince = `-- name: SetRefinementReadySince :exec
+update refinement set ready_since = $2 where id = $1
+`
+
+type SetRefinementReadySinceParams struct {
+	ID         int64
+	ReadySince *time.Time
+}
+
+// Since when the room's item is ready for dev or later; null: it is not.
+func (q *Queries) SetRefinementReadySince(ctx context.Context, arg SetRefinementReadySinceParams) error {
+	_, err := q.db.Exec(ctx, setRefinementReadySince, arg.ID, arg.ReadySince)
 	return err
 }
 

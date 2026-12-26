@@ -29,4 +29,14 @@ func (s *Service) ObserveWaits(projectID string) bool {
 	return t.keys[projectID] != nil && t.keys[projectID].waiting
 }
 
+// PassWaiters is how many callers wait for the project's next pass.
+func (s *Service) PassWaiters(projectID string) int {
+	s.passes.mu.Lock()
+	defer s.passes.mu.Unlock()
+	if q := s.passes.projects[projectID]; q != nil && q.next != nil {
+		return q.next.callers
+	}
+	return 0
+}
+
 var bg = context.Background()
