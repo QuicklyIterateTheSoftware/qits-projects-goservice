@@ -22,11 +22,11 @@ func frame(t *testing.T, payload any) eventstream.Frame {
 }
 
 // Listeners registers the wrapper-endings listener on BranchDeliveryChanged
-// the wrapper-configuration listener and the needs' two listeners, starting from the head of the log.
+// the wrapper-configuration listener the needs' two listeners and the ended agents' one, starting from the head of the log.
 func TestListeners(t *testing.T) {
 	f := setup(t)
 	got := work.Listeners(f.env.Deps)
-	if len(got) != 4 || got[3].ConsumerID != work.NeedRenamesConsumer || got[3].ReplayFromEpoch || got[2].ConsumerID != work.NeedsConsumer || got[2].ReplayFromEpoch || got[1].ConsumerID != projects.ConfigConsumer || got[0].ConsumerID != work.WrapperEndingsConsumer ||
+	if len(got) != 5 || got[4].ConsumerID != work.EndedAgentsConsumer || got[4].ReplayFromEpoch || got[3].ConsumerID != work.NeedRenamesConsumer || got[3].ReplayFromEpoch || got[2].ConsumerID != work.NeedsConsumer || got[2].ReplayFromEpoch || got[1].ConsumerID != projects.ConfigConsumer || got[0].ConsumerID != work.WrapperEndingsConsumer ||
 		len(got[0].Names) != 1 || got[0].Names[0] != "BranchDeliveryChanged" || got[0].ReplayFromEpoch {
 		t.Fatalf("listeners: %+v", got)
 	}

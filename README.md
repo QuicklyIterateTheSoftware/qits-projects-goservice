@@ -392,6 +392,9 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   the description states how many. The service resolves the issue when none is left. When somebody else
   closes it, its items are left alone until their status or their holder changes. The desk hears a
   person's answer, never what the service writes on the issue itself.
+- **An agent ended on purpose** (qits-5394, `internal/work/ended.go`): `AgentRemoved` with the reason
+  `DISCARDED` unassigns every item the agent holds that is not VERIFIED, DONE or DROPPED. Its status stays,
+  and it is not orphaned. After any other reason the lost agent stays the holder.
 - **Taking over** (qits-5035, qits-5133): a PATCH, a PUT or a transition that gives a held item to
   somebody else, or to nobody, says that it means to, whoever writes, the holder too. The query parameter
   `overwriteAssignee=true` (`qits work update --overwrite-assignee`) says so for whoever holds it. A

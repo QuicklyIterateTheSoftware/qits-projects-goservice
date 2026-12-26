@@ -251,6 +251,63 @@
         "references": {
           "qits-event": {
             "app": "qits-workspaces-goservice",
+            "event": "AgentRemoved",
+            "listener": "projects-goservice-ended-agents",
+            "operationId": "discardAgent"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "agentId": "00000000-0000-4000-8000-0000000000a5",
+          "discardedBy": "dev",
+          "reason": "DISCARDED"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "AgentRemoved published by discardAgent to projects-goservice-ended-agents",
+      "matchingRules": {
+        "body": {
+          "$.agentId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.discardedBy": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent waiting for a workspace slot",
+          "params": {
+            "agentId": "00000000-0000-4000-8000-0000000000a5",
+            "improvementTicketId": "00000000-0000-4000-8000-00000000000a"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-workspaces-goservice",
             "event": "AgentWaitClosed",
             "listener": "projects-goservice-desk-triggers",
             "scenario": "agent-wait-broken"

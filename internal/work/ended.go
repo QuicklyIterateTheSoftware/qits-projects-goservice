@@ -1,0 +1,83 @@
+package work
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	eventstream "qits.wohlben.eu/qits-eventstream-golib"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+)
+
+// EndedAgentsConsumer keys the listener's claims and watermark. It is storage:
+// a new value is a new consumer.
+const EndedAgentsConsumer = "projects-goservice-ended-agents"
+
+// RemovedDiscarded is AgentRemoved's reason when somebody ended the agent on
+// purpose.
+const RemovedDiscarded = "DISCARDED"
+
+// keepsHolder are the statuses at which an item goes on naming who did it.
+var keepsHolder = []string{lifecycle.Verified, lifecycle.Done, lifecycle.Dropped}
+
+// endedAgentsListener unassigns the open items of an agent that somebody ended
+// on purpose (qits-5394). An agent that went for another reason stays the
+// holder, so its items show as orphaned.
+func (s Service) endedAgentsListener() eventstream.Listener {
+	return eventstream.Listener{
+		ConsumerID: EndedAgentsConsumer,
+		Names:      []string{"AgentRemoved"},
+		Handle: func(ctx context.Context, _ pgx.Tx, f eventstream.Frame) error {
+			var ev struct {
+				AgentID     string `json:"agentId"`
+				Reason      string `json:"reason"`
+				DiscardedBy string `json:"discardedBy"`
+			}
+			if err := f.Decode(&ev); err != nil {
+				s.D.Log.Warn("an unreadable AgentRemoved is skipped", "event", f.ID, "error", err)
+				return nil
+			}
+			if ev.Reason != RemovedDiscarded || strings.TrimSpace(ev.AgentID) == "" {
+				return nil
+			}
+			return s.unassignEnded(ctx, ev.AgentID, blankToNil(&ev.DiscardedBy))
+		},
+	}
+}
+
+// unassignEnded takes the ended agent off each open item it holds. An item that
+// got another holder or was closed meanwhile stays as it is. An error has the
+// event offered again; what is done already is not done twice.
+func (s Service) unassignEnded(ctx context.Context, agentID string, by *string) error {
+	items, err := s.q().ListEntitiesHeldByAgent(ctx, agentID)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		var before held
+		done := false
+		e, err := s.setColumnIf(ctx, item.ID, by, func(r *row) bool {
+			before = heldBy(r.Entity)
+			if done = before.isAgent(agentID, "") && !slices.Contains(keepsHolder, r.Status); done {
+				holderChange{verdict: clearHolder}.apply(&r.Entity)
+			}
+			return done
+		})
+		if err != nil {
+			if err = transient(err); err != nil {
+				return err
+			}
+			continue // deleted meanwhile
+		}
+		if !done {
+			continue
+		}
+		s.announceAssigned(ctx, e, before, by, s.readableName(ctx, by))
+		s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+		s.D.Log.Info("an item is unassigned, for its agent was ended on purpose", "item", e.ID, "agent", agentID)
+	}
+	return nil
+}

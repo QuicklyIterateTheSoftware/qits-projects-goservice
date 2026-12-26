@@ -79,14 +79,20 @@ func (l *listenerDeps) handleWork(consumerID, name string, selected bool) func(c
 	}
 }
 
-// workListenerPacts are the wrapper endings, the wrapper configuration and the
-// outside needs: BranchDeliveryChanged and ReleaseRequestStateChanged of
+// workListenerPacts are the wrapper endings, the wrapper configuration, the
+// outside needs and the ended agents: AgentRemoved of qits-workspaces, BranchDeliveryChanged and ReleaseRequestStateChanged of
 // qits-release, SCMPublishCommit and RepositoryRenamed of the githost. No
 // technical id of qits-release's is in them (qits-4928).
 func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 	release := contracts.MustReadGoldenMasters(t, releasegoldenmasters.FS, "qits-release-service")
 	githost := contracts.MustReadGoldenMasters(t, githostgoldenmasters.FS, "qits-githost-goservice")
+	agents := contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice")
 	return []contracts.ConsumerPact{
+		// The items of a discarded agent: the reason is bound by value.
+		agents.EventPact(t, "qits-projects-goservice",
+			contracts.GoldenEvent{Event: "AgentRemoved", State: "an agent waiting for a workspace slot", OperationID: "discardAgent",
+				Listener: work.EndedAgentsConsumer, Consumes: []string{"agentId", "reason", "discardedBy"}, Exact: []string{"reason"},
+				Handle: l.handleWork(work.EndedAgentsConsumer, "AgentRemoved", true)}),
 		release.EventPact(t, "qits-projects-goservice",
 			// The wrapper endings select a LIVE ticket branch: the second
 			// BranchDeliveryChanged of the release.

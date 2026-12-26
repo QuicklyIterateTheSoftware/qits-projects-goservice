@@ -160,7 +160,7 @@ func (capacityOpened) Names() []string       { return []string{"AgentObsolete", 
 func (capacityOpened) RequestedByDesk() bool { return false }
 
 // freeingRemovals are the removals that free a slot.
-var freeingRemovals = []string{"DISCARDED", "UNKNOWN_TO_DAEMON"}
+var freeingRemovals = []string{work.RemovedDiscarded, "UNKNOWN_TO_DAEMON"}
 
 type agentLeft struct {
 	AgentID string `json:"agentId"`
@@ -195,7 +195,9 @@ func (c capacityOpened) Qualify(ctx context.Context, q *store.Queries, name stri
 			"agent", left.AgentID, "names", left.itemNamed.named())
 		return nil, nil
 	}
-	if e.Blocked || e.Assignee == nil || blank(*e.Assignee) {
+	// A discarded agent is taken off its item, maybe before this (qits-5394).
+	discarded := removed && left.Reason == work.RemovedDiscarded
+	if e.Blocked || !discarded && (e.Assignee == nil || blank(*e.Assignee)) {
 		return nil, nil
 	}
 	p, err := q.GetProject(ctx, e.ProjectID)
