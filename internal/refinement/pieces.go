@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
@@ -123,7 +124,17 @@ func measure(html *string) (int32, error) {
 // newDesign is the body of a new design (Java NewDesign).
 type newDesign = apigen.NewDesign
 
-func (r Rooms) addDesign(ctx context.Context, room Room, req newDesign, by string) (Design, error) {
+// stillHeld is right.Still, its 409 a 503: a design's 409 carries the design.
+func stillHeld(ctx context.Context, right access.Right, q *store.Queries) error {
+	err := right.Still(ctx, q)
+	var refused *app.HTTPError
+	if errors.As(err, &refused) && refused.Status == http.StatusConflict {
+		return app.Errorf(http.StatusServiceUnavailable, "%s", refused.Message)
+	}
+	return err
+}
+
+func (r Rooms) addDesign(ctx context.Context, right access.Right, room Room, req newDesign, by string) (Design, error) {
 	if wording.Strip(req.Title) == "" {
 		return Design{}, badRequest("A design needs a title.")
 	}
@@ -132,9 +143,14 @@ func (r Rooms) addDesign(ctx context.Context, room Room, req newDesign, by strin
 		return Design{}, err
 	}
 	id := ids.New().String()
-	if err := r.q().InsertDesign(ctx, store.InsertDesignParams{ID: id, RefinementIDFk: room.ID, Title: req.Title,
-		SourceRoute: req.SourceRoute, Html: req.Html, HtmlBytes: size, Truncated: enum.Or(req.Truncated), CreatedBy: by,
-		CreatedAt: r.D.Clock()}); err != nil {
+	if err := r.inTx(ctx, func(q *store.Queries) error {
+		if err := stillHeld(ctx, right, q); err != nil {
+			return err
+		}
+		return q.InsertDesign(ctx, store.InsertDesignParams{ID: id, RefinementIDFk: room.ID, Title: req.Title,
+			SourceRoute: req.SourceRoute, Html: req.Html, HtmlBytes: size, Truncated: enum.Or(req.Truncated), CreatedBy: by,
+			CreatedAt: r.D.Clock()})
+	}); err != nil {
 		return Design{}, err
 	}
 	r.hint(room, TopicDesigns)
@@ -146,7 +162,7 @@ func (r Rooms) addDesign(ctx context.Context, room Room, req newDesign, by strin
 // absent html leaves the document as it is.
 type designUpdate = apigen.UpdateDesign
 
-func (r Rooms) updateDesign(ctx context.Context, room Room, id string, req designUpdate) (Design, error) {
+func (r Rooms) updateDesign(ctx context.Context, right access.Right, room Room, id string, req designUpdate) (Design, error) {
 	if wording.Strip(req.Title) == "" {
 		return Design{}, badRequest("A design needs a title.")
 	}
@@ -162,6 +178,9 @@ func (r Rooms) updateDesign(ctx context.Context, room Room, id string, req desig
 	}
 	var saved store.RefinementDesign
 	err = r.inTx(ctx, func(q *store.Queries) error {
+		if err := stillHeld(ctx, right, q); err != nil {
+			return err
+		}
 		row, err := q.GetDesignForUpdate(ctx, store.GetDesignForUpdateParams{RefinementIDFk: room.ID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return noDesign()

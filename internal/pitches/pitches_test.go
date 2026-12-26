@@ -240,3 +240,38 @@ func TestList(t *testing.T) {
 	f.refused(500, "Internal Server Error", "GET", "/pitches?project=alpha", f.ui, nil)
 	f.refused(500, "Internal Server Error", "GET", "/pitches?project=alpha&repository=app", f.ui, nil)
 }
+
+// everywhere also knows the UI builder whichever project its row is of.
+type everywhere struct{ named }
+
+func (e everywhere) Resolve(ctx context.Context, project, subject string) (string, bool) {
+	if project == "" {
+		project = "p-alpha"
+	}
+	return e.named.Resolve(ctx, project, subject)
+}
+
+// A named agent whose token names no project pitches in every one; no other
+// kind of agent without a project is a named agent (qits-5427).
+func TestNamedAgentWithoutAProject(t *testing.T) {
+	f := setup(t)
+	f.env.Deps.NamedAgents = everywhere{}
+	repo := "web"
+	f.gh.Repos[2].Name = &repo
+	free := func(kind, sub string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"sub": sub, "context_kind": kind}, "qits:agent")
+	}
+	body := pitch("project", "beta", "repository", "web")
+	ui := free("named-agent", "s-ui")
+	id := f.must(201, "POST", "/pitches", ui, body)["id"].(string)
+	f.must(201, "POST", "/pitches/"+id+"/versions", ui, map[string]any{"html": "<p>2</p>"})
+	for _, kind := range []string{"workspace", "project-agent", "refinement", "desk-session"} {
+		f.must(403, "POST", "/pitches", free(kind, "s-ui"), body)
+		f.must(200, "GET", "/pitches/"+id, free(kind, "s-ui"), nil)
+	}
+	f.must(403, "POST", "/pitches", free("named-agent", "s-none"), body)
+	f.must(403, "POST", "/pitches", free("ci-run", "s-ui"), body)
+	f.must(403, "GET", "/pitches/"+id, free("ci-run", "s-ui"), nil)
+	f.must(403, "POST", "/pitches", f.ui, body) // its token names alpha
+	f.must(403, "POST", "/pitches/"+id+"/versions", free("named-agent", "s-other"), map[string]any{"html": "<p>3</p>"})
+}

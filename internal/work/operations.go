@@ -33,7 +33,7 @@ func (a API) DeleteWork(ctx context.Context, call apigen.DeleteWorkCall) (apigen
 
 // ReprioritizeWork answers PUT /projects/api/work/{qualifiedId}/priority.
 func (a API) ReprioritizeWork(ctx context.Context, call apigen.ReprioritizeWorkCall) (apigen.ReprioritizeWorkAnswer, error) {
-	return app.Refusals[apigen.ReprioritizeWorkAnswer]{400: apigen.ReprioritizeWork400, 403: apigen.ReprioritizeWork403, 404: apigen.ReprioritizeWork404, 409: apigen.ReprioritizeWork409, 413: apigen.ReprioritizeWork413}.Of(a.reprioritizeWork(ctx, call))
+	return app.Refusals[apigen.ReprioritizeWorkAnswer]{400: apigen.ReprioritizeWork400, 403: apigen.ReprioritizeWork403, 404: apigen.ReprioritizeWork404, 409: apigen.ReprioritizeWork409, 413: apigen.ReprioritizeWork413, 503: apigen.ReprioritizeWork503}.Of(a.reprioritizeWork(ctx, call))
 }
 
 // ListWorkChildren answers GET /projects/api/work/{qualifiedId}/children.
@@ -103,7 +103,7 @@ func (a API) DeleteWorkComment(ctx context.Context, call apigen.DeleteWorkCommen
 
 // SetWorkBlocked answers POST /projects/api/work/{qualifiedId}/blocked.
 func (a API) SetWorkBlocked(ctx context.Context, call apigen.SetWorkBlockedCall) (apigen.SetWorkBlockedAnswer, error) {
-	return app.Refusals[apigen.SetWorkBlockedAnswer]{400: apigen.SetWorkBlocked400, 403: apigen.SetWorkBlocked403, 404: apigen.SetWorkBlocked404, 409: apigen.SetWorkBlocked409, 413: apigen.SetWorkBlocked413}.Of(a.setWorkBlocked(ctx, call))
+	return app.Refusals[apigen.SetWorkBlockedAnswer]{400: apigen.SetWorkBlocked400, 403: apigen.SetWorkBlocked403, 404: apigen.SetWorkBlocked404, 409: apigen.SetWorkBlocked409, 413: apigen.SetWorkBlocked413, 503: apigen.SetWorkBlocked503}.Of(a.setWorkBlocked(ctx, call))
 }
 
 // GetWorkAudit answers GET /projects/api/work/{qualifiedId}/audit.
@@ -153,7 +153,7 @@ func (a API) ListWorkDossier(ctx context.Context, call apigen.ListWorkDossierCal
 
 // CreateWorkDossierPage answers POST /projects/api/work/{qualifiedId}/dossier.
 func (a API) CreateWorkDossierPage(ctx context.Context, call apigen.CreateWorkDossierPageCall) (apigen.CreateWorkDossierPageAnswer, error) {
-	return app.Refusals[apigen.CreateWorkDossierPageAnswer]{400: invalid(apigen.CreateWorkDossierPage400), 403: apigen.CreateWorkDossierPage403, 404: apigen.CreateWorkDossierPage404, 409: apigen.CreateWorkDossierPage409, 413: apigen.CreateWorkDossierPage413}.Of(a.createWorkDossierPage(ctx, call))
+	return app.Refusals[apigen.CreateWorkDossierPageAnswer]{400: invalid(apigen.CreateWorkDossierPage400), 403: apigen.CreateWorkDossierPage403, 404: apigen.CreateWorkDossierPage404, 409: apigen.CreateWorkDossierPage409, 413: apigen.CreateWorkDossierPage413, 503: apigen.CreateWorkDossierPage503}.Of(a.createWorkDossierPage(ctx, call))
 }
 
 // GetWorkDossierPage answers GET /projects/api/work/{qualifiedId}/dossier/{page}.
@@ -163,22 +163,22 @@ func (a API) GetWorkDossierPage(ctx context.Context, call apigen.GetWorkDossierP
 
 // PutWorkDossierPage answers PUT /projects/api/work/{qualifiedId}/dossier/{page}.
 func (a API) PutWorkDossierPage(ctx context.Context, call apigen.PutWorkDossierPageCall) (apigen.PutWorkDossierPageAnswer, error) {
-	return app.Refusals[apigen.PutWorkDossierPageAnswer]{400: apigen.PutWorkDossierPage400, 403: apigen.PutWorkDossierPage403, 404: apigen.PutWorkDossierPage404, 409: conflicts(apigen.PutWorkDossierPage409), 413: apigen.PutWorkDossierPage413}.Of(a.putWorkDossierPage(ctx, call))
+	return app.Refusals[apigen.PutWorkDossierPageAnswer]{400: apigen.PutWorkDossierPage400, 403: apigen.PutWorkDossierPage403, 404: apigen.PutWorkDossierPage404, 409: conflicts(apigen.PutWorkDossierPage409), 413: apigen.PutWorkDossierPage413, 503: apigen.PutWorkDossierPage503}.Of(a.putWorkDossierPage(ctx, call))
 }
 
 // MoveWorkDossierPage answers POST /projects/api/work/{qualifiedId}/dossier/{page}/move.
 func (a API) MoveWorkDossierPage(ctx context.Context, call apigen.MoveWorkDossierPageCall) (apigen.MoveWorkDossierPageAnswer, error) {
-	return app.Refusals[apigen.MoveWorkDossierPageAnswer]{400: apigen.MoveWorkDossierPage400, 403: apigen.MoveWorkDossierPage403, 404: apigen.MoveWorkDossierPage404, 409: apigen.MoveWorkDossierPage409, 413: apigen.MoveWorkDossierPage413}.Of(a.moveWorkDossierPage(ctx, call))
+	return app.Refusals[apigen.MoveWorkDossierPageAnswer]{400: apigen.MoveWorkDossierPage400, 403: apigen.MoveWorkDossierPage403, 404: apigen.MoveWorkDossierPage404, 409: apigen.MoveWorkDossierPage409, 413: apigen.MoveWorkDossierPage413, 503: apigen.MoveWorkDossierPage503}.Of(a.moveWorkDossierPage(ctx, call))
 }
 
 // DeleteWorkDossierPage answers DELETE /projects/api/work/{qualifiedId}/dossier/{page}.
 func (a API) DeleteWorkDossierPage(ctx context.Context, call apigen.DeleteWorkDossierPageCall) (apigen.DeleteWorkDossierPageAnswer, error) {
-	return app.Refusals[apigen.DeleteWorkDossierPageAnswer]{403: apigen.DeleteWorkDossierPage403, 404: apigen.DeleteWorkDossierPage404, 409: apigen.DeleteWorkDossierPage409}.Of(a.deleteWorkDossierPage(ctx, call))
+	return app.Refusals[apigen.DeleteWorkDossierPageAnswer]{403: apigen.DeleteWorkDossierPage403, 404: apigen.DeleteWorkDossierPage404, 409: apigen.DeleteWorkDossierPage409, 503: apigen.DeleteWorkDossierPage503}.Of(a.deleteWorkDossierPage(ctx, call))
 }
 
 // InlineWorkDossierAsset answers POST /projects/api/work/{qualifiedId}/dossier-assets.
 func (a API) InlineWorkDossierAsset(ctx context.Context, call apigen.InlineWorkDossierAssetCall) (apigen.InlineWorkDossierAssetAnswer, error) {
-	return app.Refusals[apigen.InlineWorkDossierAssetAnswer]{400: invalid(apigen.InlineWorkDossierAsset400), 403: apigen.InlineWorkDossierAsset403, 404: apigen.InlineWorkDossierAsset404, 409: apigen.InlineWorkDossierAsset409, 413: apigen.InlineWorkDossierAsset413}.Of(a.inlineWorkDossierAsset(ctx, call))
+	return app.Refusals[apigen.InlineWorkDossierAssetAnswer]{400: invalid(apigen.InlineWorkDossierAsset400), 403: apigen.InlineWorkDossierAsset403, 404: apigen.InlineWorkDossierAsset404, 409: apigen.InlineWorkDossierAsset409, 413: apigen.InlineWorkDossierAsset413, 503: apigen.InlineWorkDossierAsset503}.Of(a.inlineWorkDossierAsset(ctx, call))
 }
 
 // ListWorkDossierAssets answers GET /projects/api/work/{qualifiedId}/dossier-assets.

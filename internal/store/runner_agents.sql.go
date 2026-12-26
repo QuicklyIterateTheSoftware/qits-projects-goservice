@@ -44,6 +44,22 @@ func (q *Queries) FindRunnerAgentBySubject(ctx context.Context, arg FindRunnerAg
 	return i, err
 }
 
+const findRunnerAgentOfAnyProject = `-- name: FindRunnerAgentOfAnyProject :one
+select project_id, name, agent_id, token_subject from runner_agent where token_subject = $1::text order by project_id, name limit 1
+`
+
+func (q *Queries) FindRunnerAgentOfAnyProject(ctx context.Context, tokenSubject string) (RunnerAgent, error) {
+	row := q.db.QueryRow(ctx, findRunnerAgentOfAnyProject, tokenSubject)
+	var i RunnerAgent
+	err := row.Scan(
+		&i.ProjectID,
+		&i.Name,
+		&i.AgentID,
+		&i.TokenSubject,
+	)
+	return i, err
+}
+
 const getRunnerAgent = `-- name: GetRunnerAgent :one
 select project_id, name, agent_id, token_subject from runner_agent where project_id = $1 and name = $2
 `

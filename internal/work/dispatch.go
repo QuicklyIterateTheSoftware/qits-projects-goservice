@@ -322,7 +322,7 @@ func (s Service) located(ctx context.Context, e store.Entity) (target, error) {
 // press is Java DispatchDoors.press then EntityDispatch.dispatch. The mode
 // was parsed (400) and the item resolved (404) before.
 func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mode apigen.DispatchMode, rule *string) (Dispatch, error) {
-	m := s.moverOf(ctx, c, false)
+	m := s.moverOf(ctx, c, "", false)
 	r, err := loadOne(ctx, s.q(), e.ID)
 	if err != nil {
 		return Dispatch{}, err

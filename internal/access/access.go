@@ -18,7 +18,9 @@ var wider = []string{caller.Admin, caller.AdminAgent, caller.System}
 // RequireProject: an agent or the desk bound to a project reaches only its
 // own project's rows (Java EntitiesAgentAccess.requireProject). The platform's
 // desk covers every project (caller.IsPlatformDesk), here and below. Java uses
-// it for reads too (pitches); the message speaks of writing either way.
+// it for reads too (pitches); the message speaks of writing either way. An
+// agent without the project claim passes nowhere here: RequireRead,
+// RequireComment, RequireCreate and Items.Allow let it do what it may.
 func RequireProject(c caller.Caller, projectID string) error {
 	bound := c.IsBoundAgent(wider...) || c.IsDesk()
 	if bound && !c.CoversProject(projectID) {
@@ -28,6 +30,35 @@ func RequireProject(c caller.Caller, projectID string) error {
 		return app.Errorf(http.StatusForbidden, "An agent may write only the entities of its own project.")
 	}
 	return nil
+}
+
+// RequireRead: the caller reads what belongs to the project. An agent without
+// the project claim reads in every project (qits-5427).
+func RequireRead(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
+
+// RequireComment: the caller comments on an item of the project. An agent
+// without the project claim comments in every project.
+func RequireComment(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
+
+// RequireCreate: the caller adds something of its own to the project: an item
+// below no parent, an image, a pitch. An agent without the project claim does
+// in every project.
+func RequireCreate(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
+
+func requireAnywhere(c caller.Caller, projectID string) error {
+	if c.IsFreeAgent() {
+		return nil
+	}
+	return RequireProject(c, projectID)
+}
+
+// RequireCallerRead is RequireCallerProject for a door that only reads: an
+// agent without the project claim passes in every project.
+func RequireCallerRead(c caller.Caller, projectID string) error {
+	if c.IsFreeAgent() {
+		return nil
+	}
+	return RequireCallerProject(c, projectID)
 }
 
 // RequireDeskProject: a delivery desk acts only in its own project, the

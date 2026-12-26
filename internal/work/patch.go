@@ -36,20 +36,22 @@ var patchMoves = map[string]string{
 type edit struct {
 	title, description, impetus, ticketType, repositoryID *string
 	clearDescription, clearImpetus                        bool
-	stated                                                statedHolder
-	holder                                                holderChange
-	implementedAt, implementingAt                         *time.Time
-	clearImplementedAt                                    bool
-	criteria                                              []string
-	inspiredBy                                            *string
-	clearInspiredBy                                       bool
-	priority                                              *int32
-	touchesPriority                                       bool
-	tags                                                  []string
-	relatedTo                                             *string
-	clearRelatedTo                                        bool
-	errorIssue                                            *string
-	clearErrorIssue                                       bool
+	// right is what lets the caller write.
+	right                         access.Right
+	stated                        statedHolder
+	holder                        holderChange
+	implementedAt, implementingAt *time.Time
+	clearImplementedAt            bool
+	criteria                      []string
+	inspiredBy                    *string
+	clearInspiredBy               bool
+	priority                      *int32
+	touchesPriority               bool
+	tags                          []string
+	relatedTo                     *string
+	clearRelatedTo                bool
+	errorIssue                    *string
+	clearErrorIssue               bool
 }
 
 func (w edit) touchesMarker() bool {
@@ -210,7 +212,12 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	if cur == nil {
 		return Item{}, notFound(id)
 	}
-	if err := access.RequireProject(c, cur.ProjectID); err != nil {
+	may := access.Change(cur.ID)
+	if perr == nil && onlyHolder(body) {
+		may = access.ChangeOrTake(cur.ID)
+	}
+	right, err := s.items().Allow(ctx, c, cur.ProjectID, may)
+	if err != nil {
 		return Item{}, err
 	}
 	if cur.Archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.Has(caller.Admin) {
@@ -238,6 +245,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	if err != nil {
 		return Item{}, err
 	}
+	w.right = right
 	if w.stated.any {
 		w.holder = w.stated.against(heldBy(cur.Entity))
 		if err := s.requireExpected(ctx, cur.Entity, w.holder, expected); err != nil {
@@ -251,7 +259,10 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 		return Item{}, err
 	}
 	if w.stated.any {
-		if w.holder, err = s.find(ctx, w.holder, w.stated, heldBy(cur.Entity), cur.ProjectID); err != nil {
+		if w.holder, err = s.find(ctx, c, w.holder, w.stated, heldBy(cur.Entity), cur.ProjectID); err != nil {
+			return Item{}, err
+		}
+		if err := right.Taker(w.holder.to.Type, w.holder.to.ID); err != nil {
 			return Item{}, err
 		}
 		// The name restated can be a new agent's: a change, seen only now.
@@ -262,7 +273,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	by := changedBy(c)
 	var written *row
 	if needs != nil && len(body) == 1 {
-		written, err = s.replaceNeeds(ctx, cur, needs, by)
+		written, err = s.replaceNeeds(ctx, right, cur, needs, by)
 	} else {
 		written, err = s.edit(ctx, c, cur, w, needs, by)
 	}
@@ -299,14 +310,44 @@ func (s Service) answer(ctx context.Context, written, before *row) (Item, error)
 	return it, nil
 }
 
+// projectAgentPrefix starts the subject of a project agent's token,
+// tok-project-agent-<slug>-<name>.
+const projectAgentPrefix = "tok-project-agent-"
+
+// projectAgentOf is the agent's name in a project agent's subject; "" for
+// another subject. A slug may hold hyphens, so it is the longest one of a
+// project that fits.
+func (s Service) projectAgentOf(ctx context.Context, subject string) string {
+	of, ok := strings.CutPrefix(subject, projectAgentPrefix)
+	if !ok {
+		return ""
+	}
+	all, err := s.q().ListProjects(ctx)
+	if err != nil {
+		s.D.Log.Warn("could not read the projects, so an agent stays without its name", "error", err)
+		return ""
+	}
+	slug, name := "", ""
+	for _, p := range all {
+		if n, ok := strings.CutPrefix(of, p.Slug+"-"); ok && n != "" && len(p.Slug) > len(slug) {
+			slug, name = p.Slug, n
+		}
+	}
+	return name
+}
+
 // projectAgentName is the project agent's name in projectID: its subject
-// after tok-project-agent-<slug>-.
+// after tok-project-agent-<slug>-. The name of one without the project claim
+// is the same in every project.
 func (s Service) projectAgentName(ctx context.Context, c caller.Caller, projectID string) string {
+	if c.IsFreeAgent() {
+		return s.projectAgentOf(ctx, c.Subject())
+	}
 	if c.Claim(caller.ClaimProject) != projectID {
 		return ""
 	}
 	slug := s.slugOf(ctx, projectID)
-	prefix := "tok-project-agent-" + slug + "-"
+	prefix := projectAgentPrefix + slug + "-"
 	if slug == "" || !strings.HasPrefix(c.Subject(), prefix) || len(c.Subject()) == len(prefix) {
 		return ""
 	}
@@ -315,11 +356,14 @@ func (s Service) projectAgentName(ctx context.Context, c caller.Caller, projectI
 
 // replaceNeeds is a needs-only patch: no freeze and no status rule; the row
 // is touched and audited.
-func (s Service) replaceNeeds(ctx context.Context, cur *row, needs []stated, by *string) (*row, error) {
+func (s Service) replaceNeeds(ctx context.Context, right access.Right, cur *row, needs []stated, by *string) (*row, error) {
 	now := s.D.Clock()
 	r := *cur
 	r.UpdatedAt = now
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := right.Still(ctx, q); err != nil {
+			return err
+		}
 		if err := writeNeeds(ctx, q, r.ID, needs, now); err != nil {
 			return err
 		}
@@ -497,6 +541,9 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	}
 	var ideaChanges []ideas.Change
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := w.right.Still(ctx, q); err != nil {
+			return err
+		}
 		if w.stated.any {
 			if err := lockHolders(ctx, q, map[string]held{r.ID: holderBefore}); err != nil {
 				return err

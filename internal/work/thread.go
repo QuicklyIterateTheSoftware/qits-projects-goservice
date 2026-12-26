@@ -117,13 +117,13 @@ func (s Service) authorName(ctx context.Context, projectID, author string) *stri
 	if n := s.userName(ctx, &author); n != nil {
 		return n
 	}
-	if n, ok := s.D.Named().Resolve(ctx, projectID, author); ok {
-		return &n
-	}
-	if of, ok := strings.CutPrefix(author, "tok-project-agent-"); ok {
-		if n, ok := strings.CutPrefix(of, s.slugOf(ctx, projectID)+"-"); ok && n != "" {
+	for _, in := range []string{projectID, ""} { // an agent writes in other projects than its own
+		if n, ok := s.D.Named().Resolve(ctx, in, author); ok {
 			return &n
 		}
+	}
+	if n := s.projectAgentOf(ctx, author); n != "" {
+		return &n
 	}
 	for prefix, name := range agentAuthors {
 		if strings.HasPrefix(author, prefix) {
@@ -349,7 +349,7 @@ func commentBodyOf(raw []byte) (string, error) {
 // editComment is PATCH /work/{qualifiedId}/comments/{commentId}: the
 // binding, the authorship (admins too), the patch, the write. No event.
 func (s Service) editComment(ctx context.Context, c caller.Caller, e store.Entity, cm store.EntityComment, raw []byte) (Comment, error) {
-	if err := access.RequireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireComment(c, e.ProjectID); err != nil {
 		return Comment{}, err
 	}
 	if !isAuthor(c, cm) {
@@ -381,7 +381,7 @@ func (s Service) editComment(ctx context.Context, c caller.Caller, e store.Entit
 // deleteComment is DELETE /work/{qualifiedId}/comments/{commentId}: the
 // binding, then the delete, audited. No event.
 func (s Service) deleteComment(ctx context.Context, c caller.Caller, e store.Entity, cm store.EntityComment) error {
-	if err := access.RequireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireComment(c, e.ProjectID); err != nil {
 		return err
 	}
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -425,7 +425,8 @@ func (s Service) requireBlockable(ctx context.Context, e store.Entity) error {
 // thread's remark and the row, the event when the explicit flag moved,
 // and the agent's signal when the effective flag did.
 func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity, blocked bool, reason *string) (Block, error) {
-	if err := access.RequireProject(c, e.ProjectID); err != nil {
+	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
+	if err != nil {
 		return Block{}, err
 	}
 	stated := strings.TrimSpace(deref(reason))
@@ -459,7 +460,10 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	}
 	var written *row
 	var explicitBefore bool
-	err := s.inTx(ctx, func(q *store.Queries) error {
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		if err := right.Still(ctx, q); err != nil {
+			return err
+		}
 		var root string
 		cm := store.EntityComment{ID: newID(), EntityID: e.ID, Author: author, AuthorWorkID: authorWork, Body: remark, CreatedAt: now, UpdatedAt: now}
 		if err := s.insertComment(ctx, q, cm, by, &root); err != nil {

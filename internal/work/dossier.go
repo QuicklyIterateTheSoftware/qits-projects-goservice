@@ -71,13 +71,14 @@ func (s Service) owned(ctx context.Context, raw string) (store.Entity, error) {
 	return e, nil
 }
 
-// bound is owned, the owner's project the caller's to write.
-func (s Service) bound(ctx context.Context, c caller.Caller, raw string) (store.Entity, error) {
+// writable is owned, the owner the caller's to change.
+func (s Service) writable(ctx context.Context, c caller.Caller, raw string) (store.Entity, access.Right, error) {
 	e, err := s.owned(ctx, raw)
 	if err != nil {
-		return store.Entity{}, err
+		return store.Entity{}, access.Right{}, err
 	}
-	return e, access.RequireProject(c, e.ProjectID)
+	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
+	return e, right, err
 }
 
 // page is the owner's page key names: its slug, else its id.
@@ -135,8 +136,11 @@ func (s Service) pages(ctx context.Context, owner store.Entity) ([]Page, error) 
 // owner's row is locked before fn reads anything, so the writes to one
 // dossier run one after another: a write that drops a figure sees every page
 // that names it (qits-5256), and a write never puts back an older body.
-func (s Service) dossierWrite(ctx context.Context, owner store.Entity, fn func(q *store.Queries) error) error {
+func (s Service) dossierWrite(ctx context.Context, right access.Right, owner store.Entity, fn func(q *store.Queries) error) error {
 	if err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := right.Still(ctx, q); err != nil {
+			return err
+		}
 		// An owner that is gone is requireWritable's to refuse.
 		if _, err := q.GetEntityForUpdate(ctx, owner.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -158,9 +162,9 @@ func ownerKeys(owner store.Entity) (epic, ticket *string) {
 }
 
 // createPage is Java DossierService.create: the page, appended.
-func (s Service) createPage(ctx context.Context, owner store.Entity, title string, body *string, by *string) (store.DossierPage, error) {
+func (s Service) createPage(ctx context.Context, right access.Right, owner store.Entity, title string, body *string, by *string) (store.DossierPage, error) {
 	var out store.DossierPage
-	err := s.dossierWrite(ctx, owner, func(q *store.Queries) error {
+	err := s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		if err := s.requireWritable(ctx, q, owner); err != nil {
 			return err
 		}
@@ -205,9 +209,9 @@ func (s Service) createPage(ctx context.Context, owner store.Entity, title strin
 
 // updatePage is Java DossierService.update: the version bumps on every
 // write, the slug never moves.
-func (s Service) updatePage(ctx context.Context, owner store.Entity, key string, title, body *string, version *int64, by *string) (store.DossierPage, error) {
+func (s Service) updatePage(ctx context.Context, right access.Right, owner store.Entity, key string, title, body *string, version *int64, by *string) (store.DossierPage, error) {
 	var out store.DossierPage
-	err := s.dossierWrite(ctx, owner, func(q *store.Queries) error {
+	err := s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		p, err := page(ctx, q, owner, key)
 		if err != nil {
 			return err
@@ -253,9 +257,9 @@ func savePage(ctx context.Context, q *store.Queries, p store.DossierPage) error 
 // movePage is Java DossierService.move: the page to position, at most the
 // last; the pages between shift by one. Only a page that moves takes a new
 // version; the move is audited either way.
-func (s Service) movePage(ctx context.Context, owner store.Entity, key string, position int64, by *string) (store.DossierPage, error) {
+func (s Service) movePage(ctx context.Context, right access.Right, owner store.Entity, key string, position int64, by *string) (store.DossierPage, error) {
 	var out store.DossierPage
-	err := s.dossierWrite(ctx, owner, func(q *store.Queries) error {
+	err := s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		p, err := page(ctx, q, owner, key)
 		if err != nil {
 			return err
@@ -302,8 +306,8 @@ func (s Service) movePage(ctx context.Context, owner store.Entity, key string, p
 
 // deletePage is Java DossierService.delete: the page goes, with the
 // figures only it referenced, and the pages below it close the gap.
-func (s Service) deletePage(ctx context.Context, owner store.Entity, key string, by *string) error {
-	return s.dossierWrite(ctx, owner, func(q *store.Queries) error {
+func (s Service) deletePage(ctx context.Context, right access.Right, owner store.Entity, key string, by *string) error {
+	return s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		p, err := page(ctx, q, owner, key)
 		if err != nil {
 			return err
@@ -489,7 +493,7 @@ func (s Service) asset(ctx context.Context, epic store.Entity, id string) (store
 // inline is Java DossierFigures.inline: the room's sketch or design copied
 // into the epic's dossier, keyed by its source id. An existing copy is
 // answered as it is.
-func (s Service) inline(ctx context.Context, epic store.Entity, sourceID, kind string) (Inlined, error) {
+func (s Service) inline(ctx context.Context, right access.Right, epic store.Entity, sourceID, kind string) (Inlined, error) {
 	kind = strings.ToUpper(kind)
 	if kind != "IMAGE" && kind != "DESIGN" {
 		return Inlined{}, badRequest("A figure is either an IMAGE (from the Sketch tab) or a DESIGN.")
@@ -500,6 +504,9 @@ func (s Service) inline(ctx context.Context, epic store.Entity, sourceID, kind s
 	}
 	var a store.DossierAsset
 	err = s.inTx(ctx, func(q *store.Queries) error {
+		if err := right.Still(ctx, q); err != nil {
+			return err
+		}
 		existing, err := q.GetDossierAsset(ctx, f.ID)
 		switch {
 		case err == nil && existing.EpicID != epic.ID:

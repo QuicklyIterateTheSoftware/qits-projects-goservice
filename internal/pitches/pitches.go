@@ -100,10 +100,20 @@ func get(ctx context.Context, q *store.Queries, id string, lock bool) (store.Pit
 }
 
 // agentName is the named agent the caller is in project; ok is false when
-// it is none (Java PitchController.caller).
+// it is none (Java PitchController.caller). A named agent without the project
+// claim is itself in every project (qits-5427); no other kind of agent
+// without it is one.
 func (s Service) agentName(ctx context.Context, c caller.Caller, project string) (string, bool) {
 	subject := strings.TrimSpace(c.Subject())
-	if subject == "" || c.HomeProject() != project {
+	switch {
+	case subject == "":
+		return "", false
+	case c.IsFreeAgent():
+		if !c.IsNamedAgent() {
+			return "", false
+		}
+		project = ""
+	case c.HomeProject() != project:
 		return "", false
 	}
 	return s.D.Named().Resolve(ctx, project, subject)
@@ -158,7 +168,7 @@ func (s Service) list(ctx context.Context, c caller.Caller, project string, f Fi
 	if err != nil {
 		return nil, err
 	}
-	if err := access.RequireProject(c, p.ID); err != nil {
+	if err := access.RequireRead(c, p.ID); err != nil {
 		return nil, err
 	}
 	var repoID *string
@@ -216,7 +226,7 @@ func (s Service) detail(ctx context.Context, p store.Pitch) (Detail, error) {
 	return detailOf(summary(p, newest, name), versions), nil
 }
 
-// readable is the pitch id names, the caller's project's.
+// readable is the pitch id names, in a project the caller reads.
 func (s Service) readable(ctx context.Context, c caller.Caller, id string) (store.Pitch, error) {
 	pid, err := pitchID(id)
 	if err != nil {
@@ -226,7 +236,7 @@ func (s Service) readable(ctx context.Context, c caller.Caller, id string) (stor
 	if err != nil {
 		return store.Pitch{}, err
 	}
-	return p, access.RequireProject(c, p.ProjectID)
+	return p, access.RequireRead(c, p.ProjectID)
 }
 
 // version is GET /pitches/{id}/versions/{number}.
@@ -315,7 +325,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body map[string]*s
 	if err != nil {
 		return Detail{}, err
 	}
-	if err := access.RequireProject(c, p.ID); err != nil {
+	if err := access.RequireCreate(c, p.ID); err != nil {
 		return Detail{}, err
 	}
 	agent, ok := s.agentName(ctx, c, p.ID)

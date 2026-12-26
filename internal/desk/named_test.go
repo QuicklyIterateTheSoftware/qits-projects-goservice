@@ -144,6 +144,22 @@ func TestTheNamedAgentsTokens(t *testing.T) {
 			t.Fatal(c)
 		}
 	}
+	// In any project (qits-5427).
+	if got, ok := resolve(bg, "", "s-agent"); !ok || got != "ui-builder" {
+		t.Fatal(got, ok)
+	}
+	for _, subject := range []string{"", "s-room", "tok-nobody"} {
+		if _, ok := resolve(bg, "", subject); ok {
+			t.Fatal(subject)
+		}
+	}
+	free := func(kind string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"context_kind": kind}, "qits:agent")
+	}
+	f.must(200, "GET", "/projects/p-alpha/desk-triggers", free("workspace"), nil)
+	if code, _ := f.call("GET", "/projects/p-alpha/desk-triggers", free("ci-run"), nil); code != 403 {
+		t.Fatal(code)
+	}
 	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
 	if list, err := f.q.ListNamedAgents(bg, "p-alpha"); err != nil || len(list) != 0 {
 		t.Fatal("the named agents went", list, err)
