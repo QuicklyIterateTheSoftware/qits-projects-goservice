@@ -158,6 +158,9 @@ func (s Service) listed(ctx context.Context, project *string) ([]Summary, error)
 		assignee: app.QueryText(ctx, "assignee"), assigneeID: app.QueryText(ctx, wireAssigneeID), unassigned: app.QueryText(ctx, "unassigned"), active: app.QueryText(ctx, "active"),
 		order: app.QueryText(ctx, "order"), limit: app.QueryText(ctx, "limit"), errorIssue: app.QueryText(ctx, "errorIssue"),
 	}
+	if project == nil && blank(lq.archetype) && blank(lq.status) && lq.assigneeID == nil {
+		return nil, badRequest("the work of all projects needs at least one of archetype, status and assigneeId")
+	}
 	release, err := listBuilds.acquire(ctx)
 	if err != nil {
 		return nil, err

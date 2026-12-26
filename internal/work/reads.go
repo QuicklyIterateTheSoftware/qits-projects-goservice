@@ -144,9 +144,6 @@ const maxListLimit = 200
 // list is GET /projects/{project}/work (Java WorkEntityDoors.list) and, without
 // a project, GET /work: the same rows of every project, oldest first.
 func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Summary, error) {
-	if project == nil && blank(lq.archetype) && blank(lq.status) && lq.assigneeID == nil {
-		return nil, badRequest("the work of all projects needs at least one of archetype, status and assigneeId")
-	}
 	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
 		return nil, badRequest(errorIssueMalformed(*lq.errorIssue))
 	}
