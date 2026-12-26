@@ -124,28 +124,6 @@ func (s *Service) PromptAgent(ctx context.Context, projectID string, a Agent, te
 	return s.prompt(ctx, projectID, a.Name, text), nil
 }
 
-// projectLocks is a lock for each project.
-type projectLocks struct {
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
-}
-
-// lock locks the project and is how to unlock it.
-func (p *projectLocks) lock(projectID string) func() {
-	p.mu.Lock()
-	l := p.locks[projectID]
-	if l == nil {
-		if p.locks == nil {
-			p.locks = map[string]*sync.Mutex{}
-		}
-		l = &sync.Mutex{}
-		p.locks[projectID] = l
-	}
-	p.mu.Unlock()
-	l.Lock()
-	return l.Unlock
-}
-
 // turns runs one call per key at a time. While one waits, a further one
 // returns: the waiting one has not begun, so it sees all the other would.
 type turns struct {

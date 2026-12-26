@@ -44,8 +44,8 @@ type Service struct {
 	// in a test.
 	Runner Runner
 
-	named    *namedStates
-	applying projectLocks
+	named  *namedStates
+	passes passes
 	// catalogueDue is when the keeper next reads a project's harness report.
 	catalogueDue map[string]time.Time
 }
@@ -147,11 +147,17 @@ func (s *Service) ensureRow(ctx context.Context, projectID string) error {
 }
 
 // reconcileAndApply sets the desk's desired state from its demand (Java
-// FrontDesks.reconcile), then brings the project's agents in line.
-func (s *Service) reconcileAndApply(ctx context.Context, projectID string, now time.Time) {
-	// One at a time: a statement made before an agent was asked for must not
-	// reach qits-workspaces after the one that wants it.
-	defer s.applying.lock(projectID)()
+// FrontDesks.reconcile), then brings the project's agents in line. One pass at
+// a time: a statement made before an agent was asked for must not reach
+// qits-workspaces after the one that wants it. It returns when a pass that
+// began after the call is over, or when ctx ends; the pass goes on then.
+func (s *Service) reconcileAndApply(ctx context.Context, projectID string) {
+	detached := context.WithoutCancel(ctx)
+	s.passes.do(ctx, projectID, func() { s.pass(detached, projectID) })
+}
+
+func (s *Service) pass(ctx context.Context, projectID string) {
+	now := s.D.Clock()
 	live := sync.OnceValues(func() (map[string]workspaces.RunningAgent, error) { return s.running(ctx, projectID) })
 	done, unread := s.settleRooms(ctx, projectID, now, live)
 	if err := s.reconcile(ctx, projectID, done, now); err != nil {
@@ -205,7 +211,7 @@ func (s *Service) Ensure(ctx context.Context, projectID string) error {
 	if err := s.q().SetFrontDeskDemand(ctx, store.SetFrontDeskDemandParams{ProjectID: projectID, LastDemandAt: &now}); err != nil {
 		return err
 	}
-	s.reconcileAndApply(ctx, projectID, now)
+	s.reconcileAndApply(ctx, projectID)
 	return nil
 }
 
@@ -228,6 +234,7 @@ func (s *Service) removeDesk(ctx context.Context, projectID string) {
 // RoomsChanged: a room opened or went, or its demand moved (Java
 // FrontDeskHooks.onRefinementDemandChanged).
 func (s *Service) RoomsChanged(ctx context.Context, projectID string) {
+	asked := ctx
 	ctx = context.WithoutCancel(ctx)
 	now := s.D.Clock()
 	if p, err := s.q().GetProject(ctx, projectID); err == nil && p.Slug != "" {
@@ -235,12 +242,13 @@ func (s *Service) RoomsChanged(ctx context.Context, projectID string) {
 			_ = s.ensureRow(ctx, projectID)
 		}
 	}
-	s.reconcileAndApply(ctx, projectID, now)
+	s.reconcileAndApply(asked, projectID)
 }
 
 // ProjectChanged: the project's lifecycle or delivery moved (Java
 // FrontDeskHooks.onChanged and onDeliveryChanged).
 func (s *Service) ProjectChanged(ctx context.Context, projectID string) {
+	asked := ctx
 	ctx = context.WithoutCancel(ctx)
 	p, err := s.q().GetProject(ctx, projectID)
 	if err != nil {
@@ -249,7 +257,7 @@ func (s *Service) ProjectChanged(ctx context.Context, projectID string) {
 	if p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled {
 		_ = s.ensureRow(ctx, projectID)
 	}
-	s.reconcileAndApply(ctx, projectID, s.D.Clock())
+	s.reconcileAndApply(asked, projectID)
 }
 
 // ProjectDeleting removes the project's named agents and its desk (Java

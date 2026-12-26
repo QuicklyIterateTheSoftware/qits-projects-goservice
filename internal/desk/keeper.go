@@ -61,7 +61,7 @@ func (s *Service) sweep(ctx context.Context) {
 			if err := s.ensureRow(ctx, p.ID); err != nil {
 				continue
 			}
-			s.reconcileAndApply(ctx, p.ID, now)
+			s.reconcileAndApply(ctx, p.ID)
 		}
 	}
 }
