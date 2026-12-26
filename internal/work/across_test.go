@@ -227,7 +227,7 @@ func TestTheOpenIssuesOfAllProjectsAreCheap(t *testing.T) {
 
 	// A project with a few new items is in the list beside one with hundreds, and
 	// a project's own list says that it was cut too.
-	first := f.must(200, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "project": "beta", "title": "New", "description": "d"})
+	first := f.must(201, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "project": "beta", "title": "New", "description": "d"})
 	exec("update entity set created_at = now() + interval '1 day' where title = 'New'")
 	newest := f.must(200, "GET", "/work?archetype=ISSUE", f.admin, nil)
 	if got := newest["entities"].([]any)[0].(map[string]any); got["qualifiedId"] != first["qualifiedId"] || newest["truncated"] != true {
