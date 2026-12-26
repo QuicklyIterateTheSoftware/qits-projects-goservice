@@ -171,7 +171,7 @@ func TestLoadNodes(t *testing.T) {
 // deskNames are every desk setting, unset by deskEnv.
 var deskNames = []string{"QITS_PROJECTS_AGENT_IMAGE_REPO",
 	"QITS_PROJECTS_AGENT_IMAGE_VERSION", "QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "QITS_PROJECTS_REFINEMENT_IMAGE_VERSION",
-	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL",
+	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL",
 	"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", "QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN"}
 
 func deskEnv(t *testing.T) {
@@ -192,7 +192,7 @@ func TestTheDeskDefaults(t *testing.T) {
 	d := c.Desk
 	if d.AgentImageRepo != "registry.qits.example.test/qits/workspace" ||
 		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != pinned(t) ||
-		d.IdleTimeout != 4*time.Hour || d.SweepInterval != time.Minute ||
+		d.IdleTimeout != 4*time.Hour || d.UIBuilderIdleTimeout != time.Hour || d.SweepInterval != time.Minute ||
 		d.TriggerSweepInterval != 30*time.Second || d.TriggerGiveUp != 4*time.Hour || d.TriggerConfirmWithin != time.Minute || d.TriggerIdleWithin != 3*time.Minute {
 		t.Fatalf("%+v", d)
 	}
@@ -229,6 +229,7 @@ func TestTheDeskImageIsThePinNotASetting(t *testing.T) {
 
 func TestBadDeskSettings(t *testing.T) {
 	for name, value := range map[string]string{"QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
+		"QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT":      "never",
 		"QITS_PROJECTS_DESK_SWEEP_INTERVAL":          "-1s",
 		"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL": "0s", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP": "soon"} {
 		deskEnv(t)
@@ -264,6 +265,21 @@ func TestZeroDisables(t *testing.T) {
 	set := Desk{IdleTimeout: 6 * time.Hour}
 	if !set.Recent(&old, now) {
 		t.Fatal("set")
+	}
+}
+
+// The UI builder's hour is a setting of its own (qits-5412).
+func TestTheUIBuildersIdleTimeout(t *testing.T) {
+	for v, want := range map[string]time.Duration{"0": 0, "-1h": 0, "PT30M": 30 * time.Minute, "": time.Hour} {
+		deskEnv(t)
+		t.Setenv("QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT", v)
+		c, err := Load()
+		if err != nil || c.Desk.UIBuilderIdle() != want || c.Desk.Idle() != DefaultIdleTimeout {
+			t.Fatalf("%q: %v %v", v, c.Desk.UIBuilderIdle(), err)
+		}
+	}
+	if (Desk{}).UIBuilderIdle() != time.Hour {
+		t.Fatal("unset is the default")
 	}
 }
 

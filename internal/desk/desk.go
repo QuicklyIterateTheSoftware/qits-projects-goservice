@@ -18,13 +18,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // The kinds of the tokens qits-workspaces mints for a project's agents (Java FrontDeskTokens).
 const (
-	KindDelivery   = "desk-delivery"
+	KindDelivery   = caller.DeskContextKind
 	KindSession    = "desk-session"
 	KindNamedAgent = "named-agent"
 )
@@ -42,7 +43,8 @@ type Service struct {
 	// in a test.
 	Runner Runner
 
-	named *namedStates
+	named    *namedStates
+	applying projectLocks
 	// catalogueDue is when the keeper next reads a project's harness report.
 	catalogueDue map[string]time.Time
 }
@@ -146,6 +148,9 @@ func (s *Service) ensureRow(ctx context.Context, projectID string) error {
 // reconcileAndApply sets the desk's desired state from its demand (Java
 // FrontDesks.reconcile), then brings the project's agents in line.
 func (s *Service) reconcileAndApply(ctx context.Context, projectID string, now time.Time) {
+	// One at a time: a statement made before an agent was asked for must not
+	// reach qits-workspaces after the one that wants it.
+	defer s.applying.lock(projectID)()
 	if err := s.reconcile(ctx, projectID, now); err != nil {
 		s.D.Log.Warn("could not reconcile the front desk", "project", projectID, "error", err)
 		return
