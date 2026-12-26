@@ -425,8 +425,10 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **The press** (`POST /work/{qualifiedId}/dispatch`, `{"mode": "FLOW"|"PHASE", "rule": …}`). The
   mode is read first (400), then the item (404). Then Java's refusals in Java's order: the desk's
   own (other project 403, no rule 400, loop off 409, an item of the project waiting for a workspace
-  409, no target able to grant a workspace lease by qits-system's capacity read 409 (a capacity that
-  cannot be read passes, with a warning), REFINED with `start_refined` of `qits` off 409, whichever
+  409, no target able to take a workspace by the capacity read 409 (a capacity that cannot be read
+  passes, with a warning; the capacity is qits-workspaces' `GET /workspaces/api/capacity` since
+  qits-5341: qits-system's WORKSPACE leases on the targets no placement node names, and on each
+  placement node as many containers as its free memory holds, so a target is never counted twice), REFINED with `start_refined` of `qits` off 409, whichever
   project the item is in), an issue, a feature or task, REFINED, a block, the
   `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
   press of a person (or of the desk under that `start_refined`) at REFINED schedules the item first. The
@@ -601,7 +603,6 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_INGRESS_TLS_ENABLED`, `QITS_INGRESS_AUTH_ENABLED`, `QITS_INGRESS_CORS_ENABLED` | Turn parts of direct ingress off. Default `true`. |
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
-| `QITS_PROJECTS_SYSTEM_URL` | qits-system's API. Default `https://system.qits.<QITS_DOMAIN>`. |
 | `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
@@ -667,8 +668,8 @@ This service publishes its own contracts (qits-3398). They are declared in
   (`entitydocs_test.go`). A new table needs its marking there.
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
   libraries'. The user list of qits-idp (`internal/assignees`) has its own pact, written from
-  qits-idp's Go golden masters, and qits-system's capacity read (`internal/systemleases`) from
-  qits-system's. Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
+  qits-idp's Go golden masters. The workspace capacity read (`internal/systemleases`) binds
+  qits-workspaces' golden masters (`workspaces_pact_test.go`). Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
   that a recording holds (qits-4870); of qits-workspaces only the readable ones, of the githost a
   repository's own id beside its name and its project's slug. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails

@@ -430,7 +430,6 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 				{ConsumerID: internalcert.ListenerID, Names: internalcert.Events}}}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		idpUsersPact(t),
-		systemLeasesPact(t),
 		githostPact(t),
 		releasePact(t),
 		workspacesPact(t),
