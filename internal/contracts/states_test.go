@@ -408,6 +408,19 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("name", "Contract-"+tok, "projectId", p.id), []string{tok}}
 	},
 	"two-projects-exist": twoProjectsExist,
+	// qits-5428: one agent holds an open ticket of each and a closed one.
+	"work-of-two-projects-that-one-agent-holds": func(t testing.TB, b *backend, state string) seeded {
+		tok, other := token(), token()
+		p, q := b.contract(tok, state), b.contract(other, state)
+		held := func(p project, title, to string) {
+			b.walk(b.fullTicket(p, title, "Seeded work.", nil, "BUG", str("developer")), to)
+		}
+		held(p, "Totals round the wrong way", "IMPLEMENTING")
+		b.ticket(p, "Checkout times out under load")
+		held(q, "Receipts lose their line breaks", "IMPLEMENTING")
+		held(q, "Search forgets the last filter", "DONE")
+		return seeded{params("agentId", testkit.HolderID("developer")), []string{tok, other}}
+	},
 	// qits-5210: an image the seeder uploaded to the project.
 	"a-project-with-an-image": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()

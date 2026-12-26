@@ -8295,6 +8295,39 @@
           }
         }
       ]
+    },
+    {
+      "name": "work of two projects that one agent holds",
+      "slug": "work-of-two-projects-that-one-agent-holds",
+      "params": {
+        "agentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "assigneeId": "{agentId}"
+          },
+          "status": 200,
+          "file": "work-of-two-projects-that-one-agent-holds/listWork.json",
+          "frozen": {
+            "ids": [
+              "$.entities[*].slugScope"
+            ],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt"
+            ],
+            "strings": [
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
     }
   ]
 }

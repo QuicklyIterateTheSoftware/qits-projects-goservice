@@ -1064,6 +1064,7 @@ from entity
 where ($3::text is null or archetype = $3::text)
     and ($4::text is null or status = $4::text)
     and ($5::uuid is null or assignee_id = $5::uuid)
+    and exists (select 1 from project p where p.id = entity.project_id)
 order by created_at, id limit $6::bigint
 `
 
@@ -1193,6 +1194,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
 from entity
 where archetype = $3 and status = $4
     and ($5::uuid is null or assignee_id = $5::uuid)
+    and exists (select 1 from project p where p.id = entity.project_id)
 order by created_at, id limit $6::bigint
 `
 
@@ -1248,6 +1250,7 @@ type ListEntityRowsByStatusRow struct {
 // The rows of ListProjectEntityRows of every project with this archetype and
 // status (qits-5417), at most @most. The app asks for the open issues on every
 // page: plain equality, so that a generic plan too finds them by the index.
+// What a deleted project left behind is not among them.
 func (q *Queries) ListEntityRowsByStatus(ctx context.Context, arg ListEntityRowsByStatusParams) ([]ListEntityRowsByStatusRow, error) {
 	rows, err := q.db.Query(ctx, listEntityRowsByStatus,
 		arg.Excerpted,
@@ -1348,8 +1351,9 @@ func (q *Queries) ListMembershipsOf(ctx context.Context, ids []string) ([]Entity
 
 const listNeedsOf = `-- name: ListNeedsOf :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where n.entity_id = any($1::text[])
 order by n.created_at, n.needed_entity_id
 `
@@ -1364,9 +1368,11 @@ type ListNeedsOfRow struct {
 	CurrentStatus  string
 	Number         int64
 	ProjectID      string
+	ProjectSlug    string
 }
 
-// The needs of the waiting items, with the needed items' rows beside them.
+// The needs of the waiting items, with the needed items' rows beside them. A
+// needed item may be of another project, so each has its own project's slug.
 func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfRow, error) {
 	rows, err := q.db.Query(ctx, listNeedsOf, ids)
 	if err != nil {
@@ -1386,6 +1392,7 @@ func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfR
 			&i.CurrentStatus,
 			&i.Number,
 			&i.ProjectID,
+			&i.ProjectSlug,
 		); err != nil {
 			return nil, err
 		}
@@ -1796,10 +1803,11 @@ func (q *Queries) ListProjectEntityRows(ctx context.Context, arg ListProjectEnti
 
 const listProjectNeeds = `-- name: ListProjectNeeds :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n
 join entity w on w.id = n.entity_id
 join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where w.project_id = $1
 order by n.created_at, n.needed_entity_id
 `
@@ -1814,8 +1822,10 @@ type ListProjectNeedsRow struct {
 	CurrentStatus  string
 	Number         int64
 	ProjectID      string
+	ProjectSlug    string
 }
 
+// ListNeedsOf for all items of one project.
 func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]ListProjectNeedsRow, error) {
 	rows, err := q.db.Query(ctx, listProjectNeeds, projectID)
 	if err != nil {
@@ -1835,6 +1845,7 @@ func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]Lis
 			&i.CurrentStatus,
 			&i.Number,
 			&i.ProjectID,
+			&i.ProjectSlug,
 		); err != nil {
 			return nil, err
 		}

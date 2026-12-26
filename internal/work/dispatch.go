@@ -108,8 +108,8 @@ func claimed(e store.Entity) bool {
 	return e.AssigneeClaimed && e.Assignee != nil && strings.TrimSpace(*e.Assignee) != ""
 }
 
-// holding are the unmet needs that hold r back, qualified; none unless r
-// is REFINED or READY_FOR_DEV (Java UnmetNeeds.holding).
+// holding are the unmet needs that hold r back; none unless r is REFINED or
+// READY_FOR_DEV (Java UnmetNeeds.holding).
 func (s Service) holding(ctx context.Context, r *row) ([]need, error) {
 	if r.Status != lifecycle.Refined && r.Status != lifecycle.ReadyForDev {
 		return nil, nil
@@ -119,7 +119,7 @@ func (s Service) holding(ctx context.Context, r *row) ([]need, error) {
 		return nil, err
 	}
 	var out []need
-	for _, n := range qualifyNeeds(all[r.ID], s.slugOf(ctx, r.ProjectID)) {
+	for _, n := range all[r.ID] {
 		if !n.Met {
 			out = append(out, n)
 		}

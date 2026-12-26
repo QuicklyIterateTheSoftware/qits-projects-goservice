@@ -36,20 +36,28 @@ func (a LiveAgent) DisplayName() string {
 // Removed: the agent is gone for good.
 func (a LiveAgent) Removed() bool { return a.State == "REMOVED" }
 
-// Of: the agent belongs to the project with this slug. A dispatched agent's
-// project is that of its item, which the qualified id names.
-func (a LiveAgent) Of(slug string) bool {
+// Active: the agent is live. One whose container is stopped is so too.
+func (a LiveAgent) Active() bool { return a.State == stateActive }
+
+// Project is the slug of the agent's project; "" when it is not known. A
+// dispatched agent's project is that of its item, which the qualified id names.
+func (a LiveAgent) Project() string {
 	if a.ProjectSlug != "" {
-		return a.ProjectSlug == slug
+		return a.ProjectSlug
 	}
-	i := strings.LastIndex(a.EntityID, "-")
-	return i > 0 && a.EntityID[:i] == slug
+	return a.EntityID[:max(strings.LastIndex(a.EntityID, "-"), 0)]
 }
 
+// Of: the agent belongs to the project with this slug.
+func (a LiveAgent) Of(slug string) bool { return slug != "" && a.Project() == slug }
+
 // LiveAgents are the ACTIVE agents of the project with this slug, of every
-// kind. A name is judged by the answer, so what cannot be read is an error.
+// kind, or of all projects for "". A name is judged by the answer, so what cannot be read is an error.
 func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgent, error) {
-	q := url.Values{"projectId": {projectSlug}, "state": {stateActive}}
+	q := url.Values{"state": {stateActive}}
+	if projectSlug != "" {
+		q.Set("projectId", projectSlug)
+	}
 	status, body, err := c.do(ctx, agentTimeout, http.MethodGet, "/workspaces/api/agents?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
