@@ -252,9 +252,9 @@ and closed), `approval-needed` (qits-release's ApprovalRequirementChanged: a req
 admits `desk`; its line drops once qits-release's read of the request shows it gone, out of
 PENDING and FOLDED, on another fold, or the requirement no longer open), `request-failed`
 (qits-release's ReleaseRequestStateChanged into REJECTED, CONFLICTED, SOURCE_MISSING or FAILED, unless an ACTIVE
-agent of qits-workspaces owns a work item a `ticket/`, `epic/` or `external/` branch of the request
-names, or, said in the line, whether one does could not be read; its line drops once the request is
-gone, has left that state or is on another fold) and
+agent of qits-workspaces is dispatched for, or holds, a work item, of any project, that a `ticket/`,
+`epic/` or `external/` branch of the request names, or, said in the line, whether one does could not
+be read; its line drops once the request is gone, has left that state or is on another fold) and
 `request-stalled` (qits-release's ReleaseRequestStalled, which qits-release publishes once when a
 request has sat in PENDING or FOLDED for 2 hours, or in READY or RELEASED for 1 hour; the line names
 the state, how long and the detail, and drops once the request is gone, has left that state or is
@@ -473,6 +473,17 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   wrapper-done reconcile (every 10 minutes) asks again, for an epic only when its thread says so. A
   refusal of qits-release's, a withdrawn request and a branch no agent reported are named once too:
   they wait for a person. A move back to IMPLEMENTED or VERIFYING names the release request still open.
+- **Branches in several projects** (qits-5428, `internal/work/acrossprojects.go`). A branch named
+  `ticket/<id>` or `ticket/<id>-…` (`epic/…`) is the item's in every project. They are the ones its
+  agents reported and, for those that no agent reports any more, the ones in qits-release's delivery
+  ledger (`GET /release/api/branch-deliveries/family`, one read for all projects). `ReleaseVerified`
+  is asked once for each project that has one: the item's own first, each project's wrapper last. No project
+  waits for another. The ticket is DONE when nothing is left in any of them; the LIVE of a wrapper, of
+  whichever project, only has that looked at. A project, repository or ledger that cannot be read is
+  "not known": the other projects are released, the ticket stays VERIFIED, and its thread names the
+  project. A ledger branch of another project that no agent reported is looked at, held and named, not
+  asked for, as in the own project. An item whose branches are all in its own project costs that one
+  read more in a pass.
 - **What a ticket's DONE waits for** (qits-4802), besides its own release: an open release request of
   the project, in any repository and any state that is not an end (REJECTED is none), that carries
   `ticket/<id>` or `ticket/<id>-…`; and an agent of it, ACTIVE or OBSOLETE, that qits-workspaces reads as
@@ -504,9 +515,9 @@ item, in the transaction of the state: the comment names the holder, and is a tu
 
 **The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
-project's wrapper repository (`<slug>-<slug>`) moves that VERIFIED ticket to DONE, unless another
-branch of it is left to release or its agent is not finished (the reconcile closes it then). It starts at
-the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor under it.
+wrapper repository (`<slug>-<slug>`) of any project moves that VERIFIED ticket to DONE, unless another
+branch of it is left to release, in any project, or its agent is not finished (the reconcile closes
+it then). It starts at the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor under it.
 
 **Seams.**
 
@@ -525,7 +536,7 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
   refinement room's number as its token's context. A refusal (400, 404), a 503 and an answer without its list are "not known", never "no agent": a ticket stays open and its slot taken.
 - `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
   nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
-  nothing either. To connect qits-release, it must answer four calls:
+  nothing either. To connect qits-release, it must answer these calls:
   - `ReleaseVerified(item)`: ask for the release of a VERIFIED item's branches (Java
     `PhaseAdvance.releaseAgentBranches` from the scope on). The item carries its id, qualified id,
     archetype, project (id and slug), the project's repositories (id and name), wrapper repository and
@@ -537,6 +548,10 @@ the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor 
     ended; a branch with `ahead` 0 has nothing new), the wrapper's last; the
     periodic pass (`Again`) does not open a withdrawn request again. It answers the sentence for the
     thread, why branches are held, and whether nothing is left to release.
+    An item with branches in several projects is asked for once in each: `InProject` then has the
+    sentences name the project.
+  - `ItemBranches(wrapper branch)`: the item's branches in every project, as the delivery ledger names
+    them. A qits-release without this read answers a 404: not known, so no ticket is DONE.
   - `OpenCarrying(repository, branch)`: the qualified id of the open (not FINALIZED) request of the
     repository naming the branch as a source; "" for none.
   - `WrapperEnded(project, its slug, wrapper repository, branch)`: how the wrapper request carrying the

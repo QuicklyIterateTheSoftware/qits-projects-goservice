@@ -7,9 +7,13 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -51,6 +55,42 @@ func closingOf(ticket, branch string, row *app.WrapperRow) WrapperClosing {
 		c.RequestState, c.Approval = nonEmpty(r.State), nonEmpty(r.ApprovalState)
 	}
 	return c
+}
+
+// waitsElsewhere is c, or, where c says that no wrapper request holds e, the row
+// of another project's wrapper that carries e's branch and is under way: the
+// ticket is not DONE before that one is (qits-5428).
+func (s Service) waitsElsewhere(ctx context.Context, e store.Entity, c WrapperClosing) (WrapperClosing, error) {
+	if c.Verdict != apigen.WrapperClosingVerdictClosing && c.Verdict != apigen.WrapperClosingVerdictNoRequest {
+		return c, nil
+	}
+	listed, err := s.D.ReleasesOf().ItemBranches(ctx, c.Branch)
+	if err != nil {
+		return c, err
+	}
+	for _, l := range listed {
+		if l.ProjectID == e.ProjectID || l.Branch != c.Branch || verdictOf(&l.Row) != apigen.WrapperClosingVerdictInFlight {
+			continue
+		}
+		p, err := s.q().GetProject(ctx, l.ProjectID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return c, err
+		}
+		if l.Repository != githost.WrapperName(p.Slug) {
+			continue
+		}
+		row, err := s.D.ReleasesOf().WrapperRow(ctx, p.ID, p.Slug, c.Branch)
+		if err != nil {
+			return c, err
+		}
+		if there := closingOf(c.Ticket, c.Branch, row); there.Verdict == apigen.WrapperClosingVerdictInFlight {
+			return there, nil
+		}
+	}
+	return c, nil
 }
 
 func nonEmpty(s string) *string {
@@ -110,7 +150,14 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 					"The wrapper delivery of %s could not be read from qits-release: %v", q, err)
 			}
 		}
-		out.Closings = append(out.Closings, closingOf(q, branch, row))
+		closing := closingOf(q, branch, row)
+		if found {
+			if closing, err = s.waitsElsewhere(ctx, e, closing); err != nil {
+				return WrapperClosings{}, app.Errorf(http.StatusBadGateway,
+					"The branches of %s in other projects could not be read from qits-release: %v", q, err)
+			}
+		}
+		out.Closings = append(out.Closings, closing)
 	}
 	return out, nil
 }

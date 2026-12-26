@@ -28,6 +28,7 @@ type releases struct {
 	rows     map[string]*app.WrapperRow    // by branch
 	requests map[string]app.NeededRequest  // by qualified id
 	branches map[string]app.BranchStanding // by "<repository id> <branch>"
+	listed   []app.ListedBranch            // the item's branches in the ledger
 	err      error
 	asked    []string
 	onAsk    func() // runs in each ReleaseVerified
@@ -41,6 +42,12 @@ func (r *releases) ReleaseVerified(_ context.Context, item app.VerifiedItem) (ap
 		r.onAsk()
 	}
 	return r.released, r.err
+}
+
+func (r *releases) ItemBranches(context.Context, string) ([]app.ListedBranch, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.listed, r.err
 }
 
 func (r *releases) OpenCarrying(_ context.Context, repositoryID, branch string) (string, error) {

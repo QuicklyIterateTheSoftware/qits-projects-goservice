@@ -760,6 +760,10 @@ func (wrapperLedger) ReleaseVerified(context.Context, app.VerifiedItem) (app.Rel
 	return app.Released{}, app.ErrUnknown
 }
 
+func (wrapperLedger) ItemBranches(context.Context, string) ([]app.ListedBranch, error) {
+	return nil, nil
+}
+
 func (wrapperLedger) OpenCarrying(context.Context, string, string) (string, error) {
 	return "", app.ErrUnknown
 }

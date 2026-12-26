@@ -6745,7 +6745,9 @@ paths:
         \ (id, qualified id, state, approval state) and the verdict of the platform's\
         \ close rules — NO_REQUEST, IN_FLIGHT, CLOSING (the platform moves it to DONE)\
         \ or UNPROVEN (ended without proof on the ledger; only the git host can still\
-        \ close it). Asks the git host for no branch (only which repository is the\
+        \ close it). While the ticket's branch is under way in another project's wrapper,\
+        \ the row is that one's. Branches in repositories that are no wrapper are not\
+        \ looked at, and hold the ticket too. Asks the git host for no branch (only which repository is the\
         \ wrapper) and qits-release for each ticket's ledger row and request; when\
         \ qits-release cannot be read the whole answer is a 502. An unknown project\
         \ is a 404."

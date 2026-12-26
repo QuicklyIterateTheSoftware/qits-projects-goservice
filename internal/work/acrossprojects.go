@@ -1,0 +1,285 @@
+package work
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// The release of an item whose branches are in several projects (qits-5428). A
+// branch belongs to the item by its name (app.BranchOfItem), in every project.
+// Each project is asked for apart, with its own wrapper last, and none waits
+// for another; the item is released when all of them are.
+
+// errNoProject is a project that qits-workspaces names and this service has
+// not: renamed or deleted a moment ago. It is not known then whose the branch is.
+var errNoProject = errors.New("no project has the slug qits-workspaces has")
+
+// itemProjects are the repositories of an item's own project and of the others
+// its branches are in, each project's read once.
+type itemProjects struct {
+	s      Service
+	own    *projectRepositories
+	others map[string]*projectRepositories // by the project's id
+}
+
+func (s Service) projectsOf(e store.Entity) *itemProjects {
+	return &itemProjects{s: s, own: s.repositoriesOf(e.ProjectID), others: map[string]*projectRepositories{}}
+}
+
+// other are the repositories of the project with this id.
+func (p *itemProjects) other(projectID string) *projectRepositories {
+	if p.others[projectID] == nil {
+		p.others[projectID] = p.s.repositoriesOf(projectID)
+	}
+	return p.others[projectID]
+}
+
+// isOther: r is named in a project that is not the item's own. The own
+// project's repositories must have been read.
+func (p *itemProjects) isOther(r workspaces.Repository) bool {
+	return !r.Gone && r.ProjectSlug != "" && r.ProjectSlug != p.own.slug
+}
+
+// find is the repository that r names, with those of its project; the errors are
+// projectRepositories.find's. One without a project's slug is looked for in the
+// item's own.
+func (p *itemProjects) find(ctx context.Context, r workspaces.Repository) (*projectRepositories, githost.Repository, error) {
+	if err := githost.Insist(ctx, func() error { return p.own.read(ctx) }); err != nil {
+		return p.own, githost.Repository{}, err
+	}
+	in := p.own
+	if p.isOther(r) {
+		project, err := p.s.q().GetProjectBySlug(ctx, r.ProjectSlug)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = errNoProject
+		}
+		if err != nil {
+			return nil, githost.Repository{}, err
+		}
+		in = p.other(project.ID)
+	}
+	repo, err := in.find(ctx, r)
+	return in, repo, err
+}
+
+// verifiedItems are a VERIFIED item in its own project and in each other one
+// that has a branch of it, by the project's slug.
+type verifiedItems struct {
+	own    app.VerifiedItem
+	others []app.VerifiedItem
+	// unread is what could not be read of other projects, a sentence each.
+	unread app.Released
+	// ledger is why it is not known which other projects have a branch.
+	ledger error
+}
+
+// each changes the item in every project.
+func (v *verifiedItems) each(change func(*app.VerifiedItem)) {
+	change(&v.own)
+	for i := range v.others {
+		change(&v.others[i])
+	}
+}
+
+// verifiedItem is the item's side of Java PhaseAdvance.releaseAgentBranches:
+// e's agents and their branches, by project. ReadOnly is an item with no agent.
+// When ok is false they are not known, and held says why. What is not known of
+// another project alone is in unread and ledger.
+func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item verifiedItems, held app.Released, ok bool) {
+	failed := func(err error, sentence string) (verifiedItems, app.Released, bool) {
+		return verifiedItems{}, app.Released{Held: []string{sentence}, Failed: true, Cause: err}, false
+	}
+	noun := strings.ToLower(e.Archetype)
+	read, err := s.D.Agents().ReadAgents(ctx, []workspaces.Item{s.itemOf(ctx, e)})
+	if err != nil {
+		return failed(err, "The agents of this "+noun+" could not be read from qits-workspaces, so no release was asked for.")
+	}
+	agents, err := s.agentsOn(ctx, e, read)
+	if err != nil {
+		return failed(err, "The agents of this "+noun+" could not be told from others, so no release was asked for.")
+	}
+	projects := s.projectsOf(e)
+	repos := projects.own
+	if err := githost.Insist(ctx, func() error { return repos.read(ctx) }); err != nil {
+		return failed(err, "The project's repositories could not be read from the git host, so no release was asked for.")
+	}
+	t, found, err := s.targetIn(ctx, e, repos)
+	if err != nil {
+		return failed(err, "The project's repositories could not be read from the git host, so no release was asked for.")
+	}
+	if !found && len(agents) > 0 {
+		return item, app.Released{Held: []string{"The " + noun + "'s branch cannot be named, so no release was asked for."}}, false
+	}
+	item.own = app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e), Archetype: e.Archetype, ProjectID: e.ProjectID,
+		WrapperRepositoryID: t.repositoryID, WrapperBranch: t.branch, ReadOnly: len(agents) == 0,
+		ProjectSlug: repos.slug, Repositories: repos.names()}
+	if !found {
+		return item, held, false
+	}
+	if len(agents) > 0 {
+		newest := agents[0]
+		if live := theLiveOne(agents); live != nil {
+			newest = *live
+		}
+		// One that is not known is an error, and not the item's wrapper.
+		switch wrapper, err := repos.find(ctx, newest.Repository); {
+		case err == nil:
+			item.own.WrapperRepositoryID = wrapper.ID
+		case projects.isOther(newest.Repository): // the agent stands in another project
+		case errors.Is(err, githost.ErrNotFound):
+			s.D.Log.Warn("the project has no repository as the one an agent stands in; its item's wrapper is taken", "item", e.ID,
+				"agent", newest.AgentID, "repository", shown(newest.Repository))
+		default:
+			return failed(err, "The repository the "+noun+"'s agent stands in could not be read from the git host, so no release was asked for.")
+		}
+	}
+	unread := func(err error, sentence string) {
+		if !slices.Contains(item.unread.Held, sentence) {
+			item.unread.Held = append(item.unread.Held, sentence)
+		}
+		item.unread.Failed, item.unread.Cause = true, errors.Join(item.unread.Cause, err)
+	}
+	pushed := map[string][]app.ItemBranch{} // in other projects, by the project's id
+	for _, a := range agents {
+		for _, b := range a.Branches {
+			var in *projectRepositories
+			var repo githost.Repository
+			err := githost.ErrNotFound
+			if app.BranchOfItem(t.branch, b.Branch) {
+				in, repo, err = projects.find(ctx, b.Repository)
+			}
+			branch := app.ItemBranch{RepositoryID: repo.ID, Branch: b.Branch}
+			switch {
+			case errors.Is(err, githost.ErrNotFound):
+				s.D.Log.Warn("an agent reported a branch outside its scope; not released", "item", e.ID, "agent", a.AgentID,
+					"branch", b.Branch, "repository", shown(b.Repository))
+				if !slices.Contains(item.own.OutOfScope, b.Branch) {
+					item.own.OutOfScope = append(item.own.OutOfScope, b.Branch)
+				}
+			case err != nil && projects.isOther(b.Repository):
+				unread(err, "The repository of `"+b.Branch+"` in project `"+b.Repository.ProjectSlug+"` could not be read, so its release was not asked for.")
+			case err != nil:
+				// Not out of scope: with every branch left out, the ticket would be DONE unreleased (qits-4626).
+				return failed(err, "The repository of `"+b.Branch+"` could not be read from the git host, so no release was asked for.")
+			case in != repos:
+				if !slices.Contains(pushed[in.projectID], branch) {
+					pushed[in.projectID] = append(pushed[in.projectID], branch)
+				}
+			case !slices.Contains(item.own.Branches, branch):
+				item.own.Branches = append(item.own.Branches, branch)
+			}
+		}
+	}
+	// The ledger knows the branches that no agent reports any more, too.
+	listed := map[string][]app.ItemBranch{}
+	rows, err := s.D.ReleasesOf().ItemBranches(ctx, t.branch)
+	item.ledger = err
+	for _, r := range rows {
+		if r.ProjectID != e.ProjectID {
+			listed[r.ProjectID] = append(listed[r.ProjectID], app.ItemBranch{RepositoryID: r.RepositoryID, Branch: r.Branch})
+		}
+	}
+	for id := range listed {
+		projects.other(id)
+	}
+	for id, in := range projects.others {
+		if len(pushed[id])+len(listed[id]) == 0 {
+			continue // what was named there is gone, or could not be read
+		}
+		name := id
+		err := githost.Insist(ctx, func() error {
+			project, err := s.q().GetProject(ctx, id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return githost.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			name = project.Slug
+			return in.read(ctx)
+		})
+		if errors.Is(err, githost.ErrNotFound) {
+			s.D.Log.Info("the release ledger names branches of an item in a project that is deleted", "item", e.ID, "project", id)
+			continue
+		}
+		var wrapper githost.Repository
+		if err == nil {
+			wrapper, _, err = in.wrapper(ctx) // without one, its other repositories are released
+		}
+		if err != nil {
+			unread(err, "The repositories of project `"+name+"` could not be read from the git host, so no release was asked for there.")
+			continue
+		}
+		there := item.own
+		there.ProjectID, there.ProjectSlug, there.InProject = id, in.slug, in.slug
+		there.WrapperRepositoryID, there.Repositories = wrapper.ID, in.names()
+		there.Branches, there.Listed, there.OutOfScope = pushed[id], listed[id], nil
+		item.others = append(item.others, there)
+	}
+	slices.SortFunc(item.others, func(a, b app.VerifiedItem) int { return cmp.Compare(a.InProject, b.InProject) })
+	slices.Sort(item.unread.Held)
+	elsewhere := len(item.others) > 0 || item.unread.Failed || item.ledger != nil
+	item.each(func(i *app.VerifiedItem) { i.Elsewhere = elsewhere })
+	return item, held, true
+}
+
+// release asks for the release of v in its own project, then in each other one,
+// and answers for all of them together. What is not known of one keeps the item
+// from being released, and stops no other. The error is the own project's.
+func (s Service) release(ctx context.Context, v verifiedItems) (app.Released, error) {
+	out, err := s.D.ReleasesOf().ReleaseVerified(ctx, v.own)
+	if err != nil {
+		return app.Released{}, err
+	}
+	out.Held = slices.Clone(out.Held)
+	add := func(r app.Released) {
+		out.Sentence = strings.TrimSpace(out.Sentence + " " + r.Sentence)
+		out.Held = append(out.Held, r.Held...)
+		out.Failed, out.Cause = out.Failed || r.Failed, errors.Join(out.Cause, r.Cause)
+		out.NothingToRelease = out.NothingToRelease && r.NothingToRelease
+	}
+	if v.ledger != nil {
+		unknown := app.Released{Failed: true, Cause: v.ledger}
+		if !out.Failed { // else the thread hears of qits-release already
+			unknown.Held = []string{"qits-release could not say in which other projects a branch of `" + v.own.WrapperBranch + "` is."}
+		}
+		add(unknown)
+	}
+	if v.unread.Failed {
+		add(v.unread)
+	}
+	for _, there := range v.others {
+		r, err := s.D.ReleasesOf().ReleaseVerified(ctx, there)
+		if err != nil {
+			r = app.Released{Failed: true, Cause: err, Held: []string{"qits-release could not be asked for the release in project `" + there.InProject + "`."}}
+		}
+		add(r)
+	}
+	if len(v.others) > 0 && out.NothingToRelease && out.Sentence == "" && !v.own.Again && !v.own.ReadOnly {
+		out.Sentence = "Nothing was left to release for this " + strings.ToLower(v.own.Archetype) + "."
+	}
+	return out, nil
+}
+
+// releasedEverywhere is why e, with branches in the projects of others too, is
+// DONE.
+func (s Service) releasedEverywhere(ctx context.Context, e store.Entity, others []app.VerifiedItem) string {
+	var in []string
+	if own, err := s.q().GetProject(ctx, e.ProjectID); err == nil {
+		in = append(in, "`"+own.Slug+"`")
+	}
+	for _, o := range others {
+		in = append(in, "`"+o.InProject+"`")
+	}
+	return "Nothing of this ticket is left to release in any project (" + strings.Join(in, ", ") + "). The platform moves this ticket to **DONE**."
+}

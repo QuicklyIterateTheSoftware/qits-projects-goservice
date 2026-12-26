@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -175,7 +176,9 @@ var failedStates = []string{"REJECTED", "CONFLICTED", "SOURCE_MISSING", "FAILED"
 
 // requestFailed: a release request was rejected, conflicted or failed, and
 // no active agent owns a branch it carries (Java RequestFailedSource, its
-// event half). An agent that owns one owns the failure: its branch wait
+// event half). The owner is the ACTIVE agent dispatched for the item that the
+// branch is named for, or holding it, whichever projects the repository, the
+// item and the agent are of: the one that qits-workspaces tells (qits-5428). An agent that owns one owns the failure: its branch wait
 // breaks on it (qits-4036 restores the fyi turn); the desk is the overseer
 // of what nobody else owns.
 type requestFailed struct{ d *app.Deps }
@@ -212,6 +215,7 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	}
 	var branches []string
 	var items []workspaces.Item
+	var holders []string // the ids of the agents that hold one of items
 	for _, b := range c.Branches {
 		b = strings.TrimSpace(b)
 		if b == "" || b == "main" || slices.Contains(branches, b) {
@@ -219,18 +223,30 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 		}
 		branches = append(branches, b)
 		slug, number, ok := resolve.ParseQualified(branchItem(b))
-		if !ok || slug != p.Slug {
+		if !ok {
 			continue
 		}
-		e, err := q.GetEntityByNumber(ctx, store.GetEntityByNumberParams{ProjectID: p.ID, Number: number})
+		of := *p // the item may be another project's than the request (qits-5428)
+		if slug != p.Slug {
+			if of, err = q.GetProjectBySlug(ctx, slug); errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		e, err := q.GetEntityByNumber(ctx, store.GetEntityByNumberParams{ProjectID: of.ID, Number: number})
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		if item := resolve.ItemIn(*p, e); !slices.Contains(items, item) {
+		if item := resolve.ItemIn(of, e); !slices.Contains(items, item) {
 			items = append(items, item)
+			if text(e.AssigneeType) == apigen.AssigneeTypeAgent.String() && !blank(text(e.AssigneeID)) {
+				holders = append(holders, *e.AssigneeID)
+			}
 		}
 	}
 	var agents []workspaces.Agent
@@ -240,6 +256,14 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	}
 	if slices.ContainsFunc(agents, workspaces.Agent.Active) {
 		return nil, nil
+	}
+	for _, id := range holders {
+		holder, err := r.d.Assignees.Agent(ctx, id, false)
+		if err != nil {
+			unread = errors.Join(unread, err)
+		} else if holder != nil {
+			return nil, nil
+		}
 	}
 	id, err := eventID(f)
 	if err != nil {
