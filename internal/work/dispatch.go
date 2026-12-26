@@ -719,6 +719,11 @@ func (s Service) startPhase(ctx context.Context, e store.Entity, by *string) sto
 // EntityDispatchService's setters). The row is locked, so a change of the
 // assignee knows the one before it.
 func (s Service) setColumn(ctx context.Context, id string, by *string, change func(r *row)) (store.Entity, error) {
+	return s.setColumnIf(ctx, id, by, func(r *row) bool { change(r); return true })
+}
+
+// setColumnIf is setColumn, and writes nothing when change answers false.
+func (s Service) setColumnIf(ctx context.Context, id string, by *string, change func(r *row) bool) (store.Entity, error) {
 	var out store.Entity
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		if _, err := q.LockEntities(ctx, []string{id}); err != nil {
@@ -733,7 +738,10 @@ func (s Service) setColumn(ctx context.Context, id string, by *string, change fu
 		}
 		before := heldBy(r.Entity)
 		claimed := r.AssigneeClaimed
-		change(r)
+		if !change(r) {
+			out = r.Entity
+			return nil
+		}
 		now := s.D.Clock()
 		r.UpdatedAt = now
 		if err := save(ctx, q, r.Entity); err != nil {
@@ -771,13 +779,18 @@ func (s Service) setAssignee(ctx context.Context, id, agentID, name string, by *
 	if err != nil {
 		return e, err
 	}
-	s.announceAssigned(ctx, e, before, by, func() *string {
+	s.announceAssigned(ctx, e, before, by, s.readableName(ctx, by))
+	return e, nil
+}
+
+// readableName looks up the name people read for the principal by.
+func (s Service) readableName(ctx context.Context, by *string) func() *string {
+	return func() *string {
 		if n := s.userName(ctx, by); n != nil {
 			return n
 		}
 		return readable(by)
-	})
-	return e, nil
+	}
 }
 
 // say writes body on e's thread as by and tells the board (Java

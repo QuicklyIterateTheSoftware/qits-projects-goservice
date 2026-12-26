@@ -61,10 +61,14 @@ func TestCapacityOpened(t *testing.T) {
 	f.on("AgentObsolete", left("agent-0123456789", "e-1", "", "")) // once an agent
 	f.on("AgentObsolete", left("agent-b", "e-2", "", ""))
 	f.on("AgentRemoved", left("agent-c", "e-1", "DISCARDED", "frank"))
-	f.on("AgentRemoved", left("agent-d", "e-1", "IDLE", ""))  // frees nothing
-	f.on("AgentObsolete", left("agent-e", "e-3", "", ""))     // blocked
-	f.on("AgentObsolete", left("agent-f", "unknown", "", "")) // no item
-	f.on("AgentObsolete", left("", "e-1", "", ""))            // no agent
+	f.on("AgentRemoved", left("agent-d", "e-1", "IDLE", "")) // frees nothing
+	f.item("e-5", 9, "IMPLEMENTING", false)
+	f.exec(`update entity set assignee = null where id = 'e-5'`)
+	f.on("AgentRemoved", left("agent-l", "e-5", "DISCARDED", "frank"))    // taken off its item already
+	f.on("AgentRemoved", left("agent-m", "e-5", "UNKNOWN_TO_DAEMON", "")) // nobody's item
+	f.on("AgentObsolete", left("agent-e", "e-3", "", ""))                 // blocked
+	f.on("AgentObsolete", left("agent-f", "unknown", "", ""))             // no item
+	f.on("AgentObsolete", left("", "e-1", "", ""))                        // no agent
 	other := f.frame("AgentObsolete", left("agent-g", "e-1", "", ""))
 	other.Publisher = "someone"
 	if err := f.s.OnFrame(bg, other); err != nil {
@@ -73,7 +77,8 @@ func TestCapacityOpened(t *testing.T) {
 	got := strings.Join(f.said("p1"), "\n")
 	want := "capacity-opened qits-4 (its agent is done; running 1, free 1 of 2) agent agent-01 agent-0123456789\n" +
 		"capacity-opened qits-4 (its agent was removed (DISCARDED); running 1, free 1 of 2) frank agent-c\n" +
-		"capacity-opened qits-6 (its agent is done; running 1, free 1 of 2) erin agent-b"
+		"capacity-opened qits-6 (its agent is done; running 1, free 1 of 2) erin agent-b\n" +
+		"capacity-opened qits-9 (its agent was removed (DISCARDED); running 1, free 1 of 2) frank agent-l"
 	if got != want || !strings.Contains(f.log.String(), `not by qits-workspaces`) {
 		t.Fatal(got)
 	}
@@ -91,7 +96,7 @@ func TestCapacityOpened(t *testing.T) {
 	ws.Agents = ws.Agents[:1]
 	f.exec("update project set delivery_enabled = false where id = 'p1'")
 	f.on("AgentObsolete", left("agent-k", "e-1", "", ""))
-	if n := len(f.said("p1")); n != 3 {
+	if n := len(f.said("p1")); n != 4 {
 		t.Fatal(f.said("p1"))
 	}
 }

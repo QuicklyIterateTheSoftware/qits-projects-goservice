@@ -60,6 +60,71 @@ func (q *Queries) InsertOrphanedWorkIssue(ctx context.Context, arg InsertOrphane
 	return err
 }
 
+const listEntitiesHeldByAgent = `-- name: ListEntitiesHeldByAgent :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity
+where assignee_type = 'AGENT' and assignee_id::text = lower($1::text) and status not in ('VERIFIED', 'DONE', 'DROPPED')
+order by project_id, number
+`
+
+// The items of every project that the agent holds and that are not verified or closed.
+func (q *Queries) ListEntitiesHeldByAgent(ctx context.Context, agentID string) ([]Entity, error) {
+	rows, err := q.db.Query(ctx, listEntitiesHeldByAgent, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Entity
+	for rows.Next() {
+		var i Entity
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHeldEntities = `-- name: ListHeldEntities :many
 
 select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id from entity

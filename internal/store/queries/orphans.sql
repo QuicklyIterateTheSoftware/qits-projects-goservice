@@ -6,6 +6,12 @@ select * from entity
 where project_id = $1 and btrim(coalesce(assignee, '')) <> '' and status not in ('VERIFIED', 'DONE', 'DROPPED')
 order by number;
 
+-- name: ListEntitiesHeldByAgent :many
+-- The items of every project that the agent holds and that are not verified or closed.
+select * from entity
+where assignee_type = 'AGENT' and assignee_id::text = lower(@agent_id::text) and status not in ('VERIFIED', 'DONE', 'DROPPED')
+order by project_id, number;
+
 -- name: ListOrphanedWork :many
 select * from orphaned_work where project_id = $1 order by gone_since, entity_id;
 
