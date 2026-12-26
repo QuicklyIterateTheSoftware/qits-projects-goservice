@@ -175,18 +175,23 @@ func TestRequireCallerProject(t *testing.T) {
 
 // The platform's one desk serves every project (qits-5058): only a desk's
 // token bound to the platform's project is it, and only once that project
-// was read.
+// was read, or one of the kind desk-delivery without a project (qits-5426).
 func TestThePlatformsDesk(t *testing.T) {
 	const platform = "platform"
-	as := func(platformID, project string, groups ...string) caller.Caller {
+	mint := func(platformID string, claims jwt.MapClaims, groups ...string) caller.Caller {
 		t.Helper()
-		raw, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": "s1", "project": project}).SignedString([]byte("k"))
+		raw, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("k"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return caller.From(caller.WithPlatformProject(auth.WithClaims(context.Background(), &auth.Claims{Groups: groups, Raw: raw}), platformID))
 	}
+	as := func(platformID, project string, groups ...string) caller.Caller {
+		t.Helper()
+		return mint(platformID, jwt.MapClaims{"sub": "s1", "project": project}, groups...)
+	}
 	desk := []string{caller.Agent, caller.Desk, caller.DeskAdmin}
+	delivery := jwt.MapClaims{"sub": "s1", "context_kind": "desk-delivery"}
 	for _, c := range []struct {
 		name   string
 		c      caller.Caller
@@ -196,6 +201,13 @@ func TestThePlatformsDesk(t *testing.T) {
 		{"the platform's desk, its project unread", as("", platform, desk...), false},
 		{"a desk without a project, the platform's unread", as("", "", desk...), false},
 		{"another project's desk", as(platform, "q", desk...), false},
+		{"the desk without a claim", mint(platform, delivery, desk...), true},
+		{"the desk without a claim, the platform's project unread", mint("", delivery, desk...), true},
+		{"a desk of another kind without a claim", mint(platform, jwt.MapClaims{"context_kind": "desk-session"}, desk...), false},
+		{"a desk without a claim and a kind", mint(platform, jwt.MapClaims{}, desk...), false},
+		{"another project's desk of the kind", mint(platform, jwt.MapClaims{"context_kind": "desk-delivery", "project": "q"}, desk...), false},
+		{"a desk whose claim is a list", mint(platform, jwt.MapClaims{"context_kind": "desk-delivery", "project": []string{platform}}, desk...), false},
+		{"a desk admin without the desk role and a claim", mint(platform, delivery, caller.Agent, caller.DeskAdmin), false},
 		{"a plain agent of the platform's project", as(platform, platform, caller.Agent), false},
 		{"a desk admin of it without the desk role", as(platform, platform, caller.Agent, caller.DeskAdmin), false},
 	} {

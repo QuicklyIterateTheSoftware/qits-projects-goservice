@@ -21,7 +21,7 @@ func TestMain(m *testing.M) { testkit.Main(m) }
 const api = "/projects/api"
 
 // named knows one agent: subject "s-ui" is ui-builder of p-alpha, "s-other"
-// is designer of p-alpha.
+// is designer of p-alpha, "s-desk" is the desk of p-qits.
 type named struct{}
 
 func (named) Resolve(_ context.Context, project, subject string) (string, bool) {
@@ -30,6 +30,8 @@ func (named) Resolve(_ context.Context, project, subject string) (string, bool) 
 		return "ui-builder", true
 	case project == "p-alpha" && subject == "s-other":
 		return "designer", true
+	case project == "p-qits" && subject == "s-desk":
+		return "desk", true
 	}
 	return "", false
 }

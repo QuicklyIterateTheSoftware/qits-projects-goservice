@@ -146,6 +146,14 @@ func (f *fixture) platformDesk() string {
 	return f.env.Idp.MintClaims(f.t, map[string]any{"project": "p-qits"}, "qits:agent", "qits:desk", "qits:desk-admin")
 }
 
+// claimlessDesk is the same desk's token without a project claim (qits-5426).
+func (f *fixture) claimlessDesk() string {
+	return f.env.Idp.MintClaims(f.t, map[string]any{"context_kind": "desk-delivery"}, "qits:agent", "qits:desk", "qits:desk-admin")
+}
+
+// platformDesks are the two tokens the platform's desk may come with.
+var platformDesks = map[string]func(*fixture) string{"with the claim": (*fixture).platformDesk, "without the claim": (*fixture).claimlessDesk}
+
 // delivery sets the delivery loop and start_refined of the project.
 func (f *fixture) delivery(projectID string, enabled, startRefined bool) {
 	f.t.Helper()
@@ -695,16 +703,30 @@ func TestTheNoSlotRefusalHoldsWhenTheAgentsCannotBeRead(t *testing.T) {
 // them (qits-5340). No other token of the platform's project does, and no other
 // project's desk.
 func TestThePlatformsDeskServesEveryProject(t *testing.T) {
+	for name, desk := range platformDesks {
+		t.Run(name, func(t *testing.T) { servesEveryProject(t, desk) })
+	}
+}
+
+func servesEveryProject(t *testing.T, deskOf func(*fixture) string) {
 	f, ws, _ := dispatching(t)
 	f.platformProject()
 	token := func(project string, roles ...string) string {
 		return f.env.Idp.MintClaims(t, map[string]any{"project": project}, roles...)
 	}
-	desk := f.platformDesk()
+	desk := deskOf(f)
+	unbound := func(claims map[string]any, roles ...string) string { return f.env.Idp.MintClaims(t, claims, roles...) }
 	others := map[string]string{
-		"another project's desk":       token(f.beta, "qits:agent", "qits:desk", "qits:desk-admin"),
-		"a plain agent of the project": token("p-qits", "qits:agent"),
-		"a desk admin without a desk":  token("p-qits", "qits:agent", "qits:desk-admin"),
+		"another project's desk of the kind": unbound(map[string]any{"project": f.beta, "context_kind": "desk-delivery"},
+			"qits:agent", "qits:desk", "qits:desk-admin"),
+		"a desk of another kind without a project": unbound(map[string]any{"context_kind": "desk-session"}, "qits:agent", "qits:desk", "qits:desk-admin"),
+		"a desk without a project and a kind":      unbound(nil, "qits:agent", "qits:desk", "qits:desk-admin"),
+		"a desk whose project is a list": unbound(map[string]any{"project": []string{"p-qits"}, "context_kind": "desk-delivery"},
+			"qits:agent", "qits:desk", "qits:desk-admin"),
+		"a desk admin without a desk and a project": unbound(map[string]any{"context_kind": "desk-delivery"}, "qits:agent", "qits:desk-admin"),
+		"another project's desk":                    token(f.beta, "qits:agent", "qits:desk", "qits:desk-admin"),
+		"a plain agent of the project":              token("p-qits", "qits:agent"),
+		"a desk admin without a desk":               token("p-qits", "qits:agent", "qits:desk-admin"),
 	}
 	tk := f.ticket("alpha", "Fix it")
 	id, q := f.idOf(tk), str(tk, "qualifiedId")
@@ -751,6 +773,10 @@ func TestThePlatformsDeskServesEveryProject(t *testing.T) {
 		f.move(403, q, bearer, target("READY_FOR_DEV"))
 		f.press(403, q, "FLOW", bearer)
 	}
+	// The claim "*" is no desk's: it presses nothing and schedules nothing.
+	every := unbound(map[string]any{"project": "*", "context_kind": "desk-delivery"}, "qits:agent", "qits:desk", "qits:desk-admin")
+	f.move(409, q, every, target("READY_FOR_DEV"))
+	f.refused(403, "The delivery desk may dispatch only the items of its own project.", "POST", path+"/dispatch", every, rule)
 	own := token(f.alpha, "qits:agent", "qits:desk", "qits:desk-admin")
 	f.move(409, q, own, target("READY_FOR_DEV"))
 	f.refused(409, "The delivery loop is off for this project (front_desk.delivery.enabled in .config/qits/project.yml).",
@@ -785,11 +811,39 @@ func TestThePlatformsDeskServesEveryProject(t *testing.T) {
 	f.must(200, "POST", "/work/"+other+"/status", desk, map[string]any{"target": "DROPPED", "outcome": "OBSOLETE"})
 }
 
+// While the platform's project cannot be read, its desk without a project claim
+// still writes and closes the items of every project, but has no start_refined
+// and dispatches nothing (qits-5426).
+func TestTheDeskWithoutAClaimWhileThePlatformsProjectIsUnread(t *testing.T) {
+	f, ws, _ := dispatching(t)
+	desk := f.claimlessDesk()
+	tk := f.ticket("alpha", "Fix it")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
+	f.ready(q)
+	f.must(200, "PATCH", "/work/"+q, desk, map[string]any{"title": "Fixed by the desk"})
+	f.refused(503, "The delivery settings of the platform's project could not be read, so nothing was dispatched. Try again.",
+		"POST", "/work/"+q+"/dispatch", desk, map[string]any{"mode": "FLOW", "rule": "ready-tickets"})
+	f.set(id, "status", "REFINED")
+	f.refused(409, "Ticket "+q+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; "+
+		"test-subject is a machine credential — the delivery desk schedules only under front_desk.delivery.start_refined",
+		"POST", "/work/"+q+"/status", desk, target("READY_FOR_DEV"))
+	if len(ws.Dispatches) != 0 {
+		t.Fatalf("dispatched: %v", ws.Dispatches)
+	}
+	f.must(200, "POST", "/work/"+q+"/status", desk, map[string]any{"target": "DROPPED", "outcome": "OBSOLETE"})
+}
+
 // The desk's FLOW press at REPORTED carries an item of any project on to
 // implement once its own agent refined it, under start_refined of qits; turned
 // off in between, the pre-approval is withdrawn; not readable, it is kept
 // (qits-5340).
 func TestThePlatformsDeskPreApprovesInEveryProject(t *testing.T) {
+	for name, desk := range platformDesks {
+		t.Run(name, func(t *testing.T) { preApprovesInEveryProject(t, desk) })
+	}
+}
+
+func preApprovesInEveryProject(t *testing.T, deskOf func(*fixture) string) {
 	f, ws, _ := dispatching(t)
 	f.platformProject()
 	f.delivery("p-qits", true, true)
@@ -803,7 +857,7 @@ func TestThePlatformsDeskPreApprovesInEveryProject(t *testing.T) {
 		id, q := f.idOf(tk), str(tk, "qualifiedId")
 		f.ready(q)
 		ws.Agents = nil
-		f.must(200, "POST", "/work/"+q+"/dispatch", f.platformDesk(), map[string]any{"mode": "FLOW", "rule": "backlog-order"})
+		f.must(200, "POST", "/work/"+q+"/dispatch", deskOf(f), map[string]any{"mode": "FLOW", "rule": "backlog-order"})
 		if f.status(q) != "REPORTED" || f.row(id, "pre_approved_by") != byTheDesk {
 			t.Fatalf("pressed: %s %v", f.status(q), f.row(id, "pre_approved_by"))
 		}

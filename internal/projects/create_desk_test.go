@@ -30,6 +30,10 @@ func TestThePlatformsDeskCreatesAProject(t *testing.T) {
 		}
 	}
 	refused("a desk while there is no platform project", token("p", desk...))
+	delivery := func(claims map[string]any, roles ...string) string {
+		claims["context_kind"] = "desk-delivery"
+		return env.Idp.MintClaims(t, claims, roles...)
+	}
 
 	admin := env.Idp.Person(t, "qits:admin")
 	create := func(bearer, name string) string {
@@ -42,7 +46,16 @@ func TestThePlatformsDeskCreatesAProject(t *testing.T) {
 		id, _, _ := strings.Cut(rest, `"`)
 		return id
 	}
+	// The desk without a project claim is known without that project (qits-5426).
+	create(delivery(map[string]any{}, desk...), "early")
 	platform, other := create(admin, "qits"), create(admin, "acme")
+	create(delivery(map[string]any{}, desk...), "claimless")
+	create(delivery(map[string]any{"project": " "}, desk...), "blank")
+	refused("another project's desk-delivery", delivery(map[string]any{"project": other}, desk...))
+	refused("a desk of every project", delivery(map[string]any{"project": "*"}, desk...))
+	refused("a desk whose project is a list", delivery(map[string]any{"project": []string{platform}}, desk...))
+	refused("a desk of another kind without a project", env.Idp.MintClaims(t, map[string]any{"context_kind": "desk-session"}, desk...))
+	refused("a desk-admin without a project", delivery(map[string]any{}, "qits:agent", "qits:desk-admin"))
 	refused("another project's desk", token(other, desk...))
 	refused("a desk without a project", token("", desk...))
 	refused("a desk-admin of the platform's project", token(platform, "qits:agent", "qits:desk-admin"))

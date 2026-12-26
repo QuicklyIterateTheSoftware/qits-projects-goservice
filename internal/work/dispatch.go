@@ -33,6 +33,7 @@ const (
 	deskNoRule          = "The delivery desk names the rule it dispatches under."
 	deskLoopOff         = "The delivery loop is off for this project (front_desk.delivery.enabled in .config/qits/project.yml)."
 	deskStartRefinedOff = "start_refined is off."
+	deskSettingsUnread  = "The delivery settings of the platform's project could not be read, so nothing was dispatched. Try again."
 	skippedRunning      = "SKIPPED_RUNNING"
 )
 
@@ -420,6 +421,9 @@ func (s Service) deskChecked(ctx context.Context, r *row, mode apigen.DispatchMo
 	}
 	// The loop and start_refined are the desk's own project's, for the items of
 	// every project it serves (personApproval).
+	if m.project == "" {
+		return m, app.Errorf(http.StatusServiceUnavailable, deskSettingsUnread)
+	}
 	p, err := s.q().GetProject(ctx, m.project)
 	if err != nil {
 		return m, err

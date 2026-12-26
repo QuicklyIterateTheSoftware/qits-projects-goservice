@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
@@ -129,6 +130,17 @@ type noWrapper string
 
 func (n noWrapper) Error() string { return "project " + string(n) + " has no wrapper repository" }
 
+// inUse: the agent has a message it has not heard, or its session is up and it
+// works or ended its last turn less than idle ago. The activity WAITING says
+// nothing: an idle agent reports it too, after a minute (so not busy()).
+func inUse(a workspaces.RunningAgent, idle time.Duration, now time.Time) bool {
+	if a.MessageUnheard {
+		return true
+	}
+	return a.RunState == Running && a.CommandID != nil &&
+		(text(a.Activity) == activityBusy || a.WaitingSince == nil || now.Sub(*a.WaitingSince) < idle)
+}
+
 // wantedAgents are the agents the project wants, each with what its token is
 // minted with. keys are the keys of their sessions here, by the agent's name.
 func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.FrontDesk) (out workspaces.ProjectAgents, keys map[string]string, err error) {
@@ -182,11 +194,23 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 	if err != nil {
 		return out, nil, err
 	}
+	idle := s.D.Config.Desk.UIBuilderIdle()
+	var live map[string]workspaces.RunningAgent
 	for _, a := range agents {
 		if a.LastDemandAt == nil {
-			continue // every named agent is kept: wanted once asked for
+			continue // a named agent is stated once it was asked for
 		}
-		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: a.Name, Surface: a.Surface, State: state(true),
+		used := idle == 0 || now.Sub(*a.LastDemandAt) < idle
+		if !used {
+			// Not read, the agent may work: then nothing is stated.
+			if live == nil {
+				if live, err = s.running(ctx, projectID); err != nil {
+					return out, nil, err
+				}
+			}
+			used = inUse(live[a.Name], idle, now)
+		}
+		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: a.Name, Surface: a.Surface, State: state(used),
 			SessionID: text(a.SessionID), Token: workspaces.ProjectAgentToken{Kind: KindNamedAgent, Context: p.Slug}})
 		keys[a.Name] = agentKeyPrefix + a.Name
 	}

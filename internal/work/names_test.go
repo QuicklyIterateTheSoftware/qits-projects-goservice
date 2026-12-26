@@ -1,6 +1,7 @@
 package work_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -84,6 +85,34 @@ func TestEventsNameTheDeskAndAnAdhocAgent(t *testing.T) {
 		if p := f.payload(len(f.env.Bus.Snapshot()) - 1); p["authorName"] != name {
 			t.Errorf("%s: the event names %v", name, p["authorName"])
 		}
+	}
+}
+
+// deskOfQits knows the token of one agent, in the platform's project alone.
+type deskOfQits struct{}
+
+func (deskOfQits) Resolve(_ context.Context, project, subject string) (string, bool) {
+	return "the desk", project == "p-qits" && subject == "tok-renewed-1"
+}
+
+// The platform's desk is named by the platform's project, with a project claim
+// and without one (qits-5426).
+func TestEventsNameThePlatformsDesk(t *testing.T) {
+	for name, claims := range map[string]map[string]any{
+		"with the claim": {"project": "p-qits"}, "without the claim": {"context_kind": "desk-delivery"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.workspaces()
+			f.platformProject()
+			f.env.Deps.NamedAgents = deskOfQits{}
+			f.ticket("alpha", "One")
+			claims["sub"] = "tok-renewed-1"
+			f.must(200, "POST", "/work/alpha-1/comments", f.env.Idp.MintClaims(t, claims, "qits:agent", "qits:desk"), map[string]any{"body": "Hello."})
+			if p := f.payload(len(f.env.Bus.Snapshot()) - 1); p["authorName"] != "the desk" {
+				t.Errorf("the event names %v", p["authorName"])
+			}
+		})
 	}
 }
 

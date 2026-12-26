@@ -174,7 +174,11 @@ read that gave none, it reads the harness report of the workspace its agents run
 nothing prompts it on a schedule.
 
 **Named agents**: `desk` (surface `project.work`, the desk's own session) and `ui-builder` (surface
-`project.ui-builder`). `NamedAgentStateChanged` is published when an agent's state moves, off the
+`project.ui-builder`). The desk is kept running. The UI builder is stopped after an hour without use
+(`QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT`, qits-5412): nobody asked for it, it has no message it has not
+heard, and it neither works nor ended a turn within that time. Its session id stays, so opening or
+prompting it goes on with its conversation. While the agents cannot be read, a pass that would have to
+know changes nothing. `NamedAgentStateChanged` is published when an agent's state moves, off the
 request; one look per project runs at a time in a process, so an older reading never follows a newer
 one.
 
@@ -184,8 +188,11 @@ run 2026.1224.125107, which moves them to qits-workspaces: no code here ends a l
 **One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
 there is no second one. `caller.IsPlatformDesk` is the rule: a token with `qits:desk` and no wider
 role, whose `project` claim is the id of the project with the slug `qits`, covers every project.
-`internal/server` reads that id for a desk's request; when it cannot be read the desk covers its own
-project only. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
+So does such a token with no `project` claim (absent, null or blank) whose `context_kind` is
+`desk-delivery` (qits-5426); it acts from the project `qits`. `internal/server` reads the id of
+`qits` for a desk's request. When it cannot be read, a desk with the claim covers its own project
+only; the desk without it still covers every project, but `start_refined` does not hold and its
+dispatch is a 503. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
 warning and stores it as off, so it starts no desk, mints no desk token and gives nobody a right. No
 project agent, named agent or other desk covers more than its own project. `start_refined` of
 `qits` holds for the items of every project (qits-5340): while it is on, the desk moves a REFINED item
@@ -611,6 +618,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk image, reported by `/pins`. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
 | `QITS_PROJECTS_AGENT_IDLE_TIMEOUT` | How long a use keeps a desk, a room or an agent wanted. Default `4h`; zero or less turns the idle rule off (a use keeps it wanted for good), as in Java. |
+| `QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT` | How long the UI builder runs on after its last use. Default `1h`; zero or less keeps it running for as long as its desk. |
 
 A missing required setting stops the start, with an error that names it. There is no flag that
 lets the service start without them.

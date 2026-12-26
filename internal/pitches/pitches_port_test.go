@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
@@ -233,4 +235,25 @@ func TestTooLargeAndStorageFailures(t *testing.T) {
 	exec("alter table pitch rename to pitch_gone")
 	broken("GET", "/pitches?project=alpha", f.ui, nil)
 	broken("POST", "/pitches", f.ui, pitch())
+}
+
+// The platform's desk is a named agent of the platform's project and of no
+// other, with a project claim and without one (qits-5426).
+func TestThePlatformsDeskPitchesInItsOwnProject(t *testing.T) {
+	f := setup(t)
+	if err := store.New(f.env.Deps.DB).InsertProject(context.Background(), store.InsertProjectParams{ID: "p-qits", Name: "qits", Slug: "qits"}); err != nil {
+		t.Fatal(err)
+	}
+	app := "app"
+	f.gh.Repos = append(f.gh.Repos, githost.Repository{ID: "r-qits", ProjectSlug: "qits", Name: &app})
+	for name, claims := range map[string]map[string]any{
+		"with the claim": {"project": "p-qits"}, "without the claim": {"context_kind": "desk-delivery"},
+	} {
+		claims["sub"] = "s-desk"
+		desk := f.env.Idp.MintClaims(t, claims, "qits:agent", "qits:desk")
+		if got := f.must(201, "POST", "/pitches", desk, pitch("project", "qits")); got["agent"] != "desk" {
+			t.Errorf("%s: %v", name, got)
+		}
+		f.refused(403, "Only a named agent pitches.", "POST", "/pitches", desk, pitch())
+	}
 }

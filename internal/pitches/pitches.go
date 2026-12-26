@@ -103,7 +103,7 @@ func get(ctx context.Context, q *store.Queries, id string, lock bool) (store.Pit
 // it is none (Java PitchController.caller).
 func (s Service) agentName(ctx context.Context, c caller.Caller, project string) (string, bool) {
 	subject := strings.TrimSpace(c.Subject())
-	if subject == "" || c.Claim(caller.ClaimProject) != project {
+	if subject == "" || c.HomeProject() != project {
 		return "", false
 	}
 	return s.D.Named().Resolve(ctx, project, subject)
