@@ -32,6 +32,8 @@ const (
 	ClaimEntity      = "entity"
 	// ProjectAgentContextKind is a long-running project agent's context_kind.
 	ProjectAgentContextKind = "project-agent"
+	// DeskContextKind is the platform's delivery desk's context_kind.
+	DeskContextKind = "desk-delivery"
 )
 
 // Caller is the checked caller of one request.
@@ -39,7 +41,7 @@ type Caller struct {
 	claims *auth.Claims
 	raw    jwt.MapClaims
 	// platform is the id of the platform's own project; "" when it was not
-	// read, which widens nobody.
+	// read, which makes no token with a project claim the platform's desk.
 	platform string
 }
 
@@ -175,19 +177,47 @@ func (c Caller) IsBoundAgent(wider ...string) bool {
 }
 
 // CoversProject is true when the token's project claim names projectID, or
-// is "*" (Java MachineIdentity.claimMatches), and for the platform's desk in
-// every project.
+// is "*" (Java MachineIdentity.claimMatches), and for the platform's desk,
+// with the claim or without it, in every project.
 func (c Caller) CoversProject(projectID string) bool {
 	p := c.Claim(ClaimProject)
-	return p != "" && (p == projectID || p == "*" || projectID != "" && c.IsPlatformDesk())
+	return p != "" && (p == projectID || p == "*") || projectID != "" && c.IsPlatformDesk()
 }
 
 // IsPlatformDesk is true for the platform's one delivery desk, which serves
 // every project (qits-5058): a desk's token whose project claim is the
-// platform's own project. No other desk, no agent and no qits:desk-admin
-// without qits:desk is it.
+// platform's own project, or one of the kind DeskContextKind with no project
+// claim (qits-5426), which needs no read of that project. No other desk, no
+// agent and no qits:desk-admin without qits:desk is it.
 func (c Caller) IsPlatformDesk() bool {
-	return c.platform != "" && c.IsDesk() && c.Claim(ClaimProject) == c.platform
+	if !c.IsDesk() {
+		return false
+	}
+	if c.noProject() {
+		return c.Claim(ClaimContextKind) == DeskContextKind
+	}
+	return c.platform != "" && c.Claim(ClaimProject) == c.platform
+}
+
+// noProject is true when the token has no project claim: absent, null or
+// blank. A claim that is no string is there.
+func (c Caller) noProject() bool {
+	v, ok := c.raw[ClaimProject]
+	if !ok || v == nil {
+		return true
+	}
+	text, isText := v.(string)
+	return isText && strings.TrimSpace(text) == ""
+}
+
+// HomeProject is the id of the project the caller acts from: its project
+// claim, and for the platform's desk without one the platform's own project.
+// "" when there is none, or when that project was not read.
+func (c Caller) HomeProject() string {
+	if c.noProject() && c.IsPlatformDesk() {
+		return c.platform
+	}
+	return c.Claim(ClaimProject)
 }
 
 // IsPerson is true for a person's own CLI token (Java PersonCheck): the

@@ -184,8 +184,11 @@ run 2026.1224.125107, which moves them to qits-workspaces: no code here ends a l
 **One delivery desk** (qits-5058). The delivery desk of the project `qits` serves every project;
 there is no second one. `caller.IsPlatformDesk` is the rule: a token with `qits:desk` and no wider
 role, whose `project` claim is the id of the project with the slug `qits`, covers every project.
-`internal/server` reads that id for a desk's request; when it cannot be read the desk covers its own
-project only. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
+So does such a token with no `project` claim (absent, null or blank) whose `context_kind` is
+`desk-delivery` (qits-5426); it acts from the project `qits`. `internal/server` reads the id of
+`qits` for a desk's request. When it cannot be read, a desk with the claim covers its own project
+only; the desk without it still covers every project, but `start_refined` does not hold and its
+dispatch is a 503. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
 warning and stores it as off, so it starts no desk, mints no desk token and gives nobody a right. No
 project agent, named agent or other desk covers more than its own project. `start_refined` of
 `qits` holds for the items of every project (qits-5340): while it is on, the desk moves a REFINED item

@@ -11,6 +11,17 @@ import (
 
 func with(t *testing.T, extra jwt.MapClaims, credType string, groups ...string) caller.Caller {
 	t.Helper()
+	return caller.From(checked(t, extra, credType, groups...))
+}
+
+// withPlatform is with on a request that carries the id of the platform's project.
+func withPlatform(t *testing.T, platform string, extra jwt.MapClaims, groups ...string) caller.Caller {
+	t.Helper()
+	return caller.From(caller.WithPlatformProject(checked(t, extra, "", groups...), platform))
+}
+
+func checked(t *testing.T, extra jwt.MapClaims, credType string, groups ...string) context.Context {
+	t.Helper()
 	claims := jwt.MapClaims{"sub": "s1"}
 	for k, v := range extra {
 		claims[k] = v
@@ -21,7 +32,7 @@ func with(t *testing.T, extra jwt.MapClaims, credType string, groups ...string) 
 	}
 	c := &auth.Claims{Groups: groups, CredentialType: credType, Raw: raw}
 	c.Subject = "s1"
-	return caller.From(auth.WithClaims(context.Background(), c))
+	return auth.WithClaims(context.Background(), c)
 }
 
 func TestAnonymous(t *testing.T) {
@@ -131,5 +142,62 @@ func TestAuthor(t *testing.T) {
 		if got := c.Author(); got != want {
 			t.Errorf("%q, want %q", got, want)
 		}
+	}
+}
+
+// The platform's desk is a desk of the platform's project, or one of the kind
+// desk-delivery without a project claim, which no read of that project has to
+// tell (qits-5426). HomeProject is the project it acts from.
+func TestIsPlatformDesk(t *testing.T) {
+	const platform = "p-qits"
+	desk := []string{caller.Agent, caller.Desk, caller.DeskAdmin}
+	kind := caller.DeskContextKind
+	for _, c := range []struct {
+		name   string
+		claims jwt.MapClaims
+		groups []string
+		// read and unread: it is the platform's desk with that project's id known, and not.
+		read, unread bool
+		home         string
+	}{
+		{"the claim", jwt.MapClaims{"project": platform}, desk, true, false, platform},
+		{"the claim and the kind", jwt.MapClaims{"project": platform, "context_kind": kind}, desk, true, false, platform},
+		{"the claim and another kind", jwt.MapClaims{"project": platform, "context_kind": "desk-session"}, desk, true, false, platform},
+		{"no claim", jwt.MapClaims{"context_kind": kind}, desk, true, true, platform},
+		{"a null claim", jwt.MapClaims{"context_kind": kind, "project": nil}, desk, true, true, platform},
+		{"an empty claim", jwt.MapClaims{"context_kind": kind, "project": ""}, desk, true, true, platform},
+		{"a blank claim", jwt.MapClaims{"context_kind": kind, "project": " \t"}, desk, true, true, platform},
+		{"no claim, qits:desk alone", jwt.MapClaims{"context_kind": kind}, []string{caller.Desk}, true, true, platform},
+		{"another project", jwt.MapClaims{"context_kind": kind, "project": "q"}, desk, false, false, "q"},
+		{"every project", jwt.MapClaims{"context_kind": kind, "project": "*"}, desk, false, false, "*"},
+		{"a list", jwt.MapClaims{"context_kind": kind, "project": []string{platform}}, desk, false, false, ""},
+		{"an empty list", jwt.MapClaims{"context_kind": kind, "project": []string{}}, desk, false, false, ""},
+		{"a number", jwt.MapClaims{"context_kind": kind, "project": 7}, desk, false, false, ""},
+		{"no claim, another kind", jwt.MapClaims{"context_kind": "desk-session"}, desk, false, false, ""},
+		{"no claim, no kind", nil, desk, false, false, ""},
+		{"no claim, no qits:desk", jwt.MapClaims{"context_kind": kind}, []string{caller.Agent, caller.DeskAdmin}, false, false, ""},
+		{"no claim, an admin", jwt.MapClaims{"context_kind": kind}, append([]string{caller.Admin}, desk...), false, false, ""},
+		{"no claim, an admin agent", jwt.MapClaims{"context_kind": kind}, append([]string{caller.AdminAgent}, desk...), false, false, ""},
+		{"no claim, a platform service", jwt.MapClaims{"context_kind": kind}, append([]string{caller.System}, desk...), false, false, ""},
+		{"an agent without a claim", jwt.MapClaims{"context_kind": "workspace"}, []string{caller.Agent}, false, false, ""},
+	} {
+		read, unread := withPlatform(t, platform, c.claims, c.groups...), withPlatform(t, "", c.claims, c.groups...)
+		if read.IsPlatformDesk() != c.read || unread.IsPlatformDesk() != c.unread {
+			t.Errorf("%s: read %v, unread %v", c.name, read.IsPlatformDesk(), unread.IsPlatformDesk())
+		}
+		every := c.claims["project"] == "*"
+		if read.CoversProject("other") != (c.read || every) || unread.CoversProject("other") != (c.unread || every) ||
+			read.CoversProject("") != every {
+			t.Errorf("%s: covers", c.name)
+		}
+		if got := read.HomeProject(); got != c.home {
+			t.Errorf("%s: home %q, want %q", c.name, got, c.home)
+		}
+		if got := unread.HomeProject(); c.unread && got != "" {
+			t.Errorf("%s: home %q while the platform's project is unread", c.name, got)
+		}
+	}
+	if c := caller.From(context.Background()); c.IsPlatformDesk() || c.HomeProject() != "" {
+		t.Error("nobody")
 	}
 }

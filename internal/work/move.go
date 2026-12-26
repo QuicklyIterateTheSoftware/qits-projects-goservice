@@ -42,7 +42,9 @@ type mover struct {
 	// adhoc is an agent a person leads from a terminal; unknown, that
 	// qits-workspaces did not say whether the caller is one (asAdhoc).
 	adhoc, unknown bool
-	// project is the desk's, the project agent's or the ad-hoc agent's.
+	// project is the desk's, the project agent's or the ad-hoc agent's; ""
+	// for the platform's desk without a project claim while the platform's
+	// project cannot be read.
 	project string
 	// everywhere: the desk is the platform's, which serves every project
 	// (qits-5058).
@@ -74,7 +76,7 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 	case c.IsPerson():
 		m.person = true
 	case c.IsDeskMover():
-		m.desk, m.project, m.everywhere = true, c.Claim(caller.ClaimProject), c.IsPlatformDesk()
+		m.desk, m.project, m.everywhere = true, c.HomeProject(), c.IsPlatformDesk()
 		if forMove && s.startsRefined(ctx, m.project) {
 			m.declared = deskPreApproval
 		}
@@ -137,7 +139,7 @@ func (m mover) mayClose(projectID string) bool {
 
 // deskServes: the desk of the project, or the platform's.
 func (m mover) deskServes(projectID string) bool {
-	return m.desk && m.project != "" && (m.project == projectID || m.everywhere)
+	return m.desk && (m.everywhere || m.project != "" && m.project == projectID)
 }
 
 // dropOutcome is why a drop closes the work (Java DropOutcome).

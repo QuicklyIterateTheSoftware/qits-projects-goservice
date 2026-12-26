@@ -18,13 +18,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // The kinds of the tokens qits-workspaces mints for a project's agents (Java FrontDeskTokens).
 const (
-	KindDelivery   = "desk-delivery"
+	KindDelivery   = caller.DeskContextKind
 	KindSession    = "desk-session"
 	KindNamedAgent = "named-agent"
 )

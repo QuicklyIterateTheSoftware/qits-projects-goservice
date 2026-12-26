@@ -119,7 +119,7 @@ func (s Service) assignerName(ctx context.Context, c caller.Caller, principal *s
 			}
 		}
 		if author := commentAuthor(c); author != nil && strings.HasPrefix(*principal, "tok-") {
-			if n := s.authorName(ctx, c.Claim(caller.ClaimProject), *author); n != nil {
+			if n := s.authorName(ctx, c.HomeProject(), *author); n != nil {
 				return n
 			}
 		}
