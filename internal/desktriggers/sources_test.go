@@ -577,6 +577,67 @@ func TestRequestFailed(t *testing.T) {
 	}
 }
 
+// The agent that owns a failure may work on an item of another project than the
+// request's (qits-5428).
+func TestRequestFailedOfAnotherProjectsItem(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "qits")
+	f.project("p2", "beta")
+	f.exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
+		values ('e-3', 'p2', 'TICKET', 3, 'T', 't3', 'p2', 'IMPLEMENTING', now(), now())`)
+	ws := f.env.Deps.Workspaces.(*testkit.Workspaces)
+	active := "ACTIVE"
+	ws.Agents = []workspaces.Agent{{AgentID: "a-3", Item: "e-3", State: &active}}
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "REJECTED", "x", "main", "ticket/beta-3"))
+	if got := f.said("p1"); len(got) != 0 {
+		t.Fatal(got)
+	}
+	f.on("ReleaseRequestStateChanged", stateChanged("p1", "REJECTED", "x", "main", "ticket/beta-4", "ticket/gamma-3"))
+	if got := f.said("p1"); len(got) != 1 || !strings.Contains(got[0], "no agent owns ticket/beta-4, ticket/gamma-3") {
+		t.Fatal(got)
+	}
+}
+
+// An active agent that holds the item owns the failure too, dispatched for it or
+// not, in any project. One that is gone does not, nor does a person; and when it
+// cannot be read, the desk is told.
+func TestRequestFailedOfAnItemAnAgentHolds(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "qits")
+	f.project("p2", "beta")
+	holders := testkit.NewHolders("dana")
+	holders.AddAgent(workspaces.LiveAgent{Name: "ada", ProjectSlug: "gamma"})
+	f.env.Deps.Assignees = holders.Directory()
+	f.exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, assignee, assignee_type, assignee_id, assignee_claimed, created_at, updated_at)
+		values ('e-3', 'p2', 'TICKET', 3, 'T', 't3', 'p2', 'IMPLEMENTING', 'ada', 'AGENT', '` + testkit.HolderID("ada") + `', true, now(), now()),
+			('e-4', 'p2', 'TICKET', 4, 'T', 't4', 'p2', 'IMPLEMENTING', 'dana', 'USER', '` + testkit.HolderID("dana") + `', true, now(), now())`)
+	told := func(detail, branch string) string {
+		t.Helper()
+		f.on("ReleaseRequestStateChanged", stateChanged("p1", "CONFLICTED", detail, "main", branch))
+		for _, line := range f.said("p1") {
+			if strings.Contains(line, "CONFLICTED: "+detail+";") {
+				return line
+			}
+		}
+		return ""
+	}
+	if got := told("one", "ticket/beta-3-pact"); got != "" {
+		t.Fatalf("held by an active agent: %q", got)
+	}
+	if got := told("two", "ticket/beta-4"); !strings.Contains(got, "no agent owns ticket/beta-4") {
+		t.Fatalf("held by a person: %q", got)
+	}
+	holders.Fail(nil, errBoom)
+	if got := told("three", "ticket/beta-3"); !strings.Contains(got, "whether an agent owns it could not be read") {
+		t.Fatalf("not read: %q", got)
+	}
+	holders.Fail(nil, nil)
+	holders.SetAgentState("ada", "OBSOLETE")
+	if got := told("four", "ticket/beta-3"); !strings.Contains(got, "no agent owns ticket/beta-3") {
+		t.Fatalf("held by one that ended: %q", got)
+	}
+}
+
 // A request-failed line holds while the request is in the state it names,
 // at its fold.
 func TestRequestFailedResolved(t *testing.T) {

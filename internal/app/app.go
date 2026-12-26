@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -338,13 +339,14 @@ type ItemBranch struct {
 }
 
 // VerifiedItem is a work item that reached VERIFIED, and what its agents
-// pushed.
+// pushed, in one project: an item with branches in several is asked for once
+// in each (qits-5428).
 type VerifiedItem struct {
 	ItemID, QualifiedID, Archetype, ProjectID string
 	// WrapperRepositoryID and WrapperBranch are the item's wrapper branch.
 	WrapperRepositoryID, WrapperBranch string
 	// Branches are the branches its agents pushed in its scope: the
-	// wrapper branch or <wrapper branch>-*, in a repository of its project.
+	// wrapper branch or <wrapper branch>-*, in a repository of ProjectID.
 	// The ones the githost lists in that scope are qits-release's to add.
 	Branches []ItemBranch
 	// OutOfScope are the branches its agents pushed outside that scope:
@@ -358,6 +360,15 @@ type VerifiedItem struct {
 	// without a name.
 	ProjectSlug  string
 	Repositories map[string]string
+	// InProject is the slug of ProjectID when that is not the item's own
+	// project: the sentences name it then. "" is the item's own.
+	InProject string
+	// Elsewhere: the item has, or may have, branches in other projects, which
+	// are asked for apart. So nothing left here is not nothing left of it.
+	Elsewhere bool
+	// Listed are branches of the item that the delivery ledger names in the
+	// project. They are only looked at, unless they are in Branches too.
+	Listed []ItemBranch
 	// Requester asks for the releases: who moved the item.
 	Requester string
 	// ReadOnly: nothing is asked for, the branches are only read.
@@ -365,6 +376,23 @@ type VerifiedItem struct {
 	// Again: nobody moved the item now, the periodic pass asks. A request
 	// that was withdrawn is not opened again then.
 	Again bool
+}
+
+// BranchOfItem tells whether branch belongs, by its name, to the work item
+// with this wrapper branch: it is that branch, or <wrapper branch>-<at least
+// one character>. ticket/x-54 has ticket/x-54-pact, never ticket/x-540.
+func BranchOfItem(wrapperBranch, branch string) bool {
+	suffix, ok := strings.CutPrefix(branch, wrapperBranch)
+	return ok && wrapperBranch != "" && (suffix == "" || len(suffix) > 1 && suffix[0] == '-')
+}
+
+// ListedBranch is a row of qits-release's delivery ledger: a branch of a work
+// item in a repository of any project, and where it stands.
+type ListedBranch struct {
+	ProjectID, RepositoryID, Branch string
+	// Repository is the repository's name, or its id.
+	Repository string
+	Row        WrapperRow
 }
 
 // WrapperEnding is how the wrapper release request carrying a ticket's
@@ -453,6 +481,10 @@ type ReleaseRequests interface {
 	// branch a release request carries, or whose commit is released, is not
 	// asked for again.
 	ReleaseVerified(ctx context.Context, item VerifiedItem) (Released, error)
+	// ItemBranches are the branches of the work item with this wrapper branch
+	// (BranchOfItem), in every project, as the delivery ledger names them: each
+	// one that was ever pushed, also when nobody asked for its release.
+	ItemBranches(ctx context.Context, wrapperBranch string) ([]ListedBranch, error)
 	// OpenCarrying is the qualified id of the open release request (any
 	// state but FINALIZED) of repositoryID that names branch as a source;
 	// "" for none.
@@ -536,6 +568,11 @@ type NoReleases struct{}
 // ReleaseVerified answers ErrUnknown.
 func (NoReleases) ReleaseVerified(context.Context, VerifiedItem) (Released, error) {
 	return Released{}, ErrUnknown
+}
+
+// ItemBranches answers ErrUnknown.
+func (NoReleases) ItemBranches(context.Context, string) ([]ListedBranch, error) {
+	return nil, ErrUnknown
 }
 
 // OpenCarrying answers ErrUnknown.

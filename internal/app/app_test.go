@@ -173,6 +173,9 @@ func TestUnsetSeams(t *testing.T) {
 	if _, err := r.ReleaseVerified(ctx, app.VerifiedItem{}); !errors.Is(err, app.ErrUnknown) {
 		t.Fatal("unset release requests answer", err)
 	}
+	if _, err := r.ItemBranches(ctx, "b"); !errors.Is(err, app.ErrUnknown) {
+		t.Fatalf("ItemBranches: %v", err)
+	}
 	if _, err := r.OpenCarrying(ctx, "r", "b"); !errors.Is(err, app.ErrUnknown) {
 		t.Fatal("unset release requests answer", err)
 	}
