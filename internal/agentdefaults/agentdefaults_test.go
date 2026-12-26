@@ -185,15 +185,16 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 7 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 4 {
+	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 5 ||
+		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 1 {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 39 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 40 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5340_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5340 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5400_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-5400 replaced does not roll forward")
 	}
 	for _, r := range append(briefs, desk) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {

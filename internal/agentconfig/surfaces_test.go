@@ -317,8 +317,13 @@ func TestBoot(t *testing.T) {
 	for _, r := range guides[4:] { // the project agent's and the ad-hoc agent's, as qits-5035 found them
 		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", r.Previous[len(r.Previous)-1], r.Surface)
 	}
+	briefs := agentdefaults.BriefRollouts()
+	for _, r := range briefs[6:] { // the UI builder's and the project agent's, as qits-5400 found them
+		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", r.Previous[len(r.Previous)-1], r.Surface)
+	}
 	f.s.Boot(bg)
 	for key, want := range map[string]string{
+		briefs[6].Surface: briefs[6].Current, briefs[7].Surface: briefs[7].Current,
 		"guide.project-agent": guides[4].Current, "guide.adhoc": guides[5].Current,
 		"project.delivery": desk.Current, "epic.chat": agentdefaults.Shipped("epic.chat").SystemPrompt, "epic.agent": "mine",
 		"guide.flow": agentdefaults.Shipped("guide.flow").SystemPrompt, "guide.refinement": agentdefaults.Shipped("guide.refinement").SystemPrompt,
@@ -337,7 +342,7 @@ func TestBoot(t *testing.T) {
 	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "absent.surface", "", "x"); wrote || err != nil {
 		t.Fatal(wrote, err)
 	}
-	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=6") {
+	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=8") {
 		t.Fatal(f.logs.String())
 	}
 }

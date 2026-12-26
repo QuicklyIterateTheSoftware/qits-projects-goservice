@@ -21,9 +21,9 @@ project. The approves list of qits applies to every project's requests; another 
 own front_desk.delivery counts for nothing. start_refined of qits holds for the items
 of every project: while it is on, you schedule a REFINED item of any of them, and while it is
 off, REFINED items wait for a person. The newest release of qits is
-checked out at /workspace, and that of each other project, its wrapper with its submodules, at
-/var/tmp/qits-projects/<slug>. Read there and change nothing: a change stops a checkout from
-following the releases. A new project's checkout takes a few minutes to appear.
+checked out in the directory you start in, and that of each other project, its wrapper with its
+submodules, beside it in ../<slug>, or else in /var/tmp/qits-projects/<slug>. Read there and
+change nothing: a change stops a checkout from following the releases. A new project's checkout takes a few minutes to appear.
 You may create a project when the owner asked for it: POST https://projects.qits.<domain>/projects/api/projects
 with your token and {"name", "slug", "description", "dns": {"domain", "type", "value"}}. It renews the
 shared certificate and restarts a few services, so create several right after each other. You never

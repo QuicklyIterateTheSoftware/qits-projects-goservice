@@ -186,8 +186,8 @@ type Rollout struct {
 	Current  string
 }
 
-// BriefRollouts are the workspace and composed surfaces' briefs and the UI
-// builder's (Java AgentBriefRollout).
+// BriefRollouts are the workspace and composed surfaces' briefs, the UI
+// builder's (Java AgentBriefRollout) and the standing agent's.
 func BriefRollouts() []Rollout {
 	var out []Rollout
 	for _, s := range []string{EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent} {
@@ -198,7 +198,9 @@ func BriefRollouts() []Rollout {
 		out = append(out, Rollout{Surface: s, Previous: []string{composedRunPrompt, before1724}, Current: composedRunBrief})
 	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
-		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT")})
+		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
+		"QITS_5400_UI_BUILDER_PROMPT")})
+	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: surfaceTexts("QITS_5400_PROJECT_AGENT_PROMPT")})
 	return out
 }
 
@@ -220,7 +222,7 @@ func DeliveryDeskRollout() Rollout {
 		"QITS_4237_PRE_DELIVERY_DESK_PROMPT", "QITS_5036_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_5058_PRE_DELIVERY_DESK_PROMPT", "QITS_5194_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_4936_PRE_DELIVERY_DESK_PROMPT", "QITS_5250_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5340_PRE_DELIVERY_DESK_PROMPT")}
+		"QITS_5340_PRE_DELIVERY_DESK_PROMPT", "QITS_5400_PRE_DELIVERY_DESK_PROMPT")}
 }
 
 // surfaceTexts are the surface texts named.
