@@ -133,10 +133,42 @@ func TestAnAgentThatIsNotDoneIsNotRemoved(t *testing.T) {
 	kept("it asks in the middle of a turn")
 	l.activity, l.idle, l.unheard = "IDLE", ago(5*time.Hour), true
 	kept("an unheard message")
-	// Over, it goes at once.
-	l.unheard, l.idle = false, ago(time.Second)
+	// A turn just ended: whoever reads the answer is not cut off.
+	l.activity, l.unheard, l.idle = "WAITING", false, ago(9*time.Minute)
+	kept("between two turns")
+	l.idle = ago(11 * time.Minute)
 	if a, ok := f.passed(l); ok {
 		t.Fatalf("done: %+v", a)
+	}
+}
+
+func TestARoomOpenedJustBeforeItsHourIsNotCutOff(t *testing.T) {
+	f, l := aRoom(t, "READY_FOR_DEV", 9*time.Minute)
+	f.readySince(ago(61 * time.Minute))
+	l.idle = ago(3 * time.Hour)
+	if a, ok := f.passed(l); !ok || a.State != desk.Running {
+		t.Fatalf("%+v", a)
+	}
+	f.sql("update refinement set last_demand_at = $1", ago(11*time.Minute))
+	if a, ok := f.passed(l); ok {
+		t.Fatalf("%+v", a)
+	}
+}
+
+// A room long stopped when its hour ends is started once more only to hear a message.
+func TestAStoppedRoomHearsItsMessageFirst(t *testing.T) {
+	f, l := aRoom(t, "READY_FOR_DEV", 9*time.Hour)
+	if a, ok := f.passed(l); !ok || a.State != desk.Stopped {
+		t.Fatalf("idle for nine hours: %+v", a)
+	}
+	f.readySince(ago(2 * time.Hour))
+	l.unheard = true
+	if a, ok := f.passed(l); !ok || a.State != desk.Running {
+		t.Fatalf("%+v", a)
+	}
+	l.unheard = false
+	if a, ok := f.passed(l); ok {
+		t.Fatalf("%+v", a)
 	}
 }
 
@@ -242,7 +274,7 @@ func TestADeskOnDemandFollowsItsRoom(t *testing.T) {
 	if got, _ := l.last(); got[roomName].State != desk.Running || f.desired() != desk.Running {
 		t.Fatalf("%+v", got)
 	}
-	l.activity, l.idle = "IDLE", ago(time.Minute)
+	l.activity, l.idle = "IDLE", ago(11*time.Minute)
 	f.svc.Pass(bg)
 	if got, _ := l.last(); len(got) != 0 || f.desired() != desk.Stopped {
 		t.Fatalf("%s: %+v", f.desired(), got)

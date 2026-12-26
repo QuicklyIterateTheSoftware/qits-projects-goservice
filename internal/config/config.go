@@ -326,16 +326,20 @@ func (d Desk) Recent(t *time.Time, now time.Time) bool {
 // (qits-5413).
 const RoomReadyFor = time.Hour
 
+// RoomGrace is how long after its last use an agent stays when that hour ends
+// (qits-5413): nobody is cut off who just opened the room or reads an answer.
+const RoomGrace = 10 * time.Minute
+
 // RoomDone: the room's item has been ready for dev for RoomReadyFor.
 func (d Desk) RoomDone(readySince *time.Time, now time.Time) bool {
 	return readySince != nil && now.Sub(*readySince) >= RoomReadyFor
 }
 
 // RoomWanted: the room wants its agent. It was asked for, and that is recent;
-// or its item has been ready for its hour: then the desk's keeper forgets that
-// it was asked for once the agent is no longer in use.
-func (d Desk) RoomWanted(asked, readySince *time.Time, now time.Time) bool {
-	return asked != nil && (d.RoomDone(readySince, now) || d.Recent(asked, now))
+// or its item has been ready for its hour and the agent is still up, until the
+// desk's keeper finds it no longer in use and forgets that it was asked for.
+func (d Desk) RoomWanted(asked, readySince *time.Time, up bool, now time.Time) bool {
+	return asked != nil && (d.Recent(asked, now) || up && d.RoomDone(readySince, now))
 }
 
 func duration(name string, def time.Duration) (time.Duration, error) {

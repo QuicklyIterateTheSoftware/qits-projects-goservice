@@ -87,11 +87,11 @@ bytes.
 - **The agent goes an hour after its item is ready for dev** (qits-5413). The desk's keeper keeps in
   `refinement.ready_since` when it first saw the item at READY_FOR_DEV or later, and clears it when the item
   is before that again. An hour later the room's agent is removed at qits-workspaces, once it neither works
-  nor has a message it has not heard, and the room no longer counts towards the 4; while the agents cannot
+  nor has a message it has not heard, and was not used for 10 minutes, and the room no longer counts towards the 4; while the agents cannot
   be read, none is removed. The room stays, and opening it starts an agent with the earlier conversation,
   which goes an hour after its last use. `config.Desk.RoomWanted` is the rule whether a room wants its agent.
 - **A room's token is minted by qits-workspaces**, as every agent's. The sweep, at start and every
-  hour, discards rooms whose item is gone.
+  hour, discards rooms whose item is gone, DONE or DROPPED.
 - **The work APIs discard rooms through `app.Deps.Refinements`**: every move to DONE or
   DROPPED (by status, batch transition, PUT or the platform itself) and the delete. Until then its designs,
   images and draft stay, for who verifies the item; Java ends a room at IMPLEMENTED.

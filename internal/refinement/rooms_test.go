@@ -390,12 +390,15 @@ func TestARoomWithoutAnAgentDoesNotCountTowardsTheCap(t *testing.T) {
 		}
 	}
 	// Its agent works on past the hour: the room counts, however long ago it was asked for.
-	set("update refinement set ready_since = now() - interval '2 hours', last_demand_at = now() - interval '5 hours' where id = 1")
+	set("update refinement set ready_since = now() - interval '2 hours', last_demand_at = now() - interval '9 hours'," +
+		" session_state = 'RUNNING' where id = 1")
 	if code, _ := f.call("POST", "/work/"+qids[4]+"/refinement", f.admin, nil); code != 409 {
 		t.Fatal(code)
 	}
-	set("update refinement set last_demand_at = null where id = 1") // as the desk's keeper does once it removed the agent
+	// Its agent stopped long ago, it does not, though the keeper did not forget its demand yet.
+	set("update refinement set session_state = 'STOPPED' where id = 1")
 	f.open(qids[4])
+	set("update refinement set last_demand_at = null where id = 1") // as the desk's keeper does once it removed the agent
 	// Opened again, it needs room as any other.
 	if code, _ := f.call("POST", "/refinements/1/ensure", f.admin, nil); code != 409 {
 		t.Fatal(code)

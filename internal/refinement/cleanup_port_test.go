@@ -46,11 +46,16 @@ func TestEpicResolutionDiscardsTheRoom(t *testing.T) {
 		move(qid, "REFINED", 200)
 		move(qid, "READY_FOR_DEV", 200)
 		f.must(201, "POST", "/refinements/"+id+"/designs", f.admin, map[string]any{"title": "A", "html": "<p>a</p>"})
+		f.must(201, "POST", "/refinements/"+id+"/prompt-attachments", f.admin,
+			map[string]any{"label": "x", "source": "PASTE", "dataBase64": b64(png)})
 		f.must(200, "PUT", "/refinements/"+id+"/prompt-draft", f.admin, map[string]any{"content": "{}"})
 		for _, status := range []string{"IMPLEMENTED", "VERIFYING", "VERIFIED"} {
 			move(qid, status, 200)
 			if d := f.must(200, "GET", "/refinements/"+id+"/designs", f.admin, nil)["designs"].([]any); len(d) != 1 {
 				t.Fatal(status, d)
+			}
+			if a := f.must(200, "GET", "/refinements/"+id+"/prompt-attachments", f.admin, nil)["attachments"].([]any); len(a) != 1 {
+				t.Fatal(status, a)
 			}
 			if d := f.must(200, "GET", "/refinements/"+id+"/prompt-draft", f.admin, nil)["draft"]; d == nil {
 				t.Fatal(status, "the draft went")

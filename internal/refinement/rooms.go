@@ -21,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -171,9 +172,16 @@ func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (Roo
 	return room, access.RequireProject(c, room.ProjectID)
 }
 
+// Wanted is the rule whether the room wants its agent, which the limit of
+// SessionsMax and the desk go by.
+func Wanted(d config.Desk, room Room, now time.Time) bool {
+	up := room.SessionState != nil && *room.SessionState != "STOPPED"
+	return d.RoomWanted(room.LastDemandAt, room.ReadySince, up, now)
+}
+
 // wanted: the room wants its session (Java RefinementSessions.wantsRunning).
 func (r Rooms) wanted(room Room, now time.Time) bool {
-	return r.D.Config.Desk.RoomWanted(room.LastDemandAt, room.ReadySince, now)
+	return Wanted(r.D.Config.Desk, room, now)
 }
 
 // running are the project's rooms that want their session.

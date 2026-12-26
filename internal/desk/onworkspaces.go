@@ -200,7 +200,7 @@ func (s *Service) wantedAgents(ctx context.Context, projectID string, row store.
 		}
 		keys[roomAgent(item.QualifiedID)] = r.EntityID
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: roomAgent(item.QualifiedID),
-			Surface: roomSurface, Description: e.Title, State: state(s.D.Config.Desk.RoomWanted(r.LastDemandAt, r.ReadySince, now)),
+			Surface: roomSurface, Description: e.Title, State: state(s.roomWants(r, nil, now)),
 			SessionID: text(r.SessionID),
 			Token:     workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: itoa(int(r.ID)), Entity: item.QualifiedID}})
 	}

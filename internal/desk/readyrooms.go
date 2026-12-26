@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -19,6 +20,15 @@ import (
 // doneRooms are the rooms that are to have no agent, by their id, each with
 // when it was last asked for.
 type doneRooms map[int64]*time.Time
+
+// roomWants: the room wants its agent. One the keeper did not find done after
+// its hour does, also stopped: it has a message to hear first.
+func (s *Service) roomWants(r store.Refinement, done doneRooms, now time.Time) bool {
+	if _, ok := done[r.ID]; ok {
+		return false
+	}
+	return refinement.Wanted(s.D.Config.Desk, r, now) || r.LastDemandAt != nil && s.D.Config.Desk.RoomDone(r.ReadySince, now)
+}
 
 // readAgents are the project's agents by name, read once in a pass.
 type readAgents func() (map[string]workspaces.RunningAgent, error)
@@ -84,14 +94,14 @@ func (s *Service) agentIsOver(ctx context.Context, r store.Refinement, name stri
 	if !s.D.Config.Desk.RoomDone(r.ReadySince, now) {
 		return false, nil
 	}
-	// Asked for after its hour, it goes an hour after its last use; else as
-	// soon as it has nothing left to do.
-	var idle time.Duration
+	// Asked for after its hour, it goes an hour after its last use; else soon
+	// after it has nothing left to do.
+	idle := config.RoomGrace
 	if r.LastDemandAt != nil && !r.LastDemandAt.Before(r.ReadySince.Add(config.RoomReadyFor)) {
 		idle = config.RoomReadyFor
-		if now.Sub(*r.LastDemandAt) < idle {
-			return false, nil
-		}
+	}
+	if r.LastDemandAt != nil && now.Sub(*r.LastDemandAt) < idle {
+		return false, nil
 	}
 	running, err := live()
 	if err != nil {

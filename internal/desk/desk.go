@@ -117,7 +117,7 @@ func (s *Service) wants(ctx context.Context, p store.Project, row *store.FrontDe
 		return false, err
 	}
 	for _, r := range rooms {
-		if _, gone := done[r.ID]; !gone && s.D.Config.Desk.RoomWanted(r.LastDemandAt, r.ReadySince, now) {
+		if s.roomWants(r, done, now) {
 			return true, nil
 		}
 	}
