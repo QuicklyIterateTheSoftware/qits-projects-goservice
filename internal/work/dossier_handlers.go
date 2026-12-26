@@ -37,11 +37,11 @@ func (s Service) createWorkDossierPage(ctx context.Context, call apigen.CreateWo
 		return apigen.CreateWorkDossierPage400(violation{field: "create.request.title", message: "must not be blank"}.report()), nil
 	}
 	c := caller.From(ctx)
-	owner, err := s.bound(ctx, c, call.QualifiedID())
+	owner, right, err := s.writable(ctx, c, call.QualifiedID())
 	if err != nil {
 		return none, err
 	}
-	p, err := s.createPage(ctx, owner, *title, body["body"], changedBy(c))
+	p, err := s.createPage(ctx, right, owner, *title, body["body"], changedBy(c))
 	if err != nil {
 		return none, err
 	}
@@ -62,7 +62,7 @@ func (s Service) getWorkDossierPage(ctx context.Context, call apigen.GetWorkDoss
 
 func (s Service) putWorkDossierPage(ctx context.Context, call apigen.PutWorkDossierPageCall) (none apigen.PutWorkDossierPageAnswer, _ error) {
 	c := caller.From(ctx)
-	owner, err := s.bound(ctx, c, call.QualifiedID())
+	owner, right, err := s.writable(ctx, c, call.QualifiedID())
 	if err != nil {
 		return none, err
 	}
@@ -78,7 +78,7 @@ func (s Service) putWorkDossierPage(ctx context.Context, call apigen.PutWorkDoss
 		}
 		version = &n
 	}
-	p, err := s.updatePage(ctx, owner, call.Page(), body["title"], body["body"], version, changedBy(c))
+	p, err := s.updatePage(ctx, right, owner, call.Page(), body["title"], body["body"], version, changedBy(c))
 	var stale staleWrite
 	if errors.As(err, &stale) {
 		return apigen.PutWorkDossierPage409(apigen.StalePage{Message: stale.msg, Current: &stale.current}), nil
@@ -91,7 +91,7 @@ func (s Service) putWorkDossierPage(ctx context.Context, call apigen.PutWorkDoss
 
 func (s Service) moveWorkDossierPage(ctx context.Context, call apigen.MoveWorkDossierPageCall) (none apigen.MoveWorkDossierPageAnswer, _ error) {
 	c := caller.From(ctx)
-	owner, err := s.bound(ctx, c, call.QualifiedID())
+	owner, right, err := s.writable(ctx, c, call.QualifiedID())
 	if err != nil {
 		return none, err
 	}
@@ -105,7 +105,7 @@ func (s Service) moveWorkDossierPage(ctx context.Context, call apigen.MoveWorkDo
 			return none, badRequest("position must be a whole number")
 		}
 	}
-	p, err := s.movePage(ctx, owner, call.Page(), position, changedBy(c))
+	p, err := s.movePage(ctx, right, owner, call.Page(), position, changedBy(c))
 	if err != nil {
 		return none, err
 	}
@@ -114,11 +114,11 @@ func (s Service) moveWorkDossierPage(ctx context.Context, call apigen.MoveWorkDo
 
 func (s Service) deleteWorkDossierPage(ctx context.Context, call apigen.DeleteWorkDossierPageCall) (none apigen.DeleteWorkDossierPageAnswer, _ error) {
 	c := caller.From(ctx)
-	owner, err := s.bound(ctx, c, call.QualifiedID())
+	owner, right, err := s.writable(ctx, c, call.QualifiedID())
 	if err != nil {
 		return none, err
 	}
-	err = s.deletePage(ctx, owner, call.Page(), changedBy(c))
+	err = s.deletePage(ctx, right, owner, call.Page(), changedBy(c))
 	if err != nil {
 		return none, err
 	}
@@ -136,13 +136,14 @@ func (s Service) inlineWorkDossierAsset(ctx context.Context, call apigen.InlineW
 		}
 	}
 	epic, err := s.figureEpic(ctx, call.QualifiedID())
+	var right access.Right
 	if err == nil {
-		err = access.RequireProject(caller.From(ctx), epic.ProjectID)
+		right, err = s.items().Allow(ctx, caller.From(ctx), epic.ProjectID, access.Change(epic.ID))
 	}
 	if err != nil {
 		return none, err
 	}
-	out, err := s.inline(ctx, epic, *body["sourceId"], *body["kind"])
+	out, err := s.inline(ctx, right, epic, *body["sourceId"], *body["kind"])
 	if err != nil {
 		return none, err
 	}

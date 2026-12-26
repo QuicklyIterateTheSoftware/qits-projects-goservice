@@ -89,6 +89,36 @@ func (d *Directory) Gone(ctx context.Context, p Project, items []Held) (map[stri
 
 func key(typ, id string) string { return typ + " " + strings.ToLower(id) }
 
+const kindStanding = "STANDING"
+
+// Agent is the ACTIVE agent with that id as a holder; nil for none. With
+// standing, one of another kind than STANDING is none either. When
+// qits-workspaces does not answer, or not clearly, it is Unavailable.
+func (d *Directory) Agent(ctx context.Context, id string, standing bool) (*Holder, error) {
+	if d == nil || d.Agents == nil {
+		return nil, &Unavailable{"qits-workspaces", errNotConfigured}
+	}
+	a, err := d.Agents.AgentByID(ctx, id)
+	switch {
+	case err != nil:
+	case a == nil:
+		return nil, nil
+	case !strings.EqualFold(a.AgentID, id):
+		err = errors.New("the answer is about another agent")
+	case a.State == "":
+		err = errors.New("the agent has no state")
+	case standing && a.Kind == "":
+		err = errors.New("the agent has no kind")
+	}
+	if err != nil {
+		return nil, &Unavailable{"qits-workspaces", err}
+	}
+	if a.State != stateActive || standing && a.Kind != kindStanding || a.DisplayName() == "" {
+		return nil, nil
+	}
+	return &Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, a.DisplayName()}, nil
+}
+
 // active: qits-workspaces knows the agent and it is ACTIVE.
 func (d *Directory) active(ctx context.Context, id string) (bool, error) {
 	a, err := d.Agents.AgentByID(ctx, id)

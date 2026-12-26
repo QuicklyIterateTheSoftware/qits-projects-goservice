@@ -31,6 +31,9 @@ func (rooms Rooms) listProjectRefinements(ctx context.Context, call apigen.ListP
 
 func (rooms Rooms) startWorkRefinement(ctx context.Context, call apigen.StartWorkRefinementCall) (none apigen.StartWorkRefinementAnswer, _ error) {
 	e, err := rooms.item(ctx, call.QualifiedID())
+	if err == nil {
+		_, err = access.Items{D: rooms.D}.Allow(ctx, caller.From(ctx), e.ProjectID, access.Change(e.ID))
+	}
 	if err != nil {
 		return none, err
 	}
@@ -137,7 +140,7 @@ func (rooms Rooms) listRefinementDesigns(ctx context.Context, call apigen.ListRe
 }
 
 func (rooms Rooms) addRefinementDesign(ctx context.Context, call apigen.AddRefinementDesignCall) (none apigen.AddRefinementDesignAnswer, _ error) {
-	found, err := rooms.projectRoom(ctx, call.ID())
+	found, right, err := rooms.designRoom(ctx, call.ID())
 	if err != nil {
 		return none, err
 	}
@@ -145,7 +148,7 @@ func (rooms Rooms) addRefinementDesign(ctx context.Context, call apigen.AddRefin
 	if err != nil {
 		return none, err
 	}
-	out, err := rooms.addDesign(ctx, found, req, createdBy(caller.From(ctx)))
+	out, err := rooms.addDesign(ctx, right, found, req, createdBy(caller.From(ctx)))
 	if err != nil {
 		return none, err
 	}
@@ -165,7 +168,7 @@ func (rooms Rooms) getRefinementDesign(ctx context.Context, call apigen.GetRefin
 }
 
 func (rooms Rooms) updateRefinementDesign(ctx context.Context, call apigen.UpdateRefinementDesignCall) (none apigen.UpdateRefinementDesignAnswer, _ error) {
-	found, err := rooms.projectRoom(ctx, call.ID())
+	found, right, err := rooms.designRoom(ctx, call.ID())
 	if err != nil {
 		return none, err
 	}
@@ -173,7 +176,7 @@ func (rooms Rooms) updateRefinementDesign(ctx context.Context, call apigen.Updat
 	if err != nil {
 		return none, err
 	}
-	out, err := rooms.updateDesign(ctx, found, call.DesignID(), req)
+	out, err := rooms.updateDesign(ctx, right, found, call.DesignID(), req)
 	var stale staleWrite
 	if errors.As(err, &stale) {
 		return apigen.UpdateRefinementDesign409(apigen.StaleDesign{Message: stale.msg, Current: stale.current}), nil
@@ -310,18 +313,20 @@ func (rooms Rooms) deleteRefinementPromptAttachment(ctx context.Context, call ap
 	return apigen.DeleteRefinementPromptAttachment204(), nil
 }
 
-// projectRoom reaches the room, then binds the caller to its project: the
-// designs' writes (Java RefinementDesignController.add and update).
-func (rooms Rooms) projectRoom(ctx context.Context, id string) (Room, error) {
-	found, err := rooms.reach(ctx, caller.From(ctx), id)
+// designRoom reaches the room, its item the caller's to change: the designs'
+// writes (Java RefinementDesignController.add and update).
+func (rooms Rooms) designRoom(ctx context.Context, id string) (Room, access.Right, error) {
+	c := caller.From(ctx)
+	found, err := rooms.reach(ctx, c, id)
 	if err != nil {
-		return found, err
+		return found, access.Right{}, err
 	}
-	return found, access.RequireProject(caller.From(ctx), found.ProjectID)
+	right, err := access.Items{D: rooms.D}.Allow(ctx, c, found.ProjectID, access.Change(found.EntityID))
+	return found, right, err
 }
 
-// item is the work item the path names, the caller bound to it and its
-// project (Java WorkRefinementController).
+// item is the work item the path names, the caller bound to it and reading in
+// its project (Java WorkRefinementController).
 func (rooms Rooms) item(ctx context.Context, named string) (store.Entity, error) {
 	c := caller.From(ctx)
 	e, err := resolve.Entity(ctx, rooms.q(), named)
@@ -335,7 +340,7 @@ func (rooms Rooms) item(ctx context.Context, named string) (store.Entity, error)
 	if err := access.RequireEntity(c, item.ID, item.QualifiedID); err != nil {
 		return e, err
 	}
-	return e, access.RequireProject(c, e.ProjectID)
+	return e, access.RequireRead(c, e.ProjectID)
 }
 
 // viewed is view where the document lets a room be null.

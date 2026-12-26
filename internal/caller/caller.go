@@ -30,11 +30,26 @@ const (
 	ClaimProject     = "project"
 	ClaimContextKind = "context_kind"
 	ClaimEntity      = "entity"
+	// ClaimAgent is the id of a work agent or an ad-hoc agent, ClaimAgentID
+	// that of any agent.
+	ClaimAgent   = "agent"
+	ClaimAgentID = "agent_id"
 	// ProjectAgentContextKind is a long-running project agent's context_kind.
 	ProjectAgentContextKind = "project-agent"
 	// DeskContextKind is the platform's delivery desk's context_kind.
 	DeskContextKind = "desk-delivery"
+	// The context_kind of a work agent's and an ad-hoc agent's token, and of
+	// one with qits:admin-agent.
+	workspaceContextKind      = "workspace"
+	workspaceAdminContextKind = "workspace-admin"
+	namedAgentContextKind     = "named-agent"
+	refinementContextKind     = "refinement"
 )
+
+// agentKinds are the context_kinds of the agents whose token may lack the
+// project claim (qits-5427). No other token without it is an agent's.
+var agentKinds = []string{workspaceContextKind, workspaceAdminContextKind, ProjectAgentContextKind, namedAgentContextKind,
+	refinementContextKind, "desk-session"}
 
 // Caller is the checked caller of one request.
 type Caller struct {
@@ -142,11 +157,65 @@ func (c Caller) Name() string {
 // a UUID, else its principal's name (Java EntitiesPrincipal.commentAuthor); ""
 // for none. A comment's author and an image's uploader are this name.
 func (c Caller) Author() string {
-	if a := c.Claim("agent"); agentID.MatchString(a) {
+	if a := c.Claim(ClaimAgent); agentID.MatchString(a) {
 		return a
 	}
 	return c.Name()
 }
+
+// NamesNoProject is true for the token of one of agentKinds that has no
+// project claim. One whose claims agent and agent_id name two agents is
+// nobody's, so it is false for it.
+func (c Caller) NamesNoProject() bool {
+	if !c.noProject() || !slices.Contains(agentKinds, c.Claim(ClaimContextKind)) {
+		return false
+	}
+	a, id := c.Claim(ClaimAgent), c.Claim(ClaimAgentID)
+	return a == "" || id == "" || strings.EqualFold(a, id)
+}
+
+// IsFreeAgent is true for an agent that is bound to no project (qits-5427):
+// NamesNoProject, with qits:agent and none of the wider roles, and not the
+// desk. It may read, comment and create in every project; what it may change
+// follows the items it holds (access.Items).
+func (c Caller) IsFreeAgent() bool {
+	return c.NamesNoProject() && c.IsBoundAgent(Admin, AdminAgent, System) && !c.IsDesk()
+}
+
+// HolderID is the id by which an agent without the project claim holds items:
+// the claim agent, else, for a project agent only, agent_id. "" for an agent
+// that holds none by an id: a named agent, a refinement room, a desk session.
+func (c Caller) HolderID() string {
+	if !c.NamesNoProject() {
+		return ""
+	}
+	var id string
+	switch c.Claim(ClaimContextKind) {
+	case workspaceContextKind, workspaceAdminContextKind:
+		id = c.Claim(ClaimAgent)
+	case ProjectAgentContextKind:
+		if id = c.Claim(ClaimAgent); !agentID.MatchString(id) {
+			id = c.Claim(ClaimAgentID)
+		}
+	}
+	if !agentID.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
+// RefinedEntity is the item a refinement room's token names, by its id or its
+// qualified id; "" for any other token.
+func (c Caller) RefinedEntity() string {
+	if c.Claim(ClaimContextKind) != refinementContextKind {
+		return ""
+	}
+	bound, _ := c.BoundEntity()
+	return bound
+}
+
+// IsNamedAgent is a named agent's token, as the UI builder's.
+func (c Caller) IsNamedAgent() bool { return c.Claim(ClaimContextKind) == namedAgentContextKind }
 
 var agentID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 

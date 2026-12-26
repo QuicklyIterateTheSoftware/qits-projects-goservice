@@ -302,3 +302,16 @@ func TestEnsureAgentConfigRepository(t *testing.T) {
 		t.Fatalf("githost down: %d", code)
 	}
 }
+
+// The configuration repository is a write of the project: an agent whose
+// token names no project does not make it (qits-5427).
+func TestAgentConfigRepositoryNeedsTheProject(t *testing.T) {
+	env := testkit.Start(t)
+	if err := store.New(env.Deps.DB).InsertProject(t.Context(), store.InsertProjectParams{ID: "p-x", Name: "x", Slug: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	free := env.Idp.MintClaims(t, map[string]any{"context_kind": "project-agent", "agent_id": "0196a000-0000-7000-8000-0000000000aa"}, "qits:agent")
+	if code, raw := env.Call(t, "POST", base+"/p-x/agent-config-repository", free, nil); code != 403 {
+		t.Fatalf("%d %s", code, raw)
+	}
+}

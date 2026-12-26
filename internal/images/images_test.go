@@ -292,3 +292,23 @@ func TestDeletingTheProjectDeletesItsImages(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+// An agent whose token names no project adds and reads in every one, and
+// deletes what it uploaded (qits-5427).
+func TestAgentWithoutAProject(t *testing.T) {
+	f := setup(t)
+	free := func(kind, agent string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"context_kind": kind, "agent": agent, "sub": "tok"}, "qits:agent")
+	}
+	a, b := free("workspace", agentA), free("workspace", agentB)
+	for _, project := range []string{"alpha", "beta"} {
+		id := f.upload(project, a, pngBytes, nil)["id"].(string)
+		f.must(200, "GET", "/images/"+id, b, nil)
+		f.must(403, "DELETE", "/images/"+id, b, nil)
+		f.refused(404, "No such image", "GET", "/images/"+id, free("ci-run", agentA), nil)
+		f.refused(403, "own project", "POST", "/projects/"+project+"/images", free("ci-run", agentA), map[string]any{"dataBase64": b64(pngBytes)})
+		if status, _ := f.call("DELETE", "/images/"+id, a, nil); status/100 != 2 {
+			t.Fatal(status)
+		}
+	}
+}

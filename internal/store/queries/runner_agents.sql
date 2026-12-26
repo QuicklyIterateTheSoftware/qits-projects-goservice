@@ -13,3 +13,6 @@ select * from runner_agent where project_id = @project_id and name = @name;
 
 -- name: FindRunnerAgentBySubject :one
 select * from runner_agent where project_id = @project_id and token_subject = @token_subject::text limit 1;
+
+-- name: FindRunnerAgentOfAnyProject :one
+select * from runner_agent where token_subject = @token_subject::text order by project_id, name limit 1;

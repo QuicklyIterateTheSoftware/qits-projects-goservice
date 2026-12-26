@@ -166,7 +166,8 @@ type Workspaces interface {
 // the project's front desk (Java NamedAgentCaller).
 type NamedAgents interface {
 	// Resolve is the name the subject goes by in the project; ok is false
-	// when it is none of the project's agents.
+	// when it is none of the project's agents. A projectID of "" looks among
+	// the agents of every project.
 	Resolve(ctx context.Context, projectID, subject string) (name string, ok bool)
 }
 

@@ -33,6 +33,8 @@ type Holder struct {
 	Type, ID, Name string
 }
 
+func (h Holder) is(o Holder) bool { return h.Type == o.Type && strings.EqualFold(h.ID, o.ID) }
+
 // Person is one user of qits-idp.
 type Person struct {
 	Subject  string `json:"subject"`
@@ -55,6 +57,9 @@ type Agents interface {
 // Project is the item's project.
 type Project struct {
 	ID, Slug string
+	// Also are agents that can hold an item of the project beside its own ones:
+	// the calling agent, which takes items of every project (qits-5427).
+	Also []Holder
 }
 
 // Refused is an assignee that names nobody, or more than one.
@@ -242,6 +247,11 @@ func (d *Directory) candidates(ctx context.Context, p Project, typ string, fresh
 		if agents, err = d.machines(ctx, p.Slug, fresh); err != nil {
 			return nil, nil, err
 		}
+		for _, h := range p.Also {
+			if !slices.ContainsFunc(agents, h.is) {
+				agents = append(agents, h)
+			}
+		}
 	}
 	return users, agents, nil
 }
@@ -302,6 +312,9 @@ func (d *Directory) ByID(ctx context.Context, p Project, typ, id string) (Holder
 }
 
 func (d *Directory) agentByID(ctx context.Context, p Project, id string) (Holder, error) {
+	if i := slices.IndexFunc(p.Also, Holder{Type: apigen.AssigneeTypeAgent.String(), ID: id}.is); i >= 0 {
+		return p.Also[i], nil
+	}
 	if d == nil || d.Agents == nil {
 		return Holder{}, &Unavailable{"qits-workspaces", errNotConfigured}
 	}
