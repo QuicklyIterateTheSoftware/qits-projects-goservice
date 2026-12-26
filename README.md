@@ -174,7 +174,11 @@ read that gave none, it reads the harness report of the workspace its agents run
 nothing prompts it on a schedule.
 
 **Named agents**: `desk` (surface `project.work`, the desk's own session) and `ui-builder` (surface
-`project.ui-builder`). `NamedAgentStateChanged` is published when an agent's state moves, off the
+`project.ui-builder`). The desk is kept running. The UI builder is stopped after an hour without use
+(`QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT`, qits-5412): nobody asked for it, it has no message it has not
+heard, and it neither works nor ended a turn within that time. Its session id stays, so opening or
+prompting it goes on with its conversation. While the agents cannot be read, a pass that would have to
+know changes nothing. `NamedAgentStateChanged` is published when an agent's state moves, off the
 request; one look per project runs at a time in a process, so an older reading never follows a newer
 one.
 
@@ -614,6 +618,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk image, reported by `/pins`. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
 | `QITS_PROJECTS_AGENT_IDLE_TIMEOUT` | How long a use keeps a desk, a room or an agent wanted. Default `4h`; zero or less turns the idle rule off (a use keeps it wanted for good), as in Java. |
+| `QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT` | How long the UI builder runs on after its last use. Default `1h`; zero or less keeps it running for as long as its desk. |
 
 A missing required setting stops the start, with an error that names it. There is no flag that
 lets the service start without them.

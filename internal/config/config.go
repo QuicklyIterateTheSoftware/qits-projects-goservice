@@ -114,6 +114,10 @@ type Desk struct {
 	// default 4h). Zero or less there disables the idle rule: it is kept
 	// as Never. Unset (0) here is the default; read it through Recent.
 	IdleTimeout time.Duration
+	// UIBuilderIdleTimeout is how long the UI builder runs on after its last
+	// use (QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT, default 1h). Never and 0 are
+	// as in IdleTimeout; read it through UIBuilderIdle.
+	UIBuilderIdleTimeout time.Duration
 	// SweepInterval is how often the keeper runs
 	// (QITS_PROJECTS_DESK_SWEEP_INTERVAL, default 1m).
 	SweepInterval time.Duration
@@ -199,6 +203,9 @@ func loadDesk(domain string) (Desk, error) {
 	if d.IdleTimeout, err = switchable("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", DefaultIdleTimeout); err != nil {
 		return Desk{}, err
 	}
+	if d.UIBuilderIdleTimeout, err = switchable("QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT", DefaultUIBuilderIdleTimeout); err != nil {
+		return Desk{}, err
+	}
 	if d.SweepInterval, err = duration("QITS_PROJECTS_DESK_SWEEP_INTERVAL", time.Minute); err != nil {
 		return Desk{}, err
 	}
@@ -270,6 +277,9 @@ const Never time.Duration = -1
 // DefaultIdleTimeout is IdleTimeout when it is not set.
 const DefaultIdleTimeout = 4 * time.Hour
 
+// DefaultUIBuilderIdleTimeout is UIBuilderIdleTimeout when it is not set.
+const DefaultUIBuilderIdleTimeout = time.Hour
+
 // switchable is a duration setting whose zero or less is Never.
 func switchable(name string, def time.Duration) (time.Duration, error) {
 	v := strings.TrimSpace(os.Getenv(name))
@@ -299,6 +309,11 @@ func orDefault(d, def time.Duration) time.Duration {
 
 // Idle is the idle timeout; 0 when the idle rule is off.
 func (d Desk) Idle() time.Duration { return orDefault(d.IdleTimeout, DefaultIdleTimeout) }
+
+// UIBuilderIdle is the UI builder's idle timeout; 0 when its rule is off.
+func (d Desk) UIBuilderIdle() time.Duration {
+	return orDefault(d.UIBuilderIdleTimeout, DefaultUIBuilderIdleTimeout)
+}
 
 // Recent: t is set and within the idle timeout, or the idle rule is off.
 func (d Desk) Recent(t *time.Time, now time.Time) bool {
