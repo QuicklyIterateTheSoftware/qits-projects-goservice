@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"qits.wohlben.eu/qits-integrations-golib/db"
 )
 
@@ -106,16 +108,26 @@ func TestTheWorkOfAllProjects(t *testing.T) {
 type queries struct {
 	mu   sync.Mutex
 	sent []pgx.TraceQueryStartData
+	// rows is how many rows each list of all projects read from the database.
+	rows []int64
 }
+
+type listing struct{}
 
 func (q *queries) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.sent = append(q.sent, d)
-	return ctx
+	return context.WithValue(ctx, listing{}, strings.Contains(d.SQL, "ListEntityRows"))
 }
 
-func (*queries) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (q *queries) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryEndData) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if ctx.Value(listing{}) == true {
+		q.rows = append(q.rows, d.CommandTag.RowsAffected())
+	}
+}
 
 // The app asks for the open issues on every page: with thousands of items in
 // many projects the read takes a few queries, finds its rows by an index and
@@ -158,22 +170,51 @@ func TestTheOpenIssuesOfAllProjectsAreCheap(t *testing.T) {
 	if len(seen.sent) > 7 {
 		t.Errorf("%d queries for %d projects", len(seen.sent), 21)
 	}
-	var plan strings.Builder
-	for _, s := range seen.sent {
-		if !strings.Contains(s.SQL, "ListProjectEntityRows") {
-			continue
-		}
-		rows, err := pool.Query(ctx, "explain "+s.SQL, s.Args...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			t.Fatal(err)
-		}
-		plan.WriteString(strings.Join(lines, "\n"))
+	// list() filters again, so only the rows read prove that the database filters.
+	if fmt.Sprint(seen.rows) != "[61]" {
+		t.Errorf("the database answers %v rows for 61 open issues", seen.rows)
 	}
-	if !strings.Contains(plan.String(), "idx_entity_archetype_status") {
-		t.Errorf("the open issues are not found by their index:\n%s", plan.String())
+
+	// Postgres may plan once for all callers: the plan that knows no value uses
+	// the index too, as does the one of a project's own list.
+	f.must(200, "GET", "/projects/beta/work", f.admin, nil)
+	plans := map[string]string{"-- name: ListEntityRowsByStatus ": "idx_entity_archetype_status", "-- name: ListProjectEntityRows ": "idx_entity_project"}
+	for name, index := range plans {
+		at := slices.IndexFunc(seen.sent, func(d pgx.TraceQueryStartData) bool { return strings.HasPrefix(d.SQL, name) })
+		if at < 0 {
+			t.Fatalf("%s is not asked", name)
+		}
+		var lines []string
+		err := pool.AcquireFunc(ctx, func(c *pgxpool.Conn) error {
+			read, err := c.Conn().PgConn().Exec(ctx, "explain (generic_plan) "+seen.sent[at].SQL).ReadAll()
+			for _, r := range read {
+				for _, row := range r.Rows {
+					lines = append(lines, string(row[0]))
+				}
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan := strings.Join(lines, "\n"); !strings.Contains(plan, index) {
+			t.Errorf("%s does not use %s:\n%s", name, index, plan)
+		}
+	}
+
+	// Without a limit the list is cut at 200, in the database; a filter that runs
+	// after it sees every row.
+	exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, priority, error_issue, created_at, updated_at)
+		select 'd-' || g, 'p-1', 'ISSUE', 1000 + g, 'Closed', 'closed', 'closed-' || g, 'OBSOLETE', 0, case when g > 250 then repeat('a', 32) end,
+			now() + g * interval '1 second', now() from generate_series(1, 255) g`)
+	for query, want := range map[string][2]int{
+		"?status=OBSOLETE": {200, 200}, "?archetype=ISSUE&status=OBSOLETE": {200, 200}, "?status=OBSOLETE&limit=3": {3, 3},
+		"?status=OBSOLETE&errorIssue=" + strings.Repeat("a", 32): {5, 255}, "?status=OBSOLETE&order=priority": {200, 255},
+	} {
+		seen.rows = nil
+		got := f.must(200, "GET", "/work"+query, f.admin, nil)["entities"].([]any)
+		if len(got) != want[0] || fmt.Sprint(seen.rows) != fmt.Sprintf("[%d]", want[1]) {
+			t.Errorf("%s: %d items of %v rows, want %v", query, len(got), seen.rows, want)
+		}
 	}
 }

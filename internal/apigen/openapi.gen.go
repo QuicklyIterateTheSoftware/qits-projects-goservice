@@ -6154,8 +6154,8 @@ func (c ListWorkCall) ErrorIssue() string { return c.isListWorkCall.Text("query"
 // HasErrorIssue reports whether the call has the parameter errorIssue, be it empty.
 func (c ListWorkCall) HasErrorIssue() bool { return c.isListWorkCall.Given("query", "errorIssue") }
 
-// Limit is the query parameter limit. At most this many items (1 to 200), the first after
-// filtering and ordering.
+// Limit is the query parameter limit. At most this many items (1 to 200, by default 200), the
+// first after filtering and ordering.
 func (c ListWorkCall) Limit() (*int64, error) {
 	return apicall.Optional(c.isListWorkCall, "query", "limit", apicall.Int64)
 }

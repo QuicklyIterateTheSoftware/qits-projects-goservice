@@ -7998,8 +7998,9 @@ paths:
       description: "The rows of GET /projects/api/projects/{project}/work of every\
         \ project, flat and oldest first; projectSlug names the project of each. It\
         \ needs at least one of archetype, status and assigneeId: the work of all\
-        \ projects is never answered whole. The other filters, order and limit are\
-        \ those of one project's list. Every role that may read one project's work\
+        \ projects is never answered whole. The other filters and order are those\
+        \ of one project's list. It answers at most limit items, 200 without one:\
+        \ the first after filtering and ordering. Every role that may read one project's work\
         \ may read all."
       operationId: listWork
       parameters:
@@ -8032,8 +8033,8 @@ paths:
           type: string
         name: errorIssue
         in: query
-      - description: "At most this many items (1 to 200), the first after filtering\
-          \ and ordering."
+      - description: "At most this many items (1 to 200, by default 200), the first after\
+          \ filtering and ordering."
         schema:
           maximum: 200
           minimum: 1

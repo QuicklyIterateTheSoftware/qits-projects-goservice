@@ -142,7 +142,8 @@ func flag(name string, v *string) (bool, error) {
 const maxListLimit = 200
 
 // list is GET /projects/{project}/work (Java WorkEntityDoors.list) and, without
-// a project, GET /work: the same rows of every project, oldest first.
+// a project, GET /work: the same rows of every project, oldest first, at most
+// maxListLimit.
 func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Summary, error) {
 	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
 		return nil, badRequest(errorIssueMalformed(*lq.errorIssue))
@@ -241,7 +242,17 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Sum
 	if project != nil {
 		rows, err = s.treeOrder(ctx, p.ID)
 	} else {
-		rows, slugs, err = s.acrossProjects(ctx, kind, word, holderID)
+		if limit == 0 {
+			limit = maxListLimit
+		}
+		// The database cuts the list too, unless what follows filters or orders it.
+		var most *int64
+		if lq.order == nil && parentID == "" && closedAs == "" && successorID == "" && tag == "" && lq.errorIssue == nil &&
+			holder == "" && !takeable && !activeOnly {
+			n := int64(limit)
+			most = &n
+		}
+		rows, slugs, err = s.acrossProjects(ctx, kind, word, holderID, most)
 	}
 	if err != nil {
 		return nil, err
@@ -335,7 +346,7 @@ func backlogLess(a, b *row) bool {
 func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error) {
 	q := s.q()
 	read, err := q.ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
-		Excerpted: excerpted, Lead: leadLimit, ProjectID: &projectID,
+		Excerpted: excerpted, Lead: leadLimit, ProjectID: projectID,
 	})
 	if err != nil {
 		return nil, err
@@ -385,20 +396,35 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 }
 
 // acrossProjects are the list rows of every project with this archetype, status
-// and holder ("" for any), oldest first, and the slugs of their projects by id.
-// The database filters: the app asks for the open issues on every page.
-func (s Service) acrossProjects(ctx context.Context, archetype, status, assigneeID string) ([]*row, map[string]string, error) {
+// and holder ("" for any), oldest first, at most most of them (nil for all), and
+// the slugs of their projects by id. The database filters: the app asks for the
+// open issues on every page.
+func (s Service) acrossProjects(ctx context.Context, archetype, status, assigneeID string, most *int64) ([]*row, map[string]string, error) {
 	q := s.q()
-	read, err := q.ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
-		Excerpted: excerpted, Lead: leadLimit, Archetype: optional(archetype), Status: optional(status), AssigneeID: optional(assigneeID),
-	})
-	if err != nil {
-		return nil, nil, err
+	var es []store.Entity
+	if archetype != "" && status != "" {
+		read, err := q.ListEntityRowsByStatus(ctx, store.ListEntityRowsByStatusParams{
+			Excerpted: excerpted, Lead: leadLimit, Archetype: archetype, Status: status, AssigneeID: optional(assigneeID), Most: most,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, e := range read {
+			es = append(es, listEntity(store.ListProjectEntityRowsRow(e)))
+		}
+	} else {
+		read, err := q.ListEntityRows(ctx, store.ListEntityRowsParams{
+			Excerpted: excerpted, Lead: leadLimit, Archetype: optional(archetype), Status: optional(status), AssigneeID: optional(assigneeID), Most: most,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, e := range read {
+			es = append(es, listEntity(store.ListProjectEntityRowsRow(e)))
+		}
 	}
-	es := make([]store.Entity, len(read))
 	var projects []string
-	for i, e := range read {
-		es[i] = listEntity(e)
+	for _, e := range es {
 		if !slices.Contains(projects, e.ProjectID) {
 			projects = append(projects, e.ProjectID)
 		}
