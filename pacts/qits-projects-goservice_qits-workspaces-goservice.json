@@ -1655,24 +1655,24 @@
       "response": {
         "body": {
           "content": {
-            "grantable": 3,
+            "grantable": 1,
             "held": 3,
             "queued": 0,
             "targets": [
               {
-                "detail": "",
+                "detail": "not used for new workspaces while placement nodes are listed",
                 "grantable": 2,
                 "held": 1,
                 "name": "lab"
               },
               {
-                "detail": "",
+                "detail": "not used for new workspaces while placement nodes are listed",
                 "grantable": 2,
                 "held": 1,
                 "name": "lab"
               },
               {
-                "detail": "",
+                "detail": "not used for new workspaces while placement nodes are listed",
                 "grantable": 2,
                 "held": 1,
                 "name": "lab"
