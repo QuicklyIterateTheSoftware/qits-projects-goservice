@@ -392,6 +392,7 @@ erDiagram
     text label "not null"
     timestamptz last_demand_at
     text project_id "not null"
+    timestamptz ready_since
     text repository_id "not null"
     text session_command_id
     text session_detail

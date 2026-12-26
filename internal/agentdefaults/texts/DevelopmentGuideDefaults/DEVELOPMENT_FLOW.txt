@@ -381,9 +381,10 @@ phase it blocks, so the next transition clears it. Moving a status back corrects
 a claim that turned out wrong; it is never how a phase reports that it failed.
 A verification that finds a defect it can fix is not stuck either: fix it on
 the same branch, release it and verify again, with the item left at
-VERIFYING. Block only for what you cannot resolve yourself — a decision only
-a person can make, an API your credential cannot use, or someone else's
-unreleased work. If the work is not stuck but has been decided against,
+VERIFYING. With subagents, the verifier reports the defect and does not fix it:
+the fix and the next verification each go to a fresh one. Block only for what
+you cannot resolve yourself — a decision only a person can make, an API your
+credential cannot use, or someone else's unreleased work. If the work is not stuck but has been decided against,
 **drop the ticket**: `DROPPED` is reachable from
 every status that is not already closed, and it is what stops abandoned work
 from sitting at `REFINED` looking like work that is ready to be picked up. A

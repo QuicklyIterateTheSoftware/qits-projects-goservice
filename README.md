@@ -72,7 +72,7 @@ cutover must connect them.
 `internal/refinement` (Java's `refinementhost` and the refinement controllers). A room belongs to
 one REPORTED epic or ticket, holds its designs, prompt draft and images, and is a session of the
 project's front desk. Java's limits stay: 4 rooms wanted at once per project (409
-`REFINEMENT_SESSIONS_FULL`), 4 hours of idle before a room is no longer wanted, a design of at most
+`REFINEMENT_SESSIONS_FULL`), 4 hours of idle before a room is no longer wanted (one hour once its item is ready for dev), a design of at most
 4 194 304 bytes, an image or a draft of at most 2 097 152. An image must be PNG or JPEG by its
 bytes.
 
@@ -84,16 +84,23 @@ bytes.
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
   id, the landing app reads only qits-workspaces' processes. Storing it here would have no reader
   (qits-3455 leaves it; the cutover decides who answers that path).
+- **The agent goes an hour after its item is ready for dev** (qits-5413). The desk's keeper keeps in
+  `refinement.ready_since` when it first saw the item at READY_FOR_DEV or later, and clears it when the item
+  is before that again. An hour later the room's agent is removed at qits-workspaces, once it neither works
+  nor has a message it has not heard, and was not used for 10 minutes, and the room no longer counts towards the 4; while the agents cannot
+  be read, none is removed. The room stays, and opening it starts an agent with the earlier conversation,
+  which goes an hour after its last use. `config.Desk.RoomWanted` is the rule whether a room wants its agent.
 - **A room's token is minted by qits-workspaces**, as every agent's. The sweep, at start and every
-  hour, discards rooms whose item is gone.
-- **The work APIs discard rooms through `app.Deps.Refinements`**: the status move to a resolved
-  status and the delete. The batch transition and PUT do not, as in Java.
+  hour, discards rooms whose item is gone, DONE or DROPPED.
+- **The work APIs discard rooms through `app.Deps.Refinements`**: every move to DONE or
+  DROPPED (by status, batch transition, PUT or the platform itself) and the delete. Until then its designs,
+  images and draft stay, for who verifies the item; Java ends a room at IMPLEMENTED.
 - **An epic's dossier inlines figures** from its room through `app.Deps.Figures`.
 - **Events.** Each debounced room hint (session, chat, draft, images, designs) and each open and
   discard publish `RefinementRoomChanged`, off the request.
 
 The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps, but for the token
-columns, which `V0023__drop_the_desk_token_columns.sql` dropped. The import copies the rows as they
+columns, which `V0023__drop_the_desk_token_columns.sql` dropped, and `ready_since` (`V0025`). The import copies the rows as they
 are, then moves the identity sequence of `refinement.id` past the highest id.
 
 ## The image store (qits-5210)

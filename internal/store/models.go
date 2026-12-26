@@ -399,6 +399,7 @@ type Refinement struct {
 	SessionState     *string
 	SessionDetail    *string
 	SessionCommandID *string
+	ReadySince       *time.Time
 }
 
 type RefinementDesign struct {

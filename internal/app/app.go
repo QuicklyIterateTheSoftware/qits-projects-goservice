@@ -100,7 +100,7 @@ type Deps struct {
 	// epic's dossier to inline; nil is NoFigures, which knows no room.
 	// refinement.Attach sets it.
 	Figures Figures
-	// Refinements discards the refinement room of a work item that resolves
+	// Refinements discards the refinement room of a work item that closes
 	// or is deleted; nil is NoRooms, which knows none. refinement.Attach
 	// sets it.
 	Refinements Rooms
@@ -204,7 +204,7 @@ func (d *Deps) Sources() Figures {
 }
 
 // Rooms are the refinement rooms as the work APIs need them (Java
-// EntityResolutions): the room of an item that resolves or is deleted goes
+// EntityResolutions): the room of an item that closes or is deleted goes
 // first. DiscardOf never fails: it logs what goes wrong.
 type Rooms interface {
 	DiscardOf(ctx context.Context, entityID string)
