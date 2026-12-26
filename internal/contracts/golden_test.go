@@ -68,6 +68,8 @@ var served = []string{
 	"listWrapperClosings",
 	// qits-5036: the work whose holder is gone.
 	"listOrphanedWork",
+	// qits-5417: the work of all projects.
+	"listWork",
 	// qits-5210: the image store.
 	"addImage", "getImage", "getImageContent", "deleteImage",
 }

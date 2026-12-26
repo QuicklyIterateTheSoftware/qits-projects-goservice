@@ -20,6 +20,7 @@
         {
           "source": "work-verified",
           "itemRef": "contract-00000001-1580",
+          "projectSlug": "contract-00000001",
           "label": "Desk triggers read door",
           "cause": "tok-workspace-agent-contract",
           "commentId": null,
@@ -31,6 +32,7 @@
         {
           "source": "approval-needed",
           "itemRef": "contract-service-rr-7",
+          "projectSlug": "contract-00000001",
           "label": "Release qits-1580; waits on manual-review: a person approves",
           "cause": "fold 5eed5eed",
           "commentId": null,

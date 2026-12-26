@@ -125,6 +125,20 @@ func TestDeskTriggerMessages(t *testing.T) {
 	if line := events[0].(map[string]any); line["itemRef"] != "alpha-1" || strings.Contains(fmt.Sprint(line), "16040000-0000-4000-8000-000000000031") {
 		t.Fatal(line)
 	}
+	// Each line names the project it is about: the window's, unless it has its own (qits-5417).
+	f.sql(`insert into project (id, name, slug) values ('p-other', 'Other', 'other')`)
+	f.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, project_id, event_id, occurred_at, admitted_at)
+		values ('16040000-0000-4000-8000-000000000012', '16040000-0000-4000-8000-000000000003', 'approval-needed', 'some-service-rr-1', 'p-other',
+		'16040000-0000-4000-8000-000000000022', $1, $1)`, opened)
+	slugs := map[string]any{}
+	for _, m := range f.must(200, "GET", "/projects/p-alpha/desk-triggers", f.admin, nil)["messages"].([]any) {
+		for _, e := range m.(map[string]any)["events"].([]any) {
+			slugs[e.(map[string]any)["itemRef"].(string)] = e.(map[string]any)["projectSlug"]
+		}
+	}
+	if fmt.Sprint(slugs) != "map[alpha-1:alpha some-service-rr-1:other]" {
+		t.Fatal(slugs)
+	}
 	// An agent reads only its own project's messages, a 403 after the 404 (Java
 	// AgentAccess.requireCallerProject, qits-3454).
 	agent := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-agent", "project": "p-beta"}, "qits:agent")
