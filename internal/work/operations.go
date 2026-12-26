@@ -46,6 +46,11 @@ func (a API) CreateWorkChild(ctx context.Context, call apigen.CreateWorkChildCal
 	return app.Refusals[apigen.CreateWorkChildAnswer]{400: apigen.CreateWorkChild400, 403: apigen.CreateWorkChild403, 404: apigen.CreateWorkChild404, 409: apigen.CreateWorkChild409, 413: apigen.CreateWorkChild413, 503: apigen.CreateWorkChild503}.Of(a.createWorkChild(ctx, call))
 }
 
+// ListWork answers GET /projects/api/work.
+func (a API) ListWork(ctx context.Context, call apigen.ListWorkCall) (apigen.ListWorkAnswer, error) {
+	return app.Refusals[apigen.ListWorkAnswer]{400: apigen.ListWork400}.Of(a.listWork(ctx, call))
+}
+
 // ListProjectWork answers GET /projects/api/projects/{project}/work.
 func (a API) ListProjectWork(ctx context.Context, call apigen.ListProjectWorkCall) (apigen.ListProjectWorkAnswer, error) {
 	return app.Refusals[apigen.ListProjectWorkAnswer]{400: apigen.ListProjectWork400, 404: apigen.ListProjectWork404, 409: apigen.ListProjectWork409}.Of(a.listProjectWork(ctx, call))

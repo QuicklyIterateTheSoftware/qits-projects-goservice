@@ -230,6 +230,26 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return nil
 			}},
+		// Those of every project, for a name that the item's own has not (qits-5428).
+		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a project with agents bound to work items",
+			OperationID: "listAgents", Client: workspacesClient,
+			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].entityId"},
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.LiveAgents(ctx, "")
+				if err != nil {
+					return err
+				}
+				for _, a := range got {
+					if a.AgentID == "" || a.DisplayName() == "" || a.Project() == "" || !a.Active() {
+						return fmt.Errorf("read %+v", a)
+					}
+				}
+				if len(got) == 0 {
+					return fmt.Errorf("read no agent")
+				}
+				return nil
+			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "an agent with a saved prompt draft",
 			OperationID: "getAgent", Client: workspacesClient, Consumes: []string{"agentId", "state", "entityId"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {

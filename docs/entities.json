@@ -499,6 +499,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "listWorkChildren",
           "method": "GET",
           "path": "/projects/api/work/{qualifiedId}/children",
@@ -668,6 +676,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "listWorkChildren",
           "method": "GET",
           "path": "/projects/api/work/{qualifiedId}/children",
@@ -708,6 +724,14 @@
           "operationId": "listProjectWork",
           "method": "GET",
           "path": "/projects/api/projects/{project}/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
           "dto": "WorkList",
           "kind": "schema",
           "cardinality": "single"
@@ -1278,6 +1302,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "patchWork",
           "method": "PATCH",
           "path": "/projects/api/work/{qualifiedId}",
@@ -1316,6 +1348,14 @@
           "operationId": "listProjectWork",
           "method": "GET",
           "path": "/projects/api/projects/{project}/work",
+          "dto": "WorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
           "dto": "WorkList",
           "kind": "schema",
           "cardinality": "single"

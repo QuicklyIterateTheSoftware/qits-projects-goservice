@@ -26,7 +26,7 @@ var served = []string{
 	"reconcileProject", "deleteProject", "streamProjectEvents",
 	"getDevelopmentGuide", "listDevelopmentGuideVariants",
 	// qits-3391: work.
-	"listProjectWorkWorkspaces", "listWorkWorkspaces", "listProjectWork",
+	"listProjectWorkWorkspaces", "listWorkWorkspaces", "listProjectWork", "listWork",
 	"listProjectWorkBriefs", "listWorkArchetypes", "getWorkArchetypeSchema",
 	"getWorkAudit", "listWorkChildren", "createWorkChild", "listWorkComments",
 	"addWorkComment", "editWorkComment", "deleteWorkComment", "getWork",

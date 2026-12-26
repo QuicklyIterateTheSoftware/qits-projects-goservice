@@ -151,7 +151,24 @@ func (s Service) listProjectWork(ctx context.Context, call apigen.ListProjectWor
 	return apigen.ListProjectWork200(apigen.WorkList{Entities: rows}), nil
 }
 
-// maxListBuilds is how many listProjectWork answers are built at once. A
+func (s Service) listWork(ctx context.Context, _ apigen.ListWorkCall) (none apigen.ListWorkAnswer, _ error) {
+	lq := listQuery{
+		assigneeID: app.QueryText(ctx, wireAssigneeID), archetype: app.QueryText(ctx, "archetype"), status: app.QueryText(ctx, "status"),
+		active: app.QueryText(ctx, "active"), order: app.QueryText(ctx, "order"), limit: app.QueryText(ctx, "limit"),
+	}
+	release, err := listBuilds.acquire(ctx)
+	if err != nil {
+		return none, err
+	}
+	rows, err := s.listHeld(ctx, lq)
+	release()
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListWork200(apigen.WorkList{Entities: rows}), nil
+}
+
+// maxListBuilds is how many answers of listProjectWork and listWork are built at once. A
 // whole project's list reads every item with its description; a burst of
 // callers waits its turn rather than holding them all at once (qits-5108).
 const maxListBuilds = 2

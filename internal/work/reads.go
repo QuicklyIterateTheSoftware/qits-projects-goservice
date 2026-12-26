@@ -77,7 +77,7 @@ func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, err
 			continue
 		}
 		it := r.wire(slug, now)
-		withNeeds(&it, needs[id], slug)
+		withNeeds(&it, needs[id])
 		out, of = append(out, it), append(of, r)
 	}
 	answered := make([]answer[Item], len(out))
@@ -141,150 +141,215 @@ func flag(name string, v *string) (bool, error) {
 
 const maxListLimit = 200
 
-// list is GET /projects/{project}/work (Java WorkEntityDoors.list).
-func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summary, error) {
+// listFilter is a listQuery that was read; "", false and 0 filter nothing.
+type listFilter struct {
+	kind, word, closedAs, tag, holder, holderID string
+	parentID, successorID, errorIssue           string
+	takeable, activeOnly, byPriority            bool
+	limit                                       int
+}
+
+// filter reads all of lq but the items it names, or is its 400.
+func (lq listQuery) filter() (f listFilter, _ error) {
 	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
-		return nil, badRequest(errorIssueMalformed(*lq.errorIssue))
+		return f, badRequest(errorIssueMalformed(*lq.errorIssue))
 	}
-	holder := ""
+	f.errorIssue = deref(lq.errorIssue)
 	if lq.assignee != nil {
-		if holder = strings.TrimSpace(*lq.assignee); holder == "" {
-			return nil, badRequest("assignee must not be blank")
+		if f.holder = strings.TrimSpace(*lq.assignee); f.holder == "" {
+			return f, badRequest("assignee must not be blank")
 		}
 	}
-	takeable, err := flag("unassigned", lq.unassigned)
-	if err != nil {
-		return nil, err
+	var err error
+	if f.takeable, err = flag("unassigned", lq.unassigned); err != nil {
+		return f, err
 	}
-	if holder != "" && takeable {
-		return nil, badRequest("assignee and unassigned exclude each other")
+	if f.holder != "" && f.takeable {
+		return f, badRequest("assignee and unassigned exclude each other")
 	}
-	holderID := ""
 	if lq.assigneeID != nil {
-		if holderID = strings.TrimSpace(*lq.assigneeID); !uuidShape.MatchString(holderID) {
-			return nil, badRequest("assigneeId must be the id of a user or an agent (a UUID); by name, use assignee")
+		if f.holderID = strings.TrimSpace(*lq.assigneeID); !uuidShape.MatchString(f.holderID) {
+			return f, badRequest("assigneeId must be the id of a user or an agent (a UUID); by name, use assignee")
 		}
-		if takeable {
-			return nil, badRequest("assigneeId and unassigned exclude each other")
+		if f.takeable {
+			return f, badRequest("assigneeId and unassigned exclude each other")
 		}
 	}
-	activeOnly, err := flag("active", lq.active)
-	if err != nil {
-		return nil, err
+	if f.activeOnly, err = flag("active", lq.active); err != nil {
+		return f, err
 	}
 	if lq.order != nil && *lq.order != "priority" {
-		return nil, badRequest("order must be priority")
+		return f, badRequest("order must be priority")
 	}
-	limit := 0
+	f.byPriority = lq.order != nil
 	if lq.limit != nil {
 		n, err := strconv.Atoi(strings.TrimSpace(*lq.limit))
 		if err != nil || n < 1 || n > maxListLimit {
-			return nil, badRequest("limit must be an integer from 1 to 200")
+			return f, badRequest("limit must be an integer from 1 to 200")
 		}
-		limit = n
+		f.limit = n
 	}
-	tag := ""
 	if !blank(lq.tag) {
 		t, ok := lifecycle.ParseTag(*lq.tag)
 		if !ok {
-			return nil, badRequest("Unknown tag: " + *lq.tag + " — one of " + strings.Join(lifecycle.Tags, ", "))
+			return f, badRequest("Unknown tag: " + *lq.tag + " — one of " + strings.Join(lifecycle.Tags, ", "))
 		}
-		tag = t
+		f.tag = t
 	}
-	kind := ""
 	if !blank(lq.archetype) {
-		if kind = strings.ToUpper(strings.TrimSpace(*lq.archetype)); !lifecycle.IsArchetype(kind) {
-			return nil, badRequest("Unknown archetype: " + *lq.archetype)
+		if f.kind = strings.ToUpper(strings.TrimSpace(*lq.archetype)); !lifecycle.IsArchetype(f.kind) {
+			return f, badRequest("Unknown archetype: " + *lq.archetype)
 		}
 	}
-	word := ""
 	if !blank(lq.status) {
-		if word = strings.ToUpper(strings.TrimSpace(*lq.status)); !lifecycle.IsStatus(word) {
-			return nil, badRequest("Unknown status: " + *lq.status)
+		if f.word = strings.ToUpper(strings.TrimSpace(*lq.status)); !lifecycle.IsStatus(f.word) {
+			return f, badRequest("Unknown status: " + *lq.status)
 		}
 	}
-	if kind != "" && word != "" && !lifecycle.IsLegalStatus(kind, word) {
-		return nil, badRequest("Unknown status: " + *lq.status)
+	if f.kind != "" && f.word != "" && !lifecycle.IsLegalStatus(f.kind, f.word) {
+		return f, badRequest("Unknown status: " + *lq.status)
 	}
-	closedAs := ""
 	if !blank(lq.outcome) {
 		o, ok := lifecycle.ParseOutcome(*lq.outcome)
 		if !ok {
-			return nil, badRequest("Unknown outcome: " + *lq.outcome + " — one of " + strings.Join(lifecycle.Outcomes, ", "))
+			return f, badRequest("Unknown outcome: " + *lq.outcome + " — one of " + strings.Join(lifecycle.Outcomes, ", "))
 		}
-		closedAs = o
+		f.closedAs = o
+	}
+	return f, nil
+}
+
+// keeps: r passes every filter but the one for takeable work.
+func (f listFilter) keeps(r *row) bool {
+	return (f.kind == "" || r.Archetype == f.kind) &&
+		(f.word == "" || r.Status == f.word) &&
+		(f.parentID == "" || deref(r.Parent) == f.parentID) &&
+		(f.closedAs == "" || deref(r.Outcome) == f.closedAs) &&
+		(f.successorID == "" || deref(r.SupersededByEntityID) == f.successorID) &&
+		(f.tag == "" || hasTag(r.Tags, f.tag)) &&
+		(f.errorIssue == "" || deref(r.ErrorIssue) == f.errorIssue) &&
+		(f.holder == "" || strings.TrimSpace(deref(r.Assignee)) == f.holder) &&
+		(f.holderID == "" || strings.EqualFold(deref(r.AssigneeID), f.holderID)) &&
+		(!f.activeOnly || r.Status != lifecycle.Verified && r.Status != lifecycle.Done && r.Status != lifecycle.Dropped)
+}
+
+// kept are the rows that pass the filters, in the order asked for.
+func (f listFilter) kept(rows []*row) []*row {
+	var out []*row
+	for _, r := range rows {
+		if f.keeps(r) {
+			out = append(out, r)
+		}
+	}
+	if f.byPriority {
+		sort.SliceStable(out, func(i, j int) bool { return backlogLess(out[i], out[j]) })
+	}
+	return out
+}
+
+// cut are the first rows up to the limit.
+func (f listFilter) cut(rows []*row) []*row {
+	if f.limit > 0 && len(rows) > f.limit {
+		return rows[:f.limit]
+	}
+	return rows
+}
+
+// list is GET /projects/{project}/work (Java WorkEntityDoors.list).
+func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summary, error) {
+	f, err := lq.filter()
+	if err != nil {
+		return nil, err
 	}
 	p, err := s.resolveProject(ctx, project)
 	if err != nil {
 		return nil, err
 	}
-	parentID, successorID := "", ""
-	if !blank(lq.parent) {
-		e, err := s.resolve(ctx, *lq.parent)
-		if err != nil {
-			return nil, err
+	for _, named := range []struct {
+		raw *string
+		id  *string
+	}{{lq.parent, &f.parentID}, {lq.supersededBy, &f.successorID}} {
+		if !blank(named.raw) {
+			e, err := s.resolve(ctx, *named.raw)
+			if err != nil {
+				return nil, err
+			}
+			*named.id = e.ID
 		}
-		parentID = e.ID
-	}
-	if !blank(lq.supersededBy) {
-		e, err := s.resolve(ctx, *lq.supersededBy)
-		if err != nil {
-			return nil, err
-		}
-		successorID = e.ID
 	}
 	rows, err := s.treeOrder(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}
-	var found []*row
-	for _, r := range rows {
-		switch {
-		case kind != "" && r.Archetype != kind,
-			word != "" && r.Status != word,
-			parentID != "" && deref(r.Parent) != parentID,
-			closedAs != "" && deref(r.Outcome) != closedAs,
-			successorID != "" && deref(r.SupersededByEntityID) != successorID,
-			tag != "" && !hasTag(r.Tags, tag),
-			lq.errorIssue != nil && deref(r.ErrorIssue) != *lq.errorIssue:
-			continue
-		}
-		found = append(found, r)
-	}
+	kept := f.kept(rows)
 	needs := map[string][]need{}
-	if len(found) > 0 {
+	if len(kept) > 0 {
 		if needs, err = projectNeeds(ctx, s.q(), p.ID); err != nil {
 			return nil, err
 		}
 	}
-	// Every filter and the limit run on the rows; only the rows answered pay
-	// for their summary and its excerpt.
+	if f.takeable {
+		now := s.D.Clock()
+		kept = slices.DeleteFunc(kept, func(r *row) bool { return !isTakeable(r, now, needs[r.ID]) })
+	}
+	return s.summaries(ctx, slugs{p.ID: p.Slug}, rows, f.cut(kept), needs), nil
+}
+
+// listHeld is GET /work?assigneeId=: what one user or agent holds, in every
+// project.
+func (s Service) listHeld(ctx context.Context, lq listQuery) ([]Summary, error) {
+	if lq.assigneeID == nil {
+		return nil, badRequest("assigneeId is required: the id of the user or the agent whose items to list")
+	}
+	f, err := lq.filter()
+	if err != nil {
+		return nil, err
+	}
+	read, err := s.q().ListHolderEntityRows(ctx, store.ListHolderEntityRowsParams{Excerpted: excerpted, Lead: leadLimit, HolderID: f.holderID})
+	if err != nil {
+		return nil, err
+	}
+	es := make([]store.Entity, len(read))
+	for i, e := range read {
+		es[i] = listEntity(store.ListProjectEntityRowsRow(e))
+	}
+	rows, err := s.inTreeOrder(ctx, es)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.q().ListProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := slugs{}
+	for _, p := range projects {
+		in[p.ID] = p.Slug
+	}
+	kept := f.cut(f.kept(rows))
+	ids := make([]string, len(kept))
+	for i, r := range kept {
+		ids[i] = r.ID
+	}
+	needs, err := needsOf(ctx, s.q(), ids)
+	if err != nil {
+		return nil, err
+	}
+	return s.summaries(ctx, in, rows, kept, needs), nil
+}
+
+// summaries are the answer of a list: only the rows answered pay for their
+// summary and its excerpt. in are the projects of the rows, and read are all
+// rows that were read.
+func (s Service) summaries(ctx context.Context, in slugs, read, kept []*row, needs map[string][]need) []Summary {
 	now := s.D.Clock()
-	var kept []*row
-	for _, r := range found {
-		switch {
-		case holder != "" && strings.TrimSpace(deref(r.Assignee)) != holder,
-			holderID != "" && !strings.EqualFold(deref(r.AssigneeID), holderID),
-			takeable && !isTakeable(r, now, needs[r.ID]),
-			activeOnly && (r.Status == lifecycle.Verified || r.Status == lifecycle.Done || r.Status == lifecycle.Dropped):
-			continue
-		}
-		kept = append(kept, r)
-	}
-	if lq.order != nil {
-		sort.SliceStable(kept, func(i, j int) bool { return backlogLess(kept[i], kept[j]) })
-	}
-	if limit > 0 && len(kept) > limit {
-		kept = kept[:limit]
-	}
 	out := make([]Summary, len(kept))
 	answered := make([]answer[Summary], len(kept))
 	for i, r := range kept {
-		out[i] = r.summary(p.Slug, now, needs[r.ID])
+		out[i] = r.summary(in[r.ProjectID], now, needs[r.ID])
 		answered[i] = answer[Summary]{r, &out[i]}
 	}
-	s.namedRows(ctx, p, rows, answered...)
-	return out, nil
+	s.namedRows(ctx, in, read, answered...)
+	return out
 }
 
 // isTakeable is Java Takeable: open, unassigned, unblocked, untagged epics
@@ -319,8 +384,7 @@ func backlogLess(a, b *row) bool {
 // first by its descendants in position order; orphans last. They are list
 // rows: a description is only the lead of an item the list excerpts.
 func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error) {
-	q := s.q()
-	read, err := q.ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
+	read, err := s.q().ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
 		Excerpted: excerpted, Lead: leadLimit, ProjectID: projectID,
 	})
 	if err != nil {
@@ -330,7 +394,13 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 	for i, e := range read {
 		es[i] = listEntity(e)
 	}
-	rows, err := attach(ctx, q, es)
+	return s.inTreeOrder(ctx, es)
+}
+
+// inTreeOrder are the rows of es, which are oldest first, in the order of
+// treeOrder. An item whose parent is not among them counts as an orphan.
+func (s Service) inTreeOrder(ctx context.Context, es []store.Entity) ([]*row, error) {
+	rows, err := attach(ctx, s.q(), es)
 	if err != nil {
 		return nil, err
 	}

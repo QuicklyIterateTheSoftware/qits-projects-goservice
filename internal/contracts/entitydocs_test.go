@@ -25,17 +25,17 @@ var entityDocs = entitydocs.Options{
 		// projects
 		"project": entitydocs.Domain("listProjects", "getProject", "getProjectDelivery", "createProject", "updateProject"),
 		// work
-		"entity": entitydocs.Domain("getWork", "listProjectWork", "listProjectWorkBriefs", "listWorkChildren",
+		"entity": entitydocs.Domain("getWork", "listProjectWork", "listWork", "listProjectWorkBriefs", "listWorkChildren",
 			"createWork", "createWorkChild", "putWork", "patchWork", "transitionWork", "setWorkStatus", "setWorkBlocked",
 			"reprioritizeWork", "deleteWork"),
 		"entity_acceptance_criterion": entitydocs.Domain("getWork", "putWork", "patchWork"),
 		"entity_comment":              entitydocs.Domain("listWorkComments", "addWorkComment", "editWorkComment", "deleteWorkComment"),
-		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWorkChildren", "createWorkChild"),
+		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWork", "listWorkChildren", "createWorkChild"),
 		"entity_number_sequence": entitydocs.Technical("The next number of each project's qualified ids; " +
 			"a work item's qualified id shows the number it took"),
-		"entity_tag":        entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
-		"work_need":         entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
-		"work_need_outside": entitydocs.Domain("getWork", "listProjectWork", "putWork", "patchWork"),
+		"entity_tag":        entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
+		"work_need":         entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
+		"work_need_outside": entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
 		"audit_entry":       entitydocs.Domain("getWorkAudit"),
 		"orphaned_work":     entitydocs.Domain("listOrphanedWork"),
 		"orphaned_work_issue": entitydocs.Technical("The one open issue of each project about its orphaned work, " +

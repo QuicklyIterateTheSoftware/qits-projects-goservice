@@ -157,6 +157,7 @@ var Routes = []Route{
 	op(apigen.OpEditWorkComment, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpDeleteWorkComment, Admin, AdminAgent, DeskAdmin, Desk),
 	// WorkController.
+	op(apigen.OpListWork, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpGetWork, Admin, AdminAgent, DeskAdmin, Agent, System, CIRun),
 	op(apigen.OpCreateWork, Admin, AdminAgent, DeskAdmin, Agent, System, Desk),
 	op(apigen.OpPutWork, Admin, AdminAgent, DeskAdmin, Agent),

@@ -119,14 +119,11 @@ type (
 	Summary = apigen.EntitySummary
 )
 
-// need is what an item waits for, an item or something else (needs.go). A
-// needed item's qualified id is set last, by qualifyNeeds. The unexported
-// fields are of a needed item only, and no part of the answer.
+// need is what an item waits for, an item or something else (needs.go). id is
+// of a needed item only, and no part of the answer.
 type need struct {
 	NeedRef
-	id        string
-	number    int64
-	projectID string
+	id string
 }
 
 // needsOf reads the needs of ids, keyed by the waiting item, in Java's
@@ -138,7 +135,7 @@ func needsOf(ctx context.Context, q *store.Queries, ids []string) (map[string][]
 	}
 	out := map[string][]need{}
 	for _, n := range rows {
-		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
+		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectSlug))
 	}
 	outside, err := q.ListOutsideNeedsOf(ctx, ids)
 	return withOutside(out, outside), err
@@ -151,20 +148,21 @@ func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[
 	}
 	out := map[string][]need{}
 	for _, n := range rows {
-		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectID))
+		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectSlug))
 	}
 	outside, err := q.ListProjectOutsideNeeds(ctx, projectID)
 	return withOutside(out, outside), err
 }
 
-func needRef(id, wanted, title, archetype, current string, number int64, projectID string) need {
-	// QualifiedID follows from the number, once the project's slug is known.
-	n := NeedRef{QualifiedID: nil, Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
+// needRef is a needed item, with the slug of its own project, which may be
+// another one than the waiting item's; "" for one that is not known.
+func needRef(id, wanted, title, archetype, current string, number int64, slug string) need {
+	n := NeedRef{QualifiedID: qualify(slug, number), Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
 		Met: lifecycle.NeedReached(current, wanted), Kind: apigen.NeedKindItem, State: apigen.NeedStateOpen}
 	if n.Met {
 		n.State = apigen.NeedStateMet
 	}
-	return need{n, id, number, projectID}
+	return need{n, id}
 }
 
 func unmet(needs []need) int {
@@ -272,31 +270,37 @@ func (s Service) named(ctx context.Context, answered ...answer[Item]) {
 	}
 }
 
-// namedRows is named for rows of the project's list. known are rows already
-// read: what they name costs no query.
-func (s Service) namedRows(ctx context.Context, p store.Project, known []*row, answered ...answer[Summary]) {
-	numbers := make(map[string]int64, len(known))
+// slugs are the slugs of projects by their ids.
+type slugs map[string]string
+
+// namedRows is named for rows of a list. in are the projects of the rows, and
+// known are rows already read: what they name costs no query.
+func (s Service) namedRows(ctx context.Context, in slugs, known []*row, answered ...answer[Summary]) {
+	byID := make(map[string]*row, len(known))
 	for _, r := range known {
-		numbers[r.ID] = r.Number
+		byID[r.ID] = r
 	}
 	var refs []itemRef
-	repositories := make([]repositoryRef, 0, len(answered))
+	repositories := map[string][]repositoryRef{}
 	for _, a := range answered {
 		it := a.as
 		for _, ref := range []itemRef{{a.of.Parent, &it.ParentQualifiedID}, {a.of.SupersededByEntityID, &it.SupersededByQualifiedID}} {
 			if ref.id == nil {
 				continue
 			}
-			if n, ok := numbers[*ref.id]; ok {
-				*ref.to = qualify(p.Slug, n)
+			if r := byID[*ref.id]; r != nil {
+				*ref.to = qualify(in[r.ProjectID], r.Number)
 			} else {
 				refs = append(refs, ref)
 			}
 		}
-		repositories = append(repositories, repositoryRef{it.RepositoryID, &it.RepositoryName})
+		project := a.of.ProjectID
+		repositories[project] = append(repositories[project], repositoryRef{it.RepositoryID, &it.RepositoryName})
 	}
 	s.qualifyAll(ctx, refs)
-	s.nameRepositories(ctx, p.Slug, repositories)
+	for projectID, refs := range repositories {
+		s.nameRepositories(ctx, in[projectID], refs)
+	}
 }
 
 // repositoryRef is a repository's id in an answer, and where its name goes.
@@ -356,25 +360,14 @@ func (s Service) qualifyAll(ctx context.Context, refs []itemRef) {
 	}
 }
 
-// withNeeds sets the needs and their unmet count, qualified with slug.
-func withNeeds(it *Item, needs []need, slug string) { it.Needs, it.UnmetNeeds = needsJSON(needs, slug) }
+// withNeeds sets the needs and their unmet count.
+func withNeeds(it *Item, needs []need) { it.Needs, it.UnmetNeeds = needsJSON(needs) }
 
 // needsJSON are the needs as an answer has them, sent when there are none too,
 // and their unmet count.
-func needsJSON(needs []need, slug string) (json.RawMessage, *int32) {
+func needsJSON(needs []need) (json.RawMessage, *int32) {
 	u := int32(unmet(needs))
-	return enum.JSON(qualifyNeeds(needs, slug)), &u
-}
-
-func qualifyNeeds(needs []need, slug string) []need {
-	out := make([]need, len(needs))
-	for i, n := range needs {
-		out[i] = n
-		if n.Kind == apigen.NeedKindItem {
-			out[i].QualifiedID = qualify(slug, n.number)
-		}
-	}
-	return out
+	return enum.JSON(append([]need{}, needs...)), &u
 }
 
 // summary is r as a list row: the fields of r.wire a row answers, built
@@ -401,7 +394,7 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 		countExcerpt()
 		s.Excerpt = Excerpt(lead(r.Description))
 	}
-	s.Needs, s.UnmetNeeds = needsJSON(needs, slug)
+	s.Needs, s.UnmetNeeds = needsJSON(needs)
 	return s
 }
 

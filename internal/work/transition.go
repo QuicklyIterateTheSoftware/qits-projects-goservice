@@ -490,7 +490,7 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 			// An archetype with no assignee is the transition's own 400.
 			continue
 		}
-		if k.e.holder, err = s.find(ctx, c, k.e.holder, k.e.stated, heldBy(*cur), cur.ProjectID); err != nil {
+		if k.e.holder, err = s.find(ctx, k.e.holder, k.e.stated, heldBy(*cur), cur.ProjectID); err != nil {
 			return nil, err
 		}
 		// The name restated can be a new agent's: a change, seen only now.

@@ -1052,6 +1052,124 @@ func (q *Queries) ListEntities(ctx context.Context, ids []string) ([]Entity, err
 	return items, nil
 }
 
+const listHolderEntityRows = `-- name: ListHolderEntityRows :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
+    coalesce(left(case when archetype = any($1::text[]) then description end,
+        (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * $2::int), '')::text as description,
+    status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
+    agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
+    created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+from entity where assignee_id = $3::uuid and exists (select 1 from project p where p.id = entity.project_id)
+order by created_at, id
+`
+
+type ListHolderEntityRowsParams struct {
+	Excerpted []string
+	Lead      int32
+	HolderID  string
+}
+
+type ListHolderEntityRowsRow struct {
+	ID                   string
+	CausationID          *string
+	ProjectID            string
+	Archetype            string
+	Number               int64
+	Title                string
+	Slug                 string
+	SlugScope            string
+	Description          string
+	Status               string
+	Blocked              bool
+	DispatchContinues    bool
+	PreApprovedBy        *string
+	BlockedBy            *string
+	BlockedReason        *string
+	AgentWaitingSince    *time.Time
+	AgentWaitingCause    *string
+	AgentWaitingOn       *string
+	AgentActivityAt      *time.Time
+	TicketType           *string
+	Impetus              *string
+	Assignee             *string
+	AssigneeClaimed      bool
+	CreatedBy            *string
+	SupersededByEntityID *string
+	Outcome              *string
+	RepositoryID         *string
+	ImplementedAt        *time.Time
+	ImplementingAt       *time.Time
+	InspiredBy           *string
+	RelatedTo            *string
+	ErrorIssue           *string
+	Priority             int32
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	AssigneeType         *string
+	AssigneeID           *string
+}
+
+// The rows of ListProjectEntityRows, of every project, that one user or agent
+// holds, but those a deleted project left behind. The two read the same columns.
+func (q *Queries) ListHolderEntityRows(ctx context.Context, arg ListHolderEntityRowsParams) ([]ListHolderEntityRowsRow, error) {
+	rows, err := q.db.Query(ctx, listHolderEntityRows, arg.Excerpted, arg.Lead, arg.HolderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHolderEntityRowsRow
+	for rows.Next() {
+		var i ListHolderEntityRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembershipsOf = `-- name: ListMembershipsOf :many
 select id, causation_id, kind, parent_id, child_id, position, created_at, updated_at from entity_membership where child_id = any($1::text[])
 `
@@ -1087,8 +1205,9 @@ func (q *Queries) ListMembershipsOf(ctx context.Context, ids []string) ([]Entity
 
 const listNeedsOf = `-- name: ListNeedsOf :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where n.entity_id = any($1::text[])
 order by n.created_at, n.needed_entity_id
 `
@@ -1103,9 +1222,11 @@ type ListNeedsOfRow struct {
 	CurrentStatus  string
 	Number         int64
 	ProjectID      string
+	ProjectSlug    string
 }
 
-// The needs of the waiting items, with the needed items' rows beside them.
+// The needs of the waiting items, with the needed items' rows beside them. A
+// needed item may be of another project, so each has its own project's slug.
 func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfRow, error) {
 	rows, err := q.db.Query(ctx, listNeedsOf, ids)
 	if err != nil {
@@ -1125,6 +1246,7 @@ func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfR
 			&i.CurrentStatus,
 			&i.Number,
 			&i.ProjectID,
+			&i.ProjectSlug,
 		); err != nil {
 			return nil, err
 		}
@@ -1535,10 +1657,11 @@ func (q *Queries) ListProjectEntityRows(ctx context.Context, arg ListProjectEnti
 
 const listProjectNeeds = `-- name: ListProjectNeeds :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n
 join entity w on w.id = n.entity_id
 join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where w.project_id = $1
 order by n.created_at, n.needed_entity_id
 `
@@ -1553,8 +1676,10 @@ type ListProjectNeedsRow struct {
 	CurrentStatus  string
 	Number         int64
 	ProjectID      string
+	ProjectSlug    string
 }
 
+// ListNeedsOf for all items of one project.
 func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]ListProjectNeedsRow, error) {
 	rows, err := q.db.Query(ctx, listProjectNeeds, projectID)
 	if err != nil {
@@ -1574,6 +1699,7 @@ func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]Lis
 			&i.CurrentStatus,
 			&i.Number,
 			&i.ProjectID,
+			&i.ProjectSlug,
 		); err != nil {
 			return nil, err
 		}

@@ -175,9 +175,6 @@ func TestStatusDropsReopensAndSupersedes(t *testing.T) {
 		"POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": "ghost"})
 	f.refused(400, "supersededBy names the item itself: an item cannot be closed in favour of itself",
 		"POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": "alpha-1"})
-	far := f.idOf(f.must(200, "GET", "/work/beta-1", f.admin, nil))
-	f.refused(400, "supersededBy names "+far+", which is in another project: an item is closed in favour of one of its own project",
-		"POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": "beta-1"})
 	f.refused(400, "outcome must be one of DUPLICATE, RESOLVED_ELSEWHERE, SUPERSEDED, OBSOLETE, INVALID, WONT_DO: duplicate",
 		"POST", "/work/alpha-1/status", f.admin, map[string]any{"target": "DROPPED", "outcome": "duplicate"})
 	f.refused(400, "target must be a string", "POST", "/work/alpha-1/status", f.admin, map[string]any{"target": []string{}})

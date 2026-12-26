@@ -116,14 +116,14 @@ func (h *Holders) Users(context.Context) ([]assignees.Person, error) {
 	return append([]assignees.Person{}, h.people...), h.usersErr
 }
 
-// LiveAgents answers the ACTIVE agents of the project.
+// LiveAgents answers the ACTIVE agents of the project, or all for "".
 func (h *Holders) LiveAgents(_ context.Context, slug string) ([]workspaces.LiveAgent, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.agentReads = append(h.agentReads, slug)
 	var out []workspaces.LiveAgent
 	for _, a := range h.agents {
-		if a.State == "ACTIVE" && (a.ProjectSlug == "" && a.EntityID == "" || a.Of(slug)) {
+		if a.State == "ACTIVE" && (slug == "" || a.ProjectSlug == "" && a.EntityID == "" || a.Of(slug)) {
 			out = append(out, a)
 		}
 	}

@@ -21,7 +21,7 @@ from `docs/openapi.yml`, see "The generated API".
 | Routes | Count | Feature |
 |---|---|---|
 | `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
-| `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
+| `/work…`, `/projects/{project}/work…` | 23 | qits-3391, served |
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
@@ -389,10 +389,18 @@ An epic or a ticket is held by a user or an agent, by id (qits-5034, `internal/a
 or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show.
 
 - **A write** (create, PATCH, PUT, the transition) states a name, `user:<name>` or `agent:<name>`, or
-  `assigneeType` with `assigneeId`; null or blank clears all three. The name must be one user's, or one
-  live agent's of the item's project: else 400 with the names there are, or 503 when the service to ask
-  does not answer. The present holder restated is never refused, so an item can be read and written
-  back. Its name alone is looked up again: it may be a new agent's by now.
+  `assigneeType` with `assigneeId`; null or blank clears all three. The holder may be an `ACTIVE` agent of
+  any project. A name means a user or a live agent of the item's own project; only when it is neither, the
+  live agents of all projects. A name that several of them have is a 400 that lists each with its project
+  and asks for the id. A name of nobody is a 400 with the names there are, and it is a 503 when the
+  service to ask does not answer. The present holder restated is never refused, so an item can be read
+  and written back. Its name alone is looked up again in the item's project: it may be a new agent's by
+  now. A holder that is still `ACTIVE` keeps the item, also when an agent of the item's project has its
+  name.
+- **A name alone never means an agent of another project** when nobody wrote it as an assignee now:
+  neither for an item from before the ids, nor for the project agent that schedules what it holds.
+- **What one holds in every project**: `GET /projects/api/work?assigneeId=`, by the id only. Without
+  `limit` it answers every item, also those at an end.
 - **Names, not ids** (qits-5035, `internal/assignees/username.go`): an event's `changedByName` and
   `authorName`, and every text a person or an agent reads, name a person by the username. It comes from
   qits-idp's users, kept for five minutes. A write waits at most 300 ms for it; without an answer the
@@ -421,8 +429,8 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   the same holder at the same time one wins: the write locks the item and is judged again when its
   holder changed. No other write touches the assignee.
 - **The names** come from qits-idp (`GET /idp/api/user-subjects`) and qits-workspaces (`GET
-  /workspaces/api/agents?state=ACTIVE`). An answer is used for 3 seconds; a name it does not have is
-  asked for again. An agent dispatched onto an item is called by the item's qualified id.
+  /workspaces/api/agents?state=ACTIVE`, with `projectId` for the agents of one project). An answer is
+  used for 3 seconds; a name it does not have is asked for again. An agent dispatched onto an item is called by the item's qualified id.
 - **Names from before the ids** get their id once after each start, on every item not DONE or DROPPED,
   with no event and no new `updatedAt`. A name that fits nobody, or a user and an agent, stays as it is.
 
@@ -465,6 +473,11 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   without a wait, that is stopped or removed, or whose activity is not known holds nothing. The
   wrapper-done reconcile moves the ticket once that is over; an agent that sets VERIFIED itself is
   busy at that moment, so the move is always the reconcile's then.
+
+**Across projects**: `needs`, `relatedTo` and `supersededBy` may name an item of any project, and each
+is shown and sent with its own project's slug. The check for a cycle follows the needs through all
+projects. Naming an item only reads it, so an agent may name one of a project it may not write. Parents,
+the rank and ideas (`inspiredBy`, `enabledBy`) stay within one project.
 
 **Needs that are no work items** (qits-5194, `internal/work/needs.go`, table `work_need_outside`). An
 entry of `needs` is `{item, status}`, `{releaseRequest}`, `{repository, branch, project}` or `{at}`,
@@ -857,6 +870,7 @@ also touch repositories.
 | WorkCommentController | PATCH | `/projects/api/work/{qualifiedId}/comments/{commentId}` | editWorkComment | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkCommentController | DELETE | `/projects/api/work/{qualifiedId}/comments/{commentId}` | deleteWorkComment | admin, admin-agent, desk-admin, desk | here, qits-3391 |
 | WorkController | GET | `/projects/api/work/{qualifiedId}` | getWork | admin, admin-agent, desk-admin, agent, system, ci-run | here, qits-3391 |
+| WorkController | GET | `/projects/api/work` | listWork | admin, admin-agent, desk-admin, system, agent | here, qits-5428 |
 | WorkController | POST | `/projects/api/work` | createWork | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
 | WorkController | PUT | `/projects/api/work/{qualifiedId}` | putWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkController | PATCH | `/projects/api/work/{qualifiedId}` | patchWork | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |

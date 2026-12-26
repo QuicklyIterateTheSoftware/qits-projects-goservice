@@ -13,12 +13,13 @@ import (
 )
 
 // holders gives f its own users and agents: the users dana and both, and of
-// alpha the agents red-fox and both, of beta the agent far.
+// alpha the agents red-fox and both, of beta the agents far and gone, which is OBSOLETE.
 func (f *fixture) holders() *testkit.Holders {
 	h := testkit.NewHolders("dana", "both")
 	h.AddAgent(workspaces.LiveAgent{Name: "red-fox", ProjectSlug: "alpha"})
 	h.AddAgent(workspaces.LiveAgent{Name: "both", AgentID: testkit.HolderID("agent both"), ProjectSlug: "alpha"})
 	h.AddAgent(workspaces.LiveAgent{Name: "far", ProjectSlug: "beta"})
+	h.AddAgent(workspaces.LiveAgent{Name: "gone", ProjectSlug: "beta", State: "OBSOLETE"})
 	f.env.Deps.Assignees = h.Directory()
 	return h
 }
@@ -137,6 +138,11 @@ func TestEveryDoorChecksTheAssignee(t *testing.T) {
 			set(map[string]any{"assignee": "agent:both"}, "both", "AGENT", testkit.HolderID("agent both"))
 			set(map[string]any{"assigneeType": "USER", "assigneeId": dana}, "dana", "USER", dana)
 			set(map[string]any{"assigneeType": "AGENT", "assigneeId": fox, "assignee": "agent:red-fox"}, "red-fox", "AGENT", fox)
+			// An agent of another project, by its name and by its id (qits-5428).
+			far := testkit.HolderID("far")
+			set(map[string]any{"assignee": "far"}, "far", "AGENT", far)
+			set(map[string]any{"assignee": "dana"}, "dana", "USER", dana)
+			set(map[string]any{"assigneeType": "AGENT", "assigneeId": far}, "far", "AGENT", far)
 			set(map[string]any{"assignee": nil}, "", "", "")
 			set(map[string]any{"assignee": "dana"}, "dana", "USER", dana)
 			set(map[string]any{"assignee": " "}, "", "", "")
@@ -159,7 +165,7 @@ func TestEveryDoorChecksTheAssignee(t *testing.T) {
 			}
 			pair := "assigneeType and assigneeId go together: state both or neither"
 			no(400, "assignee nobody is neither a user nor a live agent of alpha. "+userNames+". "+agentNames, map[string]any{"assignee": "nobody"})
-			no(400, "assignee far is no live agent of alpha. "+agentNames, map[string]any{"assignee": "agent:far"})
+			no(400, "assignee gone is no live agent of alpha. "+agentNames, map[string]any{"assignee": "agent:gone"})
 			no(400, "assignee both is both a user and an agent: write user:both or agent:both", map[string]any{"assignee": "both"})
 			no(400, "assignee names nobody: user:", map[string]any{"assignee": "user:"})
 			no(400, pair, map[string]any{"assigneeType": "USER"})
@@ -169,7 +175,7 @@ func TestEveryDoorChecksTheAssignee(t *testing.T) {
 				map[string]any{"assigneeType": "USER", "assigneeId": "red-fox"})
 			no(400, "assigneeId names no user. "+userNames, map[string]any{"assigneeType": "USER", "assigneeId": fox})
 			no(400, "assigneeId names no agent of alpha that still exists. "+agentNames,
-				map[string]any{"assigneeType": "AGENT", "assigneeId": testkit.HolderID("far")})
+				map[string]any{"assigneeType": "AGENT", "assigneeId": testkit.HolderID("gone")})
 			no(400, "assignee dora and assigneeId name two different holders: state one of them",
 				map[string]any{"assignee": "dora", "assigneeType": "AGENT", "assigneeId": fox})
 			h.Fail(errors.New("down"), nil)

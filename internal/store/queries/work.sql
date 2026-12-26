@@ -43,6 +43,19 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
 from entity where project_id = @project_id order by created_at, id;
 
+-- name: ListHolderEntityRows :many
+-- The rows of ListProjectEntityRows, of every project, that one user or agent
+-- holds, but those a deleted project left behind. The two read the same columns.
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
+    coalesce(left(case when archetype = any(@excerpted::text[]) then description end,
+        (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * @lead::int), '')::text as description,
+    status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
+    agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
+    created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+from entity where assignee_id = @holder_id::uuid and exists (select 1 from project p where p.id = entity.project_id)
+order by created_at, id;
+
 -- name: ListProjectRoots :many
 -- A project's roots but its issues: the siblings a root's priority ranks among.
 select e.* from entity e
@@ -117,19 +130,23 @@ delete from entity_tag where entity_id = $1;
 insert into entity_tag (entity_id, tag) values ($1, $2);
 
 -- name: ListNeedsOf :many
--- The needs of the waiting items, with the needed items' rows beside them.
+-- The needs of the waiting items, with the needed items' rows beside them. A
+-- needed item may be of another project, so each has its own project's slug.
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where n.entity_id = any(@ids::text[])
 order by n.created_at, n.needed_entity_id;
 
 -- name: ListProjectNeeds :many
+-- ListNeedsOf for all items of one project.
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n
 join entity w on w.id = n.entity_id
 join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where w.project_id = $1
 order by n.created_at, n.needed_entity_id;
 

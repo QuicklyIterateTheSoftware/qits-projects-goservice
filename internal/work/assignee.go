@@ -14,7 +14,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
-	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -165,11 +164,11 @@ func (c holderChange) changes(cur held) bool {
 	return true
 }
 
-// find looks the holder of c up among the users and the agents of the
-// project, when it must be: 400 when it names nobody, 503 when the system to
-// ask does not answer. A caller without the project claim finds itself in
-// every project.
-func (s Service) find(ctx context.Context, by caller.Caller, c holderChange, h statedHolder, cur held, projectID string) (holderChange, error) {
+// find looks the holder of c up among the users and the live agents, when it
+// must be: 400 when it names nobody, 503 when the system to ask does not
+// answer. The present name stated again never means an agent of another
+// project.
+func (s Service) find(ctx context.Context, c holderChange, h statedHolder, cur held, projectID string) (holderChange, error) {
 	if c.verdict != findByName && c.verdict != findByID && c.verdict != findAgain {
 		return c, nil
 	}
@@ -178,14 +177,14 @@ func (s Service) find(ctx context.Context, by caller.Caller, c holderChange, h s
 		return c, err
 	}
 	in := assignees.Project{ID: project.ID, Slug: project.Slug}
-	in.Also, err = s.itself(ctx, by, c, h)
 	var found assignees.Holder
-	if err != nil {
-		// qits-workspaces does not say who the caller is.
-	} else if c.verdict != findByID {
-		found, err = s.D.Assignees.ByName(ctx, in, *h.name)
-	} else {
+	switch c.verdict {
+	case findByID:
 		found, err = s.D.Assignees.ByID(ctx, in, *h.typ, *h.id)
+	case findAgain:
+		found, err = s.D.Assignees.ByNameWithin(ctx, in, *h.name)
+	default:
+		found, err = s.D.Assignees.ByName(ctx, in, *h.name)
 	}
 	var refused *assignees.Refused
 	var down *assignees.Unavailable
@@ -206,29 +205,15 @@ func (s Service) find(ctx context.Context, by caller.Caller, c holderChange, h s
 		!isName(*h.name, held{name: &found.Name, typ: &found.Type}) {
 		return c, badRequest("assignee " + *h.name + " and assigneeId name two different holders: state one of them")
 	}
-	return holderChange{setHolder, found}, nil
-}
-
-// itself is the calling agent, when it is bound to no project and h may mean
-// it: it holds items of every project (qits-5427). Which other agents can hold
-// an item is still asked per project.
-func (s Service) itself(ctx context.Context, by caller.Caller, c holderChange, h statedHolder) ([]assignees.Holder, error) {
-	id := by.HolderID()
-	if id == "" {
-		return nil, nil
-	}
-	if c.verdict == findByID {
-		if *h.typ != apigen.AssigneeTypeAgent.String() || !strings.EqualFold(*h.id, id) {
-			return nil, nil
+	change := holderChange{setHolder, found}
+	if c.verdict == findAgain && deref(cur.typ) == apigen.AssigneeTypeAgent.String() && cur.id != nil && change.changes(cur) {
+		// The successor of a holder that is gone, or the namesake of a live one
+		// of another project, which keeps the item.
+		if present, err := s.D.Assignees.Agent(ctx, *cur.id, false); err != nil || present != nil {
+			return holderChange{}, nil
 		}
-	} else if typ, _ := assignees.SplitName(*h.name); typ == apigen.AssigneeTypeUser.String() {
-		return nil, nil
 	}
-	a, err := s.D.Assignees.Agent(ctx, id, by.IsProjectAgent())
-	if err != nil || a == nil {
-		return nil, err
-	}
-	return []assignees.Holder{*a}, nil
+	return change, nil
 }
 
 // apply writes c into r. An assignee a person or an agent wrote is claimed.
@@ -246,12 +231,26 @@ func (c holderChange) apply(r *store.Entity) {
 }
 
 // holds: the calling agent holds e. A name means an agent of one project, so
-// an agent of no project holds by its id alone.
+// an agent of no project holds by its id alone, and namesake is no holder.
 func (m mover) holds(e store.Entity) bool {
 	if m.everywhere {
 		return m.agentID != "" && e.AssigneeID != nil && heldBy(e).isAgent(m.agentID, "")
 	}
-	return heldBy(e).isAgent(m.agentID, m.agentName)
+	return !m.namesake && heldBy(e).isAgent(m.agentID, m.agentName)
+}
+
+// known is m, a namesake when it would hold e by its name alone and e's holder
+// is an agent of another project, or it is not known of which.
+func (s Service) known(ctx context.Context, m mover, e store.Entity) mover {
+	if m.everywhere || !m.projectAgent || m.agentID != "" || e.AssigneeID == nil || strings.EqualFold(*e.AssigneeID, m.tokenID) || !m.holds(e) {
+		return m
+	}
+	own, err := s.D.Assignees.OfProject(ctx, *e.AssigneeID, s.slugOf(ctx, m.project))
+	if err != nil {
+		s.D.Log.Warn("could not read whose agent holds an item, so its namesake does not schedule it", "item", e.ID, "error", err)
+	}
+	m.namesake = !own
+	return m
 }
 
 // The codes of the 409 of a write that would take an item from its holder: its
