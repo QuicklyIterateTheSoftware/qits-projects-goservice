@@ -629,6 +629,15 @@ var stateSetups = map[string]stateSetup{
 		s.params["slug"] = "contract-" + s.tokens[0]
 		return s
 	},
+	// The rooms of all projects (qits-5418): the state's own two, of two projects.
+	"refinement-rooms-of-two-projects": func(_ testing.TB, b *backend, state string) seeded {
+		one, other := token(), token()
+		p, q := b.contract(one, state), b.project("Second contract project", "contract-"+other, state)
+		first, second := b.invoiceTicket(p), b.invoiceTicket(q)
+		b.room(first)
+		b.room(second)
+		return seeded{params("projectId", p.id, "secondProjectId", q.id), []string{one, other}}
+	},
 	"a-refinement-room-with-a-prompt-draft": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)

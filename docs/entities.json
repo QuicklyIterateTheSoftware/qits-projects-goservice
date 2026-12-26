@@ -1144,6 +1144,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "listRefinements",
+          "method": "GET",
+          "path": "/projects/api/refinements",
+          "dto": "ListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "startWorkRefinement",
           "method": "POST",
           "path": "/projects/api/work/{qualifiedId}/refinement",

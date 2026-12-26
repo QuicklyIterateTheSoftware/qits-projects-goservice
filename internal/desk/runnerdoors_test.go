@@ -221,10 +221,16 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-8"); got != nil {
 		t.Fatalf("a room without an agent has %v", *got)
 	}
+	if got := f.svc.RoomAgents(bg, []string{"Alpha-7", "alpha-8"}); len(got) != 1 || got["Alpha-7"] != "id-room" {
+		t.Fatalf("the rooms' agents are %v", got)
+	}
 	// Not told of its agents, qits-workspaces runs none of them.
 	f.sql("update front_desk set on_workspaces = false where project_id = 'p-alpha'")
 	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-7"); got != nil {
 		t.Fatalf("a room nobody runs has %v", *got)
+	}
+	if got := f.svc.RoomAgents(bg, []string{"alpha-7"}); len(got) != 0 {
+		t.Fatalf("rooms nobody runs have %v", got)
 	}
 }
 

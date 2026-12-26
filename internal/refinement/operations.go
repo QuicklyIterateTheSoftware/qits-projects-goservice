@@ -16,6 +16,11 @@ func (a API) ListProjectRefinements(ctx context.Context, call apigen.ListProject
 	return app.Refusals[apigen.ListProjectRefinementsAnswer]{403: apigen.ListProjectRefinements403, 404: apigen.ListProjectRefinements404, 409: apigen.ListProjectRefinements409}.Of(a.listProjectRefinements(ctx, call))
 }
 
+// ListRefinements answers GET /projects/api/refinements.
+func (a API) ListRefinements(ctx context.Context, call apigen.ListRefinementsCall) (apigen.ListRefinementsAnswer, error) {
+	return app.Refusals[apigen.ListRefinementsAnswer]{403: apigen.ListRefinements403, 404: apigen.ListRefinements404, 409: apigen.ListRefinements409}.Of(a.listRefinements(ctx, call))
+}
+
 // StartWorkRefinement answers POST /projects/api/work/{qualifiedId}/refinement.
 func (a API) StartWorkRefinement(ctx context.Context, call apigen.StartWorkRefinementCall) (apigen.StartWorkRefinementAnswer, error) {
 	return app.Refusals[apigen.StartWorkRefinementAnswer]{403: apigen.StartWorkRefinement403, 404: apigen.StartWorkRefinement404, 409: apigen.StartWorkRefinement409, 500: apigen.StartWorkRefinement500, 503: apigen.StartWorkRefinement503}.Of(a.startWorkRefinement(ctx, call))

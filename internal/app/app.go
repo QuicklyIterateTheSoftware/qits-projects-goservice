@@ -243,6 +243,8 @@ type Desk interface {
 	// RoomAgent is the agent at qits-workspaces that runs the refinement
 	// session of the item with this qualified id; nil when none does.
 	RoomAgent(ctx context.Context, projectID, qualifiedID string) *string
+	// RoomAgents is RoomAgent of many items at once, of any project, by the qualified ids it is given.
+	RoomAgents(ctx context.Context, qualifiedIDs []string) map[string]string
 	// RoomsChanged: a refinement room of the project opened, went, or its
 	// session became wanted or not.
 	RoomsChanged(ctx context.Context, projectID string)
@@ -257,6 +259,9 @@ type NoDesk struct{}
 
 // RoomAgent finds none.
 func (NoDesk) RoomAgent(context.Context, string, string) *string { return nil }
+
+// RoomAgents finds none.
+func (NoDesk) RoomAgents(context.Context, []string) map[string]string { return nil }
 
 // RoomsChanged does nothing.
 func (NoDesk) RoomsChanged(context.Context, string) {}

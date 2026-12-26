@@ -23,7 +23,7 @@ from `docs/openapi.yml`, see "The generated API".
 | `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
 | `/work…`, `/projects/{project}/work…` | 22 | qits-3391, served |
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
-| refinement rooms, designs, prompt drafts and attachments, room events | 22 | qits-3393, served |
+| refinement rooms, designs, prompt drafts and attachments, room events | 23 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
 | dispatch, agent waiting | 3 | qits-3396, served |
@@ -84,6 +84,9 @@ bytes.
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
   id, the landing app reads only qits-workspaces' processes. Storing it here would have no reader
   (qits-3455 leaves it; the cutover decides who answers that path).
+- **The rooms of all projects** (qits-5418): `GET /projects/api/refinements`, narrowed by `?project=`, is
+  `qits projects refinements`. It shows a caller the rooms that the lists of the single projects show it,
+  so a credential bound to one item gets that item's room only. Its reads are four, however many rooms there are.
 - **The agent goes an hour after its item is ready for dev** (qits-5413). The desk's keeper keeps in
   `refinement.ready_since` when it first saw the item at READY_FOR_DEV or later, and clears it when the item
   is before that again. An hour later the room's agent is removed at qits-workspaces, once it neither works
@@ -769,6 +772,7 @@ also touch repositories.
 | ProjectFrontDeskController | POST | `/projects/api/projects/{projectId}/front-desk/prompt` | promptFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectFrontDeskController | GET | `/projects/api/projects/{projectId}/front-desk/last-answer` | getFrontDeskLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectRefinementsController | GET | `/projects/api/projects/{projectId}/refinements` | listProjectRefinements | admin, admin-agent, desk-admin, agent | here, qits-3393 |
+| ProjectRefinementsController | GET | `/projects/api/refinements` (`?project=`) | listRefinements | admin, admin-agent, desk-admin, agent | here, qits-5418 |
 | ProjectReleaseRequestsController | GET | `/projects/api/projects/{projectId}/release-requests` | listProjectReleaseRequests | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
 | ProjectReleaseRequestsController | GET | `/projects/api/projects/{projectId}/release-requests/{ref}` | getProjectReleaseRequest | admin, admin-agent, desk-admin, system, agent | qits-release (qits-3367) |
 | ProjectWorkWorkspacesController | GET | `/projects/api/projects/{project}/work/workspaces` | listProjectWorkWorkspaces | admin, admin-agent, desk-admin, agent | here, qits-3391 |

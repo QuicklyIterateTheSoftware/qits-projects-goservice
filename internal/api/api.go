@@ -202,6 +202,7 @@ var Routes = []Route{
 	op(apigen.OpDeleteWorkDossierPage, Admin, AdminAgent, DeskAdmin, Agent),
 	// ProjectRefinementsController.
 	op(apigen.OpListProjectRefinements, Admin, AdminAgent, DeskAdmin, Agent),
+	op(apigen.OpListRefinements, Admin, AdminAgent, DeskAdmin, Agent),
 	// RefinementController.
 	op(apigen.OpGetRefinement, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpEnsureRefinementSession, Admin, AdminAgent, DeskAdmin, Desk),

@@ -6336,21 +6336,6 @@ paths:
   /projects/api/projects/{projectId}/refinements:
     get:
       operationId: listProjectRefinements
-      x-qits-action:
-        version: 1
-        command: projects refinements
-        summary: "List a project's open refinement rooms, as the Refinement page does: the work item, its
-          label and the room's status."
-        notes:
-        - "`qits work --entity <item> refinement` acts on one room."
-        examples:
-        - "qits projects refinements --project qits"
-        - "qits projects refinements --project qits -o json"
-        args:
-          projectId: { option: --project, completes: projects list }
-        output:
-          rows: refinements
-          columns: [qualifiedId, label, runtimeStatus, runtimeError]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."
@@ -6820,6 +6805,69 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:system
+        - qits:agent
+  /projects/api/refinements:
+    get:
+      operationId: listRefinements
+      x-qits-action:
+        version: 1
+        command: projects refinements
+        summary: "List the open refinement rooms of all projects, or of one with --project: the work item, its
+          project, its label and the room's status."
+        notes:
+        - "`qits work --entity <item> refinement` acts on one room."
+        examples:
+        - "qits projects refinements"
+        - "qits projects refinements --project qits"
+        - "qits projects refinements --project qits -o json"
+        args:
+          project: { option: --project, completes: projects list }
+        output:
+          rows: refinements
+          columns: [qualifiedId, projectSlug, label, runtimeStatus, runtimeError]
+      summary: List the refinement rooms of all projects
+      description: "The open rooms of every project, or of one, oldest first (qits-5418). A credential bound to one
+        item sees only that item's room, as in a project's list."
+      parameters:
+      - name: project
+        description: "Only the rooms of this project: its slug, its name or its id."
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Refinements Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
         - qits:agent
   /projects/api/refinements/{id}:
     get:

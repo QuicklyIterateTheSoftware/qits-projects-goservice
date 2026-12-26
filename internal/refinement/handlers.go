@@ -29,6 +29,22 @@ func (rooms Rooms) listProjectRefinements(ctx context.Context, call apigen.ListP
 	return apigen.ListProjectRefinements200(apigen.ListResponse{Refinements: list}), nil
 }
 
+func (rooms Rooms) listRefinements(ctx context.Context, call apigen.ListRefinementsCall) (none apigen.ListRefinementsAnswer, _ error) {
+	var list []Dto
+	var err error
+	if named := call.Project(); strings.TrimSpace(named) == "" {
+		list, err = rooms.listAll(ctx, caller.From(ctx))
+	} else if p, found := resolve.Project(ctx, rooms.q(), named); found != nil {
+		err = found
+	} else {
+		list, err = rooms.list(ctx, caller.From(ctx), p.ID)
+	}
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListRefinements200(apigen.ListResponse{Refinements: list}), nil
+}
+
 func (rooms Rooms) startWorkRefinement(ctx context.Context, call apigen.StartWorkRefinementCall) (none apigen.StartWorkRefinementAnswer, _ error) {
 	e, err := rooms.item(ctx, call.QualifiedID())
 	if err == nil {
