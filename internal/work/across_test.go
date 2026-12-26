@@ -15,7 +15,7 @@ import (
 )
 
 // The work of all projects (qits-5417): the rows of each project's own list,
-// oldest first, for a caller of any project.
+// newest first, for a caller of any project.
 func TestTheWorkOfAllProjects(t *testing.T) {
 	f := setup(t)
 	system := f.env.Idp.Mint(t, "qits:system")
@@ -46,10 +46,10 @@ func TestTheWorkOfAllProjects(t *testing.T) {
 		return rows
 	}
 	for query, want := range map[string][]string{
-		"?archetype=ISSUE&status=OPEN":        {a, b},
-		"?archetype=issue":                    {a, b, resolved},
-		"?archetype=ISSUE&active=true":        {a, b, resolved},
-		"?archetype=ISSUE&limit=1":            {a},
+		"?archetype=ISSUE&status=OPEN":        {b, a},
+		"?archetype=issue":                    {resolved, b, a},
+		"?archetype=ISSUE&active=true":        {resolved, b, a},
+		"?archetype=ISSUE&limit=1":            {resolved},
 		"?status=RESOLVED":                    {resolved},
 		"?assigneeId=" + holder:               {needy},
 		"?archetype=FEATURE&parent=" + epic:   {feature},
@@ -202,19 +202,40 @@ func TestTheOpenIssuesOfAllProjectsAreCheap(t *testing.T) {
 		}
 	}
 
-	// Without a limit the list is cut at 200, in the database; a filter that runs
+	// Without a limit the list is cut at 200, in the database, which reads one
+	// more to know it; a filter that runs
 	// after it sees every row.
 	exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, priority, error_issue, created_at, updated_at)
 		select 'd-' || g, 'p-1', 'ISSUE', 1000 + g, 'Closed', 'closed', 'closed-' || g, 'OBSOLETE', 0, case when g > 250 then repeat('a', 32) end,
 			now() + g * interval '1 second', now() from generate_series(1, 255) g`)
 	for query, want := range map[string][2]int{
-		"?status=OBSOLETE": {200, 200}, "?archetype=ISSUE&status=OBSOLETE": {200, 200}, "?status=OBSOLETE&limit=3": {3, 3},
+		"?status=OBSOLETE": {200, 201}, "?archetype=ISSUE&status=OBSOLETE": {200, 201}, "?status=OBSOLETE&limit=3": {3, 4},
+		"?archetype=ISSUE&status=OPEN&limit=61":                  {61, 61},
 		"?status=OBSOLETE&errorIssue=" + strings.Repeat("a", 32): {5, 255}, "?status=OBSOLETE&order=priority": {200, 255},
 	} {
 		seen.rows = nil
-		got := f.must(200, "GET", "/work"+query, f.admin, nil)["entities"].([]any)
+		answer := f.must(200, "GET", "/work"+query, f.admin, nil)
+		got := answer["entities"].([]any)
+		// The answer says that the limit left items out, and only then.
+		if cut := answer["truncated"] == true; cut != (len(got) < want[1] && !strings.Contains(query, "errorIssue")) {
+			t.Errorf("%s: truncated is %v", query, answer["truncated"])
+		}
 		if len(got) != want[0] || fmt.Sprint(seen.rows) != fmt.Sprintf("[%d]", want[1]) {
 			t.Errorf("%s: %d items of %v rows, want %v", query, len(got), seen.rows, want)
+		}
+	}
+
+	// A project with a few new items is in the list beside one with hundreds, and
+	// a project's own list says that it was cut too.
+	first := f.must(200, "POST", "/work", f.env.Idp.Mint(t, "qits:system"), map[string]any{"archetype": "ISSUE", "project": "beta", "title": "New", "description": "d"})
+	exec("update entity set created_at = now() + interval '1 day' where title = 'New'")
+	newest := f.must(200, "GET", "/work?archetype=ISSUE", f.admin, nil)
+	if got := newest["entities"].([]any)[0].(map[string]any); got["qualifiedId"] != first["qualifiedId"] || newest["truncated"] != true {
+		t.Errorf("%v is first, want %v", got["qualifiedId"], first["qualifiedId"])
+	}
+	for query, want := range map[string]any{"?limit=1": true, "": nil} {
+		if got := f.must(200, "GET", "/projects/p1/work"+query, f.admin, nil)["truncated"]; got != want {
+			t.Errorf("the project's list%s: truncated is %v", query, got)
 		}
 	}
 }

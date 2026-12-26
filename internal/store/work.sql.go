@@ -1065,7 +1065,7 @@ where ($3::text is null or archetype = $3::text)
     and ($4::text is null or status = $4::text)
     and ($5::uuid is null or assignee_id = $5::uuid)
     and exists (select 1 from project p where p.id = entity.project_id)
-order by created_at, id limit $6::bigint
+order by created_at desc, id desc limit $6::bigint
 `
 
 type ListEntityRowsParams struct {
@@ -1195,7 +1195,7 @@ from entity
 where archetype = $3 and status = $4
     and ($5::uuid is null or assignee_id = $5::uuid)
     and exists (select 1 from project p where p.id = entity.project_id)
-order by created_at, id limit $6::bigint
+order by created_at desc, id desc limit $6::bigint
 `
 
 type ListEntityRowsByStatusParams struct {
@@ -1248,7 +1248,7 @@ type ListEntityRowsByStatusRow struct {
 }
 
 // The rows of ListProjectEntityRows of every project with this archetype and
-// status (qits-5417), at most @most. The app asks for the open issues on every
+// status (qits-5417), newest first, at most @most. The app asks for the open issues on every
 // page: plain equality, so that a generic plan too finds them by the index.
 // What a deleted project left behind is not among them.
 func (q *Queries) ListEntityRowsByStatus(ctx context.Context, arg ListEntityRowsByStatusParams) ([]ListEntityRowsByStatusRow, error) {

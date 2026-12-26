@@ -2996,10 +2996,13 @@ components:
             $ref: "#/components/schemas/WorkspaceReferenceDto"
           description: "Its workspaces, live and resolved alike; never empty."
     WorkList:
-      description: "A project's work entities, in tree order."
+      description: "Work entities: a project's in tree order, or those of all projects, newest first."
       type: object
       required: [entities]
       properties:
+        truncated:
+          type: boolean
+          description: "true: the limit left out items that match the filters too. Absent when the list is whole."
         entities:
           type: array
           items:
@@ -8012,11 +8015,11 @@ paths:
     get:
       summary: List the work of all projects
       description: "The rows of GET /projects/api/projects/{project}/work of every\
-        \ project, flat and oldest first; projectSlug names the project of each. It\
+        \ project, flat and newest first; projectSlug names the project of each. It\
         \ needs at least one of archetype, status and assigneeId: the work of all\
         \ projects is never answered whole. The other filters and order are those\
         \ of one project's list. It answers at most limit items, 200 without one:\
-        \ the first after filtering and ordering. With assigneeId and without limit it answers all, also\
+        \ the first after filtering and ordering, and truncated says that it left some out. With assigneeId and without limit it answers all, also\
         \ those at an end: qits-workspaces settles an agent's claims by this list, and what it leaves out\
         \ loses its push right. Every role that may read one project's work\
         \ may read all."
@@ -8059,7 +8062,7 @@ paths:
           type: integer
         name: limit
         in: query
-      - description: "priority: the backlog order instead of oldest first — bugs first,\
+      - description: "priority: the backlog order instead of newest first — bugs first,\
           \ then priority (highest first), then oldest by createdAt, then id."
         schema:
           type: string
@@ -10728,7 +10731,7 @@ x-qits-action-groups:
       project, on one of any project. Any other agent credential is
       refused (HTTP 409)."
     - "An issue is one thing the delivery desk cannot resolve. Only the desk creates one; a person
-      resolves it (see create and status). Open ones: `qits work list --project <project>
+      resolves it (see create and status). Open ones, of all projects: `qits work list
       --archetype ISSUE --status OPEN`. Comment with `qits work comment create`."
   work comment:
     summary: "The comment thread of a work entity: create adds a comment, update edits one, delete removes

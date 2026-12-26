@@ -7806,6 +7806,40 @@
       ]
     },
     {
+      "name": "more open issues than the limit of a list",
+      "slug": "more-open-issues-than-the-limit-of-a-list",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "secondProjectId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "archetype": "ISSUE",
+            "status": "OPEN",
+            "limit": "1"
+          },
+          "status": 200,
+          "file": "more-open-issues-than-the-limit-of-a-list/listWork.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt"
+            ],
+            "strings": [
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "no entity with the given id",
       "slug": "no-entity-with-the-given-id",
       "params": {

@@ -142,46 +142,47 @@ func flag(name string, v *string) (bool, error) {
 const maxListLimit = 200
 
 // list is GET /projects/{project}/work (Java WorkEntityDoors.list) and, without
-// a project, GET /work: the same rows of every project, oldest first, at most
-// maxListLimit unless they are all that one user or agent holds.
-func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Summary, error) {
+// a project, GET /work: the same rows of every project, newest first, at most
+// maxListLimit unless they are all that one user or agent holds. cut says that
+// the limit left matching rows out.
+func (s Service) list(ctx context.Context, project *string, lq listQuery) (out []Summary, cut bool, _ error) {
 	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
-		return nil, badRequest(errorIssueMalformed(*lq.errorIssue))
+		return nil, false, badRequest(errorIssueMalformed(*lq.errorIssue))
 	}
 	holder := ""
 	if lq.assignee != nil {
 		if holder = strings.TrimSpace(*lq.assignee); holder == "" {
-			return nil, badRequest("assignee must not be blank")
+			return nil, false, badRequest("assignee must not be blank")
 		}
 	}
 	takeable, err := flag("unassigned", lq.unassigned)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if holder != "" && takeable {
-		return nil, badRequest("assignee and unassigned exclude each other")
+		return nil, false, badRequest("assignee and unassigned exclude each other")
 	}
 	holderID := ""
 	if lq.assigneeID != nil {
 		if holderID = strings.TrimSpace(*lq.assigneeID); !uuidShape.MatchString(holderID) {
-			return nil, badRequest("assigneeId must be the id of a user or an agent (a UUID); by name, use assignee")
+			return nil, false, badRequest("assigneeId must be the id of a user or an agent (a UUID); by name, use assignee")
 		}
 		if takeable {
-			return nil, badRequest("assigneeId and unassigned exclude each other")
+			return nil, false, badRequest("assigneeId and unassigned exclude each other")
 		}
 	}
 	activeOnly, err := flag("active", lq.active)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if lq.order != nil && *lq.order != "priority" {
-		return nil, badRequest("order must be priority")
+		return nil, false, badRequest("order must be priority")
 	}
 	limit := 0
 	if lq.limit != nil {
 		n, err := strconv.Atoi(strings.TrimSpace(*lq.limit))
 		if err != nil || n < 1 || n > maxListLimit {
-			return nil, badRequest("limit must be an integer from 1 to 200")
+			return nil, false, badRequest("limit must be an integer from 1 to 200")
 		}
 		limit = n
 	}
@@ -189,51 +190,51 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Sum
 	if !blank(lq.tag) {
 		t, ok := lifecycle.ParseTag(*lq.tag)
 		if !ok {
-			return nil, badRequest("Unknown tag: " + *lq.tag + " — one of " + strings.Join(lifecycle.Tags, ", "))
+			return nil, false, badRequest("Unknown tag: " + *lq.tag + " — one of " + strings.Join(lifecycle.Tags, ", "))
 		}
 		tag = t
 	}
 	kind := ""
 	if !blank(lq.archetype) {
 		if kind = strings.ToUpper(strings.TrimSpace(*lq.archetype)); !lifecycle.IsArchetype(kind) {
-			return nil, badRequest("Unknown archetype: " + *lq.archetype)
+			return nil, false, badRequest("Unknown archetype: " + *lq.archetype)
 		}
 	}
 	word := ""
 	if !blank(lq.status) {
 		if word = strings.ToUpper(strings.TrimSpace(*lq.status)); !lifecycle.IsStatus(word) {
-			return nil, badRequest("Unknown status: " + *lq.status)
+			return nil, false, badRequest("Unknown status: " + *lq.status)
 		}
 	}
 	if kind != "" && word != "" && !lifecycle.IsLegalStatus(kind, word) {
-		return nil, badRequest("Unknown status: " + *lq.status)
+		return nil, false, badRequest("Unknown status: " + *lq.status)
 	}
 	closedAs := ""
 	if !blank(lq.outcome) {
 		o, ok := lifecycle.ParseOutcome(*lq.outcome)
 		if !ok {
-			return nil, badRequest("Unknown outcome: " + *lq.outcome + " — one of " + strings.Join(lifecycle.Outcomes, ", "))
+			return nil, false, badRequest("Unknown outcome: " + *lq.outcome + " — one of " + strings.Join(lifecycle.Outcomes, ", "))
 		}
 		closedAs = o
 	}
 	var p store.Project
 	if project != nil {
 		if p, err = s.resolveProject(ctx, *project); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	parentID, successorID := "", ""
 	if !blank(lq.parent) {
 		e, err := s.resolve(ctx, *lq.parent)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		parentID = e.ID
 	}
 	if !blank(lq.supersededBy) {
 		e, err := s.resolve(ctx, *lq.supersededBy)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		successorID = e.ID
 	}
@@ -249,13 +250,13 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Sum
 		var most *int64
 		if limit > 0 && lq.order == nil && parentID == "" && closedAs == "" && successorID == "" && tag == "" && lq.errorIssue == nil &&
 			holder == "" && !takeable && !activeOnly {
-			n := int64(limit)
+			n := int64(limit) + 1 // one more tells that the list was cut
 			most = &n
 		}
 		rows, slugs, err = s.acrossProjects(ctx, kind, word, holderID, most)
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var found []*row
 	for _, r := range rows {
@@ -279,7 +280,7 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Sum
 			needs, err = needsOf(ctx, s.q(), idsOf(found))
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	// Every filter and the limit run on the rows; only the rows answered pay
@@ -299,17 +300,17 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Sum
 	if lq.order != nil {
 		sort.SliceStable(kept, func(i, j int) bool { return backlogLess(kept[i], kept[j]) })
 	}
-	if limit > 0 && len(kept) > limit {
+	if cut = limit > 0 && len(kept) > limit; cut {
 		kept = kept[:limit]
 	}
-	out := make([]Summary, len(kept))
+	out = make([]Summary, len(kept))
 	answered := make([]answer[Summary], len(kept))
 	for i, r := range kept {
 		out[i] = r.summary(slugs[r.ProjectID], now, needs[r.ID])
 		answered[i] = answer[Summary]{r, &out[i]}
 	}
 	s.namedRows(ctx, slugs, rows, answered...)
-	return out, nil
+	return out, cut, nil
 }
 
 // isTakeable is Java Takeable: open, unassigned, unblocked, untagged epics

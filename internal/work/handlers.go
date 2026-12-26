@@ -134,24 +134,24 @@ func (s Service) createWorkChild(ctx context.Context, call apigen.CreateWorkChil
 
 func (s Service) listProjectWork(ctx context.Context, call apigen.ListProjectWorkCall) (none apigen.ListProjectWorkAnswer, _ error) {
 	project := call.Project()
-	rows, err := s.listed(ctx, &project)
+	list, err := s.listed(ctx, &project)
 	if err != nil {
 		return none, err
 	}
-	return apigen.ListProjectWork200(apigen.WorkList{Entities: rows}), nil
+	return apigen.ListProjectWork200(list), nil
 }
 
 func (s Service) listWork(ctx context.Context, _ apigen.ListWorkCall) (none apigen.ListWorkAnswer, _ error) {
-	rows, err := s.listed(ctx, nil)
+	list, err := s.listed(ctx, nil)
 	if err != nil {
 		return none, err
 	}
-	return apigen.ListWork200(apigen.WorkList{Entities: rows}), nil
+	return apigen.ListWork200(list), nil
 }
 
 // listed is the list the request's query asks for, of the project or, when it
 // is nil, of all.
-func (s Service) listed(ctx context.Context, project *string) ([]Summary, error) {
+func (s Service) listed(ctx context.Context, project *string) (none apigen.WorkList, _ error) {
 	lq := listQuery{
 		archetype: app.QueryText(ctx, "archetype"), status: app.QueryText(ctx, "status"), parent: app.QueryText(ctx, "parent"),
 		outcome: app.QueryText(ctx, "outcome"), supersededBy: app.QueryText(ctx, "supersededBy"), tag: app.QueryText(ctx, "tag"),
@@ -159,14 +159,22 @@ func (s Service) listed(ctx context.Context, project *string) ([]Summary, error)
 		order: app.QueryText(ctx, "order"), limit: app.QueryText(ctx, "limit"), errorIssue: app.QueryText(ctx, "errorIssue"),
 	}
 	if project == nil && blank(lq.archetype) && blank(lq.status) && lq.assigneeID == nil {
-		return nil, badRequest("the work of all projects needs at least one of archetype, status and assigneeId")
+		return none, badRequest("the work of all projects needs at least one of archetype, status and assigneeId")
 	}
 	release, err := listBuilds.acquire(ctx)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	defer release()
-	return s.list(ctx, project, lq)
+	rows, cut, err := s.list(ctx, project, lq)
+	if err != nil {
+		return none, err
+	}
+	list := apigen.WorkList{Entities: rows}
+	if cut {
+		list.Truncated = &cut
+	}
+	return list, nil
 }
 
 // maxListBuilds is how many lists of work are built at once. A
