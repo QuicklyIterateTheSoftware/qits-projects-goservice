@@ -20,6 +20,7 @@
         {
           "source": "desk-mentioned",
           "itemRef": "contract-00000001-1",
+          "projectSlug": "contract-00000001",
           "label": "Desk mentions carry their comment; from contract-seeder",
           "cause": "comment 16600000",
           "commentId": "00000000-0000-4000-8000-000000000003",

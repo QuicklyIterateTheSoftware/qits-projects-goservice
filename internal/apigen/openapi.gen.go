@@ -558,6 +558,8 @@ type DeskTriggerEvent struct {
 	Source string `json:"source"`
 	// The item as the desk is shown it, e.g. qits-1580
 	ItemRef string `json:"itemRef"`
+	// The slug of the project the item belongs to, which need not be the desk's own
+	ProjectSlug string `json:"projectSlug"`
 	// What follows the item in brackets
 	Label *string `json:"label"`
 	// Who or what caused it
@@ -6114,6 +6116,158 @@ func StopRefinementSession503(body Refusal) StopRefinementSessionAnswer {
 	return StopRefinementSessionAnswer{apicall.JSON(503, body)}
 }
 
+// OpListWork is the operation listWork.
+var OpListWork = apicall.Operation{ID: "listWork", Pattern: "GET /projects/api/work"}
+
+// ListWorkCall is a call of listWork.
+type ListWorkCall struct{ isListWorkCall apicall.Call }
+
+// Active is the query parameter active. true: only the items not VERIFIED, DONE or DROPPED.
+func (c ListWorkCall) Active() (*bool, error) {
+	return apicall.Optional(c.isListWorkCall, "query", "active", apicall.Bool)
+}
+
+// Archetype is the query parameter archetype.
+func (c ListWorkCall) Archetype() string { return c.isListWorkCall.Text("query", "archetype") }
+
+// HasArchetype reports whether the call has the parameter archetype, be it empty.
+func (c ListWorkCall) HasArchetype() bool { return c.isListWorkCall.Given("query", "archetype") }
+
+// Assignee is the query parameter assignee. Only the items assigned to this name, matched
+// exactly after trimming both. Excludes unassigned=true.
+func (c ListWorkCall) Assignee() string { return c.isListWorkCall.Text("query", "assignee") }
+
+// HasAssignee reports whether the call has the parameter assignee, be it empty.
+func (c ListWorkCall) HasAssignee() bool { return c.isListWorkCall.Given("query", "assignee") }
+
+// AssigneeID is the query parameter assigneeId. Only the items this user or agent holds: the
+// user's subject at qits-idp, or the agent's id at qits-workspaces. Excludes unassigned=true.
+func (c ListWorkCall) AssigneeID() string { return c.isListWorkCall.Text("query", "assigneeId") }
+
+// HasAssigneeID reports whether the call has the parameter assigneeId, be it empty.
+func (c ListWorkCall) HasAssigneeID() bool { return c.isListWorkCall.Given("query", "assigneeId") }
+
+// ErrorIssue is the query parameter errorIssue. Only the tickets made from this
+// qits-observability error issue: its fingerprint, 32 lower-case hex digits, matched exactly.
+func (c ListWorkCall) ErrorIssue() string { return c.isListWorkCall.Text("query", "errorIssue") }
+
+// HasErrorIssue reports whether the call has the parameter errorIssue, be it empty.
+func (c ListWorkCall) HasErrorIssue() bool { return c.isListWorkCall.Given("query", "errorIssue") }
+
+// Limit is the query parameter limit. At most this many items (1 to 200), the first after
+// filtering and ordering.
+func (c ListWorkCall) Limit() (*int64, error) {
+	return apicall.Optional(c.isListWorkCall, "query", "limit", apicall.Int64)
+}
+
+// ListWorkOrder is the document's schema.
+type ListWorkOrder struct{ isListWorkOrder string }
+
+// The values of ListWorkOrder. There are no others: the zero ListWorkOrder is no value, and is not written.
+var (
+	ListWorkOrderPriority = ListWorkOrder{"priority"}
+)
+
+// ParseListWorkOrder is the ListWorkOrder that s names, or an *apicall.EnumError.
+func ParseListWorkOrder(s string) (ListWorkOrder, error) {
+	switch s {
+	case "priority":
+		return ListWorkOrderPriority, nil
+	}
+	return ListWorkOrder{}, &apicall.EnumError{Enum: "ListWorkOrder", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero ListWorkOrder.
+func (e ListWorkOrder) String() string { return e.isListWorkOrder }
+
+// IsZero reports whether e is no value.
+func (e ListWorkOrder) IsZero() bool { return e == ListWorkOrder{} }
+
+// MarshalText refuses the zero ListWorkOrder.
+func (e ListWorkOrder) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "ListWorkOrder"}
+	}
+	return []byte(e.isListWorkOrder), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *ListWorkOrder) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseListWorkOrder(string(text))
+	return err
+}
+
+// Order is the query parameter order. priority: the backlog order instead of oldest first —
+// bugs first, then priority (highest first), then oldest by createdAt, then id.
+func (c ListWorkCall) Order() (ListWorkOrder, error) {
+	return apicall.OrZero(c.isListWorkCall, "query", "order", ParseListWorkOrder)
+}
+
+// Outcome is the query parameter outcome. Only the DROPPED items closed with this outcome:
+// DUPLICATE, RESOLVED_ELSEWHERE, SUPERSEDED, OBSOLETE, INVALID or WONT_DO.
+func (c ListWorkCall) Outcome() (WorkOutcome, error) {
+	return apicall.OrZero(c.isListWorkCall, "query", "outcome", ParseWorkOutcome)
+}
+
+// Parent is the query parameter parent. Only the children of this entity (qualified id or
+// UUID).
+func (c ListWorkCall) Parent() string { return c.isListWorkCall.Text("query", "parent") }
+
+// HasParent reports whether the call has the parameter parent, be it empty.
+func (c ListWorkCall) HasParent() bool { return c.isListWorkCall.Given("query", "parent") }
+
+// Status is the query parameter status.
+func (c ListWorkCall) Status() string { return c.isListWorkCall.Text("query", "status") }
+
+// HasStatus reports whether the call has the parameter status, be it empty.
+func (c ListWorkCall) HasStatus() bool { return c.isListWorkCall.Given("query", "status") }
+
+// SupersededBy is the query parameter supersededBy. Only the items naming this entity
+// (qualified id or UUID) as their supersededBy.
+func (c ListWorkCall) SupersededBy() string { return c.isListWorkCall.Text("query", "supersededBy") }
+
+// HasSupersededBy reports whether the call has the parameter supersededBy, be it empty.
+func (c ListWorkCall) HasSupersededBy() bool { return c.isListWorkCall.Given("query", "supersededBy") }
+
+// Tag is the query parameter tag. Only the items carrying this tag: RESERVED_FOR_HUMAN (any
+// case, or its kebab form reserved-for-human).
+func (c ListWorkCall) Tag() string { return c.isListWorkCall.Text("query", "tag") }
+
+// HasTag reports whether the call has the parameter tag, be it empty.
+func (c ListWorkCall) HasTag() bool { return c.isListWorkCall.Given("query", "tag") }
+
+// Unassigned is the query parameter unassigned. true: only the work an agent may take — an
+// epic or a ticket with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED or
+// VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION, with no unmet
+// need. Excludes assignee and assigneeId.
+func (c ListWorkCall) Unassigned() (*bool, error) {
+	return apicall.Optional(c.isListWorkCall, "query", "unassigned", apicall.Bool)
+}
+
+// ListWorkAnswer is an answer of listWork. Only the functions below make one.
+type ListWorkAnswer struct{ isListWorkAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListWorkAnswer) With(name, value string) ListWorkAnswer {
+	return ListWorkAnswer{a.isListWorkAnswer.With(name, value)}
+}
+
+// ListWork200 answers 200. The work entities
+func ListWork200(body WorkList) ListWorkAnswer { return ListWorkAnswer{apicall.JSON(200, body)} }
+
+// ListWork400 answers 400. None of archetype, status and assigneeId, or a value the list of
+// one project refuses too
+func ListWork400(body Refusal) ListWorkAnswer { return ListWorkAnswer{apicall.JSON(400, body)} }
+
+// ListWork404 answers 404. No such parent, or no such supersededBy entity
+func ListWork404(body Refusal) ListWorkAnswer { return ListWorkAnswer{apicall.JSON(404, body)} }
+
+// ListWork401 answers 401. Not Authorized
+func ListWork401() ListWorkAnswer { return ListWorkAnswer{apicall.Empty(401)} }
+
+// ListWork403 answers 403. Not Allowed
+func ListWork403() ListWorkAnswer { return ListWorkAnswer{apicall.Empty(403)} }
+
 // OpCreateWork is the operation createWork.
 var OpCreateWork = apicall.Operation{ID: "createWork", Pattern: "POST /projects/api/work"}
 
@@ -8642,6 +8796,9 @@ func RegisterRefinementPromptDraftController(mux apicall.Mux, h RefinementPrompt
 
 // WorkControllerEndpoints are the operations of the tag Work Controller.
 type WorkControllerEndpoints interface {
+	// ListWork answers GET /projects/api/work.
+	// List the work of all projects
+	ListWork(ctx context.Context, call ListWorkCall) (ListWorkAnswer, error)
 	// CreateWork answers POST /projects/api/work.
 	// Create a work entity of any archetype
 	CreateWork(ctx context.Context, call CreateWorkCall) (CreateWorkAnswer, error)
@@ -8674,6 +8831,10 @@ type WorkControllerEndpoints interface {
 // RegisterWorkController registers them on mux, each behind gate. fail is the body of a 500.
 // options, one at most, say how calls are read and answers written.
 func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpListWork.Pattern, gate(OpListWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListWork(ctx, ListWorkCall{c})
+		return a.isListWorkAnswer, err
+	}, options...)))
 	mux.Handle(OpCreateWork.Pattern, gate(OpCreateWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.CreateWork(ctx, CreateWorkCall{c})
 		return a.isCreateWorkAnswer, err

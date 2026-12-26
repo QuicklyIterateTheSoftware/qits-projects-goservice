@@ -272,31 +272,34 @@ func (s Service) named(ctx context.Context, answered ...answer[Item]) {
 	}
 }
 
-// namedRows is named for rows of the project's list. known are rows already
-// read: what they name costs no query.
-func (s Service) namedRows(ctx context.Context, p store.Project, known []*row, answered ...answer[Summary]) {
-	numbers := make(map[string]int64, len(known))
+// namedRows is named for list rows; slugs are those of their projects, by id.
+// known are rows already read: what they name costs no query.
+func (s Service) namedRows(ctx context.Context, slugs map[string]string, known []*row, answered ...answer[Summary]) {
+	byID := make(map[string]*row, len(known))
 	for _, r := range known {
-		numbers[r.ID] = r.Number
+		byID[r.ID] = r
 	}
 	var refs []itemRef
-	repositories := make([]repositoryRef, 0, len(answered))
+	repositories := map[string][]repositoryRef{}
 	for _, a := range answered {
 		it := a.as
 		for _, ref := range []itemRef{{a.of.Parent, &it.ParentQualifiedID}, {a.of.SupersededByEntityID, &it.SupersededByQualifiedID}} {
 			if ref.id == nil {
 				continue
 			}
-			if n, ok := numbers[*ref.id]; ok {
-				*ref.to = qualify(p.Slug, n)
+			if r, ok := byID[*ref.id]; ok {
+				*ref.to = qualify(slugs[r.ProjectID], r.Number)
 			} else {
 				refs = append(refs, ref)
 			}
 		}
-		repositories = append(repositories, repositoryRef{it.RepositoryID, &it.RepositoryName})
+		project := a.of.ProjectID
+		repositories[project] = append(repositories[project], repositoryRef{it.RepositoryID, &it.RepositoryName})
 	}
 	s.qualifyAll(ctx, refs)
-	s.nameRepositories(ctx, p.Slug, repositories)
+	for project, refs := range repositories {
+		s.nameRepositories(ctx, slugs[project], refs)
+	}
 }
 
 // repositoryRef is a repository's id in an answer, and where its name goes.

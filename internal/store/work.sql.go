@@ -1422,13 +1422,21 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
     related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
-from entity where project_id = $3 order by created_at, id
+from entity
+where ($3::text is null or project_id = $3::text)
+  and ($4::text is null or archetype = $4::text)
+  and ($5::text is null or status = $5::text)
+  and ($6::uuid is null or assignee_id = $6::uuid)
+order by created_at, id
 `
 
 type ListProjectEntityRowsParams struct {
-	Excerpted []string
-	Lead      int32
-	ProjectID string
+	Excerpted  []string
+	Lead       int32
+	ProjectID  *string
+	Archetype  *string
+	Status     *string
+	AssigneeID *string
 }
 
 type ListProjectEntityRowsRow struct {
@@ -1474,9 +1482,17 @@ type ListProjectEntityRowsRow struct {
 // ListProjectEntities as the list of a project reads it (qits-5108): the
 // description only of the archetypes it excerpts (empty for the others), and
 // of it only the first @lead characters the excerpt reads. A SQL_ASCII
-// database counts bytes, so there it is the bytes they can take.
+// database counts bytes, so there it is the bytes they can take. Without a
+// project it is the list across all projects (qits-5417), which filters here.
 func (q *Queries) ListProjectEntityRows(ctx context.Context, arg ListProjectEntityRowsParams) ([]ListProjectEntityRowsRow, error) {
-	rows, err := q.db.Query(ctx, listProjectEntityRows, arg.Excerpted, arg.Lead, arg.ProjectID)
+	rows, err := q.db.Query(ctx, listProjectEntityRows,
+		arg.Excerpted,
+		arg.Lead,
+		arg.ProjectID,
+		arg.Archetype,
+		arg.Status,
+		arg.AssigneeID,
+	)
 	if err != nil {
 		return nil, err
 	}

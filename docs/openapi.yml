@@ -536,8 +536,8 @@ components:
     DeskTriggerEvent:
       description: One item a desk trigger source admitted into a window.
       type: object
-      required: [source, itemRef, label, cause, commentId, eventId, occurredAt, droppedAt,
-        droppedReason]
+      required: [source, itemRef, projectSlug, label, cause, commentId, eventId, occurredAt,
+        droppedAt, droppedReason]
       properties:
         source:
           type: string
@@ -547,6 +547,10 @@ components:
         itemRef:
           type: string
           description: "The item as the desk is shown it, e.g. qits-1580"
+        projectSlug:
+          type: string
+          description: "The slug of the project the item belongs to, which need not\
+            \ be the desk's own"
         label:
           type: [string, "null"]
           description: What follows the item in brackets
@@ -7989,6 +7993,129 @@ paths:
         - qits:desk-admin
         - qits:desk
   /projects/api/work:
+    get:
+      summary: List the work of all projects
+      description: "The rows of GET /projects/api/projects/{project}/work of every\
+        \ project, flat and oldest first; projectSlug names the project of each. It\
+        \ needs at least one of archetype, status and assigneeId: the work of all\
+        \ projects is never answered whole. The other filters, order and limit are\
+        \ those of one project's list. Every role that may read one project's work\
+        \ may read all."
+      operationId: listWork
+      parameters:
+      - description: "true: only the items not VERIFIED, DONE or DROPPED."
+        schema:
+          type: boolean
+        name: active
+        in: query
+      - name: archetype
+        in: query
+        schema:
+          type: string
+      - description: "Only the items assigned to this name, matched exactly after\
+          \ trimming both. Excludes unassigned=true."
+        name: assignee
+        in: query
+        schema:
+          type: string
+      - description: "Only the items this user or agent holds: the user's subject at qits-idp,\
+          \ or the agent's id at qits-workspaces. Excludes unassigned=true."
+        name: assigneeId
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - description: "Only the tickets made from this qits-observability error issue:\
+          \ its fingerprint, 32 lower-case hex digits, matched exactly."
+        schema:
+          pattern: "^[0-9a-f]{32}$"
+          type: string
+        name: errorIssue
+        in: query
+      - description: "At most this many items (1 to 200), the first after filtering\
+          \ and ordering."
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+        name: limit
+        in: query
+      - description: "priority: the backlog order instead of oldest first — bugs first,\
+          \ then priority (highest first), then oldest by createdAt, then id."
+        schema:
+          type: string
+          enum:
+          - priority
+        name: order
+        in: query
+      - description: "Only the DROPPED items closed with this outcome: DUPLICATE,\
+          \ RESOLVED_ELSEWHERE, SUPERSEDED, OBSOLETE, INVALID or WONT_DO."
+        schema:
+          $ref: "#/components/schemas/WorkOutcome"
+        name: outcome
+        in: query
+      - description: Only the children of this entity (qualified id or UUID).
+        name: parent
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      - description: Only the items naming this entity (qualified id or UUID) as their
+          supersededBy.
+        name: supersededBy
+        in: query
+        schema:
+          type: string
+      - description: "Only the items carrying this tag: RESERVED_FOR_HUMAN (any case,\
+          \ or its kebab form reserved-for-human)."
+        name: tag
+        in: query
+        schema:
+          type: string
+      - description: "true: only the work an agent may take — an epic or a ticket\
+          \ with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED\
+          \ or VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION,\
+          \ with no unmet need. Excludes assignee and assigneeId."
+        schema:
+          type: boolean
+        name: unassigned
+        in: query
+      responses:
+        "200":
+          description: The work entities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkList"
+        "400":
+          description: "None of archetype, status and assigneeId, or a value the list\
+            \ of one project refuses too"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such parent, or no such supersededBy entity"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
     post:
       summary: Create a work entity of any archetype
       description: "Files a new epic, ticket, issue, feature or task from one body\

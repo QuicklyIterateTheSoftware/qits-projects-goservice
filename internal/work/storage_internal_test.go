@@ -47,7 +47,8 @@ func TestWorkWithoutADatabase(t *testing.T) {
 			_, err := s.children(gone, store.Entity{ID: "e", Archetype: apigen.ArchetypeEpic.String()})
 			return err
 		}(),
-		"list":          func() error { _, err := s.list(gone, "p", listQuery{}); return err }(),
+		"list":          func() error { p := "p"; _, err := s.list(gone, &p, listQuery{}); return err }(),
+		"list of all":   func() error { _, err := s.list(gone, nil, listQuery{archetype: &r.Archetype}); return err }(),
 		"briefs":        func() error { _, err := s.briefs(gone, "p", []string{"e"}); return err }(),
 		"treeOrder":     func() error { _, err := s.treeOrder(gone, "p"); return err }(),
 		"descendants":   func() error { _, err := descendants(gone, q, "e"); return err }(),

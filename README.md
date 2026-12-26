@@ -827,6 +827,7 @@ also touch repositories.
 | WorkCommentController | PATCH | `/projects/api/work/{qualifiedId}/comments/{commentId}` | editWorkComment | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkCommentController | DELETE | `/projects/api/work/{qualifiedId}/comments/{commentId}` | deleteWorkComment | admin, admin-agent, desk-admin, desk | here, qits-3391 |
 | WorkController | GET | `/projects/api/work/{qualifiedId}` | getWork | admin, admin-agent, desk-admin, agent, system, ci-run | here, qits-3391 |
+| WorkController | GET | `/projects/api/work` | listWork | admin, admin-agent, desk-admin, system, agent | here, qits-5417: the work of all projects; needs `archetype`, `status` or `assigneeId` |
 | WorkController | POST | `/projects/api/work` | createWork | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
 | WorkController | PUT | `/projects/api/work/{qualifiedId}` | putWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkController | PATCH | `/projects/api/work/{qualifiedId}` | patchWork | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |

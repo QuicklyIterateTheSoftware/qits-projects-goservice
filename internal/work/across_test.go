@@ -1,0 +1,179 @@
+package work_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-integrations-golib/db"
+)
+
+// The work of all projects (qits-5417): the rows of each project's own list,
+// oldest first, for a caller of any project.
+func TestTheWorkOfAllProjects(t *testing.T) {
+	f := setup(t)
+	system := f.env.Idp.Mint(t, "qits:system")
+	issue := func(project, title string) string {
+		return str(f.must(201, "POST", "/work", system, map[string]any{"archetype": "ISSUE", "project": project, "title": title, "description": "d"}), "qualifiedId")
+	}
+	a := issue("alpha", "Lift the lease")
+	f.ticket("alpha", "Bug")
+	b := issue("beta", "Renew the key")
+	epic := str(f.epic("beta", "Epic"), "qualifiedId")
+	feature := str(f.child(epic, "Feature", nil), "qualifiedId")
+	resolved := issue("beta", "Answered")
+	f.must(200, "POST", "/work/"+resolved+"/status", f.admin, map[string]any{"target": "RESOLVED", "reason": "done"})
+	needy := str(f.ticket("beta", "Waits"), "qualifiedId")
+	f.must(200, "PATCH", "/work/"+needy, f.admin, map[string]any{"needs": []any{map[string]any{"item": epic, "status": "DONE"}}})
+	const holder = "00000000-0000-0000-0000-000000000003"
+	if _, err := f.env.Deps.DB.Exec(t.Context(), "update entity set assignee = 'ada', assignee_type = 'AGENT', assignee_id = $1 where title = 'Waits'", holder); err != nil {
+		t.Fatal(err)
+	}
+
+	list := func(query, bearer string) []map[string]any {
+		t.Helper()
+		out := f.must(200, "GET", "/work"+query, bearer, nil)
+		rows := []map[string]any{}
+		for _, r := range out["entities"].([]any) {
+			rows = append(rows, r.(map[string]any))
+		}
+		return rows
+	}
+	for query, want := range map[string][]string{
+		"?archetype=ISSUE&status=OPEN":        {a, b},
+		"?archetype=issue":                    {a, b, resolved},
+		"?archetype=ISSUE&active=true":        {a, b, resolved},
+		"?archetype=ISSUE&limit=1":            {a},
+		"?status=RESOLVED":                    {resolved},
+		"?assigneeId=" + holder:               {needy},
+		"?archetype=FEATURE&parent=" + epic:   {feature},
+		"?archetype=TASK":                     {},
+		"?archetype=TICKET&unassigned=true":   {"alpha-2"},
+		"?archetype=TICKET&order=priority":    {"alpha-2", needy},
+		"?status=REPORTED&assignee=ada":       {needy},
+		"?archetype=ISSUE&outcome=DUPLICATE":  {},
+		"?archetype=TICKET&supersededBy=" + a: {},
+	} {
+		got := []string{}
+		for _, r := range list(query, f.admin) {
+			got = append(got, str(r, "qualifiedId"))
+			if slug, _, _ := strings.Cut(str(r, "qualifiedId"), "-"); str(r, "projectSlug") != slug {
+				t.Errorf("%s: %v is said to be of %v", query, r["qualifiedId"], r["projectSlug"])
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: %v, want %v", query, got, want)
+		}
+	}
+
+	// A row is the one the project's own list answers, with its parent and needs.
+	for _, q := range []string{"?archetype=FEATURE", "?archetype=TICKET", "?archetype=ISSUE"} {
+		var own struct{ Entities []json.RawMessage }
+		_, raw := f.env.Call(t, "GET", api+"/projects/beta/work"+q, f.admin, nil)
+		if err := json.Unmarshal(raw, &own); err != nil || len(own.Entities) == 0 {
+			t.Fatal(q, err)
+		}
+		_, across := f.env.Call(t, "GET", api+"/work"+q, f.admin, nil)
+		for _, row := range own.Entities {
+			if !strings.Contains(string(across), string(row)) {
+				t.Errorf("%s lacks %s: %s", q, row, across)
+			}
+		}
+	}
+
+	// An agent reads the work of every project, not of its own alone.
+	agent := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-agent", "project": f.beta}, "qits:agent")
+	if rows := list("?archetype=ISSUE&status=OPEN", agent); len(rows) != 2 {
+		t.Errorf("an agent of beta reads %v", rows)
+	}
+
+	const whole = "the work of all projects needs at least one of archetype, status and assigneeId"
+	for q, msg := range map[string]string{
+		"": whole, "?archetype=%20": whole, "?active=true&limit=5": whole, "?assignee=ada": whole,
+		"?archetype=saga": "Unknown archetype: saga",
+		"?assigneeId=x":   "assigneeId must be the id of a user or an agent (a UUID); by name, use assignee",
+	} {
+		f.refused(400, msg, "GET", "/work"+q, f.admin, nil)
+	}
+	f.refused(404, "Entity not found: alpha-99", "GET", "/work?archetype=TASK&parent=alpha-99", f.admin, nil)
+}
+
+// queries records what a pool sends.
+type queries struct {
+	mu   sync.Mutex
+	sent []pgx.TraceQueryStartData
+}
+
+func (q *queries) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.sent = append(q.sent, d)
+	return ctx
+}
+
+func (*queries) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// The app asks for the open issues on every page: with thousands of items in
+// many projects the read takes a few queries, finds its rows by an index and
+// reads no other project's tree.
+func TestTheOpenIssuesOfAllProjectsAreCheap(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	pool := f.env.Deps.DB
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, stmt := range strings.Split(strings.ReplaceAll(burstSeed, "$1", "'"+f.alpha+"'"), ";\n\n") {
+		if strings.TrimSpace(stmt) != "" {
+			exec(stmt)
+		}
+	}
+	exec(`insert into project (id, name, slug) select 'p-' || g, 'p' || g, 'p' || g from generate_series(1, 20) g`)
+	exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, priority, created_at, updated_at)
+		select 'i-' || g, 'p-' || g, 'ISSUE', 1, 'Issue', 'issue', 'p-' || g, 'OPEN', 0, now(), now() from generate_series(1, 20) g`)
+	exec("analyze entity")
+
+	seen := &queries{}
+	cfg := pool.Config()
+	cfg.ConnConfig.Tracer = seen
+	traced, err := db.Open(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer traced.Close()
+	f.env.Deps.DB = traced
+	defer func() { f.env.Deps.DB = pool }()
+	got := f.must(200, "GET", "/work?archetype=ISSUE&status=OPEN", f.admin, nil)["entities"].([]any)
+	if len(got) != 61 {
+		t.Fatalf("%d open issues", len(got))
+	}
+	// The rows, their criteria, tags and parents, the slugs, the two kinds of needs.
+	if len(seen.sent) > 7 {
+		t.Errorf("%d queries for %d projects", len(seen.sent), 21)
+	}
+	var plan strings.Builder
+	for _, s := range seen.sent {
+		if !strings.Contains(s.SQL, "ListProjectEntityRows") {
+			continue
+		}
+		rows, err := pool.Query(ctx, "explain "+s.SQL, s.Args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(strings.Join(lines, "\n"))
+	}
+	if !strings.Contains(plan.String(), "idx_entity_archetype_status") {
+		t.Errorf("the open issues are not found by their index:\n%s", plan.String())
+	}
+}

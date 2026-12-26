@@ -133,6 +133,25 @@ func (s Service) createWorkChild(ctx context.Context, call apigen.CreateWorkChil
 }
 
 func (s Service) listProjectWork(ctx context.Context, call apigen.ListProjectWorkCall) (none apigen.ListProjectWorkAnswer, _ error) {
+	project := call.Project()
+	rows, err := s.listed(ctx, &project)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListProjectWork200(apigen.WorkList{Entities: rows}), nil
+}
+
+func (s Service) listWork(ctx context.Context, _ apigen.ListWorkCall) (none apigen.ListWorkAnswer, _ error) {
+	rows, err := s.listed(ctx, nil)
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListWork200(apigen.WorkList{Entities: rows}), nil
+}
+
+// listed is the list the request's query asks for, of the project or, when it
+// is nil, of all.
+func (s Service) listed(ctx context.Context, project *string) ([]Summary, error) {
 	lq := listQuery{
 		archetype: app.QueryText(ctx, "archetype"), status: app.QueryText(ctx, "status"), parent: app.QueryText(ctx, "parent"),
 		outcome: app.QueryText(ctx, "outcome"), supersededBy: app.QueryText(ctx, "supersededBy"), tag: app.QueryText(ctx, "tag"),
@@ -141,17 +160,13 @@ func (s Service) listProjectWork(ctx context.Context, call apigen.ListProjectWor
 	}
 	release, err := listBuilds.acquire(ctx)
 	if err != nil {
-		return none, err
+		return nil, err
 	}
-	rows, err := s.list(ctx, call.Project(), lq)
-	release()
-	if err != nil {
-		return none, err
-	}
-	return apigen.ListProjectWork200(apigen.WorkList{Entities: rows}), nil
+	defer release()
+	return s.list(ctx, project, lq)
 }
 
-// maxListBuilds is how many listProjectWork answers are built at once. A
+// maxListBuilds is how many lists of work are built at once. A
 // whole project's list reads every item with its description; a burst of
 // callers waits its turn rather than holding them all at once (qits-5108).
 const maxListBuilds = 2

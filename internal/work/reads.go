@@ -120,7 +120,7 @@ func (s Service) createChild(ctx context.Context, c caller.Caller, parent store.
 	return s.create(ctx, c, full)
 }
 
-// listQuery is GET /projects/{project}/work's query.
+// listQuery is the query of GET /projects/{project}/work and GET /work.
 type listQuery struct {
 	archetype, status, parent, outcome, supersededBy, tag, assignee *string
 	assigneeID                                                      *string
@@ -141,8 +141,12 @@ func flag(name string, v *string) (bool, error) {
 
 const maxListLimit = 200
 
-// list is GET /projects/{project}/work (Java WorkEntityDoors.list).
-func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summary, error) {
+// list is GET /projects/{project}/work (Java WorkEntityDoors.list) and, without
+// a project, GET /work: the same rows of every project, oldest first.
+func (s Service) list(ctx context.Context, project *string, lq listQuery) ([]Summary, error) {
+	if project == nil && blank(lq.archetype) && blank(lq.status) && lq.assigneeID == nil {
+		return nil, badRequest("the work of all projects needs at least one of archetype, status and assigneeId")
+	}
 	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
 		return nil, badRequest(errorIssueMalformed(*lq.errorIssue))
 	}
@@ -214,9 +218,11 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 		}
 		closedAs = o
 	}
-	p, err := s.resolveProject(ctx, project)
-	if err != nil {
-		return nil, err
+	var p store.Project
+	if project != nil {
+		if p, err = s.resolveProject(ctx, *project); err != nil {
+			return nil, err
+		}
 	}
 	parentID, successorID := "", ""
 	if !blank(lq.parent) {
@@ -233,7 +239,13 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 		}
 		successorID = e.ID
 	}
-	rows, err := s.treeOrder(ctx, p.ID)
+	var rows []*row
+	slugs := map[string]string{p.ID: p.Slug}
+	if project != nil {
+		rows, err = s.treeOrder(ctx, p.ID)
+	} else {
+		rows, slugs, err = s.acrossProjects(ctx, kind, word, holderID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +265,12 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 	}
 	needs := map[string][]need{}
 	if len(found) > 0 {
-		if needs, err = projectNeeds(ctx, s.q(), p.ID); err != nil {
+		if project != nil {
+			needs, err = projectNeeds(ctx, s.q(), p.ID)
+		} else {
+			needs, err = needsOf(ctx, s.q(), idsOf(found))
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -280,10 +297,10 @@ func (s Service) list(ctx context.Context, project string, lq listQuery) ([]Summ
 	out := make([]Summary, len(kept))
 	answered := make([]answer[Summary], len(kept))
 	for i, r := range kept {
-		out[i] = r.summary(p.Slug, now, needs[r.ID])
+		out[i] = r.summary(slugs[r.ProjectID], now, needs[r.ID])
 		answered[i] = answer[Summary]{r, &out[i]}
 	}
-	s.namedRows(ctx, p, rows, answered...)
+	s.namedRows(ctx, slugs, rows, answered...)
 	return out, nil
 }
 
@@ -321,7 +338,7 @@ func backlogLess(a, b *row) bool {
 func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error) {
 	q := s.q()
 	read, err := q.ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
-		Excerpted: excerpted, Lead: leadLimit, ProjectID: projectID,
+		Excerpted: excerpted, Lead: leadLimit, ProjectID: &projectID,
 	})
 	if err != nil {
 		return nil, err
@@ -368,6 +385,60 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 		}
 	}
 	return out, nil
+}
+
+// acrossProjects are the list rows of every project with this archetype, status
+// and holder ("" for any), oldest first, and the slugs of their projects by id.
+// The database filters: the app asks for the open issues on every page.
+func (s Service) acrossProjects(ctx context.Context, archetype, status, assigneeID string) ([]*row, map[string]string, error) {
+	q := s.q()
+	read, err := q.ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
+		Excerpted: excerpted, Lead: leadLimit, Archetype: optional(archetype), Status: optional(status), AssigneeID: optional(assigneeID),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	es := make([]store.Entity, len(read))
+	var projects []string
+	for i, e := range read {
+		es[i] = listEntity(e)
+		if !slices.Contains(projects, e.ProjectID) {
+			projects = append(projects, e.ProjectID)
+		}
+	}
+	byID, err := attach(ctx, q, es)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows := make([]*row, len(es))
+	for i, e := range es {
+		rows[i] = byID[e.ID]
+	}
+	named, err := q.ProjectSlugs(ctx, projects)
+	if err != nil {
+		return nil, nil, err
+	}
+	slugs := make(map[string]string, len(named))
+	for _, p := range named {
+		slugs[p.ID] = p.Slug
+	}
+	return rows, slugs, nil
+}
+
+// optional is s, nil when it is empty.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func idsOf(rows []*row) []string {
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	return ids
 }
 
 // excerpted are the archetypes whose list row has an excerpt.

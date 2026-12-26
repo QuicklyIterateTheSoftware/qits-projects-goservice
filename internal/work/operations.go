@@ -51,6 +51,11 @@ func (a API) ListProjectWork(ctx context.Context, call apigen.ListProjectWorkCal
 	return app.Refusals[apigen.ListProjectWorkAnswer]{400: apigen.ListProjectWork400, 404: apigen.ListProjectWork404, 409: apigen.ListProjectWork409}.Of(a.listProjectWork(ctx, call))
 }
 
+// ListWork answers GET /projects/api/work.
+func (a API) ListWork(ctx context.Context, call apigen.ListWorkCall) (apigen.ListWorkAnswer, error) {
+	return app.Refusals[apigen.ListWorkAnswer]{400: apigen.ListWork400, 404: apigen.ListWork404}.Of(a.listWork(ctx, call))
+}
+
 // ListWrapperClosings answers GET /projects/api/projects/{project}/wrapper-closings.
 func (a API) ListWrapperClosings(ctx context.Context, call apigen.ListWrapperClosingsCall) (apigen.ListWrapperClosingsAnswer, error) {
 	return app.Refusals[apigen.ListWrapperClosingsAnswer]{404: apigen.ListWrapperClosings404, 409: apigen.ListWrapperClosings409, 502: apigen.ListWrapperClosings502, 503: apigen.ListWrapperClosings503}.Of(a.listWrapperClosings(ctx, call))

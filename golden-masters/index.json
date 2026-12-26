@@ -2321,6 +2321,23 @@
             "strings": [],
             "listFilteredTo": null
           }
+        },
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "archetype": "ISSUE",
+            "status": "OPEN"
+          },
+          "status": 200,
+          "file": "a-project-with-no-work/listWork.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
         }
       ]
     },
@@ -8173,6 +8190,39 @@
               "$.entries[*].project.slug"
             ],
             "listFilteredTo": "$.entries"
+          }
+        }
+      ]
+    },
+    {
+      "name": "two projects with open issues",
+      "slug": "two-projects-with-open-issues",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "secondProjectId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "archetype": "ISSUE",
+            "status": "OPEN"
+          },
+          "status": 200,
+          "file": "two-projects-with-open-issues/listWork.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt"
+            ],
+            "strings": [
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
           }
         }
       ]
