@@ -1976,6 +1976,41 @@ type ProjectWorkWorkspaces struct {
 	Workspaces []WorkEntityWorkspaces `json:"workspaces"`
 }
 
+// GivenUpBranch: A branch of a work item that somebody gave up: its work is never released,
+// the branch is deleted, and the git host keeps its last commit.
+type GivenUpBranch struct {
+	// The repository's name.
+	Repository string `json:"repository"`
+	// The branch, e.g. ticket/qits-100.
+	Branch string `json:"branch"`
+	// The branch's last commit.
+	Commit string `json:"commit"`
+	// The ref of the git host that keeps the commit. It is fetched by its name: git fetch origin
+	// <keptRef>.
+	KeptRef string `json:"keptRef"`
+	// Why it was given up.
+	Reason string `json:"reason"`
+	// Who gave it up, by name; null when nobody knows the name.
+	By *string `json:"by"`
+	At Instant `json:"at"`
+}
+
+// GiveUpBranchRequest: The branch to give up, and why.
+type GiveUpBranchRequest struct {
+	// The name of the repository that has the branch, one of the item's project.
+	Repository string `json:"repository"`
+	// The branch: the item's own (ticket/qits-100), which is the default, or that name with a
+	// suffix (ticket/qits-100-fix).
+	Branch string `json:"branch,omitempty"`
+	// Why the work of the branch is not released. It lands on the item's thread.
+	Reason string `json:"reason"`
+}
+
+// GiveUpBranchAnswer: The branch as it is given up now.
+type GiveUpBranchAnswer struct {
+	GivenUp GivenUpBranch `json:"givenUp"`
+}
+
 // Refusal: What was refused, in words. error is the refusal's name, where it has one; code
 // names the thing a 404 says is not there.
 type Refusal struct {
@@ -2315,6 +2350,10 @@ type TransitionedEntity struct {
 	// How people know who created the item: the username, or the name of the desk or agent. Only
 	// GET of one item answers it; absent when nobody knows the name.
 	CreatedByName string `json:"createdByName,omitempty"`
+	// The branches of the item that somebody gave up, oldest first: their work is never released.
+	// One counts only while its branch is gone; pushed again, the branch is open work, and a
+	// VERIFIED item loses the row. Only GET of one item answers it; absent when there is none.
+	GivenUpBranches []GivenUpBranch `json:"givenUpBranches,omitempty"`
 	// The qualified id of the item that answers for the drop; null when none does, or it cannot
 	// be read now.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
@@ -2744,8 +2783,9 @@ type WorkspaceReferenceDto struct {
 
 // WrapperClosingVerdict: NO_REQUEST (no wrapper, no ledger row, or a PUSHED row naming no
 // request), IN_FLIGHT (the row names a request whose delivery has not ended), CLOSING (LIVE,
-// or withdrawn as the empty wrapper: the platform moves the ticket to DONE) or UNPROVEN (the
-// row ended without the ledger proving an ending: only the git host can still close it)
+// withdrawn as the empty wrapper, or the branch was given up: the platform moves the ticket
+// to DONE) or UNPROVEN (the row ended without the ledger proving an ending: only the git host
+// can still close it)
 type WrapperClosingVerdict struct{ isWrapperClosingVerdict string }
 
 // The values of WrapperClosingVerdict. There are no others: the zero WrapperClosingVerdict is no value, and is not written.
@@ -2799,9 +2839,9 @@ type WrapperClosing struct {
 	// Its wrapper branch, ticket/<qualified id>
 	Branch string `json:"branch"`
 	// NO_REQUEST (no wrapper, no ledger row, or a PUSHED row naming no request), IN_FLIGHT (the
-	// row names a request whose delivery has not ended), CLOSING (LIVE, or withdrawn as the empty
-	// wrapper: the platform moves the ticket to DONE) or UNPROVEN (the row ended without the
-	// ledger proving an ending: only the git host can still close it)
+	// row names a request whose delivery has not ended), CLOSING (LIVE, withdrawn as the empty
+	// wrapper, or the branch was given up: the platform moves the ticket to DONE) or UNPROVEN
+	// (the row ended without the ledger proving an ending: only the git host can still close it)
 	Verdict WrapperClosingVerdict `json:"verdict"`
 	// The wrapper ledger row's step; null when there is no row
 	Step *string `json:"step"`
@@ -6768,6 +6808,87 @@ func SetWorkBlocked413(body Refusal) SetWorkBlockedAnswer {
 	return SetWorkBlockedAnswer{apicall.JSON(413, body)}
 }
 
+// OpGiveUpWorkBranch is the operation giveUpWorkBranch.
+var OpGiveUpWorkBranch = apicall.Operation{ID: "giveUpWorkBranch", Pattern: "POST /projects/api/work/{qualifiedId}/given-up-branches"}
+
+// GiveUpWorkBranchCall is a call of giveUpWorkBranch.
+type GiveUpWorkBranchCall struct{ isGiveUpWorkBranchCall apicall.Call }
+
+// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
+// or its id.
+func (c GiveUpWorkBranchCall) QualifiedID() string {
+	return c.isGiveUpWorkBranchCall.Text("path", "qualifiedId")
+}
+
+// Body is the call's body, of at most limit bytes.
+func (c GiveUpWorkBranchCall) Body(limit int64) (GiveUpBranchRequest, error) {
+	return apicall.Body[GiveUpBranchRequest](c.isGiveUpWorkBranchCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c GiveUpWorkBranchCall) ContentType() string { return c.isGiveUpWorkBranchCall.ContentType() }
+
+// GiveUpWorkBranchAnswer is an answer of giveUpWorkBranch. Only the functions below make one.
+type GiveUpWorkBranchAnswer struct{ isGiveUpWorkBranchAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GiveUpWorkBranchAnswer) With(name, value string) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{a.isGiveUpWorkBranchAnswer.With(name, value)}
+}
+
+// GiveUpWorkBranch200 answers 200. The branch is given up: by this request, or by one before
+// while the branch is still gone
+func GiveUpWorkBranch200(body GiveUpBranchAnswer) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(200, body)}
+}
+
+// GiveUpWorkBranch400 answers 400. No reason or repository, a branch that is not one of this
+// item, or a branch name for which the git host cannot be asked whether it keeps the commit;
+// nothing is changed
+func GiveUpWorkBranch400(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(400, body)}
+}
+
+// GiveUpWorkBranch403 answers 403. Not the agent that holds the item, not the delivery desk
+// of its project and not a person with qits:admin; nothing is changed
+func GiveUpWorkBranch403(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(403, body)}
+}
+
+// GiveUpWorkBranch404 answers 404. NO_SUCH_ENTITY: no entity with this id. Without a code:
+// the project has no such repository, or the repository no such branch
+func GiveUpWorkBranch404(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(404, body)}
+}
+
+// GiveUpWorkBranch409 answers 409. BRANCH_IN_RELEASE: a release request that has not ended
+// carries the branch, the message names it. BRANCH_MOVED: somebody pushed in the meantime.
+// Without a name: a feature or a task, which has no branch, or a refusal of the git host
+func GiveUpWorkBranch409(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(409, body)}
+}
+
+// GiveUpWorkBranch502 answers 502. COMMIT_NOT_KEPT: the branch is deleted, but the git host
+// does not keep its last commit; the message names it, so that it can be pushed back within
+// two weeks
+func GiveUpWorkBranch502(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(502, body)}
+}
+
+// GiveUpWorkBranch503 answers 503. qits-release, the git host or qits-workspaces does not
+// answer; the message says whether anything was changed. The same request again is safe
+func GiveUpWorkBranch503(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(503, body)}
+}
+
+// GiveUpWorkBranch401 answers 401. Not Authorized
+func GiveUpWorkBranch401() GiveUpWorkBranchAnswer { return GiveUpWorkBranchAnswer{apicall.Empty(401)} }
+
+// GiveUpWorkBranch413 answers 413. The body is larger than 64 MiB
+func GiveUpWorkBranch413(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(413, body)}
+}
+
 // OpListWorkChildren is the operation listWorkChildren.
 var OpListWorkChildren = apicall.Operation{ID: "listWorkChildren", Pattern: "GET /projects/api/work/{qualifiedId}/children"}
 
@@ -8732,6 +8853,9 @@ type WorkControllerEndpoints interface {
 	// SetWorkBlocked answers POST /projects/api/work/{qualifiedId}/blocked.
 	// Block or unblock a work entity
 	SetWorkBlocked(ctx context.Context, call SetWorkBlockedCall) (SetWorkBlockedAnswer, error)
+	// GiveUpWorkBranch answers POST /projects/api/work/{qualifiedId}/given-up-branches.
+	// Give up one branch of a work item
+	GiveUpWorkBranch(ctx context.Context, call GiveUpWorkBranchCall) (GiveUpWorkBranchAnswer, error)
 	// ReprioritizeWork answers PUT /projects/api/work/{qualifiedId}/priority.
 	// Drop a work item above or below one of its siblings
 	ReprioritizeWork(ctx context.Context, call ReprioritizeWorkCall) (ReprioritizeWorkAnswer, error)
@@ -8770,6 +8894,10 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpSetWorkBlocked.Pattern, gate(OpSetWorkBlocked, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SetWorkBlocked(ctx, SetWorkBlockedCall{c})
 		return a.isSetWorkBlockedAnswer, err
+	}, options...)))
+	mux.Handle(OpGiveUpWorkBranch.Pattern, gate(OpGiveUpWorkBranch, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GiveUpWorkBranch(ctx, GiveUpWorkBranchCall{c})
+		return a.isGiveUpWorkBranchAnswer, err
 	}, options...)))
 	mux.Handle(OpReprioritizeWork.Pattern, gate(OpReprioritizeWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ReprioritizeWork(ctx, ReprioritizeWorkCall{c})

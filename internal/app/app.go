@@ -350,6 +350,9 @@ type VerifiedItem struct {
 	// OutOfScope are the branches its agents pushed outside that scope:
 	// not released, only named on the thread.
 	OutOfScope []string
+	// GivenUp are the branches somebody gave up (qits-5025). One of them that
+	// is gone needs no release; one that is there again is like any other.
+	GivenUp []ItemBranch
 	// ProjectSlug and Repositories are the project's slug and all its
 	// repositories, their names by id, as the githost has them: "" for one
 	// without a name.
@@ -598,8 +601,8 @@ func (d *Deps) Clock() time.Time {
 	return now().UTC().Truncate(time.Microsecond)
 }
 
-// Githost reads what this service needs of the githost. *githost.Client is
-// one.
+// Githost is what this service needs of the githost, the row of a repository
+// and its files, and the giving up of a branch. *githost.Client is one.
 type Githost interface {
 	// Repository is the row of the repository with this id;
 	// githost.ErrNotFound when there is none.
@@ -609,6 +612,14 @@ type Githost interface {
 	// File is one text file at rev of the project's repository with this name;
 	// githost.ErrNotFound when it is not there.
 	File(ctx context.Context, slug, repository, rev, path string) (string, error)
+	// BranchHead is the commit a branch stands at; githost.ErrNotFound when
+	// the repository has no such branch.
+	BranchHead(ctx context.Context, slug, repository, branch string) (string, error)
+	// GiveUpBranch deletes a branch at a commit, which the githost keeps; the
+	// errors are those of githost.Client.
+	GiveUpBranch(ctx context.Context, slug, repository, branch, sha string) error
+	// Keeps tells whether the githost keeps that commit.
+	Keeps(ctx context.Context, slug, repository, branch, sha string) (bool, error)
 }
 
 // RepositoryRow is a repository the git host made, as the API answers it.

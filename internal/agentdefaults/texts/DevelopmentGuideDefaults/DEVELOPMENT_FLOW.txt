@@ -157,6 +157,12 @@ other sources while you fix it. If your own branch blocks a shared request,
 move it yourself; another agent's branch is that agent's to move, or the
 delivery desk's.
 
+A branch whose work is never released keeps its item from DONE. Whoever holds
+the item, or the delivery desk, gives it up:
+`qits work branch give-up --entity <work id> --repository <repository>
+--reason "<why>"`. The branch is deleted, its last commit is kept, and the
+comment on the item says how to take it back.
+
 ## Waiting for your branch or an item: declare it and end your turn
 
 A release takes minutes to hours. Do not poll for it, in a loop or by hand, and

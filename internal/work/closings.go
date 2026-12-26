@@ -10,6 +10,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -64,7 +65,8 @@ func nonEmpty(s string) *string {
 // project at VERIFIED with a number, ordered by number, with where its
 // wrapper closing stands. The wrapper and each branch are named as
 // findTarget names them; the wrapper's ledger row and its request are
-// qits-release's. It asks the git host for no branch and moves nothing. A
+// qits-release's. A wrapper branch that ended without proof and was given up
+// closes (qits-5025). It asks the git host for no branch and moves nothing. A
 // project with no slug has no wrapper branch to name: an empty list. When
 // qits-release cannot be read for any ticket the whole read fails (502;
 // 503 when it is not wired), rather than answer a verdict it does not know.
@@ -91,9 +93,13 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 		return out, nil
 	}
 	slices.SortFunc(tickets, func(a, b int) int { return cmp.Compare(rows[a].Number, rows[b].Number) })
-	_, found, err := s.repositoriesOf(p.ID).wrapper(ctx)
+	wrapper, found, err := s.repositoriesOf(p.ID).wrapper(ctx)
 	if err != nil {
 		return out, app.Errorf(http.StatusBadGateway, "The project's wrapper repository could not be read from the git host: %v", err)
+	}
+	given, err := s.q().ListGivenUpOfVerified(ctx)
+	if err != nil {
+		return out, err
 	}
 	for _, i := range tickets {
 		e := rows[i]
@@ -110,7 +116,13 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 					"The wrapper delivery of %s could not be read from qits-release: %v", q, err)
 			}
 		}
-		out.Closings = append(out.Closings, closingOf(q, branch, row))
+		closing := closingOf(q, branch, row)
+		if closing.Verdict == apigen.WrapperClosingVerdictUnproven && slices.ContainsFunc(given, func(b store.GivenUpBranch) bool {
+			return b.EntityID == e.ID && b.RepositoryID == wrapper.ID && b.Branch == branch
+		}) {
+			closing.Verdict = apigen.WrapperClosingVerdictClosing
+		}
+		out.Closings = append(out.Closings, closing)
 	}
 	return out, nil
 }

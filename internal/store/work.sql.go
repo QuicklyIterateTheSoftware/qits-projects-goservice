@@ -30,6 +30,49 @@ func (q *Queries) AllocateEntityNumbers(ctx context.Context, arg AllocateEntityN
 	return first, err
 }
 
+const claimGivenUpBranch = `-- name: ClaimGivenUpBranch :execrows
+insert into given_up_branch as g (entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+on conflict (entity_id, repository_id, branch) do update set repository = excluded.repository, commit_sha = excluded.commit_sha,
+    reason = excluded.reason, given_up_by = excluded.given_up_by, given_up_by_name = excluded.given_up_by_name,
+    given_up_at = excluded.given_up_at, kept_at = null
+where g.kept_at is not distinct from $10::timestamptz
+`
+
+type ClaimGivenUpBranchParams struct {
+	EntityID      string
+	RepositoryID  string
+	Repository    string
+	Branch        string
+	CommitSha     string
+	Reason        string
+	GivenUpBy     *string
+	GivenUpByName *string
+	GivenUpAt     time.Time
+	Seen          *time.Time
+}
+
+// The row of a branch about to be given up, not confirmed yet. No row when
+// another call confirmed one since the caller read it (@seen, its kept_at).
+func (q *Queries) ClaimGivenUpBranch(ctx context.Context, arg ClaimGivenUpBranchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimGivenUpBranch,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Repository,
+		arg.Branch,
+		arg.CommitSha,
+		arg.Reason,
+		arg.GivenUpBy,
+		arg.GivenUpByName,
+		arg.GivenUpAt,
+		arg.Seen,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const closeGapAfter = `-- name: CloseGapAfter :exec
 update entity_membership set position = position - 1, updated_at = $3
 where parent_id = $1 and position > $2
@@ -44,6 +87,45 @@ type CloseGapAfterParams struct {
 func (q *Queries) CloseGapAfter(ctx context.Context, arg CloseGapAfterParams) error {
 	_, err := q.db.Exec(ctx, closeGapAfter, arg.ParentID, arg.Position, arg.UpdatedAt)
 	return err
+}
+
+const confirmGivenUpBranch = `-- name: ConfirmGivenUpBranch :execrows
+update given_up_branch set repository = $1, reason = $2, given_up_by = $3, given_up_by_name = $4,
+    given_up_at = $5, kept_at = $6::timestamptz
+where entity_id = $7 and repository_id = $8 and branch = $9 and commit_sha = $10 and kept_at is null
+`
+
+type ConfirmGivenUpBranchParams struct {
+	Repository    string
+	Reason        string
+	GivenUpBy     *string
+	GivenUpByName *string
+	GivenUpAt     time.Time
+	KeptAt        time.Time
+	EntityID      string
+	RepositoryID  string
+	Branch        string
+	CommitSha     string
+}
+
+// The git host keeps the commit: the branch is given up from now on.
+func (q *Queries) ConfirmGivenUpBranch(ctx context.Context, arg ConfirmGivenUpBranchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmGivenUpBranch,
+		arg.Repository,
+		arg.Reason,
+		arg.GivenUpBy,
+		arg.GivenUpByName,
+		arg.GivenUpAt,
+		arg.KeptAt,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Branch,
+		arg.CommitSha,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteComment = `-- name: DeleteComment :exec
@@ -71,6 +153,31 @@ delete from entity where id = $1
 func (q *Queries) DeleteEntity(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deleteEntity, id)
 	return err
+}
+
+const deleteGivenUpBranch = `-- name: DeleteGivenUpBranch :execrows
+delete from given_up_branch
+where entity_id = $1 and repository_id = $2 and branch = $3 and kept_at = $4::timestamptz
+`
+
+type DeleteGivenUpBranchParams struct {
+	EntityID     string
+	RepositoryID string
+	Branch       string
+	KeptAt       time.Time
+}
+
+func (q *Queries) DeleteGivenUpBranch(ctx context.Context, arg DeleteGivenUpBranchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGivenUpBranch,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Branch,
+		arg.KeptAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteMembership = `-- name: DeleteMembership :exec
@@ -111,6 +218,28 @@ delete from entity_tag where entity_id = $1
 
 func (q *Queries) DeleteTags(ctx context.Context, entityID string) error {
 	_, err := q.db.Exec(ctx, deleteTags, entityID)
+	return err
+}
+
+const dropGivenUpClaim = `-- name: DropGivenUpClaim :exec
+delete from given_up_branch
+where entity_id = $1 and repository_id = $2 and branch = $3 and commit_sha = $4 and kept_at is null
+`
+
+type DropGivenUpClaimParams struct {
+	EntityID     string
+	RepositoryID string
+	Branch       string
+	CommitSha    string
+}
+
+func (q *Queries) DropGivenUpClaim(ctx context.Context, arg DropGivenUpClaimParams) error {
+	_, err := q.db.Exec(ctx, dropGivenUpClaim,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Branch,
+		arg.CommitSha,
+	)
 	return err
 }
 
@@ -357,6 +486,34 @@ func (q *Queries) GetEntityForUpdate(ctx context.Context, id string) (Entity, er
 		&i.UpdatedAt,
 		&i.AssigneeType,
 		&i.AssigneeID,
+	)
+	return i, err
+}
+
+const getGivenUpBranch = `-- name: GetGivenUpBranch :one
+select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at from given_up_branch where entity_id = $1 and repository_id = $2 and branch = $3
+`
+
+type GetGivenUpBranchParams struct {
+	EntityID     string
+	RepositoryID string
+	Branch       string
+}
+
+func (q *Queries) GetGivenUpBranch(ctx context.Context, arg GetGivenUpBranchParams) (GivenUpBranch, error) {
+	row := q.db.QueryRow(ctx, getGivenUpBranch, arg.EntityID, arg.RepositoryID, arg.Branch)
+	var i GivenUpBranch
+	err := row.Scan(
+		&i.EntityID,
+		&i.RepositoryID,
+		&i.Repository,
+		&i.Branch,
+		&i.CommitSha,
+		&i.Reason,
+		&i.GivenUpBy,
+		&i.GivenUpByName,
+		&i.GivenUpAt,
+		&i.KeptAt,
 	)
 	return i, err
 }
@@ -1041,6 +1198,80 @@ func (q *Queries) ListEntities(ctx context.Context, ids []string) ([]Entity, err
 			&i.UpdatedAt,
 			&i.AssigneeType,
 			&i.AssigneeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGivenUpBranches = `-- name: ListGivenUpBranches :many
+select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at from given_up_branch where entity_id = $1 and kept_at is not null order by given_up_at, repository, branch
+`
+
+// The confirmed ones of an item, in the order they were given up.
+func (q *Queries) ListGivenUpBranches(ctx context.Context, entityID string) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, listGivenUpBranches, entityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGivenUpOfVerified = `-- name: ListGivenUpOfVerified :many
+select g.entity_id, g.repository_id, g.repository, g.branch, g.commit_sha, g.reason, g.given_up_by, g.given_up_by_name, g.given_up_at, g.kept_at from given_up_branch g join entity e on e.id = g.entity_id
+where e.status = 'VERIFIED' and g.kept_at is not null order by e.project_id, e.number, g.repository, g.branch
+`
+
+// The confirmed ones of every VERIFIED item: a branch that is there again
+// loses its row.
+func (q *Queries) ListGivenUpOfVerified(ctx context.Context) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, listGivenUpOfVerified)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
 		); err != nil {
 			return nil, err
 		}

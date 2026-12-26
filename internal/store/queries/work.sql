@@ -308,3 +308,40 @@ order by e.project_id, e.number;
 -- name: EntityNames :many
 -- What the qualified ids of ids are made of.
 select e.id, p.slug, e.number from entity e join project p on p.id = e.project_id where e.id = any(@ids::text[]);
+
+-- name: GetGivenUpBranch :one
+select * from given_up_branch where entity_id = $1 and repository_id = $2 and branch = $3;
+
+-- name: ClaimGivenUpBranch :execrows
+-- The row of a branch about to be given up, not confirmed yet. No row when
+-- another call confirmed one since the caller read it (@seen, its kept_at).
+insert into given_up_branch as g (entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at)
+values (@entity_id, @repository_id, @repository, @branch, @commit_sha, @reason, @given_up_by, @given_up_by_name, @given_up_at)
+on conflict (entity_id, repository_id, branch) do update set repository = excluded.repository, commit_sha = excluded.commit_sha,
+    reason = excluded.reason, given_up_by = excluded.given_up_by, given_up_by_name = excluded.given_up_by_name,
+    given_up_at = excluded.given_up_at, kept_at = null
+where g.kept_at is not distinct from sqlc.narg('seen')::timestamptz;
+
+-- name: ConfirmGivenUpBranch :execrows
+-- The git host keeps the commit: the branch is given up from now on.
+update given_up_branch set repository = @repository, reason = @reason, given_up_by = @given_up_by, given_up_by_name = @given_up_by_name,
+    given_up_at = @given_up_at, kept_at = @kept_at::timestamptz
+where entity_id = @entity_id and repository_id = @repository_id and branch = @branch and commit_sha = @commit_sha and kept_at is null;
+
+-- name: DropGivenUpClaim :exec
+delete from given_up_branch
+where entity_id = $1 and repository_id = $2 and branch = $3 and commit_sha = $4 and kept_at is null;
+
+-- name: ListGivenUpBranches :many
+-- The confirmed ones of an item, in the order they were given up.
+select * from given_up_branch where entity_id = $1 and kept_at is not null order by given_up_at, repository, branch;
+
+-- name: ListGivenUpOfVerified :many
+-- The confirmed ones of every VERIFIED item: a branch that is there again
+-- loses its row.
+select g.* from given_up_branch g join entity e on e.id = g.entity_id
+where e.status = 'VERIFIED' and g.kept_at is not null order by e.project_id, e.number, g.repository, g.branch;
+
+-- name: DeleteGivenUpBranch :execrows
+delete from given_up_branch
+where entity_id = @entity_id and repository_id = @repository_id and branch = @branch and kept_at = @kept_at::timestamptz;

@@ -512,6 +512,13 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item app.Ver
 	item = app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e), Archetype: e.Archetype, ProjectID: e.ProjectID,
 		WrapperRepositoryID: t.repositoryID, WrapperBranch: t.branch, ReadOnly: len(agents) == 0,
 		ProjectSlug: repos.slug, Repositories: repos.names()}
+	given, err := s.q().ListGivenUpBranches(ctx, e.ID)
+	if err != nil {
+		return failed(err, "The given-up branches of this "+noun+" could not be read, so no release was asked for.")
+	}
+	for _, b := range given {
+		item.GivenUp = append(item.GivenUp, app.ItemBranch{RepositoryID: b.RepositoryID, Branch: b.Branch})
+	}
 	if len(agents) == 0 {
 		return item, held, found
 	}
@@ -687,8 +694,10 @@ const WrapperDoneInterval = 10 * time.Minute
 // ReconcileVerified is Java TicketWrapperDone.reconcile: every VERIFIED
 // ticket is asked for the release of what no request carries yet, and moved
 // to DONE when nothing of it is left to release. An epic is asked for only
-// when its thread says so, and never moved. It answers how many were closed.
+// when its thread says so, and never moved. Before that, a given-up branch
+// that was pushed again becomes open work. It answers how many were closed.
 func (s Service) ReconcileVerified(ctx context.Context) int {
+	s.forgetReturned(ctx)
 	rows, err := s.q().ListVerifiedToReconcile(ctx, asksAgain)
 	if err != nil {
 		s.D.Log.Warn("could not list the VERIFIED items to reconcile; retried on the next interval", "error", err)
