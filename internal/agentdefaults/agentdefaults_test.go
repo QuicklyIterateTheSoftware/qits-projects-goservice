@@ -100,7 +100,6 @@ func TestShipped(t *testing.T) {
 		{ProjectUIBuilder, true, false, uiBuilder, "", nil},
 		{ProjectAgent, true, false, projectAgentPrompt, projectAgentInitialPrompt, []string{
 			"gopls-lsp@claude-plugins-official",
-			"jdtls-lsp@claude-plugins-official",
 			"typescript-lsp@claude-plugins-official",
 		}},
 	}

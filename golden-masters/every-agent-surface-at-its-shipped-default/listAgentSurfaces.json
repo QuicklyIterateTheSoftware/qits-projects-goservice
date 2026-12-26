@@ -239,7 +239,6 @@
       "externalMcpServers": [],
       "disabledPlugins": [
         "gopls-lsp@claude-plugins-official",
-        "jdtls-lsp@claude-plugins-official",
         "typescript-lsp@claude-plugins-official"
       ],
       "shipped": false

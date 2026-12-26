@@ -189,7 +189,7 @@ func TestTheDocumentDoorIsSystemOnly(t *testing.T) {
 	}
 	paCfg := list[9].(map[string]any)["configuration"].(map[string]any)
 	if paCfg["surface"] != "project.agent" ||
-		strings.Join(asStrings(paCfg["disabledPlugins"]), ",") != "gopls-lsp@claude-plugins-official,jdtls-lsp@claude-plugins-official,typescript-lsp@claude-plugins-official" {
+		strings.Join(asStrings(paCfg["disabledPlugins"]), ",") != "gopls-lsp@claude-plugins-official,typescript-lsp@claude-plugins-official" {
 		t.Fatalf("project.agent: %+v", paCfg)
 	}
 	// GET /agent-configuration still never leaks the secret to qits:system.

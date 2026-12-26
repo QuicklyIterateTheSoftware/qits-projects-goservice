@@ -148,7 +148,6 @@ func shipped(key string) (Configuration, bool) {
 		c := surface(key, true, projectAgentPrompt, projectAgentInitialPrompt, qits(false))
 		c.DisabledPlugins = []string{
 			"gopls-lsp@claude-plugins-official",
-			"jdtls-lsp@claude-plugins-official",
 			"typescript-lsp@claude-plugins-official",
 		}
 		return c, true
