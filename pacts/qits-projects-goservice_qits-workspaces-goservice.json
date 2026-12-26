@@ -1656,7 +1656,7 @@
         "body": {
           "content": {
             "grantable": 1,
-            "held": 3,
+            "held": 4,
             "queued": 0,
             "targets": [
               {
