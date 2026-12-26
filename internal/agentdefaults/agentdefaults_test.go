@@ -165,13 +165,13 @@ func TestGuide(t *testing.T) {
 	}
 	rolls := GuideRollouts()
 	if len(rolls) != 6 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 23 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 4 ||
-		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 4 {
+		len(rolls[3].Previous) != 23 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 5 ||
+		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 5 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
 	for i, name := range map[int]string{2: "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", 3: "QITS_5379_PREVIOUS_DEVELOPMENT_FLOW",
-		4: "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE", 5: "QITS_5133_PREVIOUS_ADHOC_GUIDE"} {
+		4: "QITS_5415_PREVIOUS_PROJECT_AGENT_GUIDE", 5: "QITS_5415_PREVIOUS_ADHOC_GUIDE"} {
 		if last := rolls[i].Previous; last[len(last)-1] != guideText(name) {
 			t.Errorf("%s does not roll forward", name)
 		}
@@ -216,4 +216,17 @@ func TestAMissingTextPanics(t *testing.T) {
 		}
 	}()
 	surfaceText("NO_SUCH_TEXT")
+}
+
+// qits-5415: both main agents that hold items give a subagent the goal of its phase, and mind the memory.
+func TestTheGuidesSaySubagentsHaveAGoal(t *testing.T) {
+	for _, k := range []string{"project-agent", "adhoc"} {
+		text := Shipped(GuideKey(k)).SystemPrompt
+		for _, has := range []string{"fresh subagent of its own", "did not\nimplement it", "refine: the item is REFINED", "implement: the item is IMPLEMENTED",
+			"verify: the item is VERIFIED", "ends earlier only at a block", "Your goal: qits-1234 is IMPLEMENTED", "memory.max", "flock ", "in every brief"} {
+			if strings.Count(text, has) != 1 {
+				t.Errorf("%s has %q %d times", k, has, strings.Count(text, has))
+			}
+		}
+	}
 }

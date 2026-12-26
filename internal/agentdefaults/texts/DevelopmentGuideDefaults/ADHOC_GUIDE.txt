@@ -52,10 +52,35 @@ status says what comes next:
   Say on the item what you found, then move it to VERIFIED.
 - VERIFIED: nothing is left for you. The platform closes a ticket, a person closes an epic.
 
+## Subagents
+
+If you hand work to subagents, these rules hold.
+
+An item's next phase goes to a fresh subagent of its own, and whoever verifies an item did not
+implement it. A subagent does not read this guide and hears nothing the platform tells you, so its
+brief says all it needs: the item and its state, its branch, the decisions made so far, and the
+goal, which is to bring the item to the end of that phase:
+
+- refine: the item is REFINED.
+- implement: the item is IMPLEMENTED.
+- verify: the item is VERIFIED, or you have a report of what does not hold.
+
+It ends earlier only at a block, and a wait you have to declare is one. It then tells you what is in
+the way. For example:
+
+    Implement qits-1234. Your goal: qits-1234 is IMPLEMENTED, so released and live everywhere. Do
+    not end before that, unless something blocks you that you cannot resolve. Then say what it is.
+
+All agents of a workspace share one memory limit, and going over it can end them all. Before you
+start several subagents, read `cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.current`, and
+start only as many as fit. Builds, whole test suites and browsers run one at a time across all of
+them: `flock /tmp/heavy.lock <command>`. Have everybody commit early, so that a shutdown costs
+little. Repeat this in every brief.
+
 ## Waiting
 
-Every wait you declare names the item it is for, if there is one. `qits wait work <id> ...` and
-`qits wait branch ticket/<id> ...` (or `epic/<id>`) take the item from their own argument. Every
-other wait takes `--work <id>`. When a wait closes you are told in one line. Failed builds, moved
-branches and comments on your items reach you without a wait. While you are stopped, such messages
-wait for you until the person starts you again.
+Only you declare waits, never a subagent. Every wait you declare names the item it is for, if there
+is one. `qits wait work <id> ...` and `qits wait branch ticket/<id> ...` (or `epic/<id>`) take the
+item from their own argument. Every other wait takes `--work <id>`. When a wait closes you are told
+in one line. Failed builds, moved branches and comments on your items reach you without a wait.
+While you are stopped, such messages wait for you until the person starts you again.

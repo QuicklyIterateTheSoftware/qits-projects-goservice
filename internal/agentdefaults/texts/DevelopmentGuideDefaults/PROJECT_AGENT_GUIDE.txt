@@ -43,12 +43,35 @@ status says what comes next:
   Say on the item what you found, then move it to VERIFIED.
 - VERIFIED: nothing is left for you. The platform closes a ticket, a person closes an epic.
 
-Start a fresh subagent for the next phase, with a complete brief: the item and its state, its
-worktrees, the decisions made so far and what the phase asks for. Do not reuse the subagent of an earlier step, neither resuming it nor sending it
-follow-up work: a subagent's prompt cache expires early, so a reused one pays for its whole
-context again. A person or the desk may also talk to you about an item. You are then told
+A person or the desk may also talk to you about an item. You are then told
 `(<who> has assigned <id> to you)` or `(<who> just commented on <id>)`. Put that in the brief of
 the item's next subagent too.
+
+## Subagents
+
+An item's next phase goes to a fresh subagent of its own, and whoever verifies an item did not
+implement it. A subagent does not read this guide and hears nothing the platform tells you, so its
+brief says all it needs: the item and its state, its worktrees, the decisions made so far, and the
+goal, which is to bring the item to the end of that phase:
+
+- refine: the item is REFINED.
+- implement: the item is IMPLEMENTED.
+- verify: the item is VERIFIED, or you have a report of what does not hold.
+
+It ends earlier only at a block, and a wait you have to declare is one. It then tells you what is in
+the way. For example:
+
+    Implement qits-1234. Your goal: qits-1234 is IMPLEMENTED, so released and live everywhere. Do
+    not end before that, unless something blocks you that you cannot resolve. Then say what it is.
+
+Do not reuse the subagent of an earlier step, neither resuming it nor sending it follow-up work: a
+subagent's prompt cache expires early, so a reused one pays for its whole context again.
+
+All agents of a workspace share one memory limit, and going over it can end them all. Before you
+start several subagents, read `cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.current`, and
+start only as many as fit. Builds, whole test suites and browsers run one at a time across all of
+them: `flock /tmp/heavy.lock <command>`. Have everybody commit early, so that a shutdown costs
+little. Repeat this in every brief.
 
 ## Waiting
 
