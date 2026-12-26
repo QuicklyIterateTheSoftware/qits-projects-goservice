@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The kinds of the tokens qits-workspaces mints for a project's agents (Java FrontDeskTokens).
@@ -104,9 +106,9 @@ func (s *Service) project(ctx context.Context, projectID string) (store.Project,
 }
 
 // wants: something wants the project's desk up (Java FrontDeskDemand and
-// its sources): ALWAYS_ON, delivery, recent use, a refinement room or a
-// named agent within its idle window.
-func (s *Service) wants(ctx context.Context, p store.Project, row *store.FrontDesk, now time.Time) (bool, error) {
+// its sources): ALWAYS_ON, delivery, recent use, a refinement room that wants
+// its agent, but for the done ones, or a named agent within its idle window.
+func (s *Service) wants(ctx context.Context, p store.Project, row *store.FrontDesk, done doneRooms, now time.Time) (bool, error) {
 	if p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled || (row != nil && s.recent(row.LastDemandAt, now)) {
 		return true, nil
 	}
@@ -115,7 +117,7 @@ func (s *Service) wants(ctx context.Context, p store.Project, row *store.FrontDe
 		return false, err
 	}
 	for _, r := range rooms {
-		if s.recent(r.LastDemandAt, now) {
+		if _, gone := done[r.ID]; !gone && s.D.Config.Desk.RoomWanted(r.LastDemandAt, r.ReadySince, now) {
 			return true, nil
 		}
 	}
@@ -150,14 +152,21 @@ func (s *Service) reconcileAndApply(ctx context.Context, projectID string, now t
 	// One at a time: a statement made before an agent was asked for must not
 	// reach qits-workspaces after the one that wants it.
 	defer s.applying.lock(projectID)()
-	if err := s.reconcile(ctx, projectID, now); err != nil {
+	live := sync.OnceValues(func() (map[string]workspaces.RunningAgent, error) { return s.running(ctx, projectID) })
+	done, unread := s.settleRooms(ctx, projectID, now, live)
+	if err := s.reconcile(ctx, projectID, done, now); err != nil {
 		s.D.Log.Warn("could not reconcile the front desk", "project", projectID, "error", err)
 		return
 	}
-	s.apply(ctx, projectID)
+	if unread != nil {
+		// An agent that is left out is removed, so nothing is stated on a guess.
+		s.D.Log.Warn("could not tell which refinement rooms are done with their agent; the keeper asks again", "project", projectID, "error", unread)
+		return
+	}
+	s.apply(ctx, projectID, done, live)
 }
 
-func (s *Service) reconcile(ctx context.Context, projectID string, now time.Time) error {
+func (s *Service) reconcile(ctx context.Context, projectID string, done doneRooms, now time.Time) error {
 	p, err := s.q().GetProject(ctx, projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -169,7 +178,7 @@ func (s *Service) reconcile(ctx context.Context, projectID string, now time.Time
 	if err != nil || !ok {
 		return err
 	}
-	want, err := s.wants(ctx, p, &row, now)
+	want, err := s.wants(ctx, p, &row, done, now)
 	if err != nil {
 		return err
 	}
@@ -222,7 +231,7 @@ func (s *Service) RoomsChanged(ctx context.Context, projectID string) {
 	ctx = context.WithoutCancel(ctx)
 	now := s.D.Clock()
 	if p, err := s.q().GetProject(ctx, projectID); err == nil && p.Slug != "" {
-		if want, err := s.wants(ctx, p, nil, now); err == nil && want {
+		if want, err := s.wants(ctx, p, nil, nil, now); err == nil && want {
 			_ = s.ensureRow(ctx, projectID)
 		}
 	}

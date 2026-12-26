@@ -57,7 +57,7 @@ func (s *Service) sweep(ctx context.Context) {
 		if ok {
 			current = &row
 		}
-		if want, err := s.wants(ctx, p, current, now); err == nil && (want || ok) {
+		if want, err := s.wants(ctx, p, current, nil, now); err == nil && (want || ok) {
 			if err := s.ensureRow(ctx, p.ID); err != nil {
 				continue
 			}

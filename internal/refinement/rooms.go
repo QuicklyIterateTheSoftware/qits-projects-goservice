@@ -62,7 +62,7 @@ var kindOf = map[string]string{
 type Rooms struct{ D *app.Deps }
 
 // Attach wires the rooms into d: the figures an epic's dossier inlines, the
-// discard of a resolved or deleted item's room, and the room events each
+// discard of a closed or deleted item's room, and the room events each
 // debounced hint announces. main and the test kit call it before serving.
 func Attach(d *app.Deps) {
 	r := Rooms{D: d}
@@ -171,10 +171,9 @@ func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (Roo
 	return room, access.RequireProject(c, room.ProjectID)
 }
 
-// wanted: somebody asked for the room's session within the idle window,
-// or the idle rule is off (Java RefinementSessions.wantsRunning).
+// wanted: the room wants its session (Java RefinementSessions.wantsRunning).
 func (r Rooms) wanted(room Room, now time.Time) bool {
-	return r.D.Config.Desk.Recent(room.LastDemandAt, now)
+	return r.D.Config.Desk.RoomWanted(room.LastDemandAt, room.ReadySince, now)
 }
 
 // running are the project's rooms that want their session.
@@ -432,7 +431,7 @@ func (r Rooms) discard(ctx context.Context, room Room) error {
 }
 
 // DiscardOf discards the item's room, when it has one (Java
-// EntityResolutions): before a move that resolves the item, and before its
+// EntityResolutions): when the item is DONE or DROPPED, and before its
 // delete.
 func (r Rooms) DiscardOf(ctx context.Context, entityID string) {
 	room, err := r.ofEntity(ctx, entityID)
@@ -442,7 +441,7 @@ func (r Rooms) DiscardOf(ctx context.Context, entityID string) {
 		}
 		return
 	}
-	r.D.Log.Info("discarding the refinement room of a resolved or deleted work item", "entity", entityID, "refinement", room.ID)
+	r.D.Log.Info("discarding the refinement room of a closed or deleted work item", "entity", entityID, "refinement", room.ID)
 	if err := r.discard(ctx, room); err != nil {
 		r.D.Log.Warn("could not discard a refinement room", "refinement", room.ID, "error", err)
 	}

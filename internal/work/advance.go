@@ -606,6 +606,7 @@ func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool
 		}
 		return false
 	}
+	s.D.RoomsOf().DiscardOf(ctx, e.ID)
 	s.afterMove(ctx, res, &name)
 	s.say(ctx, res.r.Entity, sentence, &name)
 	return true

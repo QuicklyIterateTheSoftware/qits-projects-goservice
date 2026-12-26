@@ -16,8 +16,8 @@ func statusBody(target string) map[string]any {
 	return map[string]any{"target": target}
 }
 
-// An epic that resolves loses its room; the freeze is no resolution, and a
-// refused move tears nothing down (Java EpicResolutionCleanupTest).
+// An epic that closes loses its room, and not before (qits-5413); a refused
+// move tears nothing down (Java EpicResolutionCleanupTest).
 func TestEpicResolutionDiscardsTheRoom(t *testing.T) {
 	f := setup(t)
 	room := func(id string) string { return roomID(f.open(id)) }
@@ -39,16 +39,24 @@ func TestEpicResolutionDiscardsTheRoom(t *testing.T) {
 		f.refused(404, "No refinement "+id, "GET", "/refinements/"+id, f.admin, nil)
 	}
 
-	// implemented, through the freeze
+	// done, through the freeze and the verification
 	{
-		qid := epic("Implemented")
+		qid := epic("Done")
 		id := room(qid)
 		move(qid, "REFINED", 200)
 		move(qid, "READY_FOR_DEV", 200)
-		f.must(200, "GET", "/refinements/"+id, f.admin, nil)
-		if got := move(qid, "IMPLEMENTED", 200); got["status"] != "IMPLEMENTED" {
-			t.Fatal(got)
+		f.must(201, "POST", "/refinements/"+id+"/designs", f.admin, map[string]any{"title": "A", "html": "<p>a</p>"})
+		f.must(200, "PUT", "/refinements/"+id+"/prompt-draft", f.admin, map[string]any{"content": "{}"})
+		for _, status := range []string{"IMPLEMENTED", "VERIFYING", "VERIFIED"} {
+			move(qid, status, 200)
+			if d := f.must(200, "GET", "/refinements/"+id+"/designs", f.admin, nil)["designs"].([]any); len(d) != 1 {
+				t.Fatal(status, d)
+			}
+			if d := f.must(200, "GET", "/refinements/"+id+"/prompt-draft", f.admin, nil)["draft"]; d == nil {
+				t.Fatal(status, "the draft went")
+			}
 		}
+		move(qid, "DONE", 200)
 		f.refused(404, "No refinement "+id, "GET", "/refinements/"+id, f.admin, nil)
 	}
 

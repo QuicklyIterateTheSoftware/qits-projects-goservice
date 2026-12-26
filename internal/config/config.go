@@ -321,6 +321,23 @@ func (d Desk) Recent(t *time.Time, now time.Time) bool {
 	return t != nil && (idle == 0 || now.Sub(*t) < idle)
 }
 
+// RoomReadyFor is how long a refinement room keeps its agent once its item is
+// ready for dev, and how long after its last use one that was asked for later
+// (qits-5413).
+const RoomReadyFor = time.Hour
+
+// RoomDone: the room's item has been ready for dev for RoomReadyFor.
+func (d Desk) RoomDone(readySince *time.Time, now time.Time) bool {
+	return readySince != nil && now.Sub(*readySince) >= RoomReadyFor
+}
+
+// RoomWanted: the room wants its agent. It was asked for, and that is recent;
+// or its item has been ready for its hour: then the desk's keeper forgets that
+// it was asked for once the agent is no longer in use.
+func (d Desk) RoomWanted(asked, readySince *time.Time, now time.Time) bool {
+	return asked != nil && (d.RoomDone(readySince, now) || d.Recent(asked, now))
+}
+
 func duration(name string, def time.Duration) (time.Duration, error) {
 	v := strings.TrimSpace(os.Getenv(name))
 	if v == "" {

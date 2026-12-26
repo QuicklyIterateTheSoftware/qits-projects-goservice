@@ -1007,7 +1007,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	if err != nil {
 		return Item{}, err
 	}
-	if resolves(to) {
+	if closes(to) {
 		s.D.RoomsOf().DiscardOf(ctx, e.ID)
 	}
 	res, err := s.move(ctx, archetype, e.ID, "", target, m, d)
@@ -1029,14 +1029,10 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	return it, nil
 }
 
-// resolves: the move ends the item's refinement (Java EntityLifecycle.resolves).
-func resolves(to string) bool {
-	switch to {
-	case lifecycle.Implemented, lifecycle.Verifying, lifecycle.Verified, lifecycle.Done, lifecycle.Dropped:
-		return true
-	}
-	return false
-}
+// closes: the move closes the item, and its refinement room goes with its
+// designs, images and draft. They stay until then, since who verifies the item
+// needs them too (qits-5413; Java ends a room at IMPLEMENTED).
+func closes(to string) bool { return to == lifecycle.Done || to == lifecycle.Dropped }
 
 // afterMove announces a written move: the cleared block, then the batch
 // and the needs it met.
