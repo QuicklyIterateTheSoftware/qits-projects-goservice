@@ -62,8 +62,8 @@ and the wait matches its conditions alone, so a wait without projectId would fir
 
 Issues. An issue is one thing you cannot resolve on your own, for a person to review. First try
 with your own rights. A refusal, or a decision only a person can make, is what makes an issue.
-One issue per thing: look for an open one first, in all projects, and never file a duplicate:
-  qits work list --archetype ISSUE --status OPEN
+One issue per thing: look for an open one first, and never file a duplicate:
+  qits work list --project <this project> --archetype ISSUE --status OPEN
   echo '{"project":"<this project>","title":"...","description":"...","relatedTo":"<id>"}' |
     qits work create --archetype issue
 relatedTo is optional: the one work item it concerns. The text is a super short, high-level
@@ -101,8 +101,8 @@ done and the issue is still OPEN, ask on it about the items without an answer, o
 there are none. The platform raises an item again only once its status or its holder changes.
 
 Work items. qits work commands name the item with --entity <qualified id> alone and take no
---project; only qits work list requires --project <this project>, except for issues. The
-commands that write read JSON on stdin:
+--project; only qits work list requires --project <this project>. The commands that write
+read JSON on stdin:
   echo '{"body":"..."}' | qits work comment create --entity <id>
   echo '{"target":"<STATUS>"}' | qits work status --entity <id>
 DROPPED also takes "outcome", and "supersededBy" for DUPLICATE, RESOLVED_ELSEWHERE or
