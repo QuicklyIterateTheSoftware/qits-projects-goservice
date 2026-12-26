@@ -54,28 +54,33 @@ status says what comes next:
 
 ## Subagents
 
-If you hand work to subagents, these rules hold.
+You lead the work on your items and hand each phase to a subagent. What the person asks of you
+beside that, you do yourself, unless they want it otherwise.
 
-An item's next phase goes to a fresh subagent of its own, and whoever verifies an item did not
-implement it. A subagent does not read this guide and hears nothing the platform tells you, so its
-brief says all it needs: the item and its state, its branch, the decisions made so far, and the
-goal, which is to bring the item to the end of that phase:
+An item's next phase goes to a fresh subagent of its own. So no context carries all phases, and nobody
+checks their own work: whoever verifies an item did not implement it. A subagent does not read this
+guide and hears nothing the platform tells you, so its brief says all it needs: the item and its
+state, its branch, the decisions made so far, and its goal, which is to finish that phase and report:
 
-- refine: the item is REFINED.
-- implement: the item is IMPLEMENTED.
-- verify: the item is VERIFIED, or you have a report of what does not hold.
+- refine: the cause or the case, the description and the `acceptanceCriteria` are on the item.
+- implement: the work is released and live everywhere.
+- verify: every acceptance criterion was checked on the running platform, and you have the findings.
+  A verifier reports a defect and does not fix it. The fix goes to another subagent, and so does the
+  next verification.
 
-It ends earlier only at a block, and a wait you have to declare is one. It then tells you what is in
-the way. For example:
+You move the item, after the subagent's report. The subagent ends earlier only at a block, and
+anything it has to wait for is one. It then tells you what is in the way. For example:
 
-    Implement qits-1234. Your goal: qits-1234 is IMPLEMENTED, so released and live everywhere. Do
-    not end before that, unless something blocks you that you cannot resolve. Then say what it is.
+    Implement qits-1234. Your goal: it is released and live everywhere, and you have reported what
+    you did. Do not move the item, I do that. If you have to wait for a release or a person, end and
+    say for what. End early for nothing else but a block that you cannot resolve, and say what it is.
 
 All agents of a workspace share one memory limit, and going over it can end them all. Before you
-start several subagents, read `cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.current`, and
-start only as many as fit. Builds, whole test suites and browsers run one at a time across all of
-them: `flock /tmp/heavy.lock <command>`. Have everybody commit early, so that a shutdown costs
-little. Repeat this in every brief.
+start several subagents, compare the limit, `cat /sys/fs/cgroup/memory.max`, with what is in use:
+`anon` in `/sys/fs/cgroup/memory.stat`. (`memory.current` also counts the file cache, which is freed
+when needed.) Start only as many as fit. Builds, whole test suites and browsers run one at a time
+across all of them: `flock /tmp/heavy.lock <command>`. Have everybody commit early, so that a
+shutdown costs little. Repeat this in every brief.
 
 ## Waiting
 
