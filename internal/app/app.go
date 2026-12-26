@@ -70,7 +70,8 @@ type Deps struct {
 	// turns. nil is none: a dispatch press answers 503 and a phase advance
 	// tells no agent.
 	Dispatch Dispatcher
-	// Capacity reads the targets' workspace capacity (qits-system); nil is
+	// Capacity reads the targets' workspace capacity (qits-workspaces, which
+	// counts qits-system's leases and the nodes' memory, qits-5341); nil is
 	// unknown.
 	Capacity systemleases.CapacityReader
 	// Suggestions reads the state of each direct connection that the nodes

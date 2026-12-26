@@ -41,7 +41,7 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
 - **Shared rules have one home.** Which project a caller may write is `internal/access`; the work
   item or project a name resolves to is `internal/resolve`; Java's whitespace and one-line text
   rules are `internal/wording`. A feature package calls them and never copies them.
-- **Desks and dispatch seams.** Calls to qits-system go through `app.Deps.Capacity`, dispatches
+- **Desks and dispatch seams.** The workspace capacity is read through `app.Deps.Capacity` (qits-workspaces since qits-5341), dispatches
   through `app.Deps.Dispatch` and a project's own agents through `desk.Runner` (both qits-workspaces). Never add a timer that prompts a desk (owner
   ruling). New acting event listeners go in `work.Listeners`.
 - **Release requests are read through `app.ReleaseRequests`.** Never add release tables; a new

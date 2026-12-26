@@ -21,7 +21,6 @@ func set(t *testing.T) {
 	t.Setenv("QITS_PROJECTS_WORKSPACES_URL", "")
 	t.Setenv("QITS_PROJECTS_RELEASE_URL", "")
 	t.Setenv("QITS_PROJECTS_PUBLIC_URL", "")
-	t.Setenv("QITS_PROJECTS_SYSTEM_URL", "")
 	t.Setenv("QITS_PROJECTS_NODES_URL", "")
 }
 
@@ -33,7 +32,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if c.Addr != ":8080" || c.DBRetryDeadline != 15*time.Second || c.OrphanSweepInterval != 5*time.Minute ||
 		c.GithostURL != "https://githost.qits.example.test" || c.WorkspacesURL != "https://workspaces.qits.example.test" ||
-		c.ReleaseURL != "https://release.qits.example.test" || c.Desk.SystemURL != "https://system.qits.example.test" ||
+		c.ReleaseURL != "https://release.qits.example.test" ||
 		c.PublicURL != "https://projects.qits.example.test" {
 		t.Fatalf("defaults: %+v", c)
 	}
@@ -170,7 +169,7 @@ func TestLoadNodes(t *testing.T) {
 }
 
 // deskNames are every desk setting, unset by deskEnv.
-var deskNames = []string{"QITS_PROJECTS_SYSTEM_URL", "QITS_PROJECTS_AGENT_IMAGE_REPO",
+var deskNames = []string{"QITS_PROJECTS_AGENT_IMAGE_REPO",
 	"QITS_PROJECTS_AGENT_IMAGE_VERSION", "QITS_PROJECTS_REFINEMENT_IMAGE_REPO", "QITS_PROJECTS_REFINEMENT_IMAGE_VERSION",
 	"QITS_PROJECTS_AGENT_IDLE_TIMEOUT", "QITS_PROJECTS_DESK_SWEEP_INTERVAL",
 	"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP", "QITS_PROJECTS_DESK_TRIGGERS_CONFIRM_WITHIN"}
@@ -191,7 +190,7 @@ func TestTheDeskDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := c.Desk
-	if d.SystemURL != "https://system.qits.example.test" || d.AgentImageRepo != "registry.qits.example.test/qits/workspace" ||
+	if d.AgentImageRepo != "registry.qits.example.test/qits/workspace" ||
 		d.RefinementImageRepo != "registry.qits.example.test/qits/workspace" || d.AgentImageVersion != pinned(t) ||
 		d.IdleTimeout != 4*time.Hour || d.SweepInterval != time.Minute ||
 		d.TriggerSweepInterval != 30*time.Second || d.TriggerGiveUp != 4*time.Hour || d.TriggerConfirmWithin != time.Minute || d.TriggerIdleWithin != 3*time.Minute {
@@ -230,7 +229,7 @@ func TestTheDeskImageIsThePinNotASetting(t *testing.T) {
 
 func TestBadDeskSettings(t *testing.T) {
 	for name, value := range map[string]string{"QITS_PROJECTS_AGENT_IDLE_TIMEOUT": "never",
-		"QITS_PROJECTS_DESK_SWEEP_INTERVAL": "-1s", "QITS_PROJECTS_SYSTEM_URL": "ftp://x",
+		"QITS_PROJECTS_DESK_SWEEP_INTERVAL":          "-1s",
 		"QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL": "0s", "QITS_PROJECTS_DESK_TRIGGERS_GIVE_UP": "soon"} {
 		deskEnv(t)
 		t.Setenv(name, value)
@@ -313,7 +312,7 @@ func TestLoadPublicURL(t *testing.T) {
 		t.Fatalf("an ftp origin: %v", err)
 	}
 	t.Setenv("QITS_PROJECTS_PUBLIC_URL", "")
-	for _, name := range []string{"QITS_PROJECTS_GITHOST_URL", "QITS_PROJECTS_WORKSPACES_URL", "QITS_PROJECTS_RELEASE_URL", "QITS_PROJECTS_SYSTEM_URL"} {
+	for _, name := range []string{"QITS_PROJECTS_GITHOST_URL", "QITS_PROJECTS_WORKSPACES_URL", "QITS_PROJECTS_RELEASE_URL"} {
 		t.Setenv(name, "http://127.0.0.1:1")
 	}
 	t.Setenv("QITS_DOMAIN", "")

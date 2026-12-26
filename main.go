@@ -173,7 +173,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	go bus.Run(ctx)
 
 	refinement.Attach(d)
-	d.Capacity = systemleases.New(cfg.Desk.SystemURL, tokens)
+	// The desk's capacity: qits-workspaces counts qits-system's leases and the nodes' memory (qits-5341).
+	d.Capacity = systemleases.New(cfg.WorkspacesURL, tokens)
 	if cfg.NodesURL != "" {
 		d.Suggestions = nodescontrol.New(cfg.NodesURL, tokens)
 	}

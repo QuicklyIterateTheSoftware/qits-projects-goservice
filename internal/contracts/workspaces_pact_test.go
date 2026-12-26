@@ -92,6 +92,8 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 			}}
 	}
 	return gm.Pact(t, "qits-projects-goservice", nil,
+		// The desk's capacity (qits-5341).
+		capacityRow(),
 		repository("an agent whose repository belongs to another project", []string{"repositoryName", "repositoryProjectSlug"},
 			func(r workspaces.Repository) bool { return r.Name != "" && r.ProjectSlug != "" && !r.Gone }),
 		repository("an agent whose repository is gone", []string{"repositoryGone"},

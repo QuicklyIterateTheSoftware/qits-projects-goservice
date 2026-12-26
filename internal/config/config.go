@@ -91,9 +91,6 @@ type Ingress struct {
 // Desk is the front desks' settings (Java qits.projects.agent-* and
 // front-desk.*).
 type Desk struct {
-	// SystemURL is qits-system's origin (QITS_PROJECTS_SYSTEM_URL, else
-	// https://system.qits.<QITS_DOMAIN>).
-	SystemURL string
 	// AgentImageRepo is the desk image's repository
 	// (QITS_PROJECTS_AGENT_IMAGE_REPO, default
 	// registry.qits.<QITS_DOMAIN>/qits/workspace).
@@ -216,9 +213,6 @@ func loadDesk(domain string) (Desk, error) {
 		if *n.into, err = duration(n.name, n.def); err != nil {
 			return Desk{}, err
 		}
-	}
-	if d.SystemURL, err = origin("QITS_PROJECTS_SYSTEM_URL", "system", domain); err != nil {
-		return Desk{}, err
 	}
 	return d, nil
 }

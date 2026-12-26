@@ -96,7 +96,6 @@ func environment(t *testing.T) (*testkit.Idp, *otlp) {
 		"QITS_PROJECTS_GITHOST_URL":       "http://127.0.0.1:1",
 		"QITS_PROJECTS_WORKSPACES_URL":    "http://127.0.0.1:1",
 		"QITS_PROJECTS_RELEASE_URL":       "http://127.0.0.1:1",
-		"QITS_PROJECTS_SYSTEM_URL":        "http://127.0.0.1:1",
 		"QITS_PROJECTS_PUBLIC_URL":        "http://127.0.0.1:1",
 	} {
 		t.Setenv(k, v)
@@ -247,7 +246,6 @@ func TestRunRefusesToStart(t *testing.T) {
 		{name: "no githost address", unset: "QITS_PROJECTS_GITHOST_URL", want: "QITS_PROJECTS_GITHOST_URL"},
 		{name: "no workspaces address", unset: "QITS_PROJECTS_WORKSPACES_URL", want: "QITS_PROJECTS_WORKSPACES_URL"},
 		{name: "no release address", unset: "QITS_PROJECTS_RELEASE_URL", want: "QITS_PROJECTS_RELEASE_URL"},
-		{name: "no system address", unset: "QITS_PROJECTS_SYSTEM_URL", want: "QITS_PROJECTS_SYSTEM_URL"},
 		{name: "no public address", unset: "QITS_PROJECTS_PUBLIC_URL", want: "QITS_PROJECTS_PUBLIC_URL"},
 		{name: "a bad retry deadline", set: func(*testing.T) map[string]string {
 			return map[string]string{"QITS_PROJECTS_DB_RETRY_DEADLINE": "soon"}
