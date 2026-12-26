@@ -113,14 +113,15 @@ a dossier page or a prompt. No Java controller has it; the roles are in `interna
   (standard alphabet, padding optional, no line breaks). The type is read from the bytes alone
   (`internal/imagetype`, which the prompt images share): PNG, JPEG, GIF and WebP; anything else, SVG
   and text included, is a 400 naming them. Over 5 MiB decoded (5 242 880 bytes) is a 413. A blank
-  label is none; a label is one line. A caller bound to a project (an agent's or a desk's token)
-  uploads to its own project only (403); an unknown project is a 404.
+  label is none; a label is one line. A caller whose token names a project (an agent's or a desk's)
+  uploads to that project only (403), an agent whose token names none to every one: an image is a
+  project's, no item's; an unknown project is a 404.
 - **The answer** (201, and the same shape from `GET /images/{id}`): `id`, `projectId`, `projectSlug`, `label`,
   `mimeType`, `size`, `createdAt`, `path` (`/projects/api/images/{id}/content`), `url` (`path` on
   `QITS_PROJECTS_PUBLIC_URL`) and `markdown`, `![<label or "image">](<url>)` with `\`, `[` and `]`
   of the label escaped.
-- **Who reads**: every role above with a bearer; no anonymous and no cookie access. A caller bound to
-  a project reads only its project's images: another project's is the 404 of an unknown id. The
+- **Who reads**: every role above with a bearer; no anonymous and no cookie access. A caller whose
+  token names a project reads only its project's images: another project's is the 404 of an unknown id. The
   bytes are served under their stored type with `X-Content-Type-Options: nosniff`, the dossier
   figures' sandbox `Content-Security-Policy`, `Content-Disposition: inline` and `Cache-Control:
   private, max-age=300`, never compressed.
@@ -194,7 +195,8 @@ So does such a token with no `project` claim (absent, null or blank) whose `cont
 only; the desk without it still covers every project, but `start_refined` does not hold and its
 dispatch is a 503. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
 warning and stores it as off, so it starts no desk, mints no desk token and gives nobody a right. No
-project agent, named agent or other desk covers more than its own project. `start_refined` of
+other desk, and no agent whose token names a project, covers more than its own project; for an agent
+whose token names none see "Who may do what". `start_refined` of
 `qits` holds for the items of every project (qits-5340): while it is on, the desk moves a REFINED item
 to READY_FOR_DEV or dispatches it, and its FLOW press at REPORTED goes on past REFINED. While it is
 off, a REFINED item of any project waits for a person.
@@ -570,6 +572,26 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
   prompt and agent APIs and the desk triggers read. An
   agent and a `qits:desk-admin` token reach only their own project, the platform's delivery desk
   (above) every one; the project is read first, so an unknown id is a 404 before another project's 403.
+  An agent whose token names no project reads there in every project.
+- **An agent whose token names a project** writes only there (`access.RequireProject`).
+- **An agent whose token names no project** (qits-5427) has no `project` claim (absent, null or blank),
+  `qits:agent` without `qits:admin`, `qits:admin-agent` and `qits:system`, and one of the `context_kind`s
+  `workspace`, `workspace-admin`, `project-agent`, `named-agent`, `refinement`, `desk-session`
+  (`caller.IsFreeAgent`). In every project it reads, comments, adds images and creates items. A new
+  item stands below no parent, or below one that it or nobody holds. It writes no idea and no
+  project-level setting.
+  - It **changes** only the items it holds (`access.Items`): the item, or one above it, is assigned to
+    it by its id. A refinement room holds the item its `entity` claim names and what is below it. The
+    holder is read again, and locked, in the transaction that writes.
+  - It **takes** an epic or a ticket that nobody holds with a `PATCH` that states only the assignee,
+    itself.
+  - **Its id** is the claim `agent`. A `project-agent` token without it is judged by `agent_id`, and only
+    while qits-workspaces knows that id as an `ACTIVE` agent of the kind `STANDING`; when it does not
+    answer, the write is a 503. Of a `project-agent` that has `agent` the same is asked. A token whose
+    `agent` and `agent_id` differ gets nothing of this. Other kinds hold no item by an id.
+  - It **schedules** an item it holds as an agent of the item's project does: an ad-hoc agent always, a
+    project agent while the item's project sets `start_refined`.
+  - A `named-agent` is known by its token's subject in every project and pitches in every project.
 
 ## Direct ingress (qits-3260)
 

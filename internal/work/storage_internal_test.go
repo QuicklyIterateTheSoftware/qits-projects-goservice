@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
@@ -66,7 +67,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 			_, err := s.move(gone, apigen.ArchetypeTicket.String(), "e", "", lifecycle.Refined, mover{}, dropOutcome{})
 			return err
 		}(),
-		"replaceNeeds":  func() error { _, err := s.replaceNeeds(gone, r, nil, nil); return err }(),
+		"replaceNeeds":  func() error { _, err := s.replaceNeeds(gone, access.Right{}, r, nil, nil); return err }(),
 		"cycle":         func() error { _, err := s.cycle(gone, "p", "e", nil); return err }(),
 		"needRefusals":  func() error { _, err := s.needRefusals(gone, "p", "e", []stated{{id: ptr("x")}}); return err }(),
 		"statedNeeds":   func() error { _, err := s.statedNeeds(gone, "p", "e", []needEntry{{item: ptr("x")}}); return err }(),

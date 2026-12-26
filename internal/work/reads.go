@@ -558,7 +558,8 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 		}
 		return forbidden("Deleting " + what + " is qits:admin alone: deleting is on no agent's surface.")
 	}
-	if err := access.RequireProject(c, e.ProjectID); err != nil {
+	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
+	if err != nil {
 		return err
 	}
 	// After every refusal, before the row goes: a deleted item's room is
@@ -566,7 +567,10 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 	s.D.RoomsOf().DiscardOf(ctx, e.ID)
 	by := changedBy(c)
 	var ideaChanges []ideas.Change
-	err := s.inTx(ctx, func(q *store.Queries) error {
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		if err := right.Still(ctx, q); err != nil {
+			return err
+		}
 		r, err := loadOne(ctx, q, e.ID)
 		if err != nil {
 			return err
@@ -696,7 +700,7 @@ func commentSnapshot(c store.EntityComment) string {
 // reprioritize is PUT /work/{qualifiedId}/priority (Java
 // EntityPriorityService and SiblingPriorities.drop).
 func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.Entity, above, below *string) ([]Ranked, error) {
-	if err := access.RequireProject(c, item.ProjectID); err != nil {
+	if _, err := s.items().Allow(ctx, c, item.ProjectID, access.Change(item.ID)); err != nil {
 		return nil, err
 	}
 	hasAbove, hasBelow := !blank(above), !blank(below)
@@ -791,14 +795,33 @@ func (s Service) reprioritize(ctx context.Context, c caller.Caller, item store.E
 			floor = below.Priority
 		}
 	}
+	// The rank writes the items above the drop too. An agent without the project
+	// claim writes only those whose priority changes, and none of another's.
+	free := c.IsFreeAgent()
+	rank := func(j int) int32 { return floor + int32(at+1-j) }
+	asks := []access.Ask{access.Change(item.ID)}
+	for j := 0; j < at; j++ {
+		if order[j].ID != item.ID && order[j].Priority != rank(j) {
+			asks = append(asks, access.Displace(order[j].ID))
+		}
+	}
+	right, err := s.items().Allow(ctx, c, item.ProjectID, asks...)
+	if err != nil {
+		return nil, err
+	}
 	now := s.D.Clock()
 	slug := s.slugOf(ctx, item.ProjectID)
 	out := make([]Ranked, 0, at+1)
 	err = s.inTx(ctx, func(q *store.Queries) error {
+		if err := right.Still(ctx, q); err != nil {
+			return err
+		}
 		for j := 0; j <= at; j++ {
-			p := floor + int32(at+1-j)
-			if err := q.SetEntityPriority(ctx, store.SetEntityPriorityParams{ID: order[j].ID, Priority: p, UpdatedAt: now}); err != nil {
-				return err
+			p := rank(j)
+			if !free || order[j].Priority != p {
+				if err := q.SetEntityPriority(ctx, store.SetEntityPriorityParams{ID: order[j].ID, Priority: p, UpdatedAt: now}); err != nil {
+					return err
+				}
 			}
 			name := order[j].ID
 			if slug != "" {

@@ -1370,12 +1370,14 @@ type LegalMove struct {
 	// delivery desk, on an item of any project, while the project qits sets
 	// front_desk.delivery.start_refined — or a project agent, on an item of its project
 	// assigned to it, while its own project sets that — or an ad-hoc agent, which a person
-	// leads, on an item of its project assigned to its name; CHILDREN_CLOSED: every child is DONE
-	// or DROPPED and a person or the delivery desk makes the move; CHILDREN_VERIFIED: every
-	// feature and task under it is VERIFIED, DONE or DROPPED; CONDITION_MET: a ticket closing
-	// straight to DONE is tagged CONDITION and a person or the delivery desk makes the move).
-	// Only a FORWARD, SKIP or CLOSE move has any, and the key is absent when there are none. A
-	// move that fails one is a 409 naming every failing gate.
+	// leads, on an item of its project assigned to its name; an agent whose token names no
+	// project does so on an item of any project assigned to it, a project agent while the item's
+	// project sets that; CHILDREN_CLOSED: every child is DONE or DROPPED and a person or the
+	// delivery desk makes the move; CHILDREN_VERIFIED: every feature and task under it is
+	// VERIFIED, DONE or DROPPED; CONDITION_MET: a ticket closing straight to DONE is tagged
+	// CONDITION and a person or the delivery desk makes the move). Only a FORWARD, SKIP or CLOSE
+	// move has any, and the key is absent when there are none. A move that fails one is a 409
+	// naming every failing gate.
 	Gates []string `json:"gates,omitempty"`
 }
 
@@ -3962,7 +3964,8 @@ func ListPitches200(body PitchList) ListPitchesAnswer {
 // ListPitches401 answers 401. Not Authorized
 func ListPitches401() ListPitchesAnswer { return ListPitchesAnswer{apicall.Empty(401)} }
 
-// ListPitches403 answers 403. An agent or the delivery desk outside its own project
+// ListPitches403 answers 403. An agent or the delivery desk outside the project its token
+// names
 func ListPitches403(body Refusal) ListPitchesAnswer {
 	return ListPitchesAnswer{apicall.JSON(403, body)}
 }
@@ -4062,7 +4065,7 @@ func GetPitch200(body PitchDetail) GetPitchAnswer { return GetPitchAnswer{apical
 // GetPitch401 answers 401. Not Authorized
 func GetPitch401() GetPitchAnswer { return GetPitchAnswer{apicall.Empty(401)} }
 
-// GetPitch403 answers 403. An agent or the delivery desk outside its own project
+// GetPitch403 answers 403. An agent or the delivery desk outside the project its token names
 func GetPitch403(body Refusal) GetPitchAnswer { return GetPitchAnswer{apicall.JSON(403, body)} }
 
 // GetPitch404 answers 404. It is not there
@@ -4095,7 +4098,7 @@ func ArchivePitch401() ArchivePitchAnswer { return ArchivePitchAnswer{apicall.Em
 
 // ArchivePitch403 answers 403. A caller that is neither the pitch's agent nor holds
 // qits:admin, qits:admin-agent or qits:desk-admin; or an agent or the delivery desk outside
-// its own project
+// the project its token names
 func ArchivePitch403(body Refusal) ArchivePitchAnswer {
 	return ArchivePitchAnswer{apicall.JSON(403, body)}
 }
@@ -4191,7 +4194,8 @@ func GetPitchVersion200(body PitchVersion) GetPitchVersionAnswer {
 // GetPitchVersion401 answers 401. Not Authorized
 func GetPitchVersion401() GetPitchVersionAnswer { return GetPitchVersionAnswer{apicall.Empty(401)} }
 
-// GetPitchVersion403 answers 403. An agent or the delivery desk outside its own project
+// GetPitchVersion403 answers 403. An agent or the delivery desk outside the project its token
+// names
 func GetPitchVersion403(body Refusal) GetPitchVersionAnswer {
 	return GetPitchVersionAnswer{apicall.JSON(403, body)}
 }
@@ -4736,7 +4740,7 @@ func AddImage400(body Refusal) AddImageAnswer { return AddImageAnswer{apicall.JS
 // AddImage401 answers 401. Not Authorized
 func AddImage401() AddImageAnswer { return AddImageAnswer{apicall.Empty(401)} }
 
-// AddImage403 answers 403. An agent or a desk outside its own project
+// AddImage403 answers 403. An agent or a desk outside the project its token names
 func AddImage403(body Refusal) AddImageAnswer { return AddImageAnswer{apicall.JSON(403, body)} }
 
 // AddImage404 answers 404. No such project
@@ -5350,13 +5354,19 @@ func AddRefinementDesign201(body DesignDto) AddRefinementDesignAnswer {
 	return AddRefinementDesignAnswer{apicall.JSON(201, body)}
 }
 
+// AddRefinementDesign503 answers 503. qits-workspaces does not answer, so whether the calling
+// agent is active could not be checked; nothing is written, try again
+func AddRefinementDesign503(body Refusal) AddRefinementDesignAnswer {
+	return AddRefinementDesignAnswer{apicall.JSON(503, body)}
+}
+
 // AddRefinementDesign401 answers 401. Not Authorized
 func AddRefinementDesign401() AddRefinementDesignAnswer {
 	return AddRefinementDesignAnswer{apicall.Empty(401)}
 }
 
 // AddRefinementDesign403 answers 403. The credential is bound to another entity, or an agent
-// reaches another project's room
+// reaches the room of an item it may not change
 func AddRefinementDesign403(body Refusal) AddRefinementDesignAnswer {
 	return AddRefinementDesignAnswer{apicall.JSON(403, body)}
 }
@@ -5416,13 +5426,19 @@ func UpdateRefinementDesign200(body DesignDto) UpdateRefinementDesignAnswer {
 	return UpdateRefinementDesignAnswer{apicall.JSON(200, body)}
 }
 
+// UpdateRefinementDesign503 answers 503. qits-workspaces does not answer, so whether the
+// calling agent is active could not be checked; nothing is written, try again
+func UpdateRefinementDesign503(body Refusal) UpdateRefinementDesignAnswer {
+	return UpdateRefinementDesignAnswer{apicall.JSON(503, body)}
+}
+
 // UpdateRefinementDesign401 answers 401. Not Authorized
 func UpdateRefinementDesign401() UpdateRefinementDesignAnswer {
 	return UpdateRefinementDesignAnswer{apicall.Empty(401)}
 }
 
 // UpdateRefinementDesign403 answers 403. The credential is bound to another entity, or an
-// agent reaches another project's room
+// agent reaches the room of an item it may not change
 func UpdateRefinementDesign403(body Refusal) UpdateRefinementDesignAnswer {
 	return UpdateRefinementDesignAnswer{apicall.JSON(403, body)}
 }
@@ -6315,8 +6331,8 @@ func CreateWork404(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apic
 // epic REPORTED
 func CreateWork409(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apicall.JSON(409, body)} }
 
-// CreateWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee
-// could not be checked; nothing is written, try again
+// CreateWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee, or
+// whether the calling agent is active, could not be checked; nothing is written, try again
 func CreateWork503(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apicall.JSON(503, body)} }
 
 // CreateWork401 answers 401. Not Authorized
@@ -6482,8 +6498,8 @@ func TransitionWork400(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(400, body)}
 }
 
-// TransitionWork403 answers 403. An agent whose batch reaches outside its own project;
-// nothing of it is written
+// TransitionWork403 answers 403. An agent whose batch writes an item outside the project its
+// token names, or, when it names none, one it does not hold; nothing of it is written
 func TransitionWork403(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(403, body)}
 }
@@ -6499,8 +6515,9 @@ func TransitionWork409(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(409, body)}
 }
 
-// TransitionWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee
-// could not be checked; nothing is written, try again
+// TransitionWork503 answers 503. qits-idp or qits-workspaces does not answer, so the
+// assignee, or whether the calling agent is active, could not be checked; nothing is written,
+// try again
 func TransitionWork503(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(503, body)}
 }
@@ -6563,7 +6580,8 @@ func PutWork200(body TransitionedEntity) PutWorkAnswer { return PutWorkAnswer{ap
 // of each
 func PutWork400(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(400, body)} }
 
-// PutWork403 answers 403. An agent writing outside its own project; nothing is written
+// PutWork403 answers 403. An agent writing an item outside the project its token names, or,
+// when it names none, one it does not hold; nothing is written
 func PutWork403(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(403, body)} }
 
 // PutWork404 answers 404. NO_SUCH_ENTITY: no entity with this id
@@ -6577,8 +6595,8 @@ func PutWork404(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(
 // overwriteAssignee=true and without stating them. The message says who holds it
 func PutWork409(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(409, body)} }
 
-// PutWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee could
-// not be checked; nothing is written, try again
+// PutWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee, or
+// whether the calling agent is active, could not be checked; nothing is written, try again
 func PutWork503(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(503, body)} }
 
 // PutWork401 answers 401. Not Authorized
@@ -6634,9 +6652,10 @@ func PatchWork200(body TransitionedEntity) PatchWorkAnswer {
 // or one of each
 func PatchWork400(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(400, body)} }
 
-// PatchWork403 answers 403. An agent writing an entity outside its own project, or a plain
-// agent (qits:agent without the desk roles) naming inspiredBy, null included — only the
-// delivery desk and admins link work to an idea; nothing is written
+// PatchWork403 answers 403. An agent writing an entity outside the project its token names,
+// or, when it names none, one it does not hold, or a plain agent (qits:agent without the desk
+// roles) naming inspiredBy, null included — only the delivery desk and admins link work to
+// an idea; nothing is written
 func PatchWork403(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(403, body)} }
 
 // PatchWork404 answers 404. NO_SUCH_ENTITY: no entity with this id
@@ -6650,8 +6669,8 @@ func PatchWork404(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall
 // holds it
 func PatchWork409(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(409, body)} }
 
-// PatchWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee
-// could not be checked; nothing is written, try again
+// PatchWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee, or
+// whether the calling agent is active, could not be checked; nothing is written, try again
 func PatchWork503(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(503, body)} }
 
 // PatchWork401 answers 401. Not Authorized
@@ -6872,8 +6891,8 @@ func SetWorkBlocked400(body Refusal) SetWorkBlockedAnswer {
 	return SetWorkBlockedAnswer{apicall.JSON(400, body)}
 }
 
-// SetWorkBlocked403 answers 403. An agent blocking outside its own project; nothing is
-// written
+// SetWorkBlocked403 answers 403. An agent blocking an item outside the project its token
+// names, or, when it names none, one it does not hold; nothing is written
 func SetWorkBlocked403(body Refusal) SetWorkBlockedAnswer {
 	return SetWorkBlockedAnswer{apicall.JSON(403, body)}
 }
@@ -6887,6 +6906,12 @@ func SetWorkBlocked404(body Refusal) SetWorkBlockedAnswer {
 // status that starts no phase (VERIFIED, DONE, DROPPED)
 func SetWorkBlocked409(body Refusal) SetWorkBlockedAnswer {
 	return SetWorkBlockedAnswer{apicall.JSON(409, body)}
+}
+
+// SetWorkBlocked503 answers 503. qits-workspaces does not answer, so whether the calling
+// agent is active could not be checked; nothing is written, try again
+func SetWorkBlocked503(body Refusal) SetWorkBlockedAnswer {
+	return SetWorkBlockedAnswer{apicall.JSON(503, body)}
 }
 
 // SetWorkBlocked401 answers 401. Not Authorized
@@ -6972,8 +6997,9 @@ func CreateWorkChild400(body Refusal) CreateWorkChildAnswer {
 	return CreateWorkChildAnswer{apicall.JSON(400, body)}
 }
 
-// CreateWorkChild403 answers 403. An agent outside its own project, or a plain agent
-// (qits:agent without the desk roles) naming inspiredBy; nothing is written
+// CreateWorkChild403 answers 403. An agent outside the project its token names, or, when it
+// names none, below an item that somebody else holds; or a plain agent (qits:agent without
+// the desk roles) naming inspiredBy; nothing is written
 func CreateWorkChild403(body Refusal) CreateWorkChildAnswer {
 	return CreateWorkChildAnswer{apicall.JSON(403, body)}
 }
@@ -7076,8 +7102,8 @@ func AddWorkComment400(body InvalidBody) AddWorkCommentAnswer {
 	return AddWorkCommentAnswer{apicall.JSON(400, body)}
 }
 
-// AddWorkComment403 answers 403. An agent commenting outside its own project; nothing is
-// written
+// AddWorkComment403 answers 403. An agent commenting outside the project its token names;
+// nothing is written
 func AddWorkComment403(body Refusal) AddWorkCommentAnswer {
 	return AddWorkCommentAnswer{apicall.JSON(403, body)}
 }
@@ -7144,8 +7170,8 @@ func EditWorkComment400(body Refusal) EditWorkCommentAnswer {
 	return EditWorkCommentAnswer{apicall.JSON(400, body)}
 }
 
-// EditWorkComment403 answers 403. An agent editing a comment outside its own project, or a
-// caller who is not the comment's author; nothing is written
+// EditWorkComment403 answers 403. An agent editing a comment outside the project its token
+// names, or a caller who is not the comment's author; nothing is written
 func EditWorkComment403(body Refusal) EditWorkCommentAnswer {
 	return EditWorkCommentAnswer{apicall.JSON(403, body)}
 }
@@ -7411,7 +7437,8 @@ func CreateWorkDossierPage400(body InvalidBody) CreateWorkDossierPageAnswer {
 	return CreateWorkDossierPageAnswer{apicall.JSON(400, body)}
 }
 
-// CreateWorkDossierPage403 answers 403. An agent outside its own project
+// CreateWorkDossierPage403 answers 403. An agent on an item outside the project its token
+// names, or, when it names none, one it does not hold
 func CreateWorkDossierPage403(body Refusal) CreateWorkDossierPageAnswer {
 	return CreateWorkDossierPageAnswer{apicall.JSON(403, body)}
 }
@@ -7425,6 +7452,12 @@ func CreateWorkDossierPage404(body Refusal) CreateWorkDossierPageAnswer {
 // CreateWorkDossierPage409 answers 409. An epic past REPORTED: its plan is frozen
 func CreateWorkDossierPage409(body Refusal) CreateWorkDossierPageAnswer {
 	return CreateWorkDossierPageAnswer{apicall.JSON(409, body)}
+}
+
+// CreateWorkDossierPage503 answers 503. qits-workspaces does not answer, so whether the
+// calling agent is active could not be checked; nothing is written, try again
+func CreateWorkDossierPage503(body Refusal) CreateWorkDossierPageAnswer {
+	return CreateWorkDossierPageAnswer{apicall.JSON(503, body)}
 }
 
 // CreateWorkDossierPage401 answers 401. Not Authorized
@@ -7513,7 +7546,8 @@ func InlineWorkDossierAsset200(body WorkDossierAssetInlined) InlineWorkDossierAs
 	return InlineWorkDossierAssetAnswer{apicall.JSON(200, body)}
 }
 
-// InlineWorkDossierAsset403 answers 403. An agent outside its own project
+// InlineWorkDossierAsset403 answers 403. An agent on an item outside the project its token
+// names, or, when it names none, one it does not hold
 func InlineWorkDossierAsset403(body Refusal) InlineWorkDossierAssetAnswer {
 	return InlineWorkDossierAssetAnswer{apicall.JSON(403, body)}
 }
@@ -7522,6 +7556,12 @@ func InlineWorkDossierAsset403(body Refusal) InlineWorkDossierAssetAnswer {
 // the code, one whose dossier inlines nothing, or no such figure in its refinement
 func InlineWorkDossierAsset404(body Refusal) InlineWorkDossierAssetAnswer {
 	return InlineWorkDossierAssetAnswer{apicall.JSON(404, body)}
+}
+
+// InlineWorkDossierAsset503 answers 503. qits-workspaces does not answer, so whether the
+// calling agent is active could not be checked; nothing is written, try again
+func InlineWorkDossierAsset503(body Refusal) InlineWorkDossierAssetAnswer {
+	return InlineWorkDossierAssetAnswer{apicall.JSON(503, body)}
 }
 
 // InlineWorkDossierAsset401 answers 401. Not Authorized
@@ -7588,7 +7628,8 @@ func PutWorkDossierPage400(body Refusal) PutWorkDossierPageAnswer {
 	return PutWorkDossierPageAnswer{apicall.JSON(400, body)}
 }
 
-// PutWorkDossierPage403 answers 403. An agent outside its own project
+// PutWorkDossierPage403 answers 403. An agent on an item outside the project its token names,
+// or, when it names none, one it does not hold
 func PutWorkDossierPage403(body Refusal) PutWorkDossierPageAnswer {
 	return PutWorkDossierPageAnswer{apicall.JSON(403, body)}
 }
@@ -7603,6 +7644,12 @@ func PutWorkDossierPage404(body Refusal) PutWorkDossierPageAnswer {
 // frozen epic
 func PutWorkDossierPage409(body StalePage) PutWorkDossierPageAnswer {
 	return PutWorkDossierPageAnswer{apicall.JSON(409, body)}
+}
+
+// PutWorkDossierPage503 answers 503. qits-workspaces does not answer, so whether the calling
+// agent is active could not be checked; nothing is written, try again
+func PutWorkDossierPage503(body Refusal) PutWorkDossierPageAnswer {
+	return PutWorkDossierPageAnswer{apicall.JSON(503, body)}
 }
 
 // PutWorkDossierPage401 answers 401. Not Authorized
@@ -7689,7 +7736,8 @@ func DeleteWorkDossierPage200(body WorkDossierPageDeleted) DeleteWorkDossierPage
 	return DeleteWorkDossierPageAnswer{apicall.JSON(200, body)}
 }
 
-// DeleteWorkDossierPage403 answers 403. An agent outside its own project
+// DeleteWorkDossierPage403 answers 403. An agent on an item outside the project its token
+// names, or, when it names none, one it does not hold
 func DeleteWorkDossierPage403(body Refusal) DeleteWorkDossierPageAnswer {
 	return DeleteWorkDossierPageAnswer{apicall.JSON(403, body)}
 }
@@ -7703,6 +7751,12 @@ func DeleteWorkDossierPage404(body Refusal) DeleteWorkDossierPageAnswer {
 // DeleteWorkDossierPage409 answers 409. A frozen epic
 func DeleteWorkDossierPage409(body Refusal) DeleteWorkDossierPageAnswer {
 	return DeleteWorkDossierPageAnswer{apicall.JSON(409, body)}
+}
+
+// DeleteWorkDossierPage503 answers 503. qits-workspaces does not answer, so whether the
+// calling agent is active could not be checked; nothing is written, try again
+func DeleteWorkDossierPage503(body Refusal) DeleteWorkDossierPageAnswer {
+	return DeleteWorkDossierPageAnswer{apicall.JSON(503, body)}
 }
 
 // DeleteWorkDossierPage401 answers 401. Not Authorized
@@ -7750,7 +7804,8 @@ func MoveWorkDossierPage200(body DossierPageDto) MoveWorkDossierPageAnswer {
 	return MoveWorkDossierPageAnswer{apicall.JSON(200, body)}
 }
 
-// MoveWorkDossierPage403 answers 403. An agent outside its own project
+// MoveWorkDossierPage403 answers 403. An agent on an item outside the project its token
+// names, or, when it names none, one it does not hold
 func MoveWorkDossierPage403(body Refusal) MoveWorkDossierPageAnswer {
 	return MoveWorkDossierPageAnswer{apicall.JSON(403, body)}
 }
@@ -7764,6 +7819,12 @@ func MoveWorkDossierPage404(body Refusal) MoveWorkDossierPageAnswer {
 // MoveWorkDossierPage409 answers 409. A frozen epic
 func MoveWorkDossierPage409(body Refusal) MoveWorkDossierPageAnswer {
 	return MoveWorkDossierPageAnswer{apicall.JSON(409, body)}
+}
+
+// MoveWorkDossierPage503 answers 503. qits-workspaces does not answer, so whether the calling
+// agent is active could not be checked; nothing is written, try again
+func MoveWorkDossierPage503(body Refusal) MoveWorkDossierPageAnswer {
+	return MoveWorkDossierPageAnswer{apicall.JSON(503, body)}
 }
 
 // MoveWorkDossierPage401 answers 401. Not Authorized
@@ -7821,8 +7882,9 @@ func ReprioritizeWork400(body Refusal) ReprioritizeWorkAnswer {
 	return ReprioritizeWorkAnswer{apicall.JSON(400, body)}
 }
 
-// ReprioritizeWork403 answers 403. An agent ranking outside its own project; nothing is
-// written
+// ReprioritizeWork403 answers 403. An agent ranking an item outside the project its token
+// names, or, when it names none, one it does not hold, or moving one that somebody else
+// holds; nothing is written
 func ReprioritizeWork403(body Refusal) ReprioritizeWorkAnswer {
 	return ReprioritizeWorkAnswer{apicall.JSON(403, body)}
 }
@@ -7835,6 +7897,12 @@ func ReprioritizeWork404(body Refusal) ReprioritizeWorkAnswer {
 // ReprioritizeWork409 answers 409. The item is DONE or DROPPED
 func ReprioritizeWork409(body Refusal) ReprioritizeWorkAnswer {
 	return ReprioritizeWorkAnswer{apicall.JSON(409, body)}
+}
+
+// ReprioritizeWork503 answers 503. qits-workspaces does not answer, so whether the calling
+// agent is active could not be checked; nothing is written, try again
+func ReprioritizeWork503(body Refusal) ReprioritizeWorkAnswer {
+	return ReprioritizeWorkAnswer{apicall.JSON(503, body)}
 }
 
 // ReprioritizeWork401 answers 401. Not Authorized
@@ -7997,7 +8065,8 @@ func SetWorkStatus400(body Refusal) SetWorkStatusAnswer {
 }
 
 // SetWorkStatus403 answers 403. A platform service moving an epic, or an agent, or a desk
-// that is not the platform's, moving an entity outside its own project; nothing is written
+// that is not the platform's, moving an entity outside the project its token names, or, when
+// it names none, one it does not hold; nothing is written
 func SetWorkStatus403(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(403, body)}
 }

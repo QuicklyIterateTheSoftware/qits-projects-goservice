@@ -333,8 +333,13 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		parent = &found
 		projectID, under = found.ProjectID, found.ID
 	}
-	if projectID != "" {
-		if err := access.RequireProject(c, projectID); err != nil {
+	var right access.Right
+	if parent != nil {
+		if right, err = s.items().Allow(ctx, c, projectID, access.Below(parent.ID)); err != nil {
+			return Item{}, err
+		}
+	} else if projectID != "" {
+		if err := access.RequireCreate(c, projectID); err != nil {
 			return Item{}, err
 		}
 	}
@@ -373,6 +378,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		return Item{}, err
 	}
 	w := newRow{
+		right: right,
 		title: text(body, "title"), description: text(body, "description"), impetus: text(body, "impetus"),
 		ticketType: text(body, "ticketType"), repositoryID: text(body, "repositoryId"),
 		inspiredBy: text(body, wireInspiredBy), relatedTo: relatedTo, errorIssue: text(body, wireErrorIssue),
@@ -390,7 +396,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		if why := h.refusal(); why != "" {
 			return Item{}, badRequest(why)
 		}
-		if w.holder, err = s.find(ctx, h.against(held{}), h, held{}, projectID); err != nil {
+		if w.holder, err = s.find(ctx, c, h.against(held{}), h, held{}, projectID); err != nil {
 			return Item{}, err
 		}
 	}
@@ -410,6 +416,8 @@ type newRow struct {
 	inspiredBy, relatedTo, errorIssue                     *string
 	criteria, tags                                        []string
 	holder                                                holderChange
+	// right is what lets the caller put the item below its parent.
+	right access.Right
 	// also, when set, runs in the item's transaction, with the item's id.
 	also func(q *store.Queries, id string) error
 }
@@ -538,6 +546,9 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	}
 	var ideaChanges []ideas.Change
 	err = s.inTx(ctx, func(q *store.Queries) error {
+		if err := w.right.Still(ctx, q); err != nil {
+			return err
+		}
 		slug, err := insertWithFreeSlug(ctx, q, slugify(r.Title, id, archetype), under, entitySlugKey, slugsInScope(ctx, under),
 			func(q *store.Queries, slug string) error {
 				return q.InsertEntity(ctx, store.InsertEntityParams{

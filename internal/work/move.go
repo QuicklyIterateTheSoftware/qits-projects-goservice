@@ -43,13 +43,16 @@ type mover struct {
 	// qits-workspaces did not say whether the caller is one (asAdhoc).
 	adhoc, unknown bool
 	// project is the desk's, the project agent's or the ad-hoc agent's; ""
-	// for the platform's desk without a project claim while the platform's
-	// project cannot be read.
+	// for an agent without a project claim, and for the platform's desk without
+	// one while the platform's project cannot be read.
 	project string
 	// everywhere: the desk is the platform's, which serves every project
-	// (qits-5058).
+	// (qits-5058), or the agent has no project claim, so that it schedules the
+	// items it holds in every project (qits-5427).
 	everywhere bool
-	declared   string
+	// right is what lets the caller change the item; move judges it again.
+	right    access.Right
+	declared string
 	// agentName is the project agent's or the ad-hoc agent's name.
 	agentName string
 	// agentID is that agent's id at qits-workspaces; "" when its token says none.
@@ -69,8 +72,9 @@ func (m mover) described() string {
 
 // moverOf is Java EntityMovers.of; forMove stamps a project agent
 // (EntityMovers.ofMove) and the delivery desk (qits-4864) with their
-// project's start_refined.
-func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mover {
+// project's start_refined, a project agent without the project claim with that
+// of itemProject, the moved item's.
+func (s Service) moverOf(ctx context.Context, c caller.Caller, itemProject string, forMove bool) mover {
 	m := mover{name: changedBy(c)}
 	switch {
 	case c.IsPerson():
@@ -83,7 +87,11 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 	case c.IsProjectAgent():
 		m.projectAgent, m.project = true, c.Claim(caller.ClaimProject)
 		m.agentName, m.agentID = s.projectAgentName(ctx, c, m.project), agentOf(c)
-		if forMove && s.startsRefined(ctx, m.project) {
+		decides := m.project
+		if c.IsFreeAgent() {
+			m.everywhere, m.agentID, decides = true, c.HolderID(), itemProject
+		}
+		if forMove && s.startsRefined(ctx, decides) {
 			m.declared = startRefined
 		}
 	}
@@ -95,7 +103,10 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, forMove bool) mov
 // qits-idp signed into the token. When it does not answer, m stays a machine.
 // An admin agent (qits-5065) schedules what any ad-hoc agent does, no more.
 func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
-	id := agentOf(c)
+	id, everywhere := agentOf(c), c.NamesNoProject()
+	if everywhere {
+		id = c.HolderID()
+	}
 	if id == "" || m.person || m.desk || m.projectAgent || !c.IsBoundAgent(caller.Admin, caller.System) {
 		return m
 	}
@@ -106,6 +117,10 @@ func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
 		return m
 	}
 	if a == nil {
+		return m
+	}
+	if everywhere {
+		m.adhoc, m.everywhere, m.agentName, m.agentID = true, true, a.Name, id
 		return m
 	}
 	// The token names the project by its id, qits-workspaces by its slug.
@@ -354,11 +369,11 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 // holds for the items of every project (qits-5340).
 func personApproval(r *row, m mover) string {
 	servingDesk := m.declared != "" && m.deskServes(r.ProjectID)
-	ownAgent := m.projectAgent && m.declared != "" && m.project != "" && m.project == r.ProjectID &&
-		m.holds(r.Entity)
+	covers := m.everywhere || m.project != "" && m.project == r.ProjectID
+	ownAgent := m.projectAgent && m.declared != "" && covers && m.holds(r.Entity)
 	// A person leads an ad-hoc agent, so its work on an item is that person's
 	// decision: it needs no start_refined.
-	ownAdhoc := m.adhoc && m.project != "" && m.project == r.ProjectID && m.holds(r.Entity)
+	ownAdhoc := m.adhoc && covers && m.holds(r.Entity)
 	if m.person || servingDesk || ownAgent || ownAdhoc {
 		return ""
 	}
@@ -367,10 +382,16 @@ func personApproval(r *row, m mover) string {
 		if m.declared == "" {
 			return head + "a project agent schedules only under front_desk.delivery.start_refined"
 		}
+		if m.everywhere {
+			return head + "a project agent schedules only items assigned to it"
+		}
 		return head + "a project agent schedules only its own project's items assigned to it"
 	}
 	if m.desk {
 		return head + "the delivery desk schedules only under front_desk.delivery.start_refined"
+	}
+	if m.adhoc && m.everywhere {
+		return head + "an ad-hoc agent schedules only items assigned to it, " + m.agentName
 	}
 	if m.adhoc {
 		return head + "an ad-hoc agent schedules only its own project's items assigned to its name, " + m.agentName
@@ -594,6 +615,9 @@ type moveResult struct {
 func (s Service) move(ctx context.Context, archetype, id, expected, target string, m mover, d dropOutcome) (*moveResult, error) {
 	var out *moveResult
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := m.right.Still(ctx, q); err != nil {
+			return err
+		}
 		r, err := lookup(ctx, q, archetype, id)
 		if err != nil {
 			return err
@@ -974,7 +998,8 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	if epicByAgent && !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
 		return Item{}, forbidden("Moving an epic's status is qits:admin's, or an agent's in its own project.")
 	}
-	if err := access.RequireProject(c, e.ProjectID); err != nil {
+	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
+	if err != nil {
 		return Item{}, err
 	}
 	if epicByAgent && target == supersede {
@@ -996,7 +1021,8 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	if archetype == apigen.ArchetypeTicket.String() && target == lifecycle.Done && e.Status != lifecycle.Done && !hasTag(before.Tags, apigen.WorkTagCondition.String()) {
 		return Item{}, conflict("Ticket " + s.nameOf(ctx, e) + ": " + ticketDoneIsThePlatforms + ".")
 	}
-	m := s.moverOf(ctx, c, true)
+	m := s.moverOf(ctx, c, e.ProjectID, true)
+	m.right = right
 	if e.Status == lifecycle.Refined && target == lifecycle.ReadyForDev {
 		m = s.asAdhoc(ctx, c, m)
 	}

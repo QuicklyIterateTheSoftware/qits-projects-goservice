@@ -58,7 +58,7 @@ func (a API) ListRefinementDesigns(ctx context.Context, call apigen.ListRefineme
 
 // AddRefinementDesign answers POST /projects/api/refinements/{id}/designs.
 func (a API) AddRefinementDesign(ctx context.Context, call apigen.AddRefinementDesignCall) (apigen.AddRefinementDesignAnswer, error) {
-	return app.Refusals[apigen.AddRefinementDesignAnswer]{400: apigen.AddRefinementDesign400, 403: apigen.AddRefinementDesign403, 404: apigen.AddRefinementDesign404, 413: apigen.AddRefinementDesign413}.Of(a.addRefinementDesign(ctx, call))
+	return app.Refusals[apigen.AddRefinementDesignAnswer]{400: apigen.AddRefinementDesign400, 403: apigen.AddRefinementDesign403, 404: apigen.AddRefinementDesign404, 413: apigen.AddRefinementDesign413, 503: apigen.AddRefinementDesign503}.Of(a.addRefinementDesign(ctx, call))
 }
 
 // GetRefinementDesign answers GET /projects/api/refinements/{id}/designs/{designId}.
@@ -68,7 +68,7 @@ func (a API) GetRefinementDesign(ctx context.Context, call apigen.GetRefinementD
 
 // UpdateRefinementDesign answers PUT /projects/api/refinements/{id}/designs/{designId}.
 func (a API) UpdateRefinementDesign(ctx context.Context, call apigen.UpdateRefinementDesignCall) (apigen.UpdateRefinementDesignAnswer, error) {
-	return app.Refusals[apigen.UpdateRefinementDesignAnswer]{400: apigen.UpdateRefinementDesign400, 403: apigen.UpdateRefinementDesign403, 404: apigen.UpdateRefinementDesign404, 413: apigen.UpdateRefinementDesign413}.Of(a.updateRefinementDesign(ctx, call))
+	return app.Refusals[apigen.UpdateRefinementDesignAnswer]{400: apigen.UpdateRefinementDesign400, 403: apigen.UpdateRefinementDesign403, 404: apigen.UpdateRefinementDesign404, 413: apigen.UpdateRefinementDesign413, 503: apigen.UpdateRefinementDesign503}.Of(a.updateRefinementDesign(ctx, call))
 }
 
 // DeleteRefinementDesign answers DELETE /projects/api/refinements/{id}/designs/{designId}.

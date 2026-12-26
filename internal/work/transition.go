@@ -211,7 +211,7 @@ func (s Service) put(ctx context.Context, c caller.Caller, row store.Entity, raw
 	if err != nil {
 		return Item{}, err
 	}
-	if err := access.RequireProject(c, row.ProjectID); err != nil {
+	if _, err := s.items().Allow(ctx, c, row.ProjectID, access.Change(row.ID)); err != nil {
 		return Item{}, err
 	}
 	if e == nil {
@@ -278,7 +278,8 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 			return nil, badRequest(strings.Join(refused, "; "))
 		}
 	}
-	if err := s.requireAgentProjects(ctx, c, stated); err != nil {
+	right, err := s.requireAgentProjects(ctx, c, stated)
+	if err != nil {
 		return nil, err
 	}
 	by := changedBy(c)
@@ -290,7 +291,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 		if err := normalise(stated); err != nil {
 			return nil, err
 		}
-		return s.applyTransition(ctx, stated, judged, by)
+		return s.applyTransition(ctx, right, stated, judged, by)
 	})
 	if err != nil {
 		return nil, err
@@ -347,8 +348,58 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 }
 
 // requireAgentProjects: a bound agent or desk writes only its project's
-// rows and places them only under its project's rows.
-func (s Service) requireAgentProjects(ctx context.Context, c caller.Caller, stated []keyed) error {
+// rows and places them only under its project's rows. An agent without the
+// project claim writes only the items it holds, and moves none into or within
+// what somebody else holds.
+func (s Service) requireAgentProjects(ctx context.Context, c caller.Caller, stated []keyed) (access.Right, error) {
+	if c.IsFreeAgent() {
+		asks, err := s.asksOf(ctx, stated)
+		if err != nil {
+			return access.Right{}, err
+		}
+		return s.items().Allow(ctx, c, "", asks...)
+	}
+	return access.Right{}, s.requireOwnRows(ctx, c, stated)
+}
+
+// asksOf is what the entries do: each writes its item, and one that changes
+// its item's parent or position also writes the order below both parents.
+func (s Service) asksOf(ctx context.Context, stated []keyed) ([]access.Ask, error) {
+	ids := make([]string, len(stated))
+	for i, k := range stated {
+		ids[i] = k.key
+	}
+	edges, err := s.q().ListMembershipsOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	now := map[string]store.EntityMembership{}
+	for _, m := range edges {
+		now[m.ChildID] = m
+	}
+	var asks []access.Ask
+	for _, k := range stated {
+		asks = append(asks, access.Change(k.key))
+		if k.e == nil {
+			continue
+		}
+		was, had := now[k.key]
+		to := deref(k.e.parent)
+		if had && to == was.ParentID && k.e.position != nil && *k.e.position == int(was.Position) {
+			continue
+		}
+		if had {
+			asks = append(asks, access.Displace(was.ParentID))
+		}
+		if to != "" && to != was.ParentID {
+			asks = append(asks, access.Below(to))
+		}
+	}
+	return asks, nil
+}
+
+// requireOwnRows is requireAgentProjects for a caller bound to a project.
+func (s Service) requireOwnRows(ctx context.Context, c caller.Caller, stated []keyed) error {
 	if len(stated) == 0 || !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
 		return nil
 	}
@@ -439,7 +490,7 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 			// An archetype with no assignee is the transition's own 400.
 			continue
 		}
-		if k.e.holder, err = s.find(ctx, k.e.holder, k.e.stated, heldBy(*cur), cur.ProjectID); err != nil {
+		if k.e.holder, err = s.find(ctx, c, k.e.holder, k.e.stated, heldBy(*cur), cur.ProjectID); err != nil {
 			return nil, err
 		}
 		// The name restated can be a new agent's: a change, seen only now.
@@ -499,9 +550,12 @@ type transitioned struct {
 // transaction. The repository and holder rules of create and patch are
 // asked before it, by requireCreateAndPatchRules (qits-3422); judged are the
 // holders it saw, and errHolderMoved says that one changed since.
-func (s Service) applyTransition(ctx context.Context, stated []keyed, judged map[string]held, by *string) (*transitioned, error) {
+func (s Service) applyTransition(ctx context.Context, right access.Right, stated []keyed, judged map[string]held, by *string) (*transitioned, error) {
 	var out *transitioned
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		if err := right.Still(ctx, q); err != nil {
+			return err
+		}
 		if err := lockHolders(ctx, q, judged); err != nil {
 			return err
 		}

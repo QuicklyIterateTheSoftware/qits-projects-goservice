@@ -1556,7 +1556,8 @@ components:
             \ a service client or asserted headers — or the platform's delivery desk, on an item of any\
             \ project, while the project qits sets front_desk.delivery.start_refined — or a project agent, on an item of its project assigned\
             \ to it, while its own project sets that — or an ad-hoc\
-            \ agent, which a person leads, on an item of its project assigned to its name; CHILDREN_CLOSED: every child is\
+            \ agent, which a person leads, on an item of its project assigned to its name; an agent whose token names no project does so on an item\
+            \ of any project assigned to it, a project agent while the item's project sets that; CHILDREN_CLOSED: every child is\
             \ DONE or DROPPED and a person or the delivery desk makes the move; CHILDREN_VERIFIED:\
             \ every feature and task under it is VERIFIED, DONE or DROPPED; CONDITION_MET:\
             \ a ticket closing straight to DONE is tagged CONDITION and a person or\
@@ -4743,7 +4744,7 @@ paths:
         "401":
           description: Not Authorized
         "403":
-          description: "An agent or the delivery desk outside its own project"
+          description: "An agent or the delivery desk outside the project its token names"
           content:
             application/json:
               schema:
@@ -4795,7 +4796,8 @@ paths:
           \"colorScheme\" and \"manifestVersion\" are the freeze's. \"html\" is a complete HTML
           document with inline styles and no scripts; \"versionNote\" says what version 1 is."
         - "The command prints the pitch, its id first."
-        - "Only a named agent may create a pitch, in its own project; it becomes the pitch's owner."
+        - "Only a named agent may create a pitch, in the project its token names, or in every one
+          when it names none; it becomes the pitch's owner."
         - "With nothing on stdin (a terminal, or empty) it sends nothing, prints the payload's JSON
           schema with the required fields named, and exits with 0."
         - "Refusals: 400 a field it does not take or an empty html, 403 a caller that is not a named
@@ -4884,7 +4886,7 @@ paths:
         "401":
           description: Not Authorized
         "403":
-          description: "An agent or the delivery desk outside its own project"
+          description: "An agent or the delivery desk outside the project its token names"
           content:
             application/json:
               schema:
@@ -4943,7 +4945,7 @@ paths:
           description: Not Authorized
         "403":
           description: "A caller that is neither the pitch's agent nor holds qits:admin, qits:admin-agent or
-            qits:desk-admin; or an agent or the delivery desk outside its own project"
+            qits:desk-admin; or an agent or the delivery desk outside the project its token names"
           content:
             application/json:
               schema:
@@ -5082,7 +5084,7 @@ paths:
         "401":
           description: Not Authorized
         "403":
-          description: "An agent or the delivery desk outside its own project"
+          description: "An agent or the delivery desk outside the project its token names"
           content:
             application/json:
               schema:
@@ -6213,7 +6215,7 @@ paths:
         "401":
           description: Not Authorized
         "403":
-          description: "An agent or a desk outside its own project"
+          description: "An agent or a desk outside the project its token names"
           content:
             application/json:
               schema:
@@ -6947,10 +6949,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DesignDto"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
-          description: "The credential is bound to another entity, or an agent reaches another project's room"
+          description: "The credential is bound to another entity, or an agent reaches the room of an item it may not change"
           content:
             application/json:
               schema:
@@ -7012,10 +7020,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DesignDto"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
-          description: "The credential is bound to another entity, or an agent reaches another project's room"
+          description: "The credential is bound to another entity, or an agent reaches the room of an item it may not change"
           content:
             application/json:
               schema:
@@ -8173,8 +8187,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "503":
-          description: "qits-idp or qits-workspaces does not answer, so the assignee\
-            \ could not be checked; nothing is written, try again"
+          description: "qits-idp or qits-workspaces does not answer, so the assignee,\
+            \ or whether the calling agent is active, could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -8334,8 +8348,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: An agent whose batch reaches outside its own project; nothing
-            of it is written
+          description: "An agent whose batch writes an item outside the project its token names,
+            or, when it names none, one it does not hold; nothing of it is written"
           content:
             application/json:
               schema:
@@ -8354,8 +8368,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "503":
-          description: "qits-idp or qits-workspaces does not answer, so the assignee\
-            \ could not be checked; nothing is written, try again"
+          description: "qits-idp or qits-workspaces does not answer, so the assignee,\
+            \ or whether the calling agent is active, could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -8458,7 +8472,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: An agent writing outside its own project; nothing is written
+          description: "An agent writing an item outside the project its token names, or, when it names none, one it does not hold; nothing is written"
           content:
             application/json:
               schema:
@@ -8481,8 +8495,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "503":
-          description: "qits-idp or qits-workspaces does not answer, so the assignee\
-            \ could not be checked; nothing is written, try again"
+          description: "qits-idp or qits-workspaces does not answer, so the assignee,\
+            \ or whether the calling agent is active, could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -8599,7 +8613,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: "An agent writing an entity outside its own project, or a plain\
+          description: "An agent writing an entity outside the project its token names, or, when it names none, one it does not hold, or a plain\
             \ agent (qits:agent without the desk roles) naming inspiredBy, null included\
             \ — only the delivery desk and admins link work to an idea; nothing is\
             \ written"
@@ -8625,8 +8639,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "503":
-          description: "qits-idp or qits-workspaces does not answer, so the assignee\
-            \ could not be checked; nothing is written, try again"
+          description: "qits-idp or qits-workspaces does not answer, so the assignee,\
+            \ or whether the calling agent is active, could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -8693,7 +8707,7 @@ paths:
       description: "Removes the entity, its descendants and their threads, each audited;\
         \ the audit log outlives them. An epic's or a ticket's delete is qits:admin's,\
         \ or the delivery desk's (qits:desk) in its own project; a feature's or a\
-        \ task's admits an agent bound to its project and obeys its epic's freeze.\
+        \ task's admits an agent of its project, or one that holds it, and obeys its epic's freeze.\
         \ An issue is not deleted but moved to OBSOLETE. The path names the entity\
         \ by qualified id (<projectSlug>-<n>) or UUID."
       operationId: deleteWork
@@ -8702,7 +8716,8 @@ paths:
         command: work delete
         summary: "Delete a work item, its children and their comment threads. The audit log keeps them."
         notes:
-        - "An agent may delete a feature or a task of its own project while the epic is REPORTED;
+        - "An agent may delete a feature or a task of its own project, or one it holds when its
+          token names no project, while the epic is REPORTED;
           deleting an epic or a ticket takes qits:admin, qits:admin-agent, qits:desk-admin or the
           project's delivery desk."
         - "Refusals: 403 an epic or a ticket for an agent, or another project, 404 an item it does
@@ -8944,7 +8959,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: An agent blocking outside its own project; nothing is written
+          description: "An agent blocking an item outside the project its token names, or, when it names none, one it does not hold; nothing is written"
           content:
             application/json:
               schema:
@@ -8958,6 +8973,12 @@ paths:
         "409":
           description: "A feature or a task (which runs no phase of its own), or a\
             \ status that starts no phase (VERIFIED, DONE, DROPPED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -9054,7 +9075,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: "An agent outside its own project, or a plain agent (qits:agent\
+          description: "An agent outside the project its token names, or, when it names none, below an item that somebody else holds; or a plain agent (qits:agent\
             \ without the desk roles) naming inspiredBy; nothing is written"
           content:
             application/json:
@@ -9189,7 +9210,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InvalidBody"
         "403":
-          description: An agent commenting outside its own project; nothing is written
+          description: An agent commenting outside the project its token names; nothing is written
           content:
             application/json:
               schema:
@@ -9292,7 +9313,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: "An agent editing a comment outside its own project, or a caller\
+          description: "An agent editing a comment outside the project its token names, or a caller\
             \ who is not the comment's author; nothing is written"
           content:
             application/json:
@@ -9643,7 +9664,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InvalidBody"
         "403":
-          description: An agent outside its own project
+          description: "An agent on an item outside the project its token names, or, when it names none, one it does not hold"
           content:
             application/json:
               schema:
@@ -9656,6 +9677,12 @@ paths:
                 $ref: "#/components/schemas/Refusal"
         "409":
           description: "An epic past REPORTED: its plan is frozen"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -9788,7 +9815,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkDossierAssetInlined"
         "403":
-          description: An agent outside its own project
+          description: "An agent on an item outside the project its token names, or, when it names none, one it does not hold"
           content:
             application/json:
               schema:
@@ -9796,6 +9823,12 @@ paths:
         "404":
           description: "NO_SUCH_ENTITY: no entity with this id; or, without the code, one whose dossier inlines nothing,\
             \ or no such figure in its refinement"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -9910,7 +9943,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: An agent outside its own project
+          description: "An agent on an item outside the project its token names, or, when it names none, one it does not hold"
           content:
             application/json:
               schema:
@@ -9928,6 +9961,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StalePage"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "413":
@@ -10048,7 +10087,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkDossierPageDeleted"
         "403":
-          description: An agent outside its own project
+          description: "An agent on an item outside the project its token names, or, when it names none, one it does not hold"
           content:
             application/json:
               schema:
@@ -10061,6 +10100,12 @@ paths:
                 $ref: "#/components/schemas/Refusal"
         "409":
           description: A frozen epic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -10124,7 +10169,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DossierPageDto"
         "403":
-          description: An agent outside its own project
+          description: "An agent on an item outside the project its token names, or, when it names none, one it does not hold"
           content:
             application/json:
               schema:
@@ -10137,6 +10182,12 @@ paths:
                 $ref: "#/components/schemas/Refusal"
         "409":
           description: A frozen epic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -10229,7 +10280,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: An agent ranking outside its own project; nothing is written
+          description: "An agent ranking an item outside the project its token names, or, when it names none, one it does not hold, or moving one that somebody else holds; nothing is written"
           content:
             application/json:
               schema:
@@ -10242,6 +10293,12 @@ paths:
                 $ref: "#/components/schemas/Refusal"
         "409":
           description: The item is DONE or DROPPED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces does not answer, so whether the calling agent is active could not be checked; nothing is written, try again"
           content:
             application/json:
               schema:
@@ -10421,9 +10478,10 @@ paths:
       summary: Move a work entity through its lifecycle
       description: "Moves an epic, ticket, issue, feature or task to the target status,\
         \ by the same path as the archetype's own transition and under its roles:\
-        \ an agent may move a ticket, an issue, a feature or a task of its own project,\
+        \ an agent may move a ticket, an issue, a feature or a task of its own project\
+        \ (one whose token names no project: what it holds, in every project),\
         \ a platform service (qits:system) one of any project, and an epic is qits:admin's,\
-        \ or an agent's of its own project, which may not supersede it. The platform's\
+        \ or an agent's under the same rule, which may not supersede it. The platform's\
         \ delivery desk (qits:desk) moves what qits:admin-agent moves, superseding\
         \ included, in every project; its scheduling (REFINED to READY_FOR_DEV)\
         \ needs front_desk.delivery.start_refined of the project qits, which holds for the items of\
@@ -10466,7 +10524,7 @@ paths:
                 $ref: "#/components/schemas/Refusal"
         "403":
           description: "A platform service moving an epic, or an agent, or a\
-            \ desk that is not the platform's, moving an entity outside its own project; nothing is written"
+            \ desk that is not the platform's, moving an entity outside the project its token names, or, when it names none, one it does not hold; nothing is written"
           content:
             application/json:
               schema:
@@ -10603,8 +10661,10 @@ x-qits-action-groups:
       empty) it sends nothing and prints the payload's JSON schema instead."
     - "--pitch is the pitch's id, as list and create print it."
     - "Reading takes qits:admin, qits:admin-agent, qits:desk-admin, qits:desk, qits:agent or
-      qits:system. An agent reads only in its own project; the platform's delivery desk in every one."
-    - "Only a named agent creates a pitch, in its own project, and only the pitch's agent adds a
+      qits:system. An agent reads only in the project its token names, or in every one when it names
+      none; the platform's delivery desk in every one."
+    - "Only a named agent creates a pitch, in the project its token names, or in every one when
+      it names none, and only the pitch's agent adds a
       version; everybody else is refused (HTTP 403), an admin included. The pitch's agent,
       qits:admin, qits:admin-agent or qits:desk-admin may archive it."
     - "The HTML is not cleaned by the service: show it only in a sandboxed frame with no scripts."
@@ -10651,13 +10711,17 @@ x-qits-action-groups:
       service resolves either. So is every id inside a payload (parent, membership.parent,
       supersededBy, and needs[].item, as in
       {\"needs\":[{\"item\":\"qits-90\",\"status\":\"VERIFIED\"}]})."
-    - "Reading takes qits:admin or qits:agent; so does writing. An agent writes only in its own
-      project."
+    - "Reading takes qits:admin or qits:agent; so does writing. An agent writes only in the
+      project its token names. One whose token names no project comments and creates in every
+      project, and changes only the items it holds: those assigned to it and what is below them. It
+      takes an epic or a ticket that nobody holds with a patch that states only the assignee, itself."
     - "REFINED to READY_FOR_DEV takes a person signed in with their own `qits` CLI or the browser.
       While the project qits sets front_desk.delivery.start_refined, the platform's delivery desk may
       do it too, on an item of any project. A project agent may do it on an item of its project
-      assigned to it while its own project sets that. An ad-hoc agent (`qits agents adhoc`), which a person
-      leads, may do it on an item of its project assigned to its name. Any other agent credential is
+      assigned to it while its own project sets that; one whose token names no project on an item of
+      any project assigned to it while the item's project sets that. An ad-hoc agent (`qits agents adhoc`), which a person
+      leads, may do it on an item of its project assigned to its name, or, when its token names no
+      project, on one of any project. Any other agent credential is
       refused (HTTP 409)."
     - "An issue is one thing the delivery desk cannot resolve. Only the desk creates one; a person
       resolves it (see create and status). Open ones: `qits work list --project <project>
@@ -10684,7 +10748,8 @@ x-qits-action-groups:
     - "--page is a page's slug (as list shows it) or its id."
     - "Nobody accepts a write: a page is live the moment it lands. An epic's dossier is writable
       while the epic is REPORTED; a ticket's at every status."
-    - "Reading and writing take qits:admin or qits:agent; an agent writes only in its own project."
+    - "Reading and writing take qits:admin or qits:agent; an agent writes only in the
+      project its token names, or, when it names none, on the items it holds."
   work refinement:
     summary: "An epic's or a ticket's refinement room: the agent session in which the item's scope is
       worked out, with its unsent prompt, its images and its designs."

@@ -304,7 +304,7 @@ func (s Service) addWorkComment(ctx context.Context, call apigen.AddWorkCommentC
 		return none, err
 	}
 	c := caller.From(ctx)
-	if err := access.RequireProject(c, e.ProjectID); err != nil {
+	if err := access.RequireComment(c, e.ProjectID); err != nil {
 		return none, err
 	}
 	if text == nil {

@@ -495,3 +495,12 @@ func TestLogicalIDs(t *testing.T) {
 		t.Fatalf("%v", d)
 	}
 }
+
+// An agent whose token names no project writes no idea either (qits-5427).
+func TestNoIdeaOfAnAgentWithoutAProject(t *testing.T) {
+	f := setup(t)
+	free := f.env.Idp.MintClaims(t, map[string]any{"context_kind": "workspace", "agent": "0196a000-0000-7000-8000-0000000000aa"}, "qits:agent")
+	if code, raw := f.env.Call(t, "POST", "/projects/api/ideas", free, map[string]any{"projectId": "alpha", "title": "x"}); code != 403 {
+		t.Fatalf("%d %s", code, raw)
+	}
+}
