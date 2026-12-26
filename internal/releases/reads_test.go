@@ -601,3 +601,16 @@ func TestAnUnclearLedgerRowLeavesItToTheRequests(t *testing.T) {
 		}
 	}
 }
+
+// Every state that has not ended counts as open, also RELEASED, which waits for
+// its deploy, and one this service does not know (qits-5025).
+func TestOpenCarryingTakesAnUnknownStateForOpen(t *testing.T) {
+	for _, state := range []string{"PENDING", "BLOCKED", "READY", "RUNNING", "FAILED", "RELEASED", "SOMETHING_NEW", ""} {
+		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+			"GET /release/api/repositories/r/release-requests": say(200, `{"requests":[{"qualifiedId":"r-1","state":"`+state+`","sources":[{"name":"b"}]}]}`),
+		})
+		if got, err := c.OpenCarrying(context.Background(), "r", "b"); err != nil || got != "r-1" {
+			t.Errorf("%q: %q %v", state, got, err)
+		}
+	}
+}

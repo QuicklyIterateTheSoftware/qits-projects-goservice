@@ -244,7 +244,11 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	left := false
 	for _, t := range targets {
 		head, exists := heads[t]
-		exists = exists || c.Githost == nil && slices.Contains(item.Branches, app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch})
+		branch := app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch}
+		exists = exists || c.Githost == nil && slices.Contains(item.Branches, branch)
+		if !exists && slices.Contains(item.GivenUp, branch) {
+			continue // somebody said that it is never released, and it was not pushed again
+		}
 		row, err := rowOf(t)
 		var where standing
 		var qid string

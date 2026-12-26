@@ -123,6 +123,13 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item verifie
 	item.own = app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e), Archetype: e.Archetype, ProjectID: e.ProjectID,
 		WrapperRepositoryID: t.repositoryID, WrapperBranch: t.branch, ReadOnly: len(agents) == 0,
 		ProjectSlug: repos.slug, Repositories: repos.names()}
+	given, err := s.q().ListGivenUpBranches(ctx, e.ID)
+	if err != nil {
+		return failed(err, "The given-up branches of this "+noun+" could not be read, so no release was asked for.")
+	}
+	for _, b := range given {
+		item.own.GivenUp = append(item.own.GivenUp, app.ItemBranch{RepositoryID: b.RepositoryID, Branch: b.Branch})
+	}
 	if !found {
 		return item, held, false
 	}

@@ -339,3 +339,42 @@ func TestNewCommitsOnAReleasedBranchAreOpenWork(t *testing.T) {
 		}
 	}
 }
+
+// A branch that somebody gave up needs no release while it is gone, whatever
+// the ledger says of it; pushed again, it is open work like any other (qits-5025).
+func TestAGivenUpBranchIsSettledWhileItIsGone(t *testing.T) {
+	given := func(repos ...string) (out []app.ItemBranch) {
+		for _, r := range repos {
+			out = append(out, app.ItemBranch{RepositoryID: r, Branch: b1})
+		}
+		return out
+	}
+	for _, step := range []string{"WITHDRAWN", "JOINED", "PUSHED"} {
+		p, c, item := verified(t)
+		p.steps["wrap "+b1], p.requests["wrap "+b1] = step, request("WITHDRAWN", "by dana", "c1")
+		item.Again, item.GivenUp = true, given("wrap")
+		if got, err := c.ReleaseVerified(context.Background(), item); err != nil || !got.NothingToRelease || got.Failed || len(got.Held) != 0 {
+			t.Fatalf("%s: %+v %v", step, got, err)
+		}
+		// There again.
+		c.Githost = fakeBranches{"wrap": {{Name: b1, Sha: "c1"}}}
+		got, err := c.ReleaseVerified(context.Background(), item)
+		if err != nil || got.NothingToRelease {
+			t.Fatalf("%s, pushed again: %+v %v", step, got, err)
+		}
+	}
+	// The one in the other repository is still asked for.
+	p, c, item := verified(t, "sub", "wrap")
+	c.Githost.(fakeBranches)["sub"] = nil
+	item.GivenUp = given("sub")
+	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || got.NothingToRelease || !slices.Equal(p.posts, []string{"wrap " + b1}) {
+		t.Fatalf("%+v %v %v", got, err, p.posts)
+	}
+	// An open request that names the item's branch holds the ticket all the same.
+	p, c, item = verified(t)
+	item.GivenUp = given("wrap")
+	p.project = fmt.Sprintf(`[{"qualifiedId":"other-rr-1","state":"SOMETHING_NEW","sources":[{"name":%q}]}]`, b1)
+	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || got.NothingToRelease {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

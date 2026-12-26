@@ -2123,6 +2123,55 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkEntityWorkspaces"
+    GivenUpBranch:
+      type: object
+      description: "A branch of a work item that somebody gave up: its work is never released, the branch is deleted, and the git
+        host keeps its last commit."
+      required: [repository, branch, commit, keptRef, reason, by, at]
+      properties:
+        repository:
+          type: string
+          description: "The repository's name."
+        branch:
+          type: string
+          description: "The branch, e.g. ticket/qits-100."
+        commit:
+          type: string
+          description: "The branch's last commit."
+        keptRef:
+          type: string
+          description: "The ref of the git host that keeps the commit. It is fetched by its name:
+            git fetch origin <keptRef>."
+        reason:
+          type: string
+          description: "Why it was given up."
+        by:
+          type: [string, "null"]
+          description: "Who gave it up, by name; null when nobody knows the name."
+        at:
+          $ref: "#/components/schemas/Instant"
+    GiveUpBranchRequest:
+      type: object
+      description: "The branch to give up, and why."
+      required: [repository, reason]
+      properties:
+        repository:
+          type: string
+          description: "The name of the repository that has the branch, one of the item's project."
+        branch:
+          type: string
+          description: "The branch: the item's own (ticket/qits-100), which is the default, or that name with a suffix
+            (ticket/qits-100-fix)."
+        reason:
+          type: string
+          description: "Why the work of the branch is not released. It lands on the item's thread."
+    GiveUpBranchAnswer:
+      type: object
+      description: "The branch as it is given up now."
+      required: [givenUp]
+      properties:
+        givenUp:
+          $ref: "#/components/schemas/GivenUpBranch"
     Refusal:
       type: object
       description: "What was refused, in words. error is the refusal's name, where it has one; code names the thing a 404 says is not there."
@@ -2436,6 +2485,13 @@ components:
           type: string
           description: "How people know who created the item: the username, or the name of the desk or
             agent. Only GET of one item answers it; absent when nobody knows the name."
+        givenUpBranches:
+          type: array
+          description: "The branches of the item that somebody gave up, oldest first: their work is never released. One counts
+            only while its branch is gone; pushed again, the branch is open work, and a VERIFIED item loses the row. Only GET of
+            one item answers it; absent when there is none."
+          items:
+            $ref: "#/components/schemas/GivenUpBranch"
         supersededByQualifiedId:
           type: [string, "null"]
           description: "The qualified id of the item that answers for the drop; null when none does, or it cannot
@@ -3305,8 +3361,8 @@ components:
           type: string
           description: "NO_REQUEST (no wrapper, no ledger row, or a PUSHED row naming\
             \ no request), IN_FLIGHT (the row names a request whose delivery has not\
-            \ ended), CLOSING (LIVE, or withdrawn as the empty wrapper: the platform\
-            \ moves the ticket to DONE) or UNPROVEN (the row ended without the ledger\
+            \ ended), CLOSING (LIVE, withdrawn as the empty wrapper, or the branch was\
+            \ given up: the platform moves the ticket to DONE) or UNPROVEN (the row ended without the ledger\
             \ proving an ending: only the git host can still close it)"
           enum:
           - NO_REQUEST
@@ -9007,6 +9063,113 @@ paths:
         - qits:desk-admin
         - qits:agent
         - qits:system
+  /projects/api/work/{qualifiedId}/given-up-branches:
+    post:
+      summary: Give up one branch of a work item
+      description: "Says that the work of one branch of a ticket or an epic is never released. The git host deletes the branch
+        and keeps its last commit under refs/qits/given-up/<branch>/<commit>; the reason and the way to take it back land on the
+        item's thread. The release reminder and the move to DONE treat the branch as settled while it is gone. It works in every
+        status, DONE and DROPPED too. The same request again answers the same, also after an answer that was lost."
+      operationId: giveUpWorkBranch
+      x-qits-action:
+        version: 1
+        command: work branch give-up
+        summary: "Give up one branch of a ticket or an epic: its work is never released. The branch is deleted and its last commit
+          is kept."
+        notes:
+        - "Use it for a branch that holds commits nobody wants on main, so that the item can be DONE. Who may: the agent that
+          holds the item, the delivery desk of its project, a person with the admin role."
+        - "--branch is the item's own branch (ticket/<item>) unless you say another one: that name with a suffix. One call gives up
+          the branch in one repository."
+        - "The comment on the item's thread names the kept commit and the two git commands that take the branch back. A branch
+          that is pushed again is open work again."
+        - "Refusals: 400 no reason, or no branch of this item; 403 you may not; 404 an item, a repository or a branch it does not
+          know; 409 a feature or a task, a release request that carries the branch (move or withdraw it first), or a branch that
+          moved in the meantime; 502 the git host did not keep the commit, which the message names; 503 another service does not
+          answer: send the same request again."
+        examples:
+        - "qits work --entity qits-100 branch give-up --repository qits-ci-service --reason 'The other approach was released.'"
+        - "qits work --entity qits-100 branch give-up --repository qits-ci-service --branch ticket/qits-100-spike --reason 'Only a
+          trial.' -o json"
+        args:
+          qualifiedId: { option: --entity }
+          body.repository: { required: true }
+          body.branch: {}
+          body.reason: { required: true }
+        output:
+          columns: [givenUp.repository, givenUp.branch, givenUp.commit, givenUp.reason, givenUp.by, givenUp.at]
+      parameters:
+      - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GiveUpBranchRequest"
+        required: true
+      responses:
+        "200":
+          description: "The branch is given up: by this request, or by one before while the branch is still gone"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GiveUpBranchAnswer"
+        "400":
+          description: "No reason or repository, a branch that is not one of this item, or a branch name for which the git host cannot be asked whether it keeps the commit; nothing is changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: "Not the agent that holds the item, not the delivery desk of its project and not a person with qits:admin; nothing is changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "NO_SUCH_ENTITY: no entity with this id. Without a code: the project has no such repository, or the repository no such branch"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "BRANCH_IN_RELEASE: a release request that has not ended carries the branch, the message names it. BRANCH_MOVED: somebody pushed in the meantime. Without a name: a feature or a task, which has no branch, or a refusal of the git host"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: "COMMIT_NOT_KEPT: the branch is deleted, but the git host does not keep its last commit; the message names it, so that it can be pushed back within two weeks"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-release, the git host or qits-workspaces does not answer; the message says whether anything was changed. The same request again is safe"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk
+        - qits:agent
   /projects/api/work/{qualifiedId}/children:
     get:
       summary: A work entity's children

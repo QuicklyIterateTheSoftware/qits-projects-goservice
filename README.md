@@ -492,6 +492,27 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   wrapper-done reconcile moves the ticket once that is over; an agent that sets VERIFIED itself is
   busy at that moment, so the move is always the reconcile's then.
 
+**Giving up a branch** (qits-5025, `internal/work/givenup.go`, table `given_up_branch`). `POST
+/work/{qualifiedId}/given-up-branches` says that the work of one branch, `ticket/<id>` or
+`ticket/<id>-…` in one repository, is never released. The git host deletes the branch and keeps its last
+commit under `refs/qits/given-up/<branch>/<commit>`; the thread gets the reason and the two git commands
+that take the branch back.
+
+- **Who**: a person with `qits:admin`, the agent that holds the item itself (not one above it), the desk
+  that serves its project. It works in every status, DONE and DROPPED too.
+- **The order**: no open release request carries the branch (a state this service does not know counts as
+  open); the row is written, not confirmed (`kept_at` null); the git host deletes the branch at the commit
+  that was read; it is asked whether it keeps the commit, since a git host from before qits-5025 answers
+  204 and keeps nothing; the row is confirmed together with the comment. A row that is not confirmed shows
+  nowhere and counts for nothing. The same request again completes a call that broke off.
+- **Not kept**: a 502 `COMMIT_NOT_KEPT` and a comment name the commit, so that somebody who has it pushes
+  it back within the git host's two weeks. A branch name the git host cannot be asked about is refused
+  before anything is deleted.
+- **It counts while the branch is gone**: `ReleaseVerified` takes such a branch as settled, also a
+  withdrawn wrapper branch. Pushed again it is open work; the wrapper-done reconcile then removes the row
+  of a VERIFIED item and says so on the thread. `givenUpBranches` of `GET /work/{qualifiedId}` shows the
+  rows.
+
 **Across projects**: `needs`, `relatedTo` and `supersededBy` may name an item of any project, and each
 is shown and sent with its own project's slug. The check for a cycle follows the needs through all
 projects. Naming an item only reads it, so an agent may name one of a project it may not write. Parents,
@@ -541,7 +562,7 @@ it then). It starts at the head of the log; the wrapper-done reconcile (every 10
     `PhaseAdvance.releaseAgentBranches` from the scope on). The item carries its id, qualified id,
     archetype, project (id and slug), the project's repositories (id and name), wrapper repository and
     branch, the in-scope branches its agents pushed, the
-    out-of-scope ones, and the requester (the mover, else `ticket-lifecycle`). `internal/releases`
+    out-of-scope ones, the given-up ones (settled while they are gone), and the requester (the mover, else `ticket-lifecycle`). `internal/releases`
     adds the wrapper's in-scope branches the githost lists and the branches of the item's name in
     the delivery ledger, which it only looks at. It asks for the branches that no request carries
     and whose commit is not released (the githost's `sha` against `headSha` of the request that
@@ -568,7 +589,7 @@ it then). It starts at the head of the log; the wrapper-done reconcile (every 10
     whole read with a 502 (503 when unset) rather than answer a verdict it does not know.
   qits-release reads work-item status through `GET /work/{qualifiedId}` (admits `qits:system`), and
   writes comments, tickets and status moves through the work APIs.
-- The githost reads (the wrapper's id, a branch's repository) through `app.Deps.Githost`: a project by
+- The githost calls (the wrapper's id, a branch's repository, giving up a branch) through `app.Deps.Githost`: a project by
   its slug, a repository by the project's slug and its name together (qits-4951). A repository goes by
   its id only when the project's list does not hold it, or holds it without a name. The ids of the
   rows stay the stored ones, and the ones qits-release is asked by.
@@ -900,6 +921,7 @@ also touch repositories.
 | WorkController | POST | `/projects/api/work/transition` | transitionWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkController | POST | `/projects/api/work/{qualifiedId}/status` | setWorkStatus | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
 | WorkController | POST | `/projects/api/work/{qualifiedId}/blocked` | setWorkBlocked | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
+| WorkController | POST | `/projects/api/work/{qualifiedId}/given-up-branches` | giveUpWorkBranch | admin, admin-agent, desk, agent | here, qits-5025 |
 | WorkController | DELETE | `/projects/api/work/{qualifiedId}` | deleteWork | admin, admin-agent, desk-admin, agent, desk | here, qits-3391 |
 | WorkDossierAssetController | POST | `/projects/api/work/{qualifiedId}/dossier-assets` | inlineWorkDossierAsset | admin, admin-agent, desk-admin, agent | here, qits-3392 |
 | WorkDossierAssetController | GET | `/projects/api/work/{qualifiedId}/dossier-assets` | listWorkDossierAssets | admin, admin-agent, desk-admin, agent | here, qits-3392 |

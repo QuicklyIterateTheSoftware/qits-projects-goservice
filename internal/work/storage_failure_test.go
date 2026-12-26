@@ -275,6 +275,11 @@ func TestAReadThatFailsAnswersNoPartialItem(t *testing.T) {
 		f.broken("GET", "/projects/alpha/wrapper-closings", f.admin, nil)
 	}()
 	func() {
+		back := f.unreadable("given_up_branch")
+		defer back()
+		f.broken("GET", "/work/alpha-3", f.admin, nil)
+	}()
+	func() {
 		back := f.unreadable("entity_comment")
 		defer back()
 		f.broken("GET", "/work/alpha-3/comments", f.admin, nil)
