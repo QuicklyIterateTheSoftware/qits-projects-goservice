@@ -13,8 +13,9 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// Agent is a named agent the platform knows (Java NamedAgents). Every one
-// is kept: once asked for, its session is wanted until stopped.
+// Agent is a named agent the platform knows (Java NamedAgents). The UI
+// builder is stopped after an hour without use and starts again when it is
+// asked for (qits-5412); the desk is kept.
 type Agent struct{ Name, Surface string }
 
 // The named agents.
@@ -121,6 +122,28 @@ func (s *Service) PromptAgent(ctx context.Context, projectID string, a Agent, te
 		return Reply{}, err
 	}
 	return s.prompt(ctx, projectID, a.Name, text), nil
+}
+
+// projectLocks is a lock for each project.
+type projectLocks struct {
+	mu    sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+// lock locks the project and is how to unlock it.
+func (p *projectLocks) lock(projectID string) func() {
+	p.mu.Lock()
+	l := p.locks[projectID]
+	if l == nil {
+		if p.locks == nil {
+			p.locks = map[string]*sync.Mutex{}
+		}
+		l = &sync.Mutex{}
+		p.locks[projectID] = l
+	}
+	p.mu.Unlock()
+	l.Lock()
+	return l.Unlock
 }
 
 // turns runs one call per key at a time. While one waits, a further one
