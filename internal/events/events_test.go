@@ -43,15 +43,41 @@ func TestPublish(t *testing.T) {
 
 func TestPublishNeverFails(t *testing.T) {
 	var nilP *events.Publisher
-	nilP.Publish(context.Background(), "X", time.Now(), nil)
-	(&events.Publisher{}).Publish(context.Background(), "X", time.Now(), nil)
+	nilP.Publish(context.Background(), events.NameEntityCreated, time.Now(), nil)
+	(&events.Publisher{}).Publish(context.Background(), events.NameEntityCreated, time.Now(), nil)
 	var buf bytes.Buffer
 	p := &events.Publisher{Bus: &bus{err: errors.New("down")}, Log: slog.New(slog.NewTextHandler(&buf, nil))}
-	p.Publish(context.Background(), "X", time.Now(), nil)
+	p.Publish(context.Background(), events.NameEntityCreated, time.Now(), nil)
 	if !bytes.Contains(buf.Bytes(), []byte("neither delivered nor stored")) {
 		t.Fatalf("log: %s", buf.String())
 	}
-	(&events.Publisher{Bus: &bus{err: errors.New("down")}}).Publish(context.Background(), "X", time.Now(), nil)
+	(&events.Publisher{Bus: &bus{err: errors.New("down")}}).Publish(context.Background(), events.NameEntityCreated, time.Now(), nil)
+}
+
+// An event goes out with its retention, and one without is not published.
+func TestPublishDeclaresTheKeep(t *testing.T) {
+	b := &bus{}
+	var buf bytes.Buffer
+	p := &events.Publisher{Bus: b, Log: slog.New(slog.NewTextHandler(&buf, nil))}
+	p.Publish(context.Background(), events.NameProjectChanged, time.Now(), nil)
+	p.Publish(context.Background(), "X", time.Now(), nil)
+	if len(b.got) != 1 || b.got[0].Keep != eventstream.KeepForever || !strings.Contains(buf.String(), "declared retention") {
+		t.Fatalf("%+v, log: %s", b.got, buf.String())
+	}
+}
+
+// Every published name, and no name that is only read, has a retention.
+func TestEveryPublishedEventHasAKeep(t *testing.T) {
+	for _, name := range eventNames(t) {
+		if _, ok := events.Keeps[name]; ok == slices.Contains(read, name) {
+			t.Errorf("%s: in Keeps %v", name, ok)
+		}
+	}
+	for name, keep := range events.Keeps {
+		if !keep.Declared() {
+			t.Errorf("%s declares no retention", name)
+		}
+	}
 }
 
 func TestInstant(t *testing.T) {

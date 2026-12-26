@@ -33,6 +33,30 @@ type Bus interface {
 	Publish(ctx context.Context, e eventstream.Event) (string, error)
 }
 
+// Keeps is how long qits-events keeps each event this service publishes: the
+// publisher decides. What consumers rebuild their state from is for good; the
+// rest is kept at least 8 days, as waits read 7 days back (qits-5391).
+var Keeps = map[string]eventstream.Keep{
+	NameProjectCreated:         eventstream.KeepForever,
+	NameProjectChanged:         eventstream.KeepForever,
+	NameProjectDeleted:         eventstream.KeepForever,
+	NameEntityCreated:          month,
+	NameEntityAssigned:         month,
+	NameEntityTransitioned:     month,
+	NameWorkNeedMet:            month,
+	NameEntityBlockChanged:     month,
+	NameEntityCommented:        month,
+	NameIdeaCreated:            month,
+	NameIdeaUpdated:            month,
+	NameIdeaArchived:           month,
+	NameIdeaUnarchived:         month,
+	NamePitchChanged:           month,
+	NameRefinementRoomChanged:  month,
+	NameNamedAgentStateChanged: month,
+}
+
+var month = eventstream.KeepDays(30)
+
 // Publisher sends this service's events.
 type Publisher struct {
 	Bus Bus
@@ -40,15 +64,21 @@ type Publisher struct {
 }
 
 // Publish sends one event, best effort: the work it reports has already been
-// stored, so a failure is logged and never fails the caller, as in Java.
+// stored, so a failure is logged and never fails the caller, as in Java. A
+// name without an entry in Keeps is not published.
 func (p *Publisher) Publish(ctx context.Context, name string, at time.Time, payload any) {
 	if p == nil || p.Bus == nil {
+		return
+	}
+	keep, ok := Keeps[name]
+	if !ok {
+		p.log().Error("an event without a declared retention was not published", "event", name)
 		return
 	}
 	if at.IsZero() {
 		at = time.Now()
 	}
-	if _, err := p.Bus.Publish(ctx, eventstream.Event{Name: name, OccurredAt: at, Payload: payload}); err != nil {
+	if _, err := p.Bus.Publish(ctx, eventstream.Event{Name: name, OccurredAt: at, Payload: payload, Keep: keep}); err != nil {
 		p.log().Error("an event was neither delivered nor stored", "event", name, "error", err)
 	}
 }

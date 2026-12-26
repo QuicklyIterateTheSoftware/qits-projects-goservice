@@ -347,6 +347,11 @@ configuration, and is asked again at the next pass.
 
 The file a new wrapper starts with is qits-githost's (`internal/wrapper/template/project`).
 
+## How long the events are kept
+
+Each event declares how long qits-events keeps it (qits-5391, `events.Keeps`): `ProjectCreated`,
+`ProjectChanged` and `ProjectDeleted` for good, every other event this service publishes 30 days.
+
 ## The ids in the events
 
 An event names a thing by its readable id beside its technical one (qits-4970); the payloads and
