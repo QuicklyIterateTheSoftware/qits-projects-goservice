@@ -30,6 +30,50 @@ func (q *Queries) AllocateEntityNumbers(ctx context.Context, arg AllocateEntityN
 	return first, err
 }
 
+const claimGivenUpBranch = `-- name: ClaimGivenUpBranch :execrows
+insert into given_up_branch as g (entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+on conflict (entity_id, repository_id, branch) do update set repository = excluded.repository, commit_sha = excluded.commit_sha,
+    reason = excluded.reason, given_up_by = excluded.given_up_by, given_up_by_name = excluded.given_up_by_name,
+    given_up_at = excluded.given_up_at, kept_at = null, returned_kept_at = coalesce(g.kept_at, g.returned_kept_at)
+where g.kept_at is not distinct from $10::timestamptz
+`
+
+type ClaimGivenUpBranchParams struct {
+	EntityID      string
+	RepositoryID  string
+	Repository    string
+	Branch        string
+	CommitSha     string
+	Reason        string
+	GivenUpBy     *string
+	GivenUpByName *string
+	GivenUpAt     time.Time
+	Seen          *time.Time
+}
+
+// The row of a branch about to be given up, not confirmed yet. No row when
+// another call confirmed one since the caller read it (@seen, its kept_at). A
+// confirmed row of a branch that is there says that it came back.
+func (q *Queries) ClaimGivenUpBranch(ctx context.Context, arg ClaimGivenUpBranchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimGivenUpBranch,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Repository,
+		arg.Branch,
+		arg.CommitSha,
+		arg.Reason,
+		arg.GivenUpBy,
+		arg.GivenUpByName,
+		arg.GivenUpAt,
+		arg.Seen,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const closeGapAfter = `-- name: CloseGapAfter :exec
 update entity_membership set position = position - 1, updated_at = $3
 where parent_id = $1 and position > $2
@@ -44,6 +88,45 @@ type CloseGapAfterParams struct {
 func (q *Queries) CloseGapAfter(ctx context.Context, arg CloseGapAfterParams) error {
 	_, err := q.db.Exec(ctx, closeGapAfter, arg.ParentID, arg.Position, arg.UpdatedAt)
 	return err
+}
+
+const confirmGivenUpBranch = `-- name: ConfirmGivenUpBranch :execrows
+update given_up_branch set repository = $1, reason = $2, given_up_by = $3, given_up_by_name = $4,
+    given_up_at = $5, kept_at = $6::timestamptz, returned_kept_at = null, looked_at = null
+where entity_id = $7 and repository_id = $8 and branch = $9 and commit_sha = $10 and kept_at is null
+`
+
+type ConfirmGivenUpBranchParams struct {
+	Repository    string
+	Reason        string
+	GivenUpBy     *string
+	GivenUpByName *string
+	GivenUpAt     time.Time
+	KeptAt        time.Time
+	EntityID      string
+	RepositoryID  string
+	Branch        string
+	CommitSha     string
+}
+
+// The git host keeps the commit: the branch is given up from now on.
+func (q *Queries) ConfirmGivenUpBranch(ctx context.Context, arg ConfirmGivenUpBranchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmGivenUpBranch,
+		arg.Repository,
+		arg.Reason,
+		arg.GivenUpBy,
+		arg.GivenUpByName,
+		arg.GivenUpAt,
+		arg.KeptAt,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Branch,
+		arg.CommitSha,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteComment = `-- name: DeleteComment :exec
@@ -112,6 +195,44 @@ delete from entity_tag where entity_id = $1
 func (q *Queries) DeleteTags(ctx context.Context, entityID string) error {
 	_, err := q.db.Exec(ctx, deleteTags, entityID)
 	return err
+}
+
+const dropGivenUpClaim = `-- name: DropGivenUpClaim :one
+with returned as (
+    update given_up_branch r set kept_at = r.returned_kept_at
+    where r.entity_id = $1 and r.repository_id = $2 and r.branch = $3 and r.commit_sha = $4
+        and r.given_up_at = $5 and r.kept_at is null and r.returned_kept_at is not null
+    returning 1
+), dropped as (
+    delete from given_up_branch d
+    where d.entity_id = $1 and d.repository_id = $2 and d.branch = $3 and d.commit_sha = $4
+        and d.given_up_at = $5 and d.kept_at is null and d.returned_kept_at is null
+    returning 1
+)
+select ((select count(*) from returned) + (select count(*) from dropped))::bigint
+`
+
+type DropGivenUpClaimParams struct {
+	EntityID     string
+	RepositoryID string
+	Branch       string
+	CommitSha    string
+	GivenUpAt    time.Time
+}
+
+// Takes back the claim of one call, and tells how many rows that were. A
+// branch that was given up before and came back stays known as that.
+func (q *Queries) DropGivenUpClaim(ctx context.Context, arg DropGivenUpClaimParams) (int64, error) {
+	row := q.db.QueryRow(ctx, dropGivenUpClaim,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Branch,
+		arg.CommitSha,
+		arg.GivenUpAt,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const entityBriefs = `-- name: EntityBriefs :many
@@ -357,6 +478,36 @@ func (q *Queries) GetEntityForUpdate(ctx context.Context, id string) (Entity, er
 		&i.UpdatedAt,
 		&i.AssigneeType,
 		&i.AssigneeID,
+	)
+	return i, err
+}
+
+const getGivenUpBranch = `-- name: GetGivenUpBranch :one
+select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at, returned_kept_at, looked_at from given_up_branch where entity_id = $1 and repository_id = $2 and branch = $3
+`
+
+type GetGivenUpBranchParams struct {
+	EntityID     string
+	RepositoryID string
+	Branch       string
+}
+
+func (q *Queries) GetGivenUpBranch(ctx context.Context, arg GetGivenUpBranchParams) (GivenUpBranch, error) {
+	row := q.db.QueryRow(ctx, getGivenUpBranch, arg.EntityID, arg.RepositoryID, arg.Branch)
+	var i GivenUpBranch
+	err := row.Scan(
+		&i.EntityID,
+		&i.RepositoryID,
+		&i.Repository,
+		&i.Branch,
+		&i.CommitSha,
+		&i.Reason,
+		&i.GivenUpBy,
+		&i.GivenUpByName,
+		&i.GivenUpAt,
+		&i.KeptAt,
+		&i.ReturnedKeptAt,
+		&i.LookedAt,
 	)
 	return i, err
 }
@@ -792,6 +943,53 @@ func (q *Queries) ListAuditOfRoot(ctx context.Context, epicID string) ([]AuditEn
 	return items, nil
 }
 
+const listBrokenGiveUps = `-- name: ListBrokenGiveUps :many
+select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at, returned_kept_at, looked_at from given_up_branch
+where kept_at is null and given_up_at < $1::timestamptz
+    and ($2::text is null or given_up_by = $2::text)
+order by given_up_at, entity_id, repository_id, branch
+`
+
+type ListBrokenGiveUpsParams struct {
+	Before    time.Time
+	GivenUpBy *string
+}
+
+// The rows that are still not confirmed: the call that wrote them broke off.
+// Those of @given_up_by only, when it is set.
+func (q *Queries) ListBrokenGiveUps(ctx context.Context, arg ListBrokenGiveUpsParams) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, listBrokenGiveUps, arg.Before, arg.GivenUpBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
+			&i.ReturnedKeptAt,
+			&i.LookedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBySlugScopes = `-- name: ListBySlugScopes :many
 select id, slug, slug_scope from entity where slug_scope = any($1::text[]) order by created_at, id
 `
@@ -1064,7 +1262,8 @@ from entity
 where ($3::text is null or archetype = $3::text)
     and ($4::text is null or status = $4::text)
     and ($5::uuid is null or assignee_id = $5::uuid)
-order by created_at, id limit $6::bigint
+    and exists (select 1 from project p where p.id = entity.project_id)
+order by created_at desc, id desc limit $6::bigint
 `
 
 type ListEntityRowsParams struct {
@@ -1193,7 +1392,8 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
 from entity
 where archetype = $3 and status = $4
     and ($5::uuid is null or assignee_id = $5::uuid)
-order by created_at, id limit $6::bigint
+    and exists (select 1 from project p where p.id = entity.project_id)
+order by created_at desc, id desc limit $6::bigint
 `
 
 type ListEntityRowsByStatusParams struct {
@@ -1246,8 +1446,9 @@ type ListEntityRowsByStatusRow struct {
 }
 
 // The rows of ListProjectEntityRows of every project with this archetype and
-// status (qits-5417), at most @most. The app asks for the open issues on every
+// status (qits-5417), newest first, at most @most. The app asks for the open issues on every
 // page: plain equality, so that a generic plan too finds them by the index.
+// What a deleted project left behind is not among them.
 func (q *Queries) ListEntityRowsByStatus(ctx context.Context, arg ListEntityRowsByStatusParams) ([]ListEntityRowsByStatusRow, error) {
 	rows, err := q.db.Query(ctx, listEntityRowsByStatus,
 		arg.Excerpted,
@@ -1313,6 +1514,131 @@ func (q *Queries) ListEntityRowsByStatus(ctx context.Context, arg ListEntityRows
 	return items, nil
 }
 
+const listGivenUpBranches = `-- name: ListGivenUpBranches :many
+select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at, returned_kept_at, looked_at from given_up_branch
+where entity_id = $1 and kept_at is not null and returned_kept_at is distinct from kept_at
+order by given_up_at, repository, branch
+`
+
+// The ones of an item whose branch did not come back, in the order they were given up.
+func (q *Queries) ListGivenUpBranches(ctx context.Context, entityID string) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, listGivenUpBranches, entityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
+			&i.ReturnedKeptAt,
+			&i.LookedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGivenUpOfBranch = `-- name: ListGivenUpOfBranch :many
+select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at, returned_kept_at, looked_at from given_up_branch
+where repository_id = $1 and branch = $2 and kept_at is not null and returned_kept_at is distinct from kept_at
+order by entity_id
+`
+
+type ListGivenUpOfBranchParams struct {
+	RepositoryID string
+	Branch       string
+}
+
+// Those of one branch: of one item, unless a project's slug was used again.
+func (q *Queries) ListGivenUpOfBranch(ctx context.Context, arg ListGivenUpOfBranchParams) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, listGivenUpOfBranch, arg.RepositoryID, arg.Branch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
+			&i.ReturnedKeptAt,
+			&i.LookedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGivenUpOfVerified = `-- name: ListGivenUpOfVerified :many
+select g.entity_id, g.repository_id, g.repository, g.branch, g.commit_sha, g.reason, g.given_up_by, g.given_up_by_name, g.given_up_at, g.kept_at, g.returned_kept_at, g.looked_at from given_up_branch g join entity e on e.id = g.entity_id
+where e.status = 'VERIFIED' and g.kept_at is not null and g.returned_kept_at is distinct from g.kept_at
+order by e.project_id, e.number, g.repository, g.branch
+`
+
+// Those of every VERIFIED item.
+func (q *Queries) ListGivenUpOfVerified(ctx context.Context) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, listGivenUpOfVerified)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
+			&i.ReturnedKeptAt,
+			&i.LookedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembershipsOf = `-- name: ListMembershipsOf :many
 select id, causation_id, kind, parent_id, child_id, position, created_at, updated_at from entity_membership where child_id = any($1::text[])
 `
@@ -1348,8 +1674,9 @@ func (q *Queries) ListMembershipsOf(ctx context.Context, ids []string) ([]Entity
 
 const listNeedsOf = `-- name: ListNeedsOf :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where n.entity_id = any($1::text[])
 order by n.created_at, n.needed_entity_id
 `
@@ -1364,9 +1691,11 @@ type ListNeedsOfRow struct {
 	CurrentStatus  string
 	Number         int64
 	ProjectID      string
+	ProjectSlug    string
 }
 
-// The needs of the waiting items, with the needed items' rows beside them.
+// The needs of the waiting items, with the needed items' rows beside them. A
+// needed item may be of another project, so each has its own project's slug.
 func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfRow, error) {
 	rows, err := q.db.Query(ctx, listNeedsOf, ids)
 	if err != nil {
@@ -1386,6 +1715,7 @@ func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfR
 			&i.CurrentStatus,
 			&i.Number,
 			&i.ProjectID,
+			&i.ProjectSlug,
 		); err != nil {
 			return nil, err
 		}
@@ -1796,10 +2126,11 @@ func (q *Queries) ListProjectEntityRows(ctx context.Context, arg ListProjectEnti
 
 const listProjectNeeds = `-- name: ListProjectNeeds :many
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n
 join entity w on w.id = n.entity_id
 join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where w.project_id = $1
 order by n.created_at, n.needed_entity_id
 `
@@ -1814,8 +2145,10 @@ type ListProjectNeedsRow struct {
 	CurrentStatus  string
 	Number         int64
 	ProjectID      string
+	ProjectSlug    string
 }
 
+// ListNeedsOf for all items of one project.
 func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]ListProjectNeedsRow, error) {
 	rows, err := q.db.Query(ctx, listProjectNeeds, projectID)
 	if err != nil {
@@ -1835,6 +2168,7 @@ func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]Lis
 			&i.CurrentStatus,
 			&i.Number,
 			&i.ProjectID,
+			&i.ProjectSlug,
 		); err != nil {
 			return nil, err
 		}
@@ -2147,6 +2481,84 @@ func (q *Queries) LockEntities(ctx context.Context, ids []string) ([]Entity, err
 		return nil, err
 	}
 	return items, nil
+}
+
+const lookAtGivenUpBranches = `-- name: LookAtGivenUpBranches :many
+update given_up_branch g set looked_at = $1::timestamptz
+from (select entity_id, repository_id, branch from given_up_branch
+      where kept_at is not null and returned_kept_at is distinct from kept_at
+      order by looked_at nulls first, given_up_at, entity_id, repository_id, branch
+      limit $2 for update skip locked) n
+where g.entity_id = n.entity_id and g.repository_id = n.repository_id and g.branch = n.branch
+returning g.entity_id, g.repository_id, g.repository, g.branch, g.commit_sha, g.reason, g.given_up_by, g.given_up_by_name, g.given_up_at, g.kept_at, g.returned_kept_at, g.looked_at
+`
+
+type LookAtGivenUpBranchesParams struct {
+	Now time.Time
+	Max int32
+}
+
+// Up to @max of those of all items, the ones not looked at for the longest
+// time. They are marked as looked at now, so that the next pass takes others.
+func (q *Queries) LookAtGivenUpBranches(ctx context.Context, arg LookAtGivenUpBranchesParams) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, lookAtGivenUpBranches, arg.Now, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
+			&i.ReturnedKeptAt,
+			&i.LookedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markGivenUpReturned = `-- name: MarkGivenUpReturned :execrows
+update given_up_branch set returned_kept_at = kept_at
+where entity_id = $1 and repository_id = $2 and branch = $3 and kept_at = $4::timestamptz
+    and returned_kept_at is distinct from kept_at
+`
+
+type MarkGivenUpReturnedParams struct {
+	EntityID     string
+	RepositoryID string
+	Branch       string
+	KeptAt       time.Time
+}
+
+// The branch is there again. None when it was given up anew since the caller
+// read the row (@kept_at), or is marked already.
+func (q *Queries) MarkGivenUpReturned(ctx context.Context, arg MarkGivenUpReturnedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markGivenUpReturned,
+		arg.EntityID,
+		arg.RepositoryID,
+		arg.Branch,
+		arg.KeptAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const maxPosition = `-- name: MaxPosition :one
@@ -2483,6 +2895,18 @@ func (q *Queries) SlugsInScope(ctx context.Context, slugScope string) ([]string,
 		return nil, err
 	}
 	return items, nil
+}
+
+const tryStaleBranchSweep = `-- name: TryStaleBranchSweep :one
+select pg_try_advisory_xact_lock(hashtextextended('stale-branch-sweep', 0))
+`
+
+// One call removes stale branches at a time; the lock ends with the transaction.
+func (q *Queries) TryStaleBranchSweep(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, tryStaleBranchSweep)
+	var pg_try_advisory_xact_lock bool
+	err := row.Scan(&pg_try_advisory_xact_lock)
+	return pg_try_advisory_xact_lock, err
 }
 
 const updateCommentBody = `-- name: UpdateCommentBody :exec

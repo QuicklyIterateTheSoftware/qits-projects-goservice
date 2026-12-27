@@ -541,7 +541,7 @@ func TestTheBranchesAreTheProjectsRepositorys(t *testing.T) {
 		reported      bool // an agent of the item reported the branch in r
 	}{
 		"its branch is there": {names: map[string]string{"r": "api"}, branches: map[string][]githost.Branch{"one/api": pushed, "two/api": {}},
-			asked: "one/api", notice: "No release request carries"},
+			asked: "one/api", notice: "Ask for its release, or give the branch up (`qits work branch give-up`) if it needs none."},
 		"only another project's has the branch": {names: map[string]string{"r": "api"}, branches: map[string][]githost.Branch{"one/api": {}, "two/api": pushed},
 			asked: "one/api", nothing: true},
 		"it has no name": {names: map[string]string{"r": ""}, branches: map[string][]githost.Branch{"one/r": pushed},
@@ -598,6 +598,19 @@ func TestAnUnclearLedgerRowLeavesItToTheRequests(t *testing.T) {
 			Branches: []app.ItemBranch{{RepositoryID: "r", Branch: "b"}}})
 		if err != nil || got.NothingToRelease || got.Failed || !strings.Contains(got.Sentence, "`api-rr-7`") {
 			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+}
+
+// Every state that has not ended counts as open, also RELEASED, which waits for
+// its deploy, and one this service does not know (qits-5025).
+func TestOpenCarryingTakesAnUnknownStateForOpen(t *testing.T) {
+	for _, state := range []string{"PENDING", "BLOCKED", "READY", "RUNNING", "FAILED", "RELEASED", "SOMETHING_NEW", ""} {
+		_, c := newRecorder(map[string]func(http.ResponseWriter, *http.Request){
+			"GET /release/api/repositories/r/release-requests": say(200, `{"requests":[{"qualifiedId":"r-1","state":"`+state+`","sources":[{"name":"b"}]}]}`),
+		})
+		if got, err := c.OpenCarrying(context.Background(), "r", "b"); err != nil || got != "r-1" {
+			t.Errorf("%q: %q %v", state, got, err)
 		}
 	}
 }

@@ -125,8 +125,9 @@ func TestABranchsRepositoryIsTheProjects(t *testing.T) {
 	}
 }
 
-// Whose a repository is decides whether an item is released and closed. Gone, or
-// another project's, whatever its name: nothing of it is the item's to release.
+// Whose a repository is decides whether an item is released and closed. Gone:
+// nothing of it is the item's to release. Another project's: it is released there
+// (qits-5428), and the ticket stays while it is not known which one it is.
 // Not known: nothing is asked for and nothing closed, and once it is known the
 // next pass goes on.
 func TestWhoseARepositoryIs(t *testing.T) {
@@ -134,15 +135,15 @@ func TestWhoseARepositoryIs(t *testing.T) {
 	githost.InsistPause = time.Millisecond
 	t.Cleanup(func() { githost.InsistPause = pause })
 	type repository = workspaces.Repository
-	const outside, later = "outside", "later"
+	const outside, later, there, laterThere = "outside", "later", "there", "later there"
 	for name, c := range map[string]struct {
 		named repository
-		want  string // the repository's id, outside or later
+		want  string // the repository's id or one of the four above; an agent that stands in another project is outside
 	}{
 		"gone":                              {repository{Gone: true}, outside},
-		"another project's":                 {repository{ProjectSlug: "beta", Name: "ledger"}, outside},
-		"another project's of a known name": {repository{ProjectSlug: "beta", Name: "api"}, outside},
-		"another project's without a name":  {repository{ProjectSlug: "beta"}, outside},
+		"another project's":                 {repository{ProjectSlug: "beta", Name: "ledger"}, laterThere},
+		"another project's of a known name": {repository{ProjectSlug: "beta", Name: "api"}, there},
+		"another project's without a name":  {repository{ProjectSlug: "beta"}, laterThere},
 		"the project's":                     {repository{ProjectSlug: "alpha", Name: "api"}, "api-a"},
 		"the project's, not in its list":    {repository{ProjectSlug: "alpha", Name: "renamed"}, later},
 		"the project's without a name":      {repository{ProjectSlug: "alpha"}, later},
@@ -183,6 +184,25 @@ func TestWhoseARepositoryIs(t *testing.T) {
 					ws.Agents[0].Repository, ws.Agents[0].Branches[0].Repository = wrapper, wrapper
 					if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
 						t.Fatalf("%s: once known: closed %d, %s", of, n, f.status(q))
+					}
+					continue
+				}
+				if of == "the branch" && c.want == laterThere {
+					svc.ReconcileVerified(context.Background())
+					if said := f.said(q); f.status(q) != "VERIFIED" || len(said) != 1 || !strings.Contains(said[0], "in project `beta` could not be read") ||
+						slices.ContainsFunc(rel.verified, func(v app.VerifiedItem) bool { return v.ProjectID != f.alpha || len(v.Branches) != 0 }) {
+						t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, said)
+					}
+					ws.Agents[0].Branches[0].Repository = wrapper
+					if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
+						t.Fatalf("%s: once known: closed %d, %s", of, n, f.status(q))
+					}
+					continue
+				}
+				if of == "the branch" && c.want == there {
+					if len(rel.verified) != 2 || f.status(q) != "DONE" || len(rel.verified[0].Branches)+len(rel.verified[0].OutOfScope) != 0 ||
+						rel.verified[1].InProject != "beta" || !slices.Equal(rel.verified[1].Branches, []app.ItemBranch{{RepositoryID: "api-b", Branch: "ticket/" + q}}) {
+						t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, f.said(q))
 					}
 					continue
 				}

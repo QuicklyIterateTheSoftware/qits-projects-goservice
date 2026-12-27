@@ -28,6 +28,7 @@ var entityDocs = entitydocs.Options{
 		"entity": entitydocs.Domain("getWork", "listProjectWork", "listWork", "listProjectWorkBriefs", "listWorkChildren",
 			"createWork", "createWorkChild", "putWork", "patchWork", "transitionWork", "setWorkStatus", "setWorkBlocked",
 			"reprioritizeWork", "deleteWork"),
+		"given_up_branch":             entitydocs.Domain("giveUpWorkBranch", "sweepStaleBranches", "getWork", "listWrapperClosings"),
 		"entity_acceptance_criterion": entitydocs.Domain("getWork", "putWork", "patchWork"),
 		"entity_comment":              entitydocs.Domain("listWorkComments", "addWorkComment", "editWorkComment", "deleteWorkComment"),
 		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWork", "listWorkChildren", "createWorkChild"),
@@ -62,7 +63,7 @@ var entityDocs = entitydocs.Options{
 		"agent_mcp_credential":                  entitydocs.Domain("listAgentMcpCredentials", "setAgentMcpCredential"),
 		"agent_harness_capability":              entitydocs.Domain("getAgentCapabilities"),
 		// refinement rooms
-		"refinement": entitydocs.Domain("listProjectRefinements", "getRefinement", "getWorkRefinement",
+		"refinement": entitydocs.Domain("listProjectRefinements", "listRefinements", "getRefinement", "getWorkRefinement",
 			"startWorkRefinement", "ensureRefinementSession"),
 		"refinement_design": entitydocs.Domain("listRefinementDesigns", "getRefinementDesign", "addRefinementDesign",
 			"updateRefinementDesign"),

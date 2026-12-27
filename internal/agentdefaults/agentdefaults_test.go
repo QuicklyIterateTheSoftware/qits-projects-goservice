@@ -164,13 +164,13 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 6 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 24 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 5 ||
+	if len(rolls) != 6 || len(rolls[0].Previous) != 12 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
+		len(rolls[3].Previous) != 25 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 5 ||
 		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 5 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
-	for i, name := range map[int]string{2: "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", 3: "QITS_5415_PREVIOUS_DEVELOPMENT_FLOW",
+	for i, name := range map[int]string{2: "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", 3: "QITS_5025_PREVIOUS_DEVELOPMENT_FLOW",
 		4: "QITS_5415_PREVIOUS_PROJECT_AGENT_GUIDE", 5: "QITS_5415_PREVIOUS_ADHOC_GUIDE"} {
 		if last := rolls[i].Previous; last[len(last)-1] != guideText(name) {
 			t.Errorf("%s does not roll forward", name)

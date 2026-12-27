@@ -114,9 +114,11 @@ func TestAnswersNameTheRelatedItem(t *testing.T) {
 	}
 	unknown, _ := f.call("POST", "/work", desk, issue(nobody))
 	unnamed, _ := f.call("POST", "/work", desk, issue("alpha-99"))
-	far, _ := f.call("POST", "/work", desk, issue("beta-1"))
-	if unknown/100 != 4 || unnamed != unknown || far/100 != 4 {
-		t.Fatal(unknown, unnamed, far)
+	if unknown/100 != 4 || unnamed != unknown {
+		t.Fatal(unknown, unnamed)
+	}
+	if far := f.must(201, "POST", "/work", desk, issue("beta-1")); far["relatedToQualifiedId"] != "beta-1" {
+		t.Fatal(far)
 	}
 }
 
@@ -242,7 +244,7 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	for _, q := range []string{nobody, "alpha-99", "beta-1"} {
+	for _, q := range []string{nobody, "alpha-99"} {
 		if code, _ := f.call("POST", "/work/alpha-2/status", f.admin,
 			map[string]any{"target": "DROPPED", "outcome": "DUPLICATE", "supersededBy": q}); code/100 != 4 {
 			t.Errorf("superseded by %s: %d", q, code)

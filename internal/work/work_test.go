@@ -258,18 +258,14 @@ func TestCreateRefusals(t *testing.T) {
 		{"idea unknown", f.admin, map[string]any{"archetype": "EPIC", "title": "x", "project": "alpha", "inspiredBy": "idea-1"}, 400, "inspiredBy names no idea: idea-1"},
 		{"long issue", desk, map[string]any{"archetype": "ISSUE", "title": "x", "description": strings.Repeat("é", 281), "project": "alpha"}, 400,
 			"An issue's description holds at most 280 characters. Put the analysis on the related work item."},
-		{"related elsewhere", desk, map[string]any{"archetype": "ISSUE", "title": "x", "description": "d", "project": "alpha", "relatedTo": "beta-1"}, 400,
-			"relatedTo must name another work item of the same project: " + "BETA1"},
 		{"needs refused", f.admin, map[string]any{"archetype": "EPIC", "title": "x", "project": "alpha",
-			"needs": []any{map[string]any{"item": "beta-1", "status": "DONE"}, map[string]any{"item": "alpha-2", "status": "OPEN"}, map[string]any{"item": "alpha-2", "status": "DONE"}}}, 400,
-			"needs[0].item beta-1 is not a work item of this project; needs[1].status OPEN is not a status of the walk (REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED, VERIFYING, VERIFIED, DONE) or DROPPED; needs names alpha-2 twice"},
+			"needs": []any{map[string]any{"item": "beta-77", "status": "DONE"}, map[string]any{"item": "alpha-2", "status": "OPEN"}, map[string]any{"item": "alpha-2", "status": "DONE"}}}, 400,
+			"needs[0].item beta-77 is not a work item; needs[1].status OPEN is not a status of the walk (REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED, VERIFYING, VERIFIED, DONE) or DROPPED; needs names alpha-2 twice"},
 	}
-	beta1 := f.must(200, "GET", "/work/beta-1", f.admin, nil)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f.t = t
-			msg := strings.ReplaceAll(c.message, "BETA1", f.idOf(beta1))
-			f.refused(c.code, msg, "POST", "/work", c.bearer, c.body)
+			f.refused(c.code, c.message, "POST", "/work", c.bearer, c.body)
 		})
 	}
 	f.t = t

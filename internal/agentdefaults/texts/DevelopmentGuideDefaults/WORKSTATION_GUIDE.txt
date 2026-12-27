@@ -96,8 +96,8 @@ on your branch (`qits wait branch <branch> --until live`) or on the item's final
 never on a request id or a fold.
 
 A person or an admin can also talk to the desk directly:
-`qits projects desk prompt --project <project> "<text>"`, then
-`qits projects desk answer --project <project>` for its answer.
+`qits projects desk prompt "<text>"`, then
+`qits projects desk answer` for its answer.
 
 ## Subagents
 

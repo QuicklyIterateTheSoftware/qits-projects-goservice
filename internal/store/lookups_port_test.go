@@ -177,6 +177,7 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		"ListDesigns":            func() error { return one(q.ListDesigns(bg, 1)) },
 		"ListProjectRefinements": func() error { return one(q.ListProjectRefinements(bg, "p")) },
 		"ListPromptAttachments":  func() error { return one(q.ListPromptAttachments(bg, 1)) },
+		"ListRunnerAgentsNamed":  func() error { return one(q.ListRunnerAgentsNamed(bg, []string{"n"})) },
 		"ListRefinements":        func() error { return one(q.ListRefinements(bg)) },
 
 		"ListCapabilitiesNewestFirst":     func() error { return one(q.ListCapabilitiesNewestFirst(bg)) },

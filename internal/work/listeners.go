@@ -48,6 +48,8 @@ type branchDeliveryChanged struct {
 // (needs.go).
 //
 // The fifth: an agent that holds items was ended on purpose (ended.go).
+//
+// The sixth: a given-up branch was pushed again (givenupsweep.go).
 func Listeners(d *app.Deps) []eventstream.Listener {
 	s := Service{D: d}
 	return []eventstream.Listener{{
@@ -66,12 +68,13 @@ func Listeners(d *app.Deps) []eventstream.Listener {
 			return s.wrapperLive(ctx, ev)
 		},
 	}, projects.Service{D: d}.Listener(), s.needsListener(), s.needRenamesListener(),
-		s.endedAgentsListener()}
+		s.endedAgentsListener(), s.returnedBranchesListener()}
 }
 
 // wrapperLive closes the ticket a LIVE wrapper branch names, unless another
-// branch of it is left to release (qits-4666). A branch that
-// names no ticket of its project, or a repository that is not the
+// branch of it is left to release (qits-4666), in any project. The wrapper may be
+// another project's than the ticket's (qits-5428). A branch that
+// names no ticket, or a repository that is not its
 // project's wrapper, closes nothing; only a database that cannot be read
 // fails, so the event is offered again.
 func (s Service) wrapperLive(ctx context.Context, ev branchDeliveryChanged) error {
@@ -90,25 +93,34 @@ func (s Service) wrapperLive(ctx context.Context, ev branchDeliveryChanged) erro
 	if err != nil {
 		return transient(err)
 	}
-	if e.Archetype != apigen.ArchetypeTicket.String() || e.ProjectID != p.ID || s.qualifiedIDOf(ctx, e) != qualified {
+	if e.Archetype != apigen.ArchetypeTicket.String() || s.qualifiedIDOf(ctx, e) != qualified {
 		return nil
 	}
-	if e.Status != lifecycle.Verified || !s.nothingLeft(ctx, e) {
+	if e.Status != lifecycle.Verified {
 		return nil
 	}
-	s.done(ctx, e, endedSentence(ev.Branch, app.WrapperEnding{Ending: "FINALIZED", QualifiedID: ev.QualifiedID, Version: ev.Version}))
+	others, ok := s.nothingLeft(ctx, e)
+	switch {
+	case !ok:
+	case len(others) > 0:
+		s.done(ctx, e, s.releasedEverywhere(ctx, e, others))
+	case e.ProjectID != p.ID: // the ledger does not name that wrapper: the reconcile looks again
+	default:
+		s.done(ctx, e, endedSentence(ev.Branch, app.WrapperEnding{Ending: "FINALIZED", QualifiedID: ev.QualifiedID, Version: ev.Version}))
+	}
 	return nil
 }
 
 // nothingLeft tells whether no branch of the VERIFIED ticket e is left to
-// release. It asks for nothing: the reconcile does, and it closes the ticket
-// when the others have followed or could not be read now.
-func (s Service) nothingLeft(ctx context.Context, e store.Entity) bool {
+// release, and in which other projects it has some. It asks for nothing: the
+// reconcile does, and it closes the ticket when the others have followed or
+// could not be read now.
+func (s Service) nothingLeft(ctx context.Context, e store.Entity) (others []app.VerifiedItem, _ bool) {
 	item, answer, ok := s.verifiedItem(ctx, e)
 	if ok {
-		item.ReadOnly = true
+		item.each(func(i *app.VerifiedItem) { i.ReadOnly = true })
 		var err error
-		if answer, err = s.D.ReleasesOf().ReleaseVerified(ctx, item); err != nil {
+		if answer, err = s.release(ctx, item); err != nil {
 			answer = app.Released{Cause: err}
 		}
 	}
@@ -116,7 +128,7 @@ func (s Service) nothingLeft(ctx context.Context, e store.Entity) bool {
 		s.D.Log.Info("a ticket's wrapper release is live, but another branch of it is not known to be; the reconcile looks again",
 			"ticket", e.ID, "held", answer.Held, "error", answer.Cause)
 	}
-	return answer.NothingToRelease
+	return item.others, answer.NothingToRelease
 }
 
 // transient is err when the event should be offered again: anything but a

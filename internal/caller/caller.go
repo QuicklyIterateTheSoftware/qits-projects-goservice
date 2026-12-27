@@ -324,3 +324,16 @@ func Self(name string) Caller {
 	c.Subject = name
 	return Caller{claims: c, raw: jwt.MapClaims{"sub": name}}
 }
+
+// Absent is who once asked for what this service completes now, for the name
+// and the turns of a comment: author is what Author answered then, name what
+// people call them. It has no role.
+func Absent(author, name string) Caller {
+	c := &auth.Claims{}
+	c.Subject = author
+	raw := jwt.MapClaims{"sub": author, "name": name}
+	if agentID.MatchString(author) {
+		raw[ClaimAgent] = author
+	}
+	return Caller{claims: c, raw: raw}
+}

@@ -48,8 +48,8 @@ func TestWorkWithoutADatabase(t *testing.T) {
 			_, err := s.children(gone, store.Entity{ID: "e", Archetype: apigen.ArchetypeEpic.String()})
 			return err
 		}(),
-		"list":          func() error { p := "p"; _, err := s.list(gone, &p, listQuery{}); return err }(),
-		"list of all":   func() error { _, err := s.list(gone, nil, listQuery{archetype: &r.Archetype}); return err }(),
+		"list":          func() error { p := "p"; _, _, err := s.list(gone, &p, listQuery{}); return err }(),
+		"list of all":   func() error { _, _, err := s.list(gone, nil, listQuery{archetype: &r.Archetype}); return err }(),
 		"briefs":        func() error { _, err := s.briefs(gone, "p", []string{"e"}); return err }(),
 		"treeOrder":     func() error { _, err := s.treeOrder(gone, "p"); return err }(),
 		"descendants":   func() error { _, err := descendants(gone, q, "e"); return err }(),
@@ -68,8 +68,8 @@ func TestWorkWithoutADatabase(t *testing.T) {
 			return err
 		}(),
 		"replaceNeeds":  func() error { _, err := s.replaceNeeds(gone, access.Right{}, r, nil, nil); return err }(),
-		"cycle":         func() error { _, err := s.cycle(gone, "p", "e", nil); return err }(),
-		"needRefusals":  func() error { _, err := s.needRefusals(gone, "p", "e", []stated{{id: ptr("x")}}); return err }(),
+		"cycle":         func() error { _, err := s.cycle(gone, "e", []string{"x"}); return err }(),
+		"needRefusals":  func() error { _, err := s.needRefusals(gone, "e", []stated{{id: ptr("x")}}); return err }(),
 		"statedNeeds":   func() error { _, err := s.statedNeeds(gone, "p", "e", []needEntry{{item: ptr("x")}}); return err }(),
 		"auditOf":       func() error { _, err := s.auditOf(gone, "e"); return err }(),
 		"threadComment": func() error { _, err := s.threadComment(gone, e, "c"); return err }(),

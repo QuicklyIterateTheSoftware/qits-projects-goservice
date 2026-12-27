@@ -790,6 +790,49 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.GivenUpBranch",
+      "table": "given_up_branch",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "giveUpWorkBranch",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/given-up-branches",
+          "dto": "GiveUpBranchAnswer",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWrapperClosings",
+          "method": "GET",
+          "path": "/projects/api/projects/{project}/wrapper-closings",
+          "dto": "WrapperClosings",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "sweepStaleBranches",
+          "method": "POST",
+          "path": "/projects/api/work/stale-branches/sweep",
+          "dto": "StaleBranchSweepReport",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Idea",
       "table": "idea",
       "marking": "domain",
@@ -1139,6 +1182,14 @@
           "operationId": "listProjectRefinements",
           "method": "GET",
           "path": "/projects/api/projects/{projectId}/refinements",
+          "dto": "ListResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listRefinements",
+          "method": "GET",
+          "path": "/projects/api/refinements",
           "dto": "ListResponse",
           "kind": "schema",
           "cardinality": "single"

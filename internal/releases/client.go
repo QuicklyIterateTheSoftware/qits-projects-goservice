@@ -123,13 +123,24 @@ type target struct{ repoID, branch string }
 // anything is left to release (qits-4666). The branches are the ones the
 // item's agents pushed, the item's in the wrapper, and those the delivery
 // ledger names in the project; the last are only looked at, since no agent of
-// the item reported them.
+// the item reported them. All of it is about the one project of item.
 func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (app.Released, error) {
 	var out app.Released
 	hold := func(format string, args ...any) { out.Held = append(out.Held, fmt.Sprintf(format, args...)) }
 	fail := func(cause error, format string, args ...any) {
 		hold(format, args...)
 		out.Failed, out.Cause = true, errors.Join(out.Cause, cause)
+	}
+	// The sentences name the project where it is not the item's own.
+	at := func(branch string) string { return "`" + branch + "`" }
+	shown := func(repoID string) string { return cmp.Or(item.Repositories[repoID], repoID) }
+	// An item's branch in another project's repository cannot be given up, and
+	// no agent may delete one (qits-5460).
+	unwanted := "give the branch up (`qits work branch give-up`)"
+	if item.InProject != "" {
+		at = func(branch string) string { return "`" + branch + "` in project `" + item.InProject + "`" }
+		shown = func(repoID string) string { return item.InProject + "/" + cmp.Or(item.Repositories[repoID], repoID) }
+		unwanted = "have a person delete the branch"
 	}
 	nameOf := func(repoID string) string { return cmp.Or(item.Repositories[repoID], repoID) }
 	idOf := make(map[string]string, len(item.Repositories))
@@ -166,10 +177,10 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		return deliveryOf(rows, nameOf(t.repoID)), nil
 	}
 	renamed := false // the ledger names a repository the project has not, or no more by that name
-	const unreadLedger = "qits-release could not say where `%s` stands, so its release was not asked for."
+	const unreadLedger = "qits-release could not say where %s stands, so its release was not asked for."
 	if item.WrapperBranch != "" {
 		if _, err := rowOf(wrapper); err != nil {
-			fail(err, unreadLedger, item.WrapperBranch)
+			fail(err, unreadLedger, at(item.WrapperBranch))
 			return out, nil
 		}
 		for _, d := range ledger[item.WrapperBranch] {
@@ -177,6 +188,9 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			renamed = renamed || !known
 			add(target{repoID, item.WrapperBranch}, false)
 		}
+	}
+	for _, l := range item.Listed {
+		add(target{l.RepositoryID, l.Branch}, false)
 	}
 	// The branches are read before anything is asked for: a repository whose
 	// branches cannot be read is not one without them (qits-4626).
@@ -190,7 +204,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		var branches []githost.Branch
 		err := githost.Insist(ctx, func() (err error) { branches, err = c.branchesOf(ctx, item, repoID); return err })
 		if err != nil {
-			fail(err, "The branches of repository `%s` could not be read from the git host, so no release was asked for.", nameOf(repoID))
+			fail(err, "The branches of repository `%s` could not be read from the git host, so no release was asked for.", shown(repoID))
 			return false
 		}
 		for _, b := range branches {
@@ -234,7 +248,11 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	left := false
 	for _, t := range targets {
 		head, exists := heads[t]
-		exists = exists || c.Githost == nil && slices.Contains(item.Branches, app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch})
+		branch := app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch}
+		exists = exists || c.Githost == nil && slices.Contains(item.Branches, branch)
+		if !exists && slices.Contains(item.GivenUp, branch) {
+			continue // somebody said that it is never released, and it was not pushed again
+		}
 		row, err := rowOf(t)
 		var where standing
 		var qid string
@@ -242,7 +260,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			where, qid, err = c.standingOf(ctx, item.ProjectID, t, row, head, exists)
 		}
 		if err != nil {
-			fail(err, unreadLedger, t.branch)
+			fail(err, unreadLedger, at(t.branch))
 			continue
 		}
 		switch {
@@ -250,32 +268,32 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			continue
 		case where == underway:
 			left = true
-			carried = append(carried, fmt.Sprintf("`%s` (`%s`)", qid, t.branch))
+			carried = append(carried, fmt.Sprintf("`%s` (%s)", qid, at(t.branch)))
 			continue
 		case where == withdrawn && !exists && t == wrapper && !moved:
-			hold("Release request `%s` of `%s` was withdrawn and the branch is gone, which does not say that its work reached main."+
-				" Push the branch again and ask for its release, or drop the item.", qid, t.branch)
+			hold("Release request `%s` of %s was withdrawn and the branch is gone, which does not say that its work reached main."+
+				" Push the branch again and ask for its release, or drop the item.", qid, at(t.branch))
 			continue
 		case !exists:
 			continue
 		case where == withdrawn && (item.Again || !ours[t]):
 			hold("Release request `%s` of `%s` in repository `%s` was withdrawn, so the platform does not ask for it again."+
-				" Ask for its release, or delete the branch if it needs none.", qid, t.branch, nameOf(t.repoID))
+				" Ask for its release, or "+unwanted+" if it needs none.", qid, t.branch, shown(t.repoID))
 			continue
 		case !ours[t]:
-			hold("No release request carries `%s` in repository `%s`. Ask for its release, or delete the branch if it needs none.",
-				t.branch, nameOf(t.repoID))
+			hold("No release request carries `%s` in repository `%s`. Ask for its release, or "+unwanted+" if it needs none.",
+				t.branch, shown(t.repoID))
 			continue
 		}
 		qid, refusal, err := c.openOrJoin(ctx, t.repoID, t.branch)
 		switch {
 		case err != nil:
-			fail(err, "qits-release could not be asked to release `%s` in repository `%s`.", t.branch, nameOf(t.repoID))
+			fail(err, "qits-release could not be asked to release `%s` in repository `%s`.", t.branch, shown(t.repoID))
 		case refusal != "":
-			hold("qits-release refuses to release `%s` in repository `%s`: %s", t.branch, nameOf(t.repoID), refusal)
+			hold("qits-release refuses to release `%s` in repository `%s`: %s", t.branch, shown(t.repoID), refusal)
 		default:
 			left = true
-			asked = append(asked, fmt.Sprintf("`%s` (`%s`)", qid, t.branch))
+			asked = append(asked, fmt.Sprintf("`%s` (%s)", qid, at(t.branch)))
 		}
 	}
 	// Somebody else may have put a branch of the item on a request, one that
@@ -284,10 +302,10 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		qid, branch, err := c.OpenOfItem(ctx, item.ProjectID, item.WrapperBranch)
 		switch {
 		case err != nil:
-			fail(err, "qits-release could not say which open release requests carry a branch of `%s`.", item.WrapperBranch)
+			fail(err, "qits-release could not say which open release requests carry a branch of %s.", at(item.WrapperBranch))
 		case qid != "":
 			left = true
-			carried = append(carried, fmt.Sprintf("`%s` (`%s`)", qid, branch))
+			carried = append(carried, fmt.Sprintf("`%s` (%s)", qid, at(branch)))
 		}
 	}
 	out.NothingToRelease = !left && len(out.Held) == 0
@@ -303,7 +321,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		if len(item.OutOfScope) > 0 {
 			parts = append(parts, "Branches outside this item's scope were not released: "+strings.Join(item.OutOfScope, ", ")+".")
 		}
-		if out.NothingToRelease && len(parts) == 0 {
+		if out.NothingToRelease && !item.Elsewhere && len(parts) == 0 {
 			parts = append(parts, "Nothing was left to release for this "+strings.ToLower(item.Archetype)+".")
 		}
 	}
@@ -499,6 +517,44 @@ type deliveryRow struct {
 
 func (d deliveryRow) wrapperRow() app.WrapperRow {
 	return app.WrapperRow{Step: d.Step, QualifiedID: d.QualifiedID, Version: d.Version}
+}
+
+// ItemBranches are the branches of the work item with this wrapper branch in
+// every project, as the delivery ledger names them. A qits-release that has not
+// this read answers a 404, which is an error like any other: what it does not
+// say is not known.
+func (c *Client) ItemBranches(ctx context.Context, wrapperBranch string) ([]app.ListedBranch, error) {
+	status, body, err := c.do(ctx, http.MethodGet, "/release/api/branch-deliveries/family?"+url.Values{"branch": {wrapperBranch}}.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, answered(status, body)
+	}
+	var answer struct {
+		Deliveries *[]struct {
+			deliveryRow
+			ProjectID string `json:"projectId"`
+			RepoID    string `json:"repoId"`
+			Branch    string `json:"branch"`
+		} `json:"deliveries"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return nil, fmt.Errorf("release: a branch family that is no JSON: %w", err)
+	}
+	if answer.Deliveries == nil {
+		return nil, errors.New("release: a branch family without its deliveries")
+	}
+	out := make([]app.ListedBranch, 0, len(*answer.Deliveries))
+	for _, d := range *answer.Deliveries {
+		if d.ProjectID == "" || d.RepoID == "" || d.Branch == "" {
+			return nil, errors.New("release: a delivery of a branch family names no project, repository or branch")
+		}
+		if app.BranchOfItem(wrapperBranch, d.Branch) {
+			out = append(out, app.ListedBranch{ProjectID: d.ProjectID, RepositoryID: d.RepoID, Repository: d.Repository, Branch: d.Branch, Row: d.wrapperRow()})
+		}
+	}
+	return out, nil
 }
 
 // ledgerRow is the delivery ledger's row of branch in the project's repository

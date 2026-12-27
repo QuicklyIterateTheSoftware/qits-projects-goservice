@@ -19,8 +19,8 @@ func TestNeededRequest(t *testing.T) {
 		want   *app.NeededRequest
 		fails  bool
 	}{
-		"obsolete": {200, `{"request":{"qualifiedId":"a-rr-1","state":"OBSOLETE","detail":"d","supersededByQualifiedId":"a-rr-2","sources":[{"name":"main"},{"name":"b"}]}}`,
-			&app.NeededRequest{QualifiedID: "a-rr-1", State: "OBSOLETE", Detail: "d", SupersededBy: "a-rr-2", Branches: []string{"main", "b"}}, false},
+		"obsolete": {200, `{"request":{"qualifiedId":"a-rr-1","projectSlug":"alpha","state":"OBSOLETE","detail":"d","supersededByQualifiedId":"a-rr-2","sources":[{"name":"main"},{"name":"b"}]}}`,
+			&app.NeededRequest{QualifiedID: "a-rr-1", ProjectSlug: "alpha", State: "OBSOLETE", Detail: "d", SupersededBy: "a-rr-2", Branches: []string{"main", "b"}}, false},
 		"nulls":           {200, `{"request":{"qualifiedId":"a-rr-1","state":"PENDING","detail":null,"supersededByQualifiedId":null}}`, &app.NeededRequest{QualifiedID: "a-rr-1", State: "PENDING"}, false},
 		"unknown":         {404, `{"code":"NO_SUCH_RELEASE_REQUEST"}`, nil, false},
 		"a proxy's 404":   {404, `not found`, nil, true},

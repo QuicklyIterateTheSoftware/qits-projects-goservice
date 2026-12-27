@@ -52,6 +52,7 @@ type Agent struct {
 type Branch struct {
 	Repository Repository
 	Branch     string
+	PushedAt   *time.Time // read by AgentBranches only
 }
 
 // The agent slots (Java WorkspaceAgentDispatch.Agent).

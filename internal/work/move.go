@@ -57,6 +57,11 @@ type mover struct {
 	agentName string
 	// agentID is that agent's id at qits-workspaces; "" when its token says none.
 	agentID string
+	// tokenID is the claim agent_id of a project agent. It only confirms a
+	// holder that the name found already (known).
+	tokenID string
+	// namesake: the holder has the agent's name and is another agent.
+	namesake bool
 }
 
 // described is the mover as a refusal names it.
@@ -87,6 +92,7 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, itemProject strin
 	case c.IsProjectAgent():
 		m.projectAgent, m.project = true, c.Claim(caller.ClaimProject)
 		m.agentName, m.agentID = s.projectAgentName(ctx, c, m.project), agentOf(c)
+		m.tokenID = c.Claim(caller.ClaimAgentID)
 		decides := m.project
 		if c.IsFreeAgent() {
 			m.everywhere, m.agentID, decides = true, c.HolderID(), itemProject
@@ -207,15 +213,13 @@ func (d dropOutcome) refusals(target string) []string {
 	return out
 }
 
-// referenceRefusal: supersededBy names another item of the row's project.
+// referenceRefusal: supersededBy names another item, of any project.
 func referenceRefusal(r store.Entity, named string, found *store.Entity) string {
 	switch {
 	case found == nil:
 		return "supersededBy names no work item: " + named
 	case found.ID == r.ID:
 		return "supersededBy names the item itself: an item cannot be closed in favour of itself"
-	case found.ProjectID != r.ProjectID:
-		return "supersededBy names " + named + ", which is in another project: an item is closed in favour of one of its own project"
 	}
 	return ""
 }
@@ -359,7 +363,7 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 		}
 		return strings.Join(refused, "; "), nil
 	case lifecycle.GatePersonApproval:
-		return personApproval(r, m), nil
+		return personApproval(r, s.known(ctx, m, r.Entity)), nil
 	}
 	return "", nil
 }

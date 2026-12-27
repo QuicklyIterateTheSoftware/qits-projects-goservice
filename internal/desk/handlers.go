@@ -1,6 +1,7 @@
 package desk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
@@ -313,8 +315,10 @@ func (s *Service) triggerMessages(ctx context.Context, projectID string, limit i
 	// A line without a project is about its window's (desktriggers.projectOf).
 	about := []string{projectID}
 	for _, e := range lines {
-		if e.ProjectID != nil {
-			about = append(about, *e.ProjectID)
+		for _, of := range []*string{e.ProjectID, e.ShownProjectID} {
+			if of != nil {
+				about = append(about, *of)
+			}
 		}
 	}
 	projects, err := q.ProjectSlugs(ctx, about)
@@ -331,8 +335,15 @@ func (s *Service) triggerMessages(ctx context.Context, projectID string, limit i
 		if e.ProjectID != nil {
 			of = *e.ProjectID
 		}
-		byWindow[e.WindowID] = append(byWindow[e.WindowID], triggerEvent{Source: e.Source, ItemRef: e.ItemRef, ProjectSlug: slugs[of],
-			Label: e.Label, Cause: e.Cause, CommentID: e.CommentID, EventID: e.EventID, OccurredAt: events.Raw(e.OccurredAt),
+		ref, label, cause := e.ItemRef, e.Label, e.Cause
+		if e.Source == desktriggers.SourceWait {
+			// What is stored is the wait's id and the whole turn (qits-5450).
+			shown := desktriggers.ShownWait(e)
+			ref, label, cause = shown.Ref, &shown.Label, nil
+			of = cmp.Or(shown.ProjectID, projectID)
+		}
+		byWindow[e.WindowID] = append(byWindow[e.WindowID], triggerEvent{Source: e.Source, ItemRef: ref, ProjectSlug: slugs[of],
+			Label: label, Cause: cause, CommentID: e.CommentID, EventID: e.EventID, OccurredAt: events.Raw(e.OccurredAt),
 			DroppedAt: events.RawPtr(e.DroppedAt), DroppedReason: e.DroppedReason})
 	}
 	out := make([]triggerMessage, 0, len(windows))

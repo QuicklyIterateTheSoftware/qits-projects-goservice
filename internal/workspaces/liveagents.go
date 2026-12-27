@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // LiveAgent is an agent as one a work item can be assigned to (qits-5034).
@@ -36,20 +37,61 @@ func (a LiveAgent) DisplayName() string {
 // Removed: the agent is gone for good.
 func (a LiveAgent) Removed() bool { return a.State == "REMOVED" }
 
-// Of: the agent belongs to the project with this slug. A dispatched agent's
-// project is that of its item, which the qualified id names.
-func (a LiveAgent) Of(slug string) bool {
+// Active: the agent is live. One whose container is stopped is so too.
+func (a LiveAgent) Active() bool { return a.State == stateActive }
+
+// Project is the slug of the agent's project; "" when it is not known. A
+// dispatched agent's project is that of its item, which the qualified id names.
+func (a LiveAgent) Project() string {
 	if a.ProjectSlug != "" {
-		return a.ProjectSlug == slug
+		return a.ProjectSlug
 	}
-	i := strings.LastIndex(a.EntityID, "-")
-	return i > 0 && a.EntityID[:i] == slug
+	return a.EntityID[:max(strings.LastIndex(a.EntityID, "-"), 0)]
 }
 
+// Of: the agent belongs to the project with this slug.
+func (a LiveAgent) Of(slug string) bool { return slug != "" && a.Project() == slug }
+
 // LiveAgents are the ACTIVE agents of the project with this slug, of every
-// kind. A name is judged by the answer, so what cannot be read is an error.
+// kind, or of all projects for "". A name is judged by the answer, so what cannot be read is an error.
 func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgent, error) {
-	q := url.Values{"projectId": {projectSlug}, "state": {stateActive}}
+	return activeAgents[LiveAgent](ctx, c, projectSlug)
+}
+
+// AgentBranches are the names of the branches that the ACTIVE agents of every
+// project and kind stand on, or pushed after since, whatever the repository. An
+// agent with a name lives for months and keeps the record of every branch it
+// ever pushed. A push without a time counts.
+func (c *Client) AgentBranches(ctx context.Context, since time.Time) (map[string]bool, error) {
+	agents, err := activeAgents[struct {
+		WrapperBranch string `json:"wrapperBranch"`
+		Branches      []struct {
+			Branch   string     `json:"branch"`
+			PushedAt *time.Time `json:"pushedAt"`
+		} `json:"branches"`
+	}](ctx, c, "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, a := range agents {
+		out[a.WrapperBranch] = true
+		for _, b := range a.Branches {
+			if b.PushedAt == nil || b.PushedAt.After(since) {
+				out[b.Branch] = true
+			}
+		}
+	}
+	delete(out, "")
+	return out, nil
+}
+
+// activeAgents reads the ACTIVE agents, each as an A.
+func activeAgents[A any](ctx context.Context, c *Client, projectSlug string) ([]A, error) {
+	q := url.Values{"state": {stateActive}}
+	if projectSlug != "" {
+		q.Set("projectId", projectSlug)
+	}
 	status, body, err := c.do(ctx, agentTimeout, http.MethodGet, "/workspaces/api/agents?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
@@ -58,7 +100,7 @@ func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgen
 		return nil, fmt.Errorf("qits-workspaces refused the list of agents with %d: %s", status, clip(body))
 	}
 	var answer struct {
-		Agents []LiveAgent `json:"agents"`
+		Agents []A `json:"agents"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("qits-workspaces answered a list of agents that is unreadable: %w", err)

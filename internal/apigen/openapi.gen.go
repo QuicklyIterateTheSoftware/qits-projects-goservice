@@ -556,13 +556,20 @@ type DeskTriggerEvent struct {
 	// issue-answered, request-failed, target-oom-killed, request-stalled, agent-idle,
 	// verified-unshipped, wait-broken or capacity-opened
 	Source string `json:"source"`
-	// The item as the desk is shown it, e.g. qits-1580
+	// The item as the desk is shown it, e.g. qits-1580. For wait: what the wait was about, e.g.
+	// qits-1580 or qprgs-rr-277, never the wait's id. A word before it, as in work item <id>,
+	// release request <id>, branch <name> or step run <n>, says that there is nothing to link to;
+	// empty when the wait names nothing, such as a timer
 	ItemRef string `json:"itemRef"`
-	// The slug of the project the item belongs to, which need not be the desk's own
+	// The slug of the project the item belongs to, which need not be the desk's own; the desk's
+	// own for a wait whose subject is of no known project
 	ProjectSlug string `json:"projectSlug"`
-	// What follows the item in brackets
+	// What follows the item in brackets. For wait: the wait's own label on one line, cut at 120
+	// characters, then how it ended, e.g. qprgs-rr-277 live: matched; the turn the desk was given
+	// is in the message. Of a line stored before there was one, the first line of that turn, cut
+	// the same way
 	Label *string `json:"label"`
-	// Who or what caused it
+	// Who or what caused it; null for wait, whose label says it
 	Cause *string `json:"cause"`
 	// The comment it came from, for desk-mentioned; null for the other sources
 	CommentID *string `json:"commentId"`
@@ -1978,6 +1985,190 @@ type ProjectWorkWorkspaces struct {
 	Workspaces []WorkEntityWorkspaces `json:"workspaces"`
 }
 
+// GivenUpBranch: A branch of a work item that somebody gave up: its work is never released,
+// the branch is deleted, and the git host keeps its last commit.
+type GivenUpBranch struct {
+	// The repository's name; <project>/<name> for one of another project than the item's.
+	Repository string `json:"repository"`
+	// The branch, e.g. ticket/qits-100.
+	Branch string `json:"branch"`
+	// The branch's last commit.
+	Commit string `json:"commit"`
+	// The ref of the git host that keeps the commit. It is fetched by its name: git fetch origin
+	// <keptRef>.
+	KeptRef string `json:"keptRef"`
+	// Why it was given up.
+	Reason string `json:"reason"`
+	// Who gave it up, by name; null when nobody knows the name.
+	By *string `json:"by"`
+	At Instant `json:"at"`
+}
+
+// GiveUpBranchRequest: The branch to give up, and why.
+type GiveUpBranchRequest struct {
+	// The name of the repository that has the branch, one of the item's project.
+	Repository string `json:"repository"`
+	// The branch: the item's own (ticket/qits-100), which is the default, or that name with a
+	// suffix (ticket/qits-100-fix).
+	Branch string `json:"branch,omitempty"`
+	// Why the work of the branch is not released. It lands on the item's thread.
+	Reason string `json:"reason"`
+}
+
+// GiveUpBranchAnswer: The branch as it is given up now.
+type GiveUpBranchAnswer struct {
+	GivenUp GivenUpBranch `json:"givenUp"`
+}
+
+// StaleBranchSweepRequest: How the platform's clean-up removes the stale branches of finished
+// work items.
+type StaleBranchSweepRequest struct {
+	// true: only say what would go; nothing is changed. A request without it is a 400, so that
+	// nobody removes branches by leaving it out.
+	DryRun *bool `json:"dryRun,omitempty"`
+	// The most branches one call removes; 50 when left out. A dry run names them all.
+	Limit *int32 `json:"limit,omitempty"`
+}
+
+// StaleBranchSweepReport: What one clean-up of stale branches did, or would do. Every
+// examined branch is in removed or counted in kept, but the ones a call before had begun to
+// remove: those are in removed alone.
+type StaleBranchSweepReport struct {
+	DryRun bool `json:"dryRun"`
+	// The repositories whose branches were read, of all projects.
+	RepositoriesExamined int32 `json:"repositoriesExamined"`
+	// Their branches, the main branches left out.
+	BranchesExamined int32 `json:"branchesExamined"`
+	// The branches that were removed, or would be.
+	Removed []StaleBranch `json:"removed"`
+	// How many branches stay, for each reason that applies to any.
+	Kept []KeptBranchCount `json:"kept"`
+	// What could not be read or was refused, the first 20. Those branches stay, and the next call
+	// looks again.
+	Errors []StaleBranchError `json:"errors"`
+	// The call ended before it had looked at every branch: at its limit, at its time (90
+	// seconds), or because the git host did not say what became of a removal. Another call goes
+	// on.
+	More bool `json:"more"`
+}
+
+// StaleBranch is the document's schema.
+type StaleBranch struct {
+	// The slug of the project the repository is in; the item may be of another one.
+	Project string `json:"project"`
+	// The repository's name.
+	Repository string `json:"repository"`
+	Branch     string `json:"branch"`
+	// The qualified id of the work item the branch belongs to by its name.
+	Item string `json:"item"`
+	// The branch's last commit.
+	Commit string `json:"commit"`
+	// When the newest commit that main lacks was committed; null for a branch that a call before
+	// had begun to remove.
+	LastCommitAt Instant `json:"lastCommitAt"`
+	// The ref of the git host that keeps the commit: git fetch origin <keptRef> takes it back.
+	KeptRef string `json:"keptRef"`
+}
+
+// KeptBranchCount is the document's schema.
+type KeptBranchCount struct {
+	Reason KeptBranchReason `json:"reason"`
+	Count  int32            `json:"count"`
+}
+
+// KeptBranchReason: Why a branch stays. NO_ITEM: its name is that of no ticket or epic.
+// AMBIGUOUS_NAME: its name fits items of two projects. MERGED: main has all its commits; the
+// sweep of merged branches takes it. ITEM_OPEN: the item, or one below it, is not DONE or
+// DROPPED. YOUNG: a commit of it is at most 14 days old. OLDER_THAN_ITEM: all its commits are
+// from before the item, so it may be another one's. TAKEN_BACK: it was given up and pushed
+// again, with nothing newer on it, which stays known though the item does not list it any
+// more. AGENT: an agent works on it. IN_RELEASE: a release request that has not ended carries
+// it. MOVED: it was pushed or removed while the call looked at it. CANNOT_KEEP: the git host
+// cannot be asked whether it keeps the commit of a branch of this name. REFUSED: the git host
+// refuses to delete it. UNREADABLE: something needed to decide could not be read.
+type KeptBranchReason struct{ isKeptBranchReason string }
+
+// The values of KeptBranchReason. There are no others: the zero KeptBranchReason is no value, and is not written.
+var (
+	KeptBranchReasonNoItem        = KeptBranchReason{"NO_ITEM"}
+	KeptBranchReasonAmbiguousName = KeptBranchReason{"AMBIGUOUS_NAME"}
+	KeptBranchReasonMerged        = KeptBranchReason{"MERGED"}
+	KeptBranchReasonItemOpen      = KeptBranchReason{"ITEM_OPEN"}
+	KeptBranchReasonYoung         = KeptBranchReason{"YOUNG"}
+	KeptBranchReasonOlderThanItem = KeptBranchReason{"OLDER_THAN_ITEM"}
+	KeptBranchReasonTakenBack     = KeptBranchReason{"TAKEN_BACK"}
+	KeptBranchReasonAgent         = KeptBranchReason{"AGENT"}
+	KeptBranchReasonInRelease     = KeptBranchReason{"IN_RELEASE"}
+	KeptBranchReasonMoved         = KeptBranchReason{"MOVED"}
+	KeptBranchReasonCannotKeep    = KeptBranchReason{"CANNOT_KEEP"}
+	KeptBranchReasonRefused       = KeptBranchReason{"REFUSED"}
+	KeptBranchReasonUnreadable    = KeptBranchReason{"UNREADABLE"}
+)
+
+// ParseKeptBranchReason is the KeptBranchReason that s names, or an *apicall.EnumError.
+func ParseKeptBranchReason(s string) (KeptBranchReason, error) {
+	switch s {
+	case "NO_ITEM":
+		return KeptBranchReasonNoItem, nil
+	case "AMBIGUOUS_NAME":
+		return KeptBranchReasonAmbiguousName, nil
+	case "MERGED":
+		return KeptBranchReasonMerged, nil
+	case "ITEM_OPEN":
+		return KeptBranchReasonItemOpen, nil
+	case "YOUNG":
+		return KeptBranchReasonYoung, nil
+	case "OLDER_THAN_ITEM":
+		return KeptBranchReasonOlderThanItem, nil
+	case "TAKEN_BACK":
+		return KeptBranchReasonTakenBack, nil
+	case "AGENT":
+		return KeptBranchReasonAgent, nil
+	case "IN_RELEASE":
+		return KeptBranchReasonInRelease, nil
+	case "MOVED":
+		return KeptBranchReasonMoved, nil
+	case "CANNOT_KEEP":
+		return KeptBranchReasonCannotKeep, nil
+	case "REFUSED":
+		return KeptBranchReasonRefused, nil
+	case "UNREADABLE":
+		return KeptBranchReasonUnreadable, nil
+	}
+	return KeptBranchReason{}, &apicall.EnumError{Enum: "KeptBranchReason", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero KeptBranchReason.
+func (e KeptBranchReason) String() string { return e.isKeptBranchReason }
+
+// IsZero reports whether e is no value.
+func (e KeptBranchReason) IsZero() bool { return e == KeptBranchReason{} }
+
+// MarshalText refuses the zero KeptBranchReason.
+func (e KeptBranchReason) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "KeptBranchReason"}
+	}
+	return []byte(e.isKeptBranchReason), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *KeptBranchReason) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseKeptBranchReason(string(text))
+	return err
+}
+
+// StaleBranchError is the document's schema.
+type StaleBranchError struct {
+	// The project's slug.
+	Project string `json:"project"`
+	// The repository's name; null when the project's repositories could not be read.
+	Repository *string `json:"repository"`
+	// The branch; null when the repository's branches could not be read.
+	Branch *string `json:"branch"`
+	Error  string  `json:"error"`
+}
+
 // Refusal: What was refused, in words. error is the refusal's name, where it has one; code
 // names the thing a 404 says is not there.
 type Refusal struct {
@@ -2317,6 +2508,11 @@ type TransitionedEntity struct {
 	// How people know who created the item: the username, or the name of the desk or agent. Only
 	// GET of one item answers it; absent when nobody knows the name.
 	CreatedByName string `json:"createdByName,omitempty"`
+	// The branches of the item that somebody gave up, oldest first: their work is never released.
+	// One counts only while its branch is gone: pushed again, the branch is open work and is not
+	// listed any more, whatever the item's status. That is noticed within seconds, or by a later
+	// pass. Only GET of one item answers it; absent when there is none.
+	GivenUpBranches []GivenUpBranch `json:"givenUpBranches,omitempty"`
 	// The qualified id of the item that answers for the drop; null when none does, or it cannot
 	// be read now.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
@@ -2565,9 +2761,11 @@ type WorkEntityWorkspaces struct {
 	Workspaces []WorkspaceReferenceDto `json:"workspaces"`
 }
 
-// WorkList: A project's work entities, in tree order.
+// WorkList: Work entities: a project's in tree order, or those of all projects, newest first.
 type WorkList struct {
-	Entities []EntitySummary `json:"entities"`
+	// true: the limit left out items that match the filters too. Absent when the list is whole.
+	Truncated *bool           `json:"truncated,omitempty"`
+	Entities  []EntitySummary `json:"entities"`
 }
 
 // WorkNeedWrite: One thing this work waits for, of one of four kinds (qits-5194). A work
@@ -2576,7 +2774,7 @@ type WorkList struct {
 // A branch: repository and branch, and project when it is another one, met once the branch is
 // live. A date: at, met once it has passed.
 type WorkNeedWrite struct {
-	// The needed work item of the same project — an epic, a ticket, a feature or a task — by
+	// The needed work item, of any project — an epic, a ticket, a feature or a task — by
 	// qualified id or UUID; never the item itself.
 	Item string `json:"item,omitempty"`
 	// REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED, VERIFYING, VERIFIED, DONE or
@@ -2746,8 +2944,9 @@ type WorkspaceReferenceDto struct {
 
 // WrapperClosingVerdict: NO_REQUEST (no wrapper, no ledger row, or a PUSHED row naming no
 // request), IN_FLIGHT (the row names a request whose delivery has not ended), CLOSING (LIVE,
-// or withdrawn as the empty wrapper: the platform moves the ticket to DONE) or UNPROVEN (the
-// row ended without the ledger proving an ending: only the git host can still close it)
+// withdrawn as the empty wrapper, or the branch was given up: the platform moves the ticket
+// to DONE) or UNPROVEN (the row ended without the ledger proving an ending: only the git host
+// can still close it)
 type WrapperClosingVerdict struct{ isWrapperClosingVerdict string }
 
 // The values of WrapperClosingVerdict. There are no others: the zero WrapperClosingVerdict is no value, and is not written.
@@ -2801,9 +3000,9 @@ type WrapperClosing struct {
 	// Its wrapper branch, ticket/<qualified id>
 	Branch string `json:"branch"`
 	// NO_REQUEST (no wrapper, no ledger row, or a PUSHED row naming no request), IN_FLIGHT (the
-	// row names a request whose delivery has not ended), CLOSING (LIVE, or withdrawn as the empty
-	// wrapper: the platform moves the ticket to DONE) or UNPROVEN (the row ended without the
-	// ledger proving an ending: only the git host can still close it)
+	// row names a request whose delivery has not ended), CLOSING (LIVE, withdrawn as the empty
+	// wrapper, or the branch was given up: the platform moves the ticket to DONE) or UNPROVEN
+	// (the row ended without the ledger proving an ending: only the git host can still close it)
 	Verdict WrapperClosingVerdict `json:"verdict"`
 	// The wrapper ledger row's step; null when there is no row
 	Step *string `json:"step"`
@@ -5240,6 +5439,54 @@ func ListWrapperClosings503(body Refusal) ListWrapperClosingsAnswer {
 	return ListWrapperClosingsAnswer{apicall.JSON(503, body)}
 }
 
+// OpListRefinements is the operation listRefinements.
+var OpListRefinements = apicall.Operation{ID: "listRefinements", Pattern: "GET /projects/api/refinements"}
+
+// ListRefinementsCall is a call of listRefinements.
+type ListRefinementsCall struct{ isListRefinementsCall apicall.Call }
+
+// Project is the query parameter project. Only the rooms of this project: its slug, its name
+// or its id.
+func (c ListRefinementsCall) Project() string {
+	return c.isListRefinementsCall.Text("query", "project")
+}
+
+// HasProject reports whether the call has the parameter project, be it empty.
+func (c ListRefinementsCall) HasProject() bool {
+	return c.isListRefinementsCall.Given("query", "project")
+}
+
+// ListRefinementsAnswer is an answer of listRefinements. Only the functions below make one.
+type ListRefinementsAnswer struct{ isListRefinementsAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListRefinementsAnswer) With(name, value string) ListRefinementsAnswer {
+	return ListRefinementsAnswer{a.isListRefinementsAnswer.With(name, value)}
+}
+
+// ListRefinements200 answers 200. OK
+func ListRefinements200(body ListResponse) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(200, body)}
+}
+
+// ListRefinements401 answers 401. Not Authorized
+func ListRefinements401() ListRefinementsAnswer { return ListRefinementsAnswer{apicall.Empty(401)} }
+
+// ListRefinements403 answers 403. Not Allowed
+func ListRefinements403(body Refusal) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(403, body)}
+}
+
+// ListRefinements404 answers 404. It is not there
+func ListRefinements404(body Refusal) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(404, body)}
+}
+
+// ListRefinements409 answers 409. It cannot be done now, or the name names several
+func ListRefinements409(body Refusal) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(409, body)}
+}
+
 // OpGetRefinement is the operation getRefinement.
 var OpGetRefinement = apicall.Operation{ID: "getRefinement", Pattern: "GET /projects/api/refinements/{id}"}
 
@@ -6170,8 +6417,8 @@ func (c ListWorkCall) ErrorIssue() string { return c.isListWorkCall.Text("query"
 // HasErrorIssue reports whether the call has the parameter errorIssue, be it empty.
 func (c ListWorkCall) HasErrorIssue() bool { return c.isListWorkCall.Given("query", "errorIssue") }
 
-// Limit is the query parameter limit. At most this many items (1 to 200, by default 200), the
-// first after filtering and ordering.
+// Limit is the query parameter limit. At most this many items (1 to 200, by default 200, and
+// all with assigneeId), the first after filtering and ordering.
 func (c ListWorkCall) Limit() (*int64, error) {
 	return apicall.Optional(c.isListWorkCall, "query", "limit", apicall.Int64)
 }
@@ -6213,7 +6460,7 @@ func (e *ListWorkOrder) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// Order is the query parameter order. priority: the backlog order instead of oldest first —
+// Order is the query parameter order. priority: the backlog order instead of newest first —
 // bugs first, then priority (highest first), then oldest by createdAt, then id.
 func (c ListWorkCall) Order() (ListWorkOrder, error) {
 	return apicall.OrZero(c.isListWorkCall, "query", "order", ParseListWorkOrder)
@@ -6314,8 +6561,8 @@ func CreateWork201(body TransitionedEntity) CreateWorkAnswer {
 // CreateWork400 answers 400. Every complaint about the body in one message: not an object, no
 // or an unknown archetype, a property the create schema does not list, a missing required
 // one, a value of the wrong shape, a parent of the wrong kind, a repository outside the
-// project; or an assignee that names no user and no live agent of the project (the message
-// lists the names), or one of each
+// project; or an assignee that names no user and no live agent, or a name that several
+// projects' agents have (the message lists the names), or one of each
 func CreateWork400(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apicall.JSON(400, body)} }
 
 // CreateWork403 answers 403. An agent creating in a project other than its own, a plain agent
@@ -6492,8 +6739,8 @@ func TransitionWork200(body json.RawMessage) TransitionWorkAnswer {
 }
 
 // TransitionWork400 answers 400. Every violation of the stated post-state, in one message; or
-// an assignee that names no user and no live agent of the project (the message lists the
-// names), or one of each
+// an assignee that names no user and no live agent, or a name that several projects' agents
+// have (the message lists the names), or one of each
 func TransitionWork400(body Refusal) TransitionWorkAnswer {
 	return TransitionWorkAnswer{apicall.JSON(400, body)}
 }
@@ -6576,8 +6823,8 @@ func (a PutWorkAnswer) With(name, value string) PutWorkAnswer {
 func PutWork200(body TransitionedEntity) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(200, body)} }
 
 // PutWork400 answers 400. Every violation of the stated state, in one message; or an assignee
-// that names no user and no live agent of the project (the message lists the names), or one
-// of each
+// that names no user and no live agent, or a name that several projects' agents have (the
+// message lists the names), or one of each
 func PutWork400(body Refusal) PutWorkAnswer { return PutWorkAnswer{apicall.JSON(400, body)} }
 
 // PutWork403 answers 403. An agent writing an item outside the project its token names, or,
@@ -6648,8 +6895,8 @@ func PatchWork200(body TransitionedEntity) PatchWorkAnswer {
 // PatchWork400 answers 400. Every complaint about the body in one message: not an object,
 // empty, a property that is a move or server-owned or unknown, one the archetype has no slot
 // for, a null where the property cannot be cleared, a value of the wrong shape; or an
-// assignee that names no user and no live agent of the project (the message lists the names),
-// or one of each
+// assignee that names no user and no live agent, or a name that several projects' agents have
+// (the message lists the names), or one of each
 func PatchWork400(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(400, body)} }
 
 // PatchWork403 answers 403. An agent writing an entity outside the project its token names,
@@ -6920,6 +7167,155 @@ func SetWorkBlocked401() SetWorkBlockedAnswer { return SetWorkBlockedAnswer{apic
 // SetWorkBlocked413 answers 413. The body is larger than 64 MiB
 func SetWorkBlocked413(body Refusal) SetWorkBlockedAnswer {
 	return SetWorkBlockedAnswer{apicall.JSON(413, body)}
+}
+
+// OpSweepStaleBranches is the operation sweepStaleBranches.
+var OpSweepStaleBranches = apicall.Operation{ID: "sweepStaleBranches", Pattern: "POST /projects/api/work/stale-branches/sweep"}
+
+// SweepStaleBranchesCall is a call of sweepStaleBranches.
+type SweepStaleBranchesCall struct{ isSweepStaleBranchesCall apicall.Call }
+
+// Body is the call's body, of at most limit bytes.
+func (c SweepStaleBranchesCall) Body(limit int64) (StaleBranchSweepRequest, error) {
+	return apicall.Body[StaleBranchSweepRequest](c.isSweepStaleBranchesCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c SweepStaleBranchesCall) ContentType() string { return c.isSweepStaleBranchesCall.ContentType() }
+
+// SweepStaleBranchesAnswer is an answer of sweepStaleBranches. Only the functions below make one.
+type SweepStaleBranchesAnswer struct{ isSweepStaleBranchesAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a SweepStaleBranchesAnswer) With(name, value string) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{a.isSweepStaleBranchesAnswer.With(name, value)}
+}
+
+// SweepStaleBranches200 answers 200. What was removed, or would be, and why the others stay
+func SweepStaleBranches200(body StaleBranchSweepReport) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(200, body)}
+}
+
+// SweepStaleBranches400 answers 400. No dryRun, or a limit that is not from 1 to 200; nothing
+// is changed
+func SweepStaleBranches400(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(400, body)}
+}
+
+// SweepStaleBranches401 answers 401. Not Authorized
+func SweepStaleBranches401() SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.Empty(401)}
+}
+
+// SweepStaleBranches403 answers 403. Not Allowed
+func SweepStaleBranches403() SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.Empty(403)}
+}
+
+// SweepStaleBranches409 answers 409. SWEEP_RUNNING: another call removes stale branches now;
+// nothing is changed
+func SweepStaleBranches409(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(409, body)}
+}
+
+// SweepStaleBranches413 answers 413. The body is larger than 64 MiB
+func SweepStaleBranches413(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(413, body)}
+}
+
+// SweepStaleBranches502 answers 502. COMMIT_NOT_KEPT: the git host deleted a branch and does
+// not keep its last commit. The call ended at once. The message names the commit, so that it
+// can be pushed back within two weeks, and what was removed before. Do not call again before
+// the git host is repaired
+func SweepStaleBranches502(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(502, body)}
+}
+
+// SweepStaleBranches503 answers 503. qits-workspaces does not say on which branches agents
+// work; nothing is changed
+func SweepStaleBranches503(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(503, body)}
+}
+
+// OpGiveUpWorkBranch is the operation giveUpWorkBranch.
+var OpGiveUpWorkBranch = apicall.Operation{ID: "giveUpWorkBranch", Pattern: "POST /projects/api/work/{qualifiedId}/given-up-branches"}
+
+// GiveUpWorkBranchCall is a call of giveUpWorkBranch.
+type GiveUpWorkBranchCall struct{ isGiveUpWorkBranchCall apicall.Call }
+
+// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
+// or its id.
+func (c GiveUpWorkBranchCall) QualifiedID() string {
+	return c.isGiveUpWorkBranchCall.Text("path", "qualifiedId")
+}
+
+// Body is the call's body, of at most limit bytes.
+func (c GiveUpWorkBranchCall) Body(limit int64) (GiveUpBranchRequest, error) {
+	return apicall.Body[GiveUpBranchRequest](c.isGiveUpWorkBranchCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c GiveUpWorkBranchCall) ContentType() string { return c.isGiveUpWorkBranchCall.ContentType() }
+
+// GiveUpWorkBranchAnswer is an answer of giveUpWorkBranch. Only the functions below make one.
+type GiveUpWorkBranchAnswer struct{ isGiveUpWorkBranchAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GiveUpWorkBranchAnswer) With(name, value string) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{a.isGiveUpWorkBranchAnswer.With(name, value)}
+}
+
+// GiveUpWorkBranch200 answers 200. The branch is given up: by this request, or by one before
+// when the branch did not come back since
+func GiveUpWorkBranch200(body GiveUpBranchAnswer) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(200, body)}
+}
+
+// GiveUpWorkBranch400 answers 400. No reason or repository, a branch that is not one of this
+// item, or a branch name for which the git host cannot be asked whether it keeps the commit;
+// nothing is changed
+func GiveUpWorkBranch400(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(400, body)}
+}
+
+// GiveUpWorkBranch403 answers 403. Not the agent that holds the item, not the delivery desk
+// of its project and not a person with qits:admin; nothing is changed
+func GiveUpWorkBranch403(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(403, body)}
+}
+
+// GiveUpWorkBranch404 answers 404. NO_SUCH_ENTITY: no entity with this id. Without a code:
+// the project has no such repository, or the repository no such branch
+func GiveUpWorkBranch404(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(404, body)}
+}
+
+// GiveUpWorkBranch409 answers 409. BRANCH_IN_RELEASE: a release request that has not ended
+// carries the branch, the message names it. BRANCH_MOVED: somebody pushed in the meantime.
+// Without a name: a feature or a task, which has no branch, or a refusal of the git host
+func GiveUpWorkBranch409(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(409, body)}
+}
+
+// GiveUpWorkBranch502 answers 502. COMMIT_NOT_KEPT: the branch is deleted, but the git host
+// does not keep its last commit; the message names it, so that it can be pushed back within
+// two weeks
+func GiveUpWorkBranch502(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(502, body)}
+}
+
+// GiveUpWorkBranch503 answers 503. qits-release, the git host or qits-workspaces does not
+// answer; the message says whether anything was changed. The same request again is safe
+func GiveUpWorkBranch503(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(503, body)}
+}
+
+// GiveUpWorkBranch401 answers 401. Not Authorized
+func GiveUpWorkBranch401() GiveUpWorkBranchAnswer { return GiveUpWorkBranchAnswer{apicall.Empty(401)} }
+
+// GiveUpWorkBranch413 answers 413. The body is larger than 64 MiB
+func GiveUpWorkBranch413(body Refusal) GiveUpWorkBranchAnswer {
+	return GiveUpWorkBranchAnswer{apicall.JSON(413, body)}
 }
 
 // OpListWorkChildren is the operation listWorkChildren.
@@ -8059,7 +8455,7 @@ func SetWorkStatus200(body TransitionedEntity) SetWorkStatusAnswer {
 // SetWorkStatus400 answers 400. No target; a move into DROPPED without an outcome; an outcome
 // or a supersededBy on a move not into DROPPED; DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED
 // without supersededBy; OBSOLETE, INVALID or WONT_DO with one; or a supersededBy naming no
-// item, an item of another project, or the item itself. Each names the rule
+// item, or the item itself. Each names the rule
 func SetWorkStatus400(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(400, body)}
 }
@@ -8616,6 +9012,9 @@ type ProjectRefinementsControllerEndpoints interface {
 	// ListProjectRefinements answers GET /projects/api/projects/{projectId}/refinements.
 	// List
 	ListProjectRefinements(ctx context.Context, call ListProjectRefinementsCall) (ListProjectRefinementsAnswer, error)
+	// ListRefinements answers GET /projects/api/refinements.
+	// List the refinement rooms of all projects
+	ListRefinements(ctx context.Context, call ListRefinementsCall) (ListRefinementsAnswer, error)
 }
 
 // RegisterProjectRefinementsController registers them on mux, each behind gate. fail is the body of a 500.
@@ -8624,6 +9023,10 @@ func RegisterProjectRefinementsController(mux apicall.Mux, h ProjectRefinementsC
 	mux.Handle(OpListProjectRefinements.Pattern, gate(OpListProjectRefinements, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListProjectRefinements(ctx, ListProjectRefinementsCall{c})
 		return a.isListProjectRefinementsAnswer, err
+	}, options...)))
+	mux.Handle(OpListRefinements.Pattern, gate(OpListRefinements, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListRefinements(ctx, ListRefinementsCall{c})
+		return a.isListRefinementsAnswer, err
 	}, options...)))
 }
 
@@ -8889,6 +9292,12 @@ type WorkControllerEndpoints interface {
 	// SetWorkBlocked answers POST /projects/api/work/{qualifiedId}/blocked.
 	// Block or unblock a work entity
 	SetWorkBlocked(ctx context.Context, call SetWorkBlockedCall) (SetWorkBlockedAnswer, error)
+	// SweepStaleBranches answers POST /projects/api/work/stale-branches/sweep.
+	// Remove the stale branches of finished work items
+	SweepStaleBranches(ctx context.Context, call SweepStaleBranchesCall) (SweepStaleBranchesAnswer, error)
+	// GiveUpWorkBranch answers POST /projects/api/work/{qualifiedId}/given-up-branches.
+	// Give up one branch of a work item
+	GiveUpWorkBranch(ctx context.Context, call GiveUpWorkBranchCall) (GiveUpWorkBranchAnswer, error)
 	// ReprioritizeWork answers PUT /projects/api/work/{qualifiedId}/priority.
 	// Drop a work item above or below one of its siblings
 	ReprioritizeWork(ctx context.Context, call ReprioritizeWorkCall) (ReprioritizeWorkAnswer, error)
@@ -8931,6 +9340,14 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpSetWorkBlocked.Pattern, gate(OpSetWorkBlocked, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SetWorkBlocked(ctx, SetWorkBlockedCall{c})
 		return a.isSetWorkBlockedAnswer, err
+	}, options...)))
+	mux.Handle(OpSweepStaleBranches.Pattern, gate(OpSweepStaleBranches, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.SweepStaleBranches(ctx, SweepStaleBranchesCall{c})
+		return a.isSweepStaleBranchesAnswer, err
+	}, options...)))
+	mux.Handle(OpGiveUpWorkBranch.Pattern, gate(OpGiveUpWorkBranch, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GiveUpWorkBranch(ctx, GiveUpWorkBranchCall{c})
+		return a.isGiveUpWorkBranchAnswer, err
 	}, options...)))
 	mux.Handle(OpReprioritizeWork.Pattern, gate(OpReprioritizeWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ReprioritizeWork(ctx, ReprioritizeWorkCall{c})

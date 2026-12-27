@@ -139,6 +139,27 @@ func TestDeskTriggerMessages(t *testing.T) {
 	if fmt.Sprint(slugs) != "map[alpha-1:alpha some-service-rr-1:other]" {
 		t.Fatal(slugs)
 	}
+	// A wait's line shows what the wait was about, not the wait's id and the desk's
+	// whole turn; one stored before the first line of that turn (qits-5450).
+	f.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, project_id, event_id, occurred_at, admitted_at,
+		shown_ref, shown_project_id, shown_label) values
+		('16040000-0000-4000-8000-000000000013', '16040000-0000-4000-8000-000000000001', 'wait', 'w-1', 'w-1', E'Turn.\nMore.', 'by', 'p-alpha',
+			'16040000-0000-4000-8000-000000000023', $1, $1, 'other-rr-7', 'p-other', 'it is live: matched'),
+		('16040000-0000-4000-8000-000000000014', '16040000-0000-4000-8000-000000000001', 'wait', 'w-2', 'w-2', E'Turn.\nMore.', 'by', 'p-alpha',
+			'16040000-0000-4000-8000-000000000024', $1, $2, null, null, 'a timer: timed out'),
+		('16040000-0000-4000-8000-000000000015', '16040000-0000-4000-8000-000000000001', 'wait', 'w-3', 'w-3', E'Turn.\nMore.', 'by', null,
+			'16040000-0000-4000-8000-000000000025', $1, $3, null, null, null)`, opened, opened.Add(time.Second), opened.Add(2*time.Second))
+	var waits []string
+	for _, m := range f.must(200, "GET", "/projects/p-alpha/desk-triggers", f.admin, nil)["messages"].([]any) {
+		for _, e := range m.(map[string]any)["events"].([]any) {
+			if l := e.(map[string]any); l["source"] == "wait" {
+				waits = append(waits, fmt.Sprintf("%q %v %v %v", l["itemRef"], l["projectSlug"], l["label"], l["cause"]))
+			}
+		}
+	}
+	if got := strings.Join(waits, "\n"); got != "\"other-rr-7\" other it is live: matched <nil>\n\"\" alpha a timer: timed out <nil>\n\"\" alpha Turn. <nil>" {
+		t.Fatal(got)
+	}
 	// An agent reads only its own project's messages, a 403 after the 404 (Java
 	// AgentAccess.requireCallerProject, qits-3454).
 	agent := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-agent", "project": "p-beta"}, "qits:agent")

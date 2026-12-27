@@ -81,6 +81,37 @@ func (q *Queries) GetRunnerAgent(ctx context.Context, arg GetRunnerAgentParams) 
 	return i, err
 }
 
+const listRunnerAgentsNamed = `-- name: ListRunnerAgentsNamed :many
+select a.name, a.agent_id from runner_agent a join front_desk d on d.project_id = a.project_id
+where a.name = any($1::text[]) and d.on_workspaces
+`
+
+type ListRunnerAgentsNamedRow struct {
+	Name    string
+	AgentID string
+}
+
+// The agents of these names, of the projects whose agents qits-workspaces runs (qits-5418).
+func (q *Queries) ListRunnerAgentsNamed(ctx context.Context, names []string) ([]ListRunnerAgentsNamedRow, error) {
+	rows, err := q.db.Query(ctx, listRunnerAgentsNamed, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRunnerAgentsNamedRow
+	for rows.Next() {
+		var i ListRunnerAgentsNamedRow
+		if err := rows.Scan(&i.Name, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveRunnerAgent = `-- name: SaveRunnerAgent :exec
 
 insert into runner_agent (project_id, name, agent_id, token_subject)
