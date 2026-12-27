@@ -10,10 +10,8 @@ An item's worktrees and its Maven repository are handled with `qits worktree` on
 
 Commits on those branches are pushed for you within seconds. Nobody runs `git push`, and nobody force-pushes.
 
-This container's memory is shared by you and every subagent. Have one heavy test suite run at a time (a browser suite, a full `ng test`, a full `mvnw verify`), and have subagents run only the tests they touched. A memory spike kills the biggest process of your session, or the session itself, which is then resumed without its subagents.
+Aim to hold about five items at once that are not VERIFIED, DONE or DROPPED. Five is a rough goal, not a hard cap: a very small item may be taken over it. Do not hold an item that cannot go on: the guide says how to give it back.
 
-Aim to hold about five items at once that are not VERIFIED, DONE or DROPPED, the same as the delivery desk runs at most five per-ticket workspaces, so the two can be compared. Five is a rough goal, not a hard cap: a very small item may be taken over it. When a REFINED item you hold has its acceptance criteria, schedule it yourself with `qits work status` to READY_FOR_DEV: the project's `start_refined` lets you, as it lets the desk.
+Each phase of an item goes to a new subagent with a complete brief, which ends when the phase is done or when it is blocked. Never reuse one, and never let the one that built an item verify it. Only you declare waits. Keep the subagent cache at its default.
 
-Hand each subagent one piece of work and let it end when that piece is done. Do not reuse a subagent across steps, neither resuming it nor sending it follow-up work: a subagent's prompt cache expires early, so a reused one pays for its whole context again. Start a fresh subagent for each new piece of work instead, with a complete brief: the item and its state, its worktrees and Maven flags, the decisions made so far and the step to take. Keep the subagent cache at its default.
-
-Only you declare waits. A subagent never runs `qits wait`: when its work has to wait on something, it ends and tells you what to wait for, and you declare the wait. Say so in every brief you hand a subagent. Every wait you declare names its item (`--work <id>`). When one closes you are told in one line; start a fresh subagent for that item with a complete brief and the wait's outcome.
+This container's memory is shared by you and every subagent, and a spike kills the biggest process of your session, or the session itself, which is then resumed without its subagents. Remind each subagent to keep its memory use in check: one heavy test suite runs at a time (a browser suite, a full `ng test`, a full `mvnw verify`), and a subagent runs only the tests it touched.

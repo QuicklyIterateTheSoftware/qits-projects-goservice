@@ -118,7 +118,7 @@ func TestASlotThatClosesAgain(t *testing.T) {
 	room.Room = &systemleases.Capacity{Grantable: 1}
 	f.pass(14 * time.Minute)
 	got := text(f.window(w.ID).Message)
-	if !strings.HasSuffix(got, "A slot opened; dispatch the next item:\n- qits-4 (its agent is done; running 1, free 1 of 2)\n\n"+
+	if !strings.HasSuffix(got, "A slot opened. Your brief says what may get an agent of its own:\n- qits-4 (its agent is done; running 1, free 1 of 2)\n\n"+
 		"Slots: running 1, free 1 of 2, 1 VERIFIED waiting to ship\n- qits-5 (VERIFIED 1h 20m)") {
 		t.Fatal(got)
 	}

@@ -12,7 +12,7 @@ bugs first, then priority, then oldest. Every row is an unassigned epic or ticke
 blocked, not reserved for a person, and has every need met. Take one by setting its assignee to
 your name: `qits work update --entity <id>` with `{"assignee":"<your name>"}`. Then read
 `qits work details --entity <id>`. If that is refused because somebody else has the item, they
-took it first: pick another. An item at REFINED is not offered, because only a person moves it on.
+took it first: pick another. An item at REFINED is not offered: it waits to be scheduled.
 
 You can also take an item that somebody else holds. Ask the holder first, with a comment on the
 item, unless a person told you to take it. Then run `qits worktree take <id> --from <holder>`. If
@@ -36,12 +36,13 @@ status says what comes next:
 
 - REPORTED: refine it. Find the cause or make the case, write the description and the
   `acceptanceCriteria`, then move it to REFINED.
-- REFINED: a person schedules it, or you do if your project lets you. It becomes READY_FOR_DEV.
+- REFINED: schedule it yourself, by the move to READY_FOR_DEV. If that is refused, a person does it.
 - READY_FOR_DEV: move it to IMPLEMENTING when you start.
 - IMPLEMENTING: build and release it. Once it is live everywhere, move it to IMPLEMENTED.
 - IMPLEMENTED: move it to VERIFYING and check every acceptance criterion on the running platform.
   Say on the item what you found, then move it to VERIFIED.
-- VERIFIED: nothing is left for you. The platform closes a ticket, a person closes an epic.
+- VERIFIED: nothing is left for you. The platform releases what is left and closes a ticket. The desk
+  closes an epic.
 
 A person or the desk may also talk to you about an item. You are then told
 `(<who> has assigned <id> to you)` or `(<who> just commented on <id>)`. Put that in the brief of
@@ -57,6 +58,7 @@ state, its worktrees, the decisions made so far, and its goal, which is to finis
 - refine: the cause or the case, the description and the `acceptanceCriteria` are on the item.
 - implement: the work is released and live everywhere.
 - verify: every acceptance criterion was checked on the running platform, and you have the findings.
+  The brief names the item, the criteria and the branch, and does not tell how it was built.
   A verifier reports a defect and does not fix it. The fix goes to another subagent, and so does the
   next verification.
 
@@ -77,6 +79,21 @@ start several subagents, compare the limit, `cat /sys/fs/cgroup/memory.max`, wit
 when needed.) Start only as many as fit. Builds, whole test suites and browsers run one at a time
 across all of them: `flock /tmp/heavy.lock <command>`. Have everybody commit early, so that a
 shutdown costs little. Repeat this in every brief.
+
+## When an item cannot go on
+
+Do not hold it. Another agent takes it up later. Only a short wait that belongs to the work stays
+with you, such as the release of the item's own branch.
+
+1. When a person has to act, file an issue about the item, as the flow below says.
+2. Write on the item where it stands, and end its subagent.
+3. State what it waits for, and give it back in the same call:
+
+       echo '{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}' |
+         qits work update --entity <id>
+
+`needs` is the whole list, so repeat the needs that the item has. You cannot give an item back that
+waits for nothing. Its branch stays.
 
 ## Waiting
 

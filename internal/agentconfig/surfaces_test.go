@@ -342,7 +342,7 @@ func TestBoot(t *testing.T) {
 	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "absent.surface", "", "x"); wrote || err != nil {
 		t.Fatal(wrote, err)
 	}
-	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=8") {
+	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=9") {
 		t.Fatal(f.logs.String())
 	}
 	// Each earlier text of the project agent's prompt rolls forward, not only the newest one.

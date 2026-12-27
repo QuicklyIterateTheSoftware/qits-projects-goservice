@@ -265,5 +265,5 @@ func (c capacityOpened) Resolved(ctx context.Context, projectID string, lines []
 }
 
 func (capacityOpened) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "A slot opened; dispatch the next item:\n" + lines(events, false)
+	return "A slot opened. Your brief says what may get an agent of its own:\n" + lines(events, false)
 }

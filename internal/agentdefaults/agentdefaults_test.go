@@ -164,14 +164,15 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 6 || len(rolls[0].Previous) != 12 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 25 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 5 ||
-		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 5 {
+	if len(rolls) != 7 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 11 || len(rolls[2].Previous) != 2 ||
+		len(rolls[3].Previous) != 26 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 6 ||
+		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 6 || rolls[6].Surface != "guide.agent" {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
-	for i, name := range map[int]string{2: "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", 3: "QITS_5025_PREVIOUS_DEVELOPMENT_FLOW",
-		4: "QITS_5415_PREVIOUS_PROJECT_AGENT_GUIDE", 5: "QITS_5415_PREVIOUS_ADHOC_GUIDE"} {
+	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5423_DESK_GUIDE",
+		"QITS_4018_PREVIOUS_REFINEMENT_GUIDE", "QITS_5423_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5423_PREVIOUS_PROJECT_AGENT_GUIDE",
+		"QITS_5423_PREVIOUS_ADHOC_GUIDE", "QITS_5423_PREVIOUS_AGENT_GUIDE"} {
 		if last := rolls[i].Previous; last[len(last)-1] != guideText(name) {
 			t.Errorf("%s does not roll forward", name)
 		}
@@ -186,15 +187,15 @@ func TestGuide(t *testing.T) {
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
 	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 5 ||
-		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 2 {
+		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 3 {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 42 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 43 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5535_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5535 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5423_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-5423 replaced does not roll forward")
 	}
 	for _, r := range append(briefs, desk) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {
@@ -229,6 +230,33 @@ func TestTheGuidesSaySubagentsHaveAGoal(t *testing.T) {
 			if strings.Count(text, has) != 1 {
 				t.Errorf("%s has %q %d times", k, has, strings.Count(text, has))
 			}
+		}
+	}
+}
+
+// qits-5423: what holds for every agent today, with the commands as the service takes them.
+func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
+	for key, say := range map[string][]string{
+		FlowKey: {"## When a person has to act", "qits work create --archetype issue", "File the issue before you set a need on the item",
+			"## Keep what you know on the item", "## VERIFIED releases what is left", "never for a person's\napproval"},
+		GuideKey("project-agent"): {"## When an item cannot go on",
+			`{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}`},
+		GuideKey("agent"): {"Whoever verifies the work did not\nimplement it."},
+		GuideKey("adhoc"): {"does not tell how it was built", "The desk\n  closes an epic."},
+		ProjectDelivery: {"you close an epic", "An agent of its own for one item is the exception, by the owner's ruling",
+			"Never hold a deployment for the owner's\n   approval", "files its issues about it itself"},
+		ProjectAgent: {"never let the one that built an item verify it", "keep its memory use in check"},
+	} {
+		for _, has := range say {
+			if !strings.Contains(Shipped(key).SystemPrompt, has) {
+				t.Errorf("%s does not say %q", key, has)
+			}
+		}
+	}
+	for key, not := range map[string]string{ProjectDelivery: "While N < M", GuideKey("desk"): "no turn for 2h",
+		FlowKey: "do you trigger the release", ProjectAgent: "so the two can be compared"} {
+		if strings.Contains(Shipped(key).SystemPrompt, not) {
+			t.Errorf("%s still says %q", key, not)
 		}
 	}
 }
