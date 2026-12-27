@@ -328,6 +328,7 @@ erDiagram
     text repository_id PK "not null"
     text branch PK "not null"
     text commit_sha
+    text reopens
     timestamptz taken_at
   }
   %% named_agent: qits.wohlben.eu/qits-projects-goservice/internal/store.NamedAgent (service)

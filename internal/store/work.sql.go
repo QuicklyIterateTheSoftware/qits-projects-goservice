@@ -1784,7 +1784,7 @@ func (q *Queries) ListGivenUpOfVerified(ctx context.Context) ([]GivenUpBranch, e
 }
 
 const listItemReleaseBranches = `-- name: ListItemReleaseBranches :many
-select entity_id, due_at, repository_id, branch, commit_sha, taken_at from item_release_branch where entity_id = $1 order by due_at, repository_id, branch
+select entity_id, due_at, repository_id, branch, commit_sha, taken_at, reopens from item_release_branch where entity_id = $1 order by due_at, repository_id, branch
 `
 
 func (q *Queries) ListItemReleaseBranches(ctx context.Context, entityID string) ([]ItemReleaseBranch, error) {
@@ -1803,6 +1803,7 @@ func (q *Queries) ListItemReleaseBranches(ctx context.Context, entityID string) 
 			&i.Branch,
 			&i.CommitSha,
 			&i.TakenAt,
+			&i.Reopens,
 		); err != nil {
 			return nil, err
 		}
@@ -2904,6 +2905,30 @@ func (q *Queries) RenameNeededRepository(ctx context.Context, arg RenameNeededRe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const reopenItemReleaseBranch = `-- name: ReopenItemReleaseBranch :exec
+update item_release_branch set reopens = $1::text
+where entity_id = $2 and due_at = $3 and repository_id = $4 and branch = $5
+`
+
+type ReopenItemReleaseBranchParams struct {
+	Reopens      string
+	EntityID     string
+	DueAt        time.Time
+	RepositoryID string
+	Branch       string
+}
+
+func (q *Queries) ReopenItemReleaseBranch(ctx context.Context, arg ReopenItemReleaseBranchParams) error {
+	_, err := q.db.Exec(ctx, reopenItemReleaseBranch,
+		arg.Reopens,
+		arg.EntityID,
+		arg.DueAt,
+		arg.RepositoryID,
+		arg.Branch,
+	)
+	return err
 }
 
 const saveEntity = `-- name: SaveEntity :exec

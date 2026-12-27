@@ -337,7 +337,7 @@ func writeOutsideNeeds(ctx context.Context, q *store.Queries, id string, needs [
 
 func withOutside(all map[string][]need, rows []store.WorkNeedOutside) map[string][]need {
 	for _, r := range rows {
-		all[r.EntityID] = append(all[r.EntityID], need{NeedRef: outsideRef(r)})
+		all[r.EntityID] = append(all[r.EntityID], need{NeedRef: outsideRef(r), branch: app.ItemBranch{RepositoryID: deref(r.RepositoryID), Branch: deref(r.Branch)}})
 	}
 	return all
 }

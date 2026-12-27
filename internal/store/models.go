@@ -331,6 +331,7 @@ type ItemReleaseBranch struct {
 	Branch       string
 	CommitSha    *string
 	TakenAt      *time.Time
+	Reopens      *string
 }
 
 type NamedAgent struct {
