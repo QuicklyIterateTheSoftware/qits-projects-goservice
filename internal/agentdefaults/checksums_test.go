@@ -137,6 +137,7 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/WORKSTATION_GUIDE.txt":                      "a91c82549c4d37281e5576a22b5aea31c7fdb0a81dcdd88a7e3c6327172224b6",
 	"AgentSurfaceDefaults/QITS_5423_PREVIOUS_PROJECT_AGENT_PROMPT.txt":    "f2bd84948984f82ce0159a1d8056110864dc17c391689123e5e6a48930b48df7",
 	"AgentSurfaceDefaults/QITS_5423_PRE_DELIVERY_DESK_PROMPT.txt":         "2ecda0f2b4b8605bd2d7b1dab391e9ce57f0bf8187afa7b74524a8e77c5ca0a3",
+	"AgentSurfaceDefaults/QITS_5513_PRE_DELIVERY_DESK_PROMPT.txt":         "00429c1a072cb31070ef3a185fefb07519229a66fbc12f6dbbd5c007ba0c465a",
 	"DevelopmentGuideDefaults/QITS_5423_DESK_GUIDE.txt":                   "ae70ff38063de11f85f349f6b9aca6dd8a82901ab2c3b7e49ef495235282f920",
 	"DevelopmentGuideDefaults/QITS_5423_PREVIOUS_ADHOC_GUIDE.txt":         "4d636948c36f9b0ca80944858d25f96cce0688482d8ae980900c108181da5738",
 	"DevelopmentGuideDefaults/QITS_5423_PREVIOUS_AGENT_GUIDE.txt":         "da2b11c0b2bbc6d5890aba600daf02850e2e6b94139246dc4b84374f103e3191",
