@@ -190,11 +190,11 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 40 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 41 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5400_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5400 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5417_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-5417 replaced does not roll forward")
 	}
 	for _, r := range append(briefs, desk) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {
