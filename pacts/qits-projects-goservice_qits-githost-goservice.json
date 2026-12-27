@@ -1464,6 +1464,177 @@
         "references": {
           "qits-call": {
             "app": "qits-githost-goservice",
+            "operationId": "listBranchCommits"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "operation",
+            "operationId": "sweepStaleBranches"
+          }
+        }
+      },
+      "description": "sweepStaleBranches: listBranchCommits",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a repository with a branch off main, asked for by its name",
+          "params": {
+            "branch": "feature/contract",
+            "commit": "0000000000000000000000000000000000000001",
+            "path": "pom.xml",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "projectSlug": "contract",
+            "repoName": "contract-service",
+            "repositoryId": "00000000-0000-4000-8000-000000000002"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/githost/api/repositories/${repoName}/commits",
+            "type": "ProviderState"
+          },
+          "query": {
+            "branch": {
+              "expression": "${branch}",
+              "type": "ProviderState"
+            },
+            "project": {
+              "expression": "${projectSlug}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "query": {
+            "branch": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "project": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/githost/api/repositories/contract-service/commits",
+        "query": {
+          "branch": [
+            "feature/contract"
+          ],
+          "project": [
+            "contract"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "commits": [
+              {
+                "date": "2026-01-01T00:00:00Z",
+                "hash": "0000000000000000000000000000000000000002"
+              },
+              {
+                "date": "2026-01-01T00:00:00Z",
+                "hash": "0000000000000000000000000000000000000002"
+              }
+            ],
+            "parent": "main"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.commits": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 2,
+                  "min": 2
+                }
+              ]
+            },
+            "$.commits[*].date": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                },
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                }
+              ]
+            },
+            "$.commits[*].hash": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-githost-goservice",
             "operationId": "getBranch"
           },
           "qits-trigger": {

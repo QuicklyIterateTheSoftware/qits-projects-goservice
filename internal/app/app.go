@@ -144,7 +144,7 @@ func (d *Deps) Agents() Workspaces {
 }
 
 // Workspaces is what this service asks and tells qits-workspaces.
-// *workspaces.Client is one. No method but ReadAgents and AdhocAgent fails:
+// *workspaces.Client is one. No method but ReadAgents, AgentBranches and AdhocAgent fails:
 // each logs what goes wrong and answers empty.
 type Workspaces interface {
 	// AgentsFor are the agents of the work items, removed ones too.
@@ -152,6 +152,9 @@ type Workspaces interface {
 	// ReadAgents is AgentsFor for a caller that must tell no agent from an
 	// answer it did not get.
 	ReadAgents(ctx context.Context, items []workspaces.Item) ([]workspaces.Agent, error)
+	// AgentBranches are the names of the branches that the ACTIVE agents of
+	// every project stand on or pushed.
+	AgentBranches(ctx context.Context) (map[string]bool, error)
 	// WorkOf is the work item an agent works on, by its qualified id or its
 	// technical one; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
@@ -285,6 +288,11 @@ func (NoWorkspaces) AgentsFor(context.Context, []workspaces.Item) []workspaces.A
 // ReadAgents answers none.
 func (NoWorkspaces) ReadAgents(context.Context, []workspaces.Item) ([]workspaces.Agent, error) {
 	return nil, nil
+}
+
+// AgentBranches is an error: nobody can say.
+func (NoWorkspaces) AgentBranches(context.Context) (map[string]bool, error) {
+	return nil, errors.New("qits-workspaces is not configured")
 }
 
 // WorkOf answers none.
@@ -657,6 +665,10 @@ type Githost interface {
 	GiveUpBranch(ctx context.Context, slug, repository, branch, sha string) error
 	// Keeps tells whether the githost keeps that commit.
 	Keeps(ctx context.Context, slug, repository, branch, sha string) (bool, error)
+	// ListBranches are the branches of a repository, and UnmergedCommits the
+	// commits of one that the main branch lacks, newest first.
+	ListBranches(ctx context.Context, slug, repository string) ([]githost.Branch, error)
+	UnmergedCommits(ctx context.Context, slug, repository, rev string) ([]githost.Commit, error)
 }
 
 // RepositoryRow is a repository the git host made, as the API answers it.

@@ -513,6 +513,31 @@ that take the branch back.
   of a VERIFIED item and says so on the thread. `givenUpBranches` of `GET /work/{qualifiedId}` shows the
   rows.
 
+**Stale branches** (qits-5441, `internal/work/stalebranches.go`). `POST /work/stale-branches/sweep` with
+`{"dryRun": true|false, "limit": 1..200}` (50 when left out) is for the platform's clean-up run: it gives
+up, in the platform's name, every branch that belongs by its name to a ticket or epic (`ticket/<id>`,
+`epic/<id>`, either with `-<suffix>`), in a repository of any project, when the item is DONE or DROPPED,
+main lacks commits of the branch, and the newest of these is more than 14 days old.
+
+- **What is not known for sure keeps the branch**; `kept` counts the branches that stay by reason, and
+  `errors` names what could not be read. An epic with an item below it that is not DONE or DROPPED is
+  open. A name that fits items of two projects is nobody's. An ACTIVE agent of any project on a branch
+  of that name keeps it, whatever its repository, and so does an agent of the item that has not finished.
+- **The date** is the newest committer date of all commits that main lacks. The git host tells neither
+  the author's date nor when a commit was pushed. A date ahead of this service's clock is young. A branch
+  whose commits are all older than its item stays (a slug and its numbers can be used again), and so does
+  one that was given up and is there again without a newer commit: somebody took it back. **An old commit
+  that is pushed for the first time under a finished item's name counts as old.**
+- **The removal** is that of giving up a branch, at the commit that was judged. The item is judged again
+  in the transaction that writes the row. The row of a repository of another project than the item's
+  says `<project>/<name>`.
+- **The comment** with the way back is written on every thread, but without `EntityCommented` and without
+  a turn: these would wake the holders, their agents and the declared waits for work that is over.
+- **It ends** at its limit, or after 90 seconds, with `more: true`; a dry run has no limit. It ends with a
+  502 `COMMIT_NOT_KEPT` at the first commit the git host does not keep. It ends with `more: true` and an
+  error at the first removal the git host does not answer; a later sweep completes that one, once its row
+  is five minutes old. A second sweep at the same time is a 409 `SWEEP_RUNNING`.
+
 **Across projects**: `needs`, `relatedTo` and `supersededBy` may name an item of any project, and each
 is shown and sent with its own project's slug. The check for a cycle follows the needs through all
 projects. Naming an item only reads it, so an agent may name one of a project it may not write. Parents,
@@ -922,6 +947,7 @@ also touch repositories.
 | WorkController | POST | `/projects/api/work/{qualifiedId}/status` | setWorkStatus | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
 | WorkController | POST | `/projects/api/work/{qualifiedId}/blocked` | setWorkBlocked | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
 | WorkController | POST | `/projects/api/work/{qualifiedId}/given-up-branches` | giveUpWorkBranch | admin, admin-agent, desk, agent | here, qits-5025 |
+| WorkController | POST | `/projects/api/work/stale-branches/sweep` | sweepStaleBranches | admin, system | here, qits-5441 |
 | WorkController | DELETE | `/projects/api/work/{qualifiedId}` | deleteWork | admin, admin-agent, desk-admin, agent, desk | here, qits-3391 |
 | WorkDossierAssetController | POST | `/projects/api/work/{qualifiedId}/dossier-assets` | inlineWorkDossierAsset | admin, admin-agent, desk-admin, agent | here, qits-3392 |
 | WorkDossierAssetController | GET | `/projects/api/work/{qualifiedId}/dossier-assets` | listWorkDossierAssets | admin, admin-agent, desk-admin, agent | here, qits-3392 |

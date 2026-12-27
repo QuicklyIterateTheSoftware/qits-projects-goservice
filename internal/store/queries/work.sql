@@ -383,3 +383,14 @@ where e.status = 'VERIFIED' and g.kept_at is not null order by e.project_id, e.n
 -- name: DeleteGivenUpBranch :execrows
 delete from given_up_branch
 where entity_id = @entity_id and repository_id = @repository_id and branch = @branch and kept_at = @kept_at::timestamptz;
+
+-- name: ListBrokenGiveUps :many
+-- The rows of @given_up_by that are still not confirmed: the call that wrote
+-- them broke off.
+select * from given_up_branch
+where kept_at is null and given_up_by = @given_up_by::text and given_up_at < @before::timestamptz
+order by given_up_at, entity_id, repository_id, branch;
+
+-- name: TryStaleBranchSweep :one
+-- One call removes stale branches at a time; the lock ends with the transaction.
+select pg_try_advisory_xact_lock(hashtextextended('stale-branch-sweep', 0));

@@ -821,6 +821,14 @@
           "dto": "WrapperClosings",
           "kind": "schema",
           "cardinality": "single"
+        },
+        {
+          "operationId": "sweepStaleBranches",
+          "method": "POST",
+          "path": "/projects/api/work/stale-branches/sweep",
+          "dto": "StaleBranchSweepReport",
+          "kind": "schema",
+          "cardinality": "single"
         }
       ]
     },

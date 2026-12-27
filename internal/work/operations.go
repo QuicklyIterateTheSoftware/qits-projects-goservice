@@ -41,6 +41,11 @@ func (a API) GiveUpWorkBranch(ctx context.Context, call apigen.GiveUpWorkBranchC
 	return app.Refusals[apigen.GiveUpWorkBranchAnswer]{400: apigen.GiveUpWorkBranch400, 403: apigen.GiveUpWorkBranch403, 404: apigen.GiveUpWorkBranch404, 409: apigen.GiveUpWorkBranch409, 413: apigen.GiveUpWorkBranch413, 502: apigen.GiveUpWorkBranch502, 503: apigen.GiveUpWorkBranch503}.Of(a.giveUpWorkBranch(ctx, call))
 }
 
+// SweepStaleBranches answers POST /projects/api/work/stale-branches/sweep.
+func (a API) SweepStaleBranches(ctx context.Context, call apigen.SweepStaleBranchesCall) (apigen.SweepStaleBranchesAnswer, error) {
+	return app.Refusals[apigen.SweepStaleBranchesAnswer]{400: apigen.SweepStaleBranches400, 409: apigen.SweepStaleBranches409, 413: apigen.SweepStaleBranches413, 502: apigen.SweepStaleBranches502, 503: apigen.SweepStaleBranches503}.Of(a.sweepStaleBranches(ctx, call))
+}
+
 // ListWorkChildren answers GET /projects/api/work/{qualifiedId}/children.
 func (a API) ListWorkChildren(ctx context.Context, call apigen.ListWorkChildrenCall) (apigen.ListWorkChildrenAnswer, error) {
 	return app.Refusals[apigen.ListWorkChildrenAnswer]{404: apigen.ListWorkChildren404}.Of(a.listWorkChildren(ctx, call))

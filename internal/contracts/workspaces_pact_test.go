@@ -250,6 +250,17 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return nil
 			}},
+		// On which branches the agents of every project work (qits-5441).
+		contracts.GoldenRow{Trigger: contracts.OnOperation("sweepStaleBranches"), State: "a project with agents bound to work items",
+			OperationID: "listAgents", Client: workspacesClient, Variant: "their branches",
+			Consumes: []string{"agents[].wrapperBranch", "agents[].branches[].branch"},
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).AgentBranches(ctx)
+				if err == nil && len(got) == 0 {
+					err = fmt.Errorf("read no branch")
+				}
+				return err
+			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "an agent with a saved prompt draft",
 			OperationID: "getAgent", Client: workspacesClient, Consumes: []string{"agentId", "state", "entityId"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {

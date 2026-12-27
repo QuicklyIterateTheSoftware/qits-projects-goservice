@@ -54,6 +54,34 @@ func (a LiveAgent) Of(slug string) bool { return slug != "" && a.Project() == sl
 // LiveAgents are the ACTIVE agents of the project with this slug, of every
 // kind, or of all projects for "". A name is judged by the answer, so what cannot be read is an error.
 func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgent, error) {
+	return activeAgents[LiveAgent](ctx, c, projectSlug)
+}
+
+// AgentBranches are the names of the branches that the ACTIVE agents of every
+// project and kind stand on or pushed, whatever the repository.
+func (c *Client) AgentBranches(ctx context.Context) (map[string]bool, error) {
+	agents, err := activeAgents[struct {
+		WrapperBranch string `json:"wrapperBranch"`
+		Branches      []struct {
+			Branch string `json:"branch"`
+		} `json:"branches"`
+	}](ctx, c, "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, a := range agents {
+		out[a.WrapperBranch] = true
+		for _, b := range a.Branches {
+			out[b.Branch] = true
+		}
+	}
+	delete(out, "")
+	return out, nil
+}
+
+// activeAgents reads the ACTIVE agents, each as an A.
+func activeAgents[A any](ctx context.Context, c *Client, projectSlug string) ([]A, error) {
 	q := url.Values{"state": {stateActive}}
 	if projectSlug != "" {
 		q.Set("projectId", projectSlug)
@@ -66,7 +94,7 @@ func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgen
 		return nil, fmt.Errorf("qits-workspaces refused the list of agents with %d: %s", status, clip(body))
 	}
 	var answer struct {
-		Agents []LiveAgent `json:"agents"`
+		Agents []A `json:"agents"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("qits-workspaces answered a list of agents that is unreadable: %w", err)

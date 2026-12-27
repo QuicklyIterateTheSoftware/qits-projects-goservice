@@ -15,6 +15,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -412,6 +413,13 @@ type Githost struct {
 	// operation (head, delete, contains), without the lock; its error is the answer.
 	Branches, Kept map[string]string
 	OnBranch       func(operation string) error
+	// Commits are the commits that main lacks, newest first, by the commit
+	// they end at; CommitsErr is the answer for one that has an entry there.
+	// A branch without any has nothing that main lacks.
+	Commits    map[string][]githost.Commit
+	CommitsErr map[string]error
+	// ListErr is the answer about the branches of a repository, by "<slug>/<repository>".
+	ListErr map[string]error
 	// KeepsNothing is a git host from before qits-5025, which deletes only.
 	KeepsNothing bool
 	// Deleted are the deletes that were asked for, as BranchKey and the commit.
@@ -466,6 +474,37 @@ func (g *Githost) BranchHead(_ context.Context, slug, repository, branch string)
 		return sha, nil
 	}
 	return "", githost.ErrNotFound
+}
+
+// ListBranches answers the branches of the repository by name, each as many
+// commits ahead of main as Commits has.
+func (g *Githost) ListBranches(_ context.Context, slug, repository string) ([]githost.Branch, error) {
+	if err := g.onBranch("list"); err != nil {
+		return nil, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.ListErr[slug+"/"+repository]; err != nil {
+		return nil, err
+	}
+	out := []githost.Branch{{Name: "main", Sha: strings.Repeat("1", 40)}}
+	for _, key := range slices.Sorted(maps.Keys(g.Branches)) {
+		if name, ok := strings.CutPrefix(key, BranchKey(slug, repository, "")); ok && g.Branches[key] != "" {
+			ahead := len(g.Commits[g.Branches[key]])
+			out = append(out, githost.Branch{Name: name, Sha: g.Branches[key], Ahead: &ahead})
+		}
+	}
+	return out, nil
+}
+
+// UnmergedCommits answers Commits of the commit rev.
+func (g *Githost) UnmergedCommits(_ context.Context, _, _, rev string) ([]githost.Commit, error) {
+	if err := g.onBranch("commits"); err != nil {
+		return nil, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.Commits[rev], g.CommitsErr[rev]
 }
 
 // GiveUpBranch deletes the branch and keeps its commit, as the git host does.
@@ -741,6 +780,25 @@ func (w *Workspaces) WorkOf(_ context.Context, agentID string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.named(w.Works[agentID])
+}
+
+// AgentBranches answers the branches of the ACTIVE ones of Agents, or AgentsErr.
+func (w *Workspaces) AgentBranches(context.Context) (map[string]bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := map[string]bool{}
+	for _, a := range w.Agents {
+		if !a.Active() {
+			continue
+		}
+		if a.WrapperBranch != nil {
+			out[*a.WrapperBranch] = true
+		}
+		for _, b := range a.Branches {
+			out[b.Branch] = true
+		}
+	}
+	return out, w.AgentsErr
 }
 
 // AdhocAgent answers the agent from Adhoc, or AdhocErr.

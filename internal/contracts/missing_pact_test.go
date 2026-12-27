@@ -35,7 +35,8 @@ const (
 // The missing files are asked for by the repository's id: no recording has them
 // by its name. The agent configuration's recording holds the project's id
 // where this service sends its slug. Not bound, for want of a recording: the
-// no-such-project of a slug; and a branch's ahead, which is null for main.
+// no-such-project of a slug; and a branch's ahead, which is null for
+// main: the sweep of the stale branches keeps a branch without it.
 func githostPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, githostgoldenmasters.FS, "qits-githost-goservice")
 	client := func(base string) *githost.Client { return &githost.Client{BaseURL: base, HTTP: http.DefaultClient} }
@@ -108,6 +109,17 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 				kept, err := client(base).Contains(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["commit"], op.Params["in"])
 				if err == nil && !kept {
 					err = errors.New("the commit does not read as kept")
+				}
+				return err
+			}},
+		// When the commits of a branch were made (qits-5441). The sweep of the
+		// stale branches asks by the commit, the recording by the branch.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("sweepStaleBranches"), State: "a repository with a branch off main, asked for by its name",
+			OperationID: "listBranchCommits", Client: githostClient, Consumes: []string{"parent", "commits[].hash", "commits[].date"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				commits, err := client(base).UnmergedCommits(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["branch"])
+				if err == nil && (len(commits) == 0 || commits[0].Hash == "" || commits[0].Date.IsZero()) {
+					err = fmt.Errorf("the commits read %+v", commits)
 				}
 				return err
 			}},

@@ -1,5 +1,7 @@
 package work
 
+import "time"
+
 import "sync/atomic"
 
 // Excerpts counts the excerpts list rows compute, for the tests of
@@ -7,3 +9,10 @@ import "sync/atomic"
 var Excerpts atomic.Int64
 
 func init() { countExcerpt = func() { Excerpts.Add(1) } }
+
+// SweepFor gives the sweeps of stale branches that time until the answer is called.
+func SweepFor(d time.Duration) (restore func()) {
+	before := sweepTime
+	sweepTime = d
+	return func() { sweepTime = before }
+}

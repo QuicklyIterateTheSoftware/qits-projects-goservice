@@ -63,12 +63,17 @@ func givenUpWire(r store.GivenUpBranch, repository string) GivenUpBranch {
 		Reason: r.Reason, By: r.GivenUpByName, At: events.Raw(r.GivenUpAt)}
 }
 
-// giver is who may give up a branch: a person with qits:admin, the desk that
-// serves the item's project, or the agent that holds the item itself.
+// giver is who gives up a branch: a person with qits:admin, the desk that
+// serves the item's project, the agent that holds the item itself, or the
+// platform's clean-up (stalebranches.go).
 type giver struct {
 	right     access.Right
 	mustHold  bool
 	id, agent string
+	// finished: the item, and all below it, must be DONE or DROPPED.
+	finished bool
+	// quiet: the comment goes on the thread, but no event and no turn tells of it.
+	quiet bool
 }
 
 func (s Service) giverOf(ctx context.Context, c caller.Caller, e store.Entity) (giver, error) {
@@ -125,12 +130,31 @@ func (g giver) still(ctx context.Context, q *store.Queries, itemID string) error
 	if err != nil {
 		return err
 	}
+	if g.finished {
+		open, err := unfinished(ctx, q, e)
+		if err != nil {
+			return err
+		}
+		if open {
+			return errItemOpen
+		}
+	}
 	return g.holds(e)
 }
 
-// giveUp gives up one branch of e. The row is written first, not confirmed yet:
-// it counts once the git host said that it keeps the commit. So a call that
-// broke off anywhere is completed by the same call again.
+// place is where the git host has a branch: a repository of a project, each by
+// its present name.
+type place struct{ slug, repository string }
+
+// seenBranch is what a caller saw of the branch before: it must still stand at
+// head, or still be gone when head is "".
+type seenBranch struct{ head string }
+
+func (b seenBranch) still(head string, gone bool) bool {
+	return gone == (b.head == "") && head == b.head
+}
+
+// giveUp gives up the branch of e that c asks for.
 func (s Service) giveUp(ctx context.Context, c caller.Caller, e store.Entity, req apigen.GiveUpBranchRequest) (store.GivenUpBranch, error) {
 	var none store.GivenUpBranch
 	g, err := s.giverOf(ctx, c, e)
@@ -146,13 +170,23 @@ func (s Service) giveUp(ctx context.Context, c caller.Caller, e store.Entity, re
 	if author != nil {
 		want.GivenUpByName = s.authorName(ctx, e.ProjectID, *author)
 	}
+	return s.giveUpBranch(ctx, g, c, e, place{slug, want.Repository}, want, nil)
+}
+
+// giveUpBranch gives up the branch want of e, which the git host has at at. The
+// row is written first, not confirmed yet: it counts once the git host said
+// that it keeps the commit. So a call that broke off anywhere is completed by
+// the same call again. seen, when not nil, is what the caller judged: a branch
+// that is not so any more is refused as moved.
+func (s Service) giveUpBranch(ctx context.Context, g giver, c caller.Caller, e store.Entity, at place, want store.GivenUpBranch, seen *seenBranch) (store.GivenUpBranch, error) {
+	var none store.GivenUpBranch
 	key := store.GetGivenUpBranchParams{EntityID: e.ID, RepositoryID: want.RepositoryID, Branch: want.Branch}
 	for range giveUpTries {
 		row, err := s.givenUpRow(ctx, key)
 		if err != nil {
 			return none, err
 		}
-		head, err := s.D.Githost.BranchHead(ctx, slug, want.Repository, want.Branch)
+		head, err := s.D.Githost.BranchHead(ctx, at.slug, at.repository, want.Branch)
 		gone := errors.Is(err, githost.ErrNotFound)
 		if err != nil && !gone {
 			return none, s.notAnswered(ctx, err, "The git host does not say where branch `%s` of repository `%s` stands. Nothing was changed; try again.",
@@ -165,6 +199,9 @@ func (s Service) giveUp(ctx context.Context, c caller.Caller, e store.Entity, re
 		}
 		if !sameGivenUp(row, again) {
 			continue
+		}
+		if seen != nil && !seen.still(head, gone) {
+			return none, movedFrom(want, cmp.Or(seen.head, "its deletion"))
 		}
 		switch {
 		case gone && row == nil:
@@ -184,20 +221,25 @@ func (s Service) giveUp(ctx context.Context, c caller.Caller, e store.Entity, re
 			return none, errUnkeepable(want.Branch)
 		}
 		want.GivenUpAt = s.D.Clock()
-		var seen *time.Time
+		var confirmed *time.Time
 		if row != nil {
-			seen = row.KeptAt
+			confirmed = row.KeptAt
 		}
-		claimed, err := s.claimGivenUp(ctx, g, want, seen)
+		claimed, err := s.claimGivenUp(ctx, g, want, confirmed)
 		if err != nil {
 			return none, err
 		}
 		if claimed {
 			// From here on the caller may go: what the git host did has to be written down.
-			return s.deleteAndKeep(context.WithoutCancel(ctx), c, e, slug, want)
+			return s.deleteAndKeep(context.WithoutCancel(ctx), g, c, e, at, want)
 		}
 	}
 	return none, conflict("The same branch is given up by others at the same time. Look at the item and try again.")
+}
+
+func movedFrom(b store.GivenUpBranch, commit string) error {
+	return &app.HTTPError{Status: http.StatusConflict, Code: BranchMoved, Message: fmt.Sprintf(
+		"`%s` of repository `%s` moved on from %s in the meantime. Nothing was changed; look at it and ask again.", b.Branch, b.Repository, commit)}
 }
 
 func errUnkeepable(branch string) error {
@@ -305,9 +347,9 @@ func (s Service) claimGivenUp(ctx context.Context, g giver, b store.GivenUpBranc
 
 // deleteAndKeep has the git host delete the claimed branch and keep its
 // commit, checks that it does, and confirms the row with a comment on the thread.
-func (s Service) deleteAndKeep(ctx context.Context, c caller.Caller, e store.Entity, slug string, b store.GivenUpBranch) (store.GivenUpBranch, error) {
+func (s Service) deleteAndKeep(ctx context.Context, g giver, c caller.Caller, e store.Entity, at place, b store.GivenUpBranch) (store.GivenUpBranch, error) {
 	var none store.GivenUpBranch
-	err := s.D.Githost.GiveUpBranch(ctx, slug, b.Repository, b.Branch, b.CommitSha)
+	err := s.D.Githost.GiveUpBranch(ctx, at.slug, at.repository, b.Branch, b.CommitSha)
 	var refused *githost.StatusError
 	switch {
 	case errors.Is(err, githost.ErrNotFound):
@@ -316,28 +358,34 @@ func (s Service) deleteAndKeep(ctx context.Context, c caller.Caller, e store.Ent
 		s.dropClaim(ctx, b)
 		switch {
 		case refused.Code == githost.RefMoved:
-			return none, &app.HTTPError{Status: http.StatusConflict, Code: BranchMoved, Message: fmt.Sprintf(
-				"`%s` of repository `%s` moved on from %s in the meantime. Nothing was changed; look at it and ask again.", b.Branch, b.Repository, b.CommitSha)}
+			return none, movedFrom(b, b.CommitSha)
 		case refused.Status == http.StatusConflict:
 			return none, app.Errorf(http.StatusConflict, "The git host refuses to delete `%s` of repository `%s`: %s. Nothing was changed.",
 				b.Branch, b.Repository, strings.TrimSuffix(cmp.Or(refused.Code, refused.Error()), "."))
 		}
 		return none, s.notAnswered(ctx, err, "The git host refused to delete `%s` of repository `%s`. Nothing was changed.", b.Branch, b.Repository)
 	case err != nil:
-		return none, s.notAnswered(ctx, err, "The git host did not say whether it deleted `%s` of repository `%s` at commit %s. Send the same request again: it"+
-			" completes the first one.", b.Branch, b.Repository, b.CommitSha)
+		return none, unsettled{s.notAnswered(ctx, err, "The git host did not say whether it deleted `%s` of repository `%s` at commit %s. Send the same request again: it"+
+			" completes the first one.", b.Branch, b.Repository, b.CommitSha)}
 	}
-	// A git host from before qits-5025 answers the same and keeps nothing.
-	switch kept, err := s.D.Githost.Keeps(ctx, slug, b.Repository, b.Branch, b.CommitSha); {
+	return s.confirmKept(ctx, g, c, e, at, b)
+}
+
+// confirmKept asks whether the git host keeps the commit of the deleted branch,
+// since one from before qits-5025 does not, and confirms the row of it.
+func (s Service) confirmKept(ctx context.Context, g giver, c caller.Caller, e store.Entity, at place, b store.GivenUpBranch) (store.GivenUpBranch, error) {
+	var none store.GivenUpBranch
+	switch kept, err := s.D.Githost.Keeps(ctx, at.slug, at.repository, b.Branch, b.CommitSha); {
 	case err != nil:
-		return none, s.notAnswered(ctx, err, "`%s` of repository `%s` is deleted, but the git host did not say whether it keeps its last commit %s. Send the same"+
-			" request again: it asks again.", b.Branch, b.Repository, b.CommitSha)
+		return none, unsettled{s.notAnswered(ctx, err, "`%s` of repository `%s` is deleted, but the git host did not say whether it keeps its last commit %s. Send the same"+
+			" request again: it asks again.", b.Branch, b.Repository, b.CommitSha)}
 	case !kept:
 		return none, s.notKept(ctx, e, b)
 	}
 	now := s.D.Clock()
 	b.KeptAt = &now
-	_, err = s.addComment(ctx, c, e, givenUpComment(b), func(q *store.Queries) error {
+	var err error
+	confirm := func(q *store.Queries) error {
 		n, err := q.ConfirmGivenUpBranch(ctx, store.ConfirmGivenUpBranchParams{Repository: b.Repository, Reason: b.Reason, GivenUpBy: b.GivenUpBy,
 			GivenUpByName: b.GivenUpByName, GivenUpAt: b.GivenUpAt, KeptAt: now, EntityID: b.EntityID, RepositoryID: b.RepositoryID,
 			Branch: b.Branch, CommitSha: b.CommitSha})
@@ -345,9 +393,19 @@ func (s Service) deleteAndKeep(ctx context.Context, c caller.Caller, e store.Ent
 			err = errGivenUpElsewhere
 		}
 		return err
-	})
-	if !errors.Is(err, errGivenUpElsewhere) {
-		return b, err
+	}
+	if g.quiet {
+		if _, _, err = s.writeComment(ctx, e, b.GivenUpBy, nil, givenUpComment(b), b.GivenUpBy, confirm); err == nil {
+			s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
+		}
+	} else {
+		_, err = s.addComment(ctx, c, e, givenUpComment(b), confirm)
+	}
+	switch {
+	case err == nil:
+		return b, nil
+	case !errors.Is(err, errGivenUpElsewhere):
+		return b, unsettled{err}
 	}
 	row, err := s.givenUpRow(ctx, store.GetGivenUpBranchParams{EntityID: b.EntityID, RepositoryID: b.RepositoryID, Branch: b.Branch})
 	if err != nil {
@@ -360,6 +418,12 @@ func (s Service) deleteAndKeep(ctx context.Context, c caller.Caller, e store.Ent
 	}
 	return *row, nil // the same request at the same time: that one said it on the thread
 }
+
+// unsettled is an error after which it is not known what became of the branch,
+// or not written down: its row is not confirmed yet.
+type unsettled struct{ error }
+
+func (u unsettled) Unwrap() error { return u.error }
 
 func (s Service) dropClaim(ctx context.Context, b store.GivenUpBranch) {
 	if err := s.q().DropGivenUpClaim(ctx, store.DropGivenUpClaimParams{EntityID: b.EntityID, RepositoryID: b.RepositoryID, Branch: b.Branch,

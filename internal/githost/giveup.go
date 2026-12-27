@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // The codes of the githost's answers about a branch, in the field error.
@@ -131,4 +132,39 @@ func (c *Client) Contains(ctx context.Context, slug, repository, commit, in stri
 		return false, fmt.Errorf("githost: an answer about a commit that does not say whether it is there")
 	}
 	return *answer.Contains, nil
+}
+
+// Commit is one commit of a branch, as far as this service reads it.
+type Commit struct {
+	Hash string `json:"hash"`
+	// Date is when it was committed, by the clock of whoever did: the git host
+	// tells neither the author's date nor when the commit was pushed.
+	Date time.Time `json:"date"`
+}
+
+// UnmergedCommits are the commits of rev, a branch or a commit, that the main
+// branch lacks, newest first and rev's own the first, at most a thousand.
+func (c *Client) UnmergedCommits(ctx context.Context, slug, repository, rev string) ([]Commit, error) {
+	at, err := repositoryPath(slug, repository, "/commits", url.Values{"branch": {rev}})
+	if err != nil {
+		return nil, err
+	}
+	status, body, err := c.do(ctx, http.MethodGet, at, nil)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, answered(status, body)
+	}
+	var log struct {
+		Parent  *string  `json:"parent"`
+		Commits []Commit `json:"commits"`
+	}
+	if err := json.Unmarshal(body, &log); err != nil {
+		return nil, fmt.Errorf("githost: a commit log that cannot be read: %w", err)
+	}
+	if log.Parent == nil || log.Commits == nil {
+		return nil, fmt.Errorf("githost: the log of %s is not compared with a main branch", rev)
+	}
+	return log.Commits, nil
 }
