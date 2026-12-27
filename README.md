@@ -492,10 +492,15 @@ who held an item is written (`item_hold`).
   a standing agent (`developer`) or the agent of one ticket holds counts too. What people, the desk, the
   refinement rooms and the ad-hoc agents hold does not. Features and tasks never count.
 - **The order**, over all projects: items with the mark of a returned one, then bugs, then priority, then the
-  oldest. An item comes when nobody holds it and it is not blocked, reserved, a condition or in unmet need;
-  REFINED waits for whoever schedules it. A REPORTED item with a refinement room, and an item an agent of its
-  own stands on, are left alone, and so is one that was left to nobody three times within 24 hours, until the
-  third is a day old: @desk hears it once.
+  oldest. An item comes when nobody holds it and it is not blocked, reserved, a condition or in unmet need.
+  The page names in `heldUp`, with the reason, what the queue leaves alone although it could start:
+  - past READY_FOR_DEV an item that no agent held last, by its history: somebody works on it;
+  - a REPORTED item until five minutes after its author last wrote it, or with a refinement room;
+  - an item an agent of its own stands on;
+  - one that was left to nobody three times within 24 hours, until the third is a day old: @desk hears it once.
+    Returns from before a need of the item was met do not count, nor those by a worker that never ran;
+  - a REFINED item that an agent left, while `start_refined` (below) is off. On, a worker gets it. Any other
+    REFINED item waits for whoever schedules it, and is not named.
 - **The numbers** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional. Another
   project's are ignored with a warning.
 
@@ -513,6 +518,12 @@ who held an item is written (`item_hold`).
   What cannot be read ends the pass. The request key of a new worker is stored before it is used.
 - **A worker ends** when none of its items is open and it has had its ten, or nothing can start (not within
   ten minutes after it was made). Always the orderly end; the desk may force one.
+- **A worker that does not work** (`queue_watch.go`) gets nothing more, is named in the page's `note`, and @desk
+  hears of it once, on the thread of an item it holds. The queue ends only one that has not run ten minutes after its
+  creation: nothing can be lost there. The next one is then made an hour later, or once another one has run. The desk
+  decides about the others: stopped or refused for five minutes, or open items and no sign of life for 30 minutes,
+  an hour while its harness reports a turn or background work. Signs are the begin and end of a turn, a push, a
+  comment or change by it on its items, and a new item. No worker is created while one is refused or has not run.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
 - **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.

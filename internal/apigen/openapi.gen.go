@@ -2867,7 +2867,8 @@ type WorkQueue struct {
 	// and that a worker holds, or, until the change-over is done, a standing agent or the agent
 	// of one ticket.
 	Open int32 `json:"open"`
-	// Why the queue gives out no more although items wait, or why a pass did nothing.
+	// Why the queue gives out no more although items wait, or why a pass did nothing, and which
+	// workers do not work.
 	Note *string `json:"note"`
 	// The items in work.
 	Items []WorkQueueItem `json:"items"`

@@ -85,3 +85,45 @@ select * from item_hold where entity_id = any(@entity_ids::text[]) and given_bac
 
 -- name: TellGivenBack :execrows
 update item_hold set told_at = @at where id = @id and told_at is null;
+
+-- name: ListQueuePast :many
+-- What the history says of the items: whether an agent held each one last, and
+-- when its author last wrote it. A holder without a type is an old name.
+select e.id,
+    coalesce((select x.type from (
+        select a.changed_at, a.id, case when a.snapshot like '{%' then a.snapshot::json ->> 'assignee' end as holder,
+            case when a.snapshot like '{%' then a.snapshot::json ->> 'assigneeType' end as type
+        from audit_entry a where a.entity_type = e.archetype and a.entity_id = e.id) x
+        where x.holder is not null order by x.changed_at desc, x.id desc limit 1), '') = 'AGENT' as of_agent,
+    greatest(e.created_at, (select max(a.changed_at) from audit_entry a
+        where a.entity_type = e.archetype and a.entity_id = e.id and a.changed_by = e.created_by))::timestamptz as written_at
+from entity e where e.id = any(@entity_ids::text[]);
+
+-- name: ListNeedsAtReturn :many
+-- The needs of the items that are items, with their status now and when the item
+-- was last given back; '' for one that was filed later.
+select n.entity_id, n.status as wanted, e.status as present, (case when e.created_at > h.at then '' else coalesce(
+    (select a.snapshot::json ->> 'status' from audit_entry a
+        where a.entity_type = e.archetype and a.entity_id = e.id and a.changed_at <= h.at and a.snapshot like '{%'
+        order by a.changed_at desc, a.id desc limit 1), e.status) end)::text as at_return
+from (select entity_id, max(until)::timestamptz as at from item_hold
+        where given_back and entity_id = any(@entity_ids::text[]) group by entity_id) h
+    join work_need n on n.entity_id = h.entity_id
+    join entity e on e.id = n.needed_entity_id;
+
+-- name: ListOutsideNeedsMetSinceReturn :many
+-- Which of the items had a need that is no item met since they were last given back.
+select distinct n.entity_id from work_need_outside n
+where n.entity_id = any(@entity_ids::text[]) and n.state = 'MET'
+    and n.changed_at > (select max(h.until) from item_hold h where h.entity_id = n.entity_id and h.given_back);
+
+-- name: LastWordOfAgent :one
+-- When the agent last wrote on or changed an item it holds, or got one. The name
+-- of its token has the first 18 characters of its id.
+select greatest(max(h.since),
+    max((select max(c.created_at) from entity_comment c where c.entity_id = h.entity_id and lower(c.author) = h.agent_id::text)),
+    max((select max(a.changed_at) from audit_entry a where a.entity_type = e.archetype and a.entity_id = e.id
+        and strpos(a.changed_by, left(h.agent_id::text, 18)) > 0)),
+    'epoch'::timestamptz)::timestamptz as at
+from item_hold h join entity e on e.id = h.entity_id
+where h.agent_id = @agent_id and h.until is null;

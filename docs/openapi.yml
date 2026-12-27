@@ -3254,7 +3254,7 @@ components:
             that a worker holds, or, until the change-over is done, a standing agent or the agent of one ticket."
         note:
           type: [string, "null"]
-          description: "Why the queue gives out no more although items wait, or why a pass did nothing."
+          description: "Why the queue gives out no more although items wait, or why a pass did nothing, and which workers do not work."
         items:
           type: array
           description: "The items in work."
