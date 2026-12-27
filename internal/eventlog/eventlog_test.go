@@ -32,11 +32,11 @@ func TestLast(t *testing.T) {
 	if err != nil || got == nil || !got.Equal(at) {
 		t.Fatal(got, err)
 	}
-	if asked != "/events/api/events?attr=agentId%3Da&attr=b%3Dc&limit=1&name=Used&order=desc&since=2026-12-27T09%3A00%3A00.5Z" {
+	if asked != "/events/api/events?attr=agentId%3Da&attr=b%3Dc&limit=50&name=Used&order=desc&since=2026-12-27T09%3A00%3A00.5Z" {
 		t.Fatal(asked)
 	}
 	body = `{"events":[],"nextCursor":null}`
-	if got, err := c.Last(t.Context(), "Used", time.Time{}); err != nil || got != nil || asked != "/events/api/events?limit=1&name=Used&order=desc" {
+	if got, err := c.Last(t.Context(), "Used", time.Time{}); err != nil || got != nil || asked != "/events/api/events?limit=50&name=Used&order=desc" {
 		t.Fatal(got, err, asked)
 	}
 	for _, body = range []string{``, `{}`, `[]`, `{"events":[{"occurredAt":"soon"}]}`} {

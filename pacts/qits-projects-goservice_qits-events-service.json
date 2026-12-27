@@ -21,12 +21,15 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "a repository with a finalized release request",
+          "name": "a project with recent events, filtered by name",
           "params": {
-            "olderEventId": "00000000-0000-4000-8000-000000000001",
-            "projectId": "00000000-0000-4000-8000-000000000002",
-            "releaseEventId": "00000000-0000-4000-8000-000000000003",
-            "repositoryName": "qits-ci-service"
+            "buildEventId": "00000000-0000-4000-8000-000000000001",
+            "commitEventId": "00000000-0000-4000-8000-000000000002",
+            "otherProjectEventId": "00000000-0000-4000-8000-000000000003",
+            "otherProjectId": "00000000-0000-4000-8000-000000000004",
+            "projectId": "00000000-0000-4000-8000-000000000005",
+            "releaseRequestEventId": "00000000-0000-4000-8000-000000000006",
+            "ticketEventId": "00000000-0000-4000-8000-000000000007"
           }
         }
       ],
@@ -55,12 +58,10 @@
         "path": "/events/api/events",
         "query": {
           "attr": [
-            "reponame=qits-ci-service",
-            "state=finalized",
-            "projectid=00000000-0000-4000-8000-000000000002"
+            "projectid=00000000-0000-4000-8000-000000000005"
           ],
           "limit": [
-            "1"
+            "50"
           ],
           "name": [
             "ReleaseRequestStateChanged"

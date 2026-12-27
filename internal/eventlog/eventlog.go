@@ -34,7 +34,8 @@ func New(base string, tokens httpx.TokenSource) *Client {
 // Last is when the newest event with that name occurred whose payload has each
 // of attrs, as key=value; nil for none since then. A zero since is any time.
 func (c *Client) Last(ctx context.Context, name string, since time.Time, attrs ...string) (*time.Time, error) {
-	q := url.Values{"name": {name}, "order": {"desc"}, "limit": {"1"}, "attr": attrs}
+	// Only the first is used. 50 is the read that qits-events recorded, so a pact holds it.
+	q := url.Values{"name": {name}, "order": {"desc"}, "limit": {"50"}, "attr": attrs}
 	if !since.IsZero() {
 		q.Set("since", since.UTC().Format(time.RFC3339Nano))
 	}
