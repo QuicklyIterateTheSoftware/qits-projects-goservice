@@ -224,3 +224,78 @@ func TestThePlatformsDesk(t *testing.T) {
 		}
 	}
 }
+
+// The platform's UI builder draws for every project (qits-5404): it reads,
+// comments and adds in all of them, and writes no more than its project's
+// agents did.
+func TestThePlatformsUIBuilder(t *testing.T) {
+	const platform = "platform"
+	mint := func(platformID string, claims jwt.MapClaims, groups ...string) caller.Caller {
+		t.Helper()
+		claims["sub"] = "s1"
+		raw, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("k"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return caller.From(caller.WithPlatformProject(auth.WithClaims(context.Background(), &auth.Claims{Groups: groups, Raw: raw}), platformID))
+	}
+	kind := func(kind string, project any) jwt.MapClaims {
+		return jwt.MapClaims{"context_kind": kind, "project": project}
+	}
+	for _, c := range []struct {
+		name string
+		c    caller.Caller
+		is   bool
+		// home is the project it may write in, when it is bound to one.
+		home string
+	}{
+		{"the platform's UI builder", mint(platform, kind("named-agent", platform), caller.Agent), true, platform},
+		{"its project unread", mint("", kind("named-agent", platform), caller.Agent), false, platform},
+		{"another project's", mint(platform, kind("named-agent", "q"), caller.Agent), false, "q"},
+		{"a named agent whose claim is a list", mint(platform, kind("named-agent", []string{platform}), caller.Agent), false, ""},
+		{"a work agent of the platform's project", mint(platform, kind("workspace", platform), caller.Agent), false, platform},
+		{"a project agent of it", mint(platform, kind("project-agent", platform), caller.Agent), false, platform},
+		{"a refinement room of it", mint(platform, kind("refinement", platform), caller.Agent), false, platform},
+		{"a desk session of it", mint(platform, kind("desk-session", platform), caller.Agent), false, platform},
+		{"an agent of it without a kind", mint(platform, jwt.MapClaims{"project": platform}, caller.Agent), false, platform},
+		{"with a desk-admin's role", mint(platform, kind("named-agent", platform), caller.Agent, caller.DeskAdmin), false, platform},
+	} {
+		if c.c.IsPlatformNamedAgent() != c.is {
+			t.Errorf("%s: %v", c.name, c.c.IsPlatformNamedAgent())
+		}
+		for i, check := range []func(caller.Caller, string) error{access.RequireRead, access.RequireComment, access.RequireCreate, access.RequireCallerRead} {
+			if status, _ := refusal(check(c.c, "p")); (status == 0) != c.is {
+				t.Errorf("%s, check %d: %d", c.name, i, status)
+			}
+		}
+		for i, check := range []func(caller.Caller, string) error{access.RequireProject, access.RequireCallerProject} {
+			if status, _ := refusal(check(c.c, "p")); status != http.StatusForbidden {
+				t.Errorf("%s writes in another project, check %d: %d", c.name, i, status)
+			}
+			if c.home != "" {
+				if status, _ := refusal(check(c.c, c.home)); status != 0 {
+					t.Errorf("%s at home, check %d: %d", c.name, i, status)
+				}
+			}
+		}
+		if _, err := (access.Items{}).Allow(context.Background(), c.c, "p", access.Change("e")); err == nil {
+			t.Errorf("%s changes an item of another project", c.name)
+		}
+	}
+	// With a wider role or the desk's, the token has that role's rights, not these;
+	// without qits:agent it has none.
+	for name, roles := range map[string][]string{
+		"an admin": {caller.Agent, caller.Admin}, "an admin agent": {caller.Agent, caller.AdminAgent},
+		"a platform service": {caller.Agent, caller.System}, "the desk": {caller.Agent, caller.Desk}, "no agent": {}, "a CI run": {caller.CIRun},
+	} {
+		if mint(platform, kind("named-agent", platform), roles...).IsPlatformNamedAgent() {
+			t.Error(name)
+		}
+	}
+	// A named agent without a project claim stays what it was: a free agent.
+	for _, claims := range []jwt.MapClaims{{"context_kind": "named-agent"}, kind("named-agent", " ")} {
+		if c := mint(platform, claims, caller.Agent); c.IsPlatformNamedAgent() || !c.IsFreeAgent() {
+			t.Error(claims)
+		}
+	}
+}

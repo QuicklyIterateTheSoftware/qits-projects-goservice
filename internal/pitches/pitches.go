@@ -102,7 +102,8 @@ func get(ctx context.Context, q *store.Queries, id string, lock bool) (store.Pit
 // agentName is the named agent the caller is in project; ok is false when
 // it is none (Java PitchController.caller). A named agent without the project
 // claim is itself in every project (qits-5427); no other kind of agent
-// without it is one.
+// without it is one. The platform's UI builder is the agent of its own project
+// in every one (qits-5404).
 func (s Service) agentName(ctx context.Context, c caller.Caller, project string) (string, bool) {
 	subject := strings.TrimSpace(c.Subject())
 	switch {
@@ -113,6 +114,8 @@ func (s Service) agentName(ctx context.Context, c caller.Caller, project string)
 			return "", false
 		}
 		project = ""
+	case c.IsPlatformNamedAgent():
+		project = c.HomeProject()
 	case c.HomeProject() != project:
 		return "", false
 	}

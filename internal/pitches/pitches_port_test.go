@@ -257,3 +257,51 @@ func TestThePlatformsDeskPitchesInItsOwnProject(t *testing.T) {
 		f.refused(403, "Only a named agent pitches.", "POST", "/pitches", desk, pitch())
 	}
 }
+
+// The platform's UI builder lists, reads, makes, versions and archives pitches
+// in every project under its own name (qits-5404); a named agent of another
+// project stays in its own.
+func TestThePlatformsUIBuilderPitchesInEveryProject(t *testing.T) {
+	f := setup(t)
+	web := "web"
+	f.gh.Repos[2].Name = &web
+	body := pitch("project", "beta", "repository", "web")
+	as := func(sub, kind, project string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"sub": sub, "context_kind": kind, "project": project}, "qits:agent")
+	}
+	ui := as("s-builder", "named-agent", "p-qits")
+	// While the platform's project is not known, its claim is any project's.
+	f.must(403, "POST", "/pitches", ui, body)
+	if err := store.New(f.env.Deps.DB).InsertProject(context.Background(), store.InsertProjectParams{ID: "p-qits", Name: "qits", Slug: "qits"}); err != nil {
+		t.Fatal(err)
+	}
+	made := f.must(201, "POST", "/pitches", ui, body)
+	id := made["id"].(string)
+	if made["agent"] != "ui-builder" {
+		t.Fatal(made)
+	}
+	f.must(201, "POST", "/pitches/"+id+"/versions", ui, map[string]any{"html": "<p>2</p>"})
+	f.must(200, "GET", "/pitches/"+id+"/versions/latest", ui, nil)
+	if list := f.must(200, "GET", "/pitches?project=beta", ui, nil)["pitches"].([]any); len(list) != 1 {
+		t.Fatal(list)
+	}
+	for name, other := range map[string]string{
+		"a named agent of alpha": as("s-ui", "named-agent", "p-alpha"), "a work agent of qits": as("s-builder", "workspace", "p-qits"),
+	} {
+		for _, c := range []struct{ method, path string }{{"POST", "/pitches"}, {"GET", "/pitches/" + id}, {"POST", "/pitches/" + id + "/versions"},
+			{"POST", "/pitches/" + id + "/archive"}, {"GET", "/pitches?project=beta"}} {
+			if code, raw := f.env.Call(t, c.method, "/projects/api"+c.path, other, body); code != 403 {
+				t.Errorf("%s: %v %d %s", name, c, code, raw)
+			}
+		}
+	}
+	// Another agent beside it does not own its pitches.
+	f.must(403, "POST", "/pitches/"+id+"/archive", as("s-none", "named-agent", "p-qits"), nil)
+	f.must(200, "POST", "/pitches/"+id+"/archive", ui, nil)
+
+	// Its images: made and read in every project.
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+	image := f.must(201, "POST", "/projects/beta/images", ui, map[string]any{"dataBase64": png})
+	f.must(200, "GET", "/images/"+image["id"].(string), ui, nil)
+	f.must(403, "POST", "/projects/beta/images", as("s-ui", "named-agent", "p-alpha"), map[string]any{"dataBase64": png})
+}
