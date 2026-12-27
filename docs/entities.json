@@ -945,6 +945,25 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.ItemHold",
+      "table": "item_hold",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "dto": "WorkQueue",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.ItemRelease",
       "table": "item_release",
       "marking": "technical",
@@ -1444,6 +1463,25 @@
           "method": "PUT",
           "path": "/projects/api/work/{qualifiedId}",
           "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.WorkQueue",
+      "table": "work_queue",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "dto": "WorkQueue",
           "kind": "schema",
           "cardinality": "single"
         }

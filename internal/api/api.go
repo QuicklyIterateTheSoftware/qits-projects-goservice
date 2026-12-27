@@ -168,6 +168,7 @@ var Routes = []Route{
 	op(apigen.OpSetWorkBlocked, Admin, AdminAgent, DeskAdmin, Agent, System),
 	op(apigen.OpGiveUpWorkBranch, Admin, AdminAgent, Desk, Agent),
 	op(apigen.OpSweepStaleBranches, Admin, System),
+	op(apigen.OpGetWorkQueue, Admin, AdminAgent, DeskAdmin, System, Agent, Desk),
 	op(apigen.OpDeleteWork, Admin, AdminAgent, DeskAdmin, Agent, Desk),
 	// PitchController.
 	op(apigen.OpListPitches, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),

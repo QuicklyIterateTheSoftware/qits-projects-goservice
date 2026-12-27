@@ -1,0 +1,70 @@
+package workspaces_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+func TestTheWorkers(t *testing.T) {
+	var reply func(http.ResponseWriter, *http.Request)
+	f := &fake{}
+	last := func() (path, body string) { path, body, _ = strings.Cut(f.seen[len(f.seen)-1], " "); return path, body }
+	all := func(w http.ResponseWriter, r *http.Request) { reply(w, r) }
+	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /workspaces/api/workers": all, "POST /workspaces/api/workers": all, "POST /workspaces/api/workers/{id}/end": all})
+	ctx := context.Background()
+
+	reply = answer(200, `{"enabled":true,"workers":[{"id":"a","name":"worker-1","state":"ENDED","leftOver":"x","startRefusal":null,"runState":"STOPPED"}]}`)
+	got, err := c.Workers(ctx, true)
+	asked, _ := last()
+	if err != nil || !got.Enabled || len(got.Workers) != 1 || got.Workers[0].LeftOver != "x" || !got.Workers[0].Stopped() || asked != "/workspaces/api/workers?ended=true" {
+		t.Fatal(got, err, asked)
+	}
+	// A list that cannot be read is an error and never an empty one.
+	for _, r := range []func(http.ResponseWriter, *http.Request){answer(200, `{}`), answer(200, `nope`), answer(200, `{"workers":[{"id":"a"}]}`), answer(500, `down`)} {
+		reply = r
+		if _, err := c.Workers(ctx, false); err == nil {
+			t.Fatal("no error")
+		}
+	}
+	reply = answer(404, `404 page not found`) // from before the workers
+	if got, err := c.Workers(ctx, false); err != nil || got.Enabled || len(got.Workers) != 0 {
+		t.Fatal(got, err)
+	}
+
+	reply = answer(200, `{"id":"b","name":"worker-2","state":"STARTED"}`)
+	made, err := c.CreateWorker(ctx, "Work.", "key")
+	_, sent := last()
+	var body map[string]string
+	_ = json.Unmarshal([]byte(sent), &body)
+	if err != nil || made.Name != "worker-2" || body["prompt"] != "Work." || body["requestKey"] != "key" {
+		t.Fatal(made, err, sent)
+	}
+	for code, want := range map[string]bool{workspaces.NoSpace: true, workspaces.WorkerNotFilled: true, workspaces.WorkersOff: false} {
+		reply = answer(409, `{"message":"m","code":"`+code+`"}`)
+		_, err := c.CreateWorker(ctx, "Work.", "key")
+		var refused *workspaces.WorkerRefused
+		if !errors.As(err, &refused) || refused.ForWant() != want || refused.Message != "m" {
+			t.Fatal(code, err)
+		}
+	}
+	reply = answer(200, `{}`)
+	if _, err := c.CreateWorker(ctx, "Work.", "key"); err == nil {
+		t.Fatal("a worker without an id")
+	}
+
+	err = c.EndWorker(ctx, "b", "Done.")
+	if asked, sent = last(); err != nil || asked != "/workspaces/api/workers/b/end" || !strings.Contains(sent, `"force":false`) {
+		t.Fatal(err, asked, sent)
+	}
+	reply = answer(404, `{"message":"No such worker"}`)
+	if err := c.EndWorker(ctx, "b", "Done."); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Fatal(err)
+	}
+}
