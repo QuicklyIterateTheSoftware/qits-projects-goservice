@@ -479,13 +479,13 @@ select pg_try_advisory_xact_lock(hashtextextended('stale-branch-sweep', 0));
 
 -- name: ListThreadsToDesk :many
 -- What the delivery desk is told of when it starts anew (qits-5515): the
--- threads of the items of every project that are not at an end and hold a
--- comment that may mention it, oldest comment first. Only such a comment has
--- its text.
+-- threads of the items of every project that are not VERIFIED or at an end and
+-- hold a comment that may mention it, oldest comment first. Only such a comment
+-- has its text.
 select c.id, c.entity_id, c.author, c.author_work_id, c.created_at,
     (case when c.body ilike '%@desk%' then c.body else '' end)::text as body, e.project_id, e.number, e.title, p.slug
 from entity_comment c join entity e on e.id = c.entity_id join project p on p.id = e.project_id
-where e.status not in ('DONE', 'DROPPED', 'RESOLVED', 'OBSOLETE')
+where e.status not in ('VERIFIED', 'DONE', 'DROPPED', 'RESOLVED', 'OBSOLETE')
     and exists (select 1 from entity_comment m where m.entity_id = e.id and m.body ilike '%@desk%')
 order by c.created_at, c.id;
 

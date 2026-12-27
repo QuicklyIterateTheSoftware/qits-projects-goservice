@@ -12,83 +12,97 @@ import (
 )
 
 // Work of the owner's own session is on branches external/<id> or
-// external/<id>-…, and its item often has no holder, or one that is gone. The
-// open branch then holds the item (qits-5515).
+// external/<id>-…, and its item often has no holder, or one that is gone. An
+// open branch then holds the item (qits-5515). A live one does not, but it tells
+// that others work on the item.
 
 const externalPrefix = "external/"
 
-// WithoutHolder are the qualified ids of the items of all projects that nobody
-// works on, by project and number: the orphans, and the epics and tickets in
-// work that are not blocked, have no assignee and no open external branch. An
-// *assignees.Unavailable when that cannot be known.
-func (s Service) WithoutHolder(ctx context.Context) ([]string, error) {
+// Unheld are the items in work that no holder works on, as qualified ids by
+// project and number.
+type Unheld struct {
+	// Nobody works on these.
+	Nobody []string
+	// Others work on these, on an external branch, which may be live already.
+	Others []string
+}
+
+// WithoutHolder are the items of all projects without a holder: the ones whose
+// holder is gone, and the epics and tickets in work that are not blocked and
+// have no assignee. An *assignees.Unavailable when that cannot be known.
+func (s Service) WithoutHolder(ctx context.Context) (Unheld, error) {
 	projects, err := s.q().ListProjects(ctx) // by slug
 	if err != nil {
-		return nil, err
+		return Unheld{}, err
 	}
-	var out []string
+	var out Unheld
 	for _, p := range projects {
-		found, err := s.orphans(ctx, p)
+		found, err := s.holderGone(ctx, p)
 		if err != nil {
-			return nil, err
+			return Unheld{}, err
 		}
 		unheld, err := s.q().ListStartedWithoutHolder(ctx, p.ID)
 		if err != nil {
-			return nil, err
+			return Unheld{}, err
 		}
-		if unheld, err = s.withoutExternal(ctx, p, unheld); err != nil {
-			return nil, err
-		}
-		found = append(found, unheld...) // never the same item: an orphan has an assignee
+		found = append(found, unheld...) // never the same item: one whose holder is gone has an assignee
 		slices.SortFunc(found, func(a, b store.Entity) int { return cmp.Compare(a.Number, b.Number) })
 		for _, e := range found {
-			if id := resolve.ItemIn(p, e).QualifiedID; id != "" {
-				out = append(out, id)
+			id := resolve.ItemIn(p, e).QualifiedID
+			if id == "" {
+				continue
+			}
+			external, err := s.externalBranches(ctx, id, e.ID)
+			switch {
+			case err != nil:
+				return Unheld{}, err
+			case len(external) > 0:
+				out.Others = append(out.Others, id)
+			default:
+				out.Nobody = append(out.Nobody, id)
 			}
 		}
 	}
 	return out, nil
 }
 
-// withoutExternal are the items of p without an open external branch. It asks
-// qits-release once for each, so give it only the ones that would count. When
-// qits-release does not say, it is an *assignees.Unavailable.
-func (s Service) withoutExternal(ctx context.Context, p store.Project, items []store.Entity) ([]store.Entity, error) {
+// withoutOpenExternal are the items of p without an open external branch. It
+// asks qits-release once for each, so give it only the ones that would count.
+// When qits-release does not say, it is an *assignees.Unavailable.
+func (s Service) withoutOpenExternal(ctx context.Context, p store.Project, items []store.Entity) ([]store.Entity, error) {
 	out := make([]store.Entity, 0, len(items))
 	for _, e := range items {
-		held, err := s.heldByExternal(ctx, resolve.ItemIn(p, e).QualifiedID, e.ID)
+		external, err := s.externalBranches(ctx, resolve.ItemIn(p, e).QualifiedID, e.ID)
 		if err != nil {
 			return nil, err
 		}
-		if !held {
+		if !slices.ContainsFunc(external, func(b app.ListedBranch) bool { return b.Row.Step != branchLive }) {
 			out = append(out, e)
 		}
 	}
 	return out, nil
 }
 
-// heldByExternal: the delivery ledger has an external branch of the item that
-// is neither live nor withdrawn, and that was not given up.
-func (s Service) heldByExternal(ctx context.Context, qualifiedID, id string) (bool, error) {
+// externalBranches are the item's external branches in the delivery ledger,
+// the live ones too, but none that was withdrawn or given up.
+func (s Service) externalBranches(ctx context.Context, qualifiedID, id string) ([]app.ListedBranch, error) {
 	if qualifiedID == "" {
-		return false, nil
+		return nil, nil
 	}
 	listed, err := s.D.ReleasesOf().ItemBranches(ctx, externalPrefix+qualifiedID)
 	if err != nil {
-		return false, &assignees.Unavailable{System: "qits-release", Err: err}
+		return nil, &assignees.Unavailable{System: "qits-release", Err: err}
 	}
-	open := slices.DeleteFunc(slices.Clone(listed), func(b app.ListedBranch) bool {
-		return b.Row.Step == branchLive || b.Row.Step == branchWithdrawn
-	})
-	if len(open) == 0 {
-		return false, nil
+	kept := slices.DeleteFunc(slices.Clone(listed), func(b app.ListedBranch) bool { return b.Row.Step == branchWithdrawn })
+	if len(kept) == 0 {
+		return nil, nil
 	}
 	given, err := s.q().ListGivenUpBranches(ctx, id)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return slices.ContainsFunc(open, func(b app.ListedBranch) bool {
-		return !slices.ContainsFunc(given, func(g store.GivenUpBranch) bool {
+	return slices.DeleteFunc(kept, func(b app.ListedBranch) bool {
+		return slices.ContainsFunc(given, func(g store.GivenUpBranch) bool {
 			return g.RepositoryID == b.RepositoryID && g.Branch == b.Branch
 		})
 	}), nil

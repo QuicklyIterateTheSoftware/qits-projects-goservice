@@ -8,7 +8,7 @@ package agentdefaults
 var checksums = map[string]string{
 	"AgentSurfaceDefaults/AGENT_DESK_BRIEF.txt":                           "6ebc6cb9367457161719a8bb3e7187d7585e4663a1a39c04e432ac7f7de0c392",
 	"AgentSurfaceDefaults/COMPOSED_RUN_PROMPT.txt":                        "40f97d142bec8a55e9f9d5def29cc81d0f366a24d5a0b5792abc4a3209be7601",
-	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "24ea4c0a158e4ce2f88e0fffa76c2f98013c34b7c9ebe3660eb23f565301b613",
+	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "23802b14ffdc2399ed51f08c4471ed869c964d532c81fbb1cfa0168eaac9c845",
 	"AgentSurfaceDefaults/PREVIOUS_DELIVERY_DESK_PROMPT.txt":              "7ff87ae20db25c122aab8e3410c22eb52e43d4ef68e6480a820337b8e45f0a3c",
 	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":               "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
 	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":                       "f2bd84948984f82ce0159a1d8056110864dc17c391689123e5e6a48930b48df7",
@@ -59,6 +59,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/QITS_5400_PRE_DELIVERY_DESK_PROMPT.txt":         "5ef8b533e685730ec464139105590536a9f4df559c0b137aff7e9490c1f9e873",
 	"AgentSurfaceDefaults/QITS_5417_PRE_DELIVERY_DESK_PROMPT.txt":         "ecd62211f6a6cf2897fbfb0350282ebb4354a4d55e0a88dc28217d8585f2160b",
 	"AgentSurfaceDefaults/QITS_5535_PRE_DELIVERY_DESK_PROMPT.txt":         "b8139832cd02942f0b17c780bf4fe7be3f668eed20b58805120005a896ee12a3",
+	"AgentSurfaceDefaults/QITS_5515_2_PRE_DELIVERY_DESK_PROMPT.txt":       "24ea4c0a158e4ce2f88e0fffa76c2f98013c34b7c9ebe3660eb23f565301b613",
 	"AgentSurfaceDefaults/QITS_5515_PRE_DELIVERY_DESK_INITIAL_PROMPT.txt": "fa1793d86f7fc30746439afbd027861d9ce5c3ff6c2a979cfa60f2f95368524b",
 	"AgentSurfaceDefaults/QITS_5515_PRE_DELIVERY_DESK_PROMPT.txt":         "615c6f39248f0baa386d8a7d67388902bf45ac31361e733c90463dd2785196ef",
 	"AgentSurfaceDefaults/QITS_5400_PROJECT_AGENT_PROMPT.txt":             "0b1bdd7f3cc5d69207cc0e79e0856ab4c7de4324f44e9a9e30d4683a339e2f2b",

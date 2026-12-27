@@ -264,8 +264,9 @@ one costs a turn, a lost one is worse (qits-4770).
 
 **The opening message** (`opening.go`, qits-5515). A desk whose conversation is new is told once what
 is open for it: the held deployments and release requests, the requests that need its approval, failed or
-stopped moving, the comments to @desk without an answer, its open waits, the blocked items, the issues it
-filed, and counts of quiet agents, items without a holder and targets in maintenance. All of it is read
+stopped moving, the comments to @desk without an answer (of the last 24 hours; older ones are counted), its
+open waits, the blocked items, the issues it filed, and counts of quiet agents, items without a holder (those
+that others work on, on an `external/` branch, apart) and targets in maintenance. All of it is read
 from the platform when it is sent, at most 30 s long; nothing is handed over between conversations (owner
 ruling). A section has at most 20 lines, and one that could not be read says so. The pass that records the
 desk's new session at qits-workspaces owes the message in the same transaction, while delivery is on
@@ -459,7 +460,9 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   as orphaned. An item with an open branch `external/<id>` or `external/<id>-…` is held by whoever works
   there, mostly the owner's own session (qits-5515, `internal/work/withoutholder.go`), so it is left out:
   the delivery ledger has a row of the branch that is not LIVE or WITHDRAWN, and it was not given up.
-  `Service.WithoutHolder` are these orphans of all projects and the started items that nobody holds.
+  `Service.WithoutHolder` are the items of all projects whose holder is gone and the started ones that
+  nobody holds. An `external/` branch puts them on a list of their own there, also when it is LIVE: others
+  work on them.
   A sweep (one replica at a time) keeps since when each holder is gone (`orphaned_work`) and files one
   issue per project (`orphaned_work_issue`) about the items gone for an hour. Comments name the items;
   the description states how many. The service resolves the issue when none is left. When somebody else

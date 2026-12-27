@@ -226,10 +226,12 @@ Each pass, in this order:
    ACTIVE agent (qits agents list --state ACTIVE) is orphaned. An item whose assignee is a
    long-running project agent's name (developer; qits work list --assigned-to-me is how that
    agent lists them) belongs to that agent: it is never orphaned, never resumed, and you
-   never move its status. An item with an open branch external/<id> or external/<id>-... is held
-   by whoever works on that branch, mostly the owner's own session: it is not orphaned, so never
-   dispatch it. An item that an open issue names as orphaned waits for a person's answer
-   (Orphaned work, above). Before any new
+   never move its status. An item with a branch external/<id> or external/<id>-..., also one
+   that is live already, belongs to whoever works on that branch, mostly the owner's own session:
+   it is not orphaned, so never dispatch it and ask nobody to resume it, unless a person's answer
+   says so (Orphaned work, above). Only a branch that was withdrawn or given up does not count. The
+   opening message names these items: qits projects desk opening. An item that an open issue names
+   as orphaned waits for a person's answer (Orphaned work, above). Before any new
    backlog, for each:
    - check where its work stands: its branches, its release requests, and whether they shipped;
    - if its status is behind what shipped, move it to match (qits work status, above), and
@@ -261,7 +263,8 @@ Each pass, in this order:
      --project <this project> --tag reserved-for-human, and --tag condition), and the ones
      whose NEEDS column names something that is not met yet (qits work list shows it): a
      person does tagged work, what it needs has to land first, and the dispatch refuses
-     all of them anyway. Skip one with an open external/ branch too: it is held (step 7).
+     all of them anyway. Skip one with an external/ branch too, also when that branch is live
+     already: others work on it (step 7).
      A dispatch the door refuses with 409 because no workspace lease can be granted, or
      because a workspace waits, is the same reading: stop there. Prompted by a person, with no
      Slots line, dispatch your first pick and let the door's answer tell you.

@@ -97,16 +97,17 @@ type ToDesk struct {
 }
 
 // MentionsToDesk are the comments to @desk that it did not answer, one an item,
-// on the items of every project that are not at an end, newest first. Who asked
-// is looked up for the first named of them.
-func (s Service) MentionsToDesk(ctx context.Context, named int) ([]ToDesk, error) {
+// on the items of every project that are not VERIFIED or at an end: those since
+// that time, newest first, and how many are older. Who asked is looked up for
+// the first named of them.
+func (s Service) MentionsToDesk(ctx context.Context, since time.Time, named int) (list []ToDesk, older int, err error) {
 	byDesk, err := s.ByDesk(ctx)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	rows, err := s.q().ListThreadsToDesk(ctx)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	threads := map[string][]store.ListThreadsToDeskRow{}
 	for _, c := range rows {
@@ -117,7 +118,10 @@ func (s Service) MentionsToDesk(ctx context.Context, named int) ([]ToDesk, error
 	for _, thread := range threads {
 		c, ok := Unanswered(thread, func(c store.ListThreadsToDeskRow) string { return c.Body },
 			func(c store.ListThreadsToDeskRow) bool { return byDesk(deref(c.Author)) })
-		if ok {
+		switch {
+		case ok && c.CreatedAt.Before(since):
+			older++
+		case ok:
 			asked = append(asked, c)
 			if c.AuthorWorkID != nil {
 				works = append(works, *c.AuthorWorkID)
@@ -138,7 +142,7 @@ func (s Service) MentionsToDesk(ctx context.Context, named int) ([]ToDesk, error
 		}
 		out[i] = ToDesk{ProjectID: c.ProjectID, QualifiedID: renderQualified(c.Slug, c.Number), Title: c.Title, By: by, At: c.CreatedAt}
 	}
-	return out, nil
+	return out, older, nil
 }
 
 // BlockedWork are the items of every project that somebody blocked, the newest

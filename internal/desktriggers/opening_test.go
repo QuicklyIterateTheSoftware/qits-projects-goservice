@@ -31,6 +31,19 @@ type platform struct {
 	targets                        []systemtargets.Target
 	// hangs: the held deployments do not answer in time.
 	hangs bool
+	// branches is the delivery ledger; ledgerErr fails it.
+	branches  []app.ListedBranch
+	ledgerErr error
+}
+
+func (p *platform) ItemBranches(_ context.Context, branch string) ([]app.ListedBranch, error) {
+	var out []app.ListedBranch
+	for _, b := range p.branches {
+		if app.BranchOfItem(branch, b.Branch) {
+			out = append(out, b)
+		}
+	}
+	return out, p.ledgerErr
 }
 
 func (p *platform) RequestState(_ context.Context, _, ref string) (*app.RequestState, error) {
@@ -530,4 +543,90 @@ func TestTheOpeningIsComposedForEveryAttempt(t *testing.T) {
 		t.Fatal(f.p.prompts)
 	}
 	has(t, f.p.prompts[1], "Held deployments: could not be read: qits-deployments is away.")
+}
+
+// section is the section of the message that starts with the title.
+func section(t *testing.T, msg, title string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(msg, "\n\n"+title+":")
+	if !ok {
+		t.Fatalf("no section %q in:\n%s", title, msg)
+	}
+	rest, _, _ = strings.Cut(rest, "\n\n")
+	return title + ":" + rest
+}
+
+func is(t *testing.T, got, want string) {
+	t.Helper()
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A comment to @desk is listed for 24 hours; the older ones are counted.
+func TestTheOpeningListsOnlyNewComments(t *testing.T) {
+	const title = "Comments to @desk without an answer"
+	f, _, _ := opened(t)
+	n := 0
+	asked := func(status string, ago time.Duration) {
+		n++
+		id := fmt.Sprintf("e-%d", n)
+		f.work(id, "p1", n, "TICKET", status, "Asked")
+		f.comment(id, "dana", "@desk?", f.now.Add(-ago))
+	}
+	asked("VERIFIED", time.Hour)
+	asked("VERIFIED", 48*time.Hour)
+	is(t, section(t, f.opening(), title), title+": none.")
+
+	asked("IMPLEMENTING", 24*time.Hour+time.Second)
+	is(t, section(t, f.opening(), title), title+": none of the last 24 hours.\n"+
+		"(1 older than 24 hours is not listed; most only report something. All messages: qits projects desk triggers --limit 100)")
+
+	asked("IMPLEMENTING", 24*time.Hour) // the edge is listed
+	asked("REPORTED", 72*time.Hour)
+	got := section(t, f.opening(), title)
+	t.Log(got)
+	is(t, got, title+":\n- qits-4 (Asked; from dana, 2026-12-07T10:00:00Z)\n"+
+		"(2 older than 24 hours are not listed; most only report something. All messages: qits projects desk triggers --limit 100)")
+
+	// The cap is for the listed ones.
+	for range desktriggers.OpeningCap {
+		asked("IMPLEMENTING", time.Hour)
+	}
+	got = section(t, f.opening(), title)
+	if strings.Count(got, "\n- ") != desktriggers.OpeningCap {
+		t.Error(got)
+	}
+	has(t, got, "\n(1 more left out. All: qits projects desk triggers --limit 100)\n(2 older than 24 hours are not listed;")
+}
+
+// Items that others work on have a line of their own.
+func TestTheOpeningTellsWhoseItemsAreWithoutAHolder(t *testing.T) {
+	const title = "Items in work without a holder"
+	const commands = ". List them with: qits work orphaned --project <slug> (their holder is gone), and qits work list --project <slug> " +
+		"--status IMPLEMENTING, also IMPLEMENTED and VERIFYING (epics and tickets that are not blocked and whose ASSIGNEE is -)"
+	f, p, _ := opened(t)
+	for i := range 4 {
+		f.work(fmt.Sprintf("e-%d", i+1), "p1", i+1, "TICKET", "IMPLEMENTING", "Unheld")
+	}
+	at := func(branch, step string) {
+		p.branches = append(p.branches, app.ListedBranch{ProjectID: "p1", RepositoryID: "r1", Repository: "r", Branch: branch, Row: app.WrapperRow{Step: step}})
+	}
+	at("external/qits-3", "WITHDRAWN")
+	is(t, section(t, f.opening(), title), title+": 4 (qits-1, qits-2, qits-3, qits-4)"+commands)
+	at("external/qits-1-api", "LIVE")
+	at("external/qits-2", "PUSHED")
+	got := section(t, f.opening(), title)
+	t.Log(got)
+	is(t, got, title+": 2 (qits-3, qits-4)"+commands+"\n"+
+		title+" that others work on, on an external/ branch: 2 (qits-1, qits-2). Do not dispatch them and ask nobody to resume them.")
+	at("external/qits-3", "LIVE")
+	at("external/qits-4", "LIVE")
+	is(t, section(t, f.opening(), title), title+": none.\n"+
+		title+" that others work on, on an external/ branch: 4 (qits-1, qits-2, qits-3, qits-4). Do not dispatch them and ask nobody to resume them.")
+
+	p.ledgerErr = errBoom
+	got = section(t, f.opening(), title)
+	has(t, got, title+": could not be read: qits-release does not answer. Look with: qits work orphaned")
+	hasNot(t, got, "none", "others work on")
 }

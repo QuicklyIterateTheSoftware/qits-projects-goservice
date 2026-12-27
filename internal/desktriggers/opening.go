@@ -41,6 +41,9 @@ const (
 	nameMax, titleMax = 100, 200
 	// quietFor is how long an agent has had no turn before it is counted.
 	quietFor = 30 * time.Minute
+	// mentionsFor is how long a comment to @desk on a work item is listed. An
+	// older one is only counted.
+	mentionsFor = 24 * time.Hour
 )
 
 // openingWithin bounds all its reads together.
@@ -55,7 +58,7 @@ const (
 	cmdWork      = "qits work list --project <slug>"
 	cmdIssues    = "qits work list --archetype ISSUE --status OPEN"
 	cmdAgents    = "qits agents list --state ACTIVE"
-	cmdOrphaned  = "qits work orphaned --project <slug>"
+	cmdUnheld    = "qits work orphaned --project <slug> (their holder is gone), and qits work list --project <slug> --status IMPLEMENTING, also IMPLEMENTED and VERIFYING (epics and tickets that are not blocked and whose ASSIGNEE is -)"
 	cmdTargets   = "qits targets list"
 	cmdCapacity  = "qits workspaces capacity"
 	openingClose = "Read the ticket behind a line before you act on it. A hold stays until its ticket says that it may go. Then do one whole pass of the delivery loop."
@@ -177,6 +180,8 @@ type part struct {
 	// could not be.
 	unread  error
 	missing []string
+	// older is how many comments are too old to be listed.
+	older int
 }
 
 func (p part) text() string {
@@ -185,6 +190,8 @@ func (p part) text() string {
 	}
 	out := p.title + ":"
 	switch {
+	case len(p.lines) == 0 && p.older > 0:
+		out += " none of the last " + hours(mentionsFor) + "."
 	case len(p.lines) == 0 && len(p.missing) == 0:
 		return out + " none."
 	case len(p.lines) == 0:
@@ -196,6 +203,13 @@ func (p part) text() string {
 	if more := len(p.lines) - OpeningCap; more > 0 {
 		out += "\n(" + strconv.Itoa(more) + " more left out. All: " + p.all + ")"
 	}
+	if p.older > 0 {
+		are := "are"
+		if p.older == 1 {
+			are = "is"
+		}
+		out += "\n(" + strconv.Itoa(p.older) + " older than " + hours(mentionsFor) + " " + are + " not listed; most only report something. All messages: " + p.all + ")"
+	}
 	if len(p.missing) > 0 {
 		missing := p.missing
 		if more := len(missing) - 3; more > 0 {
@@ -205,6 +219,8 @@ func (p part) text() string {
 	}
 	return out
 }
+
+func hours(d time.Duration) string { return strconv.Itoa(int(d/time.Hour)) + " hours" }
 
 // shortly is why a read failed, short enough for a line.
 func shortly(err error) string {
@@ -483,11 +499,12 @@ func asked(by string, at time.Time) string {
 	return "; from " + by + ", " + events.Instant(at.Truncate(time.Second)) + ")"
 }
 
-// mentions are the comments to @desk on work items that it did not answer.
+// mentions are the comments to @desk on work items that it did not answer: the
+// new ones, and how many are older.
 func (r *openingReads) mentions(ctx context.Context) string {
 	p := part{title: "Comments to @desk without an answer", all: cmdMessages}
-	list, err := r.work().MentionsToDesk(ctx, OpeningCap)
-	p.unread = r.unread("the comments to @desk", err)
+	list, older, err := r.work().MentionsToDesk(ctx, r.now.Add(-mentionsFor), OpeningCap)
+	p.older, p.unread = older, r.unread("the comments to @desk", err)
 	for _, m := range list {
 		p.lines = append(p.lines, "- "+m.QualifiedID+r.itemTag(m)+" ("+oneLine(m.Title, titleMax)+asked(oneLine(somebody(m.By), nameMax), m.At))
 	}
@@ -655,9 +672,17 @@ func (r *openingReads) agents(ctx context.Context) string {
 	return count("Agents without a turn for "+strconv.Itoa(int(quietFor/time.Minute))+" minutes or more", cmdAgents, n, nil, r.unread("the agents", err))
 }
 
+// unheld counts the items without a holder. Those that others work on have a
+// line of their own, which names every one: no command shows them.
 func (r *openingReads) unheld(ctx context.Context) string {
-	ids, err := r.work().WithoutHolder(ctx)
-	return count("Items in work without a holder", cmdOrphaned, len(ids), ids, r.unread("the items without a holder", err))
+	const title = "Items in work without a holder"
+	found, err := r.work().WithoutHolder(ctx)
+	out := count(title, cmdUnheld, len(found.Nobody), found.Nobody, r.unread("the items without a holder", err))
+	if n := len(found.Others); n > 0 {
+		out += "\n" + title + " that others work on, on an external/ branch: " + strconv.Itoa(n) + " (" + strings.Join(found.Others, ", ") +
+			"). Do not dispatch them and ask nobody to resume them."
+	}
+	return out
 }
 
 func (r *openingReads) targets(ctx context.Context) string {
