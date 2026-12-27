@@ -161,7 +161,7 @@ func TestTheOpeningWithNothingOpen(t *testing.T) {
 	f.env.Deps.Dispatch = nil
 	f.exec("update project set delivery_enabled = false")
 	got := f.opening()
-	has(t, got, "You are the delivery desk of project qits. ", " Your conversation is new. This is everything that is open for you, read from the platform now.\n\n"+
+	has(t, got, "You are the delivery desk. ", " Your conversation is new. This is everything that is open for you, read from the platform now.\n\n"+
 		nothingOpen+"\n\nRead the ticket behind a line before you act on it. A hold stays until its ticket says that it may go. Then do one whole pass of the delivery loop.")
 	hasNot(t, got, "desk trigger ")
 }

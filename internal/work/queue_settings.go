@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
@@ -102,7 +103,7 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 			return badRequest(fmt.Sprintf("%s must be from 1 to %d", name, x.most))
 		}
 	}
-	return s.inTx(ctx, func(q *store.Queries) error {
+	err := s.inTx(ctx, func(q *store.Queries) error {
 		// Changes wait for each other here; and a pass that runs now writes nothing
 		// more, so that OFF is off at once.
 		if _, err := q.BeginQueuePass(ctx); err != nil {
@@ -129,6 +130,11 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 		return q.AddQueueSetting(ctx, store.AddQueueSettingParams{Mode: to.mode.String(), Open: int32(to.open),
 			WorkersPerWorkspace: int32(to.perWorkspace), ChangedBy: c.Name(), ChangedByName: displayName(c), ChangedAt: s.D.Clock()})
 	})
+	if err == nil {
+		// The texts that speak of the queue; it is set also when the caller has gone.
+		agentconfig.Service{D: s.D}.FollowQueue(context.WithoutCancel(ctx))
+	}
+	return err
 }
 
 // The actions of worker_by_hand.

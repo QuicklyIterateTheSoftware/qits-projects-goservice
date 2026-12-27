@@ -144,7 +144,7 @@ func (s *Service) Opening(ctx context.Context, projectID string) (string, error)
 // message that is only read. A section that cannot be read says so; it never
 // fails the message.
 func (s *Service) opening(ctx context.Context, home store.Project, sent string) string {
-	head := "You are the delivery desk of project " + home.Slug + ". " + guide.Pointer(guide.RenderHash(ctx, s.D, "desk")) +
+	head := "You are the delivery desk. " + guide.Pointer(guide.RenderHash(ctx, s.D, "desk")) +
 		" Your conversation is new. This is everything that is open for you, read from the platform now." + sent
 	ctx, cancel := context.WithTimeout(ctx, openingWithin)
 	defer cancel()

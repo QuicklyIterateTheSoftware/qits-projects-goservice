@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
@@ -77,6 +78,8 @@ func (s Service) KeepQueue(ctx context.Context, interval time.Duration) {
 // PassQueue is one pass. It does nothing while the queue is off or another
 // replica makes one.
 func (s Service) PassQueue(ctx context.Context) error {
+	// What a change of the setting could not write any more.
+	agentconfig.Service{D: s.D}.FollowQueue(ctx)
 	if s.D.Workers == nil || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
 		return nil
 	}

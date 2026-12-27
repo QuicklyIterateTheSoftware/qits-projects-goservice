@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -224,4 +226,33 @@ func TestAnEndDuringAPass(t *testing.T) {
 	u.after(time.Minute)
 	u.pass()
 	want(t, u.holderOf(q[0]), "worker-1")
+}
+
+// The texts that speak of the queue follow a change at once, and a pass repairs
+// what a change could not write, also with the queue off (qits-5423).
+func TestTheTextsFollowTheQueue(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOff)
+	texts := agentconfig.Service{D: u.env.Deps}
+	texts.Boot(t.Context())
+	follows := func(on bool) {
+		t.Helper()
+		for _, r := range agentdefaults.QueueRollouts(on) {
+			c, err := texts.Surface(t.Context(), r.Surface)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want(t, c.SystemPrompt == r.Current, true)
+		}
+	}
+	follows(false)
+	u.sets(m{"mode": "ON"})
+	follows(true)
+	u.sets(m{"mode": "OFF"})
+	follows(false)
+	u.exec(`insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 1, 'x', 'x', now())`)
+	u.pass()
+	follows(true)
+	u.exec(`insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('OFF', 10, 1, 'x', 'x', now())`)
+	u.pass()
+	follows(false)
 }

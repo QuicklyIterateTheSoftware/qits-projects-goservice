@@ -445,7 +445,7 @@ func (s Service) childrenClosed(ctx context.Context, q *store.Queries, r *row, m
 	var refused []string
 	if !m.mayClose(r.ProjectID) {
 		refused = append(refused, "closing to DONE needs a person or the delivery desk; "+m.described()+
-			" is neither — a person closes it from the board or their own qits CLI, or the project's desk does")
+			" is neither — a person closes it from the board or their own qits CLI, or the delivery desk does")
 	}
 	edges, err := q.ListChildren(ctx, r.ID)
 	if err != nil {

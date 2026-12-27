@@ -151,6 +151,8 @@ extracted from the Java classes `AgentSurfaceDefaults` and `DevelopmentGuideDefa
 each text's checksum and their count). At every start the service writes each shipped surface and
 guide part it lacks and rolls an unedited shipped prompt forward to the current text, as Java does.
 The guide reads its parts and each holder's brief from these surfaces.
+A worker reads the variant `project-agent`; its token does not tell it from the agent of one item, so
+`internal/guide` asks qits-workspaces and answers 503 when that does not answer.
 The ad-hoc guide has one more part, fixed in the code, for a caller with `qits:admin-agent` (qits-5065);
 the hash is that of the text the caller gets.
 
@@ -552,6 +554,10 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
 - **Workers by hand**, in every mode: `GET` and `POST /projects/api/workers`, `POST /projects/api/workers/{id}/end`. They pass on to
   qits-workspaces, whose refusals and `heldBecause` are handed through, and `worker_by_hand` keeps who did it. The list names
   the open items an end would release.
+- **The texts follow the setting** (qits-5423): the desk's brief and guide and those of a project agent have parts
+  for the queue, `{{if .Queue}}...{{else}}...{{end}}` in `internal/agentdefaults/texts`. `agentconfig.FollowQueue`
+  stores the form for `ON`, or the other one for `OFF` and `DRY`, after each change, at each start and before each pass; an edited text stays.
+  With `ON` the desk gets no `Slots:` line and is not told of a free slot. What a worker is told at its start is `internal/config/worker_prompt.txt`.
 - **Way back:** `OFF`. The workers and their items stay as they are.
 
 A worker schedules a REFINED item it holds while the project `qits` sets `front_desk.delivery.start_refined`.
