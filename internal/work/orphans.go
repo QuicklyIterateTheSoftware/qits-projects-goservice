@@ -45,8 +45,9 @@ type (
 	Orphan = apigen.OrphanedWork
 )
 
-// orphans are the project's items whose holder is gone, by number; an
-// *assignees.Unavailable when that cannot be known.
+// orphans are the project's items whose holder is gone and that no open
+// external branch holds, by number; an *assignees.Unavailable when that cannot
+// be known.
 func (s Service) orphans(ctx context.Context, p store.Project) ([]store.Entity, error) {
 	rows, err := s.q().ListHeldEntities(ctx, p.ID)
 	if err != nil {
@@ -62,7 +63,7 @@ func (s Service) orphans(ctx context.Context, p store.Project) ([]store.Entity, 
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(rows, func(e store.Entity) bool { return !gone[e.ID] }), nil
+	return s.withoutExternal(ctx, p, slices.DeleteFunc(rows, func(e store.Entity) bool { return !gone[e.ID] }))
 }
 
 // holderOf is the gone holder that r was kept for.
@@ -394,7 +395,7 @@ func (s Service) nameOrphans(ctx context.Context, p store.Project, issueID strin
 }
 
 // orphanIssueDone is why the service resolves its issue.
-const orphanIssueDone = "Nothing is left to answer: each item has a new holder, is unassigned, or is verified or closed."
+const orphanIssueDone = "Nothing is left to answer: each item has a new holder or an open external branch, is unassigned, or is verified or closed."
 
 // closeOrphanIssue resolves the project's issue: it counts no item any more.
 func (s Service) closeOrphanIssue(ctx context.Context, p store.Project, issue store.OrphanedWorkIssue) error {

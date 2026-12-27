@@ -5378,8 +5378,8 @@ func ListOrphanedWork404(body Refusal) ListOrphanedWorkAnswer {
 	return ListOrphanedWorkAnswer{apicall.JSON(404, body)}
 }
 
-// ListOrphanedWork503 answers 503. qits-idp or qits-workspaces does not answer, so it is not
-// known which work is orphaned
+// ListOrphanedWork503 answers 503. qits-idp, qits-workspaces or qits-release does not answer,
+// so it is not known which work is orphaned
 func ListOrphanedWork503(body Refusal) ListOrphanedWorkAnswer {
 	return ListOrphanedWorkAnswer{apicall.JSON(503, body)}
 }

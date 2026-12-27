@@ -230,6 +230,74 @@ func (q *Queries) ListOrphanedWork(ctx context.Context, projectID string) ([]Orp
 	return items, nil
 }
 
+const listStartedWithoutHolder = `-- name: ListStartedWithoutHolder :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at from entity
+where project_id = $1 and archetype in ('EPIC', 'TICKET') and status in ('IMPLEMENTING', 'IMPLEMENTED', 'VERIFYING')
+    and not blocked and btrim(coalesce(assignee, '')) = ''
+order by number
+`
+
+// The project's epics and tickets in work that are not blocked and that nobody holds.
+func (q *Queries) ListStartedWithoutHolder(ctx context.Context, projectID string) ([]Entity, error) {
+	rows, err := q.db.Query(ctx, listStartedWithoutHolder, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Entity
+	for rows.Next() {
+		var i Entity
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
+			&i.ReturnedAt,
+			&i.ReleaseDueAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nameOrphanedWork = `-- name: NameOrphanedWork :execrows
 update orphaned_work set issue_id = $1::text where entity_id = any($2::text[]) and issue_id is null
 `

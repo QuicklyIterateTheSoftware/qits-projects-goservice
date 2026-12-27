@@ -455,7 +455,11 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **Orphaned work** (qits-5036, `internal/assignees/gone.go`, `internal/work/orphans.go`): an item that is
   assigned, is not VERIFIED, DONE or DROPPED, and whose holder is gone: the user is deleted, the agent is
   not ACTIVE any more, or a name without an id is nobody's. `GET /projects/{project}/work/orphaned` lists
-  it at once; when qits-idp or qits-workspaces does not answer, it is a 503 and nothing counts as orphaned.
+  it at once; when qits-idp, qits-workspaces or qits-release does not answer, it is a 503 and nothing counts
+  as orphaned. An item with an open branch `external/<id>` or `external/<id>-…` is held by whoever works
+  there, mostly the owner's own session (qits-5515, `internal/work/withoutholder.go`), so it is left out:
+  the delivery ledger has a row of the branch that is not LIVE or WITHDRAWN, and it was not given up.
+  `Service.WithoutHolder` are these orphans of all projects and the started items that nobody holds.
   A sweep (one replica at a time) keeps since when each holder is gone (`orphaned_work`) and files one
   issue per project (`orphaned_work_issue`) about the items gone for an hour. Comments name the items;
   the description states how many. The service resolves the issue when none is left. When somebody else
