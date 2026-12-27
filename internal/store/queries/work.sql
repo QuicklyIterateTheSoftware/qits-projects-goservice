@@ -45,7 +45,7 @@ from entity where project_id = @project_id order by created_at, id;
 
 -- name: ListEntityRowsByStatus :many
 -- The rows of ListProjectEntityRows of every project with this archetype and
--- status (qits-5417), at most @most. The app asks for the open issues on every
+-- status (qits-5417), newest first, at most @most. The app asks for the open issues on every
 -- page: plain equality, so that a generic plan too finds them by the index.
 -- What a deleted project left behind is not among them.
 select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
@@ -59,7 +59,7 @@ from entity
 where archetype = @archetype and status = @status
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
     and exists (select 1 from project p where p.id = entity.project_id)
-order by created_at, id limit sqlc.narg('most')::bigint;
+order by created_at desc, id desc limit sqlc.narg('most')::bigint;
 
 -- name: ListEntityRows :many
 -- ListEntityRowsByStatus with any of the filters left out.
@@ -75,7 +75,7 @@ where (sqlc.narg('archetype')::text is null or archetype = sqlc.narg('archetype'
     and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
     and exists (select 1 from project p where p.id = entity.project_id)
-order by created_at, id limit sqlc.narg('most')::bigint;
+order by created_at desc, id desc limit sqlc.narg('most')::bigint;
 
 -- name: ListProjectRoots :many
 -- A project's roots but its issues: the siblings a root's priority ranks among.

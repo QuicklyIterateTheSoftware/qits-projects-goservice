@@ -56,17 +56,17 @@ func TestWhatOneHoldsInEveryProject(t *testing.T) {
 	f.must(200, "PATCH", "/work/"+b, f.admin, m{"priority": 5, "needs": []any{item(other, "DONE")}})
 
 	for query, want := range map[string][]string{
-		fox:                                 {a, b, done, dropped},
-		strings.ToUpper(fox):                {a, b, done, dropped},
+		fox:                                 {dropped, done, b, a},
+		strings.ToUpper(fox):                {dropped, done, b, a},
 		hen:                                 {other},
 		nobody:                              {},
-		fox + "&active=true":                {a, b},
+		fox + "&active=true":                {b, a},
 		fox + "&active=true&order=priority": {b, a},
 		fox + "&order=priority&limit=1":     {b},
-		fox + "&limit=3":                    {a, b, done},
+		fox + "&limit=3":                    {dropped, done, b},
 		fox + "&status=DROPPED":             {dropped},
 		fox + "&archetype=EPIC":             {},
-		fox + "&archetype=ticket&status=REPORTED": {a, b},
+		fox + "&archetype=ticket&status=REPORTED": {b, a},
 	} {
 		if got := f.heldBy(query); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", query, got, want)

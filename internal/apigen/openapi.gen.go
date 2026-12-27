@@ -2604,9 +2604,11 @@ type WorkEntityWorkspaces struct {
 	Workspaces []WorkspaceReferenceDto `json:"workspaces"`
 }
 
-// WorkList: A project's work entities, in tree order.
+// WorkList: Work entities: a project's in tree order, or those of all projects, newest first.
 type WorkList struct {
-	Entities []EntitySummary `json:"entities"`
+	// true: the limit left out items that match the filters too. Absent when the list is whole.
+	Truncated *bool           `json:"truncated,omitempty"`
+	Entities  []EntitySummary `json:"entities"`
 }
 
 // WorkNeedWrite: One thing this work waits for, of one of four kinds (qits-5194). A work
@@ -6301,7 +6303,7 @@ func (e *ListWorkOrder) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// Order is the query parameter order. priority: the backlog order instead of oldest first —
+// Order is the query parameter order. priority: the backlog order instead of newest first —
 // bugs first, then priority (highest first), then oldest by createdAt, then id.
 func (c ListWorkCall) Order() (ListWorkOrder, error) {
 	return apicall.OrZero(c.isListWorkCall, "query", "order", ParseListWorkOrder)
