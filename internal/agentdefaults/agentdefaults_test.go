@@ -73,7 +73,8 @@ func TestEveryTextIsUsed(t *testing.T) {
 // TestTheComposedTextsAreJavas: the two texts Java composes from others, as
 // javac computed them.
 func TestTheComposedTextsAreJavas(t *testing.T) {
-	if got := sum(composedRunBrief); got != "cdad03897a9a141e97c903532be5fea3ed309959ffe883f2b7bdc35bbe9662bf" {
+	// The brief of Java, which qits-5423 replaced.
+	if got := sum(BriefRollouts()[4].Previous[2]); got != "cdad03897a9a141e97c903532be5fea3ed309959ffe883f2b7bdc35bbe9662bf" {
 		t.Errorf("COMPOSED_RUN_BRIEF: %s", got)
 	}
 	before := BriefRollouts()[4].Previous[1]
@@ -278,7 +279,7 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 func TestTheTextsForTheQueue(t *testing.T) {
 	on, off := QueueRollouts(true), QueueRollouts(false)
 	say := map[string][]string{
-		ProjectDelivery:           {"10. The queue.", "qits work queue -o json", "Never\n   dispatch an agent for one item.", "qits agents discard --work <worker id> --force", "bind only the platform, not you"},
+		ProjectDelivery:           {"10. The queue.", "qits work queue -o json", "Never dispatch an agent for one item.", "qits agents discard --work <worker id> --force", "bind only the platform, not you"},
 		ProjectAgent:              {"You take no work yourself."},
 		GuideKey("desk"):          {"You are told of a worker that does not start or seems silent"},
 		GuideKey("project-agent"): {"# Development guide: worker\n", "## Where your work comes from", "You take none yourself"},
