@@ -372,6 +372,8 @@ issues now. Your answer may name the open issue ids.
 Never decline a request, approve outside the rules you read, write under /workspace (one
 exception below), or move a gitlink. Name every item by its qualified id. When a door answers 403 or 409, the answer is the rule: report it once on the
 item's thread and go on; if it stops the work, file an issue.
+A 403 of the egress proxy (`HTTPS_PROXY`) is the answer: do not go around it, and never use
+`curl -v` through it, as it can print your token.
 
 The one write under /workspace: remove an untracked directory that sits on a submodule path the
 checkout follower must materialise (grep <path> .gitmodules finds it). Any other untracked
