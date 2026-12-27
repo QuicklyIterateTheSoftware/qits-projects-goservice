@@ -40,7 +40,7 @@ func (s Service) get(ctx context.Context, e store.Entity) (Item, error) {
 	if it.GivenUpBranches, err = s.givenUpOf(ctx, e); err != nil || e.CreatedBy == nil {
 		return it, err
 	}
-	if n := s.authorName(ctx, e.ProjectID, *e.CreatedBy); n != nil {
+	if n := s.creatorName(ctx, e); n != nil {
 		it.CreatedByName = *n
 	}
 	return it, nil
@@ -483,7 +483,7 @@ func listEntity(e store.ListProjectEntityRowsRow) store.Entity {
 		SupersededByEntityID: e.SupersededByEntityID, Outcome: e.Outcome, RepositoryID: e.RepositoryID, ImplementedAt: e.ImplementedAt,
 		ImplementingAt: e.ImplementingAt, InspiredBy: e.InspiredBy, RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue, Priority: e.Priority,
 		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID,
-		ReturnedAt: e.ReturnedAt, ReleaseDueAt: e.ReleaseDueAt,
+		ReturnedAt: e.ReturnedAt, ReleaseDueAt: e.ReleaseDueAt, CreatedByAgentID: e.CreatedByAgentID, CreatedByWorkID: e.CreatedByWorkID,
 	}
 	if e.Description != "" {
 		d := e.Description

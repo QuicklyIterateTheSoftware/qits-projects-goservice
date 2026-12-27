@@ -545,10 +545,12 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **Not twice**: a branch that a request carries, in any state that is no end (FAILED, CONFLICTED and
   REJECTED too), or whose commit is released, is not asked for. One replica at a time asks for an item, by a
   row with an end (`item_release`) and no connection held; qits-release puts a second ask on the open
-  request. A withdrawn request holds, also after a push, until the item is moved to VERIFIED anew. One
-  withdrawn before the item's first move to VERIFIED holds at that move too.
+  request. A withdrawn request holds, also after a push, and its holder is told, until the item is moved to
+  VERIFIED anew. One withdrawn before the first move to VERIFIED holds at that move too, unless the one who
+  makes the move withdrew it. qits-release names who did only where no reason was given: with a reason it holds.
+  A branch that adds nothing to main and never had a request needs none.
 - **What holds the release**: the tag `reserved for human`, a block, and a need that is not met, also for
-  what an agent reported. The thread says so once, and the pass asks when it is over. For an item without an
+  what an agent reported; but not the need that a branch is LIVE which this release asks for. The thread says so once, and the pass asks when it is over. For an item without an
   agent, what else is in the way goes to its holder and `@desk`, and a ticket with nothing to release is
   DONE by the next pass, not in the move.
 - **An item that was VERIFIED before this** has no `release_due_at`: only what its agents reported is asked for,

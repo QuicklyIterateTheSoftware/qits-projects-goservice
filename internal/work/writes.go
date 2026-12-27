@@ -122,7 +122,7 @@ func save(ctx context.Context, q *store.Queries, e store.Entity) error {
 		CreatedBy: e.CreatedBy, SupersededByEntityID: e.SupersededByEntityID, Outcome: e.Outcome,
 		RepositoryID: e.RepositoryID, ImplementedAt: e.ImplementedAt, ImplementingAt: e.ImplementingAt,
 		InspiredBy: e.InspiredBy, RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue, Priority: e.Priority,
-		UpdatedAt: e.UpdatedAt, ReleaseDueAt: e.ReleaseDueAt,
+		UpdatedAt: e.UpdatedAt, ReleaseDueAt: e.ReleaseDueAt, CreatedByAgentID: e.CreatedByAgentID, CreatedByWorkID: e.CreatedByWorkID,
 	})
 }
 

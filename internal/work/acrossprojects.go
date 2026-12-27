@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -318,12 +319,8 @@ func (s Service) release(ctx context.Context, v verifiedItems) (app.Released, er
 		out.Failed, out.Cause = out.Failed || r.Failed, errors.Join(out.Cause, r.Cause)
 		out.NothingToRelease = out.NothingToRelease && r.NothingToRelease
 		out.Waiting, out.Taken = out.Waiting || r.Waiting, append(out.Taken, r.Taken...)
-		for b, commit := range r.Heads {
-			if out.Heads == nil {
-				out.Heads = map[app.ItemBranch]string{}
-			}
-			out.Heads[b] = commit
-		}
+		out.Withdrawn = append(out.Withdrawn, r.Withdrawn...)
+		out.Heads, out.Reopened = merged(out.Heads, r.Heads), merged(out.Reopened, r.Reopened)
 	}
 	if v.ledger != nil {
 		unknown := app.Released{Failed: true, Cause: v.ledger}
@@ -346,6 +343,13 @@ func (s Service) release(ctx context.Context, v verifiedItems) (app.Released, er
 		out.Sentence = "Nothing was left to release for this " + strings.ToLower(v.own.Archetype) + "."
 	}
 	return out, nil
+}
+
+func merged(a, b map[app.ItemBranch]string) map[app.ItemBranch]string {
+	out := map[app.ItemBranch]string{}
+	maps.Copy(out, a)
+	maps.Copy(out, b)
+	return out
 }
 
 // releasedEverywhere is why e, with branches in the projects of others too, is

@@ -696,7 +696,7 @@ func writeEntry(r *row, e *entry, now time.Time) {
 		r.Criteria = slices.Clone(criteria)
 	}
 	if !spec.Permits(apigen.EntityPropertyCreatedBy) {
-		r.CreatedBy = nil
+		r.CreatedBy, r.CreatedByAgentID, r.CreatedByWorkID = nil, nil, nil
 	}
 	r.SlugScope = r.ProjectID
 	if e.parent != nil {

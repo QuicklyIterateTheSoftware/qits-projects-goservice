@@ -42,7 +42,7 @@ func agentOf(c caller.Caller) string {
 }
 
 // authorWork is the id of the work item the caller's agent works on, which a
-// comment is stored with; nil for none (Java CallerAgents.workOf).
+// comment and a new item are stored with; nil for none (Java CallerAgents.workOf).
 // qits-workspaces names the item, and this service's own rows say its id.
 func (s Service) authorWork(ctx context.Context, c caller.Caller) *string {
 	a := agentOf(c)
@@ -55,7 +55,7 @@ func (s Service) authorWork(ctx context.Context, c caller.Caller) *string {
 	}
 	e, err := resolve.Entity(ctx, s.q(), w)
 	if err != nil {
-		s.D.Log.Warn("could not find the work item qits-workspaces names for an agent; its comment names none", "agent", a, "work", w,
+		s.D.Log.Warn("could not find the work item qits-workspaces names for an agent; what it writes names none", "agent", a, "work", w,
 			"error", err)
 		return nil
 	}
@@ -140,13 +140,46 @@ func (s Service) authorName(ctx context.Context, projectID, author string) *stri
 		return &name
 	}
 	if uuidShape.MatchString(author) {
-		if a, err := s.D.Agents().AdhocAgent(ctx, author); err == nil && a != nil && a.Name != "" {
-			return &a.Name
-		}
-		return nil
+		return s.adhocName(ctx, author)
 	}
 	return readable(&author)
 }
+
+// adhocName is the name of the ad-hoc agent; nil for another one, and when
+// qits-workspaces does not say.
+func (s Service) adhocName(ctx context.Context, agentID string) *string {
+	if a, err := s.D.Agents().AdhocAgent(ctx, agentID); err == nil && a != nil && a.Name != "" {
+		return &a.Name
+	}
+	return nil
+}
+
+// creatorName is how people know who created e, whose CreatedBy is set: the
+// item its agent worked on, else authorName. Where that knows only the token of
+// an agent, the ad-hoc agent's name or "an agent": a token says nothing to a
+// reader (qits-5164).
+func (s Service) creatorName(ctx context.Context, e store.Entity) *string {
+	if w := e.CreatedByWorkID; w != nil {
+		if q := s.qualifiedWorks(ctx, []string{*w})[*w]; q != "" {
+			n := agentOn(q)
+			return &n
+		}
+	}
+	name := s.authorName(ctx, e.ProjectID, *e.CreatedBy)
+	if !strings.HasPrefix(*e.CreatedBy, "tok-") || (name != nil && !strings.HasPrefix(*name, "tok-")) {
+		return name
+	}
+	if e.CreatedByAgentID != nil {
+		if n := s.adhocName(ctx, *e.CreatedByAgentID); n != nil {
+			return n
+		}
+	}
+	unknown := "an agent"
+	return &unknown
+}
+
+// agentOn is how a text names the agent that works on the item.
+func agentOn(qualifiedID string) string { return qualifiedID + "'s agent" }
 
 // commentsWire are the thread as c reads it, each author's work item
 // qualified in one pass.
@@ -285,7 +318,7 @@ func (s Service) tellTheAgent(ctx context.Context, c caller.Caller, e store.Enti
 		who = *n
 	}
 	if written.AuthorAgentOf != nil {
-		who = *written.AuthorAgentOf + "'s agent"
+		who = agentOn(*written.AuthorAgentOf)
 	}
 	on := e.ID
 	if q := qualify(slug, e.Number); q != nil {

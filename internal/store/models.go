@@ -217,6 +217,8 @@ type Entity struct {
 	AssigneeID           *string
 	ReturnedAt           *time.Time
 	ReleaseDueAt         *time.Time
+	CreatedByAgentID     *string
+	CreatedByWorkID      *string
 }
 
 type EntityAcceptanceCriterion struct {
@@ -329,6 +331,7 @@ type ItemReleaseBranch struct {
 	Branch       string
 	CommitSha    *string
 	TakenAt      *time.Time
+	Reopens      *string
 }
 
 type NamedAgent struct {

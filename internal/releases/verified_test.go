@@ -208,6 +208,20 @@ func TestWhereABranchStandsDecides(t *testing.T) {
 	}
 }
 
+// The pass asks anew for the very request that the move allowed it to, and for
+// no other one that was withdrawn since.
+func TestThePassAsksAnewForTheOneRequestOfTheMove(t *testing.T) {
+	for reopens, asked := range map[string]bool{"sub-rr-1": true, "sub-rr-0": false} {
+		p, c, item := verified(t, "sub")
+		p.steps["sub "+b1], p.requests["sub "+b1] = "WITHDRAWN", request("WITHDRAWN", "Withdrawn by dana", "c1")
+		item.Again, item.Reopen = true, map[app.ItemBranch]string{{RepositoryID: "sub", Branch: b1}: reopens}
+		got, err := c.ReleaseVerified(context.Background(), item)
+		if err != nil || (len(p.posts) == 1) != asked || (len(got.Withdrawn) == 0) != asked {
+			t.Errorf("%s: %+v %v, asked for %v", reopens, got, err, p.posts)
+		}
+	}
+}
+
 // The wrapper's branch that is gone after its request was withdrawn proves
 // nothing to the pass (the UNPROVEN closing): it is named, not closed.
 func TestAWithdrawnWrapperWhoseBranchIsGoneIsNamed(t *testing.T) {

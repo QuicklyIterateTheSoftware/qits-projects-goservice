@@ -127,6 +127,10 @@ type target struct{ repoID, branch string }
 func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (app.Released, error) {
 	var out app.Released
 	hold := func(format string, args ...any) { out.Held = append(out.Held, fmt.Sprintf(format, args...)) }
+	withdrew := func(format string, args ...any) {
+		hold(format, args...)
+		out.Withdrawn = append(out.Withdrawn, out.Held[len(out.Held)-1])
+	}
 	fail := func(cause error, format string, args ...any) {
 		hold(format, args...)
 		out.Failed, out.Cause = true, errors.Join(out.Cause, cause)
@@ -267,13 +271,23 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		}
 		row, err := rowOf(t)
 		var where standing
-		var qid string
+		var qid, detail string
 		if err == nil {
-			where, qid, err = c.standingOf(ctx, item.ProjectID, t, row, head, exists)
+			where, qid, detail, err = c.standingOf(ctx, item.ProjectID, t, row, head, exists)
 		}
 		if err != nil {
 			fail(err, unreadLedger, at(t.branch))
 			continue
+		}
+		// This move asks anew for what the one who makes it withdrew, and, when
+		// it is not the first one, for any other. A withdrawal with a reason does
+		// not say whose it is.
+		if where == withdrawn && exists && ours[t] && !item.Again &&
+			(detail == withdrawnBy+item.Requester || !slices.Contains(item.FirstTime, branch)) {
+			if out.Reopened == nil {
+				out.Reopened = map[app.ItemBranch]string{}
+			}
+			out.Reopened[branch] = qid
 		}
 		switch {
 		case where == settled:
@@ -285,13 +299,13 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			carried = append(carried, fmt.Sprintf("`%s` (%s)", qid, at(t.branch)))
 			continue
 		case where == withdrawn && !exists && t == wrapper && !moved:
-			hold("Release request `%s` of %s was withdrawn and the branch is gone, which does not say that its work reached main."+
+			withdrew("Release request `%s` of %s was withdrawn and the branch is gone, which does not say that its work reached main."+
 				" Push the branch again and ask for its release, or drop the item.", qid, at(t.branch))
 			continue
 		case !exists:
 			continue
-		case where == withdrawn && (item.Again || !ours[t] || slices.Contains(item.FirstTime, branch)):
-			hold("Release request `%s` of `%s` in repository `%s` was withdrawn, so the platform does not ask for it again."+
+		case where == withdrawn && cmp.Or(out.Reopened[branch], item.Reopen[branch]) != qid:
+			withdrew("Release request `%s` of `%s` in repository `%s` was withdrawn, so the platform does not ask for it again."+
 				" Ask for its release, or "+unwanted+" if it needs none.", qid, t.branch, shown(t.repoID))
 			continue
 		case late[t] || ours[t] && item.Commits[branch] != "" && head.Sha != "" && head.Sha != item.Commits[branch]:
@@ -385,9 +399,8 @@ const (
 // requests that name it, and the request concerned. head is the branch at the
 // git host; its commit may be unknown. A new request for a commit that is released already would
 // be a second one: qits-release looks for open requests only.
-func (c *Client) standingOf(ctx context.Context, projectID string, t target, row *deliveryRow, head githost.Branch, exists bool) (standing, string, error) {
+func (c *Client) standingOf(ctx context.Context, projectID string, t target, row *deliveryRow, head githost.Branch, exists bool) (where standing, qid, detail string, err error) {
 	var ended *requestSummary
-	var qid string
 	switch {
 	case row != nil && row.Step == "PUSHED" && !exists:
 	// A row that does not name its request says too little, and a push makes
@@ -395,14 +408,14 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 	case row == nil || row.QualifiedID == nil || row.Step == "PUSHED":
 		reqs, err := c.listRepositoryRequests(ctx, t.repoID, "all")
 		if err != nil {
-			return unasked, "", err
+			return unasked, "", "", err
 		}
 		for _, r := range reqs { // the ended ones newest first
 			if !slices.ContainsFunc(r.Sources, func(s requestSource) bool { return s.Name == t.branch }) {
 				continue
 			}
 			if !endedState(r.State) {
-				return underway, r.QualifiedID, nil
+				return underway, r.QualifiedID, "", nil
 			}
 			if ended == nil {
 				ended = &r
@@ -413,7 +426,7 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 		}
 		qid = ended.QualifiedID
 	case row.Step == "LIVE" && !exists:
-		return settled, "", nil
+		return settled, "", "", nil
 	case row.Step == "LIVE" || row.Step == "WITHDRAWN":
 		qid = *row.QualifiedID
 		ended = &requestSummary{State: "FINALIZED"}
@@ -422,19 +435,19 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 		}
 		r, err := c.projectRequest(ctx, projectID, qid)
 		if err != nil {
-			return unasked, "", err
+			return unasked, "", "", err
 		}
 		if r != nil {
 			ended.Detail, ended.Sources = r.Detail, r.Sources
 		}
 	default:
-		return underway, *row.QualifiedID, nil
+		return underway, *row.QualifiedID, "", nil
 	}
 	if ended == nil {
-		if !exists {
-			return settled, "", nil
+		if !exists || head.Ahead != nil && *head.Ahead == 0 { // it adds nothing to main
+			return settled, "", "", nil
 		}
-		return unasked, "", nil
+		return unasked, "", "", nil
 	}
 	// A branch that only took main in after its release has another commit, and
 	// nothing to release.
@@ -443,11 +456,11 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 	})
 	switch {
 	case ended.State == "FINALIZED" && same, ended.State == "WITHDRAWN" && withdrawnEmpty(ended.Detail) && same:
-		return settled, qid, nil
+		return settled, qid, "", nil
 	case ended.State == "WITHDRAWN" && !withdrawnEmpty(ended.Detail):
-		return withdrawn, qid, nil
+		return withdrawn, qid, ended.Detail, nil
 	}
-	return unasked, qid, nil
+	return unasked, qid, "", nil
 }
 
 // WrapperEnded checks whether the wrapper release request carrying branch has
@@ -728,6 +741,10 @@ const javaEmptyWrapperWithdrawn = "Withdrawn: the fold adds nothing to main and 
 // emptyFoldWithdrawn begins what both services write on a request whose fold
 // added nothing to main (qits-release's EmptyFoldReason, qits-3995).
 const emptyFoldWithdrawn = "Withdrawn: the fold adds nothing to main"
+
+// withdrawnBy begins the detail that qits-release writes on a request withdrawn
+// without a reason; the principal's name follows.
+const withdrawnBy = "Withdrawn by "
 
 // withdrawnEmpty is whether a WITHDRAWN request's detail says it was
 // withdrawn as the empty wrapper.

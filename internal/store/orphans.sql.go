@@ -61,7 +61,7 @@ func (q *Queries) InsertOrphanedWorkIssue(ctx context.Context, arg InsertOrphane
 }
 
 const listEntitiesHeldByAgent = `-- name: ListEntitiesHeldByAgent :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at from entity
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at, created_by_agent_id, created_by_work_id from entity
 where assignee_type = 'AGENT' and assignee_id::text = lower($1::text) and status not in ('VERIFIED', 'DONE', 'DROPPED')
 order by project_id, number
 `
@@ -116,6 +116,8 @@ func (q *Queries) ListEntitiesHeldByAgent(ctx context.Context, agentID string) (
 			&i.AssigneeID,
 			&i.ReturnedAt,
 			&i.ReleaseDueAt,
+			&i.CreatedByAgentID,
+			&i.CreatedByWorkID,
 		); err != nil {
 			return nil, err
 		}
@@ -129,7 +131,7 @@ func (q *Queries) ListEntitiesHeldByAgent(ctx context.Context, agentID string) (
 
 const listHeldEntities = `-- name: ListHeldEntities :many
 
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at from entity
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at, created_by_agent_id, created_by_work_id from entity
 where project_id = $1 and btrim(coalesce(assignee, '')) <> '' and status not in ('VERIFIED', 'DONE', 'DROPPED')
 order by number
 `
@@ -185,6 +187,8 @@ func (q *Queries) ListHeldEntities(ctx context.Context, projectID string) ([]Ent
 			&i.AssigneeID,
 			&i.ReturnedAt,
 			&i.ReleaseDueAt,
+			&i.CreatedByAgentID,
+			&i.CreatedByWorkID,
 		); err != nil {
 			return nil, err
 		}
@@ -231,7 +235,7 @@ func (q *Queries) ListOrphanedWork(ctx context.Context, projectID string) ([]Orp
 }
 
 const listStartedWithoutHolder = `-- name: ListStartedWithoutHolder :many
-select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at from entity
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope, description, status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since, agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed, created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by, related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at, created_by_agent_id, created_by_work_id from entity
 where project_id = $1 and archetype in ('EPIC', 'TICKET') and status in ('IMPLEMENTING', 'IMPLEMENTED', 'VERIFYING')
     and not blocked and btrim(coalesce(assignee, '')) = ''
 order by number
@@ -287,6 +291,8 @@ func (q *Queries) ListStartedWithoutHolder(ctx context.Context, projectID string
 			&i.AssigneeID,
 			&i.ReturnedAt,
 			&i.ReleaseDueAt,
+			&i.CreatedByAgentID,
+			&i.CreatedByWorkID,
 		); err != nil {
 			return nil, err
 		}

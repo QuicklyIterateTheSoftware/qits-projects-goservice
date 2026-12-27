@@ -258,7 +258,7 @@ func (c *Client) WorkOf(ctx context.Context, agentID string) string {
 		return ""
 	}
 	couldNot := func(reason string, args ...any) string {
-		c.log().Warn("could not find the work item of an agent; its comment names none", append([]any{"agent", agentID, "reason", reason}, args...)...)
+		c.log().Warn("could not find the work item of an agent; what it writes names none", append([]any{"agent", agentID, "reason", reason}, args...)...)
 		return ""
 	}
 	status, body, err := c.do(ctx, agentTimeout, http.MethodGet, "/workspaces/api/agents/"+url.PathEscape(agentID), nil)
