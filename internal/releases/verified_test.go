@@ -25,6 +25,7 @@ type platform struct {
 	project  string // the project's requests, JSON; "" answers 502
 	posts    []string
 	names    map[string]string // the repositories' names in the ledger, by id
+	at       map[string]string // the row's request, when the list has another one
 }
 
 func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +52,14 @@ func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "projects/p1/release-requests":
 		_, _ = w.Write([]byte(`{"requests":` + p.project + `}`))
 	case strings.HasPrefix(path, "projects/p1/release-requests/"):
-		_, _ = w.Write([]byte(`{"request":` + p.requests[strings.TrimSuffix(strings.TrimPrefix(path, "projects/p1/release-requests/"), "-rr-1")+" "+b1] + `}`))
+		key := strings.TrimSuffix(strings.TrimPrefix(path, "projects/p1/release-requests/"), "-rr-1") + " " + b1
+		answer := p.requests[key]
+		if at := p.at[key]; at != "" {
+			answer = at
+		} else if answer == "" { // a request like any other that is on its way
+			answer = request("PENDING", "", "c1")
+		}
+		_, _ = w.Write([]byte(`{"request":` + answer + `}`))
 	default:
 		repo := strings.TrimSuffix(strings.TrimPrefix(path, "repositories/"), "/release-requests")
 		if r.Method == http.MethodGet {
@@ -390,5 +398,46 @@ func TestAGivenUpBranchIsSettledWhileItIsGone(t *testing.T) {
 	p.project = fmt.Sprintf(`[{"qualifiedId":"other-rr-1","state":"SOMETHING_NEW","sources":[{"name":%q}]}]`, b1)
 	if got, err := c.ReleaseVerified(context.Background(), item); err != nil || got.NothingToRelease {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+// A branch that its request carries no more is not on its way, though its row
+// still says so (qits-5549): deleted, it is named, unless its work was released
+// or main has it; there again, it is judged anew.
+func TestABranchThatItsRequestCarriesNoMore(t *testing.T) {
+	const emptyFold = "Withdrawn: the fold adds nothing to main"
+	without := func(state string) string {
+		return `{"qualifiedId":"sub-rr-1","state":"` + state + `","sources":[{"name":"main","headSha":"m"},{"name":"ticket/qits-2","headSha":"c9"}]}`
+	}
+	for name, tc := range map[string]struct {
+		step, at, older      string
+		there                bool
+		held, asked, nothing bool
+	}{
+		"finalized without it":                 {step: "JOINED", at: without("FINALIZED"), held: true},
+		"withdrawn, as it was deleted":         {step: "JOINED", at: without("WITHDRAWN"), held: true},
+		"open without it":                      {step: "CONFLICTED", at: without("PENDING"), held: true},
+		"an older request says nothing of it":  {step: "JOINED", at: without("FINALIZED"), older: request("WITHDRAWN", emptyFold, "c0"), held: true},
+		"on its way":                           {step: "JOINED", at: request("PENDING", "", "c1")},
+		"there again":                          {step: "JOINED", at: without("FINALIZED"), there: true, asked: true},
+		"there again, as it was released":      {step: "JOINED", at: without("FINALIZED"), older: request("FINALIZED", "", "c1"), there: true, nothing: true},
+		"released, and deleted before its end": {step: "RELEASED", at: request("RELEASED", "", "c1")},
+	} {
+		p, c, item := verified(t, "sub")
+		p.steps["sub "+b1], p.at = tc.step, map[string]string{"sub " + b1: tc.at}
+		if tc.older != "" {
+			p.requests["sub "+b1] = tc.older
+		}
+		if !tc.there {
+			c.Githost = fakeBranches{"sub": {{Name: "main", Sha: "m"}}}
+		}
+		item.Again = true
+		got, err := c.ReleaseVerified(context.Background(), item)
+		if err != nil || got.Failed || got.NothingToRelease != tc.nothing || (len(got.Held) == 1) != tc.held || (len(p.posts) == 1) != tc.asked {
+			t.Errorf("%s: %+v %v, asked for %v", name, got, err, p.posts)
+		}
+		if tc.held && (len(got.Withdrawn) != 1 || !strings.Contains(strings.Join(got.Held, ""), "`"+b1+"` in repository `sub` was deleted while release request `sub-rr-1`")) {
+			t.Errorf("%s: said %q", name, got.Held)
+		}
 	}
 }

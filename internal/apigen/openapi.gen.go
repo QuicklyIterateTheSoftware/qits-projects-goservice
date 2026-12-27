@@ -629,6 +629,15 @@ type DeskTriggerMessage struct {
 	Events []DeskTriggerEvent `json:"events"`
 }
 
+// DeskOpening: The opening message of the platform's delivery desk, as it is now.
+type DeskOpening struct {
+	// The text the desk would get, but for the name of its trigger message. Empty for another
+	// project than the platform's own
+	Message string `json:"message"`
+	// When it was read
+	ComposedAt time.Time `json:"composedAt"`
+}
+
 // DeskTriggerMessages: A project's desk trigger messages, newest first by openedAt.
 type DeskTriggerMessages struct {
 	Messages []DeskTriggerMessage `json:"messages"`
@@ -4974,6 +4983,44 @@ func GetProjectDelivery404(body Refusal) GetProjectDeliveryAnswer {
 	return GetProjectDeliveryAnswer{apicall.JSON(404, body)}
 }
 
+// OpGetDeskOpening is the operation getDeskOpening.
+var OpGetDeskOpening = apicall.Operation{ID: "getDeskOpening", Pattern: "GET /projects/api/projects/{projectId}/desk-opening"}
+
+// GetDeskOpeningCall is a call of getDeskOpening.
+type GetDeskOpeningCall struct{ isGetDeskOpeningCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c GetDeskOpeningCall) ProjectID() string {
+	return c.isGetDeskOpeningCall.Text("path", "projectId")
+}
+
+// GetDeskOpeningAnswer is an answer of getDeskOpening. Only the functions below make one.
+type GetDeskOpeningAnswer struct{ isGetDeskOpeningAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GetDeskOpeningAnswer) With(name, value string) GetDeskOpeningAnswer {
+	return GetDeskOpeningAnswer{a.isGetDeskOpeningAnswer.With(name, value)}
+}
+
+// GetDeskOpening200 answers 200. OK
+func GetDeskOpening200(body DeskOpening) GetDeskOpeningAnswer {
+	return GetDeskOpeningAnswer{apicall.JSON(200, body)}
+}
+
+// GetDeskOpening401 answers 401. Not Authorized
+func GetDeskOpening401() GetDeskOpeningAnswer { return GetDeskOpeningAnswer{apicall.Empty(401)} }
+
+// GetDeskOpening403 answers 403. A token without qits:admin, qits:admin-agent or qits:system,
+// outside its own project
+func GetDeskOpening403(body Refusal) GetDeskOpeningAnswer {
+	return GetDeskOpeningAnswer{apicall.JSON(403, body)}
+}
+
+// GetDeskOpening404 answers 404. It is not there
+func GetDeskOpening404(body Refusal) GetDeskOpeningAnswer {
+	return GetDeskOpeningAnswer{apicall.JSON(404, body)}
+}
+
 // OpListDeskTriggerMessages is the operation listDeskTriggerMessages.
 var OpListDeskTriggerMessages = apicall.Operation{ID: "listDeskTriggerMessages", Pattern: "GET /projects/api/projects/{projectId}/desk-triggers"}
 
@@ -5449,8 +5496,8 @@ func ListOrphanedWork404(body Refusal) ListOrphanedWorkAnswer {
 	return ListOrphanedWorkAnswer{apicall.JSON(404, body)}
 }
 
-// ListOrphanedWork503 answers 503. qits-idp or qits-workspaces does not answer, so it is not
-// known which work is orphaned
+// ListOrphanedWork503 answers 503. qits-idp, qits-workspaces or qits-release does not answer,
+// so it is not known which work is orphaned
 func ListOrphanedWork503(body Refusal) ListOrphanedWorkAnswer {
 	return ListOrphanedWorkAnswer{apicall.JSON(503, body)}
 }
@@ -9115,6 +9162,9 @@ func RegisterProjectAgentsController(mux apicall.Mux, h ProjectAgentsControllerE
 
 // ProjectDeskTriggersControllerEndpoints are the operations of the tag Project Desk Triggers Controller.
 type ProjectDeskTriggersControllerEndpoints interface {
+	// GetDeskOpening answers GET /projects/api/projects/{projectId}/desk-opening.
+	// The message that a delivery desk without its conversation gets
+	GetDeskOpening(ctx context.Context, call GetDeskOpeningCall) (GetDeskOpeningAnswer, error)
 	// ListDeskTriggerMessages answers GET /projects/api/projects/{projectId}/desk-triggers.
 	// The messages the project's delivery desk was sent by its desk triggers
 	ListDeskTriggerMessages(ctx context.Context, call ListDeskTriggerMessagesCall) (ListDeskTriggerMessagesAnswer, error)
@@ -9123,6 +9173,10 @@ type ProjectDeskTriggersControllerEndpoints interface {
 // RegisterProjectDeskTriggersController registers them on mux, each behind gate. fail is the body of a 500.
 // options, one at most, say how calls are read and answers written.
 func RegisterProjectDeskTriggersController(mux apicall.Mux, h ProjectDeskTriggersControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpGetDeskOpening.Pattern, gate(OpGetDeskOpening, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GetDeskOpening(ctx, GetDeskOpeningCall{c})
+		return a.isGetDeskOpeningAnswer, err
+	}, options...)))
 	mux.Handle(OpListDeskTriggerMessages.Pattern, gate(OpListDeskTriggerMessages, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListDeskTriggerMessages(ctx, ListDeskTriggerMessagesCall{c})
 		return a.isListDeskTriggerMessagesAnswer, err

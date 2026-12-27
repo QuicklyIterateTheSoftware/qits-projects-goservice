@@ -1,0 +1,185 @@
+{
+  "consumer": {
+    "name": "qits-projects-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-deployments-goservice",
+            "operationId": "listDeploymentRequests"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "desktriggers.Service.Keep"
+          }
+        }
+      },
+      "description": "desktriggers.Service.Keep: listDeploymentRequests",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a held deployment request asked for with every held one"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/deployments/api/deployment-requests",
+        "query": {
+          "held": [
+            "true"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "deploymentRequests": [
+              {
+                "applicationName": "qits-landing-app",
+                "autoResolve": {
+                  "releaseRequest": "qprgs-rr-203",
+                  "state": "WAITING"
+                },
+                "createdAt": "2026-01-01T00:00:00Z",
+                "environmentName": "dev",
+                "id": "00000000-0000-4000-8000-000000000001",
+                "projectSlug": "qits",
+                "releaseRequestQualifiedId": "qlana-rr-141",
+                "repositoryName": "qits-landing-app",
+                "version": "2026.1224.101500"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.deploymentRequests": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.deploymentRequests[*].applicationName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].autoResolve.releaseRequest": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].autoResolve.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].createdAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].environmentName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].projectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].releaseRequestQualifiedId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].repositoryName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.deploymentRequests[*].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-deployments-goservice"
+  }
+}

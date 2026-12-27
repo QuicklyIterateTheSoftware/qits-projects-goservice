@@ -20,6 +20,8 @@ func set(t *testing.T) {
 	t.Setenv("QITS_PROJECTS_GITHOST_URL", "")
 	t.Setenv("QITS_PROJECTS_WORKSPACES_URL", "")
 	t.Setenv("QITS_PROJECTS_RELEASE_URL", "")
+	t.Setenv("QITS_PROJECTS_DEPLOYMENTS_URL", "")
+	t.Setenv("QITS_PROJECTS_SYSTEM_URL", "")
 	t.Setenv("QITS_PROJECTS_PUBLIC_URL", "")
 	t.Setenv("QITS_PROJECTS_NODES_URL", "")
 }
@@ -33,6 +35,7 @@ func TestLoadDefaults(t *testing.T) {
 	if c.Addr != ":8080" || c.DBRetryDeadline != 15*time.Second || c.OrphanSweepInterval != 5*time.Minute ||
 		c.GithostURL != "https://githost.qits.example.test" || c.WorkspacesURL != "https://workspaces.qits.example.test" ||
 		c.ReleaseURL != "https://release.qits.example.test" ||
+		c.DeploymentsURL != "https://deployments.qits.example.test" || c.SystemURL != "https://system.qits.example.test" ||
 		c.PublicURL != "https://projects.qits.example.test" {
 		t.Fatalf("defaults: %+v", c)
 	}
@@ -154,7 +157,7 @@ func TestLoadNodes(t *testing.T) {
 		{"", "", ""},
 	} {
 		t.Setenv("QITS_PROJECTS_NODES_URL", c.setting)
-		for _, name := range []string{"GITHOST", "WORKSPACES", "RELEASE", "SYSTEM", "PUBLIC"} {
+		for _, name := range []string{"GITHOST", "WORKSPACES", "RELEASE", "DEPLOYMENTS", "SYSTEM", "PUBLIC"} {
 			t.Setenv("QITS_PROJECTS_"+name+"_URL", "http://x")
 		}
 		t.Setenv("QITS_DOMAIN", c.domain)
@@ -328,7 +331,8 @@ func TestLoadPublicURL(t *testing.T) {
 		t.Fatalf("an ftp origin: %v", err)
 	}
 	t.Setenv("QITS_PROJECTS_PUBLIC_URL", "")
-	for _, name := range []string{"QITS_PROJECTS_GITHOST_URL", "QITS_PROJECTS_WORKSPACES_URL", "QITS_PROJECTS_RELEASE_URL"} {
+	for _, name := range []string{"QITS_PROJECTS_GITHOST_URL", "QITS_PROJECTS_WORKSPACES_URL", "QITS_PROJECTS_RELEASE_URL",
+		"QITS_PROJECTS_DEPLOYMENTS_URL", "QITS_PROJECTS_SYSTEM_URL"} {
 		t.Setenv(name, "http://127.0.0.1:1")
 	}
 	t.Setenv("QITS_DOMAIN", "")

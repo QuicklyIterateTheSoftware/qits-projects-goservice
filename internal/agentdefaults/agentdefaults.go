@@ -141,7 +141,7 @@ func shipped(key string) (Configuration, bool) {
 	case TicketDispatch:
 		return surface(key, true, composedRunBrief, surfaceText("WORKSPACE_TASK_PROMPT_BOOTSTRAP"), qits(true)), true
 	case ProjectDelivery:
-		return surface(key, true, deliveryDesk, surfaceText("DELIVERY_DESK_INITIAL_PROMPT"), qits(false)), true
+		return surface(key, true, deliveryDesk, "", qits(false)), true
 	case ProjectUIBuilder:
 		return surface(key, true, uiBuilder, "", qits(false)), true
 	case ProjectAgent:
@@ -177,9 +177,9 @@ func Neutral(key string) Configuration {
 		Model: "", Effort: "", RemoteControl: false, SystemPrompt: "", InitialPrompt: ""}
 }
 
-// Rollout is one surface's previous shipped system prompts, oldest first,
-// and its current one: a stored prompt equal to a previous one was never
-// edited, and the boot rewrites it to the current one.
+// Rollout is one surface's previous shipped prompts of one kind, the system or
+// the first one, oldest first, and its current one: a stored prompt equal to a
+// previous one was never edited, and the boot rewrites it to the current one.
 type Rollout struct {
 	Surface  string
 	Previous []string
@@ -225,7 +225,15 @@ func DeliveryDeskRollout() Rollout {
 		"QITS_4936_PRE_DELIVERY_DESK_PROMPT", "QITS_5250_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_5340_PRE_DELIVERY_DESK_PROMPT", "QITS_5400_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_5417_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5535_PRE_DELIVERY_DESK_PROMPT")}
+		"QITS_5535_PRE_DELIVERY_DESK_PROMPT", "QITS_5515_PRE_DELIVERY_DESK_PROMPT")}
+}
+
+// InitialPromptRollouts are the surfaces' previous shipped first prompts. The
+// delivery desk ships none since qits-5515: the platform sends it a message
+// with everything that is open.
+func InitialPromptRollouts() []Rollout {
+	return []Rollout{{Surface: ProjectDelivery, Previous: surfaceTexts("QITS_5515_PRE_DELIVERY_DESK_INITIAL_PROMPT"),
+		Current: Shipped(ProjectDelivery).InitialPrompt}}
 }
 
 // surfaceTexts are the surface texts named.

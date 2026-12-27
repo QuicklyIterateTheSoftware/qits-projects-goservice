@@ -6,6 +6,13 @@ select * from entity
 where project_id = $1 and btrim(coalesce(assignee, '')) <> '' and status not in ('VERIFIED', 'DONE', 'DROPPED')
 order by number;
 
+-- name: ListStartedWithoutHolder :many
+-- The project's epics and tickets in work that are not blocked and that nobody holds.
+select * from entity
+where project_id = $1 and archetype in ('EPIC', 'TICKET') and status in ('IMPLEMENTING', 'IMPLEMENTED', 'VERIFYING')
+    and not blocked and btrim(coalesce(assignee, '')) = ''
+order by number;
+
 -- name: ListEntitiesHeldByAgent :many
 -- The items of every project that the agent holds and that are not verified or closed.
 select * from entity

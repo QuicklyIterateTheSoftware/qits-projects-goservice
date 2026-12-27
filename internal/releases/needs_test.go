@@ -21,6 +21,10 @@ func TestNeededRequest(t *testing.T) {
 	}{
 		"obsolete": {200, `{"request":{"qualifiedId":"a-rr-1","projectSlug":"alpha","state":"OBSOLETE","detail":"d","supersededByQualifiedId":"a-rr-2","sources":[{"name":"main"},{"name":"b"}]}}`,
 			&app.NeededRequest{QualifiedID: "a-rr-1", ProjectSlug: "alpha", State: "OBSOLETE", Detail: "d", SupersededBy: "a-rr-2", Branches: []string{"main", "b"}}, false},
+		"held": {200, `{"request":{"qualifiedId":"a-rr-1","state":"RELEASED","deployHold":true,"deployHoldBy":"desk","deployHoldByAgentId":"a1","deployHoldAt":"2026-12-27T09:00:00Z","deployHoldReason":"qits-1"}}`,
+			&app.NeededRequest{QualifiedID: "a-rr-1", State: "RELEASED", Hold: &app.DeployHold{By: "desk", ByAgentID: "a1", At: &nine, Reason: "qits-1"}}, false},
+		"hold lifted": {200, `{"request":{"qualifiedId":"a-rr-1","state":"PENDING","deployHold":false,"deployHoldBy":"ann","deployHoldAt":"2026-12-27T09:00:00Z"}}`,
+			&app.NeededRequest{QualifiedID: "a-rr-1", State: "PENDING"}, false},
 		"nulls":           {200, `{"request":{"qualifiedId":"a-rr-1","state":"PENDING","detail":null,"supersededByQualifiedId":null}}`, &app.NeededRequest{QualifiedID: "a-rr-1", State: "PENDING"}, false},
 		"unknown":         {404, `{"code":"NO_SUCH_RELEASE_REQUEST"}`, nil, false},
 		"a proxy's 404":   {404, `not found`, nil, true},

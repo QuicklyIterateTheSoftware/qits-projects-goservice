@@ -20,35 +20,41 @@ import (
 )
 
 // slots is the Slots section of the window's message, or "": the project
-// has delivery off, there is no dispatch to read the agents from, or the
-// reading failed (Java DeskTriggerSweep.slots). A window closes whatever
-// this answers.
+// has delivery off, or the section could not be made (Java
+// DeskTriggerSweep.slots). A window closes whatever this answers.
 func (s *Service) slots(ctx context.Context, windowID string, now time.Time) string {
-	q := s.q()
-	p, err := windowProject(ctx, q, windowID)
+	p, err := windowProject(ctx, s.q(), windowID)
 	if err != nil {
 		s.D.Log.Warn("a desk trigger window closes without its Slots section: it or its project could not be read",
 			"window", windowID, "error", err)
 		return ""
 	}
-	if !p.DeliveryEnabled {
+	out, err := s.slotsOf(ctx, p, now)
+	if err != nil {
+		s.D.Log.Warn("a desk trigger window closes without its Slots section: the running items could not be read",
+			"window", windowID, "project", p.ID, "error", err)
 		return ""
+	}
+	return out
+}
+
+// slotsOf is the Slots section of the project; "" while its delivery is off.
+func (s *Service) slotsOf(ctx context.Context, p store.Project, now time.Time) (string, error) {
+	if !p.DeliveryEnabled {
+		return "", nil
 	}
 	if s.D.Dispatch == nil {
-		s.D.Log.Warn("a desk trigger window closes without its Slots section: there is no dispatch to read the running"+
-			" agents from", "window", windowID, "project", p.ID)
-		return ""
+		return "", errors.New("there is no dispatch to read the running agents from")
 	}
 	r, err := work.Service{D: s.D}.Slots(ctx, p.ID, "")
-	if err == nil {
-		var held []holder
-		if held, err = verifiedHolders(ctx, q, p, r.Running); err == nil {
-			return section(r, held, now)
-		}
+	if err != nil {
+		return "", err
 	}
-	s.D.Log.Warn("a desk trigger window closes without its Slots section: the running items could not be read",
-		"window", windowID, "project", p.ID, "error", err)
-	return ""
+	held, err := verifiedHolders(ctx, s.q(), p, r.Running)
+	if err != nil {
+		return "", err
+	}
+	return section(r, held, now), nil
 }
 
 // windowProject is the project of the window.

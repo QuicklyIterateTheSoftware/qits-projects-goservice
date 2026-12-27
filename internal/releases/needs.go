@@ -42,6 +42,7 @@ func (c *Client) NeededRequest(ctx context.Context, ref string) (*app.NeededRequ
 			Detail       string          `json:"detail"`
 			SupersededBy string          `json:"supersededByQualifiedId"`
 			Sources      []requestSource `json:"sources"`
+			heldDeploy
 		} `json:"request"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
@@ -51,7 +52,8 @@ func (c *Client) NeededRequest(ctx context.Context, ref string) (*app.NeededRequ
 	if r.QualifiedID == "" || r.State == "" {
 		return nil, fmt.Errorf("release: the answer for %s names no request or no state", ref)
 	}
-	out := &app.NeededRequest{QualifiedID: r.QualifiedID, ProjectSlug: r.ProjectSlug, State: r.State, Detail: r.Detail, SupersededBy: r.SupersededBy}
+	out := &app.NeededRequest{QualifiedID: r.QualifiedID, ProjectSlug: r.ProjectSlug, State: r.State, Detail: r.Detail, SupersededBy: r.SupersededBy,
+		Hold: r.hold()}
 	for _, s := range r.Sources {
 		out.Branches = append(out.Branches, s.Name)
 	}

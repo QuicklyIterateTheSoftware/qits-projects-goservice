@@ -21,11 +21,16 @@ type live struct {
 	told     map[string][]string
 	tellErr  error
 	idle     *time.Time
+	// session is the conversation of every agent; "" for the one it was asked to keep.
+	session string
 }
 
 func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
 	subject := "tok-" + a.Name + "-elsewhere"
 	a.TokenSubject, a.MessageUnheard, a.WaitingSince = &subject, l.unheard, l.idle
+	if l.session != "" {
+		a.SessionID = &l.session
+	}
 	if l.activity != "" {
 		activity := l.activity
 		a.Activity = &activity
@@ -273,5 +278,25 @@ func TestASweepWithoutADesk(t *testing.T) {
 	if p.Rest(bg, "p-qits").Idle || !p.Turn(bg, "p-qits").Unknown ||
 		p.Prompt(bg, "p-qits", "x").Kind != desktriggers.PromptUnreachable {
 		t.Fatal("a desk that does not run is read")
+	}
+}
+
+// A desk in a conversation that no pass recorded yet is told nothing: its
+// opening message comes first there (qits-5515).
+func TestADeskInAnUnrecordedConversationIsNotIdle(t *testing.T) {
+	f, l := moved(t)
+	l.activity = "IDLE"
+	p := desk.Prompter{S: f.svc}
+	if !p.Rest(bg, "p-qits").Idle {
+		t.Fatal("it is up and idle")
+	}
+	l.session = "s-new"
+	if p.Rest(bg, "p-qits").Idle {
+		t.Fatal("no pass recorded its conversation yet")
+	}
+	f.sql("update project set delivery_enabled = true where id = 'p-qits'")
+	f.svc.Pass(bg)
+	if !p.Rest(bg, "p-qits").Idle || f.openings() != "OWED" {
+		t.Fatal("the pass recorded it and owes the opening", f.openings())
 	}
 }

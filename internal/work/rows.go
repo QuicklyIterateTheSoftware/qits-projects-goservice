@@ -234,7 +234,7 @@ func (r *row) wire(slug string, now time.Time) Item {
 	if slug != "" {
 		it.ProjectSlug = &slug
 	}
-	it.ReturnedAt = utc(e.ReturnedAt)
+	it.ReturnedAt = returnedAt(e)
 	if e.InspiredBy != nil && r.InspiredNumber != nil {
 		it.InspiredByQualifiedID = enum.Or(resolve.QualifiedIdea(slug, *r.InspiredNumber))
 	}
@@ -390,7 +390,7 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 	if slug != "" {
 		s.ProjectSlug = &slug
 	}
-	s.ReturnedAt = utc(e.ReturnedAt)
+	s.ReturnedAt = returnedAt(e)
 	if !lifecycle.RunsNoPhase(e.Archetype) {
 		b := blockOf(e, now)
 		s.Blocked, s.BlockSource, s.BlockReason, s.BlockedBy, s.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)

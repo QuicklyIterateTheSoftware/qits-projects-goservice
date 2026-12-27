@@ -23,6 +23,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -44,6 +45,9 @@ type Service struct {
 	D *app.Deps
 	// Runner is qits-workspaces, which runs the agents; nil only in a test.
 	Runner Runner
+	// Triggers composes the desk's opening message and is woken when one is
+	// owed. Attach sets one that no sweep keeps; main sets the kept one.
+	Triggers *desktriggers.Service
 
 	named  *namedStates
 	passes passes
@@ -54,7 +58,7 @@ type Service struct {
 // Attach builds the desk on d and wires it into d (the desk seam and the
 // named agents).
 func Attach(d *app.Deps) *Service {
-	s := &Service{D: d}
+	s := &Service{D: d, Triggers: desktriggers.New(d)}
 	s.named = &namedStates{s: s, announced: map[string]announced{}}
 	d.Desk = s
 	d.NamedAgents = resolver{s}

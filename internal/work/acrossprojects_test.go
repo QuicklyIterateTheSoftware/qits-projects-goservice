@@ -40,6 +40,10 @@ type estate struct {
 	detail  string
 	ended   map[string]string
 	commits map[string]string
+	// without is the state of the requests that carry main alone, by qualified
+	// id, and onMain the commits that main has.
+	without map[string]string
+	onMain  []string
 }
 
 func (e *estate) row(key string) map[string]any {
@@ -92,12 +96,17 @@ func (e *estate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.posts, e.steps[key] = append(e.posts, key), "JOINED"
 		delete(e.ended, key)
 		answer(map[string]any{"request": map[string]any{"qualifiedId": parts[1] + "-rr-1", "state": "PENDING"}})
+	case parts[0] == "projects" && len(parts) == 4 && e.without[parts[3]] != "":
+		answer(map[string]any{"request": map[string]any{"qualifiedId": parts[3], "state": e.without[parts[3]], "sources": []any{map[string]any{"name": "main"}}}})
 	case parts[0] == "projects" && len(parts) == 4:
 		answer(map[string]any{"request": map[string]any{"qualifiedId": parts[3], "state": "PENDING"}})
 	default: // the requests of a project or a repository: the ledger's rows that name one
 		out := []map[string]any{}
 		for _, row := range rows(func(row map[string]any) bool { return row["projectId"] == parts[1] || row["repoId"] == parts[1] }) {
 			key := row["repoId"].(string) + " " + row["branch"].(string)
+			if e.without[row["repoId"].(string)+"-rr-1"] != "" {
+				continue // the list says nothing of the branch
+			}
 			if state := e.ended[key]; state != "" {
 				out = append(out, map[string]any{"qualifiedId": row["repoId"].(string) + "-rr-1", "state": state, "detail": cmp.Or(e.detail, "Withdrawn by dana"),
 					"sources": []any{map[string]any{"name": row["branch"]}}})
@@ -132,8 +141,26 @@ func (e *estate) ListBranches(_ context.Context, slug, name string) ([]githost.B
 	return out, nil
 }
 
-func (e *estate) Repository(context.Context, string) (githost.Repository, error) {
+func (e *estate) Repository(_ context.Context, id string) (githost.Repository, error) {
+	for _, r := range e.repos() {
+		if r.ID == id {
+			return r, nil
+		}
+	}
 	return githost.Repository{}, githost.ErrNotFound
+}
+
+func (e *estate) Contains(_ context.Context, _, _, commit, in string) (bool, error) {
+	return in == "main" && slices.Contains(e.onMain, commit), nil
+}
+
+// drop deletes the branch, which its request goes on without, to its end.
+func (e *estate) drop(key, state string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.heads, key)
+	id, _, _ := strings.Cut(key, " ")
+	e.without = map[string]string{id + "-rr-1": state}
 }
 
 // push is a push of each branch: the git host has it, and the ledger.
@@ -362,7 +389,8 @@ func TestTheBranchesOfADeletedProject(t *testing.T) {
 	}
 }
 
-// A ticket that stays in its project costs one read more in a pass: the family.
+// A ticket that stays in its project costs these reads more in a pass: the
+// families of its branch and of others' for it, and each request under way.
 func TestAPassOverATicketOfOneProject(t *testing.T) {
 	f, e, id, q := across(t, "repo-a", "wrap-a")
 	f.set(id, "status", "VERIFIED")
@@ -370,7 +398,9 @@ func TestAPassOverATicketOfOneProject(t *testing.T) {
 	gh := f.env.Deps.Githost.(*testkit.Githost)
 	gh.Asked, e.calls = nil, nil
 	f.pass()
-	want := []string{"GET branch-deliveries/family", "GET branch-deliveries", "branches alpha/repo-a", "branches alpha/alpha-alpha"}
+	request := "GET projects/" + f.alpha + "/release-requests/"
+	want := []string{"GET branch-deliveries/family", "GET branch-deliveries/family", "GET branch-deliveries", "branches alpha/repo-a", "branches alpha/alpha-alpha",
+		request + "repo-a-rr-1", request + "wrap-a-rr-1"}
 	if !slices.Equal(e.calls, want) || !slices.Equal(gh.Asked, []string{"alpha"}) {
 		t.Fatalf("asked %v and the projects %v", e.calls, gh.Asked)
 	}

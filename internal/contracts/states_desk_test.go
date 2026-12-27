@@ -5,7 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -105,6 +109,26 @@ func (b *backend) runs(names ...string) {
 		on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, home)
 }
 
+// opensHeld is a platform with one held deployment, whose release request says
+// why, and one target in maintenance.
+type opensHeld struct{ app.NoReleases }
+
+func (opensHeld) OpenRequests(context.Context, string) ([]app.OpenRequest, error) { return nil, nil }
+
+func (opensHeld) NeededRequest(context.Context, string) (*app.NeededRequest, error) {
+	return &app.NeededRequest{Hold: &app.DeployHold{By: seederName, Reason: "the other service must be live first"}}, nil
+}
+
+func (opensHeld) HeldDeployments(context.Context) ([]deployments.Held, error) {
+	return []deployments.Held{{ID: "55150000-0000-4000-8000-000000000001", Application: "contract-service", Version: "2026.101.1",
+		Environment: "dev", Project: "qits", ReleaseRequest: "contract-service-rr-7",
+		AutoResolve: &deployments.AutoResolve{ReleaseRequest: "other-service-rr-3", State: "WAITING"}}}, nil
+}
+
+func (opensHeld) Targets(context.Context) ([]systemtargets.Target, error) {
+	return []systemtargets.Target{{Name: "contract-target", Maintenance: systemtargets.Maintenance{Active: true}}}, nil
+}
+
 func init() {
 	for slug, setup := range map[string]stateSetup{
 		"a-project-whose-agents-qits-workspaces-runs": func(t testing.TB, b *backend, state string) seeded {
@@ -179,6 +203,18 @@ func init() {
 					at: deskTriggerOpened.Add(time.Minute), shownLabel: str("look at the queue: timed out")},
 			})
 			return seeded{params("projectId", p.id), []string{tok, otherTok}}
+		},
+		// The hash of the guide is a token: it changes with every text of a guide.
+		"a-platform-with-work-for-a-new-desk": func(t testing.TB, b *backend, state string) seeded {
+			tok := token()
+			p := b.contract(tok, state)
+			const home = "55150000-0000-4000-8000-000000000002" // a caller's token names it
+			b.sql("insert into project (id, name, slug) values ($1, 'qits', 'qits')", home)
+			ticket := b.ticket(p, "Decide on the retention")
+			b.sql("update entity set blocked = true, blocked_reason = 'needs a decision of the owner' where id = $1", ticket.id)
+			d := b.env.Deps
+			d.Releases, d.Deployments, d.Targets = opensHeld{}, opensHeld{}, opensHeld{}
+			return seeded{params("projectId", home), []string{tok, guide.RenderHash(context.Background(), d, "desk")}}
 		},
 		"an-agent-launch-image-in-use": func(t testing.TB, b *backend, state string) seeded {
 			agent, workspace := token(), token()

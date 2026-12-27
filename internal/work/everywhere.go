@@ -21,10 +21,10 @@ const branchReaders = 8
 var sweepAtMove, sweepInPass = 20 * time.Second, time.Minute
 
 // branchesEverywhere are the branches that the git host has of the item with
-// this wrapper branch, in every repository of every project that is not
+// this wrapper branch, and of this external one unless it is "", in every repository of every project that is not
 // archived, the item's own project first. The error names what could not be read
 // within limit; the branches of the others are there all the same.
-func (s Service) branchesEverywhere(ctx context.Context, projects *itemProjects, wrapperBranch string, limit time.Duration) ([]app.ListedBranch, error) {
+func (s Service) branchesEverywhere(ctx context.Context, projects *itemProjects, wrapperBranch, external string, limit time.Duration) ([]app.ListedBranch, error) {
 	ctx, stop := context.WithTimeout(ctx, limit)
 	defer stop()
 	all, err := s.q().ListProjects(ctx)
@@ -76,7 +76,7 @@ func (s Service) branchesEverywhere(ctx context.Context, projects *itemProjects,
 					return fmt.Errorf("the branches of %s/%s: %w", r.slug, r.Repository, err)
 				}
 				for _, b := range branches {
-					if app.BranchOfItem(wrapperBranch, b.Name) {
+					if app.BranchOfItem(wrapperBranch, b.Name) || app.BranchOfItem(external, b.Name) {
 						one := r.ListedBranch
 						one.Branch, one.Commit = b.Name, b.Sha
 						found[i] = append(found[i], one)

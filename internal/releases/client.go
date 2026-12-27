@@ -28,6 +28,8 @@ import (
 type BranchLister interface {
 	ListBranches(ctx context.Context, slug, repository string) ([]githost.Branch, error)
 	Repository(ctx context.Context, repoID string) (githost.Repository, error)
+	// Contains tells whether the commit is in the history of the ref in.
+	Contains(ctx context.Context, slug, repository, commit, in string) (bool, error)
 }
 
 // Client implements app.ReleaseRequests against qits-release-service.
@@ -275,6 +277,13 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		if err == nil {
 			where, qid, detail, err = c.standingOf(ctx, item.ProjectID, t, row, head, exists)
 		}
+		external := app.IsExternal(t.branch)
+		if err == nil && where == lost && !external {
+			var merged bool
+			if merged, err = c.onMain(ctx, item, t); merged {
+				where = settled
+			}
+		}
 		if err != nil {
 			fail(err, unreadLedger, at(t.branch))
 			continue
@@ -289,6 +298,10 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			}
 			out.Reopened[branch] = qid
 		}
+		without := unwanted
+		if external {
+			without = "have whoever works on the branch delete it"
+		}
 		switch {
 		case where == settled:
 			out.Taken = append(out.Taken, branch)
@@ -302,11 +315,20 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			withdrew("Release request `%s` of %s was withdrawn and the branch is gone, which does not say that its work reached main."+
 				" Push the branch again and ask for its release, or drop the item.", qid, at(t.branch))
 			continue
-		case !exists:
+		case where == lost && !external:
+			withdrew("`%s` in repository `%s` was deleted while release request `%s` carried it, and nothing shows that its work is on main."+
+				" If it is needed, push the branch again and ask for its release; if not, push main's commit as that branch, and the platform goes on.",
+				t.branch, shown(t.repoID), qid)
+			continue
+		case !exists: // whoever worked on an external branch may delete it
+			continue
+		case external && where == unasked:
+			hold("`%s` in repository `%s` is not released, so this %s stays VERIFIED. The platform never asks for the release of an `external/` branch:"+
+				" whoever works on it does, or deletes it.", t.branch, shown(t.repoID), strings.ToLower(item.Archetype))
 			continue
 		case where == withdrawn && cmp.Or(out.Reopened[branch], item.Reopen[branch]) != qid:
 			withdrew("Release request `%s` of `%s` in repository `%s` was withdrawn, so the platform does not ask for it again."+
-				" Ask for its release, or "+unwanted+" if it needs none.", qid, t.branch, shown(t.repoID))
+				" Ask for its release, or "+without+" if it needs none.", qid, t.branch, shown(t.repoID))
 			continue
 		case late[t] || ours[t] && item.Commits[branch] != "" && head.Sha != "" && head.Sha != item.Commits[branch]:
 			noun := strings.ToLower(item.Archetype)
@@ -393,6 +415,7 @@ const (
 	underway                  // a request carries it, and has not ended
 	settled                   // its commit is released, or adds nothing to main
 	withdrawn                 // its request was withdrawn with something to release
+	lost                      // it was deleted, and its request goes on or ended without it
 )
 
 // standingOf is where t stands, by its ledger row, else by the repository's
@@ -401,6 +424,26 @@ const (
 // be a second one: qits-release looks for open requests only.
 func (c *Client) standingOf(ctx context.Context, projectID string, t target, row *deliveryRow, head githost.Branch, exists bool) (where standing, qid, detail string, err error) {
 	var ended *requestSummary
+	// The row stays when the branch is taken off its request, so only the request
+	// says whether it still carries the branch (qits-5549).
+	if row != nil && row.QualifiedID != nil && !slices.Contains([]string{"PUSHED", "LIVE", "WITHDRAWN"}, row.Step) {
+		qid = *row.QualifiedID
+		r, err := c.projectRequest(ctx, projectID, qid)
+		if err != nil {
+			return unasked, "", "", err
+		}
+		released := row.Version != nil && strings.TrimSpace(*row.Version) != ""
+		switch {
+		case r == nil || len(r.Sources) == 0 || slices.ContainsFunc(r.Sources, func(s requestSource) bool { return s.Name == t.branch }),
+			released && !endedState(r.State):
+			return underway, qid, "", nil
+		case released && r.State == "FINALIZED" && !exists:
+			return settled, qid, "", nil
+		case !exists:
+			return lost, qid, "", nil
+		}
+		row, qid = nil, "" // it is there again: the other requests say more
+	}
 	switch {
 	case row != nil && row.Step == "PUSHED" && !exists:
 	// A row that does not name its request says too little, and a push makes
@@ -427,7 +470,7 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 		qid = ended.QualifiedID
 	case row.Step == "LIVE" && !exists:
 		return settled, "", "", nil
-	case row.Step == "LIVE" || row.Step == "WITHDRAWN":
+	default: // LIVE or WITHDRAWN
 		qid = *row.QualifiedID
 		ended = &requestSummary{State: "FINALIZED"}
 		if row.Step == "WITHDRAWN" {
@@ -440,8 +483,6 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 		if r != nil {
 			ended.Detail, ended.Sources = r.Detail, r.Sources
 		}
-	default:
-		return underway, *row.QualifiedID, "", nil
 	}
 	if ended == nil {
 		if !exists || head.Ahead != nil && *head.Ahead == 0 { // it adds nothing to main
@@ -461,6 +502,23 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 		return withdrawn, qid, ended.Detail, nil
 	}
 	return unasked, qid, "", nil
+}
+
+// onMain tells whether main has the commit that the deleted branch t was at when
+// the item was moved to VERIFIED; false when that is not known.
+func (c *Client) onMain(ctx context.Context, item app.VerifiedItem, t target) (bool, error) {
+	commit := item.Commits[app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch}]
+	if commit == "" || c.Githost == nil {
+		return false, nil
+	}
+	repo, err := c.Githost.Repository(ctx, t.repoID)
+	if errors.Is(err, githost.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return c.Githost.Contains(ctx, item.ProjectSlug, cmp.Or(item.Repositories[t.repoID], t.repoID), commit, repo.Main())
 }
 
 // WrapperEnded checks whether the wrapper release request carrying branch has
@@ -671,7 +729,7 @@ func (c *Client) RequestState(ctx context.Context, projectID, ref string) (*app.
 	if err != nil || r == nil {
 		return nil, err
 	}
-	out := &app.RequestState{QualifiedID: r.QualifiedID, State: r.State, MergedSha: r.MergedSha}
+	out := &app.RequestState{QualifiedID: r.QualifiedID, State: r.State, MergedSha: r.MergedSha, Hold: r.hold()}
 	for _, req := range r.ApprovalRequirements {
 		out.Requirements = append(out.Requirements, app.RequirementState{ID: req.ID, Satisfied: req.Satisfied})
 	}
@@ -690,6 +748,7 @@ type projectRequest struct {
 		ID        string `json:"id"`
 		Satisfied bool   `json:"satisfied"`
 	} `json:"approvalRequirements"`
+	heldDeploy
 }
 
 // noSuchReleaseRequest is the code of qits-release's 404 for a request it does

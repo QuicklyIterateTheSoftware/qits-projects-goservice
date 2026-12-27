@@ -188,7 +188,25 @@ func TestUnsetSeams(t *testing.T) {
 	if _, err := r.RequestState(ctx, "p", "p-rr-1"); !errors.Is(err, app.ErrUnknown) {
 		t.Fatal("unset release requests answer", err)
 	}
+	if _, err := r.OpenRequests(ctx, "p"); !errors.Is(err, app.ErrUnknown) {
+		t.Fatal("unset release requests answer", err)
+	}
+	if _, err := r.RequestComments(ctx, "p-rr-1"); !errors.Is(err, app.ErrUnknown) {
+		t.Fatal("unset release requests answer", err)
+	}
+	if held, err := d.DeploymentsOf().HeldDeployments(ctx); held != nil || err == nil {
+		t.Fatal("unset deployments say what is held")
+	}
+	if targets, err := d.TargetsOf().Targets(ctx); targets != nil || err == nil {
+		t.Fatal("unset targets are known")
+	}
 	w := d.Agents()
+	if agents, err := w.LiveAgents(ctx, ""); agents != nil || err == nil {
+		t.Fatal("an unset workspaces knows the live agents")
+	}
+	if waits, err := w.DeskWaits(ctx, "p"); waits != nil || err == nil {
+		t.Fatal("an unset workspaces knows the desk's waits")
+	}
 	if len(w.AgentsFor(ctx, []workspaces.Item{{ID: "e"}})) != 0 || w.WorkOf(ctx, "a") != "" {
 		t.Fatal("an unset workspaces knows agents")
 	}
@@ -203,7 +221,11 @@ func TestUnsetSeams(t *testing.T) {
 	if _, err := (&app.Deps{}).Sources().Figure(ctx, "e", "s", "IMAGE"); err == nil || err.Error() != "No refinement is open for epic e" {
 		t.Fatal(err)
 	}
-	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Releases: app.NoReleases{}, NamedAgents: app.NoNamedAgents{}, Figures: app.NoFigures{}}
+	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Releases: app.NoReleases{}, NamedAgents: app.NoNamedAgents{}, Figures: app.NoFigures{},
+		Deployments: app.NoDeployments{}, Targets: app.NoTargets{}}
+	if set.DeploymentsOf() != (app.NoDeployments{}) || set.TargetsOf() != (app.NoTargets{}) {
+		t.Fatal("a set seam is not used")
+	}
 	if set.Sources() != (app.NoFigures{}) {
 		t.Fatal("a set seam is not used")
 	}
