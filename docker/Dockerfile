@@ -27,7 +27,7 @@ ARG QITS_DOMAIN=wohlben.eu
 #
 # Keep it one ARG with one registry-qualified reference ending in qits/workspace:<version>:
 # that is the shape both the bump train and docker/pin.go read.
-ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1227.22203
+ARG WORKSPACE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/workspace:2026.1227.82017
 
 # --- build: the static binary -----------------------------------------------------------------
 FROM registry.qits.${QITS_DOMAIN}/hub/library/golang:1.27 AS build
@@ -55,7 +55,8 @@ RUN --mount=type=secret,id=qits-client-id \
     rm -f /tmp/qits-netrc; \
     exit "$status"
 COPY . .
-RUN GOPROXY=off go build -trimpath -ldflags '-s -w' -o /out/qits-projects-goservice .
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    GOPROXY=off go build -trimpath -ldflags '-s -w' -o /out/qits-projects-goservice .
 
 # --- runtime ------------------------------------------------------------------------------------
 FROM registry.qits.${QITS_DOMAIN}/redhat/ubi9/ubi-minimal:9.6
