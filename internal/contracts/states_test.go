@@ -904,6 +904,7 @@ func queueIn(t testing.TB, b *backend, state, mode string, perWorker int) seeded
 	d := b.env.Deps
 	d.Assignees = holders.Directory()
 	d.Workers = &testkit.Workers{Holders: holders, Now: d.Clock}
+	d.Releases = wrapperLedger{} // no external branch
 	if err := (work.Service{D: d}).PassQueue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
