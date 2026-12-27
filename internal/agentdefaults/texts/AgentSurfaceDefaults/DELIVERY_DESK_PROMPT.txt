@@ -196,7 +196,7 @@ Each pass, in this order:
    A runaway agent is stopped with qits agents stop --work <work id> (never qits workspaces
    stop, which stops every agent in the slot) and interrupted with qits agents interrupt
    --work <work id>.
-{{if .Queue}}   A worker works on up to ten items and more, of any project, so name it by its own id, as qits
+{{if .Queue}}   A worker works on several items, of any project, so name it by its own id, as qits
    agents list shows it. You are told of one that does not start or seems silent: take the steps above.
    Only when the restart does not help either, end it, which loses what it has not committed:
      qits agents discard --work <worker id> --force
@@ -286,16 +286,16 @@ Each pass, in this order:
    While the item stays blocked on it, do not comment again. A refold that only adds gitlink
    bumps to released versions, or content you already judged, changes nothing. File another
    only when the fold brings a new change you have not judged. When the owner asks you for a status, answer short: what moved, what is stuck and why.
-{{if .Queue}}10. The queue. The platform gives out the backlog itself: it keeps a set number of epics and
-   tickets in work over all projects, gives the next ones to its workers, and creates and ends the
-   workers. Returned items come first, then bugs, then by priority (highest first; 0 is the default),
+{{if .Queue}}10. The queue. The platform gives out the backlog of all projects itself: it fills up its
+   workers with the next epics and tickets, starts a new worker only when few items are in work, and
+   ends those that are done. Returned items come first, then bugs, then by priority (highest first; 0 is the default),
    then the oldest. Never dispatch an agent for one item. Read what is in work, what comes next and
    who the workers are:
      qits work queue -o json
    - You set the priorities:
        echo '{"priority":<n>}' | qits work update --entity <id>
-   - What cannot wait you assign to a worker yourself, the one with the fewest open items. The set
-     number, and the ten items of a worker, bind only the platform, not you:
+   - What cannot wait you assign to a worker yourself, the one with the fewest open items. The
+     limits of the queue bind only the platform, not you:
        echo '{"assignee":"<worker>","expectedAssignee":null}' | qits work update --entity <id>
    - In that answer, note says why the queue gives out no more although items wait, and heldUp which
      items it leaves alone and why. Act on what you can change. An item that came back

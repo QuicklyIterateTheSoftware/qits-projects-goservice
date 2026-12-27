@@ -8,7 +8,7 @@ package agentdefaults
 var checksums = map[string]string{
 	"AgentSurfaceDefaults/AGENT_DESK_BRIEF.txt":                           "6ebc6cb9367457161719a8bb3e7187d7585e4663a1a39c04e432ac7f7de0c392",
 	"AgentSurfaceDefaults/COMPOSED_RUN_PROMPT.txt":                        "86a42d0f183316a9e3a1e95f8aef277601908240bebbb8f1f240877f5e6b077e",
-	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "52bab826edc1e0d57646813fd3b4a763eb23d93e5fcba41140fea0650de1cda2",
+	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "c4e424d0a50489f438b18b66fc341cf5677fd1401c331d5bb73de46653467797",
 	"AgentSurfaceDefaults/PREVIOUS_DELIVERY_DESK_PROMPT.txt":              "7ff87ae20db25c122aab8e3410c22eb52e43d4ef68e6480a820337b8e45f0a3c",
 	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":               "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
 	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":                       "b0336f5e5cb52d0a58fd7cef89586085ac91e656c7478b950e21c9a07e6a5730",
