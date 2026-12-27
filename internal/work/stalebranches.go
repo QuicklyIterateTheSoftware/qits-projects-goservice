@@ -129,8 +129,8 @@ func (s Service) sweepStale(caller context.Context, dryRun bool, limit int) (sta
 	ctx, stop := context.WithTimeout(caller, sweepTime)
 	defer stop()
 	w := &staleSweep{Service: s, dryRun: dryRun, limit: limit, kept: map[keptReason]int{}, projects: map[string]store.Project{},
-		repos: map[string]staleRepository{}, report: staleReport{DryRun: dryRun, Removed: []apigen.StaleBranch{},
-			Kept: []apigen.KeptBranchCount{}, Errors: []apigen.StaleBranchError{}}}
+		repos: map[string]staleRepository{}, report: staleReport{DryRun: dryRun, RepositoriesExamined: 0, BranchesExamined: 0,
+			Removed: []apigen.StaleBranch{}, Kept: []apigen.KeptBranchCount{}, Errors: []apigen.StaleBranchError{}, More: false}}
 	err := w.run(ctx)
 	switch {
 	case caller.Err() != nil:
