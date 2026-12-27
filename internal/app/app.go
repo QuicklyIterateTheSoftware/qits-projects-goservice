@@ -96,6 +96,17 @@ type Deps struct {
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
+	// Workers are the platform's workers at qits-workspaces (qits-5422); nil
+	// is none.
+	Workers interface {
+		// Workers are the workers, with the ended ones when ended.
+		Workers(ctx context.Context, ended bool) (workspaces.WorkerList, error)
+		// CreateWorker makes one; the same key answers the same worker.
+		// What is refused is a *workspaces.WorkerRefused.
+		CreateWorker(ctx context.Context, prompt, requestKey string) (workspaces.Worker, error)
+		// EndWorker asks a worker to finish and go.
+		EndWorker(ctx context.Context, id, reason string) error
+	}
 	// Assignees finds the users and the agents a work item can be assigned
 	// to; nil finds nobody and says so: every new assignee is a 503.
 	Assignees *assignees.Directory

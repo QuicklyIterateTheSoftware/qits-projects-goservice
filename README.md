@@ -21,7 +21,7 @@ from `docs/openapi.yml`, see "The generated API".
 | Routes | Count | Feature |
 |---|---|---|
 | `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
-| `/work…`, `/projects/{project}/work…` | 23 | qits-3391, served |
+| `/work…`, `/projects/{project}/work…` | 24 | qits-3391, served |
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 23 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
@@ -478,7 +478,8 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **The mark of a returned item** (`entity.returned_at`, `returnedAt` of an item and a list entry): an open
   item whose agent left it, was ended on purpose or was taken off, has it until somebody holds the item
   again. It clears what the item says of its agent's wait, and later reports of that wait are ignored.
-  An item that a person held gets none. No list is sorted by it yet (qits-5422).
+  An item that a person held gets none. The queue gives it out before all others; no list is
+  sorted by it.
 - **Taking over** (qits-5035, qits-5133): a PATCH, a PUT or a transition that gives a held item to
   somebody else, or to nobody, says that it means to, whoever writes, the holder too. The query parameter
   `overwriteAssignee=true` (`qits work update --overwrite-assignee`) says so for whoever holds it. A
@@ -495,6 +496,46 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   used for 3 seconds; a name it does not have is asked for again. An agent dispatched onto an item is called by the item's qualified id.
 - **Names from before the ids** get their id once after each start, on every item not DONE or DROPPED,
   with no event and no new `updatedAt`. A name that fits nobody, or a user and an agent, stays as it is.
+
+## The queue (qits-5422)
+
+The platform keeps a number of work items in work by itself: it assigns them to its workers, the agents
+of qits-workspaces that are bound to no project, and creates and ends workers for that (`internal/work/queue.go`).
+**`QITS_PROJECTS_QUEUE` turns it on:** `off` (the default) makes no pass; `dry` makes them and only says on
+`GET /projects/api/work/queue` (`qits work queue`) and in the log what it would do; `on` does it. Off, only
+who held an item is written (`item_hold`).
+
+- **In work** are the epics and tickets that a worker holds and that are not VERIFIED, DONE or DROPPED; what
+  a standing agent (`developer`) or the agent of one ticket holds counts too. What people, the desk, the
+  refinement rooms and the ad-hoc agents hold does not. Features and tasks never count.
+- **The order**, over all projects: items with the mark of a returned one, then bugs, then priority, then the
+  oldest. An item comes when nobody holds it and it is not blocked, reserved, a condition or in unmet need;
+  REFINED waits for whoever schedules it. A REPORTED item with a refinement room, and an item an agent of its
+  own stands on, are left alone, and so is one that was left to nobody three times within 24 hours, until the
+  third is a day old: @desk hears it once.
+- **The numbers** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional. Another
+  project's are ignored with a warning.
+
+  ```yaml
+  workers:
+    open: 10             # items in work (1 to 50)
+    per_worker: 10       # items a worker gets by itself, finished ones too, those it gave back not
+    start_at: REPORTED   # or READY_FOR_DEV
+    prompt: ...          # what a new worker is told
+  ```
+
+- **A pass**, every 30 seconds, by one replica at a time: it takes the items of ended workers back, ends
+  workers, assigns to the oldest worker with a place, and creates a worker when none has one. Every write
+  checks that no later pass has begun, and an assignment judges the item and counts again under its lock.
+  What cannot be read ends the pass. The request key of a new worker is stored before it is used.
+- **A worker ends** when none of its items is open and it has had its ten, or nothing can start (not within
+  ten minutes after it was made). Always the orderly end; the desk may force one.
+- **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
+  after an hour. Meanwhile workers with one to four open items get up to five.
+- **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.
+- **Way back:** `off` and a restart. The workers and their items stay as they are.
+
+A worker schedules a REFINED item it holds while the project `qits` sets `front_desk.delivery.start_refined`.
 
 ## Dispatch and phase advance
 
@@ -822,6 +863,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
+| `QITS_PROJECTS_QUEUE` | `off`, `dry` or `on`: whether the platform assigns items to its workers by itself; see "The queue". Default `off`; anything else stops the start. |
 | `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN`, `_IDLE_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a desk that shows no turn after a message holds the next one up, how long an idle desk may leave a message untaken before an issue is filed. Defaults `30s`, `4h`, `60s`, `3m`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk image, reported by `/pins`. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |

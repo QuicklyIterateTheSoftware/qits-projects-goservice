@@ -222,6 +222,14 @@ func (s Service) listOrphanedWork(ctx context.Context, call apigen.ListOrphanedW
 	return apigen.ListOrphanedWork200(apigen.OrphanedWorkList{Entities: out}), nil
 }
 
+func (s Service) getWorkQueue(ctx context.Context, _ apigen.GetWorkQueueCall) (none apigen.GetWorkQueueAnswer, _ error) {
+	out, err := s.queue(ctx)
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetWorkQueue200(out), nil
+}
+
 func (s Service) setWorkStatus(ctx context.Context, call apigen.SetWorkStatusCall) (none apigen.SetWorkStatusAnswer, _ error) {
 	e, err := s.resolve(ctx, call.QualifiedID())
 	if err != nil {

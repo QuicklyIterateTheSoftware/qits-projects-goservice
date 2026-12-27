@@ -21,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // supersede is the epic's target word that drops it in favour of a fresh
@@ -42,6 +43,8 @@ type mover struct {
 	// adhoc is an agent a person leads from a terminal; unknown, that
 	// qits-workspaces did not say whether the caller is one (asAdhoc).
 	adhoc, unknown bool
+	// worker is one of the platform's workers (asWorker).
+	worker bool
 	// project is the desk's, the project agent's or the ad-hoc agent's; ""
 	// for an agent without a project claim, and for the platform's desk without
 	// one while the platform's project cannot be read.
@@ -139,6 +142,31 @@ func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
 	}
 	if c.Claim(caller.ClaimProject) == p.ID {
 		m.adhoc, m.project, m.agentName, m.agentID = true, p.ID, a.Name, id
+	}
+	return m
+}
+
+// asWorker is m as the platform's worker the caller is, if it is one
+// (qits-5410): it schedules the items it holds while the project qits sets
+// front_desk.delivery.start_refined, whatever the item's own project says.
+func (s Service) asWorker(ctx context.Context, c caller.Caller, m mover) mover {
+	if m.person || m.desk || m.projectAgent || m.adhoc || m.unknown || !c.IsFreeAgent() || c.HolderID() == "" ||
+		s.D.Assignees == nil || s.D.Assignees.Agents == nil {
+		return m
+	}
+	id := c.HolderID()
+	a, err := s.D.Assignees.Agents.AgentByID(ctx, id)
+	if err != nil {
+		s.D.Log.Warn("could not read whether an agent is a worker, so it does not schedule", "agent", id, "error", err)
+		m.unknown = true
+		return m
+	}
+	if a == nil || a.Kind != workspaces.KindWorker || !a.Active() {
+		return m
+	}
+	m.worker, m.everywhere, m.agentName, m.agentID = true, true, a.DisplayName(), id
+	if p, err := s.q().GetProjectBySlug(ctx, caller.PlatformProject); err == nil && p.DeliveryStartRefined {
+		m.declared = startRefined
 	}
 	return m
 }
@@ -378,7 +406,8 @@ func personApproval(r *row, m mover) string {
 	// A person leads an ad-hoc agent, so its work on an item is that person's
 	// decision: it needs no start_refined.
 	ownAdhoc := m.adhoc && covers && m.holds(r.Entity)
-	if m.person || servingDesk || ownAgent || ownAdhoc {
+	ownWorker := m.worker && m.declared != "" && m.holds(r.Entity)
+	if m.person || servingDesk || ownAgent || ownAdhoc || ownWorker {
 		return ""
 	}
 	head := "scheduling (REFINED → READY_FOR_DEV) needs a person; " + m.described() + " is a machine credential — "
@@ -393,6 +422,12 @@ func personApproval(r *row, m mover) string {
 	}
 	if m.desk {
 		return head + "the delivery desk schedules only under front_desk.delivery.start_refined"
+	}
+	if m.worker && m.declared == "" {
+		return head + "a worker schedules only under front_desk.delivery.start_refined of the project " + caller.PlatformProject
+	}
+	if m.worker {
+		return head + "a worker schedules only items assigned to it, " + m.agentName
 	}
 	if m.adhoc && m.everywhere {
 		return head + "an ad-hoc agent schedules only items assigned to it, " + m.agentName
@@ -896,6 +931,9 @@ func insertRow(ctx context.Context, q *store.Queries, r *row) error {
 	}); err != nil {
 		return err
 	}
+	if err := beginHold(ctx, q, r.Entity); err != nil {
+		return err
+	}
 	if err := writeCriteria(ctx, q, r.ID, r.Criteria); err != nil {
 		return err
 	}
@@ -1035,7 +1073,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	m := s.moverOf(ctx, c, e.ProjectID, true)
 	m.right = right
 	if e.Status == lifecycle.Refined && target == lifecycle.ReadyForDev {
-		m = s.asAdhoc(ctx, c, m)
+		m = s.asWorker(ctx, c, s.asAdhoc(ctx, c, m))
 	}
 	superseder, err := s.entityID(ctx, blankToNil(req.supersededBy))
 	if err != nil {

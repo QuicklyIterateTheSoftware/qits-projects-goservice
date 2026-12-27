@@ -15,8 +15,8 @@ import (
 type LiveAgent struct {
 	AgentID string `json:"agentId"`
 	State   string `json:"state"`
-	// Kind is WORK, STANDING, ADHOC or PROJECT; "" for one that was dispatched
-	// onto a work item.
+	// Kind is WORK, STANDING, ADHOC, PROJECT or WORKER; "" for one that was
+	// dispatched onto a work item.
 	Kind string `json:"kind"`
 	// EntityID is the qualified id of the item the agent was dispatched onto;
 	// "" for an agent that works on no one item, or when it is not known.

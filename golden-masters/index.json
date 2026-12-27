@@ -8567,6 +8567,37 @@
       ]
     },
     {
+      "name": "a queue with an item in work",
+      "slug": "a-queue-with-an-item-in-work",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a ticket with a given-up branch",
       "slug": "a-ticket-with-a-given-up-branch",
       "params": {

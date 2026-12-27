@@ -570,6 +570,9 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 			return err
 		}
 		r.Slug = slug
+		if err := beginHold(ctx, q, r.Entity); err != nil {
+			return err
+		}
 		if err := writeCriteria(ctx, q, id, r.Criteria); err != nil {
 			return err
 		}

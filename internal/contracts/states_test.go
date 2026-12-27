@@ -15,8 +15,10 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -577,6 +579,7 @@ var stateSetups = map[string]stateSetup{
 	},
 	"a-ticket-with-a-branch-to-give-up":     branchToGiveUp,
 	"a-finished-ticket-with-a-stale-branch": staleBranches,
+	"a-queue-with-an-item-in-work":          queueAtWork,
 	"a-ticket-with-a-given-up-branch": func(t testing.TB, b *backend, state string) seeded {
 		out := branchToGiveUp(t, b, state)
 		b.call(personName, "POST", "/work/"+out.params["qualifiedId"]+"/given-up-branches",
@@ -842,6 +845,32 @@ func staleBranches(t testing.TB, b *backend, state string) seeded {
 	branch("ticket/"+qid, "00000000000000000000000000000000000000c1", 30)
 	branch("ticket/"+qid+"-tests", "00000000000000000000000000000000000000c2", 2)
 	branch("spike", "00000000000000000000000000000000000000c3", 60)
+	return out
+}
+
+// queueAtWork is the queue that keeps one item in work: a worker has it, the
+// next one waits, and one is left to its refinement room (qits-5422).
+func queueAtWork(t testing.TB, b *backend, state string) seeded {
+	out := projectOnly(t, b, state)
+	p := out.params["projectId"]
+	var slug string
+	if err := b.env.Deps.DB.QueryRow(context.Background(), "select slug from project where id = $1", p).Scan(&slug); err != nil {
+		t.Fatal(err)
+	}
+	in := project{id: p, slug: slug}
+	b.ticket(in, "Export the invoices as CSV")
+	b.ticket(in, "Round the totals")
+	b.room(b.ticket(in, "Sort the invoices"))
+	b.sql(`update work_queue set settings = '{"open": 1, "perWorker": 10, "startAt": "REPORTED", "prompt": "Work."}'`)
+	holders := testkit.NewHolders(personName)
+	d := b.env.Deps
+	d.Assignees = holders.Directory()
+	d.Workers = &testkit.Workers{Holders: holders, Now: d.Clock}
+	d.Config.Queue = config.QueueOn
+	if err := (work.Service{D: d}).PassQueue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b.env.Bus.Reset()
 	return out
 }
 
