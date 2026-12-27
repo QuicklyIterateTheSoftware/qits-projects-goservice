@@ -189,7 +189,7 @@ func verifyEpic(e store.Entity, q string) string {
 		" what you found and what you fixed. Move each task to VERIFIED (work_status) once" +
 		" you confirm it live, then each feature once its tasks are, then the epic to " +
 		lifecycle.EndOf(lifecycle.PhaseVerify) +
-		" with work_status; closing is a person's move. The epic's move is refused while any" +
+		" with work_status; the desk closes it. The epic's move is refused while any" +
 		" piece under it is open. Call work_block only for what you cannot" +
 		" resolve yourself: a person's decision, a door your credential cannot open, or a defect" +
 		" in someone else's unreleased work."

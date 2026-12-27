@@ -3786,6 +3786,12 @@ func GetDevelopmentGuide400(body Refusal) GetDevelopmentGuideAnswer {
 	return GetDevelopmentGuideAnswer{apicall.JSON(400, body)}
 }
 
+// GetDevelopmentGuide503 answers 503. qits-workspaces did not say what kind of agent the
+// caller is
+func GetDevelopmentGuide503(body Refusal) GetDevelopmentGuideAnswer {
+	return GetDevelopmentGuideAnswer{apicall.JSON(503, body)}
+}
+
 // OpListDevelopmentGuideVariants is the operation listDevelopmentGuideVariants.
 var OpListDevelopmentGuideVariants = apicall.Operation{ID: "listDevelopmentGuideVariants", Pattern: "GET /projects/api/guide/variants"}
 
@@ -9242,7 +9248,7 @@ type ProjectControllerEndpoints interface {
 	// Create the project's qits-agent-config, or answer the one it has
 	EnsureAgentConfigRepository(ctx context.Context, call EnsureAgentConfigRepositoryCall) (EnsureAgentConfigRepositoryAnswer, error)
 	// GetProjectDelivery answers GET /projects/api/projects/{projectId}/delivery.
-	// What a project's delivery desk may do
+	// What the delivery desk may do
 	GetProjectDelivery(ctx context.Context, call GetProjectDeliveryCall) (GetProjectDeliveryAnswer, error)
 	// ReconcileProject answers POST /projects/api/projects/{projectId}/reconcile.
 	// Re-assert a project's domain through the dns registrar
@@ -9325,7 +9331,7 @@ type ProjectDeskTriggersControllerEndpoints interface {
 	// The message that a delivery desk without its conversation gets
 	GetDeskOpening(ctx context.Context, call GetDeskOpeningCall) (GetDeskOpeningAnswer, error)
 	// ListDeskTriggerMessages answers GET /projects/api/projects/{projectId}/desk-triggers.
-	// The messages the project's delivery desk was sent by its desk triggers
+	// The messages the delivery desk was sent by its desk triggers
 	ListDeskTriggerMessages(ctx context.Context, call ListDeskTriggerMessagesCall) (ListDeskTriggerMessagesAnswer, error)
 }
 
