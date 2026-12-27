@@ -611,6 +611,8 @@ type moveResult struct {
 	cleared bool
 	// ideas are the idea statuses the move changed.
 	ideas []ideas.Change
+	// told are the comments the move wrote on the items it leaves waiting in vain.
+	told []*toldComment
 }
 
 // move is Java WorkEntityService.move, in one transaction: the refusals in
@@ -708,7 +710,11 @@ func (s Service) write(ctx context.Context, q *store.Queries, r *row, to, target
 	if err != nil {
 		return nil, err
 	}
-	return &moveResult{r: r, before: before, batch: batch, cleared: cleared, ideas: changes}, nil
+	told, err := s.tellNeedersInVain(ctx, q, r)
+	if err != nil {
+		return nil, err
+	}
+	return &moveResult{r: r, before: before, batch: batch, cleared: cleared, ideas: changes, told: told}, nil
 }
 
 // clearBlocks: every move clears both blocks (Java clearBlocks).
@@ -1078,6 +1084,9 @@ func (s Service) afterMove(ctx context.Context, res *moveResult, by *string) {
 	}
 	s.announceMoves(ctx, res.batch, by)
 	ideas.Announce(ctx, s.D, res.ideas)
+	for _, w := range res.told {
+		s.announce(ctx, w)
+	}
 }
 
 // publishBlockChanged announces an explicit block set or cleared (Java

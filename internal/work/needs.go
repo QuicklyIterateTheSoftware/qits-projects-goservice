@@ -746,11 +746,15 @@ func metText(e store.Entity, last []store.WorkNeedOutside) string {
 }
 
 func impossibleText(e store.Entity, ended []store.WorkNeedOutside) string {
-	noun := strings.ToLower(e.Archetype)
 	parts := make([]string, len(ended))
 	for i, r := range ended {
 		parts[i] = outsideWords(r) + " (" + deref(r.Reason) + ")"
 	}
+	return inVainText(e, parts...)
+}
+
+func inVainText(e store.Entity, parts ...string) string {
+	noun := strings.ToLower(e.Archetype)
 	return "This " + noun + " waits for something that can no longer be met: " + strings.Join(parts, ", ") +
 		". It does not count as met, so the " + noun + " stays held until its needs are changed."
 }
@@ -758,6 +762,7 @@ func impossibleText(e store.Entity, ended []store.WorkNeedOutside) string {
 // tellAllMetByItem tells the holder of an item whose last open need was a work
 // item that all is met. An agent hears of each needed item's moves already, so
 // it is told only when the item also waits for something else; a person always.
+// An item that was given back has no holder who would hear of it: the desk does.
 func (s Service) tellAllMetByItem(ctx context.Context, id string) {
 	var said *toldComment
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -775,7 +780,8 @@ func (s Service) tellAllMetByItem(ctx context.Context, id string) {
 		}
 		untold := slices.ContainsFunc(rows, func(r store.WorkNeedOutside) bool { return r.ToldAt == nil })
 		person := deref(e.AssigneeType) == apigen.AssigneeTypeUser.String() && strings.TrimSpace(deref(e.Assignee)) != ""
-		if len(rows) > 0 && !untold || len(rows) == 0 && !person {
+		returned := e.ReturnedAt != nil && blank(e.Assignee)
+		if !returned && (len(rows) > 0 && !untold || len(rows) == 0 && !person) {
 			return nil
 		}
 		now := s.D.Clock()

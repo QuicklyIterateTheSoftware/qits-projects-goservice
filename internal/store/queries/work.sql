@@ -40,7 +40,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at
 from entity where project_id = @project_id order by created_at, id;
 
 -- name: ListEntityRowsByStatus :many
@@ -54,7 +54,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at
 from entity
 where archetype = @archetype and status = @status
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
@@ -69,7 +69,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at
 from entity
 where (sqlc.narg('archetype')::text is null or archetype = sqlc.narg('archetype')::text)
     and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
@@ -100,7 +100,7 @@ where id = $1;
 -- name: SetHolder :exec
 -- Writes who holds the item. The caller has locked the row and judged its
 -- present holder.
-update entity set assignee = $2, assignee_type = $3, assignee_id = $4, assignee_claimed = $5 where id = $1;
+update entity set assignee = $2, assignee_type = $3, assignee_id = $4, assignee_claimed = $5, returned_at = $6 where id = $1;
 
 -- name: LockEntities :many
 -- Locks the items until the transaction ends, always in the same order.

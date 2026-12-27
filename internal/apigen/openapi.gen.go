@@ -995,6 +995,9 @@ type EntitySummary struct {
 	Tags           []WorkTag       `json:"tags"`
 	Needs          json.RawMessage `json:"needs,omitempty"`
 	UnmetNeeds     *int32          `json:"unmetNeeds,omitempty"`
+	// Since when the open item waits for a new holder, after its agent gave it back or was ended;
+	// absent for any other item.
+	ReturnedAt *time.Time `json:"returnedAt,omitempty"`
 }
 
 // OrphanedWork: A work item whose holder is gone, as the work list shows it.
@@ -1041,6 +1044,9 @@ type OrphanedWork struct {
 	Tags           []WorkTag       `json:"tags"`
 	Needs          json.RawMessage `json:"needs,omitempty"`
 	UnmetNeeds     *int32          `json:"unmetNeeds,omitempty"`
+	// Since when the open item waits for a new holder, after its agent gave it back or was ended;
+	// absent for any other item.
+	ReturnedAt *time.Time `json:"returnedAt,omitempty"`
 	// When the platform first saw that the holder is gone; null when it has not seen it yet.
 	HolderGoneSince json.RawMessage `json:"holderGoneSince"`
 }
@@ -2547,6 +2553,9 @@ type TransitionedEntity struct {
 	ErrorIssue           string          `json:"errorIssue,omitempty"`
 	Needs                json.RawMessage `json:"needs,omitempty"`
 	UnmetNeeds           *int32          `json:"unmetNeeds,omitempty"`
+	// Since when the open item waits for a new holder, after its agent gave it back or was ended;
+	// absent for any other item.
+	ReturnedAt *time.Time `json:"returnedAt,omitempty"`
 }
 
 // UUID is the document's schema.
@@ -2773,15 +2782,15 @@ type WorkList struct {
 
 // WorkNeedWrite: One thing this work waits for, of one of four kinds (qits-5194). A work
 // item: item and status, met once the item is at or past the status on the walk; a DROPPED
-// need is met by DROPPED alone. A release request: releaseRequest, met once it is FINALIZED.
-// A branch: repository and branch, and project when it is another one, met once the branch is
-// live. A date: at, met once it has passed.
+// need is met by DROPPED alone, and an issue at RESOLVED. A release request: releaseRequest,
+// met once it is FINALIZED. A branch: repository and branch, and project when it is another
+// one, met once the branch is live. A date: at, met once it has passed.
 type WorkNeedWrite struct {
-	// The needed work item, of any project — an epic, a ticket, a feature or a task — by
-	// qualified id or UUID; never the item itself.
+	// The needed work item, of any project — an epic, a ticket, a feature, a task or an issue
+	// — by qualified id or UUID; never the item itself.
 	Item string `json:"item,omitempty"`
 	// REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED, VERIFYING, VERIFIED, DONE or
-	// DROPPED.
+	// DROPPED; of an issue RESOLVED.
 	Status string `json:"status,omitempty"`
 	// The release request, of any project, by qualified id (qits-ci-service-rr-12) or UUID.
 	ReleaseRequest string `json:"releaseRequest,omitempty"`
@@ -6570,8 +6579,8 @@ func CreateWork400(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apic
 
 // CreateWork403 answers 403. An agent creating in a project other than its own, a plain agent
 // (qits:agent without the desk roles) naming inspiredBy — only the delivery desk and admins
-// link work to an idea — or an issue from anyone but the delivery desk or a platform
-// service (qits:system); nothing is written
+// link work to an idea — or an issue from anyone but the delivery desk, a platform service
+// (qits:system) or the agent that holds the item in relatedTo; nothing is written
 func CreateWork403(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apicall.JSON(403, body)} }
 
 // CreateWork404 answers 404. The project, the parent or the repository names nothing
@@ -6916,7 +6925,7 @@ func PatchWork404(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall
 // or DROPPED entity; or ASSIGNEE_CHANGED in error: the write changes the assignee, and
 // somebody else than the stated holder has the item; or ASSIGNEE_HELD: it takes the item from
 // its holder without overwriteAssignee=true and without stating them. The message says who
-// holds it
+// holds it. Or an agent gives back an item that waits for nothing
 func PatchWork409(body Refusal) PatchWorkAnswer { return PatchWorkAnswer{apicall.JSON(409, body)} }
 
 // PatchWork503 answers 503. qits-idp or qits-workspaces does not answer, so the assignee, or

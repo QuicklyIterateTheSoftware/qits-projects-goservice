@@ -205,6 +205,7 @@ func TestAHeldItemIsNotOverwrittenByAccident(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			f := setup(t)
 			id := f.idOf(f.ticket("alpha", "Bug"))
+			f.must(200, "PATCH", "/work/alpha-1", f.admin, needing(m{"at": "2099-01-01T00:00:00Z"})) // so that its agent may give it back
 			f.holders()
 			writers := map[string]string{"a person": f.admin, "the desk": f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk-admin"), "the holder": f.projectAgent("red-fox", fox),
 				"another agent": f.projectAgent("blue-owl", testkit.HolderID("blue-owl"))}
@@ -259,6 +260,7 @@ func TestWhatNeedsNoOverwrite(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			f := setup(t)
 			id := f.idOf(f.ticket("alpha", "Bug"))
+			f.must(200, "PATCH", "/work/alpha-1", f.admin, needing(m{"at": "2099-01-01T00:00:00Z"})) // so that its agent may give it back
 			f.holders()
 			fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
 			ok := func(m map[string]any, holder any) {
@@ -453,6 +455,7 @@ func (f *fixture) overtaken(id string, write func()) {
 func TestAnOvertakenWriteIsJudgedAgain(t *testing.T) {
 	f := setup(t)
 	id := f.idOf(f.ticket("alpha", "Bug"))
+	f.must(200, "PATCH", "/work/alpha-1", f.admin, needing(m{"at": "2099-01-01T00:00:00Z"})) // so that its agent may give it back
 	f.holders()
 	fox := f.projectAgent("red-fox", testkit.HolderID("red-fox"))
 	for _, d := range changers {

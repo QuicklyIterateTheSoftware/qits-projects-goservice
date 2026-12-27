@@ -129,6 +129,17 @@ func (s Service) needRefusals(ctx context.Context, selfID string, needs []stated
 	for _, e := range items {
 		byID[e.ID] = e
 	}
+	// A need the item has already can be stated again, whatever became of it.
+	var present []string
+	if selfID != "" {
+		held, err := q.ListNeedsOf(ctx, []string{selfID})
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range held {
+			present = append(present, n.NeededEntityID)
+		}
+	}
 	var refused []string
 	var valid []string
 	seen := map[string]bool{}
@@ -153,17 +164,17 @@ func (s Service) needRefusals(ctx context.Context, selfID string, needs []stated
 		if n.id != nil {
 			item, ok = byID[*n.id]
 		}
-		itemOK := false
+		itemOK, statuses := false, lifecycle.Lifecycle
 		switch {
 		case !ok:
 			refused = append(refused, where+".item "+named+" is not a work item")
-		case !lifecycle.HasNeeds(item.Archetype):
-			refused = append(refused, where+".item "+named+" is "+lifecycle.Article(item.Archetype)+" "+item.Archetype+
-				"; only an epic, a ticket, a feature or a task can be needed")
 		case item.ID == selfID:
 			refused = append(refused, where+".item "+named+" is this item itself")
+		case lifecycle.NeedImpossible(item.Archetype, item.Status) && !slices.Contains(present, item.ID):
+			refused = append(refused, where+".item "+named+" is an OBSOLETE issue, which nobody resolves any more")
+			statuses = lifecycle.NeedableAt(item.Archetype)
 		default:
-			itemOK = true
+			itemOK, statuses = true, lifecycle.NeedableAt(item.Archetype)
 			if seen[item.ID] {
 				if !slices.Contains(twice, named) {
 					twice = append(twice, named)
@@ -171,8 +182,12 @@ func (s Service) needRefusals(ctx context.Context, selfID string, needs []stated
 			}
 			seen[item.ID] = true
 		}
-		statusOK := n.status != nil && lifecycle.IsNeedable(*n.status)
-		if !statusOK {
+		statusOK := n.status != nil && slices.Contains(statuses, *n.status)
+		switch {
+		case statusOK:
+		case itemOK && item.Archetype == apigen.ArchetypeIssue.String():
+			refused = append(refused, where+".status "+deref2(n.status)+": an issue is needed at "+lifecycle.Resolved)
+		default:
 			refused = append(refused, where+".status "+deref2(n.status)+" is not a status of the walk ("+
 				strings.Join(lifecycle.Walk, ", ")+") or DROPPED")
 		}
@@ -298,7 +313,9 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		return Item{}, err
 	}
 	if archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.Has(caller.System) {
-		return Item{}, forbidden("Only the delivery desk or a platform service (qits:system) creates an issue.")
+		if err := s.requireIssueOfHolder(ctx, c, text(body, wireRelatedTo)); err != nil {
+			return Item{}, err
+		}
 	}
 	spec := lifecycle.SpecOf(archetype)
 	var projectID, under string
@@ -480,7 +497,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		DispatchContinues: true, TicketType: w.ticketType, Impetus: w.impetus, RepositoryID: w.repositoryID,
 		CreatedAt: now, UpdatedAt: now,
 	}, Criteria: []string{}, Tags: []string{}}
-	w.holder.apply(&r.Entity)
+	w.holder.apply(&r.Entity, now)
 	if w.criteria != nil {
 		if why := criteriaRefusals("acceptanceCriteria", w.criteria); len(why) > 0 {
 			return nil, badRequest(strings.Join(why, "; "))

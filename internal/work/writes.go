@@ -129,7 +129,7 @@ func save(ctx context.Context, q *store.Queries, e store.Entity) error {
 // saveHolder writes who holds e, whose row the transaction has locked.
 func saveHolder(ctx context.Context, q *store.Queries, e store.Entity) error {
 	return q.SetHolder(ctx, store.SetHolderParams{ID: e.ID, Assignee: e.Assignee, AssigneeType: e.AssigneeType,
-		AssigneeID: e.AssigneeID, AssigneeClaimed: e.AssigneeClaimed})
+		AssigneeID: e.AssigneeID, AssigneeClaimed: e.AssigneeClaimed, ReturnedAt: e.ReturnedAt})
 }
 
 // writeCriteria replaces the row's criteria.
@@ -215,6 +215,9 @@ func snapshot(r *row) string {
 		Set("implementingAt", events.InstantPtr(e.ImplementingAt))
 	if e.AssigneeID != nil {
 		m.Set("assigneeType", e.AssigneeType).Set("assigneeId", *e.AssigneeID)
+	}
+	if e.ReturnedAt != nil {
+		m.Set("returnedAt", events.InstantPtr(e.ReturnedAt))
 	}
 	if e.InspiredBy != nil {
 		m.Set("inspiredByIdeaId", *e.InspiredBy)

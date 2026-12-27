@@ -173,11 +173,11 @@ func needsSchema() *ojson.Map {
 	// kinds. From qits-5194 on the CLI's pact leaves items out, so once no
 	// deployed or rollback CLI is older, required can say it.
 	properties := ojson.New().
-		Set(needItem, text("The needed work item, of any project — an epic, a ticket, a feature or a task — by"+
+		Set(needItem, text("The needed work item, of any project — an epic, a ticket, a feature, a task or an issue — by"+
 			" qualified id or UUID; never the item itself.")).
 		Set(needStatus, ojson.New().Set("type", "string").Set("enum", lifecycle.Needable).Set("description",
 			"The status the needed item must reach: met once it is at or past it on the walk; a"+
-				" DROPPED need is met by DROPPED alone.")).
+				" DROPPED need is met by DROPPED alone. An issue is needed at RESOLVED.")).
 		Set(needRequest, text("A release request, of any project, by qualified id (qits-ci-service-rr-12) or UUID: met once"+
 			" it is FINALIZED.")).
 		Set(needRepository, text("The repository of a needed branch, by name or id.")).
@@ -198,7 +198,7 @@ func needsSchema() *ojson.Map {
 				" REFINED and READY_FOR_DEV while a need is unmet, and its holder is told when the last one is"+
 				" met. A need that can no longer be met still counts as unmet. Editable at every status, outside"+
 				" every scope freeze; an empty array or null clears them. A need may not name the"+
-				" item itself, an issue, the same thing twice, or close a cycle.")
+				" item itself, the same thing twice, or close a cycle.")
 }
 
 func errorIssueSchema() *ojson.Map {

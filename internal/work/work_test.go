@@ -245,7 +245,7 @@ func TestCreateRefusals(t *testing.T) {
 		{"not an object", f.admin, "[1]", 400, "a create must be a JSON object"},
 		{"no archetype", f.admin, map[string]any{"title": "x"}, 400, "archetype is required: EPIC, TICKET, FEATURE, TASK or ISSUE"},
 		{"unknown archetype", f.admin, map[string]any{"archetype": "saga"}, 400, "Unknown archetype: saga"},
-		{"issue by an agent", agent, map[string]any{"archetype": "ISSUE"}, 403, "Only the delivery desk or a platform service (qits:system) creates an issue."},
+		{"issue by an agent", agent, map[string]any{"archetype": "ISSUE"}, 403, issueRefused},
 		{"unknown project", f.admin, map[string]any{"archetype": "EPIC", "title": "x", "project": "nope"}, 404, "Project not found: nope"},
 		{"unknown parent", f.admin, map[string]any{"archetype": "FEATURE", "title": "x", "parent": "alpha-77"}, 404, "Entity not found: alpha-77"},
 		{"agent in another project", agent, map[string]any{"archetype": "EPIC", "title": "x", "project": "beta"}, 403, "An agent may write only the entities of its own project."},

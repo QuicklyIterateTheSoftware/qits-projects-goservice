@@ -206,6 +206,7 @@ erDiagram
     text project_id "not null"
     text related_to FK
     text repository_id
+    timestamptz returned_at
     text slug "not null"
     text slug_scope "not null"
     text status "not null"

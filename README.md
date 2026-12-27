@@ -451,6 +451,17 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **An agent ended on purpose** (qits-5394, `internal/work/ended.go`): `AgentRemoved` with the reason
   `DISCARDED` unassigns every item the agent holds that is not VERIFIED, DONE or DROPPED. Its status stays,
   and it is not orphaned. After any other reason the lost agent stays the holder.
+- **Giving back** (qits-5419, `internal/work/giveback.go`): an agent leaves an open item that it holds to
+  nobody only while a need of the item is OPEN; the need may come in the same PATCH. Else it is a 409 that
+  says what to do. When a person has to act, the agent files an issue about the item first and then needs
+  it at RESOLVED; it may do so for an item it holds, or for a feature or a task of an epic it holds. A
+  person, the desk and an ad-hoc agent give back at any time. The service asks qits-workspaces whether the
+  agent is an ad-hoc one only when no need is open, and answers 503 when it does not hear. The branch and
+  the thread stay as they are.
+- **The mark of a returned item** (`entity.returned_at`, `returnedAt` of an item and a list entry): an open
+  item whose agent left it, was ended on purpose or was taken off, has it until somebody holds the item
+  again. It clears what the item says of its agent's wait, and later reports of that wait are ignored.
+  An item that a person held gets none. No list is sorted by it yet (qits-5422).
 - **Taking over** (qits-5035, qits-5133): a PATCH, a PUT or a transition that gives a held item to
   somebody else, or to nobody, says that it means to, whoever writes, the holder too. The query parameter
   `overwriteAssignee=true` (`qits work update --overwrite-assignee`) says so for whoever holds it. A
@@ -595,6 +606,11 @@ until the next date is due. `WorkNeedMet` is published for these needs too, with
 waited for. When the last need is met, or one can no longer be met, the platform comments on the
 item, in the transaction of the state: the comment names the holder, and is a turn for an agent.
 `@desk` is named when nobody holds the item, and for each need that can no longer be met.
+
+**Needing an issue** (qits-5419): it is met at RESOLVED, which is the only status such a need may name. An
+issue that is OBSOLETE is IMPOSSIBLE: the move to it writes a comment to the holder and `@desk` on each
+open item that needs it, in the transaction of the move. An OBSOLETE issue cannot be needed anew. An issue
+itself needs nothing. When the last need of a returned item is met, `@desk` hears of it, as nobody holds it.
 
 **The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the

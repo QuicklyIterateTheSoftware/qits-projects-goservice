@@ -458,6 +458,9 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 		}
 		k.e.holder = k.e.stated.against(heldBy(*cur))
 		judged[cur.ID] = heldBy(*cur)
+		if err := s.requireWaiting(ctx, c, *cur, k.e.holder, nil); err != nil {
+			return nil, err
+		}
 		if err := s.requireExpected(ctx, *cur, k.e.holder, k.e.expected); err != nil {
 			return nil, err
 		}
@@ -610,7 +613,7 @@ func (s Service) applyTransition(ctx context.Context, right access.Right, stated
 			r := rows[k.key]
 			cur := &row{Entity: r.Entity, Criteria: slices.Clone(r.Criteria), Tags: r.Tags}
 			w := written{r: r, before: r.Status, holderBefore: heldBy(r.Entity)}
-			writeEntry(r, k.e)
+			writeEntry(r, k.e, now)
 			if w.before != r.Status {
 				w.cleared = r.Blocked
 				clearBlocks(&r.Entity, now)
@@ -656,7 +659,7 @@ func (s Service) applyTransition(ctx context.Context, right access.Right, stated
 }
 
 // writeEntry is Java EntityTransitionService.write: absent clears.
-func writeEntry(r *row, e *entry) {
+func writeEntry(r *row, e *entry, now time.Time) {
 	a := *e.archetype
 	spec := lifecycle.SpecOf(a)
 	r.Archetype = a
@@ -668,7 +671,7 @@ func writeEntry(r *row, e *entry) {
 	}
 	r.TicketType = e.ticketType
 	r.Impetus = blankToNil(e.impetus)
-	e.holder.apply(&r.Entity)
+	e.holder.apply(&r.Entity, now)
 	r.SupersededByEntityID = blankToNil(e.supersededBy)
 	r.Outcome = e.outcome
 	r.RepositoryID = blankToNil(e.repoID)

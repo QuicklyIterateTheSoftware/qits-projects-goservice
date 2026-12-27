@@ -1030,6 +1030,11 @@ components:
         unmetNeeds:
           type: integer
           format: int32
+        returnedAt:
+          type: string
+          format: date-time
+          description: "Since when the open item waits for a new holder, after its agent gave it back or was
+            ended; absent for any other item."
     OrphanedWork:
       description: "A work item whose holder is gone, as the work list shows it."
       allOf:
@@ -2690,6 +2695,11 @@ components:
         unmetNeeds:
           type: integer
           format: int32
+        returnedAt:
+          type: string
+          format: date-time
+          description: "Since when the open item waits for a new holder, after its agent gave it back or was
+            ended; absent for any other item."
     UUID:
       type: string
       format: uuid
@@ -3188,17 +3198,17 @@ components:
       type: object
       description: "One thing this work waits for, of one of four kinds (qits-5194). A work item: item and
         status, met once the item is at or past the status on the walk; a DROPPED need is met by DROPPED
-        alone. A release request: releaseRequest, met once it is FINALIZED. A branch: repository and branch,
+        alone, and an issue at RESOLVED. A release request: releaseRequest, met once it is FINALIZED. A branch: repository and branch,
         and project when it is another one, met once the branch is live. A date: at, met once it has passed."
       properties:
         item:
           type: string
           description: "The needed work item, of any project — an epic, a ticket,\
-            \ a feature or a task — by qualified id or UUID; never the item itself."
+            \ a feature, a task or an issue — by qualified id or UUID; never the item itself."
         status:
           type: string
           description: "REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED,\
-            \ VERIFYING, VERIFIED, DONE or DROPPED."
+            \ VERIFYING, VERIFIED, DONE or DROPPED; of an issue RESOLVED."
         releaseRequest:
           type: string
           description: "The release request, of any project, by qualified id (qits-ci-service-rr-12) or UUID."
@@ -8409,8 +8419,8 @@ paths:
           description: "An agent creating in a project other than its own, a plain\
             \ agent (qits:agent without the desk roles) naming inspiredBy — only the\
             \ delivery desk and admins link work to an idea — or an issue from anyone\
-            \ but the delivery desk or a platform service (qits:system); nothing is\
-            \ written"
+            \ but the delivery desk, a platform service (qits:system) or the agent that\
+            \ holds the item in relatedTo; nothing is written"
           content:
             application/json:
               schema:
@@ -8792,6 +8802,8 @@ paths:
           and `qits work schema --archetype <type> --for update` its fields."
         - "The assignee is set with \"assignee\". When somebody holds the item, ask them first. Then add
           --overwrite-assignee to give it to somebody else, or to nobody with null."
+        - "An agent gives back an epic or a ticket that it holds only while the item has a need that is
+          not met. The need may be stated in the same patch."
         - "needs is the whole list: it replaces what the item needed, and [] or null clears it. An entry is
           a work item (item, status), a release request (releaseRequest), a branch (repository, branch, and
           project when it is another one) or a date (at, with its zone)."
@@ -8875,7 +8887,8 @@ paths:
             \ is written on a DONE or DROPPED entity; or ASSIGNEE_CHANGED in error: the write changes the\
             \ assignee, and somebody else than the stated holder has the item; or\
             \ ASSIGNEE_HELD: it takes the item from its holder without overwriteAssignee=true\
-            \ and without stating them. The message says who holds it"
+            \ and without stating them. The message says who holds it. Or an agent gives\
+            \ back an item that waits for nothing"
           content:
             application/json:
               schema:
@@ -11114,6 +11127,8 @@ x-qits-action-groups:
       met. A need whose request was withdrawn or whose branch was dropped can no longer be met: it is shown
       so, the holder and the desk are told, and it still holds the item. create and update write the whole
       list, like tags."
+    - "An item that waits for a person needs an issue: file the issue about the item first, then need it at
+      RESOLVED. An issue made OBSOLETE can no longer be met."
     - "A write reads its payload, a JSON document, on stdin. With nothing on stdin (a terminal, or
       empty) it sends nothing and prints the payload's JSON schema instead."
     - "Every archetype has a lifecycle: REPORTED, REFINED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED,
@@ -11139,8 +11154,8 @@ x-qits-action-groups:
       leads, may do it on an item of its project assigned to its name, or, when its token names no
       project, on one of any project. Any other agent credential is
       refused (HTTP 409)."
-    - "An issue is one thing the delivery desk cannot resolve. Only the desk creates one; a person
-      resolves it (see create and status). Open ones, of all projects: `qits work list
+    - "An issue is one thing that a person has to do or decide. The desk creates one, and an agent
+      about an item that it holds (relatedTo); a person resolves it (see create and status). Open ones, of all projects: `qits work list
       --archetype ISSUE --status OPEN`. Comment with `qits work comment create`."
   work comment:
     summary: "The comment thread of a work entity: create adds a comment, update edits one, delete removes

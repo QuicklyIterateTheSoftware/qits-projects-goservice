@@ -80,7 +80,8 @@ func TestWordHelpers(t *testing.T) {
 	if !IsStatus(Open) || IsStatus("X") || !IsLegalStatus(apigen.ArchetypeIssue.String(), Open) || IsLegalStatus(apigen.ArchetypeEpic.String(), Open) {
 		t.Fatal("legal")
 	}
-	if !IsNeedable(Done) || IsNeedable(Open) {
+	if !slices.Contains(NeedableAt(apigen.ArchetypeTicket.String()), Done) || slices.Contains(NeedableAt(apigen.ArchetypeTicket.String()), Resolved) ||
+		!slices.Equal(NeedableAt(apigen.ArchetypeIssue.String()), []string{Resolved}) {
 		t.Fatal("needable")
 	}
 	if PhaseStartedBy(Reported) != PhaseRefine || StartedStatusOf(ReadyForDev) != Implementing || EndOf("x") != "" {
@@ -98,6 +99,7 @@ func TestNeedReached(t *testing.T) {
 	}{
 		{Verified, Implemented, true}, {Implemented, Verified, false}, {Dropped, Dropped, true},
 		{Dropped, Done, false}, {Done, Dropped, false}, {"", Done, false}, {Open, Reported, false},
+		{Resolved, Resolved, true}, {Open, Resolved, false}, {Obsolete, Resolved, false}, {Done, Resolved, false}, {Resolved, Done, false},
 	} {
 		if got := NeedReached(c.current, c.wanted); got != c.want {
 			t.Errorf("%s/%s: %v", c.current, c.wanted, got)

@@ -159,8 +159,11 @@ func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[
 func needRef(id, wanted, title, archetype, current string, number int64, slug string) need {
 	n := NeedRef{QualifiedID: qualify(slug, number), Title: title, Archetype: enum.Of(apigen.ParseArchetype, archetype), Status: wanted, CurrentStatus: current,
 		Met: lifecycle.NeedReached(current, wanted), Kind: apigen.NeedKindItem, State: apigen.NeedStateOpen}
-	if n.Met {
+	switch {
+	case n.Met:
 		n.State = apigen.NeedStateMet
+	case lifecycle.NeedImpossible(archetype, current):
+		n.State, n.Reason = apigen.NeedStateImpossible, "the issue was made obsolete"
 	}
 	return need{n, id}
 }
@@ -228,6 +231,7 @@ func (r *row) wire(slug string, now time.Time) Item {
 	if slug != "" {
 		it.ProjectSlug = &slug
 	}
+	it.ReturnedAt = utc(e.ReturnedAt)
 	if e.InspiredBy != nil && r.InspiredNumber != nil {
 		it.InspiredByQualifiedID = enum.Or(resolve.QualifiedIdea(slug, *r.InspiredNumber))
 	}
@@ -383,6 +387,7 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 	if slug != "" {
 		s.ProjectSlug = &slug
 	}
+	s.ReturnedAt = utc(e.ReturnedAt)
 	if !lifecycle.RunsNoPhase(e.Archetype) {
 		b := blockOf(e, now)
 		s.Blocked, s.BlockSource, s.BlockReason, s.BlockedBy, s.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
@@ -434,6 +439,14 @@ func qualify(slug string, number int64) *string {
 
 func renderQualified(slug string, number int64) string {
 	return slug + "-" + strconv.FormatInt(number, 10)
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }
 
 func hasTag(tags []string, t string) bool { return slices.Contains(tags, t) }

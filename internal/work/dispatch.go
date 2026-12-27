@@ -139,7 +139,11 @@ func describeNeeds(needs []need) string {
 		if n.QualifiedID != nil {
 			id = *n.QualifiedID
 		}
-		parts[i] = id + " at " + n.Status + " (now " + n.CurrentStatus + ")"
+		now := "now " + n.CurrentStatus
+		if n.State == apigen.NeedStateImpossible {
+			now = "it can no longer be met: " + n.Reason
+		}
+		parts[i] = id + " at " + n.Status + " (" + now + ")"
 	}
 	return strings.Join(parts, ", ")
 }
@@ -778,7 +782,7 @@ func (s Service) setAssignee(ctx context.Context, id, agentID, name string, by *
 	e, err := s.setColumn(ctx, id, by, func(r *row) {
 		before = heldBy(r.Entity)
 		typ := apigen.AssigneeTypeAgent.String()
-		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed = &name, &typ, &agentID, false
+		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed, r.ReturnedAt = &name, &typ, &agentID, false, nil
 	})
 	if err != nil {
 		return e, err
