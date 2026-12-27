@@ -445,6 +445,7 @@ erDiagram
     text project_id PK, FK "not null"
     text name PK "not null"
     text agent_id "not null"
+    timestamptz last_active_at
     text token_subject
   }
   %% work_need: qits.wohlben.eu/qits-projects-goservice/internal/store.WorkNeed (service)

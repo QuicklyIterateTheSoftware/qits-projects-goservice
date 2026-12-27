@@ -187,7 +187,9 @@ nothing prompts it on a schedule.
 **Named agents**: `desk` (surface `project.work`, the desk's own session) and `ui-builder` (surface
 `project.ui-builder`). The desk is kept running. The UI builder is stopped after an hour without use
 (`QITS_PROJECTS_UI_BUILDER_IDLE_TIMEOUT`, qits-5412): nobody asked for it, it has no message it has not
-heard, and it neither works nor ended a turn within that time. Its session id stays, so opening or
+heard, and it neither works nor ended a turn within that time. An agent whose container was replaced says
+idle, but not since when, until its next turn: then the last activity a pass saw counts
+(`runner_agent.last_active_at`, qits-5413), for the rooms too. Its session id stays, so opening or
 prompting it goes on with its conversation. While the agents cannot be read, a pass that would have to
 know changes nothing. `NamedAgentStateChanged` is published when an agent's state moves, off the
 request; one look per project runs at a time in a process, so an older reading never follows a newer

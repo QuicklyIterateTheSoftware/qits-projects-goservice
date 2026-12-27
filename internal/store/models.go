@@ -448,6 +448,7 @@ type RunnerAgent struct {
 	Name         string
 	AgentID      string
 	TokenSubject *string
+	LastActiveAt *time.Time
 }
 
 type WorkNeed struct {

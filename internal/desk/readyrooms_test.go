@@ -142,6 +142,43 @@ func TestAnAgentThatIsNotDoneIsNotRemoved(t *testing.T) {
 	}
 }
 
+// The agent of a room whose container was replaced is idle and does not say since when.
+func TestAReplacedContainerDoesNotKeepARoomsAgent(t *testing.T) {
+	for name, c := range map[string]struct {
+		ready, asked, active time.Duration
+		kept                 bool
+	}{
+		"past its hour":                         {61 * time.Minute, 3 * time.Hour, 50 * time.Minute, false},
+		"within its hour":                       {59 * time.Minute, 3 * time.Hour, 50 * time.Minute, true},
+		"past its hour, a turn just ended":      {61 * time.Minute, 3 * time.Hour, 5 * time.Minute, true},
+		"past its hour, opened just now":        {61 * time.Minute, time.Minute, 3 * time.Hour, true},
+		"opened after its hour, within another": {5 * time.Hour, 2 * time.Hour, 59 * time.Minute, true},
+		"opened after its hour, past another":   {5 * time.Hour, 2 * time.Hour, 61 * time.Minute, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, l := aRoom(t, "READY_FOR_DEV", c.active)
+			f.readySince(ago(time.Minute))
+			f.replaced(l)
+			f.sql("update refinement set last_demand_at = $1", ago(c.asked))
+			f.readySince(ago(c.ready))
+			if a, ok := f.passed(l); ok != c.kept {
+				t.Fatalf("kept %v: %+v", ok, a)
+			}
+			if !c.kept {
+				return
+			}
+			// It may ask something in its turn: that is no idle agent.
+			l.activity = "WAITING"
+			f.sql("update refinement set last_demand_at = now() - interval '3 hours'")
+			f.readySince(ago(5 * time.Hour))
+			f.sql("update runner_agent set last_active_at = now() - interval '9 hours'")
+			if a, ok := f.passed(l); !ok || a.State != desk.Running {
+				t.Fatalf("it asks: %+v", a)
+			}
+		})
+	}
+}
+
 func TestARoomOpenedJustBeforeItsHourIsNotCutOff(t *testing.T) {
 	f, l := aRoom(t, "READY_FOR_DEV", 9*time.Minute)
 	f.readySince(ago(61 * time.Minute))
