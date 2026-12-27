@@ -71,8 +71,8 @@ func TestConnectionSuggested(t *testing.T) {
 	if len(f.p.prompts) != 1 || fake.reads != 1 {
 		t.Fatal(f.p.prompts, fake.reads)
 	}
-	want := "\n- workstation can call ws-proof directly (192.0.2.7:27813, 1 ms): accept or dismiss suggestion " + suggestionA +
-		", `GET https://nodes.example.test/nodes/api/suggestions`"
+	want := "\n- Direct connection suggested: accept or dismiss it with `POST https://nodes.example.test/nodes/api/suggestions/" + suggestionA +
+		"/accept` or `/dismiss`: workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)"
 	if got := f.p.prompts[0]; !strings.Contains(got, want) || strings.Contains(got, suggestionB) || strings.Contains(got, suggestionC) {
 		t.Fatal(got)
 	}
@@ -111,8 +111,8 @@ func TestConnectionSuggestedWithoutTheControlService(t *testing.T) {
 			if took := time.Since(start); took > desktriggers.SuggestionsWithin+5*time.Second {
 				t.Error("the pass took", took)
 			}
-			if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "suggestion "+suggestionA) ||
-				!strings.Contains(f.p.prompts[0], "- qits-7 (Fix)") || !strings.Contains(f.p.prompts[0], "https://nodes.<domain>/") {
+			if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "/suggestions/"+suggestionA+"/accept") ||
+				!strings.Contains(f.p.prompts[0], "qits-7 (Fix)") || !strings.Contains(f.p.prompts[0], "https://nodes.<domain>/") {
 				t.Fatal(f.p.prompts)
 			}
 		})

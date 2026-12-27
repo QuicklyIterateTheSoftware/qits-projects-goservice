@@ -15,7 +15,7 @@
       "nudgedAt": null,
       "confirmedAt": null,
       "issue": null,
-      "message": "You are the delivery desk. Run `qits help guide` and follow your brief. Its guide-hash is 0000000000000000: re-read the guide only when that differs from the hash you last read. Then act on what happened below. (desk trigger 00000000-0000-4000-8000-000000000002, since 2026-01-01T00:00:00Z)\n\nWaits you declared:\nYour wait \"other-service-rr-7 live\" matched: BranchDeliveryChanged.\n\nYour wait \"look at the queue\" timed out.",
+      "message": "Desk trigger 00000000-0000-4000-8000-000000000002 · guide 0000000000000000\n- Wait closed: other-service-rr-7 is live. Your label: \"other-service-rr-7 live\"\n- Timer up: \"look at the queue\"",
       "events": [
         {
           "source": "wait",

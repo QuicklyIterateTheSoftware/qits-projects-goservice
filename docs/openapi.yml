@@ -556,7 +556,7 @@ components:
             \ be the desk's own; the desk's own for a wait whose subject is of no known project"
         label:
           type: [string, "null"]
-          description: "What follows the item in brackets. For wait: the wait's own label on one line, cut\
+          description: "What the event says of the item. For wait: the wait's own label on one line, cut\
             \ at 120 characters, then how it ended, e.g. qprgs-rr-277 live: matched; the turn the\
             \ desk was given is in the message. Of a line stored before there was one, the first line of\
             \ that turn, cut the same way"
@@ -681,7 +681,7 @@ components:
       properties:
         message:
           type: string
-          description: "The text the desk would get, but for the name of its trigger message. Empty\
+          description: "The text the desk would get, but for its first line, which names the trigger message then. Empty\
             \ for another project than the platform's own"
         composedAt:
           type: string
@@ -6309,9 +6309,9 @@ paths:
       summary: The message that a delivery desk without its conversation gets
       description: "Everything that is open for the platform's delivery desk, read now from the platform's data:\
         \ the held deployments and release requests, the release requests that wait for it, failed or stopped\
-        \ moving, the comments to @desk without an answer, its open waits, the blocked items, its open issues,\
-        \ and counts of the quiet agents, the items without a holder and the targets in maintenance. The desk\
-        \ is sent such a message once when its conversation is new. This only reads: nothing is sent and\
+        \ moving, the comments to @desk of the last 24 hours without an answer, its open waits, the blocked items,\
+        \ its open issues, and counts of the quiet agents, the items without a holder and the targets in\
+        \ maintenance. The desk is sent such a message once when its conversation is new. This only reads: nothing is sent and\
         \ nothing is written. A part that could not be read says so. The message is empty for another\
         \ project than qits, as the platform has one delivery desk. An unknown project is a 404."
       operationId: getDeskOpening
@@ -6321,9 +6321,9 @@ paths:
         summary: "Show the message that the platform's delivery desk gets when it lost its conversation:
           everything that is open for it, read now. Nothing is sent."
         notes:
-        - "It lists the holds, the release requests that need the desk, the comments to @desk without an answer,
-          the desk's open waits, the blocked items and the issues the desk filed. It counts the agents without
-          a turn, the items without a holder and the targets in maintenance."
+        - "It lists the holds, the release requests that need the desk, the comments to @desk of the last 24
+          hours without an answer, the desk's open waits, the blocked items and the issues the desk filed. It
+          counts the agents without a turn, the items without a holder and the targets in maintenance."
         - "A list has at most 20 lines. It says how many are left out, and the command that shows them all."
         - "The desk itself gets this message once when its conversation is new. `qits projects desk triggers`
           shows the message that was sent."

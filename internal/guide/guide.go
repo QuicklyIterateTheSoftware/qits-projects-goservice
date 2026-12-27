@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"slices"
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
@@ -77,7 +78,12 @@ func (s Service) detect(ctx context.Context, c caller.Caller) (string, error) {
 	a, err := s.D.Assignees.Agents.AgentByID(ctx, id)
 	if err != nil {
 		s.D.Log.Warn("the guide's variant is not known: qits-workspaces did not say what the agent is", "agent", id, "error", err)
-		return "", app.Errorf(http.StatusServiceUnavailable, "qits-workspaces did not say what kind of agent you are. Try again.")
+		// Without the queue there are no workers, unless a person made one.
+		if on, err := (agentconfig.Service{D: s.D}).QueueOn(ctx); !on || err != nil {
+			return name, err
+		}
+		return "", app.Errorf(http.StatusServiceUnavailable, "qits-workspaces did not say what kind of agent you are. Try again, or name the guide: "+
+			"`qits help guide --for project-agent` as a worker, `--for agent` as the agent of one item.")
 	}
 	if a != nil && a.Kind == workspaces.KindWorker {
 		return "project-agent", nil
@@ -120,13 +126,30 @@ func Render(ctx context.Context, s agentconfig.Service, v Variant, domain string
 		if err != nil {
 			return "", err
 		}
-		add("", flow.SystemPrompt)
+		text := flow.SystemPrompt
+		if v.Name == "desk" {
+			text = without(text, notForTheDesk)
+		}
+		add("", text)
 	}
 	md := strings.Join(parts, "\n\n") + "\n"
 	if d := wording.Strip(domain); d != "" {
 		md = strings.ReplaceAll(md, "<domain>", d)
 	}
 	return md, nil
+}
+
+// notForTheDesk are the sections of the flow for who writes code: the desk writes none.
+var notForTheDesk = []string{"Go repositories", "Go services on Postgres", "See what a program you start does",
+	"Calls to the outside go through the egress proxy"}
+
+// without leaves the sections with these titles out of a text.
+func without(text string, titles []string) string {
+	parts := strings.Split(text, "\n## ")
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool {
+		title, _, _ := strings.Cut(p, "\n")
+		return slices.Contains(titles, title)
+	}), "\n## ")
 }
 
 // Hash is the first 16 hex digits of the Markdown's SHA-256.
@@ -149,15 +172,22 @@ func RenderHash(ctx context.Context, d *app.Deps, variant string) string {
 	return Hash(md)
 }
 
-// Pointer is the brief pointer before a prompt to the desk (Java
-// DeskBrief.pointer); hash is the desk guide's hash, "" when not known.
+// Pointer tells an agent to read the guide with this hash, "" when not known.
+// The delivery desk gets Mark instead.
 func Pointer(hash string) string {
 	if hash == "" {
-		return "Run `qits help guide` and follow your brief. `qits help guide --hash-only` prints its current hash:" +
-			" re-read the guide only when that differs from the hash you last read."
+		return "Run qits help guide first."
 	}
-	return "Run `qits help guide` and follow your brief. Its guide-hash is " + hash + ": re-read the guide only when that" +
-		" differs from the hash you last read."
+	return "Run qits help guide first (guide-hash " + hash + "; read it again only when the hash is new)."
+}
+
+// Mark names the guide's hash in a message to the delivery desk, whose brief says
+// what it is for; "" when the hash is not known.
+func Mark(hash string) string {
+	if hash == "" {
+		return ""
+	}
+	return "guide " + hash
 }
 
 func (s Service) getDevelopmentGuide(ctx context.Context, call apigen.GetDevelopmentGuideCall) (none apigen.GetDevelopmentGuideAnswer, _ error) {

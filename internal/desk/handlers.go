@@ -100,7 +100,10 @@ func agentNamed(name string) (Agent, error) {
 // (qits-5404).
 
 func (s *Service) promptDesk(ctx context.Context, text string) Reply {
-	return s.prompt(ctx, DeskAgent.Name, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
+	if mark := guide.Mark(guide.RenderHash(ctx, s.D, "desk")); mark != "" {
+		text = mark + "\n\n" + text
+	}
+	return s.prompt(ctx, DeskAgent.Name, text)
 }
 
 // agentRefusal is a refusal of startAgent, whose own ones say a reason.

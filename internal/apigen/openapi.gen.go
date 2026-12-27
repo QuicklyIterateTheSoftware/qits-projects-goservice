@@ -564,7 +564,7 @@ type DeskTriggerEvent struct {
 	// The slug of the project the item belongs to, which need not be the desk's own; the desk's
 	// own for a wait whose subject is of no known project
 	ProjectSlug string `json:"projectSlug"`
-	// What follows the item in brackets. For wait: the wait's own label on one line, cut at 120
+	// What the event says of the item. For wait: the wait's own label on one line, cut at 120
 	// characters, then how it ended, e.g. qprgs-rr-277 live: matched; the turn the desk was given
 	// is in the message. Of a line stored before there was one, the first line of that turn, cut
 	// the same way
@@ -631,8 +631,8 @@ type DeskTriggerMessage struct {
 
 // DeskOpening: The opening message of the platform's delivery desk, as it is now.
 type DeskOpening struct {
-	// The text the desk would get, but for the name of its trigger message. Empty for another
-	// project than the platform's own
+	// The text the desk would get, but for its first line, which names the trigger message then.
+	// Empty for another project than the platform's own
 	Message string `json:"message"`
 	// When it was read
 	ComposedAt time.Time `json:"composedAt"`

@@ -101,7 +101,8 @@ Do not hold it. Another agent takes it up later. Only a short wait that belongs 
 with you, such as the release of the item's own branch.
 
 1. When a person has to act, file an issue about the item, as the flow below says.
-2. Write on the item where it stands, and end its subagent.
+2. Have its subagent commit everything and end, check that it is pushed, then write on the item where
+   it stands. Once you have given it back, its branch takes no more pushes from you.
 3. State what it waits for, and give it back in the same call:
 
        echo '{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}' |
