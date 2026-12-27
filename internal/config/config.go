@@ -63,7 +63,8 @@ type Config struct {
 	// https://system.qits.<QITS_DOMAIN>). Without either the start stops.
 	SystemURL string
 	// EventsURL is qits-events' origin (QITS_EVENTS_URL, which the eventstream
-	// library reads too, else https://events.qits.<QITS_DOMAIN>).
+	// library reads too, else https://events.qits.<QITS_DOMAIN>). "" without
+	// either: whether that stops the start is the library's to say.
 	EventsURL string
 	// PublicURL is this service's own public origin, which the URLs of
 	// the image store and of a dossier's figures name (QITS_PROJECTS_PUBLIC_URL, else
@@ -205,8 +206,10 @@ func Load() (Config, error) {
 	if c.SystemURL, err = origin("QITS_PROJECTS_SYSTEM_URL", "system", c.Domain); err != nil {
 		return Config{}, err
 	}
-	if c.EventsURL, err = origin("QITS_EVENTS_URL", "events", c.Domain); err != nil {
-		return Config{}, err
+	if c.Domain != "" || strings.TrimSpace(os.Getenv("QITS_EVENTS_URL")) != "" {
+		if c.EventsURL, err = origin("QITS_EVENTS_URL", "events", c.Domain); err != nil {
+			return Config{}, err
+		}
 	}
 	if c.PublicURL, err = origin("QITS_PROJECTS_PUBLIC_URL", "projects", c.Domain); err != nil {
 		return Config{}, err

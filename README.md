@@ -893,7 +893,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_DEPLOYMENTS_URL` | qits-deployments' origin, asked for the held deployments. Default `https://deployments.qits.<QITS_DOMAIN>`; without either the start stops. |
-| `QITS_EVENTS_URL` | qits-events' origin, for the eventstream library and for the last use of tokens of a worker. Default `https://events.qits.<QITS_DOMAIN>`; without either the start stops. |
+| `QITS_EVENTS_URL` | qits-events' origin, for the eventstream library and for the last use of tokens of a worker. Default `https://events.qits.<QITS_DOMAIN>`; without either the start stops, unless the eventstream is off. |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's origin, asked for the targets and their maintenance. Default `https://system.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |

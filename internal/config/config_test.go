@@ -162,7 +162,6 @@ func TestLoadNodes(t *testing.T) {
 		for _, name := range []string{"GITHOST", "WORKSPACES", "RELEASE", "DEPLOYMENTS", "SYSTEM", "PUBLIC"} {
 			t.Setenv("QITS_PROJECTS_"+name+"_URL", "http://x")
 		}
-		t.Setenv("QITS_EVENTS_URL", "http://x")
 		t.Setenv("QITS_DOMAIN", c.domain)
 		if got, err := Load(); err != nil || got.NodesURL != c.want {
 			t.Errorf("%+v: %q %v", c, got.NodesURL, err)
@@ -335,7 +334,7 @@ func TestLoadPublicURL(t *testing.T) {
 	}
 	t.Setenv("QITS_PROJECTS_PUBLIC_URL", "")
 	for _, name := range []string{"QITS_PROJECTS_GITHOST_URL", "QITS_PROJECTS_WORKSPACES_URL", "QITS_PROJECTS_RELEASE_URL",
-		"QITS_PROJECTS_DEPLOYMENTS_URL", "QITS_PROJECTS_SYSTEM_URL", "QITS_EVENTS_URL"} {
+		"QITS_PROJECTS_DEPLOYMENTS_URL", "QITS_PROJECTS_SYSTEM_URL"} {
 		t.Setenv(name, "http://127.0.0.1:1")
 	}
 	t.Setenv("QITS_DOMAIN", "")

@@ -350,7 +350,7 @@ func TestTheWorkersAreThoseOfThePlatformsProject(t *testing.T) {
 	}
 	gh.AddWrapper("qits", "workers:\n  start_at: READY_FOR_DEV\n")
 	reconcile(t, env, qits.ID)
-	if got := stored(); !strings.Contains(got, `"startAt": "READY_FOR_DEV"`) || strings.Contains(got, "open") {
+	if got := stored(); !strings.Contains(got, `"startAt": "READY_FOR_DEV"`) || strings.Contains(got, `"open"`) {
 		t.Fatal(got)
 	}
 	gh.AddWrapper("qits", "supports_environments: true\n")
