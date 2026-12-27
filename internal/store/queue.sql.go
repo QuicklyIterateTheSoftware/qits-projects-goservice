@@ -204,7 +204,8 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
+    created_by_agent_id, created_by_work_id
 from entity
 where archetype in ('EPIC', 'TICKET') and status not in ('VERIFIED', 'DONE', 'DROPPED')
     and (btrim(coalesce(assignee, '')) = '' or assignee_type = 'AGENT')
@@ -251,6 +252,8 @@ type ListQueueEntitiesRow struct {
 	AssigneeID           *string
 	ReturnedAt           *time.Time
 	ReleaseDueAt         *time.Time
+	CreatedByAgentID     *string
+	CreatedByWorkID      *string
 }
 
 // The open epics and tickets of every project that nobody or an agent holds, as
@@ -304,6 +307,8 @@ func (q *Queries) ListQueueEntities(ctx context.Context) ([]ListQueueEntitiesRow
 			&i.AssigneeID,
 			&i.ReturnedAt,
 			&i.ReleaseDueAt,
+			&i.CreatedByAgentID,
+			&i.CreatedByWorkID,
 		); err != nil {
 			return nil, err
 		}
