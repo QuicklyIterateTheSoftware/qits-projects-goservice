@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -177,9 +178,18 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, again, everyw
 		}
 		item.unread.Failed, item.unread.Cause = true, errors.Join(item.unread.Cause, err)
 	}
+	// What others do for a ticket holds its DONE (qits-5549). An epic is a
+	// person's to close.
+	external := ""
+	if e.Archetype == apigen.ArchetypeTicket.String() && item.own.QualifiedID != "" {
+		external = app.ExternalBranch(item.own.QualifiedID)
+	}
 	pushed := map[string][]app.ItemBranch{} // in other projects, by the project's id
 	for _, a := range agents {
 		for _, b := range a.Branches {
+			if app.BranchOfItem(external, b.Branch) {
+				continue // the ledger and the git host name it
+			}
 			var in *projectRepositories
 			var repo githost.Repository
 			err := githost.ErrNotFound
@@ -212,13 +222,18 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, again, everyw
 	listed := map[string][]app.ItemBranch{}
 	rows, err := s.D.ReleasesOf().ItemBranches(ctx, t.branch)
 	item.ledger = err
+	if external != "" && err == nil {
+		others, err := s.D.ReleasesOf().ItemBranches(ctx, external)
+		item.ledger = err
+		rows = append(rows, others...)
+	}
 	// The git host knows the ones whose push the ledger missed.
 	if due && everywhere {
 		limit := sweepAtMove
 		if again {
 			limit = sweepInPass
 		}
-		found, err := s.branchesEverywhere(ctx, projects, t.branch, limit)
+		found, err := s.branchesEverywhere(ctx, projects, t.branch, external, limit)
 		item.swept = err == nil
 		switch {
 		case err != nil && !again && errors.Is(err, context.DeadlineExceeded):
@@ -242,7 +257,7 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, again, everyw
 			listed[r.ProjectID] = appendNew(listed[r.ProjectID], branch)
 		case due && here && exact:
 			item.own.Branches = appendNew(item.own.Branches, branch)
-		case due && here:
+		case here && (due || app.IsExternal(r.Branch)):
 			item.own.Listed = appendNew(item.own.Listed, branch)
 		}
 	}

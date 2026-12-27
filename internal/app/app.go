@@ -435,7 +435,8 @@ type Released struct {
 	// Reopened are the withdrawn requests, by qualified id, that this move to
 	// VERIFIED may ask for anew: VerifiedItem.Reopen of the passes after it.
 	Reopened map[ItemBranch]string
-	// Withdrawn are those of Held that a withdrawn request is the reason of.
+	// Withdrawn are those of Held that a withdrawn request is the reason of, or
+	// one that ended without the branch: somebody has to act.
 	Withdrawn []string
 }
 
@@ -483,8 +484,8 @@ type VerifiedItem struct {
 	FirstTime []ItemBranch
 	// Reopen is Released.Reopened of the move.
 	Reopen map[ItemBranch]string
-	// Commits are where Branches were when the item was moved to VERIFIED, as far
-	// as that was read. One that is elsewhere now is like Late.
+	// Commits are where Branches and Late were when the item was moved to VERIFIED,
+	// as far as that was read. One of Branches that is elsewhere now is like Late.
 	Commits map[ItemBranch]string
 	// Fixed: Branches are all that may be asked for, the wrapper branch too.
 	Fixed bool
@@ -506,6 +507,16 @@ func BranchOfItem(wrapperBranch, branch string) bool {
 	suffix, ok := strings.CutPrefix(branch, wrapperBranch)
 	return ok && wrapperBranch != "" && (suffix == "" || len(suffix) > 1 && suffix[0] == '-')
 }
+
+// externalPrefix begins the branches that a person or an ad-hoc agent works on.
+const externalPrefix = "external/"
+
+// ExternalBranch is to the branches of others for the item with this qualified
+// id what the wrapper branch is to its own: external/x-54, external/x-54-pact.
+func ExternalBranch(qualifiedID string) string { return externalPrefix + qualifiedID }
+
+// IsExternal tells whether branch is one the platform never releases by itself.
+func IsExternal(branch string) bool { return strings.HasPrefix(branch, externalPrefix) }
 
 // ListedBranch is a row of qits-release's delivery ledger: a branch of a work
 // item in a repository of any project, and where it stands.

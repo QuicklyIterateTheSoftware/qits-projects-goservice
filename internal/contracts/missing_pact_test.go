@@ -240,11 +240,34 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 			OperationID: "getBranchDeliveries", Client: releaseClient,
 			Consumes: []string{"deliveries[].repository", "deliveries[].step", "deliveries[].qualifiedId"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				c := &releases.Client{BaseURL: base, HTTP: &http.Client{Transport: answering{"/release-requests/", `{"request":{}}`}}}
 				got, err := c.ReleaseVerified(ctx, app.VerifiedItem{WrapperRepositoryID: op.Params["repoId"], WrapperBranch: op.Params["branch"],
 					Repositories: map[string]string{op.Params["repoId"]: deliveredRepository}})
 				if err == nil && (got.Failed || got.NothingToRelease || !strings.Contains(got.Sentence, op.Params["qualifiedId"])) {
 					err = fmt.Errorf("the delivery reads %+v", got)
+				}
+				return err
+			}},
+		// Whether the delivery's request still carries the branch (qits-5549).
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a folded release request with two branches",
+			OperationID: "getProjectReleaseRequest", Client: releaseClient, Variant: "the branches of a request",
+			Consumes:  []string{"request.qualifiedId", "request.state", "request.sources[].name"},
+			AnyLength: []string{"request.sources"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: &http.Client{Transport: answering{"/branch-deliveries",
+					`{"deliveries":[{"repository":"r","step":"JOINED","qualifiedId":"` + op.Params["qualifiedId"] + `"}]}`}}}
+				// The pact's one source, as above. With another branch the request says it is not on its way.
+				item := app.VerifiedItem{ProjectID: op.Params["projectId"], WrapperRepositoryID: "r", WrapperBranch: "main", Again: true}
+				got, err := c.ReleaseVerified(ctx, item)
+				if err == nil && (got.Failed || got.NothingToRelease || len(got.Held) != 0) {
+					err = fmt.Errorf("the request that carries the branch reads %+v", got)
+				}
+				if err != nil {
+					return err
+				}
+				item.WrapperBranch = "ticket/other"
+				if got, err = c.ReleaseVerified(ctx, item); err == nil && (got.Failed || len(got.Held) != 1) {
+					err = fmt.Errorf("the request without the branch reads %+v", got)
 				}
 				return err
 			}},
@@ -409,6 +432,16 @@ const deliveredRepository = "contract-suite-app"
 
 // askedBranch is the branch the pact asks a release for.
 const askedBranch = "ticket/qits-12"
+
+// answering answers the reads of paths that have part with body itself.
+type answering struct{ part, body string }
+
+func (a answering) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !strings.Contains(r.URL.Path, a.part) {
+		return http.DefaultTransport.RoundTrip(r)
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: r, Body: io.NopCloser(strings.NewReader(a.body))}, nil
+}
 
 // nothingYet answers the reads before an ask, that nothing carries the branch
 // yet, and sends the ask itself.
