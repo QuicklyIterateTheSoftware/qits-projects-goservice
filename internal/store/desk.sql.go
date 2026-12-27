@@ -271,6 +271,49 @@ func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTrigge
 	return items, nil
 }
 
+const listLeftDesks = `-- name: ListLeftDesks :many
+select p.id, p.slug, coalesce(d.on_workspaces, false)::bool as on_workspaces, d.session_id
+from project p left join front_desk d on d.project_id = p.id
+where p.id <> $1 and (d.project_id is not null
+    or exists (select 1 from named_agent n where n.project_id = p.id)
+    or exists (select 1 from runner_agent a where a.project_id = p.id))
+order by p.slug, p.id
+`
+
+type ListLeftDesksRow struct {
+	ID           string
+	Slug         string
+	OnWorkspaces bool
+	SessionID    *string
+}
+
+// The projects other than the platform's own that still have a desk, a named agent or an agent of
+// qits-workspaces: each project had its own until qits-5404.
+func (q *Queries) ListLeftDesks(ctx context.Context, home string) ([]ListLeftDesksRow, error) {
+	rows, err := q.db.Query(ctx, listLeftDesks, home)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLeftDesksRow
+	for rows.Next() {
+		var i ListLeftDesksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.OnWorkspaces,
+			&i.SessionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNamedAgents = `-- name: ListNamedAgents :many
 select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name
 `

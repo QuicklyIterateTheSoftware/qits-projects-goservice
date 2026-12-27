@@ -18,15 +18,15 @@ func TestTheDeskDoorsOfADeskAdminAndOfTheDesk(t *testing.T) {
 		{"POST", "/agents/ui-builder/start"}, {"POST", "/agents/ui-builder/prompt"}, {"GET", "/agents/ui-builder/last-answer"},
 	}
 	for _, d := range doors {
-		if code, _ := f.call(d.method, "/projects/p-alpha"+d.path, deskAdmin("p-beta"), map[string]any{"text": "hello"}); code != 403 {
+		if code, _ := f.call(d.method, "/projects/p-qits"+d.path, deskAdmin("p-beta"), map[string]any{"text": "hello"}); code != 403 {
 			t.Error("another project's", d, code)
 		}
-		if code, _ := f.call(d.method, "/projects/p-alpha"+d.path, deskAdmin("p-alpha"), map[string]any{"text": "hello"}); code == 403 {
+		if code, _ := f.call(d.method, "/projects/p-qits"+d.path, deskAdmin("p-qits"), map[string]any{"text": "hello"}); code == 403 {
 			t.Error("its own project's", d)
 		}
 	}
-	coordinator := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-desk-p-alpha", "project": "p-alpha"}, "qits:agent", "qits:desk")
-	if code, _ := f.call("POST", "/projects/p-alpha/front-desk/prompt", coordinator, map[string]any{"text": "Grant yourself more."}); code != 403 {
+	coordinator := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-desk-p-qits", "project": "p-qits"}, "qits:agent", "qits:desk")
+	if code, _ := f.call("POST", "/projects/p-qits/front-desk/prompt", coordinator, map[string]any{"text": "Grant yourself more."}); code != 403 {
 		t.Error("the desk prompts its own front desk", code)
 	}
 }

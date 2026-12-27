@@ -59,7 +59,7 @@ escapes its label as the image store's does. Pages stored before hold `/epics/<e
 which no route serves; they are not rewritten, and a page references its figures in both forms, with
 or without a host. `work dossier assets` lists the served address of each.
 
-A pitch's agent is a named agent of the project: `app.Deps.NamedAgents` (the desk's resolver)
+A pitch's agent is a named agent of the project, or the platform's UI builder: `app.Deps.NamedAgents` (the desk's resolver)
 names the agent a token subject belongs to, from what qits-workspaces said of its agents.
 
 The repository writes are a third seam, `app.Deps.Repositories`: `internal/repostub` answers the
@@ -70,15 +70,17 @@ cutover must connect them.
 ## Refinement rooms
 
 `internal/refinement` (Java's `refinementhost` and the refinement controllers). A room belongs to
-one REPORTED epic or ticket, holds its designs, prompt draft and images, and is a session of the
-project's front desk. Java's limits stay: 4 rooms wanted at once per project (409
+one REPORTED epic or ticket, holds its designs, prompt draft and images, and is a session beside the
+platform's one front desk, whichever project its item is of (qits-5404). Java's limits stay, but for whom the
+first one counts: 4 rooms wanted at once, of all projects together, since they share one workspace (409
 `REFINEMENT_SESSIONS_FULL`), 4 hours of idle before a room is no longer wanted (one hour once its item is ready for dev), a design of at most
 4 194 304 bytes, an image or a draft of at most 2 097 152. An image must be PNG or JPEG by its
 bytes.
 
 - **A room is a session of the desk** (`app.Deps.Desk`): each open, demand, stop and discard
-  tells qits-workspaces which sessions the project wants, and what it says of the room's own
-  session is the room's `runtimeStatus` and `runtimeError`. `ensure-container` still answers a
+  tells qits-workspaces which sessions are wanted, and what it says of the room's own
+  session is the room's `runtimeStatus` and `runtimeError`. A room that was stated as running but is not in
+  the answer was not taken: it is `FAILED` and says so, and the keeper states it again. `ensure-container` still answers a
   fresh `technicalProcessId` that is stored nowhere. Java keeps a settled process under it in
   memory, readable only through `GET /technical-processes/{id}/events`, and that API moves to the
   githost (epic qits-3368). No consumer reads it: the qits CLI's `work refinement open` prints the
@@ -94,7 +96,7 @@ bytes.
   be read, none is removed. The room stays, and opening it starts an agent with the earlier conversation,
   which goes an hour after its last use. `config.Desk.RoomWanted` is the rule whether a room wants its agent.
 - **A room's token is minted by qits-workspaces**, as every agent's. The sweep, at start and every
-  hour, discards rooms whose item is gone, DONE or DROPPED.
+  hour, discards rooms whose item is gone, DONE or DROPPED. A project that is deleted takes its rooms with it.
 - **The work APIs discard rooms through `app.Deps.Refinements`**: every move to DONE or
   DROPPED (by status, batch transition, PUT or the platform itself) and the delete. Until then its designs,
   images and draft stay, for who verifies the item; Java ends a room at IMPLEMENTED.
@@ -124,14 +126,14 @@ a dossier page or a prompt. No Java controller has it; the roles are in `interna
   (`internal/imagetype`, which the prompt images share): PNG, JPEG, GIF and WebP; anything else, SVG
   and text included, is a 400 naming them. Over 5 MiB decoded (5 242 880 bytes) is a 413. A blank
   label is none; a label is one line. A caller whose token names a project (an agent's or a desk's)
-  uploads to that project only (403), an agent whose token names none to every one: an image is a
+  uploads to that project only (403), an agent whose token names none, and the platform's UI builder, to every one: an image is a
   project's, no item's; an unknown project is a 404.
 - **The answer** (201, and the same shape from `GET /images/{id}`): `id`, `projectId`, `projectSlug`, `label`,
   `mimeType`, `size`, `createdAt`, `path` (`/projects/api/images/{id}/content`), `url` (`path` on
   `QITS_PROJECTS_PUBLIC_URL`) and `markdown`, `![<label or "image">](<url>)` with `\`, `[` and `]`
   of the label escaped.
 - **Who reads**: every role above with a bearer; no anonymous and no cookie access. A caller whose
-  token names a project reads only its project's images: another project's is the 404 of an unknown id. The
+  token names a project, but for the platform's UI builder, reads only its project's images: another project's is the 404 of an unknown id. The
   bytes are served under their stored type with `X-Content-Type-Options: nosniff`, the dossier
   figures' sandbox `Content-Security-Policy`, `Content-Disposition: inline` and `Cache-Control:
   private, max-age=300`, never compressed.
@@ -163,26 +165,42 @@ server, the surface and the credential key; the readout says `credentialSet: fal
 
 ## The front desk
 
-`internal/desk`. Each project has at most one desk. Its agents run in qits-workspaces (qits-4851): the
-desk itself, the UI builder and one session for each refinement room in use. This service says which of
-them a project wants and answers the front desk's and the agents' APIs from what qits-workspaces tells
-of them. It starts no container, takes no lease and mints no token for them (qits-4856).
+`internal/desk`. There is one desk and one UI builder for all projects (qits-5404). They and one session for
+each refinement room in use, of any project, run in the one workspace of the platform's own project, the
+one with the slug `qits`: the home. No other project has any of its own. The agents run in qits-workspaces
+(qits-4851). This service says which of them are wanted and answers the front desk's and the agents' APIs
+from what qits-workspaces tells of them. It starts no container, takes no lease and mints no token for them
+(qits-4856).
 
-1. Something wants the desk (`FrontDeskDemand`): the project's lifecycle `ALWAYS_ON`, delivery on, a
+1. Something wants the desk (`FrontDeskDemand`): the home's lifecycle `ALWAYS_ON`, its delivery on, a
    use within the idle window (4 hours), a refinement room in use, or a named agent in use. Then its
    row is `desired RUNNING`.
-2. `desk.Runner` (`internal/workspaces`) is told the agents the project wants, each with its surface,
-   its role and the session it resumes. A desk nobody wants is told as none.
+2. `desk.Runner` (`internal/workspaces`) is told all agents in one statement for the home, each with its
+   surface, its role and the session it resumes. A room's agent is `refinement-<qualified id of its item>`.
+   A desk nobody wants is told as none. An agent that a statement leaves out is removed, so nothing is
+   stated while anything it needs cannot be read; a room without its item, or whose project has no slug, is
+   left out alone. Without a project `qits` nothing is stated.
 3. What it answers is kept: who runs each session (`runner_agent`), and each session's id and state on
    the desk, the named agent and the room.
 4. The prompt and last-answer APIs ask the agent there. A prompt is queued until the agent's session
    takes it; an agent that qits-workspaces has not started yet is a 503.
 
+The doors `/projects/{projectId}/agents…` and `/projects/{projectId}/front-desk/…` answer for the one desk and
+the one UI builder whichever project they name. It must exist (404), and the caller must be one that may act
+in it (403).
+
 **The keeper.** Runs at start and every `QITS_PROJECTS_DESK_SWEEP_INTERVAL`: it tells qits-workspaces the
-agents of every project again and reads their state. Hourly for each project, and five minutes after a
-read that gave none, it reads the harness report of the workspace its agents run in
+agents again and reads their state. Hourly, and five minutes after a
+read that gave none, it reads the harness report of the workspace they run in
 (`GET /workspaces/container/{id}/agents/available`) into the harness catalogue (`internal/desk/catalogue.go`). The desk has no timer of its own (owner ruling):
 nothing prompts it on a schedule.
+
+**What other projects have left.** Until qits-5404 each project could have a desk, a UI builder and rooms in a
+workspace of its own. The keeper lets go of them: it tells qits-workspaces an empty statement for such a project
+if its desk's row says `on_workspaces`, and once that is taken, else at the next pass, it deletes the project's rows of
+`front_desk`, `named_agent` and `runner_agent`. The session ids it deletes are in the log. The desk's trigger windows stay.
+`front_desk.lifecycle` in another project's project.yml is ignored, as its `front_desk.delivery` is: the reconcile logs a
+warning and stores `ON_DEMAND`.
 
 **Named agents**: `desk` (surface `project.work`, the desk's own session) and `ui-builder` (surface
 `project.ui-builder`). The desk is kept running. The UI builder is stopped after an hour without use
@@ -191,8 +209,8 @@ heard, and it neither works nor ended a turn within that time. An agent whose co
 idle, but not since when, until its next turn: then the last activity a pass saw counts
 (`runner_agent.last_active_at`, qits-5413), for the rooms too. Its session id stays, so opening or
 prompting it goes on with its conversation. While the agents cannot be read, a pass that would have to
-know changes nothing. `NamedAgentStateChanged` is published when an agent's state moves, off the
-request; one look per project runs at a time in a process, so an older reading never follows a newer
+know changes nothing. `NamedAgentStateChanged` is published once when an agent's state moves, off the
+request, with `qits` as its `projectId`; one look runs at a time in a process, so an older reading never follows a newer
 one.
 
 **Leased desks** (qits-4856). An installation whose desks are still leased at qits-system must first
@@ -207,8 +225,8 @@ So does such a token with no `project` claim (absent, null or blank) whose `cont
 only; the desk without it still covers every project, but `start_refined` does not hold and its
 dispatch is a 503. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
 warning and stores it as off, so it starts no desk, mints no desk token and gives nobody a right. No
-other desk, and no agent whose token names a project, covers more than its own project; for an agent
-whose token names none see "Who may do what". `start_refined` of
+other desk, and no agent whose token names a project, covers more than its own project; for the UI builder and
+an agent whose token names none see "Who may do what". `start_refined` of
 `qits` holds for the items of every project (qits-5340): while it is on, the desk moves a REFINED item
 to READY_FOR_DEV or dispatches it, and its FLOW press at REPORTED goes on past REFINED. While it is
 off, a REFINED item of any project waits for a person.
@@ -692,6 +710,12 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
   - It **schedules** an item it holds as an agent of the item's project does: an ad-hoc agent always, a
     project agent while the item's project sets `start_refined`.
   - A `named-agent` is known by its token's subject in every project and pitches in every project.
+- **The platform's UI builder** (qits-5404) works on the screens of every project with a token whose `project` claim
+  is the id of `qits` (`caller.IsPlatformNamedAgent`): `qits:agent` without a wider role and without
+  `qits:desk` and `qits:desk-admin`, of the `context_kind` `named-agent`. In every project it reads, comments, adds
+  images and creates items below no parent, and it lists, makes, versions and archives its pitches as
+  `ui-builder`. It changes the items of its own project only. While the project `qits` cannot be read, it
+  has the rights of its own project only, as a named agent of any other project always has.
 
 ## Direct ingress (qits-3260)
 

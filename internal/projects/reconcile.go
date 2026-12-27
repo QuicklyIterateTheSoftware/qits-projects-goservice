@@ -395,6 +395,12 @@ func (s Service) readConfig(ctx context.Context, projectID, branch string) (conf
 			caller.PlatformProject+", and it serves this project too", "project", p.ID, "slug", p.Slug)
 		cfg.DeliveryEnabled, cfg.DeliveryStartRefined, cfg.DeliveryApproves = false, false, nil
 	}
+	if onDemand := apigen.FrontDeskLifecycleOnDemand.String(); p.Slug != caller.PlatformProject && cfg.FrontDeskLifecycle != onDemand {
+		// That desk is kept or not by its own project's setting (qits-5404).
+		s.D.Log.Warn("front_desk.lifecycle of project.yml is ignored: the platform's one front desk is that of project "+
+			caller.PlatformProject+", and it serves this project too", "project", p.ID, "slug", p.Slug)
+		cfg.FrontDeskLifecycle = onDemand
+	}
 	if !moved(p, cfg) {
 		return configRead{project: p}, nil
 	}

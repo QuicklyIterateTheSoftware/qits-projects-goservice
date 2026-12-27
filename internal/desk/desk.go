@@ -1,10 +1,12 @@
-// Package desk is the projects' front desks (Java deskhost): a desk's row, the
-// demand that wants it up, the agents it is made of, which qits-workspaces
-// runs (qits-4854), and the APIs on all of it.
+// Package desk is the platform's front desk (Java deskhost): its row, the
+// demand that wants it up, the agents beside it, which qits-workspaces runs
+// (qits-4854), and the APIs on all of it.
 //
-// Which agents a project wants, with their surfaces, rights and sessions, is
-// decided here; qits-workspaces is told through Runner. Without one (unit
-// tests) nothing starts.
+// There is one desk and one UI builder for all projects, and they and the
+// refinement rooms of every project run in the workspace of the platform's own
+// project, the home (qits-5404). Which agents are wanted, with their surfaces,
+// rights and sessions, is decided here; qits-workspaces is told through Runner.
+// Without one (unit tests) nothing starts.
 package desk
 
 import (
@@ -21,11 +23,10 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// The kinds of the tokens qits-workspaces mints for a project's agents (Java FrontDeskTokens).
+// The kinds of the tokens qits-workspaces mints for these agents (Java FrontDeskTokens).
 const (
 	KindDelivery   = caller.DeskContextKind
 	KindSession    = "desk-session"
@@ -38,20 +39,19 @@ const (
 	Stopped = "STOPPED"
 )
 
-// Service is the desks.
+// Service is the desk and the agents beside it.
 type Service struct {
 	D *app.Deps
-	// Runner is qits-workspaces, which runs every project's agents; nil only
-	// in a test.
+	// Runner is qits-workspaces, which runs the agents; nil only in a test.
 	Runner Runner
 
 	named  *namedStates
 	passes passes
-	// catalogueDue is when the keeper next reads a project's harness report.
-	catalogueDue map[string]time.Time
+	// catalogueDue is when the keeper next reads the harness report.
+	catalogueDue time.Time
 }
 
-// Attach builds the desks on d and wires them into d (the desk seam and the
+// Attach builds the desk on d and wires it into d (the desk seam and the
 // named agents).
 func Attach(d *app.Deps) *Service {
 	s := &Service{D: d}
@@ -89,40 +89,40 @@ func (s *Service) deskOf(ctx context.Context, projectID string) (store.FrontDesk
 	return row, err == nil, err
 }
 
-// project is the project, refused when it has no slug (Java
-// FrontDesks.project).
-func (s *Service) project(ctx context.Context, projectID string) (store.Project, error) {
-	p, err := s.q().GetProject(ctx, projectID)
+// home is the platform's own project, whose workspace runs the desk, the UI
+// builder and the rooms of all projects (qits-5404); ok is false when there is
+// none.
+func (s *Service) home(ctx context.Context) (store.Project, bool, error) {
+	p, err := s.q().GetProjectBySlug(ctx, caller.PlatformProject)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, projects.NotFound(projectID)
+		return store.Project{}, false, nil
 	}
-	if err != nil {
-		return store.Project{}, err
-	}
-	if p.Slug == "" {
-		return store.Project{}, app.Errorf(http.StatusConflict, "Project %s has no slug, so it has no wrapper repository and no"+
-			" front desk to serve one.", p.ID)
-	}
-	return p, nil
+	return p, err == nil, err
 }
 
-// wants: something wants the project's desk up (Java FrontDeskDemand and
-// its sources): ALWAYS_ON, delivery, recent use, a refinement room that wants
+// noHome refuses what needs the home while there is none.
+func noHome() error {
+	return app.Errorf(http.StatusConflict, "There is no project %s, whose workspace runs the front desk and the UI builder"+
+		" of all projects.", caller.PlatformProject)
+}
+
+// wants: something wants the desk up (Java FrontDeskDemand and its sources):
+// ALWAYS_ON, delivery, recent use, a refinement room of any project that wants
 // its agent, but for the done ones, or a named agent within its idle window.
-func (s *Service) wants(ctx context.Context, p store.Project, row *store.FrontDesk, done doneRooms, now time.Time) (bool, error) {
-	if p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled || (row != nil && s.recent(row.LastDemandAt, now)) {
+func (s *Service) wants(ctx context.Context, home store.Project, row *store.FrontDesk, done doneRooms, now time.Time) (bool, error) {
+	if home.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || home.DeliveryEnabled || (row != nil && s.recent(row.LastDemandAt, now)) {
 		return true, nil
 	}
-	rooms, err := s.q().ListProjectRefinements(ctx, p.ID)
+	rooms, err := s.rooms(ctx)
 	if err != nil {
 		return false, err
 	}
 	for _, r := range rooms {
-		if s.roomWants(r, done, now) {
+		if s.roomWants(r.Refinement, done, now) {
 			return true, nil
 		}
 	}
-	agents, err := s.q().ListNamedAgents(ctx, p.ID)
+	agents, err := s.q().ListNamedAgents(ctx, home.ID)
 	if err != nil {
 		return false, err
 	}
@@ -134,70 +134,69 @@ func (s *Service) wants(ctx context.Context, p store.Project, row *store.FrontDe
 	return false, nil
 }
 
-// ensureRow creates the project's desk when it has none (Java
-// FrontDesks.ensureRow).
-func (s *Service) ensureRow(ctx context.Context, projectID string) error {
-	n, err := s.q().InsertFrontDesk(ctx, store.InsertFrontDeskParams{ProjectID: projectID, CreatedAt: s.D.Clock()})
+// ensureRow creates the desk when there is none (Java FrontDesks.ensureRow).
+func (s *Service) ensureRow(ctx context.Context, home string) error {
+	n, err := s.q().InsertFrontDesk(ctx, store.InsertFrontDeskParams{ProjectID: home, CreatedAt: s.D.Clock()})
 	if err != nil {
 		return err
 	}
 	if n > 0 {
-		s.D.Log.Info("created the front desk", "project", projectID)
+		s.D.Log.Info("created the front desk", "project", home)
 	}
 	return nil
 }
 
 // reconcileAndApply sets the desk's desired state from its demand (Java
-// FrontDesks.reconcile), then brings the project's agents in line. One pass at
-// a time: a statement made before an agent was asked for must not reach
-// qits-workspaces after the one that wants it. It returns when a pass that
+// FrontDesks.reconcile), then brings the agents in line. One pass at a time for
+// the whole platform: a statement made before an agent was asked for must not
+// reach qits-workspaces after the one that wants it. It returns when a pass that
 // began after the call is over, or when ctx ends; the pass goes on then.
-func (s *Service) reconcileAndApply(ctx context.Context, projectID string) {
-	s.passes.do(ctx, projectID, func() {
+func (s *Service) reconcileAndApply(ctx context.Context) {
+	s.passes.do(ctx, func() {
 		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), passTimeout)
 		defer cancel()
 		defer func() {
 			if r := recover(); r != nil {
-				s.D.Log.Error("a pass over a project's agents panicked; the keeper asks again", "project", projectID, "panic", r,
-					"stack", string(debug.Stack()))
+				s.D.Log.Error("a pass over the agents panicked; the keeper asks again", "panic", r, "stack", string(debug.Stack()))
 			}
 		}()
-		s.pass(detached, projectID)
+		s.pass(detached)
 	})
 }
 
-// passTimeout ends a pass that hangs: the project's later ones wait for it.
+// passTimeout ends a pass that hangs: the later ones wait for it.
 const passTimeout = 3 * time.Minute
 
-func (s *Service) pass(ctx context.Context, projectID string) {
+func (s *Service) pass(ctx context.Context) {
+	home, ok, err := s.home(ctx)
+	if err != nil {
+		s.D.Log.Warn("could not read the platform's project, so nothing is stated; the keeper asks again", "error", err)
+		return
+	}
+	if !ok {
+		return
+	}
 	now := s.D.Clock()
-	live := sync.OnceValues(func() (map[string]projectAgent, error) { return s.liveAgents(ctx, projectID) })
-	done, unread := s.settleRooms(ctx, projectID, now, live)
-	if err := s.reconcile(ctx, projectID, done, now); err != nil {
-		s.D.Log.Warn("could not reconcile the front desk", "project", projectID, "error", err)
+	live := sync.OnceValues(func() (map[string]projectAgent, error) { return s.liveAgents(ctx, home) })
+	done, unread := s.settleRooms(ctx, home.ID, now, live)
+	if err := s.reconcile(ctx, home, done, now); err != nil {
+		s.D.Log.Warn("could not reconcile the front desk", "project", home.ID, "error", err)
 		return
 	}
 	if unread != nil {
 		// An agent that is left out is removed, so nothing is stated on a guess.
-		s.D.Log.Warn("could not tell which refinement rooms are done with their agent; the keeper asks again", "project", projectID, "error", unread)
+		s.D.Log.Warn("could not tell which refinement rooms are done with their agent; the keeper asks again", "project", home.ID, "error", unread)
 		return
 	}
-	s.apply(ctx, projectID, done, live)
+	s.apply(ctx, home, done, live)
 }
 
-func (s *Service) reconcile(ctx context.Context, projectID string, done doneRooms, now time.Time) error {
-	p, err := s.q().GetProject(ctx, projectID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	row, ok, err := s.deskOf(ctx, projectID)
+func (s *Service) reconcile(ctx context.Context, home store.Project, done doneRooms, now time.Time) error {
+	row, ok, err := s.deskOf(ctx, home.ID)
 	if err != nil || !ok {
 		return err
 	}
-	want, err := s.wants(ctx, p, &row, done, now)
+	want, err := s.wants(ctx, home, &row, done, now)
 	if err != nil {
 		return err
 	}
@@ -205,80 +204,93 @@ func (s *Service) reconcile(ctx context.Context, projectID string, done doneRoom
 	if want {
 		next = Running
 	}
-	n, err := s.q().SetFrontDeskDesired(ctx, store.SetFrontDeskDesiredParams{ProjectID: projectID, Desired: next})
+	n, err := s.q().SetFrontDeskDesired(ctx, store.SetFrontDeskDesiredParams{ProjectID: home.ID, Desired: next})
 	if err == nil && n > 0 {
-		s.D.Log.Info("the front desk is now desired "+next, "project", projectID)
+		s.D.Log.Info("the front desk is now desired "+next, "project", home.ID)
 	}
 	return err
 }
 
-// Ensure wants the project's desk up now (Java FrontDesks.ensure).
-func (s *Service) Ensure(ctx context.Context, projectID string) error {
-	if _, err := s.project(ctx, projectID); err != nil {
+// Ensure wants the desk up now (Java FrontDesks.ensure).
+func (s *Service) Ensure(ctx context.Context) error {
+	home, ok, err := s.home(ctx)
+	if err != nil {
 		return err
+	}
+	if !ok {
+		return noHome()
 	}
 	now := s.D.Clock()
-	if err := s.ensureRow(ctx, projectID); err != nil {
+	if err := s.ensureRow(ctx, home.ID); err != nil {
 		return err
 	}
-	if err := s.q().SetFrontDeskDemand(ctx, store.SetFrontDeskDemandParams{ProjectID: projectID, LastDemandAt: &now}); err != nil {
+	if err := s.q().SetFrontDeskDemand(ctx, store.SetFrontDeskDemandParams{ProjectID: home.ID, LastDemandAt: &now}); err != nil {
 		return err
 	}
-	s.reconcileAndApply(ctx, projectID)
+	s.reconcileAndApply(ctx)
 	return nil
 }
 
-// removeDesk deletes the row and has qits-workspaces remove the project's
-// agents.
-func (s *Service) removeDesk(ctx context.Context, projectID string) {
-	onWorkspaces, err := s.q().DeleteFrontDesk(ctx, projectID)
+// removeDesk deletes the row and has qits-workspaces remove the agents.
+func (s *Service) removeDesk(ctx context.Context, home store.Project) {
+	onWorkspaces, err := s.q().DeleteFrontDesk(ctx, home.ID)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
-			s.D.Log.Warn("could not remove the front desk", "project", projectID, "error", err)
+			s.D.Log.Warn("could not remove the front desk", "project", home.ID, "error", err)
 		}
 		return
 	}
-	if onWorkspaces {
-		s.letGo(ctx, projectID)
+	if onWorkspaces && s.letGo(ctx, home.ID, home.Slug) {
+		s.remember(ctx, home.ID, nil)
 	}
-	s.D.Log.Info("removed the front desk", "project", projectID)
+	s.D.Log.Info("removed the front desk", "project", home.ID)
+}
+
+// changed makes the desk when something wants it, then has a pass.
+func (s *Service) changed(ctx context.Context) {
+	detached := context.WithoutCancel(ctx)
+	if home, ok, err := s.home(detached); err == nil && ok {
+		if want, err := s.wants(detached, home, nil, nil, s.D.Clock()); err == nil && want {
+			_ = s.ensureRow(detached, home.ID)
+		}
+	}
+	s.reconcileAndApply(ctx)
 }
 
 // RoomsChanged: a room opened or went, or its demand moved (Java
-// FrontDeskHooks.onRefinementDemandChanged).
-func (s *Service) RoomsChanged(ctx context.Context, projectID string) {
-	asked := ctx
-	ctx = context.WithoutCancel(ctx)
-	now := s.D.Clock()
-	if p, err := s.q().GetProject(ctx, projectID); err == nil && p.Slug != "" {
-		if want, err := s.wants(ctx, p, nil, nil, now); err == nil && want {
-			_ = s.ensureRow(ctx, projectID)
-		}
-	}
-	s.reconcileAndApply(asked, projectID)
-}
+// FrontDeskHooks.onRefinementDemandChanged). Whichever project it is of, its
+// agent is the home's.
+func (s *Service) RoomsChanged(ctx context.Context, _ string) { s.changed(ctx) }
 
-// ProjectChanged: the project's lifecycle or delivery moved (Java
-// FrontDeskHooks.onChanged and onDeliveryChanged).
-func (s *Service) ProjectChanged(ctx context.Context, projectID string) {
-	asked := ctx
-	ctx = context.WithoutCancel(ctx)
-	p, err := s.q().GetProject(ctx, projectID)
-	if err != nil {
-		return
-	}
-	if p.FrontDeskLifecycle == apigen.FrontDeskLifecycleAlwaysOn.String() || p.DeliveryEnabled {
-		_ = s.ensureRow(ctx, projectID)
-	}
-	s.reconcileAndApply(asked, projectID)
-}
+// ProjectChanged: a project's lifecycle or delivery moved (Java
+// FrontDeskHooks.onChanged and onDeliveryChanged). Only the home's count.
+func (s *Service) ProjectChanged(ctx context.Context, _ string) { s.changed(ctx) }
 
-// ProjectDeleting removes the project's named agents and its desk (Java
-// FrontDeskHooks.projectDeleting).
+// ProjectDeleting removes the named agents and the desk with the home (Java
+// FrontDeskHooks.projectDeleting). With any other project go its rooms and
+// what is left of its own agents; the desk stays.
 func (s *Service) ProjectDeleting(ctx context.Context, projectID string) {
 	ctx = context.WithoutCancel(ctx)
-	s.removeNamedAgents(ctx, projectID)
-	s.removeDesk(ctx, projectID)
+	home, ok, err := s.home(ctx)
+	if err != nil {
+		s.D.Log.Warn("could not read the platform's project, so the agents of a project that is deleted stay", "project", projectID, "error", err)
+		return
+	}
+	if ok && home.ID == projectID {
+		s.removeNamedAgents(ctx, projectID)
+		s.removeDesk(ctx, home)
+		return
+	}
+	if ok {
+		s.letOthersGo(ctx, home, projectID)
+	}
+	n, err := s.q().DeleteProjectRefinements(ctx, projectID)
+	if err != nil {
+		s.D.Log.Warn("could not discard the refinement rooms of a project that is deleted", "project", projectID, "error", err)
+		return
+	}
+	s.D.Log.Info("discarded the refinement rooms of a project that is deleted", "project", projectID, "rooms", n)
+	s.reconcileAndApply(ctx)
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

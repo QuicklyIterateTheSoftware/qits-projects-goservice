@@ -94,7 +94,7 @@ type Deps struct {
 	// NamedAgents tells which named agent a token subject is; nil is
 	// NoNamedAgents, which knows none. desk.Attach sets it.
 	NamedAgents NamedAgents
-	// Desk is the projects' front desks, as other parts of the service
+	// Desk is the platform's front desk, as other parts of the service
 	// tell and ask them; nil is NoDesk. desk.Attach sets it.
 	Desk Desk
 	// Figures reads the sketches and designs of a refinement room, for an
@@ -167,7 +167,7 @@ type Workspaces interface {
 }
 
 // NamedAgents resolves a token subject to a named agent of a project, or
-// the project's front desk (Java NamedAgentCaller).
+// its front desk (Java NamedAgentCaller).
 type NamedAgents interface {
 	// Resolve is the name the subject goes by in the project; ok is false
 	// when it is none of the project's agents. A projectID of "" looks among
@@ -242,7 +242,8 @@ func (d *Deps) Named() NamedAgents {
 	return d.NamedAgents
 }
 
-// Desk is what the rest of the service tells and asks the front desks.
+// Desk is what the rest of the service tells and asks the platform's one front
+// desk, which runs the UI builder and the rooms of all projects too (qits-5404).
 type Desk interface {
 	// RoomAgent is the agent at qits-workspaces that runs the refinement
 	// session of the item with this qualified id; nil when none does.
@@ -254,7 +255,7 @@ type Desk interface {
 	RoomsChanged(ctx context.Context, projectID string)
 	// ProjectChanged: the project's desk lifecycle or delivery moved.
 	ProjectChanged(ctx context.Context, projectID string)
-	// ProjectDeleting: the project is about to go.
+	// ProjectDeleting: the project is about to go; its rooms go with it.
 	ProjectDeleting(ctx context.Context, projectID string)
 }
 

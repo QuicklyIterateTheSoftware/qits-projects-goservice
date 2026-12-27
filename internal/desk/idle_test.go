@@ -53,7 +53,7 @@ func TestTheUIBuilderStopsAfterAnHourWithoutUse(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, l := moved(t)
-			f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+			f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 			l.activity, l.idle, l.unheard = c.activity, c.since, c.unheard
 			f.uiBuilderAskedFor(ago(c.asked))
 			if got := f.uiBuilder(l); got != c.want {
@@ -66,7 +66,7 @@ func TestTheUIBuilderStopsAfterAnHourWithoutUse(t *testing.T) {
 func TestAStoppedUIBuilderStaysSoUntilItIsUsed(t *testing.T) {
 	f, l := moved(t)
 	l.sessions = map[string]string{"ui-builder": "its-session"}
-	start := func() { f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil) }
+	start := func() { f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil) }
 	stop := func() {
 		t.Helper()
 		l.activity, l.idle = "IDLE", ago(2*time.Hour)
@@ -92,7 +92,7 @@ func TestAStoppedUIBuilderStaysSoUntilItIsUsed(t *testing.T) {
 	start()
 	started("opened")
 	stop()
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
 	started("prompted")
 	if got := l.told["id-ui-builder"]; len(got) != 1 {
 		t.Fatalf("told %v", got)
@@ -125,7 +125,7 @@ func TestTheUIBuilderKeepsItsHourWhenItsContainerIsReplaced(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, l := moved(t)
-			f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+			f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 			f.sql("update runner_agent set last_active_at = null")
 			l.activity, l.idle = c.activity, c.since
 			f.replaced(l)
@@ -140,7 +140,7 @@ func TestTheUIBuilderKeepsItsHourWhenItsContainerIsReplaced(t *testing.T) {
 // Replaced again and again, the agent's hour does not begin anew.
 func TestAReplacedContainerIsNoUse(t *testing.T) {
 	f, l := moved(t)
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	l.activity, l.idle = "WAITING", ago(50*time.Minute)
 	f.replaced(l)
 	f.uiBuilderAskedFor(ago(5 * time.Hour))
@@ -160,7 +160,7 @@ func TestAnAgentThatWaitsForItsContainerKeepsItsHour(t *testing.T) {
 	r := &queued{live: &live{}}
 	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	r.activity, r.idle = "WAITING", ago(5*time.Minute)
 	f.svc.Pass(bg)
 	f.uiBuilderAskedFor(ago(5 * time.Hour))
@@ -195,7 +195,7 @@ func TestAgentsThatCannotBeReadAreNotStopped(t *testing.T) {
 	r := &unread{live: &live{}}
 	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	f.uiBuilderAskedFor(ago(2 * time.Hour))
 	r.idle, r.readErr = ago(2*time.Hour), errors.New("not reachable")
 	_, before := r.last()
@@ -212,7 +212,7 @@ func TestAgentsThatCannotBeReadAreNotStopped(t *testing.T) {
 func TestTheUIBuildersIdleRuleTurnedOff(t *testing.T) {
 	f, l := moved(t)
 	f.env.Deps.Config.Desk.UIBuilderIdleTimeout = config.Never
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	l.idle = ago(50 * time.Hour)
 	f.uiBuilderAskedFor(ago(50 * time.Hour))
 	if got := f.uiBuilder(l); got != desk.Running {
@@ -228,8 +228,8 @@ func TestARoomKeepsItsFourHours(t *testing.T) {
 	for asked, want := range map[time.Duration]string{3 * time.Hour: desk.Running, 5 * time.Hour: desk.Stopped} {
 		f.sql("update refinement set last_demand_at = $1", ago(asked))
 		f.svc.Pass(bg)
-		if got, _ := l.last(); got["refinement-alpha-7"].State != want {
-			t.Fatalf("asked for %s ago: %+v", asked, got["refinement-alpha-7"])
+		if got, _ := l.last(); got["refinement-qits-7"].State != want {
+			t.Fatalf("asked for %s ago: %+v", asked, got["refinement-qits-7"])
 		}
 	}
 }
@@ -238,9 +238,9 @@ func TestARoomKeepsItsFourHours(t *testing.T) {
 func (f *fixture) room(id string, number int, status string) {
 	f.t.Helper()
 	f.sql(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
-		values ($1, 'p-alpha', 'TICKET', $2, 'Export', $1, 'p-alpha', $3, now(), now())`, id, number, status)
+		values ($1, 'p-qits', 'TICKET', $2, 'Export', $1, 'p-qits', $3, now(), now())`, id, number, status)
 	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at)
-		values ('p-alpha', $1, 'r', 'l', now(), now())`, id)
+		values ('p-qits', $1, 'r', 'l', now(), now())`, id)
 }
 
 // unread is a live runner whose agents cannot be read while readErr is set,

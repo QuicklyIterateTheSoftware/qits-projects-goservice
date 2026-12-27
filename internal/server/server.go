@@ -103,11 +103,12 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	apigen.RegisterProjectFrontDeskController(ops, deskAPI, gate, failed, wire)
 }
 
-// desks is the guard that also tells the platform's desk from another
-// project's (caller.IsPlatformDesk): behind the role check of a desk's token it
-// reads which project is the platform's own. When that cannot be read, a desk
-// with a project claim has its own project's rights only; the one without the
-// claim still serves every project, but has no start_refined.
+// desks is the guard that also tells the platform's desk and UI builder from
+// another project's (caller.IsPlatformDesk, caller.IsPlatformNamedAgent): behind
+// the role check of a desk's or a named agent's token it reads which project is
+// the platform's own. When that cannot be read, one with a project claim has its
+// own project's rights only; the desk without the claim still serves every
+// project, but has no start_refined.
 type desks struct {
 	app.Guard
 	d *app.Deps
@@ -117,12 +118,12 @@ func (g desks) Middleware(roles ...string) func(http.Handler) http.Handler {
 	checked := g.Guard.Middleware(roles...)
 	return func(next http.Handler) http.Handler {
 		return checked(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if caller.From(r.Context()).IsDesk() {
+			if c := caller.From(r.Context()); c.IsDesk() || c.IsNamedAgent() && c.Claim(caller.ClaimProject) != "" {
 				p, err := store.New(g.d.DB).GetProjectBySlug(r.Context(), caller.PlatformProject)
 				if err == nil {
 					r = r.WithContext(caller.WithPlatformProject(r.Context(), p.ID))
 				} else if !errors.Is(err, pgx.ErrNoRows) {
-					g.d.Log.Warn("the platform's project could not be read; a desk with a project claim is held to its own project, one without has no start_refined", "error", err)
+					g.d.Log.Warn("the platform's project could not be read; a desk or named agent with a project claim is held to its own project, a desk without one has no start_refined", "error", err)
 				}
 			}
 			next.ServeHTTP(w, r)

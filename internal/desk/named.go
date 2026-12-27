@@ -9,7 +9,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
-	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -90,79 +89,74 @@ func (r resolver) Resolve(ctx context.Context, projectID, subject string) (strin
 }
 
 // ensureAgentRow creates the named agent's row (Java NamedAgentHost.ensureRow).
-func (s *Service) ensureAgentRow(ctx context.Context, projectID string, a Agent) error {
-	n, err := s.q().InsertNamedAgent(ctx, store.InsertNamedAgentParams{ProjectID: projectID, Name: a.Name, Surface: a.Surface, CreatedAt: s.D.Clock()})
+func (s *Service) ensureAgentRow(ctx context.Context, home string, a Agent) error {
+	n, err := s.q().InsertNamedAgent(ctx, store.InsertNamedAgentParams{ProjectID: home, Name: a.Name, Surface: a.Surface, CreatedAt: s.D.Clock()})
 	if err != nil {
 		return err
 	}
 	if n > 0 {
-		s.D.Log.Info("created a named agent", "project", projectID, "agent", a.Name)
+		s.D.Log.Info("created a named agent", "project", home, "agent", a.Name)
 	}
 	return nil
 }
 
 // demand stamps that the agent was asked for, then wants the desk up.
-func (s *Service) demand(ctx context.Context, projectID string, a Agent) error {
-	if err := s.ensureAgentRow(ctx, projectID, a); err != nil {
+func (s *Service) demand(ctx context.Context, a Agent) error {
+	home, ok, err := s.home(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return noHome()
+	}
+	if err := s.ensureAgentRow(ctx, home.ID, a); err != nil {
 		return err
 	}
 	now := s.D.Clock()
-	if err := s.q().SetNamedAgentDemand(ctx, store.SetNamedAgentDemandParams{ProjectID: projectID, Name: a.Name, LastDemandAt: &now}); err != nil {
+	if err := s.q().SetNamedAgentDemand(ctx, store.SetNamedAgentDemandParams{ProjectID: home.ID, Name: a.Name, LastDemandAt: &now}); err != nil {
 		return err
 	}
-	return s.Ensure(ctx, projectID)
+	return s.Ensure(ctx)
 }
 
 // StartAgent starts a hosted named agent's session (Java NamedAgentHost.start).
-func (s *Service) StartAgent(ctx context.Context, projectID string, a Agent) error {
-	if err := s.demand(ctx, projectID, a); err != nil {
+func (s *Service) StartAgent(ctx context.Context, a Agent) error {
+	if err := s.demand(ctx, a); err != nil {
 		return err
 	}
-	go s.named.observe(context.WithoutCancel(ctx), projectID)
+	go s.named.observe(context.WithoutCancel(ctx))
 	return nil
 }
 
 // PromptAgent prompts a hosted named agent, which wants it up (Java
 // NamedAgentHost.prompt).
-func (s *Service) PromptAgent(ctx context.Context, projectID string, a Agent, text string) (Reply, error) {
-	if err := s.demand(ctx, projectID, a); err != nil {
+func (s *Service) PromptAgent(ctx context.Context, a Agent, text string) (Reply, error) {
+	if err := s.demand(ctx, a); err != nil {
 		return Reply{}, err
 	}
-	return s.prompt(ctx, projectID, a.Name, text), nil
+	return s.prompt(ctx, a.Name, text), nil
 }
 
-// turns runs one call per key at a time. While one waits, a further one
-// returns: the waiting one has not begun, so it sees all the other would.
+// turns runs one call at a time. While one waits, a further one returns: the
+// waiting one has not begun, so it sees all the other would.
 type turns struct {
-	mu   sync.Mutex
-	keys map[string]*turn
-}
-
-type turn struct {
 	run     sync.Mutex
-	waiting bool // guarded by turns.mu
+	mu      sync.Mutex
+	waiting bool // guarded by mu
 }
 
-func (t *turns) do(key string, fn func()) {
+func (t *turns) do(fn func()) {
 	t.mu.Lock()
-	k := t.keys[key]
-	if k == nil {
-		if t.keys == nil {
-			t.keys = map[string]*turn{}
-		}
-		k = &turn{}
-		t.keys[key] = k
-	}
-	if k.waiting {
+	if t.waiting {
 		t.mu.Unlock()
 		return
 	}
-	k.waiting = true
+	t.waiting = true
 	t.mu.Unlock()
-	k.run.Lock()
-	defer k.run.Unlock()
+	t.run.Lock()
+	defer t.run.Unlock()
 	t.mu.Lock()
-	k.waiting = false
+	t.waiting = false
 	t.mu.Unlock()
 	fn()
 }
@@ -173,17 +167,23 @@ func busy(activity string) bool {
 }
 
 // ListAgents is every named agent's state (Java NamedAgentHost.list).
-func (s *Service) ListAgents(ctx context.Context, projectID string) ([]AgentView, error) {
-	desk, _, err := s.deskOf(ctx, projectID)
+func (s *Service) ListAgents(ctx context.Context) ([]AgentView, error) {
+	home, ok, err := s.home(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if s.runs(ctx, projectID) {
-		return s.runnerViews(ctx, projectID)
-	}
-	rows, err := s.q().ListNamedAgents(ctx, projectID)
-	if err != nil {
-		return nil, err
+	var desk store.FrontDesk
+	var rows []store.ListNamedAgentsRow
+	if ok { // without a home they are all stopped
+		if desk, _, err = s.deskOf(ctx, home.ID); err != nil {
+			return nil, err
+		}
+		if desk.OnWorkspaces && s.Runner != nil {
+			return s.runnerViews(ctx, home)
+		}
+		if rows, err = s.q().ListNamedAgents(ctx, home.ID); err != nil {
+			return nil, err
+		}
 	}
 	// qits-workspaces was not told of them yet: one asked for is about to start.
 	view := func(a Agent, asked bool, session *string) AgentView {
@@ -206,7 +206,7 @@ func (s *Service) ListAgents(ctx context.Context, projectID string) ([]AgentView
 	return out, nil
 }
 
-// removeNamedAgents deletes the project's named agents (Java
+// removeNamedAgents deletes the home's named agents (Java
 // NamedAgentHost.removeAll).
 func (s *Service) removeNamedAgents(ctx context.Context, projectID string) {
 	gone, err := s.q().DeleteNamedAgents(ctx, projectID)
@@ -215,7 +215,7 @@ func (s *Service) removeNamedAgents(ctx context.Context, projectID string) {
 		return
 	}
 	if gone > 0 {
-		s.named.observe(ctx, projectID)
+		s.named.observe(ctx)
 	}
 }
 
@@ -228,20 +228,24 @@ type namedStates struct {
 	s         *Service
 	observing turns
 	mu        sync.Mutex
-	announced map[string]announced
+	announced map[string]announced // by the agent's name; mu guards it
 }
 
 // observe reads the hosted agents' states and announces each that moved. One
 // look at a time, from its first read to its last publish, so an older
 // reading is never announced after a newer one. It outlives the caller's
 // request: other callers may count on it (turns).
-func (n *namedStates) observe(ctx context.Context, projectID string) {
-	n.observing.do(projectID, func() { n.look(context.WithoutCancel(ctx), projectID) })
+func (n *namedStates) observe(ctx context.Context) {
+	n.observing.do(func() { n.look(context.WithoutCancel(ctx)) })
 }
 
-func (n *namedStates) look(ctx context.Context, projectID string) {
+func (n *namedStates) look(ctx context.Context) {
 	s := n.s
-	rows, err := s.q().ListNamedAgents(ctx, projectID)
+	home, ok, err := s.home(ctx)
+	if err != nil || !ok {
+		return
+	}
+	rows, err := s.q().ListNamedAgents(ctx, home.ID)
 	if err != nil {
 		return
 	}
@@ -249,32 +253,27 @@ func (n *namedStates) look(ctx context.Context, projectID string) {
 	for _, r := range rows {
 		known[r.Name] = true
 	}
-	views, err := s.ListAgents(ctx, projectID)
+	views, err := s.ListAgents(ctx)
 	if err != nil {
 		return // not known is not stopped: nothing is announced
 	}
 	now := s.D.Clock()
 	for _, v := range views[1:] {
-		n.announce(ctx, projectID, v, known[v.Name], now)
+		n.announce(ctx, home.Slug, v, known[v.Name], now)
 	}
 }
 
-func (n *namedStates) announce(ctx context.Context, projectID string, v AgentView, known bool, at time.Time) {
-	key := projectID + "/" + v.Name
+func (n *namedStates) announce(ctx context.Context, project string, v AgentView, known bool, at time.Time) {
 	next := announced{v.State.String(), text(v.CommandID)}
 	n.mu.Lock()
-	last, had := n.announced[key]
+	last, had := n.announced[v.Name]
 	if (had && last == next) || (!had && !known && v.State == apigen.NamedAgentStateStopped) {
 		n.mu.Unlock()
 		return
 	}
-	n.announced[key] = next
+	n.announced[v.Name] = next
 	n.mu.Unlock()
 	s := n.s
-	project := resolve.SlugOf(ctx, s.q(), projectID)
-	if project == "" {
-		project = projectID
-	}
 	s.D.Publisher().Publish(ctx, events.NameNamedAgentStateChanged, at, events.NamedAgentStateChanged{
 		EventID: ids.New().String(), ProjectID: project, AgentName: v.Name, State: v.State.String(), CommandID: v.CommandID,
 		SessionID: v.SessionID, ChangedAt: events.Instant(at)})

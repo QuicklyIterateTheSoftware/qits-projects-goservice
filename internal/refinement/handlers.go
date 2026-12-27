@@ -366,7 +366,7 @@ func (rooms Rooms) viewed(ctx context.Context, room Room) *Dto {
 }
 
 // settled is the technical process of a room whose session was asked for: the
-// session runs in the project's front desk, so it is a settled one.
+// session runs beside the platform's front desk, so it is a settled one.
 func settled() string { return ids.New().String() }
 
 // createdBy is the caller's name, "unknown" without one (Java

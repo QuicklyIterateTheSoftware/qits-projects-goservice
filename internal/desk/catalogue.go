@@ -9,48 +9,43 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// How often the keeper reads a project's harness report: hourly, and sooner
-// again when there was none, as from a daemon that is not ready yet.
+// How often the keeper reads the harness report of the home's workspace: hourly,
+// and sooner again when there was none, as from a daemon that is not ready yet.
 const (
 	CatalogueInterval = time.Hour
 	CatalogueRetry    = 5 * time.Minute
 )
 
-// readCatalogue records what the harnesses in the workspaces of the projects'
+// readCatalogue records what the harnesses in the workspace of the platform's
 // agents can do: qits-workspaces asks the workspace's daemon (qits-4854).
 func (s *Service) readCatalogue(ctx context.Context, now time.Time) {
-	list, err := s.q().ListProjects(ctx)
-	if err != nil {
-		return // the sweep has said so
+	if now.Before(s.catalogueDue) {
+		return
 	}
-	if s.catalogueDue == nil {
-		s.catalogueDue = map[string]time.Time{}
+	home, ok := s.runs(ctx)
+	if !ok {
+		return
 	}
-	for _, p := range list {
-		if p.Slug == "" || now.Before(s.catalogueDue[p.ID]) || !s.runs(ctx, p.ID) {
-			continue
-		}
-		wait := CatalogueRetry
-		if s.readHarnesses(ctx, p) {
-			wait = CatalogueInterval
-		}
-		s.catalogueDue[p.ID] = now.Add(wait)
+	wait := CatalogueRetry
+	if s.readHarnesses(ctx, home) {
+		wait = CatalogueInterval
 	}
+	s.catalogueDue = now.Add(wait)
 }
 
-// readHarnesses records the report of the workspace that runs the project's
-// agents; false when there was none.
+// readHarnesses records the report of the workspace that runs the agents;
+// false when there was none.
 func (s *Service) readHarnesses(ctx context.Context, p store.Project) bool {
 	agents, err := s.Runner.ProjectAgents(ctx, p.Slug)
 	if err != nil {
-		s.D.Log.Warn("could not read where the project's agents run; the harness catalogue keeps what it has", "project", p.ID, "error", err)
+		s.D.Log.Warn("could not read where the platform's agents run; the harness catalogue keeps what it has", "project", p.ID, "error", err)
 		return false
 	}
 	for _, a := range agents {
 		if a.RunState != Running || a.WorkspaceRowID == nil {
 			continue
 		}
-		report, err := s.Runner.WorkspaceHarnesses(ctx, *a.WorkspaceRowID) // the project's agents share one
+		report, err := s.Runner.WorkspaceHarnesses(ctx, *a.WorkspaceRowID) // the agents share one
 		if err != nil {
 			s.D.Log.Warn("could not read a workspace's harness report; the catalogue keeps what it has", "project", p.ID,
 				"workspace", *a.WorkspaceRowID, "error", err)
@@ -67,7 +62,7 @@ func (s *Service) readHarnesses(ctx context.Context, p store.Project) bool {
 			s.D.Log.Warn("could not record a workspace's harness report", "project", p.ID, "workspace", *a.WorkspaceRowID, "error", err)
 			return false
 		}
-		s.D.Log.Info("recorded the harness report of the project's workspace", "project", p.ID, "workspace", *a.WorkspaceRowID, "reports", n)
+		s.D.Log.Info("recorded the harness report of the platform's workspace", "project", p.ID, "workspace", *a.WorkspaceRowID, "reports", n)
 		return true
 	}
 	return false

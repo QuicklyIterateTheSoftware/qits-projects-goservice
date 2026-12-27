@@ -19,8 +19,9 @@ var wider = []string{caller.Admin, caller.AdminAgent, caller.System}
 // own project's rows (Java EntitiesAgentAccess.requireProject). The platform's
 // desk covers every project (caller.IsPlatformDesk), here and below. Java uses
 // it for reads too (pitches); the message speaks of writing either way. An
-// agent without the project claim passes nowhere here: RequireRead,
-// RequireComment, RequireCreate and Items.Allow let it do what it may.
+// agent without the project claim passes nowhere here, nor does the platform's
+// UI builder outside its project: RequireRead, RequireComment, RequireCreate and
+// Items.Allow let them do what they may.
 func RequireProject(c caller.Caller, projectID string) error {
 	bound := c.IsBoundAgent(wider...) || c.IsDesk()
 	if bound && !c.CoversProject(projectID) {
@@ -33,7 +34,9 @@ func RequireProject(c caller.Caller, projectID string) error {
 }
 
 // RequireRead: the caller reads what belongs to the project. An agent without
-// the project claim reads in every project (qits-5427).
+// the project claim reads in every project (qits-5427), and so does the
+// platform's UI builder (caller.IsPlatformNamedAgent, qits-5404), here and in
+// the three below.
 func RequireRead(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
 
 // RequireComment: the caller comments on an item of the project. An agent
@@ -46,16 +49,19 @@ func RequireComment(c caller.Caller, projectID string) error { return requireAny
 func RequireCreate(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
 
 func requireAnywhere(c caller.Caller, projectID string) error {
-	if c.IsFreeAgent() {
+	if everywhere(c) {
 		return nil
 	}
 	return RequireProject(c, projectID)
 }
 
+// everywhere: an agent that reads and adds in every project.
+func everywhere(c caller.Caller) bool { return c.IsFreeAgent() || c.IsPlatformNamedAgent() }
+
 // RequireCallerRead is RequireCallerProject for a door that only reads: an
 // agent without the project claim passes in every project.
 func RequireCallerRead(c caller.Caller, projectID string) error {
-	if c.IsFreeAgent() {
+	if everywhere(c) {
 		return nil
 	}
 	return RequireCallerProject(c, projectID)

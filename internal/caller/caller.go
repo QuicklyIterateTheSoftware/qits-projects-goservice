@@ -56,12 +56,14 @@ type Caller struct {
 	claims *auth.Claims
 	raw    jwt.MapClaims
 	// platform is the id of the platform's own project; "" when it was not
-	// read, which makes no token with a project claim the platform's desk.
+	// read, which makes no token with a project claim the platform's desk or
+	// its named agent.
 	platform string
 }
 
 // PlatformProject is the slug of the platform's own project. The platform has
-// one delivery desk, that project's (owner ruling 2026-12-23, qits-5058).
+// one delivery desk, that project's (owner ruling 2026-12-23, qits-5058), and
+// one UI builder, which runs beside it (qits-5404).
 const PlatformProject = "qits"
 
 type platformKey struct{}
@@ -266,6 +268,17 @@ func (c Caller) IsPlatformDesk() bool {
 		return c.Claim(ClaimContextKind) == DeskContextKind
 	}
 	return c.platform != "" && c.Claim(ClaimProject) == c.platform
+}
+
+// IsPlatformNamedAgent is true for a named agent beside the platform's desk, the
+// UI builder, which draws for every project (qits-5404): qits:agent without a
+// wider role or a desk's, of the kind named-agent, whose project claim is the
+// platform's own project. It reads, comments and adds in every project; it
+// changes other projects' items no more than any agent of its project
+// (access.RequireProject). While that project is not read, no token is it.
+func (c Caller) IsPlatformNamedAgent() bool {
+	return c.IsBoundAgent(Admin, AdminAgent, System, Desk, DeskAdmin) && c.IsNamedAgent() &&
+		c.platform != "" && c.Claim(ClaimProject) == c.platform
 }
 
 // noProject is true when the token has no project claim: absent, null or

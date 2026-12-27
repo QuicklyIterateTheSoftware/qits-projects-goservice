@@ -80,7 +80,7 @@ type Rest struct {
 	Since *time.Time
 }
 
-// Prompter types into a project's desk (Java FrontDeskPrompter). No method
+// Prompter types into the platform's desk (Java FrontDeskPrompter). No method
 // fails.
 type Prompter interface {
 	// Rest asks whether the desk is idle.

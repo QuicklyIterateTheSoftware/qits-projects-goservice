@@ -65,7 +65,7 @@ type Config struct {
 	// Domain is the platform's domain (QITS_DOMAIN). The guide writes it as
 	// "<domain>"; empty leaves the placeholder.
 	Domain string
-	// Desk is how this service runs the projects' front desks.
+	// Desk is how this service runs the platform's front desk.
 	Desk Desk
 	// OrphanSweepInterval is how often the sweep looks for work whose holder
 	// is gone (QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL, default 5m).
@@ -88,7 +88,7 @@ type Ingress struct {
 	CORS bool
 }
 
-// Desk is the front desks' settings (Java qits.projects.agent-* and
+// Desk is the front desk's settings (Java qits.projects.agent-* and
 // front-desk.*).
 type Desk struct {
 	// AgentImageRepo is the desk image's repository

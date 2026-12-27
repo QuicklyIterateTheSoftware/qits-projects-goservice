@@ -5,16 +5,11 @@ import (
 	"sync"
 )
 
-// passes runs one pass per project at a time. While one runs, all further
-// callers share the next: it has not begun, so it sees what each of them
-// wrote. Unlike with turns, a caller waits until its pass is over.
+// passes runs one pass at a time. While one runs, all further callers share the
+// next: it has not begun, so it sees what each of them wrote. Unlike with
+// turns, a caller waits until its pass is over.
 type passes struct {
-	mu       sync.Mutex
-	projects map[string]*queue
-}
-
-// queue is the passes of one project; passes.mu guards it.
-type queue struct {
+	mu      sync.Mutex // guards the others
 	running bool
 	next    *pass
 }
@@ -28,24 +23,16 @@ type pass struct {
 // do has fn run and waits for it, or until ctx ends. fn runs on without the
 // caller, since others may wait for it, so it must not depend on ctx;
 // nor may it panic, which nobody would recover.
-func (p *passes) do(ctx context.Context, project string, fn func()) {
+func (p *passes) do(ctx context.Context, fn func()) {
 	p.mu.Lock()
-	q := p.projects[project]
-	if q == nil {
-		if p.projects == nil {
-			p.projects = map[string]*queue{}
-		}
-		q = &queue{}
-		p.projects[project] = q
+	if p.next == nil {
+		p.next = &pass{run: fn, done: make(chan struct{})}
 	}
-	if q.next == nil {
-		q.next = &pass{run: fn, done: make(chan struct{})}
-	}
-	mine := q.next
+	mine := p.next
 	mine.callers++
-	if !q.running {
-		q.running = true
-		go p.work(q)
+	if !p.running {
+		p.running = true
+		go p.work()
 	}
 	p.mu.Unlock()
 	select {
@@ -54,13 +41,13 @@ func (p *passes) do(ctx context.Context, project string, fn func()) {
 	}
 }
 
-// work runs the queue's passes until none waits.
-func (p *passes) work(q *queue) {
+// work runs the passes until none waits.
+func (p *passes) work() {
 	for {
 		p.mu.Lock()
-		now := q.next
-		q.next = nil
-		q.running = now != nil
+		now := p.next
+		p.next = nil
+		p.running = now != nil
 		p.mu.Unlock()
 		if now == nil {
 			return

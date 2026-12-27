@@ -173,7 +173,12 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"InsertNamedAgent":       func() error { return one(q.InsertNamedAgent(gone, store.InsertNamedAgentParams{})) },
 		"SetNamedAgentDemand":    func() error { return q.SetNamedAgentDemand(gone, store.SetNamedAgentDemandParams{}) },
 		"SetNamedAgentSessionID": func() error { return q.SetNamedAgentSessionID(gone, store.SetNamedAgentSessionIDParams{}) },
-		"DeleteNamedAgents":      func() error { return one(q.DeleteNamedAgents(gone, "p")) },
+		"ListLeftDesks":          func() error { return one(q.ListLeftDesks(gone, "p")) },
+		"ListRooms":              func() error { return one(q.ListRooms(gone)) },
+		"DeleteProjectRefinements": func() error {
+			return one(q.DeleteProjectRefinements(gone, "p"))
+		},
+		"DeleteNamedAgents": func() error { return one(q.DeleteNamedAgents(gone, "p")) },
 		"ListDeskTriggerWindows": func() error {
 			return one(q.ListDeskTriggerWindows(gone, store.ListDeskTriggerWindowsParams{}))
 		},

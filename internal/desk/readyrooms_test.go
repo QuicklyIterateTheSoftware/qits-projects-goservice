@@ -10,9 +10,9 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-const roomName = "refinement-alpha-7"
+const roomName = "refinement-qits-7"
 
-// aRoom is a live project with a room for alpha-7, whose agent runs and has
+// aRoom is a live project with a room for qits-7, whose agent runs and has
 // been idle for as long as the room was not asked for.
 func aRoom(t *testing.T, status string, asked time.Duration) (*fixture, *live) {
 	t.Helper()
@@ -62,7 +62,7 @@ func (f *fixture) readySince(at *time.Time) { f.sql("update refinement set ready
 // ask opens the room's session again, as its Start does.
 func (f *fixture) ask() {
 	f.t.Helper()
-	f.must(200, "POST", "/refinements/alpha-7/ensure", f.admin, nil)
+	f.must(200, "POST", "/refinements/qits-7/ensure", f.admin, nil)
 }
 
 func TestARoomsAgentGoesAnHourAfterItsItemIsReady(t *testing.T) {
@@ -91,7 +91,7 @@ func TestARoomsAgentGoesAnHourAfterItsItemIsReady(t *testing.T) {
 	if r := f.roomRow(); r.LastDemandAt != nil || r.SessionID == nil || *r.SessionID != "its-session" {
 		t.Fatalf("the room is %+v", r)
 	}
-	list := f.must(200, "GET", "/projects/p-alpha/refinements", f.admin, nil)["refinements"].([]any)
+	list := f.must(200, "GET", "/projects/p-qits/refinements", f.admin, nil)["refinements"].([]any)
 	if len(list) != 1 || list[0].(map[string]any)["runtimeStatus"] != "STOPPED" || list[0].(map[string]any)["agentId"] != nil {
 		t.Fatalf("the rooms are %v", list)
 	}
@@ -214,7 +214,7 @@ func TestAStoppedRoomWithAnUnheardMessageIsKept(t *testing.T) {
 	f, l := aRoom(t, "READY_FOR_DEV", time.Hour)
 	f.readySince(ago(2 * time.Hour))
 	l.unheard = true
-	f.must(200, "POST", "/refinements/alpha-7/stop", f.admin, nil)
+	f.must(200, "POST", "/refinements/qits-7/stop", f.admin, nil)
 	if a, ok := f.passed(l); !ok || a.State != desk.Stopped {
 		t.Fatalf("%+v %v", a, ok)
 	}

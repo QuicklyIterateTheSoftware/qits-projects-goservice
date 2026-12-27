@@ -117,17 +117,23 @@ func (q *Queries) ListRunnerAgents(ctx context.Context, projectID string) ([]Run
 
 const listRunnerAgentsNamed = `-- name: ListRunnerAgentsNamed :many
 select a.name, a.agent_id from runner_agent a join front_desk d on d.project_id = a.project_id
-where a.name = any($1::text[]) and d.on_workspaces
+    join project p on p.id = a.project_id
+where p.slug = $1 and a.name = any($2::text[]) and d.on_workspaces
 `
+
+type ListRunnerAgentsNamedParams struct {
+	ProjectSlug string
+	Names       []string
+}
 
 type ListRunnerAgentsNamedRow struct {
 	Name    string
 	AgentID string
 }
 
-// The agents of these names, of the projects whose agents qits-workspaces runs (qits-5418).
-func (q *Queries) ListRunnerAgentsNamed(ctx context.Context, names []string) ([]ListRunnerAgentsNamedRow, error) {
-	rows, err := q.db.Query(ctx, listRunnerAgentsNamed, names)
+// The project's agents of these names, while qits-workspaces runs its agents (qits-5418).
+func (q *Queries) ListRunnerAgentsNamed(ctx context.Context, arg ListRunnerAgentsNamedParams) ([]ListRunnerAgentsNamedRow, error) {
+	rows, err := q.db.Query(ctx, listRunnerAgentsNamed, arg.ProjectSlug, arg.Names)
 	if err != nil {
 		return nil, err
 	}

@@ -16,14 +16,14 @@ func TestADemandThatCannotBeRead(t *testing.T) {
 	f.sql("update front_desk set last_demand_at = null")
 	for i, table := range []string{"refinement", "named_agent"} {
 		f.sql("alter table " + table + " rename to " + table + "_gone")
-		f.env.Deps.Desks().RoomsChanged(bg, "p-alpha")
+		f.env.Deps.Desks().RoomsChanged(bg, "p-qits")
 		f.svc.Pass(bg)
 		if f.row().Desired != desk.Running || strings.Count(f.log.String(), "could not reconcile the front desk") != i+1 {
 			t.Fatal(table, f.row().Desired, f.log.String())
 		}
 		f.sql("alter table " + table + "_gone rename to " + table)
 	}
-	f.env.Deps.Desks().RoomsChanged(bg, "p-alpha")
+	f.env.Deps.Desks().RoomsChanged(bg, "p-qits")
 	if f.row().Desired != desk.Stopped {
 		t.Fatal("nothing wants the desk once its demand reads")
 	}
@@ -34,13 +34,13 @@ func TestADemandThatCannotBeRead(t *testing.T) {
 func TestDeskTriggersThatCannotBeRead(t *testing.T) {
 	f := setup(t)
 	f.sql(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts)
-		values ('00000000-0000-4000-8000-0000000000d1', 'p-alpha', now(), 'OPEN', 0)`)
+		values ('00000000-0000-4000-8000-0000000000d1', 'p-qits', now(), 'OPEN', 0)`)
 	for _, table := range []string{"desk_trigger_event", "desk_trigger_window"} {
 		f.sql("alter table " + table + " rename to " + table + "_gone")
-		if code, _ := f.call("GET", "/projects/p-alpha/desk-triggers", f.admin, nil); code != 500 {
+		if code, _ := f.call("GET", "/projects/p-qits/desk-triggers", f.admin, nil); code != 500 {
 			t.Fatal(table, code)
 		}
 		f.sql("alter table " + table + "_gone rename to " + table)
 	}
-	f.must(200, "GET", "/projects/p-alpha/desk-triggers", f.admin, nil)
+	f.must(200, "GET", "/projects/p-qits/desk-triggers", f.admin, nil)
 }

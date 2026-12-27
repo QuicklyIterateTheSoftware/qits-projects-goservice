@@ -30,6 +30,8 @@ func (named) Resolve(_ context.Context, project, subject string) (string, bool) 
 		return "ui-builder", true
 	case project == "p-alpha" && subject == "s-other":
 		return "designer", true
+	case project == "p-qits" && subject == "s-builder":
+		return "ui-builder", true
 	case project == "p-qits" && subject == "s-desk":
 		return "desk", true
 	}

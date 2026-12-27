@@ -38,7 +38,8 @@ type fixture struct {
 }
 
 // setup runs the service with two projects: alpha (slug alpha, wrapper
-// alpha-alpha) and beta (no wrapper).
+// alpha-alpha) and beta (no wrapper), beside the platform's, qits, whose desk
+// the rooms of all are with.
 func setup(t *testing.T, configure ...func(*app.Deps)) *fixture {
 	t.Helper()
 	f := &fixture{t: t, gh: &testkit.Githost{}, agents: &testkit.Workspaces{}, n: map[string]int64{}}
@@ -50,7 +51,7 @@ func setup(t *testing.T, configure ...func(*app.Deps)) *fixture {
 		}
 	})
 	f.q = store.New(f.env.Deps.DB)
-	for _, p := range []string{"alpha", "beta"} {
+	for _, p := range []string{"alpha", "beta", "qits"} {
 		if err := f.q.InsertProject(bg, store.InsertProjectParams{ID: "p-" + p, Name: p, Slug: p}); err != nil {
 			t.Fatal(err)
 		}
@@ -139,11 +140,11 @@ func (f *fixture) events(n int) []map[string]any {
 	return out
 }
 
-// desired is the desired state of the project's desk.
+// desired is the desired state of the platform's desk.
 func (f *fixture) desired() string {
 	f.t.Helper()
 	var state string
-	if err := f.env.Deps.DB.QueryRow(bg, "select desired from front_desk where project_id = 'p-alpha'").Scan(&state); err != nil {
+	if err := f.env.Deps.DB.QueryRow(bg, "select desired from front_desk where project_id = 'p-qits'").Scan(&state); err != nil {
 		f.t.Fatal(err)
 	}
 	return state
@@ -327,7 +328,7 @@ func TestTheCap(t *testing.T) {
 	for _, qid := range qids[:refinement.SessionsMax] {
 		f.open(qid)
 	}
-	full := "Project alpha already has 4 refinement rooms running (alpha-1, alpha-2, alpha-3, alpha-4), the most" +
+	full := "The platform already has 4 refinement rooms running (alpha-1, alpha-2, alpha-3, alpha-4), the most" +
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one."
 	out := f.refused(409, full, "POST", "/work/"+qids[4]+"/refinement", f.admin, nil)
 	if out["error"] != refinement.SessionsFull {
@@ -346,9 +347,9 @@ func TestTheCap(t *testing.T) {
 	if quiet := f.open(qids[0]); quiet["runtimeStatus"] != "STOPPED" {
 		t.Fatal(quiet)
 	}
-	f.refused(409, "Project alpha already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
+	f.refused(409, "The platform already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/1/ensure", f.admin, nil)
-	f.refused(409, "Project alpha already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
+	f.refused(409, "The platform already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/1/ensure-container", f.admin, nil)
 
 	// A room asked for longer ago than the idle window is not wanted,
@@ -357,7 +358,7 @@ func TestTheCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.env.Deps.Config.Desk.IdleTimeout = config.Never
-	f.refused(409, "Project alpha already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
+	f.refused(409, "The platform already has 4 refinement rooms running (alpha-2, alpha-3, alpha-4, alpha-5), the most"+
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/1/ensure", f.admin, nil)
 	f.env.Deps.Config.Desk.IdleTimeout = 0
 	if got := f.must(200, "POST", "/refinements/1/ensure", f.admin, nil)["refinement"].(map[string]any); got["runtimeStatus"] != "STARTING" {
@@ -370,8 +371,35 @@ func TestTheCap(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(bg, "update project set slug = '' where id = 'p-alpha'"); err != nil {
 		t.Fatal(err)
 	}
-	f.refused(409, "Project p-alpha already has 4 refinement rooms running (t0, t2, t3, t4), the most"+
+	f.refused(409, "The platform already has 4 refinement rooms running (t0, t2, t3, t4), the most"+
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/2/ensure", f.admin, nil)
+}
+
+// The rooms of all projects share one workspace, so the cap counts them all (qits-5404).
+func TestTheCapCountsTheRoomsOfAllProjects(t *testing.T) {
+	f := setup(t)
+	beta := "beta-beta"
+	f.gh.Repos = append(f.gh.Repos, githost.Repository{ID: "r-beta", ProjectSlug: "beta", Name: &beta})
+	for i, project := range []string{"alpha", "beta", "alpha", "beta"} {
+		f.open(f.item(project, "TICKET", fmt.Sprintf("t%d", i), "REPORTED"))
+	}
+	for i, project := range []string{"alpha", "beta"} {
+		qid := f.item(project, "TICKET", fmt.Sprintf("more%d", i), "REPORTED")
+		out := f.refused(409, "The platform already has 4 refinement rooms running (alpha-1, beta-1, alpha-2, beta-2), the most"+
+			" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/work/"+qid+"/refinement", f.admin, nil)
+		if out["error"] != refinement.SessionsFull {
+			t.Fatal(out)
+		}
+	}
+	// One of alpha stopped makes room for one of beta, and then not for itself.
+	f.must(200, "POST", "/refinements/alpha-1/stop", f.admin, nil)
+	f.open("beta-3")
+	if quiet := f.open("alpha-1"); quiet["runtimeStatus"] != "STOPPED" {
+		t.Fatal(quiet)
+	}
+	if code, _ := f.call("POST", "/refinements/alpha-1/ensure", f.admin, nil); code != 409 {
+		t.Fatal(code)
+	}
 }
 
 // Beyond the hour after its item is ready, a room whose agent went does not
@@ -415,10 +443,10 @@ func TestSessionAndDiscard(t *testing.T) {
 	if stopped["runtimeStatus"] != "STOPPED" || f.desired() != "STOPPED" {
 		t.Fatal("a stopped room, and nothing else wants the desk", stopped, f.desired())
 	}
-	if _, err := f.env.Deps.DB.Exec(bg, "update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-alpha'"); err != nil {
+	if _, err := f.env.Deps.DB.Exec(bg, "update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-qits'"); err != nil {
 		t.Fatal(err)
 	}
-	f.env.Deps.Desks().ProjectChanged(bg, "p-alpha") // as the project reconcile tells it
+	f.env.Deps.Desks().ProjectChanged(bg, "p-qits") // as the project reconcile tells it
 	if got := f.desired(); got != "RUNNING" {
 		t.Fatal("an always-on desk is wanted", got)
 	}
