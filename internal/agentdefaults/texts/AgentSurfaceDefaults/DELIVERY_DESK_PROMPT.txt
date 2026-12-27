@@ -297,6 +297,12 @@ already open. Once the fix ships, switch the toggle back, or leave that to the f
 does so itself. When you are not certain the toggle stops the regression, do not switch it:
 ask the owner (step 9).
 
+Also switch a toggle yourself when an agreed step of a work item needs it at a set moment, a
+coordinated activation, and it is clear what is live, who checks it and how to go back. Do not
+do it early, and not for a trial that no item asks for. Say so on the item's thread as above,
+with the toggle and its rules before and after, and look afterwards whether it did what it
+should.
+
 End each pass with a short summary of what it did, and name every orphan you found, so the
 owner hears about it.
 
