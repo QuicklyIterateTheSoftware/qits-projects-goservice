@@ -52,7 +52,7 @@ func frame(name, publisher string, payload []byte) eventstream.Frame {
 
 // workListener is the listener of work.Listeners with consumerID: the
 // wrapper endings, the wrapper's configuration (projects.Service.Listener) and
-// the outside needs.
+// the outside needs, the ended agents and the returned branches.
 func (l *listenerDeps) workListener(consumerID string) (eventstream.Listener, error) {
 	for _, li := range work.Listeners(l.deps()) {
 		if li.ConsumerID == consumerID {
@@ -80,7 +80,7 @@ func (l *listenerDeps) handleWork(consumerID, name string, selected bool) func(c
 }
 
 // workListenerPacts are the wrapper endings, the wrapper configuration, the
-// outside needs and the ended agents: AgentRemoved of qits-workspaces, BranchDeliveryChanged and ReleaseRequestStateChanged of
+// outside needs, the ended agents and the returned branches: AgentRemoved of qits-workspaces, BranchDeliveryChanged and ReleaseRequestStateChanged of
 // qits-release, SCMPublishCommit and RepositoryRenamed of the githost. No
 // technical id of qits-release's is in them (qits-4928).
 func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
@@ -114,6 +114,11 @@ func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			contracts.GoldenEvent{Event: "SCMPublishCommit", State: "a new project", OperationID: "createProjectWrapperRepository",
 				Listener: projects.ConfigConsumer, Consumes: []string{"projectId", "repoName", "branch"},
 				Handle: l.handleWork(projects.ConfigConsumer, "SCMPublishCommit", true)},
+			// The returned branches: a push of main is what is recorded, which that
+			// listener passes over by its branch.
+			contracts.GoldenEvent{Event: "SCMPublishCommit", State: "a repository with a branch to fold", OperationID: "mergeBranches",
+				Listener: work.ReturnedBranchesConsumer, Consumes: []string{"repoId", "branch", "sha", "receivedAt"},
+				Handle: l.handleWork(work.ReturnedBranchesConsumer, "SCMPublishCommit", false)},
 			contracts.GoldenEvent{Event: "RepositoryRenamed", State: "a project with a wrapper repository", OperationID: "renameProjectRepository",
 				Listener: work.NeedRenamesConsumer, Consumes: []string{"projectId", "oldName", "newName", "renamedAt"},
 				Handle: l.handleWork(work.NeedRenamesConsumer, "RepositoryRenamed", true)},

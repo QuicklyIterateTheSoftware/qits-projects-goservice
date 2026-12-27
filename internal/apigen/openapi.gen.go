@@ -2074,11 +2074,11 @@ type KeptBranchCount struct {
 // sweep of merged branches takes it. ITEM_OPEN: the item, or one below it, is not DONE or
 // DROPPED. YOUNG: a commit of it is at most 14 days old. OLDER_THAN_ITEM: all its commits are
 // from before the item, so it may be another one's. TAKEN_BACK: it was given up and pushed
-// again, with nothing newer on it. AGENT: an agent works on it. IN_RELEASE: a release request
-// that has not ended carries it. MOVED: it was pushed or removed while the call looked at it.
-// CANNOT_KEEP: the git host cannot be asked whether it keeps the commit of a branch of this
-// name. REFUSED: the git host refuses to delete it. UNREADABLE: something needed to decide
-// could not be read.
+// again, with nothing newer on it, which stays known though the item does not list it any
+// more. AGENT: an agent works on it. IN_RELEASE: a release request that has not ended carries
+// it. MOVED: it was pushed or removed while the call looked at it. CANNOT_KEEP: the git host
+// cannot be asked whether it keeps the commit of a branch of this name. REFUSED: the git host
+// refuses to delete it. UNREADABLE: something needed to decide could not be read.
 type KeptBranchReason struct{ isKeptBranchReason string }
 
 // The values of KeptBranchReason. There are no others: the zero KeptBranchReason is no value, and is not written.
@@ -2502,8 +2502,9 @@ type TransitionedEntity struct {
 	// GET of one item answers it; absent when nobody knows the name.
 	CreatedByName string `json:"createdByName,omitempty"`
 	// The branches of the item that somebody gave up, oldest first: their work is never released.
-	// One counts only while its branch is gone; pushed again, the branch is open work, and a
-	// VERIFIED item loses the row. Only GET of one item answers it; absent when there is none.
+	// One counts only while its branch is gone: pushed again, the branch is open work and is not
+	// listed any more, whatever the item's status. That is noticed within seconds, or by a later
+	// pass. Only GET of one item answers it; absent when there is none.
 	GivenUpBranches []GivenUpBranch `json:"givenUpBranches,omitempty"`
 	// The qualified id of the item that answers for the drop; null when none does, or it cannot
 	// be read now.
@@ -7258,7 +7259,7 @@ func (a GiveUpWorkBranchAnswer) With(name, value string) GiveUpWorkBranchAnswer 
 }
 
 // GiveUpWorkBranch200 answers 200. The branch is given up: by this request, or by one before
-// while the branch is still gone
+// when the branch did not come back since
 func GiveUpWorkBranch200(body GiveUpBranchAnswer) GiveUpWorkBranchAnswer {
 	return GiveUpWorkBranchAnswer{apicall.JSON(200, body)}
 }

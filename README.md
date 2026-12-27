@@ -507,14 +507,23 @@ that take the branch back.
   open); the row is written, not confirmed (`kept_at` null); the git host deletes the branch at the commit
   that was read; it is asked whether it keeps the commit, since a git host from before qits-5025 answers
   204 and keeps nothing; the row is confirmed together with the comment. A row that is not confirmed shows
-  nowhere and counts for nothing. The same request again completes a call that broke off.
+  nowhere and counts for nothing. The same request again completes a call that broke off, and so does the
+  pass below once the row is five minutes old: in the name of who asked, and it deletes nothing. A branch
+  that turns out not to be deleted stays, and the row goes.
 - **Not kept**: a 502 `COMMIT_NOT_KEPT` and a comment name the commit, so that somebody who has it pushes
   it back within the git host's two weeks. A branch name the git host cannot be asked about is refused
   before anything is deleted.
 - **It counts while the branch is gone**: `ReleaseVerified` takes such a branch as settled, also a
-  withdrawn wrapper branch. Pushed again it is open work; the wrapper-done reconcile then removes the row
-  of a VERIFIED item and says so on the thread. `givenUpBranches` of `GET /work/{qualifiedId}` shows the
-  rows.
+  withdrawn wrapper branch. Pushed again it is open work, in every status of the item: the row is marked
+  as returned (`returned_kept_at` = `kept_at`), `givenUpBranches` of `GET /work/{qualifiedId}`, the
+  release and `wrapper-closings` leave it out, and the thread says so. It is not deleted, as the clean-up
+  below must know that somebody took the branch back. The kept commit stays too. Given up again, the row is
+  the new one's.
+- **How the return is noticed** (`internal/work/givenupsweep.go`): by the githost's `SCMPublishCommit`
+  (consumer `projects-goservice-returned-branches`), also when the branch was released and deleted before
+  the event is handled. The githost is asked only for a branch that has such a row. For a lost event a
+  pass at start and every 5 minutes asks about 50 rows, those not asked about for the longest time; it
+  cannot see a branch that came back and went again. A read of an item never asks the githost.
 
 **Stale branches** (qits-5441, `internal/work/stalebranches.go`). `POST /work/stale-branches/sweep` with
 `{"dryRun": true|false, "limit": 1..200}` (50 when left out) is for the platform's clean-up run: it gives
@@ -538,8 +547,8 @@ main lacks commits of the branch, and the newest of these is more than 14 days o
   a turn: these would wake the holders, their agents and the declared waits for work that is over.
 - **It ends** at its limit, or after 90 seconds, with `more: true`; a dry run has no limit. It ends with a
   502 `COMMIT_NOT_KEPT` at the first commit the git host does not keep. It ends with `more: true` and an
-  error at the first removal the git host does not answer; a later sweep completes that one, once its row
-  is five minutes old. A second sweep at the same time is a 409 `SWEEP_RUNNING`.
+  error at the first removal the git host does not answer; the pass above, or a later sweep, completes that
+  one, once its row is five minutes old. A second sweep at the same time is a 409 `SWEEP_RUNNING`.
 
 **Across projects**: `needs`, `relatedTo` and `supersededBy` may name an item of any project, and each
 is shown and sent with its own project's slug. The check for a cycle follows the needs through all

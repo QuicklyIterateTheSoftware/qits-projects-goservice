@@ -268,8 +268,10 @@ erDiagram
     varchar given_up_by "length 255"
     varchar given_up_by_name "length 255"
     timestamptz kept_at
+    timestamptz looked_at
     text reason "not null"
     varchar repository "not null, length 255"
+    timestamptz returned_kept_at
   }
   %% idea: qits.wohlben.eu/qits-projects-goservice/internal/store.Idea (service)
   idea {

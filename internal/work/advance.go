@@ -611,10 +611,8 @@ const WrapperDoneInterval = 10 * time.Minute
 // ReconcileVerified is Java TicketWrapperDone.reconcile: every VERIFIED
 // ticket is asked for the release of what no request carries yet, and moved
 // to DONE when nothing of it is left to release. An epic is asked for only
-// when its thread says so, and never moved. Before that, a given-up branch
-// that was pushed again becomes open work. It answers how many were closed.
+// when its thread says so, and never moved. It answers how many were closed.
 func (s Service) ReconcileVerified(ctx context.Context) int {
-	s.forgetReturned(ctx)
 	rows, err := s.q().ListVerifiedToReconcile(ctx, asksAgain)
 	if err != nil {
 		s.D.Log.Warn("could not list the VERIFIED items to reconcile; retried on the next interval", "error", err)

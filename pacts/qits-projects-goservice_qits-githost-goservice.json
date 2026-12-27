@@ -149,6 +149,85 @@
     {
       "comments": {
         "references": {
+          "qits-event": {
+            "app": "qits-githost-goservice",
+            "event": "SCMPublishCommit",
+            "listener": "projects-goservice-returned-branches",
+            "operationId": "mergeBranches"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "branch": "main",
+          "receivedAt": "2026-01-01T00:00:00Z",
+          "repoId": "00000000-0000-4000-8000-000000000002",
+          "sha": "0000000000000000000000000000000000000002"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "SCMPublishCommit published by mergeBranches to projects-goservice-returned-branches",
+      "matchingRules": {
+        "body": {
+          "$.branch": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.receivedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.repoId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.sha": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a repository with a branch to fold",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoName": "contract-service",
+            "repositoryId": "00000000-0000-4000-8000-000000000002",
+            "source": "feature/contract",
+            "target": "refs/heads/main",
+            "targetSha": "0000000000000000000000000000000000000001"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
           "qits-call": {
             "app": "qits-githost-goservice",
             "operationId": "createProjectWrapperRepository"
@@ -1635,84 +1714,6 @@
         "references": {
           "qits-call": {
             "app": "qits-githost-goservice",
-            "operationId": "getBranch"
-          },
-          "qits-trigger": {
-            "app": "qits-projects-goservice",
-            "kind": "schedule",
-            "schedule": "work.Service.ReconcileVerified"
-          }
-        }
-      },
-      "description": "work.Service.ReconcileVerified: getBranch",
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "a repository without the given branch",
-          "params": {
-            "branch": "maintenance/contract",
-            "projectId": "00000000-0000-4000-8000-000000000001",
-            "repoName": "contract-service",
-            "repositoryId": "00000000-0000-4000-8000-000000000002"
-          }
-        }
-      ],
-      "request": {
-        "generators": {
-          "path": {
-            "expression": "/githost/api/repositories/${repositoryId}/branches/${branch}",
-            "type": "ProviderState"
-          }
-        },
-        "matchingRules": {
-          "path": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          }
-        },
-        "method": "GET",
-        "path": "/githost/api/repositories/00000000-0000-4000-8000-000000000002/branches/maintenance/contract"
-      },
-      "response": {
-        "body": {
-          "content": {
-            "error": "no-such-branch"
-          },
-          "contentType": "application/json",
-          "encoded": false
-        },
-        "headers": {
-          "Content-Type": [
-            "application/json"
-          ]
-        },
-        "matchingRules": {
-          "header": {
-            "Content-Type": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "application/json.*"
-                }
-              ]
-            }
-          }
-        },
-        "status": 404
-      },
-      "transport": "http",
-      "type": "Synchronous/HTTP"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-call": {
-            "app": "qits-githost-goservice",
             "operationId": "getRepositoryRecord"
           },
           "qits-trigger": {
@@ -2021,6 +2022,84 @@
           }
         },
         "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-githost-goservice",
+            "operationId": "getBranch"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "work.Service.SweepGivenUp"
+          }
+        }
+      },
+      "description": "work.Service.SweepGivenUp: getBranch",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a repository without the given branch",
+          "params": {
+            "branch": "maintenance/contract",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "repoName": "contract-service",
+            "repositoryId": "00000000-0000-4000-8000-000000000002"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/githost/api/repositories/${repositoryId}/branches/${branch}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/githost/api/repositories/00000000-0000-4000-8000-000000000002/branches/maintenance/contract"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "no-such-branch"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
       },
       "transport": "http",
       "type": "Synchronous/HTTP"

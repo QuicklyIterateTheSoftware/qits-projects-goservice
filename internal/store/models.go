@@ -262,16 +262,18 @@ type FrontDesk struct {
 }
 
 type GivenUpBranch struct {
-	EntityID      string
-	RepositoryID  string
-	Repository    string
-	Branch        string
-	CommitSha     string
-	Reason        string
-	GivenUpBy     *string
-	GivenUpByName *string
-	GivenUpAt     time.Time
-	KeptAt        *time.Time
+	EntityID       string
+	RepositoryID   string
+	Repository     string
+	Branch         string
+	CommitSha      string
+	Reason         string
+	GivenUpBy      *string
+	GivenUpByName  *string
+	GivenUpAt      time.Time
+	KeptAt         *time.Time
+	ReturnedKeptAt *time.Time
+	LookedAt       *time.Time
 }
 
 type Idea struct {

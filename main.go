@@ -211,6 +211,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	go work.Service{D: d}.IdentifyHolders(ctx, work.IdentifyAgainAfter)
 	// The work whose holder is gone, and each project's issue about it.
 	go work.Service{D: d}.KeepSweepingOrphans(ctx, cfg.OrphanSweepInterval)
+	// The given-up branches: the calls that broke off, and what was pushed
+	// again without its event being heard, now and every 5 minutes.
+	go work.Service{D: d}.KeepGivenUp(ctx, work.GivenUpInterval)
 	// The floor under the wrapper-endings listener: VERIFIED tickets
 	// whose wrapper release ended, every 10 minutes.
 	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneInterval)

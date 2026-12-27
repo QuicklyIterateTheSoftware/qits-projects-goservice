@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -419,8 +420,8 @@ func TestTwoCallsAtOnce(t *testing.T) {
 	}
 }
 
-// The release side: the row reaches it, the ticket goes to DONE, and a branch
-// that is pushed again loses its row, with a line on the thread.
+// The release side: the row reaches it, and the ticket goes to DONE. Pushed
+// again, the branch does not count as given up, in DONE neither.
 func TestAGivenUpBranchAndTheWayToDone(t *testing.T) {
 	b := withBranch(t)
 	svc := work.Service{D: b.env.Deps}
@@ -434,29 +435,12 @@ func TestAGivenUpBranchAndTheWayToDone(t *testing.T) {
 	if last := b.rel.verified[len(b.rel.verified)-1]; !slices.Equal(last.GivenUp, want) || len(b.shown()) != 1 {
 		t.Fatalf("%+v", last)
 	}
-	said := len(b.said(b.q))
-
-	// The git host does not say: nothing changes.
 	b.gh.SetBranch(b.key, tip2)
-	b.on("head", func() error { return errors.New("down") })
+	svc.SweepGivenUp(t.Context())
 	svc.ReconcileVerified(t.Context())
-	if len(b.shown()) != 1 || len(b.said(b.q)) != said {
-		t.Fatal("an unread branch was taken for one that is there")
-	}
-	b.gh.OnBranch = nil
-	svc.ReconcileVerified(t.Context())
-	thread := b.said(b.q)
-	if len(b.shown()) != 0 || len(thread) != said+1 || !strings.Contains(thread[said], tip2) || !strings.Contains(thread[said], "open work") {
-		t.Fatalf("%v %q", b.shown(), thread)
-	}
 	if last := b.rel.verified[len(b.rel.verified)-1]; len(last.GivenUp) != 0 {
 		t.Fatalf("%+v", last)
 	}
-	svc.ReconcileVerified(t.Context())
-	if len(b.said(b.q)) != said+1 {
-		t.Fatalf("said twice: %q", b.said(b.q))
-	}
-
 	if code, _, _, msg := b.giveUp(b.admin); code != 200 {
 		t.Fatal(code, msg)
 	}
@@ -464,11 +448,10 @@ func TestAGivenUpBranchAndTheWayToDone(t *testing.T) {
 	if n := svc.ReconcileVerified(t.Context()); n != 1 || b.status(b.q) != "DONE" || len(b.shown()) != 1 {
 		t.Fatalf("closed %d, %s", n, b.status(b.q))
 	}
-	// The row of an item that is over stays, whatever happens to the branch.
 	b.gh.SetBranch(b.key, tip2)
-	svc.ReconcileVerified(t.Context())
-	if len(b.shown()) != 1 {
-		t.Fatal("the row of a DONE item is gone")
+	svc.SweepGivenUp(t.Context())
+	if len(b.shown()) != 0 || b.status(b.q) != "DONE" {
+		t.Fatalf("%v %s", b.shown(), b.status(b.q))
 	}
 }
 
@@ -489,5 +472,11 @@ func TestAGivenUpWrapperBranchCloses(t *testing.T) {
 	b.request["repository"] = "alpha-alpha"
 	if code, _, _, msg := b.giveUp(b.admin); code != 200 || verdict() != "CLOSING" {
 		t.Fatal(code, msg, verdict())
+	}
+	b.key = testkit.BranchKey("alpha", "alpha-alpha", "ticket/alpha-1")
+	b.gh.SetBranch(b.key, tip2)
+	b.pushed("wrap-a", "ticket/alpha-1", tip2, time.Now())
+	if verdict() != "UNPROVEN" {
+		t.Fatal("still", verdict(), "though the branch is back")
 	}
 }

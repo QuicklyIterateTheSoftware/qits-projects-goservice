@@ -2262,7 +2262,8 @@ components:
       description: "Why a branch stays. NO_ITEM: its name is that of no ticket or epic. AMBIGUOUS_NAME: its name fits items of
         two projects. MERGED: main has all its commits; the sweep of merged branches takes it. ITEM_OPEN: the item, or one below
         it, is not DONE or DROPPED. YOUNG: a commit of it is at most 14 days old. OLDER_THAN_ITEM: all its commits are from
-        before the item, so it may be another one's. TAKEN_BACK: it was given up and pushed again, with nothing newer on it.
+        before the item, so it may be another one's. TAKEN_BACK: it was given up and pushed again, with nothing newer on it,
+        which stays known though the item does not list it any more.
         AGENT: an agent works on it. IN_RELEASE: a release request that has not ended carries it. MOVED: it was pushed or
         removed while the call looked at it. CANNOT_KEEP: the git host cannot be asked whether it keeps the commit of a branch
         of this name. REFUSED: the git host refuses to delete it. UNREADABLE: something needed to decide could not be read."
@@ -2599,8 +2600,8 @@ components:
         givenUpBranches:
           type: array
           description: "The branches of the item that somebody gave up, oldest first: their work is never released. One counts
-            only while its branch is gone; pushed again, the branch is open work, and a VERIFIED item loses the row. Only GET of
-            one item answers it; absent when there is none."
+            only while its branch is gone: pushed again, the branch is open work and is not listed any more, whatever the item's
+            status. That is noticed within seconds, or by a later pass. Only GET of one item answers it; absent when there is none."
           items:
             $ref: "#/components/schemas/GivenUpBranch"
         supersededByQualifiedId:
@@ -9293,7 +9294,9 @@ paths:
       description: "Says that the work of one branch of a ticket or an epic is never released. The git host deletes the branch
         and keeps its last commit under refs/qits/given-up/<branch>/<commit>; the reason and the way to take it back land on the
         item's thread. The release reminder and the move to DONE treat the branch as settled while it is gone. It works in every
-        status, DONE and DROPPED too. The same request again answers the same, also after an answer that was lost."
+        status, DONE and DROPPED too. The same request again answers the same, also after an answer that was lost. A call that broke
+        off after the deletion is completed by the platform too, some minutes later. A branch that is pushed again counts as open
+        work, and can be given up again."
       operationId: giveUpWorkBranch
       x-qits-action:
         version: 1
@@ -9337,7 +9340,7 @@ paths:
         required: true
       responses:
         "200":
-          description: "The branch is given up: by this request, or by one before while the branch is still gone"
+          description: "The branch is given up: by this request, or by one before when the branch did not come back since"
           content:
             application/json:
               schema:

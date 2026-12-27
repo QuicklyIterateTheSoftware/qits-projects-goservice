@@ -33,9 +33,6 @@ import (
 const (
 	// StaleAfter is how old the newest commit of a branch must be.
 	StaleAfter = 14 * 24 * time.Hour
-	// brokenAfter is how old a row that is not confirmed must be before a sweep
-	// takes the removal that wrote it for broken off.
-	brokenAfter = 5 * time.Minute
 	// How many branches one sweep removes, and how many errors it names.
 	defaultSweepLimit, maxSweepLimit = 50, 200
 	maxSweepErrors                   = 20
@@ -250,7 +247,7 @@ func (w *staleSweep) look(ctx context.Context, r staleRepository, b githost.Bran
 	}
 	if !w.dryRun {
 		stale.row.Reason = w.reason(stale)
-		why, err = w.remove(ctx, stale.item, r.at, stale.row, &seenBranch{b.Sha})
+		why, err = w.remove(ctx, stale.item, r.at, stale.row, b.Sha)
 		if why != (keptReason{}) {
 			w.kept[why]++
 		}
@@ -341,8 +338,11 @@ func (w *staleSweep) judge(ctx context.Context, r staleRepository, b githost.Bra
 	if err != nil {
 		return out, none, err
 	}
-	if given != nil && given.KeptAt != nil && !out.commit.After(*given.KeptAt) {
-		return out, apigen.KeptBranchReasonTakenBack, nil
+	if given != nil {
+		// A call that is at it, or broke off, left the time of the one before.
+		if last := cmp.Or(given.KeptAt, given.ReturnedKeptAt); last != nil && !out.commit.After(*last) {
+			return out, apigen.KeptBranchReasonTakenBack, nil
+		}
 	}
 	if works, err := w.agentWorks(ctx, e, b.Name); err != nil || works {
 		return out, apigen.KeptBranchReasonAgent, err
@@ -412,16 +412,19 @@ func unfinished(ctx context.Context, q *store.Queries, e store.Entity) (bool, er
 	return slices.ContainsFunc(below, func(r *row) bool { return !over(r.Status) }), err
 }
 
-// remove gives up a branch in the platform's name. When it stays, why says so.
-// An error ends the sweep: the git host deleted a branch and keeps nothing, or
-// did not say what it did, and would do the same to the next one.
-func (w *staleSweep) remove(ctx context.Context, e store.Entity, at place, b store.GivenUpBranch, seen *seenBranch) (why keptReason, _ error) {
-	// A removal that is only completed is not judged again: the branch is gone.
-	g := giver{quiet: true, finished: seen.head != ""}
-	_, err := w.giveUpBranch(ctx, g, caller.Caller{}, e, at, b, seen)
-	if err == nil {
-		return why, nil
+// remove gives up a branch, judged at that commit, in the platform's name.
+// When it stays, why says so. An error ends the sweep.
+func (w *staleSweep) remove(ctx context.Context, e store.Entity, at place, b store.GivenUpBranch, judged string) (why keptReason, _ error) {
+	if _, err := w.giveUpBranch(ctx, giver{quiet: true, finished: true}, caller.Caller{}, e, at, b, judged); err != nil {
+		return w.refused(ctx, at, b, err)
 	}
+	return why, nil
+}
+
+// refused is why b stays, by the error of giving it up. An error ends the
+// sweep: the git host deleted a branch and keeps nothing, or did not say what
+// it did, and would do the same to the next one.
+func (w *staleSweep) refused(ctx context.Context, at place, b store.GivenUpBranch, err error) (why keptReason, _ error) {
 	var refused *app.HTTPError
 	var open unsettled
 	said := errors.As(err, &refused)
@@ -458,11 +461,11 @@ func (w *staleSweep) remove(ctx context.Context, e store.Entity, at place, b sto
 }
 
 // completeBroken ends the removals that an earlier sweep began and did not
-// confirm. A branch that is still there is judged like any other afterwards:
-// at the row's commit it was never deleted, and the row goes; at another one it
-// was pushed again after the deletion, whose commit is confirmed if it is kept.
+// confirm, as the periodic pass does (completeGiveUp), so that the report has
+// them. A branch that is still there is judged like any other afterwards.
 func (w *staleSweep) completeBroken(ctx context.Context) error {
-	rows, err := w.q().ListBrokenGiveUps(ctx, store.ListBrokenGiveUpsParams{GivenUpBy: platform, Before: w.D.Clock().Add(-brokenAfter)})
+	author := platform
+	rows, err := w.q().ListBrokenGiveUps(ctx, store.ListBrokenGiveUpsParams{GivenUpBy: &author, Before: w.D.Clock().Add(-brokenAfter)})
 	if err != nil {
 		return err
 	}
@@ -481,33 +484,13 @@ func (w *staleSweep) completeBroken(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		switch head, err := w.D.Githost.BranchHead(ctx, r.at.slug, r.at.repository, b.Branch); {
-		case err == nil && head == b.CommitSha:
-			w.dropClaim(ctx, b)
-			continue
-		case err == nil:
-			switch kept, err := w.D.Githost.Keeps(ctx, r.at.slug, r.at.repository, b.Branch, b.CommitSha); {
-			case err != nil:
-				w.failed(r.at, b.Branch, err)
-			case kept:
-				if _, err := w.confirmKept(context.WithoutCancel(ctx), giver{quiet: true}, caller.Caller{}, e, r.at, b); err != nil {
-					w.failed(r.at, b.Branch, err)
-				}
-			default: // never deleted by the sweep, or replaced by the push
-				w.dropClaim(ctx, b)
-			}
-			continue
-		case ctx.Err() != nil:
-			return ctx.Err()
-		case !errors.Is(err, githost.ErrNotFound):
-			w.failed(r.at, b.Branch, err)
-			continue
-		}
-		why, err := w.remove(ctx, e, r.at, b, &seenBranch{})
+		completed, err := w.completeGiveUp(ctx, e, r.at, b)
 		if err != nil {
-			return err
+			if _, err := w.refused(ctx, r.at, b, err); err != nil {
+				return err
+			}
 		}
-		if why == (keptReason{}) {
+		if completed {
 			w.removed(r.at, w.qualifiedIDOf(ctx, e), b, nil)
 		}
 	}

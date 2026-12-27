@@ -274,8 +274,38 @@ func TestABranchThatWasTakenBackStays(t *testing.T) {
 	s := withStale(t)
 	s.swept(m{"dryRun": false})
 	s.gh.SetBranch(s.key, tip1)
-	if removed, kept, _ := s.swept(m{"dryRun": false}); len(removed) != 0 || !slices.Equal(kept, []string{"TAKEN_BACK 1"}) {
-		t.Fatal(removed, kept)
+	stays := func(when string) {
+		t.Helper()
+		if removed, kept, _ := s.swept(m{"dryRun": false}); len(removed) != 0 || !slices.Equal(kept, []string{"TAKEN_BACK 1"}) {
+			t.Fatal(when, removed, kept)
+		}
+	}
+	stays("not noticed yet")
+	svc := work.Service{D: s.env.Deps}
+	svc.SweepGivenUp(t.Context())
+	if len(s.shown()) != 0 {
+		t.Fatal("still shown as given up")
+	}
+	stays("marked as returned")
+	// Somebody begins to give it up again and is refused, or breaks off.
+	s.on("delete", func() error { return &githost.StatusError{Status: 409, Code: "protected-branch"} })
+	if code, _, _, msg := s.giveUp(s.admin); code != 409 {
+		t.Fatal(code, msg)
+	}
+	s.gh.OnBranch = nil
+	stays("a refused second giving up")
+	s.on("delete", func() error { return errors.New("no answer") })
+	if code, _, _, msg := s.giveUp(s.admin); code != 503 {
+		t.Fatal(code, msg)
+	}
+	s.gh.OnBranch = nil
+	stays("a second giving up that broke off")
+	s.exec("update given_up_branch set given_up_at = $1", s.now.Add(-10*time.Minute))
+	said := len(s.said(s.q))
+	svc.SweepGivenUp(t.Context())
+	stays("that one put right")
+	if len(s.shown()) != 0 || len(s.said(s.q)) != said || s.gh.Branch(s.key) != tip1 {
+		t.Fatalf("%v %q", s.shown(), s.said(s.q))
 	}
 	// New work on it that became stale goes again.
 	s.exec("update given_up_branch set kept_at = $1", s.now.Add(-60*day))
@@ -430,10 +460,14 @@ func TestASweepThatBrokeOffIsCompleted(t *testing.T) {
 			if c.again != "" {
 				want = nil
 			}
-			if !slices.Equal(removed, want) || s.gh.Branch(s.key) != c.again || len(s.said(s.q)) != 1 || !strings.Contains(s.said(s.q)[0], tip1) {
+			comments := 1
+			if c.again != "" {
+				comments = 2 // and that the branch is there again
+			}
+			if !slices.Equal(removed, want) || s.gh.Branch(s.key) != c.again || len(s.said(s.q)) != comments || !strings.Contains(s.said(s.q)[0], tip1) {
 				t.Fatalf("removed %v kept %v, thread %q", removed, kept, s.said(s.q))
 			}
-			if rows := s.shown(); len(rows) != 1 || str(rows[0].(map[string]any), "commit") != tip1 {
+			if rows := s.shown(); c.again != "" && len(rows) != 0 || c.again == "" && (len(rows) != 1 || str(rows[0].(map[string]any), "commit") != tip1) {
 				t.Fatalf("%v", rows)
 			}
 		})

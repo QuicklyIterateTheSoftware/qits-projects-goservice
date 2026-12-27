@@ -88,7 +88,7 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 				_, err := client(base).BranchHead(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["branch"])
 				return err
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a repository without the given branch",
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.SweepGivenUp"), State: "a repository without the given branch",
 			OperationID: "getBranch", Client: githostClient, Consumes: []string{"error"}, Exact: []string{"error"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				if _, err := client(base).BranchHead(ctx, "", op.Params["repositoryId"], op.Params["branch"]); !errors.Is(err, githost.ErrNotFound) {

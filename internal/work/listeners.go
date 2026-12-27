@@ -48,6 +48,8 @@ type branchDeliveryChanged struct {
 // (needs.go).
 //
 // The fifth: an agent that holds items was ended on purpose (ended.go).
+//
+// The sixth: a given-up branch was pushed again (givenupsweep.go).
 func Listeners(d *app.Deps) []eventstream.Listener {
 	s := Service{D: d}
 	return []eventstream.Listener{{
@@ -66,7 +68,7 @@ func Listeners(d *app.Deps) []eventstream.Listener {
 			return s.wrapperLive(ctx, ev)
 		},
 	}, projects.Service{D: d}.Listener(), s.needsListener(), s.needRenamesListener(),
-		s.endedAgentsListener()}
+		s.endedAgentsListener(), s.returnedBranchesListener()}
 }
 
 // wrapperLive closes the ticket a LIVE wrapper branch names, unless another

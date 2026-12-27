@@ -24,7 +24,9 @@ import (
 // Giving up a branch of a work item (qits-5025): its work is never released.
 // The git host deletes the branch and keeps its last commit under
 // githost.KeptRef; the row says who gave it up and why. The row counts only
-// while the branch is gone: pushed again, it is open work like any other.
+// while the branch is gone: pushed again, it is open work like any other, and
+// the row is marked as returned (givenupsweep.go). It stays, as the clean-up of
+// stale branches must know that somebody took the branch back.
 
 // GivenUpBranch is the shape of the API, as docs/openapi.yml has it.
 type GivenUpBranch = apigen.GivenUpBranch
@@ -146,14 +148,6 @@ func (g giver) still(ctx context.Context, q *store.Queries, itemID string) error
 // its present name.
 type place struct{ slug, repository string }
 
-// seenBranch is what a caller saw of the branch before: it must still stand at
-// head, or still be gone when head is "".
-type seenBranch struct{ head string }
-
-func (b seenBranch) still(head string, gone bool) bool {
-	return gone == (b.head == "") && head == b.head
-}
-
 // giveUp gives up the branch of e that c asks for.
 func (s Service) giveUp(ctx context.Context, c caller.Caller, e store.Entity, req apigen.GiveUpBranchRequest) (store.GivenUpBranch, error) {
 	var none store.GivenUpBranch
@@ -170,15 +164,15 @@ func (s Service) giveUp(ctx context.Context, c caller.Caller, e store.Entity, re
 	if author != nil {
 		want.GivenUpByName = s.authorName(ctx, e.ProjectID, *author)
 	}
-	return s.giveUpBranch(ctx, g, c, e, place{slug, want.Repository}, want, nil)
+	return s.giveUpBranch(ctx, g, c, e, place{slug, want.Repository}, want, "")
 }
 
 // giveUpBranch gives up the branch want of e, which the git host has at at. The
 // row is written first, not confirmed yet: it counts once the git host said
 // that it keeps the commit. So a call that broke off anywhere is completed by
-// the same call again. seen, when not nil, is what the caller judged: a branch
-// that is not so any more is refused as moved.
-func (s Service) giveUpBranch(ctx context.Context, g giver, c caller.Caller, e store.Entity, at place, want store.GivenUpBranch, seen *seenBranch) (store.GivenUpBranch, error) {
+// the same call again, or by completeGiveUp. judged, when not "", is the commit
+// the caller judged: a branch that is not there any more is refused as moved.
+func (s Service) giveUpBranch(ctx context.Context, g giver, c caller.Caller, e store.Entity, at place, want store.GivenUpBranch, judged string) (store.GivenUpBranch, error) {
 	var none store.GivenUpBranch
 	key := store.GetGivenUpBranchParams{EntityID: e.ID, RepositoryID: want.RepositoryID, Branch: want.Branch}
 	for range giveUpTries {
@@ -200,11 +194,11 @@ func (s Service) giveUpBranch(ctx context.Context, g giver, c caller.Caller, e s
 		if !sameGivenUp(row, again) {
 			continue
 		}
-		if seen != nil && !seen.still(head, gone) {
-			return none, movedFrom(want, cmp.Or(seen.head, "its deletion"))
+		if judged != "" && judged != head {
+			return none, movedFrom(want, judged)
 		}
 		switch {
-		case gone && row == nil:
+		case gone && (row == nil || cameBack(*row)): // came back, and went another way since
 			return none, app.Errorf(http.StatusNotFound, "Repository `%s` has no branch `%s`.", want.Repository, want.Branch)
 		case gone && row.KeptAt != nil:
 			row.Repository = want.Repository
@@ -326,7 +320,19 @@ func sameGivenUp(a, b *store.GivenUpBranch) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.CommitSha == b.CommitSha && (a.KeptAt == nil) == (b.KeptAt == nil) && (a.KeptAt == nil || a.KeptAt.Equal(*b.KeptAt))
+	return a.CommitSha == b.CommitSha && sameTime(a.KeptAt, b.KeptAt) && cameBack(*a) == cameBack(*b)
+}
+
+func sameTime(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
+}
+
+// cameBack: the branch of the confirmed row was pushed again since.
+func cameBack(b store.GivenUpBranch) bool {
+	return b.KeptAt != nil && sameTime(b.KeptAt, b.ReturnedKeptAt)
 }
 
 // claimGivenUp writes the row of a branch about to be deleted; false when
@@ -411,7 +417,7 @@ func (s Service) confirmKept(ctx context.Context, g giver, c caller.Caller, e st
 	if err != nil {
 		return none, err
 	}
-	if row == nil || row.KeptAt == nil || row.CommitSha != b.CommitSha {
+	if row == nil || row.KeptAt == nil || row.CommitSha != b.CommitSha || cameBack(*row) {
 		return none, &app.HTTPError{Status: http.StatusConflict, Code: BranchMoved, Message: fmt.Sprintf(
 			"`%s` of repository `%s` was deleted at %s, which the git host keeps as `%s`, but it was pushed or given up by others at the same time."+
 				" Look at it and ask again.", b.Branch, b.Repository, b.CommitSha, githost.KeptRef(b.Branch, b.CommitSha))}
@@ -425,25 +431,31 @@ type unsettled struct{ error }
 
 func (u unsettled) Unwrap() error { return u.error }
 
-func (s Service) dropClaim(ctx context.Context, b store.GivenUpBranch) {
-	if err := s.q().DropGivenUpClaim(ctx, store.DropGivenUpClaimParams{EntityID: b.EntityID, RepositoryID: b.RepositoryID, Branch: b.Branch,
-		CommitSha: b.CommitSha}); err != nil {
+// dropClaim takes back the claim b, and only that: false when another call has
+// the row now, or took this claim back already.
+func (s Service) dropClaim(ctx context.Context, b store.GivenUpBranch) bool {
+	n, err := s.q().DropGivenUpClaim(ctx, store.DropGivenUpClaimParams{EntityID: b.EntityID, RepositoryID: b.RepositoryID, Branch: b.Branch,
+		CommitSha: b.CommitSha, GivenUpAt: b.GivenUpAt})
+	if err != nil {
 		s.D.Log.Warn("could not remove the unconfirmed row of a branch that is not given up; it counts for nothing", "item", b.EntityID,
 			"branch", b.Branch, "error", err)
 	}
+	return n > 0 || err != nil
 }
 
 // notKept is the refusal of a branch that is gone while the git host does not
-// keep its commit. The thread gets the commit too: the answer may be lost.
+// keep its commit. The thread gets the commit too, once: the answer may be lost.
 func (s Service) notKept(ctx context.Context, e store.Entity, b store.GivenUpBranch) error {
-	s.dropClaim(ctx, b)
+	mine := s.dropClaim(ctx, b)
 	text := fmt.Sprintf("`%s` of repository `%s` is deleted, but the git host does not keep its last commit %s: it removes it about two weeks from now."+
 		" The branch does not count as given up. If the work is still wanted, push it back from a clone that has it: `git push origin %s:refs/heads/%s`.",
 		b.Branch, b.Repository, b.CommitSha, b.CommitSha, b.Branch)
 	s.D.Log.Error("the git host deleted a branch and does not keep its last commit", "item", e.ID, "repository", b.Repository, "branch", b.Branch,
 		"commit", b.CommitSha)
-	author := platform
-	s.say(ctx, e, text, &author)
+	if mine {
+		author := platform
+		s.say(ctx, e, text, &author)
+	}
 	return &app.HTTPError{Status: http.StatusBadGateway, Code: BranchNotKept, Message: text}
 }
 
@@ -471,65 +483,4 @@ func (s Service) givenUpOf(ctx context.Context, e store.Entity) ([]GivenUpBranch
 		out[i] = givenUpWire(r, cmp.Or(names[r.RepositoryID], r.Repository))
 	}
 	return out, nil
-}
-
-// forgetReturned removes the row of every given-up branch of a VERIFIED item
-// that was pushed again, and says so on the thread: it is open work again. A
-// branch the git host does not tell about waits for the next interval.
-func (s Service) forgetReturned(ctx context.Context) {
-	rows, err := s.q().ListGivenUpOfVerified(ctx)
-	if err != nil {
-		s.D.Log.Warn("could not list the given-up branches of the VERIFIED items; retried on the next interval", "error", err)
-		return
-	}
-	projects := map[string]*projectRepositories{}
-	for _, b := range rows {
-		e, err := s.q().GetEntity(ctx, b.EntityID)
-		if err != nil {
-			continue
-		}
-		repos, ok := projects[e.ProjectID]
-		if !ok {
-			repos = s.repositoriesOf(e.ProjectID)
-			projects[e.ProjectID] = repos
-			if err := repos.read(ctx); err != nil {
-				s.D.Log.Warn("could not read whether given-up branches were pushed again; retried on the next interval", "project", e.ProjectID, "error", err)
-			}
-		}
-		i := slices.IndexFunc(repos.rows, func(r githost.Repository) bool { return r.ID == b.RepositoryID })
-		if i < 0 { // not read, or the repository is gone
-			continue
-		}
-		name := cmp.Or(deref(repos.rows[i].Name), b.RepositoryID)
-		head, err := s.D.Githost.BranchHead(ctx, repos.slug, name, b.Branch)
-		switch {
-		case errors.Is(err, githost.ErrNotFound):
-			continue
-		case err != nil:
-			s.D.Log.Warn("could not read whether a given-up branch was pushed again; retried on the next interval", "item", e.ID, "branch", b.Branch,
-				"repository", name, "error", err)
-			continue
-		}
-		s.forget(ctx, e, b, name, head)
-	}
-}
-
-func (s Service) forget(ctx context.Context, e store.Entity, b store.GivenUpBranch, repository, head string) {
-	author := platform
-	text := fmt.Sprintf("Branch `%s` of repository `%s` was given up at commit %s and is there again, at commit %s. It is open work of this %s again:"+
-		" ask for its release, or give it up again.", b.Branch, repository, b.CommitSha, head, strings.ToLower(e.Archetype))
-	_, _, err := s.writeComment(ctx, e, &author, nil, text, &author, func(q *store.Queries) error {
-		n, err := q.DeleteGivenUpBranch(ctx, store.DeleteGivenUpBranchParams{EntityID: b.EntityID, RepositoryID: b.RepositoryID, Branch: b.Branch, KeptAt: *b.KeptAt})
-		if err == nil && n == 0 {
-			err = errGivenUpElsewhere
-		}
-		return err
-	})
-	switch {
-	case errors.Is(err, errGivenUpElsewhere): // given up again in the meantime
-	case err != nil:
-		s.D.Log.Warn("could not take back a given-up branch that is there again; retried on the next interval", "item", e.ID, "branch", b.Branch, "error", err)
-	default:
-		s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
-	}
 }
