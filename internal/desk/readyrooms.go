@@ -11,7 +11,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The rooms whose item is ready for dev (qits-5413): an hour later their agent
@@ -31,7 +30,7 @@ func (s *Service) roomWants(r store.Refinement, done doneRooms, now time.Time) b
 }
 
 // readAgents are the project's agents by name, read once in a pass.
-type readAgents func() (map[string]workspaces.RunningAgent, error)
+type readAgents func() (map[string]projectAgent, error)
 
 // settleRooms keeps since when each room's item is ready, and tells the rooms
 // that are done with their agent. An error says that it could not tell.

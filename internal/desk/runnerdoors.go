@@ -27,11 +27,11 @@ func (s *Service) runs(ctx context.Context, projectID string) bool {
 // remember keeps who the agents are.
 func (s *Service) remember(ctx context.Context, projectID string, running []workspaces.RunningAgent) {
 	err := s.inTx(ctx, func(q *store.Queries) error {
-		names := make([]string, 0, len(running))
+		names, now := make([]string, 0, len(running)), s.D.Clock()
 		for _, a := range running {
 			names = append(names, a.Name)
 			if err := q.SaveRunnerAgent(ctx, store.SaveRunnerAgentParams{ProjectID: projectID, Name: a.Name, AgentID: a.AgentID,
-				TokenSubject: a.TokenSubject}); err != nil {
+				TokenSubject: a.TokenSubject, LastActiveAt: lastActive(a, now)}); err != nil {
 				return err
 			}
 		}

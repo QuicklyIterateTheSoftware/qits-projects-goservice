@@ -103,6 +103,93 @@ func TestAStoppedUIBuilderStaysSoUntilItIsUsed(t *testing.T) {
 	started("a message for it")
 }
 
+// replaced is the agent after its container was replaced and its session resumed: idle, and since when
+// is not said until its next turn. A pass saw it before as l says.
+func (f *fixture) replaced(l *live) {
+	f.svc.Pass(bg)
+	l.activity, l.idle = "IDLE", nil
+}
+
+func TestTheUIBuilderKeepsItsHourWhenItsContainerIsReplaced(t *testing.T) {
+	for name, c := range map[string]struct {
+		activity string
+		since    *time.Time
+		asked    time.Duration
+		want     string
+	}{
+		"used 5 minutes before":             {"WAITING", ago(5 * time.Minute), 5 * time.Hour, desk.Running},
+		"used 61 minutes ago":               {"WAITING", ago(61 * time.Minute), 5 * time.Hour, desk.Stopped},
+		"cut off in a turn":                 {"BUSY", nil, 5 * time.Hour, desk.Running},
+		"asked for 5 minutes ago, no turn":  {"IDLE", nil, 5 * time.Minute, desk.Running},
+		"asked for 61 minutes ago, no turn": {"IDLE", nil, 61 * time.Minute, desk.Stopped},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, l := moved(t)
+			f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+			f.sql("update runner_agent set last_active_at = null")
+			l.activity, l.idle = c.activity, c.since
+			f.replaced(l)
+			f.uiBuilderAskedFor(ago(c.asked))
+			if got := f.uiBuilder(l); got != c.want {
+				t.Fatalf("stated %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// Replaced again and again, the agent's hour does not begin anew.
+func TestAReplacedContainerIsNoUse(t *testing.T) {
+	f, l := moved(t)
+	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	l.activity, l.idle = "WAITING", ago(50*time.Minute)
+	f.replaced(l)
+	f.uiBuilderAskedFor(ago(5 * time.Hour))
+	for range 3 {
+		if got := f.uiBuilder(l); got != desk.Running {
+			t.Fatal(got)
+		}
+	}
+	f.sql("update runner_agent set last_active_at = last_active_at - interval '11 minutes'")
+	if got := f.uiBuilder(l); got != desk.Stopped {
+		t.Fatal(got)
+	}
+}
+
+// While its container is being replaced, the agent waits for the new one.
+func TestAnAgentThatWaitsForItsContainerKeepsItsHour(t *testing.T) {
+	r := &queued{live: &live{}}
+	f := setup(t, elsewhere(r))
+	f.alwaysOn(true)
+	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	r.activity, r.idle = "WAITING", ago(5*time.Minute)
+	f.svc.Pass(bg)
+	f.uiBuilderAskedFor(ago(5 * time.Hour))
+	r.queued, r.activity, r.idle = true, "", nil
+	if got := f.uiBuilder(r.live); got != desk.Running {
+		t.Fatal(got)
+	}
+	f.sql("update runner_agent set last_active_at = last_active_at - interval '1 hour'")
+	if got := f.uiBuilder(r.live); got != desk.Stopped {
+		t.Fatal(got)
+	}
+}
+
+// queued is a live runner whose agents wait for their workspace while queued is set.
+type queued struct {
+	*live
+	queued bool
+}
+
+func (q *queued) ProjectAgents(ctx context.Context, project string) ([]workspaces.RunningAgent, error) {
+	out, err := q.live.ProjectAgents(ctx, project)
+	for i := range out {
+		if q.queued {
+			out[i].RunState, out[i].CommandID = "QUEUED", nil
+		}
+	}
+	return out, err
+}
+
 // Agents that cannot be read may work: the pass states nothing.
 func TestAgentsThatCannotBeReadAreNotStopped(t *testing.T) {
 	r := &unread{live: &live{}}

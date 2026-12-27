@@ -23,7 +23,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The kinds of the tokens qits-workspaces mints for a project's agents (Java FrontDeskTokens).
@@ -172,7 +171,7 @@ const passTimeout = 3 * time.Minute
 
 func (s *Service) pass(ctx context.Context, projectID string) {
 	now := s.D.Clock()
-	live := sync.OnceValues(func() (map[string]workspaces.RunningAgent, error) { return s.running(ctx, projectID) })
+	live := sync.OnceValues(func() (map[string]projectAgent, error) { return s.liveAgents(ctx, projectID) })
 	done, unread := s.settleRooms(ctx, projectID, now, live)
 	if err := s.reconcile(ctx, projectID, done, now); err != nil {
 		s.D.Log.Warn("could not reconcile the front desk", "project", projectID, "error", err)
