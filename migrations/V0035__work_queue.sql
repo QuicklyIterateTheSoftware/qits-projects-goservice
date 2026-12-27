@@ -5,6 +5,8 @@
 -- only so many items in its life, and an item that comes back again and again is held up; both are counted
 -- here. told_at: the desk was told of that. The version before writes none of this: a pass brings the
 -- rows of the workers' items in line with the items.
+-- The foreign key locks entity: rather fail and be tried again than hold up its writers.
+set local lock_timeout = '3s';
 create table item_hold (
     id         bigint generated always as identity primary key,
     entity_id  text        not null references entity (id) on delete cascade,

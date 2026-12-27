@@ -599,3 +599,17 @@ func TestAWorkerSchedulesWhatItHolds(t *testing.T) {
 		t.Fatal(code, got)
 	}
 }
+
+// While the list of workers cannot be read, the end of an agent takes its items
+// back all the same: of every agent with the queue off, and of one that was
+// started for an item with it on.
+func TestAnAgentsEndDoesNotHangOnTheWorkers(t *testing.T) {
+	for mode, workID := range map[config.QueueMode]string{config.QueueOff: "", config.QueueOn: "alpha-1"} {
+		u := queue(t, mode)
+		u.h.AddAgents("bot")
+		q := u.item("alpha", "One", "bot")
+		u.w.Set(false, errors.New("down"), nil, false)
+		u.offerTo(work.EndedAgentsConsumer, "AgentRemoved", m{"agentId": testkit.HolderID("bot"), "reason": "DISCARDED", "workId": workID})
+		want(t, u.holderOf(q), "")
+	}
+}

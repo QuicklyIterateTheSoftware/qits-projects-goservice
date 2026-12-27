@@ -393,7 +393,7 @@ func (p *queuePass) takeBack(ctx context.Context, lost []*row) ([]*row, error) {
 		}
 		if !done[id] && !p.dry() {
 			by := platform
-			if err := p.s.unassignEnded(ctx, id, &by); err != nil {
+			if err := p.s.unassignEnded(ctx, id, &by, true); err != nil {
 				return nil, err
 			}
 		}

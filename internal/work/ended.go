@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -37,6 +38,9 @@ func (s Service) endedAgentsListener() eventstream.Listener {
 				AgentID     string `json:"agentId"`
 				Reason      string `json:"reason"`
 				DiscardedBy string `json:"discardedBy"`
+				// The item the agent was started for; a worker has none.
+				WorkID          string `json:"workId"`
+				WorkQualifiedID string `json:"workQualifiedId"`
 			}
 			if err := f.Decode(&ev); err != nil {
 				s.D.Log.Warn("an unreadable AgentRemoved is skipped", "event", f.ID, "error", err)
@@ -45,21 +49,24 @@ func (s Service) endedAgentsListener() eventstream.Listener {
 			if ev.Reason != RemovedDiscarded || strings.TrimSpace(ev.AgentID) == "" {
 				return nil
 			}
-			return s.unassignEnded(ctx, ev.AgentID, blankToNil(&ev.DiscardedBy))
+			// With the queue off, taking the items back hangs on no other service.
+			worker := s.queueMode() != apigen.WorkQueueModeOff && ev.WorkID == "" && ev.WorkQualifiedID == ""
+			return s.unassignEnded(ctx, ev.AgentID, blankToNil(&ev.DiscardedBy), worker)
 		},
 	}
 }
 
 // unassignEnded takes the ended agent off each open item it holds. An item that
 // got another holder or was closed meanwhile stays as it is. An error has the
-// event offered again; what is done already is not done twice.
-func (s Service) unassignEnded(ctx context.Context, agentID string, by *string) error {
+// event offered again; what is done already is not done twice. worker: it may be
+// one of the platform's workers, so what it left behind is asked for.
+func (s Service) unassignEnded(ctx context.Context, agentID string, by *string, worker bool) error {
 	items, err := s.q().ListEntitiesHeldByAgent(ctx, agentID)
 	if err != nil {
 		return err
 	}
 	left := ""
-	if slices.ContainsFunc(items, func(e store.Entity) bool { return !slices.Contains(keepsHolder, e.Status) }) {
+	if worker && slices.ContainsFunc(items, func(e store.Entity) bool { return !slices.Contains(keepsHolder, e.Status) }) {
 		// Read first: once the items are nobody's, the event is not looked at again.
 		if left, err = s.leftBehind(ctx, agentID); err != nil {
 			return err
