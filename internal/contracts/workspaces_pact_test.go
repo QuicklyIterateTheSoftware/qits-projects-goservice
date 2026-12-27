@@ -67,6 +67,7 @@ func namesRepository(t *testing.T, gm *contracts.GoldenMasters, state, operation
 func workspacesPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice")
 	const dispatched, stated = "a wrapper repository and a ticket to dispatch by its qualified id", "a project with no agents of its own named by its slug"
+	const ending = "a project with a running desk whose session shall end"
 	// What an agent and its branch say of their repository in a state: the
 	// fields of both, and what this service reads of them.
 	repository := func(state string, fields []string, reads func(workspaces.Repository) bool) contracts.GoldenRow {
@@ -367,6 +368,23 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				got, err := c.WantProjectAgents(ctx, op.Params["projectSlug"], want)
 				if err == nil && len(got) != len(want.Agents) {
 					err = fmt.Errorf("wanted %d agents, read %+v", len(want.Agents), got)
+				}
+				return err
+			}},
+		// The desk's conversation shall end (qits-5513).
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: ending,
+			OperationID: "putProjectAgents", Variant: ending, Client: workspacesClient,
+			Body: namesRepository(t, gm, ending, "putProjectAgents", "invoices"), BodyType: "application/json",
+			Consumes: []string{"[].agentId", "[].name", "[].runState", "[].sessionId", "[].endSessionWaitsFor"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				var want workspaces.ProjectAgents
+				if err := json.Unmarshal(namesRepository(t, gm, ending, "putProjectAgents", "invoices"), &want); err != nil {
+					return err
+				}
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.WantProjectAgents(ctx, op.Params["projectId"], want)
+				if err == nil && (len(got) != 1 || got[0].SessionID == nil || got[0].EndSessionWaitsFor == nil) {
+					err = fmt.Errorf("read %+v", got)
 				}
 				return err
 			}},
