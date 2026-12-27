@@ -3,17 +3,13 @@ package work
 import (
 	"context"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// The texts below are Java PhasePrompts', word for word: an agent reads the
-// same instruction whichever service starts its phase.
-
-// flowBriefPointer opens every phase turn (Java PhasePrompts.FLOW_BRIEF_POINTER).
-const flowBriefPointer = "Run `qits help guide` first: the platform's brief on how work moves through it — branch per" +
-	" work item, release request per repository, the quality gates, the transitions, and when" +
-	" the workspace is resolved."
+// The texts below are Java PhasePrompts', word for word, but for the guide's
+// pointer before them (guide.Pointer).
 
 // verifyLeavesDone closes the verify turn of a ticket (Java
 // PhasePrompts.TICKET_DONE_IS_THE_PLATFORMS).
@@ -34,13 +30,8 @@ func phaseOf(e store.Entity) string {
 	return lifecycle.PhaseStartedBy(e.Status)
 }
 
-// hashNote is Java DeskBrief.hashNote.
-func hashNote(hash string) string {
-	return "Its guide-hash is " + hash + ": re-read the guide only when that differs from the hash you last read."
-}
-
 // phaseTurn is the instruction that starts phase on e (Java
-// PhasePrompts.render); qualifiedID "" names none. e is an epic or a
+// PhasePrompts.render); it may be the first an agent reads. qualifiedID "" names none. e is an epic or a
 // ticket.
 func phaseTurn(e store.Entity, phase, qualifiedID, hash string) string {
 	var turn string
@@ -63,7 +54,7 @@ func phaseTurn(e store.Entity, phase, qualifiedID, hash string) string {
 			turn = verifyEpic(e, qualifiedID)
 		}
 	}
-	return flowBriefPointer + " " + hashNote(hash) + " " + turn
+	return guide.Pointer(hash) + " " + turn
 }
 
 // java is s as Java writes a string into text: "null" for nil.
@@ -198,7 +189,7 @@ func verifyEpic(e store.Entity, q string) string {
 		" what you found and what you fixed. Move each task to VERIFIED (work_status) once" +
 		" you confirm it live, then each feature once its tasks are, then the epic to " +
 		lifecycle.EndOf(lifecycle.PhaseVerify) +
-		" with work_status; closing is a person's move. The epic's move is refused while any" +
+		" with work_status; the desk closes it. The epic's move is refused while any" +
 		" piece under it is open. Call work_block only for what you cannot" +
 		" resolve yourself: a person's decision, a door your credential cannot open, or a defect" +
 		" in someone else's unreleased work."

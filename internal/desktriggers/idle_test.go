@@ -87,7 +87,7 @@ func TestABusyDeskHearsAtTheEndOfItsTurn(t *testing.T) {
 	f.taking()
 	f.ends(time.Minute)
 	f.woken()
-	if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "Waits you declared:\nGo on.\n\nMoved to VERIFIED:\n- qits-7 (Fix)\n- qits-8 (Fix)") {
+	if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "\n- Go on.\n- Moved to VERIFIED: qits-7 (Fix)\n- Moved to VERIFIED: qits-8 (Fix)") {
 		t.Fatal(f.p.prompts)
 	}
 }
@@ -141,7 +141,7 @@ func TestNineItemsAtOnceStartOneTurn(t *testing.T) {
 	f.taking()
 	f.ends(time.Second)
 	f.woken()
-	if len(f.p.prompts) != 2 || strings.Count(f.p.prompts[1], "\n- qits-") != 8 {
+	if len(f.p.prompts) != 2 || strings.Count(f.p.prompts[1], "\n- Moved to VERIFIED: qits-") != 8 {
 		t.Fatalf("%d turns: %v", len(f.p.prompts), f.p.prompts)
 	}
 }

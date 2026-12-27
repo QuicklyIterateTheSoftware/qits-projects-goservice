@@ -49,6 +49,13 @@ type Worker struct {
 	StartRefusal string `json:"startRefusal"`
 	// RunState is QUEUED, RUNNING or STOPPED.
 	RunState string `json:"runState"`
+	// Its signs of life: LastActivityAt is when its harness last reported the
+	// begin or the end of a turn. Activity is what the harness does, BUSY also
+	// while only background work runs; "" when it is not known.
+	WorkingAt      *time.Time `json:"workingAt"`
+	EndingAt       *time.Time `json:"endingAt"`
+	LastActivityAt *time.Time `json:"lastActivityAt"`
+	Activity       string     `json:"activity"`
 }
 
 // Stopped: somebody stopped it, so it does nothing until it is started again.

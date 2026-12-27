@@ -60,13 +60,24 @@ func (l *ledger) asked() string {
 	return strings.Join(l.families, ", ")
 }
 
+// withoutHolder is "<nobody works on> | <others work on>".
 func (o *orphanage) withoutHolder() string {
 	o.t.Helper()
 	got, err := work.Service{D: o.env.Deps}.WithoutHolder(context.Background())
 	if err != nil {
 		o.t.Fatal(err)
 	}
-	return strings.Join(got, ", ")
+	return strings.Join(got.Nobody, ", ") + " | " + strings.Join(got.Others, ", ")
+}
+
+// giveUp has the item's branch external/alpha-1 given up in repo-b.
+func (o *orphanage) giveUp(id string) {
+	o.t.Helper()
+	if _, err := o.env.Deps.DB.Exec(context.Background(), `insert into given_up_branch
+		(entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by_name, given_up_at, kept_at)
+		values ($1, 'repo-b', 'beta-b', 'external/alpha-1', 'c1', 'no use', 'dana', now(), now())`, id); err != nil {
+		o.t.Fatal(err)
+	}
 }
 
 // An open external branch, of whatever project's repository, holds the item.
@@ -92,16 +103,11 @@ func TestAnOpenExternalBranchHoldsAnItem(t *testing.T) {
 	// One that is given up holds nothing, until it is there again.
 	o.led.at("external/alpha-1", "PUSHED")
 	id := o.idOf(o.must(200, "GET", "/work/alpha-1", o.admin, nil))
-	exec := func(sql string) {
-		t.Helper()
-		if _, err := o.env.Deps.DB.Exec(context.Background(), sql, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec(`insert into given_up_branch (entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by_name, given_up_at, kept_at)
-		values ($1, 'repo-b', 'beta-b', 'external/alpha-1', 'c1', 'no use', 'dana', now(), now())`)
+	o.giveUp(id)
 	want(t, o.listed("alpha"), "alpha-1 -")
-	exec("update given_up_branch set returned_kept_at = kept_at where entity_id = $1")
+	if _, err := o.env.Deps.DB.Exec(context.Background(), "update given_up_branch set returned_kept_at = kept_at where entity_id = $1", id); err != nil {
+		t.Fatal(err)
+	}
 	want(t, o.listed("alpha"), "")
 }
 
@@ -141,7 +147,7 @@ func TestAnUnreadLedgerMakesNoOrphan(t *testing.T) {
 	want(t, o.count("select count(*) from orphaned_work"), 0)
 	want(t, len(o.issues("alpha")), 0)
 	var down *assignees.Unavailable
-	if got, err := (work.Service{D: o.env.Deps}).WithoutHolder(context.Background()); got != nil || !errors.As(err, &down) {
+	if got, err := (work.Service{D: o.env.Deps}).WithoutHolder(context.Background()); got.Nobody != nil || got.Others != nil || !errors.As(err, &down) {
 		t.Fatal(got, err)
 	}
 
@@ -159,7 +165,7 @@ func TestAnUnreadLedgerMakesNoOrphan(t *testing.T) {
 // The items of all projects that nobody works on.
 func TestTheItemsWithoutAHolder(t *testing.T) {
 	o := orphans(t)
-	want(t, o.withoutHolder(), "")
+	want(t, o.withoutHolder(), " | ")
 	at := func(q, status string) string {
 		o.set(o.idOf(o.must(200, "GET", "/work/"+q, o.admin, nil)), "status", status)
 		return q
@@ -180,9 +186,47 @@ func TestTheItemsWithoutAHolder(t *testing.T) {
 	o.set(o.idOf(o.must(200, "GET", "/work/"+epic, o.admin, nil)), "archetype", "EPIC")
 	o.h.RemoveUser("dana")
 	o.led.asked()
-	want(t, o.withoutHolder(), "alpha-1, alpha-2, alpha-3, "+epic+", beta-1")
-	want(t, o.led.asked(), "external/alpha-2, external/alpha-1, external/alpha-3, external/"+epic+", external/beta-1")
+	want(t, o.withoutHolder(), "alpha-1, alpha-2, alpha-3, "+epic+", beta-1 | ")
+	want(t, o.led.asked(), "external/alpha-1, external/alpha-2, external/alpha-3, external/"+epic+", external/beta-1") // once each
 	o.led.at("external/alpha-3-api", "PUSHED")
 	o.led.at("external/beta-1", "LIVE")
-	want(t, o.withoutHolder(), "alpha-1, alpha-2, "+epic+", beta-1")
+	want(t, o.withoutHolder(), "alpha-1, alpha-2, "+epic+" | alpha-3, beta-1")
+}
+
+// Any external branch says that others work on the item, a live one too, but
+// not one that was withdrawn or given up.
+func TestOthersWorkOnAnItemWithAnExternalBranch(t *testing.T) {
+	o := orphans(t)
+	o.item("alpha", "One", "")
+	id := o.idOf(o.must(200, "GET", "/work/alpha-1", o.admin, nil))
+	o.set(id, "status", "IMPLEMENTING")
+	for step, others := range map[string]bool{"PUSHED": true, "RELEASED": true, "LIVE": true, "WITHDRAWN": false} {
+		expected := "alpha-1 | "
+		if others {
+			expected = " | alpha-1"
+		}
+		o.led.at("external/alpha-1", step)
+		want(t, o.withoutHolder(), expected)
+	}
+	o.led.at("external/alpha-1", "LIVE")
+	o.giveUp(id)
+	want(t, o.withoutHolder(), "alpha-1 | ")
+	o.led.at("external/alpha-1-more", "LIVE") // another one counts still
+	want(t, o.withoutHolder(), " | alpha-1")
+}
+
+// An item whose holder is gone and whose external branches are all live stays
+// orphaned work, but others work on it.
+func TestAnOrphanWithALiveExternalBranch(t *testing.T) {
+	o := orphans(t)
+	o.item("alpha", "One", "dana")
+	o.h.RemoveUser("dana")
+	o.led.at("external/alpha-1", "LIVE")
+	want(t, o.listed("alpha"), "alpha-1 -")
+	o.led.asked()
+	want(t, o.withoutHolder(), " | alpha-1")
+	want(t, o.led.asked(), "external/alpha-1")
+	o.led.at("external/alpha-1-more", "PUSHED")
+	want(t, o.listed("alpha"), "")
+	want(t, o.withoutHolder(), " | alpha-1")
 }

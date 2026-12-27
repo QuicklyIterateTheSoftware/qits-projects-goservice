@@ -166,6 +166,25 @@ func (q *Queries) GetWorkQueue(ctx context.Context) (WorkQueue, error) {
 	return i, err
 }
 
+const lastWordOfAgent = `-- name: LastWordOfAgent :one
+select greatest(max(h.since),
+    max((select max(c.created_at) from entity_comment c where c.entity_id = h.entity_id and lower(c.author) = h.agent_id::text)),
+    max((select max(a.changed_at) from audit_entry a where a.entity_type = e.archetype and a.entity_id = e.id
+        and strpos(a.changed_by, left(h.agent_id::text, 18)) > 0)),
+    'epoch'::timestamptz)::timestamptz as at
+from item_hold h join entity e on e.id = h.entity_id
+where h.agent_id = $1 and h.until is null
+`
+
+// When the agent last wrote on or changed an item it holds, or got one. The name
+// of its token has the first 18 characters of its id.
+func (q *Queries) LastWordOfAgent(ctx context.Context, agentID string) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastWordOfAgent, agentID)
+	var at time.Time
+	err := row.Scan(&at)
+	return at, err
+}
+
 const listGivenBack = `-- name: ListGivenBack :many
 select id, entity_id, agent_id, since, until, given_back, told_at from item_hold where entity_id = any($1::text[]) and given_back order by until desc, id desc
 `
@@ -192,6 +211,78 @@ func (q *Queries) ListGivenBack(ctx context.Context, entityIds []string) ([]Item
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNeedsAtReturn = `-- name: ListNeedsAtReturn :many
+select n.entity_id, n.status as wanted, e.status as present, (case when e.created_at > h.at then '' else coalesce(
+    (select a.snapshot::json ->> 'status' from audit_entry a
+        where a.entity_type = e.archetype and a.entity_id = e.id and a.changed_at <= h.at and a.snapshot like '{%'
+        order by a.changed_at desc, a.id desc limit 1), e.status) end)::text as at_return
+from (select entity_id, max(until)::timestamptz as at from item_hold
+        where given_back and entity_id = any($1::text[]) group by entity_id) h
+    join work_need n on n.entity_id = h.entity_id
+    join entity e on e.id = n.needed_entity_id
+`
+
+type ListNeedsAtReturnRow struct {
+	EntityID string
+	Wanted   string
+	Present  string
+	AtReturn string
+}
+
+// The needs of the items that are items, with their status now and when the item
+// was last given back; ” for one that was filed later.
+func (q *Queries) ListNeedsAtReturn(ctx context.Context, entityIds []string) ([]ListNeedsAtReturnRow, error) {
+	rows, err := q.db.Query(ctx, listNeedsAtReturn, entityIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNeedsAtReturnRow
+	for rows.Next() {
+		var i ListNeedsAtReturnRow
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.Wanted,
+			&i.Present,
+			&i.AtReturn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOutsideNeedsMetSinceReturn = `-- name: ListOutsideNeedsMetSinceReturn :many
+select distinct n.entity_id from work_need_outside n
+where n.entity_id = any($1::text[]) and n.state = 'MET'
+    and n.changed_at > (select max(h.until) from item_hold h where h.entity_id = n.entity_id and h.given_back)
+`
+
+// Which of the items had a need that is no item met since they were last given back.
+func (q *Queries) ListOutsideNeedsMetSinceReturn(ctx context.Context, entityIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listOutsideNeedsMetSinceReturn, entityIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var entity_id string
+		if err := rows.Scan(&entity_id); err != nil {
+			return nil, err
+		}
+		items = append(items, entity_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -310,6 +401,46 @@ func (q *Queries) ListQueueEntities(ctx context.Context) ([]ListQueueEntitiesRow
 			&i.CreatedByAgentID,
 			&i.CreatedByWorkID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listQueuePast = `-- name: ListQueuePast :many
+select e.id,
+    coalesce((select x.type from (
+        select a.changed_at, a.id, case when a.snapshot like '{%' then a.snapshot::json ->> 'assignee' end as holder,
+            case when a.snapshot like '{%' then a.snapshot::json ->> 'assigneeType' end as type
+        from audit_entry a where a.entity_type = e.archetype and a.entity_id = e.id) x
+        where x.holder is not null order by x.changed_at desc, x.id desc limit 1), '') = 'AGENT' as of_agent,
+    greatest(e.created_at, (select max(a.changed_at) from audit_entry a
+        where a.entity_type = e.archetype and a.entity_id = e.id and a.changed_by = e.created_by))::timestamptz as written_at
+from entity e where e.id = any($1::text[])
+`
+
+type ListQueuePastRow struct {
+	ID        string
+	OfAgent   bool
+	WrittenAt time.Time
+}
+
+// What the history says of the items: whether an agent held each one last, and
+// when its author last wrote it. A holder without a type is an old name.
+func (q *Queries) ListQueuePast(ctx context.Context, entityIds []string) ([]ListQueuePastRow, error) {
+	rows, err := q.db.Query(ctx, listQueuePast, entityIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListQueuePastRow
+	for rows.Next() {
+		var i ListQueuePastRow
+		if err := rows.Scan(&i.ID, &i.OfAgent, &i.WrittenAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

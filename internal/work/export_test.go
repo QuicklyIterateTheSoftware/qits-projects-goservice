@@ -17,6 +17,13 @@ func SweepFor(d time.Duration) (restore func()) {
 	return func() { sweepTime = before }
 }
 
+// SetNewFor sets how long the queue leaves a new item alone; the answer sets it back.
+func SetNewFor(d time.Duration) func() {
+	was := newFor
+	newFor = d
+	return func() { newFor = was }
+}
+
 // SetSweepAtMove sets how long a move reads repositories; the answer sets it back.
 func SetSweepAtMove(d time.Duration) func() {
 	was := sweepAtMove

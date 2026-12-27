@@ -21,12 +21,15 @@ type queued struct {
 	*orphanage
 	w    *testkit.Workers
 	room *testkit.Leases
+	// dead: the running workers show no sign of life.
+	dead bool
 }
 
 func queue(t *testing.T, mode config.QueueMode) *queued {
 	o := orphans(t)
 	u := &queued{orphanage: o, w: &testkit.Workers{Holders: o.h, Now: o.env.Deps.Now}, room: &testkit.Leases{}}
 	u.capacity(3)
+	t.Cleanup(work.SetNewFor(0))
 	o.env.Deps.Workers, o.env.Deps.Capacity, o.env.Deps.Config.Queue = u.w, u.room, mode
 	return u
 }
@@ -38,6 +41,14 @@ func (u *queued) capacity(grantable int) {
 func (u *queued) pass() {
 	u.t.Helper()
 	u.after(30 * time.Second)
+	now := u.env.Deps.Now()
+	for i := range 20 {
+		u.w.Change(fmt.Sprintf("worker-%d", i), func(x *workspaces.Worker) {
+			if x.State == workspaces.WorkerWorking && !u.dead {
+				x.LastActivityAt = &now
+			}
+		})
+	}
 	if err := (work.Service{D: u.env.Deps}).PassQueue(context.Background()); err != nil {
 		u.t.Fatal(err)
 	}
@@ -45,10 +56,11 @@ func (u *queued) pass() {
 
 // runs lets every worker that has not run yet run.
 func (u *queued) runs() {
+	now := u.env.Deps.Now()
 	for i := range 20 {
 		u.w.Change(fmt.Sprintf("worker-%d", i), func(x *workspaces.Worker) {
 			if x.State == workspaces.WorkerStarted {
-				x.State, x.RunState = workspaces.WorkerWorking, "RUNNING"
+				x.State, x.RunState, x.WorkingAt = workspaces.WorkerWorking, "RUNNING", &now
 			}
 		})
 	}
@@ -612,4 +624,363 @@ func TestAnAgentsEndDoesNotHangOnTheWorkers(t *testing.T) {
 		u.offerTo(work.EndedAgentsConsumer, "AgentRemoved", m{"agentId": testkit.HolderID("bot"), "reason": "DISCARDED", "workId": workID})
 		want(t, u.holderOf(q), "")
 	}
+}
+
+// heldUp is why the queue leaves the item alone; "" when it does not say so.
+func (u *queued) heldUp(q string) string {
+	u.t.Helper()
+	for _, e := range u.page()["heldUp"].([]any) {
+		if e := e.(map[string]any); str(e, "qualifiedId") == q {
+			return str(e, "note")
+		}
+	}
+	return ""
+}
+
+// desk are the comments to @desk on the items.
+func (u *queued) desk(items ...string) []string {
+	u.t.Helper()
+	var out []string
+	for _, q := range items {
+		for _, body := range u.said(q) {
+			if strings.HasPrefix(body, "@desk ") {
+				out = append(out, body)
+			}
+		}
+	}
+	return out
+}
+
+// What people work on without an assignee stays theirs: past READY_FOR_DEV the
+// queue takes only what an agent held last (qits-5422, check 1).
+func TestTheQueueLeavesPeoplesWorkAlone(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	u.h.AddAgent(workspaces.LiveAgent{Name: "adhoc-x", Kind: "ADHOC"})
+	nobody, person, verified, back, after := u.item("alpha", "Nobody's", ""), u.item("alpha", "A person's", ""),
+		u.item("alpha", "Left at VERIFIED", ""), u.item("alpha", "Given back", ""), u.item("alpha", "A person took it over", "")
+	for _, q := range []string{person, verified, back, after} {
+		u.hand(q, "adhoc-x")
+	}
+	u.give(person, "dana")
+	u.give(person, nil)
+	u.moved("VERIFIED", verified)
+	u.give(verified, nil)
+	u.give(back, nil)
+	u.give(after, nil)
+	u.give(after, "dana")
+	u.give(after, nil)
+	for _, status := range []string{"IMPLEMENTING", "IMPLEMENTED", "VERIFYING"} {
+		u.moved(status, nobody, person, verified, back, after)
+		u.pass()
+		want(t, u.holderOf(nobody)+u.holderOf(person)+u.holderOf(after), "")
+		want(t, u.heldUp(nobody), "it is past READY_FOR_DEV and no agent held it last, so it is left to whoever works on it")
+		want(t, u.holderOf(back)+u.holderOf(verified), "worker-1worker-1")
+	}
+	// Before that status nobody has begun.
+	u.moved("READY_FOR_DEV", nobody, person)
+	u.pass()
+	want(t, u.holderOf(nobody)+u.holderOf(person), "worker-1worker-1")
+}
+
+// A new worker that never runs is ended by the queue, its items come back and
+// that does not count for them, the desk hears it once, and no worker follows
+// until an hour later (check 2 and 5).
+func TestAWorkerThatNeverRuns(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	q := u.tickets("alpha", 12)
+	u.pass()
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
+	made := u.now
+	u.pass()
+	want(t, u.held(), "worker-1:10")
+	want(t, len(u.desk(q...)), 0)
+	u.after(neverRan)
+	u.pass()
+	_, _, ended := u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1")
+	told := u.desk(q...)
+	want(t, len(told), 1)
+	if !strings.Contains(told[0], "The worker worker-1 holds 10 open items (alpha-1, ") ||
+		!strings.Contains(told[0], ": it has not run since it was created at "+made.Format("2006-01-02T15:04:05Z")+", and does not start: no credentials. The queue ends it") {
+		t.Fatal(told[0])
+	}
+	u.ends("worker-1", "")
+	for range 5 {
+		u.pass()
+	}
+	n, _, _ := u.w.Asked()
+	want(t, n, 1)
+	want(t, strings.HasPrefix(u.note(), "The last new worker never ran and was ended, so the next one is created at "), true)
+
+	// Three more of them: the desk does not hear it again, and no item is locked out.
+	for i := 2; i <= 4; i++ {
+		u.after(time.Hour)
+		u.pass()
+		want(t, u.held(), fmt.Sprintf("worker-%d:10", i))
+		u.after(neverRan)
+		u.pass()
+		u.ends(fmt.Sprintf("worker-%d", i), "")
+		u.pass()
+	}
+	want(t, len(u.desk(q...)), 1)
+	want(t, u.named("heldUp"), "")
+
+	// One that runs ends the pause: then the next comes at once, and its failure is news.
+	u.after(time.Hour)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0])
+	u.pass()
+	want(t, u.held(), "worker-5:9 worker-6:1")
+	u.after(neverRan)
+	u.pass()
+	want(t, len(u.desk(q...)), 2)
+}
+
+const neverRan = 11 * time.Minute
+
+// The end of a worker that never ran cannot be asked for: it gets nothing more
+// all the same, and the desk hears it once.
+func TestAWorkerThatNeverRunsGetsNoMore(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	q := u.tickets("alpha", 1)
+	u.pass()
+	u.w.EndErr = errors.New("down")
+	u.after(neverRan)
+	late := u.item("alpha", "Late", "")
+	for range 3 {
+		u.pass()
+	}
+	want(t, u.holderOf(late), "")
+	want(t, len(u.desk(q...)), 1)
+}
+
+// A worker that is stopped or refused, or shows no sign of life, is named to the
+// desk once, on the page too, and is not ended while it holds items (check 2).
+func TestAWorkerThatDoesNotWork(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(x *workspaces.Worker)
+		after  time.Duration
+		why    string
+	}{
+		"stopped": {func(x *workspaces.Worker) { x.RunState = "STOPPED" }, 6 * time.Minute, "it is stopped"},
+		"refused": {func(x *workspaces.Worker) { x.StartRefusal = "no credentials" }, 6 * time.Minute, "it does not start: no credentials"},
+		"silent":  {func(*workspaces.Worker) {}, 31 * time.Minute, "it has shown no sign of life since 2026-12-23T09:00:3"},
+		"in a turn": {func(x *workspaces.Worker) { x.Activity = "BUSY" }, 61 * time.Minute,
+			"it has shown no sign of life since 2026-12-23T09:00:3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := queue(t, config.QueueOn)
+			q := u.item("alpha", "One", "")
+			u.pass()
+			u.runs()
+			u.dead = true
+			u.w.Change("worker-1", c.change)
+			u.pass()
+			u.after(c.after - 3*time.Minute)
+			u.pass()
+			want(t, len(u.desk(q)), 0)
+			u.after(3 * time.Minute)
+			for range 3 {
+				u.pass()
+			}
+			told := u.desk(q)
+			want(t, len(told), 1)
+			if !strings.Contains(told[0], "The worker worker-1 holds 1 open items (alpha-1) and does not work on them: "+c.why) {
+				t.Fatal(told[0])
+			}
+			if !strings.Contains(u.note(), "worker-1: "+c.why) {
+				t.Fatal(u.note())
+			}
+			_, _, ended := u.w.Asked()
+			want(t, len(ended), 0)
+			// It gets nothing more.
+			late := u.item("alpha", "Late", "")
+			u.pass()
+			want(t, u.holderOf(late) == "worker-1", false)
+		})
+	}
+}
+
+// The signs of life: a turn, a push, a comment of the worker's, and an item it
+// just got. The age of the item is none.
+func TestTheSignsOfLife(t *testing.T) {
+	for name, live := range map[string]func(u *queued, q string, at time.Time){
+		"a turn": func(u *queued, _ string, at time.Time) {
+			u.w.Change("worker-1", func(x *workspaces.Worker) { x.LastActivityAt = &at })
+		},
+		"a push": func(u *queued, _ string, at time.Time) {
+			u.h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("worker-1"), Name: "worker-1", Kind: workspaces.KindWorker,
+				Branches: []workspaces.AgentBranch{{}, {PushedAt: &at}}})
+		},
+		"a comment": func(u *queued, q string, at time.Time) {
+			u.exec(`insert into entity_comment (id, entity_id, author, body, created_at, updated_at) values (gen_random_uuid()::text, $1, $2, 'x', $3, $3)`,
+				u.idOf(m{"qualifiedId": q}), testkit.HolderID("worker-1"), at)
+		},
+		"a move": func(u *queued, q string, at time.Time) {
+			u.exec(`insert into audit_entry (id, entity_type, entity_id, epic_id, operation, changed_by, changed_at)
+				values (gen_random_uuid()::text, 'TICKET', $1, $1, 'UPDATE', $2, $3)`,
+				u.idOf(m{"qualifiedId": q}), "workspace-"+testkit.HolderID("worker-1")[:18], at)
+		},
+		"a new item": func(u *queued, _ string, _ time.Time) { u.hand(u.item("alpha", "New", ""), "worker-1") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := queue(t, config.QueueOn)
+			q := u.item("alpha", "One", "")
+			u.pass()
+			u.runs()
+			u.dead = true
+			u.after(5 * time.Hour)
+			live(u, q, u.now)
+			u.after(28 * time.Minute)
+			u.pass()
+			want(t, u.note(), "")
+			want(t, len(u.desk(q)), 0)
+			u.after(3 * time.Minute)
+			u.pass()
+			want(t, len(u.desk(q)), 1)
+		})
+	}
+}
+
+func (u *queued) exec(sql string, args ...any) {
+	u.t.Helper()
+	if _, err := u.env.Deps.DB.Exec(context.Background(), sql, args...); err != nil {
+		u.t.Fatal(err)
+	}
+}
+
+// A worker that was refused after its first run is followed by no other one
+// (check 5).
+func TestNoWorkerAfterARefusedOne(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	for i := range 5 {
+		u.tickets("alpha", 1)
+		u.pass()
+		u.runs()
+		u.w.Change(fmt.Sprintf("worker-%d", i+1), func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
+	}
+	n, _, _ := u.w.Asked()
+	want(t, n, 1)
+	want(t, strings.HasPrefix(u.note(), "worker-1 does not start, so no further worker is created: no credentials"), true)
+	// Without an open item it is ended, and another one may come.
+	u.moved("VERIFIED", "alpha-1")
+	u.after(6 * time.Minute)
+	u.pass()
+	_, _, ended := u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1")
+	want(t, u.held(), "worker-2:4")
+}
+
+// The REFINED item of an ended worker goes to another one that may schedule it,
+// else it is shown; so are those that take all places (check 3).
+func TestTheRefinedItemsOfWorkers(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	q := u.tickets("alpha", 12)
+	u.pass()
+	u.runs()
+	u.moved("REFINED", q[:10]...)
+	fresh := u.item("alpha", "Nobody's REFINED one", "")
+	u.moved("REFINED", fresh)
+	u.pass()
+	want(t, u.note(), "10 of the 10 items in work are REFINED, and no worker schedules them while start_refined of the project qits is off: the desk or a person does")
+	u.ends("worker-1", "")
+	u.pass()
+	want(t, u.held(), "worker-2:2")
+	want(t, strings.HasPrefix(u.heldUp(q[0]), "it is REFINED, and no worker schedules it while start_refined"), true)
+	want(t, u.heldUp(fresh), "")
+
+	u.exec(`insert into project (id, name, slug, delivery_start_refined) values ('p-qits', 'qits', 'qits', true)`)
+	u.runs()
+	u.pass()
+	want(t, u.held(), "worker-2:10")
+	want(t, u.holderOf(q[0]), "worker-2")
+	want(t, u.holderOf(fresh), "")
+	want(t, u.note(), "")
+}
+
+// Waits whose need was met are no going round, also when the next holder
+// replaced the needs; three returns with nothing met are (check 4).
+func TestWaitsThatWereMetDoNotCount(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	q := u.item("alpha", "Waits for three things", "")
+	old := u.item("beta", "Met long ago", "dana")
+	u.after(time.Second)
+	// moved writes no history, so this does.
+	u.exec(`insert into audit_entry (id, entity_type, entity_id, epic_id, operation, changed_by, changed_at, snapshot)
+		values (gen_random_uuid()::text, 'TICKET', $1, $1, 'UPDATE', 'x', $2, '{"status":"DONE"}')`, u.idOf(m{"qualifiedId": old}), u.now)
+	u.moved("DONE", old)
+	for i := range 4 {
+		u.pass()
+		u.runs()
+		want(t, u.holderOf(q) != "", true)
+		u.after(time.Hour)
+		needs := []m{{"item": old, "status": "DONE"}}
+		n := u.item("beta", fmt.Sprintf("need %d", i), "dana")
+		u.must(200, "PATCH", "/work/"+q, u.admin, m{"needs": append(needs, m{"item": n, "status": "DONE"})})
+		u.give(q, nil)
+		u.after(time.Minute)
+		u.pass()
+		want(t, u.holderOf(q), "")
+		u.moved("DONE", n)
+	}
+	// Nothing is met any more; then a need of another kind is.
+	u.pass()
+	u.runs()
+	u.must(200, "PATCH", "/work/"+q, u.admin, m{"needs": []m{{"item": old, "status": "DONE"}}})
+	u.after(time.Minute)
+	for range 2 {
+		u.give(q, nil)
+		u.pass()
+		u.runs()
+	}
+	u.give(q, nil)
+	u.pass()
+	want(t, u.holderOf(q), "")
+	want(t, strings.HasPrefix(u.heldUp(q), "it was left to nobody 3 times within a day and none of its needs was met since"), true)
+	u.exec(`insert into work_need_outside (entity_id, key, kind, due_at, state, created_at, changed_at) values ($1, 'd', 'DATE', $2, 'MET', $2, $2)`,
+		u.idOf(m{"qualifiedId": q}), u.now)
+	u.pass()
+	want(t, u.holderOf(q) != "", true)
+}
+
+// The author of a new item has some minutes, also after an edit of their own;
+// nobody else's write prolongs it (check 6).
+func TestANewItemWaitsForItsAuthor(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	t.Cleanup(work.SetNewFor(5 * time.Minute))
+	q := u.item("alpha", "New", "")
+	u.pass()
+	want(t, u.holderOf(q), "")
+	want(t, strings.HasPrefix(u.heldUp(q), "it is new: until 2026-12-23T09:05:00Z "), true)
+	u.after(3 * time.Minute)
+	u.must(200, "PATCH", "/work/"+q, u.admin, m{"title": "Newer"})
+	u.after(2 * time.Minute)
+	u.pass()
+	want(t, u.holderOf(q), "")
+	u.exec(`insert into audit_entry (id, entity_type, entity_id, epic_id, operation, changed_by, changed_at)
+		values (gen_random_uuid()::text, 'TICKET', $1, $1, 'UPDATE', 'somebody else', $2)`, u.idOf(m{"qualifiedId": q}), u.now)
+	u.after(3 * time.Minute)
+	u.pass()
+	want(t, u.holderOf(q), "worker-1")
+	// One that came back does not wait again.
+	u.must(200, "PATCH", "/work/"+q, u.admin, m{"title": "Newest"})
+	u.give(q, nil)
+	u.pass()
+	want(t, u.holderOf(q), "worker-1")
+}
+
+// The dry mode names the trouble and does nothing about it.
+func TestTheDryModeOnlyNamesTheTrouble(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	q := u.tickets("alpha", 1)
+	u.pass()
+	u.env.Deps.Config.Queue = config.QueueDry
+	u.after(neverRan)
+	u.pass()
+	u.pass()
+	want(t, strings.Contains(u.note(), "worker-1: it has not run since"), true)
+	want(t, len(u.desk(q...)), 0)
+	_, _, ended := u.w.Asked()
+	want(t, len(ended), 0)
 }

@@ -222,9 +222,10 @@ func BriefRollouts() []Rollout {
 	for _, s := range []string{EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent} {
 		out = append(out, Rollout{Surface: s, Previous: []string{"", surfaceText("QITS_1724_AGENT_DESK_BRIEF")}, Current: agentDeskBrief})
 	}
-	before1724 := composedRunPrompt + "\n\n" + surfaceText("QITS_1724_AGENT_DESK_BRIEF")
+	before5423 := surfaceText("QITS_5423_COMPOSED_RUN_PROMPT")
+	before1724 := before5423 + "\n\n" + surfaceText("QITS_1724_AGENT_DESK_BRIEF")
 	for _, s := range []string{EpicAutonomous, TicketDispatch} {
-		out = append(out, Rollout{Surface: s, Previous: []string{composedRunPrompt, before1724}, Current: composedRunBrief})
+		out = append(out, Rollout{Surface: s, Previous: []string{before5423, before1724, before5423 + "\n\n" + agentDeskBrief}, Current: composedRunBrief})
 	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
 		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
@@ -254,7 +255,9 @@ func DeliveryDeskRollout() Rollout {
 		"QITS_4936_PRE_DELIVERY_DESK_PROMPT", "QITS_5250_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_5340_PRE_DELIVERY_DESK_PROMPT", "QITS_5400_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_5417_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5535_PRE_DELIVERY_DESK_PROMPT", "QITS_5515_PRE_DELIVERY_DESK_PROMPT", "QITS_5423_PRE_DELIVERY_DESK_PROMPT")}
+		"QITS_5535_PRE_DELIVERY_DESK_PROMPT", "QITS_5515_PRE_DELIVERY_DESK_PROMPT",
+		"QITS_5515_2_PRE_DELIVERY_DESK_PROMPT", "QITS_5559_PRE_DELIVERY_DESK_PROMPT",
+		"QITS_5423_PRE_DELIVERY_DESK_PROMPT")}
 }
 
 // InitialPromptRollouts are the surfaces' previous shipped first prompts. The

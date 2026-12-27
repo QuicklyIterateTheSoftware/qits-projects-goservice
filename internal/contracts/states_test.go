@@ -861,6 +861,9 @@ func queueAtWork(t testing.TB, b *backend, state string) seeded {
 	b.ticket(in, "Export the invoices as CSV")
 	b.ticket(in, "Round the totals")
 	b.room(b.ticket(in, "Sort the invoices"))
+	// Not new any more.
+	b.sql(`update entity set created_at = created_at - interval '1 hour' where project_id = $1`, p)
+	b.sql(`update audit_entry set changed_at = changed_at - interval '1 hour' where entity_id in (select id from entity where project_id = $1)`, p)
 	b.sql(`update work_queue set settings = '{"open": 1, "perWorker": 10, "startAt": "REPORTED", "prompt": "Work."}'`)
 	holders := testkit.NewHolders(personName)
 	d := b.env.Deps

@@ -10,6 +10,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -185,11 +186,15 @@ func TestRenderHash(t *testing.T) {
 }
 
 func TestThePointer(t *testing.T) {
-	if got := guide.Pointer("abc"); !strings.Contains(got, "Its guide-hash is abc:") {
-		t.Fatal(got)
-	}
-	if got := guide.Pointer(""); !strings.Contains(got, "--hash-only") {
-		t.Fatal(got)
+	for got, want := range map[string]string{
+		guide.Pointer("abc"): "Run qits help guide first (guide-hash abc; read it again only when the hash is new).",
+		guide.Pointer(""):    "Run qits help guide first.",
+		guide.Mark("abc"):    "guide abc",
+		guide.Mark(""):       "",
+	} {
+		if got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
 	}
 }
 
@@ -211,7 +216,31 @@ func TestAWorkerReadsTheGuideOfAgentsWithManyItems(t *testing.T) {
 		}
 	}
 	h.Fail(nil, errors.New("down"))
+	if code, v := guideOf("ada"); code != 200 || v != "agent" {
+		t.Errorf("without the queue: %d %v", code, v)
+	}
+	env.Deps.Config.Queue = config.QueueOn
 	if code, _ := guideOf("worker-1"); code != 503 {
 		t.Errorf("the kind is not known: %d", code)
+	}
+}
+
+// The desk writes no code, so its guide goes without the parts of the flow about that.
+func TestTheDeskReadsNothingAboutWritingGo(t *testing.T) {
+	env := testkit.Start(t)
+	for _, v := range guide.Variants[1:] {
+		md, err := guide.Render(bg, agentconfig.Service{D: env.Deps}, v, "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, title := range []string{"Go repositories", "Go services on Postgres", "See what a program you start does",
+			"Calls to the outside go through the egress proxy"} {
+			if got := strings.Contains(md, "\n## "+title+"\n"); got == (v.Name == "desk") {
+				t.Errorf("%s: %q: %v", v.Name, title, got)
+			}
+		}
+		if !strings.Contains(md, "\n## The gate\n") || !strings.Contains(md, "\n## Transition when the phase is done\n") {
+			t.Errorf("%s: the flow is cut", v.Name)
+		}
 	}
 }

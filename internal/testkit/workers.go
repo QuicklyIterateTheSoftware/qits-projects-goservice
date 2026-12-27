@@ -28,6 +28,8 @@ type Workers struct {
 	keys               []string
 	// OnCreate and OnList run before the answer.
 	OnCreate, OnList func()
+	// EndErr fails EndWorker.
+	EndErr error
 }
 
 // Set changes the fake under its lock.
@@ -116,6 +118,9 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspace
 func (w *Workers) EndWorker(_ context.Context, id, _ string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.EndErr != nil {
+		return w.EndErr
+	}
 	for i := range w.list {
 		if w.list[i].ID == id {
 			w.list[i].State = workspaces.WorkerEnding

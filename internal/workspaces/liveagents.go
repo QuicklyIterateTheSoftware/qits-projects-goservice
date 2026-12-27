@@ -33,6 +33,14 @@ type LiveAgent struct {
 	// it is not known. WaitingOn is what it waits on, "" for nothing.
 	WaitingSince *time.Time `json:"waitingSince"`
 	WaitingOn    string     `json:"waitingOn"`
+	// Branches are the branches it stands on or pushed.
+	Branches []AgentBranch `json:"branches"`
+}
+
+// AgentBranch is a branch of an agent; PushedAt is nil for none, or when it is
+// not known.
+type AgentBranch struct {
+	PushedAt *time.Time `json:"pushedAt"`
 }
 
 // DisplayName is what a person calls the agent: its name, else the qualified
