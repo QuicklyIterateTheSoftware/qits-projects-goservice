@@ -126,7 +126,7 @@
           "item": {
             "type": "string",
             "pattern": "\\S",
-            "description": "The needed work item, of any project — an epic, a ticket, a feature or a task — by qualified id or UUID; never the item itself."
+            "description": "The needed work item, of any project — an epic, a ticket, a feature, a task or an issue — by qualified id or UUID; never the item itself."
           },
           "status": {
             "type": "string",
@@ -139,9 +139,10 @@
               "VERIFYING",
               "VERIFIED",
               "DONE",
-              "DROPPED"
+              "DROPPED",
+              "RESOLVED"
             ],
-            "description": "The status the needed item must reach: met once it is at or past it on the walk; a DROPPED need is met by DROPPED alone."
+            "description": "The status the needed item must reach: met once it is at or past it on the walk; a DROPPED need is met by DROPPED alone. An issue is needed at RESOLVED."
           },
           "releaseRequest": {
             "type": "string",
@@ -175,7 +176,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "What this work waits for, the whole list, each entry of one kind: a work item of any project and the status it must reach (item, status), a release request (releaseRequest), a branch (repository, branch, project) or a date (at). The desk and the dispatch hold the item at REFINED and READY_FOR_DEV while a need is unmet, and its holder is told when the last one is met. A need that can no longer be met still counts as unmet. Editable at every status, outside every scope freeze; an empty array or null clears them. A need may not name the item itself, an issue, the same thing twice, or close a cycle."
+      "description": "What this work waits for, the whole list, each entry of one kind: a work item of any project and the status it must reach (item, status), a release request (releaseRequest), a branch (repository, branch, project) or a date (at). The desk and the dispatch hold the item at REFINED and READY_FOR_DEV while a need is unmet, and its holder is told when the last one is met. A need that can no longer be met still counts as unmet. Editable at every status, outside every scope freeze; an empty array or null clears them. A need may not name the item itself, the same thing twice, or close a cycle."
     },
     "errorIssue": {
       "type": [

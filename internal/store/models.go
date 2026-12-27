@@ -215,6 +215,8 @@ type Entity struct {
 	UpdatedAt            time.Time
 	AssigneeType         *string
 	AssigneeID           *string
+	ReturnedAt           *time.Time
+	ReleaseDueAt         *time.Time
 }
 
 type EntityAcceptanceCriterion struct {
@@ -311,6 +313,22 @@ type Image struct {
 	Bytes      []byte
 	UploadedBy *string
 	CreatedAt  time.Time
+}
+
+type ItemRelease struct {
+	EntityID  string
+	Holder    *string
+	HeldUntil *time.Time
+	SweptFor  *time.Time
+}
+
+type ItemReleaseBranch struct {
+	EntityID     string
+	DueAt        time.Time
+	RepositoryID string
+	Branch       string
+	CommitSha    *string
+	TakenAt      *time.Time
 }
 
 type NamedAgent struct {

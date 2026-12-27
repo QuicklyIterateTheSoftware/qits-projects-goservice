@@ -163,7 +163,13 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		add(target{b.RepositoryID, b.Branch}, true)
 	}
 	wrapper := target{item.WrapperRepositoryID, item.WrapperBranch}
-	add(wrapper, true)
+	add(wrapper, !item.Fixed)
+	late := map[target]bool{}
+	for _, l := range item.Late {
+		t := target{l.RepositoryID, l.Branch}
+		late[t] = true
+		add(t, false)
+	}
 	ledger := map[string][]deliveryRow{}
 	rowOf := func(t target) (*deliveryRow, error) {
 		rows, ok := ledger[t.branch]
@@ -210,7 +216,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		for _, b := range branches {
 			heads[target{repoID, b.Name}] = b
 			if repoID == item.WrapperRepositoryID && item.WrapperBranch != "" && strings.HasPrefix(b.Name, item.WrapperBranch+"-") {
-				add(target{repoID, b.Name}, true)
+				add(target{repoID, b.Name}, false) // a suffix can mean that it is held back
 			}
 		}
 		return true
@@ -253,6 +259,12 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		if !exists && slices.Contains(item.GivenUp, branch) {
 			continue // somebody said that it is never released, and it was not pushed again
 		}
+		if ours[t] && head.Sha != "" {
+			if out.Heads == nil {
+				out.Heads = map[app.ItemBranch]string{}
+			}
+			out.Heads[branch] = head.Sha
+		}
 		row, err := rowOf(t)
 		var where standing
 		var qid string
@@ -265,8 +277,10 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		}
 		switch {
 		case where == settled:
+			out.Taken = append(out.Taken, branch)
 			continue
 		case where == underway:
+			out.Taken = append(out.Taken, branch)
 			left = true
 			carried = append(carried, fmt.Sprintf("`%s` (%s)", qid, at(t.branch)))
 			continue
@@ -276,13 +290,23 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			continue
 		case !exists:
 			continue
-		case where == withdrawn && (item.Again || !ours[t]):
+		case where == withdrawn && (item.Again || !ours[t] || slices.Contains(item.FirstTime, branch)):
 			hold("Release request `%s` of `%s` in repository `%s` was withdrawn, so the platform does not ask for it again."+
 				" Ask for its release, or "+unwanted+" if it needs none.", qid, t.branch, shown(t.repoID))
+			continue
+		case late[t] || ours[t] && item.Commits[branch] != "" && head.Sha != "" && head.Sha != item.Commits[branch]:
+			noun := strings.ToLower(item.Archetype)
+			hold("The platform does not ask for the release of `%s` in repository `%s`: it was not there when this "+noun+" was moved to VERIFIED,"+
+				" has changed since, or was asked for already. To release it as it is now, move the "+noun+" back and to VERIFIED again, or ask for its release;"+
+				" or "+unwanted+" if it needs none.", t.branch, shown(t.repoID))
 			continue
 		case !ours[t]:
 			hold("No release request carries `%s` in repository `%s`. Ask for its release, or "+unwanted+" if it needs none.",
 				t.branch, shown(t.repoID))
+			continue
+		}
+		if item.Wait {
+			out.Waiting, left = true, true
 			continue
 		}
 		qid, refusal, err := c.openOrJoin(ctx, t.repoID, t.branch)
@@ -293,6 +317,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			hold("qits-release refuses to release `%s` in repository `%s`: %s", t.branch, shown(t.repoID), refusal)
 		default:
 			left = true
+			out.Taken = append(out.Taken, branch)
 			asked = append(asked, fmt.Sprintf("`%s` (%s)", qid, at(t.branch)))
 		}
 	}
@@ -364,7 +389,10 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 	var ended *requestSummary
 	var qid string
 	switch {
-	case row == nil || row.Step != "PUSHED" && row.QualifiedID == nil: // a row that does not name its request says too little
+	case row != nil && row.Step == "PUSHED" && !exists:
+	// A row that does not name its request says too little, and a push makes
+	// one PUSHED whose request was withdrawn.
+	case row == nil || row.QualifiedID == nil || row.Step == "PUSHED":
 		reqs, err := c.listRepositoryRequests(ctx, t.repoID, "all")
 		if err != nil {
 			return unasked, "", err
@@ -384,7 +412,6 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 			break
 		}
 		qid = ended.QualifiedID
-	case row.Step == "PUSHED":
 	case row.Step == "LIVE" && !exists:
 		return settled, "", nil
 	case row.Step == "LIVE" || row.Step == "WITHDRAWN":
@@ -513,6 +540,8 @@ type deliveryRow struct {
 	// QualifiedID names the request that carries the branch; nil on PUSHED.
 	QualifiedID *string `json:"qualifiedId"`
 	Version     *string `json:"version"`
+	// ChangedAt is when the step was written.
+	ChangedAt time.Time `json:"changedAt"`
 }
 
 func (d deliveryRow) wrapperRow() app.WrapperRow {
@@ -551,7 +580,7 @@ func (c *Client) ItemBranches(ctx context.Context, wrapperBranch string) ([]app.
 			return nil, errors.New("release: a delivery of a branch family names no project, repository or branch")
 		}
 		if app.BranchOfItem(wrapperBranch, d.Branch) {
-			out = append(out, app.ListedBranch{ProjectID: d.ProjectID, RepositoryID: d.RepoID, Repository: d.Repository, Branch: d.Branch, Row: d.wrapperRow()})
+			out = append(out, app.ListedBranch{ProjectID: d.ProjectID, RepositoryID: d.RepoID, Repository: d.Repository, Branch: d.Branch, Row: d.wrapperRow(), ChangedAt: d.ChangedAt})
 		}
 	}
 	return out, nil

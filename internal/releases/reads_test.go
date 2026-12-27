@@ -300,8 +300,11 @@ func TestReleaseVerifiedAsksOncePerExistingBranch(t *testing.T) {
 			t.Errorf("sentence %q lacks %q", got.Sentence, want)
 		}
 	}
-	// wrapper: ticket/qits-1 and the -fix sibling; sub: one; the prefix does not take ticket/qits-10.
-	if rec.posts() != 3 {
+	// wrapper and sub: one each. The -fix sibling is only named, ticket/qits-10 is another item's.
+	if len(got.Held) != 1 || !strings.Contains(got.Held[0], "No release request carries `ticket/qits-1-fix`") {
+		t.Fatalf("held %q", got.Held)
+	}
+	if rec.posts() != 2 {
 		t.Fatalf("asked %d times: %v", rec.posts(), rec.seen)
 	}
 	if len(bodies) != 1 || !strings.Contains(bodies[0], `"branch":"ticket/qits-1"`) || !strings.Contains(bodies[0], `"priority":"MEDIUM"`) {

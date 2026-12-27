@@ -248,6 +248,9 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	w.right = right
 	if w.stated.any {
 		w.holder = w.stated.against(heldBy(cur.Entity))
+		if err := s.requireWaiting(ctx, c, cur.Entity, w.holder, needs); err != nil {
+			return Item{}, err
+		}
 		if err := s.requireExpected(ctx, cur.Entity, w.holder, expected); err != nil {
 			return Item{}, err
 		}
@@ -443,7 +446,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		r.TicketType = w.ticketType
 	}
 	holderBefore := heldBy(cur.Entity)
-	w.holder.apply(&r.Entity)
+	w.holder.apply(&r.Entity, s.D.Clock())
 	if w.repositoryID != nil {
 		r.RepositoryID = w.repositoryID
 	}

@@ -326,6 +326,12 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	for _, p := range projects {
 		s.hint(p, hints.Epics, hints.Tickets)
 	}
+	// As the status API does; what these take too long for, the pass does.
+	for began, i := time.Now(), 0; i < len(done.written) && time.Since(began) < sweepAtMove; i++ {
+		if w := done.written[i]; w.r.Status != w.before && w.r.ReleaseDueAt != nil {
+			s.deliver(ctx, w.r.Entity, deref(by), false)
+		}
+	}
 	byKey := ojson.New()
 	now := s.D.Clock()
 	items := make([]Item, len(done.written))
@@ -458,6 +464,9 @@ func (s Service) requireCreateAndPatchRules(ctx context.Context, c caller.Caller
 		}
 		k.e.holder = k.e.stated.against(heldBy(*cur))
 		judged[cur.ID] = heldBy(*cur)
+		if err := s.requireWaiting(ctx, c, *cur, k.e.holder, nil); err != nil {
+			return nil, err
+		}
 		if err := s.requireExpected(ctx, *cur, k.e.holder, k.e.expected); err != nil {
 			return nil, err
 		}
@@ -610,7 +619,7 @@ func (s Service) applyTransition(ctx context.Context, right access.Right, stated
 			r := rows[k.key]
 			cur := &row{Entity: r.Entity, Criteria: slices.Clone(r.Criteria), Tags: r.Tags}
 			w := written{r: r, before: r.Status, holderBefore: heldBy(r.Entity)}
-			writeEntry(r, k.e)
+			writeEntry(r, k.e, now)
 			if w.before != r.Status {
 				w.cleared = r.Blocked
 				clearBlocks(&r.Entity, now)
@@ -656,19 +665,22 @@ func (s Service) applyTransition(ctx context.Context, right access.Right, stated
 }
 
 // writeEntry is Java EntityTransitionService.write: absent clears.
-func writeEntry(r *row, e *entry) {
+func writeEntry(r *row, e *entry, now time.Time) {
 	a := *e.archetype
 	spec := lifecycle.SpecOf(a)
 	r.Archetype = a
 	r.Title = deref(e.title)
 	r.Description = blankToNil(e.description)
-	r.Status = deref(blankToNil(e.status))
+	if to := deref(blankToNil(e.status)); to != r.Status {
+		r.Status = to
+		releaseDue(&r.Entity, now)
+	}
 	if r.Status == lifecycle.Dropped {
 		r.PreApprovedBy = nil
 	}
 	r.TicketType = e.ticketType
 	r.Impetus = blankToNil(e.impetus)
-	e.holder.apply(&r.Entity)
+	e.holder.apply(&r.Entity, now)
 	r.SupersededByEntityID = blankToNil(e.supersededBy)
 	r.Outcome = e.outcome
 	r.RepositoryID = blankToNil(e.repoID)

@@ -62,6 +62,9 @@ func (s Service) reportWaiting(ctx context.Context, id string, waiting bool, f w
 		if err != nil {
 			return notFound(id)
 		}
+		if e.ReturnedAt != nil && blank(e.Assignee) {
+			return nil // it was given back: its last agent's wait holds nothing
+		}
 		was, wasOn := effectiveWait(e, now), deref(e.AgentWaitingOn)
 		deriving := phaseOf(e) != ""
 		labelOnly := !deriving && (trimmed(&f.WaitingOn) != nil || !waiting) &&

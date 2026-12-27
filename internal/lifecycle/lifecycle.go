@@ -144,7 +144,8 @@ func RunsNoPhase(archetype string) bool {
 	return IsPlanPiece(archetype) || archetype == apigen.ArchetypeIssue.String()
 }
 
-// HasNeeds is true for the archetypes that may need and be needed.
+// HasNeeds is true for the archetypes that may need something. An issue needs
+// nothing, but it can be needed (NeedableAt).
 func HasNeeds(archetype string) bool {
 	return archetype != apigen.ArchetypeIssue.String() && IsArchetype(archetype)
 }
@@ -185,20 +186,34 @@ func WalkIndex(status string) int { return slices.Index(Walk, status) }
 func IsAtOrPast(status, mark string) bool { return WalkIndex(status) >= WalkIndex(mark) }
 
 // NeedReached is Java NeedRule.reached: a DROPPED side is met only by
-// itself; otherwise current must be at or past wanted on the walk.
+// itself, and so is an issue's RESOLVED (qits-5419); otherwise current must be
+// at or past wanted on the walk.
 func NeedReached(current, wanted string) bool {
 	if current == "" || wanted == "" {
 		return false
 	}
-	if current == Dropped || wanted == Dropped {
+	if current == Dropped || wanted == Dropped || wanted == Resolved {
 		return current == wanted
 	}
 	at, want := WalkIndex(current), WalkIndex(wanted)
 	return at >= 0 && want >= 0 && at >= want
 }
 
-// Needable are the statuses a need may name: the walk and DROPPED.
-var Needable = Lifecycle
+// Needable are the statuses a need may name: the walk and DROPPED, and an
+// issue's RESOLVED.
+var Needable = append(slices.Clone(Lifecycle), Resolved)
 
-// IsNeedable is true for a status a need may name.
-func IsNeedable(s string) bool { return slices.Contains(Needable, s) }
+// NeedableAt are the statuses a need of an item of archetype may name. An issue
+// is needed at RESOLVED alone: at OBSOLETE nobody answered it.
+func NeedableAt(archetype string) []string {
+	if archetype == apigen.ArchetypeIssue.String() {
+		return []string{Resolved}
+	}
+	return Lifecycle
+}
+
+// NeedImpossible: an item of archetype at current reaches wanted no more. Only an
+// issue ends so; a DROPPED item can be reopened.
+func NeedImpossible(archetype, current string) bool {
+	return archetype == apigen.ArchetypeIssue.String() && current == Obsolete
+}

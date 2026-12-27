@@ -136,13 +136,13 @@ func TestNeeds(t *testing.T) {
 	}
 	refusals := map[string]store.InsertNeedParams{
 		"a need twice":             {EntityID: "w1", NeededEntityID: "n", Status: "DONE", CreatedAt: at(7)},
-		"a status of issues only":  {EntityID: "w2", NeededEntityID: "w1", Status: "RESOLVED", CreatedAt: at(7)},
+		"an end that is no answer": {EntityID: "w2", NeededEntityID: "w1", Status: "OBSOLETE", CreatedAt: at(7)},
 		"a need on a missing item": {EntityID: "w2", NeededEntityID: "missing", Status: "DONE", CreatedAt: at(7)},
 		"a need of a missing item": {EntityID: "missing", NeededEntityID: "n", Status: "DONE", CreatedAt: at(7)},
 		"a need on itself":         {EntityID: "w2", NeededEntityID: "w2", Status: "DONE", CreatedAt: at(7)},
 	}
 	want := map[string]string{
-		"a need twice": uniqueViolation, "a status of issues only": checkViolation,
+		"a need twice": uniqueViolation, "an end that is no answer": checkViolation,
 		"a need on a missing item": foreignKeyViolation, "a need of a missing item": foreignKeyViolation,
 		"a need on itself": checkViolation,
 	}

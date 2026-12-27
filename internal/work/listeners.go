@@ -116,7 +116,7 @@ func (s Service) wrapperLive(ctx context.Context, ev branchDeliveryChanged) erro
 // reconcile does, and it closes the ticket when the others have followed or
 // could not be read now.
 func (s Service) nothingLeft(ctx context.Context, e store.Entity) (others []app.VerifiedItem, _ bool) {
-	item, answer, ok := s.verifiedItem(ctx, e)
+	item, answer, ok := s.verifiedItem(ctx, e, true, true)
 	if ok {
 		item.each(func(i *app.VerifiedItem) { i.ReadOnly = true })
 		var err error

@@ -62,7 +62,7 @@ func (s Service) unassignEnded(ctx context.Context, agentID string, by *string) 
 		e, err := s.setColumnIf(ctx, item.ID, by, func(r *row) bool {
 			before = heldBy(r.Entity)
 			if done = before.isAgent(agentID, "") && !slices.Contains(keepsHolder, r.Status); done {
-				holderChange{verdict: clearHolder}.apply(&r.Entity)
+				holderChange{verdict: clearHolder}.apply(&r.Entity, s.D.Clock())
 			}
 			return done
 		})

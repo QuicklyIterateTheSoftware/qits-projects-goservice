@@ -243,15 +243,14 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 		}
 	}
 	verify("VERIFIED")
-	if got := last(f.said(q)); got != "No agent is working on this ticket, so no release was asked for. With no wrapper branch, the"+
-		" platform moves it to DONE about 15 minutes from now." {
-		t.Fatalf("no agent: %q", got)
+	if n := len(rel.verified); n != 1 || rel.verified[0].ReadOnly {
+		t.Fatalf("no agent: asked %+v", rel.verified)
 	}
 	ep := f.epic("alpha", "Billing")
 	f.set(f.idOf(ep), "status", "VERIFYING")
 	f.move(200, str(ep, "qualifiedId"), f.admin, target("VERIFIED"))
-	if got := last(f.said(str(ep, "qualifiedId"))); got != "No agent is working on this epic, so no release was asked for." {
-		t.Fatalf("an epic: %q", got)
+	if n := len(rel.verified); n != 2 || rel.verified[1].ReadOnly || rel.verified[1].WrapperBranch != "epic/"+str(ep, "qualifiedId") {
+		t.Fatalf("an epic: asked %+v", rel.verified)
 	}
 
 	old, live := "OBSOLETE", "ACTIVE"

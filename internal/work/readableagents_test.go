@@ -286,7 +286,7 @@ func TestAnAgentThatNamesAnotherItem(t *testing.T) {
 	f.set(f.idOf(tk), "status", "VERIFYING")
 	f.move(200, "alpha-1", f.admin, target("VERIFIED"))
 	work.Service{D: f.env.Deps}.ReconcileVerified(context.Background())
-	if said := last(f.said("alpha-1")); f.status("alpha-1") != "VERIFIED" || len(rel.verified) != 0 || !strings.Contains(said, "could not be told from others") {
+	if said := last(f.said("alpha-1")); f.status("alpha-1") != "VERIFIED" || !strings.Contains(said, "the agents of this ticket could not be read") {
 		t.Fatalf("%s, said %q", f.status("alpha-1"), said)
 	}
 }

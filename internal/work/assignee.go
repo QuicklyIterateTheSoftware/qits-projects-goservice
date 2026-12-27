@@ -216,17 +216,21 @@ func (s Service) find(ctx context.Context, c holderChange, h statedHolder, cur h
 	return change, nil
 }
 
-// apply writes c into r. An assignee a person or an agent wrote is claimed.
-func (c holderChange) apply(r *store.Entity) {
+// apply writes c into r. An assignee a person or an agent wrote is claimed. An
+// open item that its agent leaves to nobody is returned (giveback.go).
+func (c holderChange) apply(r *store.Entity, now time.Time) {
 	switch c.verdict {
 	case clearHolder:
+		if isOpenOfAgent(*r) {
+			returned(r, now)
+		}
 		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed = nil, nil, nil, false
 	case setHolder:
 		to := held{&c.to.Name, &c.to.Type, &c.to.ID}
 		if to.same(heldBy(*r)) {
 			return
 		}
-		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed = to.name, to.typ, to.id, true
+		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed, r.ReturnedAt = to.name, to.typ, to.id, true, nil
 	}
 }
 

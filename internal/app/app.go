@@ -345,6 +345,12 @@ type Released struct {
 	// NothingToRelease: every branch of the item is released, or is known not
 	// to need it, so a ticket is DONE now.
 	NothingToRelease bool
+	// Waiting: a branch is not asked for because the item is held (VerifiedItem.Wait).
+	Waiting bool
+	// Taken are the branches that a request carries now or that are released.
+	Taken []ItemBranch
+	// Heads are the commits of VerifiedItem.Branches, as they were read.
+	Heads map[ItemBranch]string
 }
 
 // ItemBranch is a branch of a work item, in the repository with this id.
@@ -383,6 +389,19 @@ type VerifiedItem struct {
 	// Listed are branches of the item that the delivery ledger names in the
 	// project. They are only looked at, unless they are in Branches too.
 	Listed []ItemBranch
+	// Late are branches of the item that were not there when it was moved to
+	// VERIFIED, or whose release was asked for since. They are only looked at.
+	Late []ItemBranch
+	// FirstTime are those of Branches that this move is the first one for: a
+	// request that was withdrawn before stays so. A later move asks anew.
+	FirstTime []ItemBranch
+	// Commits are where Branches were when the item was moved to VERIFIED, as far
+	// as that was read. One that is elsewhere now is like Late.
+	Commits map[ItemBranch]string
+	// Fixed: Branches are all that may be asked for, the wrapper branch too.
+	Fixed bool
+	// Wait: nothing is asked for now, as the item is held.
+	Wait bool
 	// Requester asks for the releases: who moved the item.
 	Requester string
 	// ReadOnly: nothing is asked for, the branches are only read.
@@ -407,6 +426,10 @@ type ListedBranch struct {
 	// Repository is the repository's name, or its id.
 	Repository string
 	Row        WrapperRow
+	// ChangedAt is when the ledger wrote the row; Commit is the branch's, when the
+	// git host was asked. The other one is not known.
+	ChangedAt time.Time
+	Commit    string
 }
 
 // WrapperEnding is how the wrapper release request carrying a ticket's

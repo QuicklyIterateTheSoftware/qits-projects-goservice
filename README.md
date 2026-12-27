@@ -451,6 +451,17 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **An agent ended on purpose** (qits-5394, `internal/work/ended.go`): `AgentRemoved` with the reason
   `DISCARDED` unassigns every item the agent holds that is not VERIFIED, DONE or DROPPED. Its status stays,
   and it is not orphaned. After any other reason the lost agent stays the holder.
+- **Giving back** (qits-5419, `internal/work/giveback.go`): an agent leaves an open item that it holds to
+  nobody only while a need of the item is OPEN; the need may come in the same PATCH. Else it is a 409 that
+  says what to do. When a person has to act, the agent files an issue about the item first and then needs
+  it at RESOLVED; it may do so for an item it holds, or for a feature or a task of an epic it holds. A
+  person, the desk and an ad-hoc agent give back at any time. The service asks qits-workspaces whether the
+  agent is an ad-hoc one only when no need is open, and answers 503 when it does not hear. The branch and
+  the thread stay as they are.
+- **The mark of a returned item** (`entity.returned_at`, `returnedAt` of an item and a list entry): an open
+  item whose agent left it, was ended on purpose or was taken off, has it until somebody holds the item
+  again. It clears what the item says of its agent's wait, and later reports of that wait are ignored.
+  An item that a person held gets none. No list is sorted by it yet (qits-5422).
 - **Taking over** (qits-5035, qits-5133): a PATCH, a PUT or a transition that gives a held item to
   somebody else, or to nobody, says that it means to, whoever writes, the holder too. The query parameter
   `overwriteAssignee=true` (`qits work update --overwrite-assignee`) says so for whoever holds it. A
@@ -497,9 +508,34 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   REFINED resumes when they are met (on the needs write, the met need's move, and once at start);
   a VERIFIED item asks for its release, and a VERIFIED ticket with nothing left to release moves to
   DONE (qits-4666). A failure to ask keeps it VERIFIED and is named on its thread once; the
-  wrapper-done reconcile (every 10 minutes) asks again, for an epic only when its thread says so. A
+  wrapper-done reconcile (every 10 minutes) asks again, for an epic only until it was asked for. A
   refusal of qits-release's, a withdrawn request and a branch no agent reported are named once too:
   they wait for a person. A move back to IMPLEMENTED or VERIFYING names the release request still open.
+- **The release needs no agent of the item** (qits-5420). A move to VERIFIED, by the status API or a whole
+  state, stores `entity.release_due_at` in its transaction, so a restart before the asking loses nothing:
+  the reconcile takes the item up. It asks for the branch with exactly the item's name (`ticket/<id>`,
+  `epic/<id>`), in every repository of every project where the delivery ledger or the git host has it, and
+  for the branches that an agent of the item reported. Any other `<name>-…` may be held back on purpose: it
+  is named once on the thread and holds the DONE.
+- **What is released is fixed at that move** (`internal/work/releasefixed.go`, table `item_release_branch`):
+  the branches that were there, with their commits as far as the git host was read. A branch that comes
+  later, one with other commits before the platform could ask, and one pushed again after a request
+  carried it are named, not asked for, until the item is moved to VERIFIED anew. When the move could not
+  read everything, a pass that finds a branch asks for it only if the ledger's row is not younger than the move.
+- **The reading** (`internal/work/everywhere.go`): the git host is read in full at the move, for 20 seconds
+  at most, by the passes until one could read everything, for a minute at most, and before a ticket's DONE.
+  Archived repositories are left out. A repository that cannot be read holds the DONE.
+- **Not twice**: a branch that a request carries, in any state that is no end (FAILED, CONFLICTED and
+  REJECTED too), or whose commit is released, is not asked for. One replica at a time asks for an item, by a
+  row with an end (`item_release`) and no connection held; qits-release puts a second ask on the open
+  request. A withdrawn request holds, also after a push, until the item is moved to VERIFIED anew. One
+  withdrawn before the item's first move to VERIFIED holds at that move too.
+- **What holds the release**: the tag `reserved for human`, a block, and a need that is not met, also for
+  what an agent reported. The thread says so once, and the pass asks when it is over. For an item without an
+  agent, what else is in the way goes to its holder and `@desk`, and a ticket with nothing to release is
+  DONE by the next pass, not in the move.
+- **An item that was VERIFIED before this** has no `release_due_at`: only what its agents reported is asked for,
+  as before.
 - **Branches in several projects** (qits-5428, `internal/work/acrossprojects.go`). A branch named
   `ticket/<id>` or `ticket/<id>-…` (`epic/…`) is the item's in every project. They are the ones its
   agents reported and, for those that no agent reports any more, the ones in qits-release's delivery
@@ -508,8 +544,8 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   waits for another. The ticket is DONE when nothing is left in any of them; the LIVE of a wrapper, of
   whichever project, only has that looked at. A project, repository or ledger that cannot be read is
   "not known": the other projects are released, the ticket stays VERIFIED, and its thread names the
-  project. A ledger branch of another project that no agent reported is looked at, held and named, not
-  asked for, as in the own project. An item whose branches are all in its own project costs that one
+  project. Of an item whose release is not due, a ledger branch of another project that no agent reported is
+  looked at, held and named, not asked for, as in the own project. An item whose branches are all in its own project costs that one
   read more in a pass.
 - **What a ticket's DONE waits for** (qits-4802), besides its own release: an open release request of
   the project, in any repository and any state that is not an end (REJECTED is none), that carries
@@ -595,6 +631,11 @@ until the next date is due. `WorkNeedMet` is published for these needs too, with
 waited for. When the last need is met, or one can no longer be met, the platform comments on the
 item, in the transaction of the state: the comment names the holder, and is a turn for an agent.
 `@desk` is named when nobody holds the item, and for each need that can no longer be met.
+
+**Needing an issue** (qits-5419): it is met at RESOLVED, which is the only status such a need may name. An
+issue that is OBSOLETE is IMPOSSIBLE: the move to it writes a comment to the holder and `@desk` on each
+open item that needs it, in the transaction of the move. An OBSOLETE issue cannot be needed anew. An issue
+itself needs nothing. When the last need of a returned item is met, `@desk` hears of it, as nobody holds it.
 
 **The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the

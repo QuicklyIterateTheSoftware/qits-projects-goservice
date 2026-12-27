@@ -76,8 +76,8 @@ func TestAPatchSetsChangesAndClearsTheErrorIssue(t *testing.T) {
 }
 
 // Java WorkNeedApiTest.anIssueHasNoNeedsAndACampaignIsNoArchetype and
-// everyViolationIsOneSentenceInOne400: an issue states no needs, and only an
-// epic, a ticket, a feature or a task is needed.
+// everyViolationIsOneSentenceInOne400: an issue states no needs, and is
+// needed at RESOLVED alone (qits-5419).
 func TestNeedsNameOnlyWork(t *testing.T) {
 	f := setup(t)
 	f.ticket("alpha", "Bug")
@@ -85,9 +85,9 @@ func TestNeedsNameOnlyWork(t *testing.T) {
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
 	iq := str(issue, "qualifiedId")
 	f.refused(400, "a ISSUE has no needs", "PATCH", "/work/"+iq, f.admin, map[string]any{"needs": []any{}})
-	f.refused(400, "needs[0].item "+iq+" is an ISSUE; only an epic, a ticket, a feature or a task can be needed", "PATCH", "/work/alpha-1", f.admin,
+	f.refused(400, "needs[0].status DONE: an issue is needed at RESOLVED", "PATCH", "/work/alpha-1", f.admin,
 		map[string]any{"needs": []any{map[string]any{"item": iq, "status": "DONE"}}})
-	f.refused(400, "needs[0].item "+iq+" is an ISSUE; only an epic, a ticket, a feature or a task can be needed", "POST", "/work", f.admin,
+	f.refused(400, "needs[0].status DONE: an issue is needed at RESOLVED", "POST", "/work", f.admin,
 		map[string]any{"archetype": "EPIC", "title": "x", "project": "alpha", "needs": []any{map[string]any{"item": iq, "status": "DONE"}}})
 }
 
