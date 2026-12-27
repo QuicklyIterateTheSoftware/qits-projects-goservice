@@ -39,6 +39,8 @@ var entityDocs = entitydocs.Options{
 		"entity_tag":        entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
 		"work_need":         entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
 		"work_need_outside": entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
+		"item_hold":         entitydocs.Domain("getWorkQueue"),
+		"work_queue":        entitydocs.Domain("getWorkQueue"),
 		"audit_entry":       entitydocs.Domain("getWorkAudit"),
 		"orphaned_work":     entitydocs.Domain("listOrphanedWork"),
 		"orphaned_work_issue": entitydocs.Technical("The one open issue of each project about its orphaned work, " +

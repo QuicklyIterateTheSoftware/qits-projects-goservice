@@ -730,8 +730,10 @@ func (s Service) setColumn(ctx context.Context, id string, by *string, change fu
 	return s.setColumnIf(ctx, id, by, func(r *row) bool { change(r); return true })
 }
 
-// setColumnIf is setColumn, and writes nothing when change answers false.
-func (s Service) setColumnIf(ctx context.Context, id string, by *string, change func(r *row) bool) (store.Entity, error) {
+// setColumnIf is setColumn, and writes nothing when change answers false. also
+// writes in the same transaction what goes with the change.
+func (s Service) setColumnIf(ctx context.Context, id string, by *string, change func(r *row) bool,
+	also ...func(q *store.Queries, e store.Entity) error) (store.Entity, error) {
 	var out store.Entity
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		if _, err := q.LockEntities(ctx, []string{id}); err != nil {
@@ -761,6 +763,11 @@ func (s Service) setColumnIf(ctx context.Context, id string, by *string, change 
 			}
 		}
 		out = r.Entity
+		for _, write := range also {
+			if err := write(q, r.Entity); err != nil {
+				return err
+			}
+		}
 		return auditRow(ctx, q, now, r, r.ID, "UPDATE", by)
 	})
 	return out, err
