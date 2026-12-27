@@ -546,17 +546,23 @@ components:
             \ agent-idle, verified-unshipped, wait-broken or capacity-opened"
         itemRef:
           type: string
-          description: "The item as the desk is shown it, e.g. qits-1580"
+          description: "The item as the desk is shown it, e.g. qits-1580. For wait: what the wait was about,\
+            \ e.g. qits-1580 or qprgs-rr-277, never the wait's id. A word before it, as in work item\
+            \ <id>, release request <id>, branch <name> or step run <n>, says that there is nothing to\
+            \ link to; empty when the wait names nothing, such as a timer"
         projectSlug:
           type: string
           description: "The slug of the project the item belongs to, which need not\
-            \ be the desk's own"
+            \ be the desk's own; the desk's own for a wait whose subject is of no known project"
         label:
           type: [string, "null"]
-          description: What follows the item in brackets
+          description: "What follows the item in brackets. For wait: the wait's own label on one line, cut\
+            \ at 120 characters, then how it ended, e.g. qprgs-rr-277 live: matched; the turn the\
+            \ desk was given is in the message. Of a line stored before there was one, the first line of\
+            \ that turn, cut the same way"
         cause:
           type: [string, "null"]
-          description: Who or what caused it
+          description: "Who or what caused it; null for wait, whose label says it"
         commentId:
           type: [string, "null"]
           description: "The comment it came from, for desk-mentioned; null for the\
@@ -1072,7 +1078,7 @@ components:
         assignee:
           type: string
           description: "Who holds an epic or a ticket: the name of a user or of a live
-            agent of the project; user:<name> or agent:<name> where both have the name. The present
+            agent, of the item's project first and else of any; user:<name> or agent:<name> where both have the name. The present
             holder restated is never refused."
         assigneeType:
           $ref: "#/components/schemas/AssigneeType"
@@ -2123,6 +2129,167 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkEntityWorkspaces"
+    GivenUpBranch:
+      type: object
+      description: "A branch of a work item that somebody gave up: its work is never released, the branch is deleted, and the git
+        host keeps its last commit."
+      required: [repository, branch, commit, keptRef, reason, by, at]
+      properties:
+        repository:
+          type: string
+          description: "The repository's name; <project>/<name> for one of another project than the item's."
+        branch:
+          type: string
+          description: "The branch, e.g. ticket/qits-100."
+        commit:
+          type: string
+          description: "The branch's last commit."
+        keptRef:
+          type: string
+          description: "The ref of the git host that keeps the commit. It is fetched by its name:
+            git fetch origin <keptRef>."
+        reason:
+          type: string
+          description: "Why it was given up."
+        by:
+          type: [string, "null"]
+          description: "Who gave it up, by name; null when nobody knows the name."
+        at:
+          $ref: "#/components/schemas/Instant"
+    GiveUpBranchRequest:
+      type: object
+      description: "The branch to give up, and why."
+      required: [repository, reason]
+      properties:
+        repository:
+          type: string
+          description: "The name of the repository that has the branch, one of the item's project."
+        branch:
+          type: string
+          description: "The branch: the item's own (ticket/qits-100), which is the default, or that name with a suffix
+            (ticket/qits-100-fix)."
+        reason:
+          type: string
+          description: "Why the work of the branch is not released. It lands on the item's thread."
+    GiveUpBranchAnswer:
+      type: object
+      description: "The branch as it is given up now."
+      required: [givenUp]
+      properties:
+        givenUp:
+          $ref: "#/components/schemas/GivenUpBranch"
+    StaleBranchSweepRequest:
+      type: object
+      description: "How the platform's clean-up removes the stale branches of finished work items."
+      properties:
+        dryRun:
+          type: boolean
+          description: "true: only say what would go; nothing is changed. A request without it is a 400, so that nobody
+            removes branches by leaving it out."
+        limit:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 200
+          description: "The most branches one call removes; 50 when left out. A dry run names them all."
+    StaleBranchSweepReport:
+      type: object
+      description: "What one clean-up of stale branches did, or would do. Every examined branch is in removed or counted in
+        kept, but the ones a call before had begun to remove: those are in removed alone."
+      required: [dryRun, repositoriesExamined, branchesExamined, removed, kept, errors, more]
+      properties:
+        dryRun:
+          type: boolean
+        repositoriesExamined:
+          type: integer
+          format: int32
+          description: "The repositories whose branches were read, of all projects."
+        branchesExamined:
+          type: integer
+          format: int32
+          description: "Their branches, the main branches left out."
+        removed:
+          type: array
+          description: "The branches that were removed, or would be."
+          items:
+            $ref: "#/components/schemas/StaleBranch"
+        kept:
+          type: array
+          description: "How many branches stay, for each reason that applies to any."
+          items:
+            $ref: "#/components/schemas/KeptBranchCount"
+        errors:
+          type: array
+          description: "What could not be read or was refused, the first 20. Those branches stay, and the next call looks again."
+          items:
+            $ref: "#/components/schemas/StaleBranchError"
+        more:
+          type: boolean
+          description: "The call ended before it had looked at every branch: at its limit, at its time (90 seconds), or because
+            the git host did not say what became of a removal. Another call goes on."
+    StaleBranch:
+      type: object
+      required: [project, repository, branch, item, commit, lastCommitAt, keptRef]
+      properties:
+        project:
+          type: string
+          description: "The slug of the project the repository is in; the item may be of another one."
+        repository:
+          type: string
+          description: "The repository's name."
+        branch:
+          type: string
+        item:
+          type: string
+          description: "The qualified id of the work item the branch belongs to by its name."
+        commit:
+          type: string
+          description: "The branch's last commit."
+        lastCommitAt:
+          description: "When the newest commit that main lacks was committed; null for a branch that a call before had begun to
+            remove."
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        keptRef:
+          type: string
+          description: "The ref of the git host that keeps the commit: git fetch origin <keptRef> takes it back."
+    KeptBranchCount:
+      type: object
+      required: [reason, count]
+      properties:
+        reason:
+          $ref: "#/components/schemas/KeptBranchReason"
+        count:
+          type: integer
+          format: int32
+    KeptBranchReason:
+      type: string
+      description: "Why a branch stays. NO_ITEM: its name is that of no ticket or epic. AMBIGUOUS_NAME: its name fits items of
+        two projects. MERGED: main has all its commits; the sweep of merged branches takes it. ITEM_OPEN: the item, or one below
+        it, is not DONE or DROPPED. YOUNG: a commit of it is at most 14 days old. OLDER_THAN_ITEM: all its commits are from
+        before the item, so it may be another one's. TAKEN_BACK: it was given up and pushed again, with nothing newer on it,
+        which stays known though the item does not list it any more.
+        AGENT: an agent works on it. IN_RELEASE: a release request that has not ended carries it. MOVED: it was pushed or
+        removed while the call looked at it. CANNOT_KEEP: the git host cannot be asked whether it keeps the commit of a branch
+        of this name. REFUSED: the git host refuses to delete it. UNREADABLE: something needed to decide could not be read."
+      enum: [NO_ITEM, AMBIGUOUS_NAME, MERGED, ITEM_OPEN, YOUNG, OLDER_THAN_ITEM, TAKEN_BACK, AGENT, IN_RELEASE, MOVED,
+        CANNOT_KEEP, REFUSED, UNREADABLE]
+    StaleBranchError:
+      type: object
+      required: [project, repository, branch, error]
+      properties:
+        project:
+          type: string
+          description: "The project's slug."
+        repository:
+          type: [string, "null"]
+          description: "The repository's name; null when the project's repositories could not be read."
+        branch:
+          type: [string, "null"]
+          description: "The branch; null when the repository's branches could not be read."
+        error:
+          type: string
     Refusal:
       type: object
       description: "What was refused, in words. error is the refusal's name, where it has one; code names the thing a 404 says is not there."
@@ -2436,6 +2603,13 @@ components:
           type: string
           description: "How people know who created the item: the username, or the name of the desk or
             agent. Only GET of one item answers it; absent when nobody knows the name."
+        givenUpBranches:
+          type: array
+          description: "The branches of the item that somebody gave up, oldest first: their work is never released. One counts
+            only while its branch is gone: pushed again, the branch is open work and is not listed any more, whatever the item's
+            status. That is noticed within seconds, or by a later pass. Only GET of one item answers it; absent when there is none."
+          items:
+            $ref: "#/components/schemas/GivenUpBranch"
         supersededByQualifiedId:
           type: [string, "null"]
           description: "The qualified id of the item that answers for the drop; null when none does, or it cannot
@@ -2659,7 +2833,7 @@ components:
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What the child waits for (qits-1903): each entry a work item\
-            \ of the same project and the status it must reach, a release request, a\
+            \ of any project and the status it must reach, a release request, a\
             \ branch or a date (qits-5194)."
     WorkChildren:
       description: "A work entity's direct children, in membership order."
@@ -2763,7 +2937,7 @@ components:
         assignee:
           type: string
           description: "Who holds an epic or a ticket: the name of a user or of a live
-            agent of the project; user:<name> or agent:<name> where both have the name. The present
+            agent, of the item's project first and else of any; user:<name> or agent:<name> where both have the name. The present
             holder restated is never refused."
         assigneeType:
           $ref: "#/components/schemas/AssigneeType"
@@ -2793,7 +2967,7 @@ components:
             \ of its own; no agent is dispatched onto it."
         relatedTo:
           type: string
-          description: "An issue's one related work item of the same project, by qualified\
+          description: "An issue's one related work item, of any project, by qualified\
             \ id or UUID."
         errorIssue:
           type: string
@@ -2806,7 +2980,7 @@ components:
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What an epic, a ticket, a feature or a task waits for (qits-1903):\
-            \ each entry a work item of the same project and the status it must reach.\
+            \ each entry a work item of any project and the status it must reach.\
             \ Refused on an issue."
     WorkDeleted:
       description: The entity and its subtree are gone.
@@ -2996,10 +3170,13 @@ components:
             $ref: "#/components/schemas/WorkspaceReferenceDto"
           description: "Its workspaces, live and resolved alike; never empty."
     WorkList:
-      description: "A project's work entities, in tree order."
+      description: "Work entities: a project's in tree order, or those of all projects, newest first."
       type: object
       required: [entities]
       properties:
+        truncated:
+          type: boolean
+          description: "true: the limit left out items that match the filters too. Absent when the list is whole."
         entities:
           type: array
           items:
@@ -3013,7 +3190,7 @@ components:
       properties:
         item:
           type: string
-          description: "The needed work item of the same project — an epic, a ticket,\
+          description: "The needed work item, of any project — an epic, a ticket,\
             \ a feature or a task — by qualified id or UUID; never the item itself."
         status:
           type: string
@@ -3074,7 +3251,7 @@ components:
         assignee:
           type: [string, "null"]
           description: "Who holds an epic or a ticket: the name of a user or of a live
-            agent of the project; user:<name> or agent:<name> where both have the name. Null or blank
+            agent, of the item's project first and else of any; user:<name> or agent:<name> where both have the name. Null or blank
             clears the assignee. The present holder restated is never refused."
         assigneeType:
           type: [string, "null"]
@@ -3160,7 +3337,7 @@ components:
           items:
             $ref: "#/components/schemas/WorkNeedWrite"
           description: "What an epic, a ticket, a feature or a task waits for (qits-1903),\
-            \ the whole list: each entry a work item of the same project and the status\
+            \ the whole list: each entry a work item of any project and the status\
             \ it must reach. Editable at every status, outside every scope freeze;\
             \ an empty array or null clears them. A transition never changes them."
         errorIssue:
@@ -3246,7 +3423,7 @@ components:
           description: "The item that answers for the drop, by qualified id (<projectSlug>-<n>)\
             \ or UUID: required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED,\
             \ refused with OBSOLETE, INVALID or WONT_DO and with any move not into\
-            \ DROPPED. It must name an item of the same project, never the item itself.\
+            \ DROPPED. It may name an item of any project, never the item itself.\
             \ Reopening clears it."
         reason:
           type: [string, "null"]
@@ -3302,8 +3479,8 @@ components:
           type: string
           description: "NO_REQUEST (no wrapper, no ledger row, or a PUSHED row naming\
             \ no request), IN_FLIGHT (the row names a request whose delivery has not\
-            \ ended), CLOSING (LIVE, or withdrawn as the empty wrapper: the platform\
-            \ moves the ticket to DONE) or UNPROVEN (the row ended without the ledger\
+            \ ended), CLOSING (LIVE, withdrawn as the empty wrapper, or the branch was\
+            \ given up: the platform moves the ticket to DONE) or UNPROVEN (the row ended without the ledger\
             \ proving an ending: only the git host can still close it)"
           enum:
           - NO_REQUEST
@@ -5467,10 +5644,10 @@ paths:
         notes:
         - "The state is one of STOPPED, STARTING, IDLE, BUSY or FAILED; the desk is listed first."
         examples:
-        - "qits projects agents list --project qits"
-        - "qits projects agents list --project qits -o json"
+        - "qits projects agents list"
+        - "qits projects agents list --project billing -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
         output:
           rows: agents
           columns: [name, surface, state, sessionId, commandId]
@@ -5533,10 +5710,10 @@ paths:
           or somebody else's."
         - "-o json prints the service's answer: commandId, sessionId, state, text, at."
         examples:
-        - "qits projects agents answer --project qits --name ui-builder"
-        - "qits projects agents answer --project qits --name ui-builder -o json"
+        - "qits projects agents answer --name ui-builder"
+        - "qits projects agents answer --project billing --name ui-builder -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
           name: { completes: projects agents list }
         output:
           columns: [at, state, commandId, sessionId]
@@ -5622,11 +5799,11 @@ paths:
           disturbs the front desk's session or queue."
         - "-o json prints the service's answer: commandId, state, delivered, queued, position."
         examples:
-        - "qits projects agents prompt --project qits --name ui-builder Pitch a calmer header."
-        - "qits projects agents prompt --project qits --name ui-builder -o json Mock the empty state."
+        - "qits projects agents prompt --name ui-builder Pitch a calmer header."
+        - "qits projects agents prompt --project billing --name ui-builder -o json Mock the empty state."
         args:
           body.text: { position: 1, words: true }
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
           name: { completes: projects agents list }
         output:
           columns: [delivered, queued, position, state, commandId]
@@ -5881,11 +6058,11 @@ paths:
           every project, and a line about another project ends with [project <slug>]."
         - "The table shows how many lines a message collected; -o json has each one."
         examples:
-        - "qits projects desk triggers --project qits"
-        - "qits projects desk triggers --project qits --limit 50"
-        - "qits projects desk triggers --project qits -o json"
+        - "qits projects desk triggers"
+        - "qits projects desk triggers --limit 50"
+        - "qits projects desk triggers -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
           limit: {}
         output:
           rows: messages
@@ -5994,10 +6171,10 @@ paths:
           else's."
         - "-o json prints the service's answer: commandId, sessionId, state, text, at."
         examples:
-        - "qits projects desk answer --project qits"
-        - "qits projects desk answer --project qits -o json"
+        - "qits projects desk answer"
+        - "qits projects desk answer -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
         output:
           columns: [at, state, commandId, sessionId]
           text: text
@@ -6074,12 +6251,12 @@ paths:
           schedule."
         - "-o json prints the service's answer: commandId, state, delivered, queued, position."
         examples:
-        - "qits projects desk prompt --project qits What is in flight right now?"
-        - "qits projects desk prompt --project qits -o json Summarise the open release requests"
-        - "qits projects desk prompt --project qits Run one pass of the delivery loop."
+        - "qits projects desk prompt What is in flight right now?"
+        - "qits projects desk prompt -o json Summarise the open release requests"
+        - "qits projects desk prompt Run one pass of the delivery loop."
         args:
           body.text: { position: 1, words: true }
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
         output:
           columns: [delivered, queued, position, state, commandId]
       parameters:
@@ -6336,21 +6513,6 @@ paths:
   /projects/api/projects/{projectId}/refinements:
     get:
       operationId: listProjectRefinements
-      x-qits-action:
-        version: 1
-        command: projects refinements
-        summary: "List a project's open refinement rooms, as the Refinement page does: the work item, its
-          label and the room's status."
-        notes:
-        - "`qits work --entity <item> refinement` acts on one room."
-        examples:
-        - "qits projects refinements --project qits"
-        - "qits projects refinements --project qits -o json"
-        args:
-          projectId: { option: --project, completes: projects list }
-        output:
-          rows: refinements
-          columns: [qualifiedId, label, runtimeStatus, runtimeError]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."
@@ -6745,7 +6907,9 @@ paths:
         \ (id, qualified id, state, approval state) and the verdict of the platform's\
         \ close rules — NO_REQUEST, IN_FLIGHT, CLOSING (the platform moves it to DONE)\
         \ or UNPROVEN (ended without proof on the ledger; only the git host can still\
-        \ close it). Asks the git host for no branch (only which repository is the\
+        \ close it). While the ticket's branch is under way in another project's wrapper,\
+        \ the row is that one's. Branches in repositories that are no wrapper are not\
+        \ looked at, and hold the ticket too. Asks the git host for no branch (only which repository is the\
         \ wrapper) and qits-release for each ticket's ledger row and request; when\
         \ qits-release cannot be read the whole answer is a 502. An unknown project\
         \ is a 404."
@@ -6820,6 +6984,69 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:system
+        - qits:agent
+  /projects/api/refinements:
+    get:
+      operationId: listRefinements
+      x-qits-action:
+        version: 1
+        command: projects refinements
+        summary: "List the open refinement rooms of all projects, or of one with --project: the work item, its
+          project, its label and the room's status."
+        notes:
+        - "`qits work --entity <item> refinement` acts on one room."
+        examples:
+        - "qits projects refinements"
+        - "qits projects refinements --project qits"
+        - "qits projects refinements --project qits -o json"
+        args:
+          project: { option: --project, completes: projects list }
+        output:
+          rows: refinements
+          columns: [qualifiedId, projectSlug, label, runtimeStatus, runtimeError]
+      summary: List the refinement rooms of all projects
+      description: "The open rooms of every project, or of one, oldest first (qits-5418). A credential bound to one
+        item sees only that item's room, as in a project's list."
+      parameters:
+      - name: project
+        description: "Only the rooms of this project: its slug, its name or its id."
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Refinements Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
         - qits:agent
   /projects/api/refinements/{id}:
     get:
@@ -8010,11 +8237,13 @@ paths:
     get:
       summary: List the work of all projects
       description: "The rows of GET /projects/api/projects/{project}/work of every\
-        \ project, flat and oldest first; projectSlug names the project of each. It\
+        \ project, flat and newest first; projectSlug names the project of each. It\
         \ needs at least one of archetype, status and assigneeId: the work of all\
         \ projects is never answered whole. The other filters and order are those\
         \ of one project's list. It answers at most limit items, 200 without one:\
-        \ the first after filtering and ordering. Every role that may read one project's work\
+        \ the first after filtering and ordering, and truncated says that it left some out. With assigneeId and without limit it answers all, also\
+        \ those at an end: qits-workspaces settles an agent's claims by this list, and what it leaves out\
+        \ loses its push right. Every role that may read one project's work\
         \ may read all."
       operationId: listWork
       parameters:
@@ -8047,15 +8276,15 @@ paths:
           type: string
         name: errorIssue
         in: query
-      - description: "At most this many items (1 to 200, by default 200), the first after\
-          \ filtering and ordering."
+      - description: "At most this many items (1 to 200, by default 200, and all with\
+          \ assigneeId), the first after filtering and ordering."
         schema:
           maximum: 200
           minimum: 1
           type: integer
         name: limit
         in: query
-      - description: "priority: the backlog order instead of oldest first — bugs first,\
+      - description: "priority: the backlog order instead of newest first — bugs first,\
           \ then priority (highest first), then oldest by createdAt, then id."
         schema:
           type: string
@@ -8157,7 +8386,7 @@ paths:
           description: "Every complaint about the body in one message: not an object,\
             \ no or an unknown archetype, a property the create schema does not list,\
             \ a missing required one, a value of the wrong shape, a parent of the\
-            \ wrong kind, a repository outside the project; or an assignee that names no user and no live agent of the project\
+            \ wrong kind, a repository outside the project; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -8341,7 +8570,7 @@ paths:
                 additionalProperties:
                   $ref: "#/components/schemas/TransitionedEntity"
         "400":
-          description: "Every violation of the stated post-state, in one message; or an assignee that names no user and no live agent of the project\
+          description: "Every violation of the stated post-state, in one message; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -8465,7 +8694,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/TransitionedEntity"
         "400":
-          description: "Every violation of the stated state, in one message; or an assignee that names no user and no live agent of the project\
+          description: "Every violation of the stated state, in one message; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -8606,7 +8835,7 @@ paths:
           description: "Every complaint about the body in one message: not an object,\
             \ empty, a property that is a move or server-owned or unknown, one the\
             \ archetype has no slot for, a null where the property cannot be cleared,\
-            \ a value of the wrong shape; or an assignee that names no user and no live agent of the project\
+            \ a value of the wrong shape; or an assignee that names no user and no live agent, or a name that several projects' agents have\
             \ (the message lists the names), or one of each"
           content:
             application/json:
@@ -9000,6 +9229,180 @@ paths:
         - qits:desk-admin
         - qits:agent
         - qits:system
+  /projects/api/work/stale-branches/sweep:
+    post:
+      summary: Remove the stale branches of finished work items
+      description: "The platform's clean-up. A branch that belongs by its name to a ticket or an epic (ticket/<id>, epic/<id>, or
+        that with -<suffix>), in a repository of any project, is removed when the item is DONE or DROPPED, main lacks commits of
+        it, and the newest of these is more than 14 days old. It stays while a release request that has not ended carries it,
+        while an agent works on it, and when anything needed to decide cannot be read. The git host keeps the last commit under
+        refs/qits/given-up/<branch>/<commit>; the item shows it among its given-up branches, and its thread has the way back,
+        without an event. One call removes a bounded number of branches and says whether there is more."
+      operationId: sweepStaleBranches
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaleBranchSweepRequest"
+        required: true
+      responses:
+        "200":
+          description: "What was removed, or would be, and why the others stay"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaleBranchSweepReport"
+        "400":
+          description: "No dryRun, or a limit that is not from 1 to 200; nothing is changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "409":
+          description: "SWEEP_RUNNING: another call removes stale branches now; nothing is changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: "COMMIT_NOT_KEPT: the git host deleted a branch and does not keep its last commit. The call ended at once.
+            The message names the commit, so that it can be pushed back within two weeks, and what was removed before. Do not
+            call again before the git host is repaired"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces does not say on which branches agents work; nothing is changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
+  /projects/api/work/{qualifiedId}/given-up-branches:
+    post:
+      summary: Give up one branch of a work item
+      description: "Says that the work of one branch of a ticket or an epic is never released. The git host deletes the branch
+        and keeps its last commit under refs/qits/given-up/<branch>/<commit>; the reason and the way to take it back land on the
+        item's thread. The release reminder and the move to DONE treat the branch as settled while it is gone. It works in every
+        status, DONE and DROPPED too. The same request again answers the same, also after an answer that was lost. A call that broke
+        off after the deletion is completed by the platform too, some minutes later. A branch that is pushed again counts as open
+        work, and can be given up again."
+      operationId: giveUpWorkBranch
+      x-qits-action:
+        version: 1
+        command: work branch give-up
+        summary: "Give up one branch of a ticket or an epic: its work is never released. The branch is deleted and its last commit
+          is kept."
+        notes:
+        - "Use it for a branch that holds commits nobody wants on main, so that the item can be DONE. Who may: the agent that
+          holds the item, the delivery desk of its project, a person with the admin role."
+        - "--branch is the item's own branch (ticket/<item>) unless you say another one: that name with a suffix. One call gives up
+          the branch in one repository."
+        - "The comment on the item's thread names the kept commit and the two git commands that take the branch back. A branch
+          that is pushed again is open work again."
+        - "Refusals: 400 no reason, or no branch of this item; 403 you may not; 404 an item, a repository or a branch it does not
+          know; 409 a feature or a task, a release request that carries the branch (move or withdraw it first), or a branch that
+          moved in the meantime; 502 the git host did not keep the commit, which the message names; 503 another service does not
+          answer: send the same request again."
+        examples:
+        - "qits work --entity qits-100 branch give-up --repository qits-ci-service --reason 'The other approach was released.'"
+        - "qits work --entity qits-100 branch give-up --repository qits-ci-service --branch ticket/qits-100-spike --reason 'Only a
+          trial.' -o json"
+        args:
+          qualifiedId: { option: --entity }
+          body.repository: { required: true }
+          body.branch: {}
+          body.reason: { required: true }
+        output:
+          columns: [givenUp.repository, givenUp.branch, givenUp.commit, givenUp.reason, givenUp.by, givenUp.at]
+      parameters:
+      - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GiveUpBranchRequest"
+        required: true
+      responses:
+        "200":
+          description: "The branch is given up: by this request, or by one before when the branch did not come back since"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GiveUpBranchAnswer"
+        "400":
+          description: "No reason or repository, a branch that is not one of this item, or a branch name for which the git host cannot be asked whether it keeps the commit; nothing is changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: "Not the agent that holds the item, not the delivery desk of its project and not a person with qits:admin; nothing is changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "NO_SUCH_ENTITY: no entity with this id. Without a code: the project has no such repository, or the repository no such branch"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "BRANCH_IN_RELEASE: a release request that has not ended carries the branch, the message names it. BRANCH_MOVED: somebody pushed in the meantime. Without a name: a feature or a task, which has no branch, or a refusal of the git host"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: "COMMIT_NOT_KEPT: the branch is deleted, but the git host does not keep its last commit; the message names it, so that it can be pushed back within two weeks"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-release, the git host or qits-workspaces does not answer; the message says whether anything was changed. The same request again is safe"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk
+        - qits:agent
   /projects/api/work/{qualifiedId}/children:
     get:
       summary: A work entity's children
@@ -10516,7 +10919,7 @@ paths:
           description: "No target; a move into DROPPED without an outcome; an outcome\
             \ or a supersededBy on a move not into DROPPED; DUPLICATE, RESOLVED_ELSEWHERE\
             \ or SUPERSEDED without supersededBy; OBSOLETE, INVALID or WONT_DO with\
-            \ one; or a supersededBy naming no item, an item of another project, or\
+            \ one; or a supersededBy naming no item, or\
             \ the item itself. Each names the rule"
           content:
             application/json:
@@ -10623,8 +11026,8 @@ paths:
 x-qits-action-groups:
   projects:
     summary: "The platform's projects: list shows them, delivery shows one's delivery desk, desk talks to
-      one's front desk, agents talks to one's named agents, refinements lists one's refinement
-      rooms, wrapper-closings shows where its VERIFIED tickets' wrapper closings stand, reconcile
+      one's front desk, agents talks to one's named agents, refinements lists the refinement
+      rooms of all or of one, wrapper-closings shows where its VERIFIED tickets' wrapper closings stand, reconcile
       reads one's project.yml again and re-asserts its domain, agent-capabilities shows what the
       agent harnesses can do."
   ideas:
@@ -10692,8 +11095,8 @@ x-qits-action-groups:
     - "An item can need other items: \"needs\" names each one and the status it must reach, such as
       qits-1897 at VERIFIED. It can also need a release request ({\"releaseRequest\":\"qits-ci-service-rr-12\"},
       met at FINALIZED), a branch ({\"repository\":\"qits-ci-service\",\"branch\":\"ticket/qits-12\"}, met when it
-      is live) and a date ({\"at\":\"2026-12-25T11:34:00Z\"}, with its zone, met when it has passed). A
-      request or a branch may be of another project; name a branch's with \"project\". An item whose needs are
+      is live) and a date ({\"at\":\"2026-12-25T11:34:00Z\"}, with its zone, met when it has passed). An
+      item, a request or a branch may be of another project; name a branch's with \"project\". An item whose needs are
       not all met is not dispatched from REFINED or READY_FOR_DEV. Its holder is told when the last one is
       met. A need whose request was withdrawn or whose branch was dropped can no longer be met: it is shown
       so, the holder and the desk are told, and it still holds the item. create and update write the whole
@@ -10724,7 +11127,7 @@ x-qits-action-groups:
       project, on one of any project. Any other agent credential is
       refused (HTTP 409)."
     - "An issue is one thing the delivery desk cannot resolve. Only the desk creates one; a person
-      resolves it (see create and status). Open ones: `qits work list --project <project>
+      resolves it (see create and status). Open ones, of all projects: `qits work list
       --archetype ISSUE --status OPEN`. Comment with `qits work comment create`."
   work comment:
     summary: "The comment thread of a work entity: create adds a comment, update edits one, delete removes

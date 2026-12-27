@@ -48,7 +48,8 @@ by the qitsEntityList, qitsEntity and qitsField directives (qits-2141). An eleme
 mark is design copy. Its connectivity holds the network it was shot on, the reads answered
 from the cache and the outbox. An entity map (format 2, qits-2140) lists each domain entity
 with the operations that carry it, each marked collection (a list) or single (one item).
-The Angular pieces are in the checkout of the project qits, yours or ../qits beside it:
+The Angular pieces are in the checkout of the project qits, yours or ../qits beside it
+(that one may be old: fetch in it and read origin/main):
   qitsResource (qits-2145): components/qits-integrations/qits-integrations-angular-jslib/projects/qits-integrations-angular/src/lib/resources/qits-resource.ts
   the data-mark directives: components/qits-integrations/qits-integrations-angular-jslib/projects/qits-integrations-angular/src/lib/data-marks/
   the theme tokens (--color-<token>, light and dark): components/qits-ui-components/qits-ui-components-jslib/projects/qits-spa-ui-components/src/theme.css

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -372,6 +374,39 @@ func TestTheCap(t *testing.T) {
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/2/ensure", f.admin, nil)
 }
 
+// Beyond the hour after its item is ready, a room whose agent went does not
+// count towards the cap, though it is there (qits-5413).
+func TestARoomWithoutAnAgentDoesNotCountTowardsTheCap(t *testing.T) {
+	f := setup(t)
+	var qids []string
+	for i := range refinement.SessionsMax + 1 {
+		qids = append(qids, f.item("alpha", "TICKET", fmt.Sprintf("t%d", i), "REPORTED"))
+	}
+	for _, qid := range qids[:refinement.SessionsMax] {
+		f.open(qid)
+	}
+	set := func(query string) {
+		t.Helper()
+		if _, err := f.env.Deps.DB.Exec(bg, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Its agent works on past the hour: the room counts, however long ago it was asked for.
+	set("update refinement set ready_since = now() - interval '2 hours', last_demand_at = now() - interval '9 hours'," +
+		" session_state = 'RUNNING' where id = 1")
+	if code, _ := f.call("POST", "/work/"+qids[4]+"/refinement", f.admin, nil); code != 409 {
+		t.Fatal(code)
+	}
+	// Its agent stopped long ago, it does not, though the keeper did not forget its demand yet.
+	set("update refinement set session_state = 'STOPPED' where id = 1")
+	f.open(qids[4])
+	set("update refinement set last_demand_at = null where id = 1") // as the desk's keeper does once it removed the agent
+	// Opened again, it needs room as any other.
+	if code, _ := f.call("POST", "/refinements/1/ensure", f.admin, nil); code != 409 {
+		t.Fatal(code)
+	}
+}
+
 func TestSessionAndDiscard(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
@@ -513,7 +548,95 @@ func TestAccess(t *testing.T) {
 	}
 }
 
-// The work APIs discard the room of an item that resolves or is deleted.
+// roomAgents is a desk whose rooms have these agents, by qualified id.
+type roomAgents struct {
+	app.NoDesk
+	of map[string]string
+}
+
+func (d roomAgents) RoomAgent(_ context.Context, _, qualifiedID string) *string {
+	if a, ok := d.of[qualifiedID]; ok {
+		return &a
+	}
+	return nil
+}
+
+func (d roomAgents) RoomAgents(context.Context, []string) map[string]string { return d.of }
+
+// The rooms of all projects are those of each project's list, for every caller (qits-5418).
+func TestTheRoomsOfAllProjects(t *testing.T) {
+	f := setup(t)
+	f.env.Deps.Desk = roomAgents{of: map[string]string{"alpha-2": "agent-u", "beta-1": "agent-v"}}
+	wrapper := "beta-beta"
+	f.gh.Repos = append(f.gh.Repos, githost.Repository{ID: "r-beta", ProjectSlug: "beta", Name: &wrapper})
+	if list := f.must(200, "GET", "/refinements", f.admin, nil)["refinements"].([]any); len(list) != 0 {
+		t.Fatal("no room is open", list)
+	}
+	f.item("alpha", "TICKET", "t", "REPORTED")
+	f.item("alpha", "TICKET", "u", "REPORTED")
+	f.item("beta", "TICKET", "v", "REPORTED")
+	for _, qid := range []string{"alpha-1", "beta-1", "alpha-2"} {
+		f.open(qid)
+	}
+	rooms := func(bearer, path string) []any {
+		t.Helper()
+		return f.must(200, "GET", path, bearer, nil)["refinements"].([]any)
+	}
+	of := func(bearer, path string, want ...string) {
+		t.Helper()
+		got := []string{}
+		for _, r := range rooms(bearer, path) {
+			room := r.(map[string]any)
+			got = append(got, fmt.Sprint(room["qualifiedId"], " of ", room["projectSlug"]))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", path, got, want)
+		}
+	}
+	of(f.admin, "/refinements", "alpha-1 of alpha", "beta-1 of beta", "alpha-2 of alpha")
+	for _, named := range []string{"p-alpha", "alpha"} {
+		of(f.admin, "/refinements?project="+named, "alpha-1 of alpha", "alpha-2 of alpha")
+	}
+	f.refused(404, "Project not found: nobody", "GET", "/refinements?project=nobody", f.admin, nil)
+	all := rooms(f.admin, "/refinements")
+	single := append(rooms(f.admin, "/projects/p-alpha/refinements"), rooms(f.admin, "/projects/p-beta/refinements")...)
+	if want := []any{single[0], single[2], single[1]}; !reflect.DeepEqual(all, want) {
+		t.Errorf("a room is shown as in its project's list: %v, want %v", all, want)
+	}
+	if room := f.must(200, "GET", "/refinements/2", f.admin, nil)["refinement"]; !reflect.DeepEqual(all[1], room) {
+		t.Errorf("a room is shown as alone: %v, want %v", all[1], room)
+	}
+	for path, want := range map[string][]any{"/refinements": {nil, "agent-v", "agent-u"}, "/projects/p-alpha/refinements": {nil, "agent-u"}} {
+		got := []any{}
+		for _, r := range rooms(f.admin, path) {
+			got = append(got, r.(map[string]any)["agentId"])
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the rooms' agents are %v, want %v", path, got, want)
+		}
+	}
+	// A credential bound to one item sees that item's room only, by either id.
+	for _, entity := range []string{"u", "alpha-2"} {
+		bound := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha", "entity": entity}, "qits:agent")
+		of(bound, "/refinements", "alpha-2 of alpha")
+		of(bound, "/refinements?project=alpha", "alpha-2 of alpha")
+		of(bound, "/refinements?project=beta")
+	}
+	agent := f.env.Idp.MintClaims(t, map[string]any{"project": "p-beta"}, "qits:agent")
+	of(agent, "/refinements?project=alpha", "alpha-1 of alpha", "alpha-2 of alpha")
+	of(agent, "/refinements", "alpha-1 of alpha", "beta-1 of beta", "alpha-2 of alpha")
+	desk := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha"}, "qits:desk")
+	if code, _ := f.call("GET", "/refinements", desk, nil); code != http.StatusForbidden {
+		t.Error("the desk reads no list of rooms", code)
+	}
+	// A room whose project is deleted is not listed.
+	if _, err := f.env.Deps.DB.Exec(bg, "update refinement set project_id = 'p-gone' where entity_id = 'v'"); err != nil {
+		t.Fatal(err)
+	}
+	of(f.admin, "/refinements", "alpha-1 of alpha", "alpha-2 of alpha")
+}
+
+// The work APIs discard the room of an item that closes or is deleted.
 func TestResolvedAndDeletedItemsLoseTheirRoom(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
@@ -570,6 +693,15 @@ func TestPutAndBatchTransitionDiscardTheRoomOfAResolvedItem(t *testing.T) {
 		t.Fatal("a batch transition that resolves the item discards its room")
 	}
 
+	open, openID := ticket("Open")
+	if _, err := f.env.Deps.DB.Exec(bg, "update entity set status = 'IMPLEMENTING' where id = $1", openID); err != nil {
+		t.Fatal(err)
+	}
+	f.must(200, "POST", "/work/transition", f.admin, map[string]any{open: at("Open", "IMPLEMENTED")})
+	if _, err := f.q.GetRefinementByEntity(bg, openID); err != nil {
+		t.Fatal("a batch to IMPLEMENTED keeps the room", err)
+	}
+
 	kept, keptID := ticket("Kept")
 	f.must(200, "POST", "/work/transition", f.admin, map[string]any{kept: at("Kept, reworded", "REPORTED")})
 	if code, _ := f.call("POST", "/work/transition", f.admin, map[string]any{kept: at("Kept, reworded", "DONE")}); code < 400 {
@@ -586,7 +718,8 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 	f.open(qid)
 	f.env.Deps.DB.Close()
 	for _, c := range [][2]string{{"GET", "/refinements/1"}, {"POST", "/work/" + qid + "/refinement"},
-		{"GET", "/work/" + qid + "/refinement"}, {"GET", "/projects/p-alpha/refinements"}} {
+		{"GET", "/work/" + qid + "/refinement"}, {"GET", "/projects/p-alpha/refinements"},
+		{"GET", "/refinements"}, {"GET", "/refinements?project=alpha"}} {
 		if code, _ := f.call(c[0], c[1], f.admin, nil); code != http.StatusInternalServerError {
 			t.Errorf("%s %s: %d", c[0], c[1], code)
 		}

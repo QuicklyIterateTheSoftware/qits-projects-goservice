@@ -44,7 +44,7 @@
     },
     "assignee": {
       "type": "string",
-      "description": "Who holds it: the name of a user or of a live agent of the project. A name both have is written user:<name> or agent:<name>."
+      "description": "Who holds it: the name of a user or of a live agent, of the item's project first and else of any. A name both have is written user:<name> or agent:<name>."
     },
     "assigneeType": {
       "type": "string",
@@ -69,7 +69,7 @@
     },
     "supersededBy": {
       "type": "string",
-      "description": "The id of the item a DROPPED entity names as what answers for it: the duplicate it repeats, the item whose change resolved it, or the successor that replaced it. Required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED, refused with the other three; an item of the same project, never the entity itself."
+      "description": "The id of the item a DROPPED entity names as what answers for it: the duplicate it repeats, the item whose change resolved it, or the successor that replaced it. Required with outcome DUPLICATE, RESOLVED_ELSEWHERE or SUPERSEDED, refused with the other three; an item of any project, never the entity itself."
     },
     "outcome": {
       "type": "string",

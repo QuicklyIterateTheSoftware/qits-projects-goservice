@@ -240,6 +240,114 @@
     {
       "comments": {
         "references": {
+          "qits-call": {
+            "app": "qits-release-service",
+            "operationId": "getReleaseRequest"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "event": "DeskWaitClosed",
+            "kind": "event"
+          }
+        }
+      },
+      "description": "DeskWaitClosed: getReleaseRequest the request of a wait",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a release request named by its readable ids",
+          "params": {
+            "projectId": "contract",
+            "qualifiedId": "csa-rr-1",
+            "repoId": "contract-suite-app",
+            "requestId": "csa-rr-1"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "expression": "/release/api/repositories/-/release-requests/${requestId}",
+            "type": "ProviderState"
+          }
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "GET",
+        "path": "/release/api/repositories/-/release-requests/csa-rr-1"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "request": {
+              "projectSlug": "contract",
+              "qualifiedId": "csa-rr-1",
+              "state": "FOLDED"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.request.projectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.qualifiedId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.request.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
           "qits-event": {
             "app": "qits-release-service",
             "event": "ReleaseRequestStalled",

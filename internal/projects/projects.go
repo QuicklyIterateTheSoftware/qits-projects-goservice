@@ -286,10 +286,16 @@ func validRecordValue(v string) bool {
 	return true
 }
 
+// worktreesFolder is the folder in which `qits worktree` makes the worktrees of
+// items. It is beside the projects' checkouts, /workspace/base/<slug>, so no
+// project may have its name (qits-5400).
+const worktreesFolder = "worktrees"
+
 // resolveSlug validates a given slug or derives one from the name (Java
 // ProjectService.resolveSlug): a given one that is taken is a 409, a derived
-// one takes the next free -2, -3, …. No slug is reserved: every address
+// one takes the next free -2, -3, …. No slug is reserved for an address: each
 // carries its project (<app>.<slug>.<domain>), so none can clash (qits-4762).
+// Only worktreesFolder is.
 func (s Service) resolveSlug(ctx context.Context, q *store.Queries, name, slug, projectID string) (string, error) {
 	if strings.TrimSpace(slug) == "" {
 		return s.nextFree(ctx, q, Slugify(name, projectID))
@@ -299,6 +305,10 @@ func (s Service) resolveSlug(ctx context.Context, q *store.Queries, name, slug, 
 		return "", app.Errorf(http.StatusBadRequest, "Invalid project slug '%s': must be 1-40 characters of lowercase letters, digits and "+
 			"inner dashes (no leading or trailing dash). It becomes a git path segment and a forge repository name, so it must "+
 			"survive both unchanged.", trimmed)
+	}
+	if trimmed == worktreesFolder {
+		return "", app.Errorf(http.StatusBadRequest, "The slug '%s' is reserved: a workspace holds the worktrees of its items in a "+
+			"folder of that name, beside the checkouts of the projects. Choose another.", trimmed)
 	}
 	taken, err := q.ProjectSlugTaken(ctx, trimmed)
 	if err != nil {
@@ -314,6 +324,9 @@ func (s Service) resolveSlug(ctx context.Context, q *store.Queries, name, slug, 
 
 func (s Service) nextFree(ctx context.Context, q *store.Queries, base string) (string, error) {
 	free := func(c string) (bool, error) {
+		if c == worktreesFolder {
+			return false, nil
+		}
 		taken, err := q.ProjectSlugTaken(ctx, c)
 		return !taken, err
 	}

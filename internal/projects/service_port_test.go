@@ -67,7 +67,7 @@ func TestStandingAgentsOnTheWireAreAList(t *testing.T) {
 // already hold.
 func TestSlugRules(t *testing.T) {
 	env := testkit.Start(t)
-	// No slug is reserved (qits-4762), neither a given nor a derived one.
+	// No slug is reserved for an address (qits-4762), neither a given nor a derived one.
 	for _, slug := range []string{"registry", "node", "dev"} {
 		if p := create(t, env, "The "+slug, slug); p.Slug != slug {
 			t.Fatalf("%s: %s", slug, p.Slug)
@@ -75,6 +75,10 @@ func TestSlugRules(t *testing.T) {
 	}
 	if p := create(t, env, "Docs", ""); p.Slug != "docs" {
 		t.Fatalf("docs: %s", p.Slug)
+	}
+	// The folder of the items' worktrees lies beside the projects' checkouts (qits-5400).
+	if p := create(t, env, "Worktrees", ""); p.Slug != "worktrees-2" {
+		t.Fatalf("worktrees: %s", p.Slug)
 	}
 	// A derived slug at the length cap is cut to make room for its suffix,
 	// without leaving a dash before it.

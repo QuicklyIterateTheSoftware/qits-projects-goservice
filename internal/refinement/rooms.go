@@ -21,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -62,7 +63,7 @@ var kindOf = map[string]string{
 type Rooms struct{ D *app.Deps }
 
 // Attach wires the rooms into d: the figures an epic's dossier inlines, the
-// discard of a resolved or deleted item's room, and the room events each
+// discard of a closed or deleted item's room, and the room events each
 // debounced hint announces. main and the test kit call it before serving.
 func Attach(d *app.Deps) {
 	r := Rooms{D: d}
@@ -172,10 +173,16 @@ func (r Rooms) reachWrite(ctx context.Context, c caller.Caller, raw string) (Roo
 	return room, err
 }
 
-// wanted: somebody asked for the room's session within the idle window,
-// or the idle rule is off (Java RefinementSessions.wantsRunning).
+// Wanted is the rule whether the room wants its agent, which the limit of
+// SessionsMax and the desk go by.
+func Wanted(d config.Desk, room Room, now time.Time) bool {
+	up := room.SessionState != nil && *room.SessionState != "STOPPED"
+	return d.RoomWanted(room.LastDemandAt, room.ReadySince, up, now)
+}
+
+// wanted: the room wants its session (Java RefinementSessions.wantsRunning).
 func (r Rooms) wanted(room Room, now time.Time) bool {
-	return r.D.Config.Desk.Recent(room.LastDemandAt, now)
+	return Wanted(r.D.Config.Desk, room, now)
 }
 
 // running are the project's rooms that want their session.
@@ -433,7 +440,7 @@ func (r Rooms) discard(ctx context.Context, room Room) error {
 }
 
 // DiscardOf discards the item's room, when it has one (Java
-// EntityResolutions): before a move that resolves the item, and before its
+// EntityResolutions): when the item is DONE or DROPPED, and before its
 // delete.
 func (r Rooms) DiscardOf(ctx context.Context, entityID string) {
 	room, err := r.ofEntity(ctx, entityID)
@@ -443,7 +450,7 @@ func (r Rooms) DiscardOf(ctx context.Context, entityID string) {
 		}
 		return
 	}
-	r.D.Log.Info("discarding the refinement room of a resolved or deleted work item", "entity", entityID, "refinement", room.ID)
+	r.D.Log.Info("discarding the refinement room of a closed or deleted work item", "entity", entityID, "refinement", room.ID)
 	if err := r.discard(ctx, room); err != nil {
 		r.D.Log.Warn("could not discard a refinement room", "refinement", room.ID, "error", err)
 	}
@@ -456,6 +463,17 @@ type (
 
 // view is the room as the APIs answer it (Java RefinementService.view).
 func (r Rooms) view(ctx context.Context, room Room) Dto {
+	slug := resolve.SlugOf(ctx, r.q(), room.ProjectID)
+	qualified := r.qualified(ctx, room.EntityID, slug)
+	var agent *string
+	if qualified != nil {
+		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
+	}
+	return r.dto(room, slug, qualified, agent)
+}
+
+// dto is the room with the names read for it; slug is "" when its project has none.
+func (r Rooms) dto(room Room, slug string, qualified, agent *string) Dto {
 	now := r.D.Clock()
 	status := "STOPPED"
 	switch {
@@ -465,15 +483,9 @@ func (r Rooms) view(ctx context.Context, room Room) Dto {
 		status = "STARTING"
 	}
 	var project, repository *string
-	slug := resolve.SlugOf(ctx, r.q(), room.ProjectID)
 	if slug != "" {
 		wrapper := githost.WrapperName(slug)
 		project, repository = &slug, &wrapper
-	}
-	qualified := r.qualified(ctx, room.EntityID, slug)
-	var agent *string
-	if qualified != nil {
-		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
 	}
 	return Dto{ID: room.ID, QualifiedID: qualified,
 		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
@@ -491,15 +503,70 @@ func (r Rooms) list(ctx context.Context, c caller.Caller, projectID string) ([]D
 	if err != nil {
 		return nil, err
 	}
+	return r.views(ctx, c, rooms)
+}
+
+// listAll is the rooms of every project the caller sees, oldest first (qits-5418): those that the lists of
+// the single projects have.
+func (r Rooms) listAll(ctx context.Context, c caller.Caller) ([]Dto, error) {
+	rooms, err := r.q().ListRefinements(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.views(ctx, c, rooms)
+}
+
+// views are those of rooms the caller sees. What they name is read once for all of them. A room whose
+// project is gone is in no list.
+func (r Rooms) views(ctx context.Context, c caller.Caller, rooms []Room) ([]Dto, error) {
 	out := []Dto{}
+	if len(rooms) == 0 {
+		return out, nil
+	}
+	var projects, items []string
 	for _, room := range rooms {
-		item, err := r.claimed(ctx, c, room.EntityID)
-		if err != nil {
-			return nil, err
+		projects, items = append(projects, room.ProjectID), append(items, room.EntityID)
+	}
+	named, err := r.q().ProjectSlugs(ctx, projects)
+	if err != nil {
+		return nil, err
+	}
+	slugs := map[string]string{}
+	for _, p := range named {
+		slugs[p.ID] = p.Slug
+	}
+	entities, err := r.q().EntityNames(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	qualified := map[string]string{}
+	for _, e := range entities {
+		if e.Number > 0 {
+			qualified[e.ID] = *resolve.Qualified(e.Slug, e.Number)
 		}
-		if access.SeesEntity(c, item.ID, item.QualifiedID) {
-			out = append(out, r.view(ctx, room))
+	}
+	var seen []Room
+	var ids []string
+	for _, room := range rooms {
+		id, named := qualified[room.EntityID]
+		if _, there := slugs[room.ProjectID]; !there || !access.SeesEntity(c, room.EntityID, id) {
+			continue
 		}
+		seen = append(seen, room)
+		if named {
+			ids = append(ids, id)
+		}
+	}
+	agents := r.D.Desks().RoomAgents(ctx, ids)
+	for _, room := range seen {
+		var item, agent *string
+		if id, ok := qualified[room.EntityID]; ok {
+			item = &id
+			if a, ok := agents[id]; ok {
+				agent = &a
+			}
+		}
+		out = append(out, r.dto(room, slugs[room.ProjectID], item, agent))
 	}
 	return out, nil
 }

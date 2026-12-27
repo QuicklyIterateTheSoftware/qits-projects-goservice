@@ -69,6 +69,34 @@ func (s *Service) RoomAgent(ctx context.Context, projectID, qualifiedID string) 
 	return &a.AgentID
 }
 
+// RoomAgents is RoomAgent of many items at once, of any project. A qualified id is of one project, so the
+// agent's name is too.
+func (s *Service) RoomAgents(ctx context.Context, qualifiedIDs []string) map[string]string {
+	if s.Runner == nil || len(qualifiedIDs) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(qualifiedIDs))
+	for _, id := range qualifiedIDs {
+		names = append(names, roomAgent(id))
+	}
+	rows, err := s.q().ListRunnerAgentsNamed(ctx, names)
+	if err != nil {
+		s.D.Log.Warn("could not read the agents of the refinement rooms", "error", err)
+		return nil
+	}
+	byName := map[string]string{}
+	for _, a := range rows {
+		byName[a.Name] = a.AgentID
+	}
+	out := map[string]string{}
+	for i, id := range qualifiedIDs {
+		if agent, ok := byName[names[i]]; ok {
+			out[id] = agent
+		}
+	}
+	return out
+}
+
 const notThere = "qits-workspaces has not started this agent yet."
 
 // tell hands the agent name text.

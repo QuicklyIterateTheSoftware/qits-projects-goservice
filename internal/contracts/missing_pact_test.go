@@ -35,7 +35,8 @@ const (
 // The missing files are asked for by the repository's id: no recording has them
 // by its name. The agent configuration's recording holds the project's id
 // where this service sends its slug. Not bound, for want of a recording: the
-// no-such-project of a slug; and a branch's ahead, which is null for main.
+// no-such-project of a slug; and a branch's ahead, which is null for
+// main: the sweep of the stale branches keeps a branch without it.
 func githostPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, githostgoldenmasters.FS, "qits-githost-goservice")
 	client := func(base string) *githost.Client { return &githost.Client{BaseURL: base, HTTP: http.DefaultClient} }
@@ -77,6 +78,48 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 				branches, err := client(base).ListBranches(ctx, op.Params["project"], op.Params["repository"])
 				if err == nil && (len(branches) != 1 || branches[0].Name == "" || branches[0].Sha == "") {
 					err = fmt.Errorf("the branches read %+v", branches)
+				}
+				return err
+			}},
+		// Giving up a branch (qits-5025).
+		contracts.GoldenRow{Trigger: contracts.OnOperation("giveUpWorkBranch"), State: "a repository with a side branch, asked for by its name",
+			OperationID: "getBranch", Client: githostClient, Consumes: []string{"sha"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				_, err := client(base).BranchHead(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["branch"])
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.SweepGivenUp"), State: "a repository without the given branch",
+			OperationID: "getBranch", Client: githostClient, Consumes: []string{"error"}, Exact: []string{"error"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				if _, err := client(base).BranchHead(ctx, "", op.Params["repositoryId"], op.Params["branch"]); !errors.Is(err, githost.ErrNotFound) {
+					return fmt.Errorf("the branch does not read as gone: %v", err)
+				}
+				return nil
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("giveUpWorkBranch"), State: "a repository with a branch to give up, asked for by its name",
+			OperationID: "deleteBranch", Client: githostClient,
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				return client(base).GiveUpBranch(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["branch"], op.Params["sha"])
+			}},
+		// Whether the commit is kept. The recording asks about main, this service
+		// about the ref that keeps it.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("giveUpWorkBranch"), State: "a repository whose main contains a commit, asked for by its name",
+			OperationID: "containsCommit", Client: githostClient, Consumes: []string{"contains"}, Exact: []string{"contains"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				kept, err := client(base).Contains(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["commit"], op.Params["in"])
+				if err == nil && !kept {
+					err = errors.New("the commit does not read as kept")
+				}
+				return err
+			}},
+		// When the commits of a branch were made (qits-5441). The sweep of the
+		// stale branches asks by the commit, the recording by the branch.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("sweepStaleBranches"), State: "a repository with a branch off main, asked for by its name",
+			OperationID: "listBranchCommits", Client: githostClient, Consumes: []string{"parent", "commits[].hash", "commits[].date"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				commits, err := client(base).UnmergedCommits(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["branch"])
+				if err == nil && (len(commits) == 0 || commits[0].Hash == "" || commits[0].Date.IsZero()) {
+					err = fmt.Errorf("the commits read %+v", commits)
 				}
 				return err
 			}},
@@ -251,6 +294,17 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 				r, err := needed(base, op)
 				if err == nil && (r == nil || r.QualifiedID != op.Params["requestId"] || r.State == "" || len(r.Branches) == 0) {
 					err = fmt.Errorf("the needed request reads %+v", r)
+				}
+				return err
+			}},
+		// The project of the request that a wait of the desk was about (qits-5450).
+		contracts.GoldenRow{Trigger: contracts.OnEvent("DeskWaitClosed"), State: "a release request named by its readable ids",
+			OperationID: "getReleaseRequest", Client: releaseClient, Query: map[string]string{}, Variant: "the request of a wait",
+			Consumes: []string{"request.qualifiedId", "request.state", "request.projectSlug"},
+			Call: func(_ context.Context, base string, op contracts.Operation) error {
+				r, err := needed(base, op)
+				if err == nil && (r == nil || r.QualifiedID != op.Params["requestId"] || r.ProjectSlug == "") {
+					err = fmt.Errorf("the request of a wait reads %+v", r)
 				}
 				return err
 			}},

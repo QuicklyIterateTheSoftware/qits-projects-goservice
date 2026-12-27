@@ -1,0 +1,30 @@
+{
+  "refinements": [
+    {
+      "id": 1,
+      "qualifiedId": "contract-00000001-1",
+      "projectSlug": "contract-00000001",
+      "repositoryName": "contract-00000001-contract-00000001",
+      "label": "refining-export-invoices-as-csv",
+      "runtimeStatus": "STARTING",
+      "runtimeError": null,
+      "agentActivity": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "sessionId": null,
+      "commandId": null
+    },
+    {
+      "id": 2,
+      "qualifiedId": "contract-00000002-1",
+      "projectSlug": "contract-00000002",
+      "repositoryName": "contract-00000002-contract-00000002",
+      "label": "refining-export-invoices-as-csv",
+      "runtimeStatus": "STARTING",
+      "runtimeError": null,
+      "agentActivity": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "sessionId": null,
+      "commandId": null
+    }
+  ]
+}

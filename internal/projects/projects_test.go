@@ -143,6 +143,7 @@ func TestCreateRefusals(t *testing.T) {
 		{"bad value", dns("a.example.test", "CNAME", "a b"), 400, "Invalid dns value for CNAME record"},
 		{"blank value", dns("a.example.test", "A", " "), 400, "Invalid dns value"},
 		{"bad slug", body("x", "-bad"), 400, "Invalid project slug '-bad'"},
+		{"reserved slug", body("x", "worktrees"), 400, "The slug 'worktrees' is reserved"},
 		{"taken slug", body("x", "taken"), 409, "The slug 'taken' already names another project."},
 		{"not JSON", "{", 400, ""},
 	} {

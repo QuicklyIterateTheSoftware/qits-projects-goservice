@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,7 +101,7 @@ type Deps struct {
 	// epic's dossier to inline; nil is NoFigures, which knows no room.
 	// refinement.Attach sets it.
 	Figures Figures
-	// Refinements discards the refinement room of a work item that resolves
+	// Refinements discards the refinement room of a work item that closes
 	// or is deleted; nil is NoRooms, which knows none. refinement.Attach
 	// sets it.
 	Refinements Rooms
@@ -143,7 +144,7 @@ func (d *Deps) Agents() Workspaces {
 }
 
 // Workspaces is what this service asks and tells qits-workspaces.
-// *workspaces.Client is one. No method but ReadAgents and AdhocAgent fails:
+// *workspaces.Client is one. No method but ReadAgents, AgentBranches and AdhocAgent fails:
 // each logs what goes wrong and answers empty.
 type Workspaces interface {
 	// AgentsFor are the agents of the work items, removed ones too.
@@ -151,6 +152,9 @@ type Workspaces interface {
 	// ReadAgents is AgentsFor for a caller that must tell no agent from an
 	// answer it did not get.
 	ReadAgents(ctx context.Context, items []workspaces.Item) ([]workspaces.Agent, error)
+	// AgentBranches are the names of the branches that the ACTIVE agents of
+	// every project stand on, or pushed after since.
+	AgentBranches(ctx context.Context, since time.Time) (map[string]bool, error)
 	// WorkOf is the work item an agent works on, by its qualified id or its
 	// technical one; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
@@ -204,7 +208,7 @@ func (d *Deps) Sources() Figures {
 }
 
 // Rooms are the refinement rooms as the work APIs need them (Java
-// EntityResolutions): the room of an item that resolves or is deleted goes
+// EntityResolutions): the room of an item that closes or is deleted goes
 // first. DiscardOf never fails: it logs what goes wrong.
 type Rooms interface {
 	DiscardOf(ctx context.Context, entityID string)
@@ -243,6 +247,8 @@ type Desk interface {
 	// RoomAgent is the agent at qits-workspaces that runs the refinement
 	// session of the item with this qualified id; nil when none does.
 	RoomAgent(ctx context.Context, projectID, qualifiedID string) *string
+	// RoomAgents is RoomAgent of many items at once, of any project, by the qualified ids it is given.
+	RoomAgents(ctx context.Context, qualifiedIDs []string) map[string]string
 	// RoomsChanged: a refinement room of the project opened, went, or its
 	// session became wanted or not.
 	RoomsChanged(ctx context.Context, projectID string)
@@ -257,6 +263,9 @@ type NoDesk struct{}
 
 // RoomAgent finds none.
 func (NoDesk) RoomAgent(context.Context, string, string) *string { return nil }
+
+// RoomAgents finds none.
+func (NoDesk) RoomAgents(context.Context, []string) map[string]string { return nil }
 
 // RoomsChanged does nothing.
 func (NoDesk) RoomsChanged(context.Context, string) {}
@@ -284,6 +293,11 @@ func (NoWorkspaces) AgentsFor(context.Context, []workspaces.Item) []workspaces.A
 // ReadAgents answers none.
 func (NoWorkspaces) ReadAgents(context.Context, []workspaces.Item) ([]workspaces.Agent, error) {
 	return nil, nil
+}
+
+// AgentBranches is an error: nobody can say.
+func (NoWorkspaces) AgentBranches(context.Context, time.Time) (map[string]bool, error) {
+	return nil, errors.New("qits-workspaces is not configured")
 }
 
 // WorkOf answers none.
@@ -338,23 +352,36 @@ type ItemBranch struct {
 }
 
 // VerifiedItem is a work item that reached VERIFIED, and what its agents
-// pushed.
+// pushed, in one project: an item with branches in several is asked for once
+// in each (qits-5428).
 type VerifiedItem struct {
 	ItemID, QualifiedID, Archetype, ProjectID string
 	// WrapperRepositoryID and WrapperBranch are the item's wrapper branch.
 	WrapperRepositoryID, WrapperBranch string
 	// Branches are the branches its agents pushed in its scope: the
-	// wrapper branch or <wrapper branch>-*, in a repository of its project.
+	// wrapper branch or <wrapper branch>-*, in a repository of ProjectID.
 	// The ones the githost lists in that scope are qits-release's to add.
 	Branches []ItemBranch
 	// OutOfScope are the branches its agents pushed outside that scope:
 	// not released, only named on the thread.
 	OutOfScope []string
+	// GivenUp are the branches somebody gave up (qits-5025). One of them that
+	// is gone needs no release; one that is there again is like any other.
+	GivenUp []ItemBranch
 	// ProjectSlug and Repositories are the project's slug and all its
 	// repositories, their names by id, as the githost has them: "" for one
 	// without a name.
 	ProjectSlug  string
 	Repositories map[string]string
+	// InProject is the slug of ProjectID when that is not the item's own
+	// project: the sentences name it then. "" is the item's own.
+	InProject string
+	// Elsewhere: the item has, or may have, branches in other projects, which
+	// are asked for apart. So nothing left here is not nothing left of it.
+	Elsewhere bool
+	// Listed are branches of the item that the delivery ledger names in the
+	// project. They are only looked at, unless they are in Branches too.
+	Listed []ItemBranch
 	// Requester asks for the releases: who moved the item.
 	Requester string
 	// ReadOnly: nothing is asked for, the branches are only read.
@@ -362,6 +389,23 @@ type VerifiedItem struct {
 	// Again: nobody moved the item now, the periodic pass asks. A request
 	// that was withdrawn is not opened again then.
 	Again bool
+}
+
+// BranchOfItem tells whether branch belongs, by its name, to the work item
+// with this wrapper branch: it is that branch, or <wrapper branch>-<at least
+// one character>. ticket/x-54 has ticket/x-54-pact, never ticket/x-540.
+func BranchOfItem(wrapperBranch, branch string) bool {
+	suffix, ok := strings.CutPrefix(branch, wrapperBranch)
+	return ok && wrapperBranch != "" && (suffix == "" || len(suffix) > 1 && suffix[0] == '-')
+}
+
+// ListedBranch is a row of qits-release's delivery ledger: a branch of a work
+// item in a repository of any project, and where it stands.
+type ListedBranch struct {
+	ProjectID, RepositoryID, Branch string
+	// Repository is the repository's name, or its id.
+	Repository string
+	Row        WrapperRow
 }
 
 // WrapperEnding is how the wrapper release request carrying a ticket's
@@ -450,6 +494,10 @@ type ReleaseRequests interface {
 	// branch a release request carries, or whose commit is released, is not
 	// asked for again.
 	ReleaseVerified(ctx context.Context, item VerifiedItem) (Released, error)
+	// ItemBranches are the branches of the work item with this wrapper branch
+	// (BranchOfItem), in every project, as the delivery ledger names them: each
+	// one that was ever pushed, also when nobody asked for its release.
+	ItemBranches(ctx context.Context, wrapperBranch string) ([]ListedBranch, error)
 	// OpenCarrying is the qualified id of the open release request (any
 	// state but FINALIZED) of repositoryID that names branch as a source;
 	// "" for none.
@@ -477,6 +525,8 @@ type ReleaseRequests interface {
 // NeededRequest is a release request that a work item needs, as it stands.
 type NeededRequest struct {
 	QualifiedID, State, Detail string
+	// ProjectSlug is the slug of the request's project.
+	ProjectSlug string
 	// SupersededBy is the qualified id of the request that took the branches of
 	// an OBSOLETE one over; "" for none.
 	SupersededBy string
@@ -533,6 +583,11 @@ type NoReleases struct{}
 // ReleaseVerified answers ErrUnknown.
 func (NoReleases) ReleaseVerified(context.Context, VerifiedItem) (Released, error) {
 	return Released{}, ErrUnknown
+}
+
+// ItemBranches answers ErrUnknown.
+func (NoReleases) ItemBranches(context.Context, string) ([]ListedBranch, error) {
+	return nil, ErrUnknown
 }
 
 // OpenCarrying answers ErrUnknown.
@@ -598,8 +653,8 @@ func (d *Deps) Clock() time.Time {
 	return now().UTC().Truncate(time.Microsecond)
 }
 
-// Githost reads what this service needs of the githost. *githost.Client is
-// one.
+// Githost is what this service needs of the githost, the row of a repository
+// and its files, and the giving up of a branch. *githost.Client is one.
 type Githost interface {
 	// Repository is the row of the repository with this id;
 	// githost.ErrNotFound when there is none.
@@ -609,6 +664,18 @@ type Githost interface {
 	// File is one text file at rev of the project's repository with this name;
 	// githost.ErrNotFound when it is not there.
 	File(ctx context.Context, slug, repository, rev, path string) (string, error)
+	// BranchHead is the commit a branch stands at; githost.ErrNotFound when
+	// the repository has no such branch.
+	BranchHead(ctx context.Context, slug, repository, branch string) (string, error)
+	// GiveUpBranch deletes a branch at a commit, which the githost keeps; the
+	// errors are those of githost.Client.
+	GiveUpBranch(ctx context.Context, slug, repository, branch, sha string) error
+	// Keeps tells whether the githost keeps that commit.
+	Keeps(ctx context.Context, slug, repository, branch, sha string) (bool, error)
+	// ListBranches are the branches of a repository, and UnmergedCommits the
+	// commits of one that the main branch lacks, newest first.
+	ListBranches(ctx context.Context, slug, repository string) ([]githost.Branch, error)
+	UnmergedCommits(ctx context.Context, slug, repository, rev string) ([]githost.Commit, error)
 }
 
 // RepositoryRow is a repository the git host made, as the API answers it.

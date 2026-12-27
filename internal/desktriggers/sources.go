@@ -12,6 +12,7 @@ import (
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -298,9 +299,9 @@ var WaitPublishers = []string{"eu.wohlben.qits:qits-workspaces-service", "qits-w
 // (DeskTriggerListener.java:169), it is admitted with delivery off.
 // Nothing here records which waits a desk declared (qits-workspaces holds
 // them), so a wait id is not checked against one.
-type waitClosed struct{}
+type waitClosed struct{ d *app.Deps }
 
-func (waitClosed) ID() string            { return "wait" }
+func (waitClosed) ID() string            { return SourceWait }
 func (waitClosed) Order() int            { return 0 }
 func (waitClosed) Names() []string       { return []string{"DeskWaitClosed"} }
 func (waitClosed) RequestedByDesk() bool { return true }
@@ -319,6 +320,7 @@ type deskWaitClosed struct {
 	ClosedAt  string `json:"closedAt"`
 
 	MatchedEventID string `json:"matchedEventId"`
+	waitSubject
 }
 
 func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
@@ -365,8 +367,10 @@ func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 		// Read by ListUnmatchedDeskTriggerLines and FindToldWaitWindow.
 		cause += " by event " + matched.String()
 	}
+	shown := Shown{Label: shownLabel(c.Label, c.State)}
+	shown.Ref, shown.ProjectID = w.shownSubject(ctx, q, c.WaitID, c.waitSubject)
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.WaitID, ItemID: c.WaitID, Cause: cause, Label: turn, EventID: id,
-		OccurredAt: occurred(c.ClosedAt, f), Principal: cause}}, nil
+		OccurredAt: occurred(c.ClosedAt, f), Principal: cause, Shown: shown}}, nil
 }
 
 func (waitClosed) Render(_ string, events []store.DeskTriggerEvent) string {
@@ -470,14 +474,16 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 	if err != nil {
 		return nil, err
 	}
-	ref := "agent " + id8(c.AgentID)
+	// The line is about the item, whose project need not be the agent's.
+	ref, about := "agent "+id8(c.AgentID), c.projectNamed.named()
 	if c.itemNamed.named() != "" {
 		e, known, err := c.itemNamed.find(ctx, q)
 		if err != nil {
 			return nil, err
 		}
-		if known && e.Number >= 1 {
-			if p, err := q.GetProject(ctx, e.ProjectID); err == nil && p.Slug != "" {
+		if known {
+			about = e.ProjectID
+			if p, err := q.GetProject(ctx, e.ProjectID); err == nil && p.Slug != "" && e.Number >= 1 {
 				ref = p.Slug + "-" + strconv.FormatInt(e.Number, 10)
 			}
 		}
@@ -486,7 +492,7 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 	if !blank(c.Reason) {
 		label += ": " + cut(strings.TrimSpace(c.Reason))
 	}
-	return []Trigger{{ProjectID: c.projectNamed.named(), ItemRef: ref, ItemID: c.WaitID, Cause: "agent " + id8(c.AgentID),
+	return []Trigger{{ProjectID: about, ItemRef: ref, ItemID: c.WaitID, Cause: "agent " + id8(c.AgentID),
 		Label: label, EventID: id, OccurredAt: occurred(c.OccurredAt, f)}}, nil
 }
 

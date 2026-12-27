@@ -37,6 +37,7 @@ func (c *Client) NeededRequest(ctx context.Context, ref string) (*app.NeededRequ
 	var answer struct {
 		Request struct {
 			QualifiedID  string          `json:"qualifiedId"`
+			ProjectSlug  string          `json:"projectSlug"`
 			State        string          `json:"state"`
 			Detail       string          `json:"detail"`
 			SupersededBy string          `json:"supersededByQualifiedId"`
@@ -50,7 +51,7 @@ func (c *Client) NeededRequest(ctx context.Context, ref string) (*app.NeededRequ
 	if r.QualifiedID == "" || r.State == "" {
 		return nil, fmt.Errorf("release: the answer for %s names no request or no state", ref)
 	}
-	out := &app.NeededRequest{QualifiedID: r.QualifiedID, State: r.State, Detail: r.Detail, SupersededBy: r.SupersededBy}
+	out := &app.NeededRequest{QualifiedID: r.QualifiedID, ProjectSlug: r.ProjectSlug, State: r.State, Detail: r.Detail, SupersededBy: r.SupersededBy}
 	for _, s := range r.Sources {
 		out.Branches = append(out.Branches, s.Name)
 	}

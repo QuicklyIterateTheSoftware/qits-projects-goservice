@@ -1390,6 +1390,40 @@
       ]
     },
     {
+      "name": "a project whose desk was told of its waits",
+      "slug": "a-project-whose-desk-was-told-of-its-waits",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDeskTriggerMessages",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/desk-triggers",
+          "status": 200,
+          "file": "a-project-whose-desk-was-told-of-its-waits/listDeskTriggerMessages.json",
+          "frozen": {
+            "ids": [
+              "$.messages[*].id",
+              "$.messages[*].events[*].eventId"
+            ],
+            "instants": [
+              "$.messages[*].openedAt",
+              "$.messages[*].closedAt",
+              "$.messages[*].acceptedAt",
+              "$.messages[*].events[*].occurredAt"
+            ],
+            "strings": [
+              "$.messages[*].message",
+              "$.messages[*].events[*].itemRef"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a project whose front desk is running",
       "slug": "a-project-whose-front-desk-is-running",
       "params": {
@@ -3658,6 +3692,27 @@
           }
         },
         {
+          "operationId": "listRefinements",
+          "method": "GET",
+          "path": "/projects/api/refinements",
+          "query": {
+            "project": "{slug}"
+          },
+          "status": 200,
+          "file": "a-refinement-room-named-by-its-work-item/listRefinements.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.refinements[*].createdAt"
+            ],
+            "strings": [],
+            "numbers": [
+              "$.refinements[*].id"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "listRefinementDesigns",
           "method": "GET",
           "path": "/projects/api/refinements/{qualifiedId}/designs",
@@ -3796,6 +3851,35 @@
               "$.updatedAt"
             ],
             "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "refinement rooms of two projects",
+      "slug": "refinement-rooms-of-two-projects",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "secondProjectId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listRefinements",
+          "method": "GET",
+          "path": "/projects/api/refinements",
+          "status": 200,
+          "file": "refinement-rooms-of-two-projects/listRefinements.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.refinements[*].createdAt"
+            ],
+            "strings": [],
+            "numbers": [
+              "$.refinements[*].id"
+            ],
             "listFilteredTo": null
           }
         }
@@ -7806,6 +7890,40 @@
       ]
     },
     {
+      "name": "more open issues than the limit of a list",
+      "slug": "more-open-issues-than-the-limit-of-a-list",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "secondProjectId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "archetype": "ISSUE",
+            "status": "OPEN",
+            "limit": "1"
+          },
+          "status": 200,
+          "file": "more-open-issues-than-the-limit-of-a-list/listWork.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt"
+            ],
+            "strings": [
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "no entity with the given id",
       "slug": "no-entity-with-the-given-id",
       "params": {
@@ -8290,6 +8408,167 @@
             ],
             "strings": [
               "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "work of two projects that one agent holds",
+      "slug": "work-of-two-projects-that-one-agent-holds",
+      "params": {
+        "agentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "assigneeId": "{agentId}"
+          },
+          "status": 200,
+          "file": "work-of-two-projects-that-one-agent-holds/listWork.json",
+          "frozen": {
+            "ids": [
+              "$.entities[*].slugScope"
+            ],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt"
+            ],
+            "strings": [
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a ticket with a branch to give up",
+      "slug": "a-ticket-with-a-branch-to-give-up",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "giveUpWorkBranch",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/given-up-branches",
+          "body": {
+            "repository": "{repoName}",
+            "reason": "Another change does the same."
+          },
+          "status": 200,
+          "file": "a-ticket-with-a-branch-to-give-up/giveUpWorkBranch.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.givenUp.at"
+            ],
+            "strings": [
+              "$.givenUp.branch",
+              "$.givenUp.keptRef"
+            ],
+            "listFilteredTo": null
+          },
+          "publishes": [
+            "EntityCommented"
+          ],
+          "events": [
+            {
+              "name": "EntityCommented",
+              "file": "a-ticket-with-a-branch-to-give-up/giveUpWorkBranch.EntityCommented.json",
+              "frozen": {
+                "ids": [
+                  "$.commentId",
+                  "$.entityId",
+                  "$.rootEntityId"
+                ],
+                "instants": [
+                  "$.commentedAt"
+                ],
+                "strings": [
+                  "$.projectId",
+                  "$.qualifiedId",
+                  "$.rootQualifiedId"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a finished ticket with a stale branch",
+      "slug": "a-finished-ticket-with-a-stale-branch",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "sweepStaleBranches",
+          "method": "POST",
+          "path": "/projects/api/work/stale-branches/sweep",
+          "body": {
+            "dryRun": false
+          },
+          "status": 200,
+          "file": "a-finished-ticket-with-a-stale-branch/sweepStaleBranches.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.removed[*].lastCommitAt"
+            ],
+            "strings": [
+              "$.removed[*].project",
+              "$.removed[*].branch",
+              "$.removed[*].item",
+              "$.removed[*].keptRef"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a ticket with a given-up branch",
+      "slug": "a-ticket-with-a-given-up-branch",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "status": 200,
+          "file": "a-ticket-with-a-given-up-branch/getWork.json",
+          "frozen": {
+            "ids": [
+              "$.slugScope"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.updatedAt",
+              "$.givenUpBranches[*].at"
+            ],
+            "strings": [
+              "$.qualifiedId",
+              "$.givenUpBranches[*].branch",
+              "$.givenUpBranches[*].keptRef"
             ],
             "listFilteredTo": null
           }

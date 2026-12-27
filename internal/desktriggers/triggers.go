@@ -72,6 +72,9 @@ type Trigger struct {
 	// Principal is who caused it; the listener drops a trigger the desk
 	// caused itself.
 	Principal string
+	// Shown is what a person is shown of a wait's line in place of ItemRef,
+	// Label and ProjectID; empty for the other sources.
+	Shown Shown
 	// shared: the event names further items, so a wait it matched may be
 	// about another one; the listener sets it.
 	shared bool
@@ -138,7 +141,7 @@ func New(d *app.Deps) *Service {
 	s := &Service{D: d, wake: make(chan struct{}, 1), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
 		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin),
 		Gather: DefaultGather}
-	s.Sources = sorted([]Source{waitClosed{}, workVerified{}, issueAnswered{}, deskMentioned{},
+	s.Sources = sorted([]Source{waitClosed{d: d}, workVerified{}, issueAnswered{}, deskMentioned{},
 		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, oomKilled{},
 		errorOpened{}, waitBroken{}, newTargetConnectivity(d), connectionSuggested{d: d}, capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
 		requestStalled{d: d}})

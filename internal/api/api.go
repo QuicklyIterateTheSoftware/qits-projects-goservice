@@ -166,6 +166,8 @@ var Routes = []Route{
 	op(apigen.OpTransitionWork, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpSetWorkStatus, Admin, AdminAgent, DeskAdmin, Agent, System, Desk),
 	op(apigen.OpSetWorkBlocked, Admin, AdminAgent, DeskAdmin, Agent, System),
+	op(apigen.OpGiveUpWorkBranch, Admin, AdminAgent, Desk, Agent),
+	op(apigen.OpSweepStaleBranches, Admin, System),
 	op(apigen.OpDeleteWork, Admin, AdminAgent, DeskAdmin, Agent, Desk),
 	// PitchController.
 	op(apigen.OpListPitches, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
@@ -202,6 +204,7 @@ var Routes = []Route{
 	op(apigen.OpDeleteWorkDossierPage, Admin, AdminAgent, DeskAdmin, Agent),
 	// ProjectRefinementsController.
 	op(apigen.OpListProjectRefinements, Admin, AdminAgent, DeskAdmin, Agent),
+	op(apigen.OpListRefinements, Admin, AdminAgent, DeskAdmin, Agent),
 	// RefinementController.
 	op(apigen.OpGetRefinement, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpEnsureRefinementSession, Admin, AdminAgent, DeskAdmin, Desk),

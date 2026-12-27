@@ -107,20 +107,23 @@ type AuditEntry struct {
 }
 
 type DeskTriggerEvent struct {
-	ID            string
-	WindowID      string
-	Source        string
-	ItemRef       string
-	ItemID        *string
-	Label         *string
-	Cause         *string
-	EventID       string
-	OccurredAt    time.Time
-	AdmittedAt    time.Time
-	CommentID     *string
-	DroppedAt     *time.Time
-	DroppedReason *string
-	ProjectID     *string
+	ID             string
+	WindowID       string
+	Source         string
+	ItemRef        string
+	ItemID         *string
+	Label          *string
+	Cause          *string
+	EventID        string
+	OccurredAt     time.Time
+	AdmittedAt     time.Time
+	CommentID      *string
+	DroppedAt      *time.Time
+	DroppedReason  *string
+	ProjectID      *string
+	ShownRef       *string
+	ShownProjectID *string
+	ShownLabel     *string
 }
 
 type DeskTriggerWindow struct {
@@ -261,6 +264,21 @@ type FrontDesk struct {
 	OnWorkspaces bool
 }
 
+type GivenUpBranch struct {
+	EntityID       string
+	RepositoryID   string
+	Repository     string
+	Branch         string
+	CommitSha      string
+	Reason         string
+	GivenUpBy      *string
+	GivenUpByName  *string
+	GivenUpAt      time.Time
+	KeptAt         *time.Time
+	ReturnedKeptAt *time.Time
+	LookedAt       *time.Time
+}
+
 type Idea struct {
 	ID            string
 	CausationID   *string
@@ -386,6 +404,7 @@ type Refinement struct {
 	SessionState     *string
 	SessionDetail    *string
 	SessionCommandID *string
+	ReadySince       *time.Time
 }
 
 type RefinementDesign struct {

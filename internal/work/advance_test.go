@@ -2,6 +2,7 @@ package work_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -258,14 +259,14 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 		{AgentID: "agent-40", Repository: testkit.Repo(""), Item: id, State: &old, Branches: []workspaces.Branch{{Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q}}},
 		{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id, State: &live, Branches: []workspaces.Branch{
 			{Repository: testkit.Repo("wrap-a"), Branch: "ticket/" + q}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q},
-			{Repository: testkit.Repo(f.repoB), Branch: "ticket/" + q + "-x"}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q + "-"}}},
+			{Repository: testkit.Repo(f.repoB), Branch: "ticket/" + q + "0"}, {Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q + "-"}}},
 	}
 	rel.released = app.Released{Sentence: "Asked for the release of `ticket/" + q + "`."}
 	verify("VERIFIED")
 	got := rel.verified[len(rel.verified)-1]
 	if got.ItemID != id || got.QualifiedID != q || got.Archetype != "TICKET" || got.ProjectID != f.alpha ||
 		got.WrapperRepositoryID != "wrap-a" || got.WrapperBranch != "ticket/"+q || got.Requester != "dev" || len(got.Branches) != 2 ||
-		strings.Join(got.OutOfScope, ",") != "ticket/"+q+"-x,ticket/"+q+"-" {
+		strings.Join(got.OutOfScope, ",") != "ticket/"+q+"0,ticket/"+q+"-" {
 		t.Fatalf("asked %+v", got)
 	}
 	if last(f.said(q)) != "Asked for the release of `ticket/"+q+"`." {
@@ -351,6 +352,17 @@ func TestTheReleaseThatStandsOpen(t *testing.T) {
 	}
 }
 
+// closedRooms keeps whose rooms were discarded.
+type closedRooms struct {
+	discarded []string
+	before    func() // called as a room is discarded
+}
+
+func (c *closedRooms) DiscardOf(_ context.Context, id string) {
+	c.before()
+	c.discarded = append(c.discarded, id)
+}
+
 // The wrapper-done reconcile closes each VERIFIED ticket whose wrapper
 // release ended (Java TicketWrapperDone.reconcile); an unknown answer, or
 // a project with no wrapper, closes nothing.
@@ -360,6 +372,19 @@ func TestTheWrapperDoneReconcile(t *testing.T) {
 	a, b := f.ticket("alpha", "Fix it"), f.ticket("beta", "Elsewhere")
 	f.set(f.idOf(a), "status", "VERIFIED")
 	f.set(f.idOf(b), "status", "VERIFIED")
+	// The DONE is told before the room goes, which asks qits-workspaces: no
+	// event is lost when the process ends meanwhile.
+	rooms := &closedRooms{before: func() {
+		done := false
+		for _, e := range f.env.Bus.Snapshot() {
+			raw, _ := json.Marshal(e.Payload)
+			done = done || e.Name == "EntityTransitioned" && strings.Contains(string(raw), "DONE")
+		}
+		if !done || !strings.HasPrefix(last(f.said(str(a, "qualifiedId"))), "No wrapper branch") {
+			t.Error("the room goes before its item's DONE is told")
+		}
+	}}
+	f.env.Deps.Refinements = rooms
 	rel.err = errors.New("unknown")
 	if n := svc.ReconcileVerified(context.Background()); n != 0 {
 		t.Fatalf("unknown: %d", n)
@@ -373,6 +398,10 @@ func TestTheWrapperDoneReconcile(t *testing.T) {
 	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(str(a, "qualifiedId")) != "DONE" ||
 		f.status(str(b, "qualifiedId")) != "VERIFIED" {
 		t.Fatalf("ended: %d", n)
+	}
+	// Its room goes with it, whoever closes it (qits-5413).
+	if len(rooms.discarded) != 1 || rooms.discarded[0] != f.idOf(a) {
+		t.Fatalf("discarded the rooms of %v", rooms.discarded)
 	}
 	if got := last(f.said(str(a, "qualifiedId"))); !strings.HasPrefix(got, "No wrapper branch `ticket/"+str(a, "qualifiedId")+"` exists") {
 		t.Fatalf("said %q", got)

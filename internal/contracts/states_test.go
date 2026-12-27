@@ -408,6 +408,19 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("name", "Contract-"+tok, "projectId", p.id), []string{tok}}
 	},
 	"two-projects-exist": twoProjectsExist,
+	// qits-5428: one agent holds an open ticket of each and a closed one.
+	"work-of-two-projects-that-one-agent-holds": func(t testing.TB, b *backend, state string) seeded {
+		tok, other := token(), token()
+		p, q := b.contract(tok, state), b.contract(other, state)
+		held := func(p project, title, to string) {
+			b.walk(b.fullTicket(p, title, "Seeded work.", nil, "BUG", str("developer")), to)
+		}
+		held(p, "Totals round the wrong way", "IMPLEMENTING")
+		b.ticket(p, "Checkout times out under load")
+		held(q, "Receipts lose their line breaks", "IMPLEMENTING")
+		held(q, "Search forgets the last filter", "DONE")
+		return seeded{params("agentId", testkit.HolderID("developer")), []string{tok, other}}
+	},
 	// qits-5210: an image the seeder uploaded to the project.
 	"a-project-with-an-image": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
@@ -562,6 +575,14 @@ var stateSetups = map[string]stateSetup{
 		comment := b.comment(ticket, "It answers 500 when the range holds no invoice.", devName)
 		return seeded{params("commentId", comment, "projectId", p.id, "qualifiedId", ticket.qid, "ticketId", ticket.id), []string{tok}}
 	},
+	"a-ticket-with-a-branch-to-give-up":     branchToGiveUp,
+	"a-finished-ticket-with-a-stale-branch": staleBranches,
+	"a-ticket-with-a-given-up-branch": func(t testing.TB, b *backend, state string) seeded {
+		out := branchToGiveUp(t, b, state)
+		b.call(personName, "POST", "/work/"+out.params["qualifiedId"]+"/given-up-branches",
+			map[string]any{"repository": out.params["repoName"], "reason": "The export of qits-invoices does the same."})
+		return out
+	},
 	"a-ticket-with-a-dispatched-agent":            ticketIn("IMPLEMENTING"),
 	"a-ticket-its-agent-is-waiting-on":            agentWaiting("Export waits on a question nobody answered", "Stop", nil),
 	"a-ticket-its-agent-waits-on-a-declared-wait": agentWaiting("Export waits for its release", "Wait", str("release-request 42; ci-run 7")),
@@ -574,19 +595,8 @@ var stateSetups = map[string]stateSetup{
 			"description": "The CI runner's lease on target one is stuck; a person lifts it."})
 		return seeded{params("projectId", p.id, "qualifiedId", issue.qid), []string{tok}}
 	},
-	// qits-5417: beside the open issues, one that is resolved and a ticket the list leaves out.
-	"two-projects-with-open-issues": func(t testing.TB, b *backend, state string) seeded {
-		first, second := token(), token()
-		one, two := b.contract(first, state), b.contract(second, state)
-		issue := func(p project, title, description string) item {
-			return b.create(seederName, map[string]any{"archetype": "ISSUE", "project": p.id, "title": title, "description": description})
-		}
-		issue(one, "Lift the runner lease", "The CI runner's lease on target one is stuck; a person lifts it.")
-		b.ticket(one, "Export fails for an empty quarter")
-		b.move(issue(two, "Renew the signing key", "The key ends this week."), "RESOLVED")
-		issue(two, "Decide the retention of the logs", "Thirty days or ninety?")
-		return seeded{params("projectId", one.id, "secondProjectId", two.id), []string{first, second}}
-	},
+	"two-projects-with-open-issues":             twoProjectsWithOpenIssues,
+	"more-open-issues-than-the-limit-of-a-list": twoProjectsWithOpenIssues,
 	"a-ticket-made-from-an-error-issue": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)
@@ -628,6 +638,15 @@ var stateSetups = map[string]stateSetup{
 			"label": "Export data flow", "source": "SKETCH", "dataBase64": base64.StdEncoding.EncodeToString(figurePNG)})["id"].(string)
 		s.params["slug"] = "contract-" + s.tokens[0]
 		return s
+	},
+	// The rooms of all projects (qits-5418): the state's own two, of two projects.
+	"refinement-rooms-of-two-projects": func(_ testing.TB, b *backend, state string) seeded {
+		one, other := token(), token()
+		p, q := b.contract(one, state), b.project("Second contract project", "contract-"+other, state)
+		first, second := b.invoiceTicket(p), b.invoiceTicket(q)
+		b.room(first)
+		b.room(second)
+		return seeded{params("projectId", p.id, "secondProjectId", q.id), []string{one, other}}
 	},
 	"a-refinement-room-with-a-prompt-draft": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
@@ -747,6 +766,10 @@ func (wrapperLedger) ReleaseVerified(context.Context, app.VerifiedItem) (app.Rel
 	return app.Released{}, app.ErrUnknown
 }
 
+func (wrapperLedger) ItemBranches(context.Context, string) ([]app.ListedBranch, error) {
+	return nil, nil
+}
+
 func (wrapperLedger) OpenCarrying(context.Context, string, string) (string, error) {
 	return "", app.ErrUnknown
 }
@@ -782,6 +805,41 @@ func (b *backend) invoiceTicket(p project) item {
 	return b.fullTicket(p, "Export invoices as CSV", "The accountants copy every invoice by hand at the quarter's close.",
 		str("Add a CSV export to the invoice list."), "IMPROVEMENT", nil)
 }
+
+// branchToGiveUp is a ticket whose branch nobody releases (qits-5025).
+func branchToGiveUp(_ testing.TB, b *backend, state string) seeded {
+	tok := token()
+	p := b.contract(tok, state)
+	b.repo(p, "contract-service", "SERVICE")
+	b.env.Deps.Releases = noOpenRequest{}
+	ticket := b.ticket(p, "Export the invoices as CSV")
+	b.githost.SetBranch(testkit.BranchKey(p.slug, "contract-service", "ticket/"+ticket.qid), "00000000000000000000000000000000000000c1")
+	return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "repoName", "contract-service"), []string{tok}}
+}
+
+// staleBranches is a DONE ticket with a stale branch and a young one, beside a
+// branch of no work item (qits-5441).
+func staleBranches(t testing.TB, b *backend, state string) seeded {
+	out := branchToGiveUp(t, b, state)
+	qid := out.params["qualifiedId"]
+	slug := qid[:strings.LastIndex(qid, "-")]
+	b.sql(`update entity set status = 'DONE', created_at = now() - interval '90 days'
+		where project_id = $1`, out.params["projectId"])
+	b.githost.Commits = map[string][]githost.Commit{}
+	branch := func(name, tip string, days int) {
+		b.githost.SetBranch(testkit.BranchKey(slug, "contract-service", name), tip)
+		b.githost.Commits[tip] = []githost.Commit{{Hash: tip, Date: time.Now().AddDate(0, 0, -days)}}
+	}
+	branch("ticket/"+qid, "00000000000000000000000000000000000000c1", 30)
+	branch("ticket/"+qid+"-tests", "00000000000000000000000000000000000000c2", 2)
+	branch("spike", "00000000000000000000000000000000000000c3", 60)
+	return out
+}
+
+// noOpenRequest is a qits-release whose requests carry none of the branches.
+type noOpenRequest struct{ wrapperLedger }
+
+func (noOpenRequest) OpenCarrying(context.Context, string, string) (string, error) { return "", nil }
 
 func projectOnly(t testing.TB, b *backend, state string) seeded {
 	tok := token()
@@ -1184,4 +1242,19 @@ func workInDetail(focus string) stateSetup {
 		}
 		return seeded{out, []string{tok}}
 	}
+}
+
+// twoProjectsWithOpenIssues has beside the open issues one that is resolved and
+// a ticket, which the list of all projects leaves out (qits-5417).
+func twoProjectsWithOpenIssues(t testing.TB, b *backend, state string) seeded {
+	first, second := token(), token()
+	one, two := b.contract(first, state), b.contract(second, state)
+	issue := func(p project, title, description string) item {
+		return b.create(seederName, map[string]any{"archetype": "ISSUE", "project": p.id, "title": title, "description": description})
+	}
+	issue(one, "Lift the runner lease", "The CI runner's lease on target one is stuck; a person lifts it.")
+	b.ticket(one, "Export fails for an empty quarter")
+	issue(two, "Decide the retention of the logs", "Thirty days or ninety?")
+	b.move(issue(two, "Renew the signing key", "The key ends this week."), "RESOLVED")
+	return seeded{params("projectId", one.id, "secondProjectId", two.id), []string{first, second}}
 }
