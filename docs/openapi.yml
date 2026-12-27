@@ -556,7 +556,7 @@ components:
             \ be the desk's own; the desk's own for a wait whose subject is of no known project"
         label:
           type: [string, "null"]
-          description: "What follows the item in brackets. For wait: the wait's own label on one line, cut\
+          description: "What the event says of the item. For wait: the wait's own label on one line, cut\
             \ at 120 characters, then how it ended, e.g. qprgs-rr-277 live: matched; the turn the\
             \ desk was given is in the message. Of a line stored before there was one, the first line of\
             \ that turn, cut the same way"
@@ -681,7 +681,7 @@ components:
       properties:
         message:
           type: string
-          description: "The text the desk would get, but for the name of its trigger message. Empty\
+          description: "The text the desk would get, but for its first line, which names the trigger message then. Empty\
             \ for another project than the platform's own"
         composedAt:
           type: string

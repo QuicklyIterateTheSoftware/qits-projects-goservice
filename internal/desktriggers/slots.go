@@ -19,26 +19,26 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
-// slots is the Slots section of the window's message, or "": the project
+// slots is the Slots line of the window's message, or "": the project
 // has delivery off, or the section could not be made (Java
 // DeskTriggerSweep.slots). A window closes whatever this answers.
 func (s *Service) slots(ctx context.Context, windowID string, now time.Time) string {
 	p, err := windowProject(ctx, s.q(), windowID)
 	if err != nil {
-		s.D.Log.Warn("a desk trigger window closes without its Slots section: it or its project could not be read",
+		s.D.Log.Warn("a desk trigger window closes without its Slots line: it or its project could not be read",
 			"window", windowID, "error", err)
 		return ""
 	}
 	out, err := s.slotsOf(ctx, p, now)
 	if err != nil {
-		s.D.Log.Warn("a desk trigger window closes without its Slots section: the running items could not be read",
+		s.D.Log.Warn("a desk trigger window closes without its Slots line: the running items could not be read",
 			"window", windowID, "project", p.ID, "error", err)
 		return ""
 	}
 	return out
 }
 
-// slotsOf is the Slots section of the project; "" while its delivery is off.
+// slotsOf is the Slots line of the project; "" while its delivery is off.
 func (s *Service) slotsOf(ctx context.Context, p store.Project, now time.Time) (string, error) {
 	if !p.DeliveryEnabled {
 		return "", nil
@@ -121,27 +121,25 @@ func verifiedSince(ctx context.Context, q *store.Queries, e store.Entity) (time.
 	return since, nil
 }
 
-// section is the Slots section (Java VerifiedSlotHolders.section):
+// section is the Slots line (Java VerifiedSlotHolders.section):
 //
-//	Slots: running 2, other 1, free 0 of 3, 1 waiting for a workspace, 1 VERIFIED waiting to ship
-//	- qits-7 (VERIFIED 2h 5m)
+//	Slots: running 2, other 1, free 0 of 3, 1 waiting for a workspace, 1 VERIFIED waiting to ship: qits-7 (2h 5m)
 func section(r work.SlotReading, held []holder, now time.Time) string {
-	b := strings.Builder{}
-	b.WriteString("Slots: " + r.RunningText())
+	out := "Slots: " + r.RunningText()
 	if !r.Known() {
-		b.WriteString(" (the targets' workspace capacity could not be read)")
+		out += " (the targets' workspace capacity could not be read)"
 	}
 	if len(r.Waiting) > 0 {
-		fmt.Fprintf(&b, ", %d waiting for a workspace", len(r.Waiting))
+		out += fmt.Sprintf(", %d waiting for a workspace", len(r.Waiting))
 	}
 	if len(held) == 0 {
-		return b.String()
+		return out
 	}
-	fmt.Fprintf(&b, ", %d VERIFIED waiting to ship", len(held))
-	for _, h := range held {
-		b.WriteString("\n- " + h.ref + " (VERIFIED " + human(now.Sub(h.since)) + ")")
+	each := make([]string, len(held))
+	for i, h := range held {
+		each[i] = h.ref + " (" + human(now.Sub(h.since)) + ")"
 	}
-	return b.String()
+	return out + fmt.Sprintf(", %d VERIFIED waiting to ship: ", len(held)) + strings.Join(each, ", ")
 }
 
 // human is a duration as "45m" or "2h 5m" (Java RequestStalledSource.human).
@@ -270,6 +268,8 @@ func (c capacityOpened) Resolved(ctx context.Context, projectID string, lines []
 	return out
 }
 
-func (capacityOpened) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "A slot opened; dispatch the next item:\n" + lines(events, false)
+func (capacityOpened) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		return "Slot opened, dispatch the next item: " + e.ItemRef + bracketed(text(e.Label))
+	})
 }

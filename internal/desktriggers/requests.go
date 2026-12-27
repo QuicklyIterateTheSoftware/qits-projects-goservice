@@ -158,15 +158,10 @@ func (a approvalNeeded) Resolved(ctx context.Context, projectID string, lines []
 	return out
 }
 
-func (approvalNeeded) Render(_ string, events []store.DeskTriggerEvent) string {
-	out := make([]string, len(events))
-	for i, e := range events {
-		out[i] = lines([]store.DeskTriggerEvent{e}, false)
-		if !blank(text(e.Cause)) {
-			out[i] += ", " + *e.Cause
-		}
-	}
-	return "Needs your approval:\n" + strings.Join(out, "\n")
+func (approvalNeeded) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		return "Needs your approval: " + e.ItemRef + bracketed(strings.TrimPrefix(text(e.Label), "waits on ")) + follows(text(e.Cause))
+	})
 }
 
 // failedStates are the states a request failed in (Java
@@ -322,8 +317,8 @@ func (r requestFailed) Resolved(ctx context.Context, projectID string, lines []s
 	return out
 }
 
-func (requestFailed) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Release requests that failed, with no active agent told:\n" + lines(events, false)
+func (requestFailed) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string { return "Failed: " + e.ItemRef + bracketed(text(e.Label)) })
 }
 
 // requestStalled: a release request sat in one state past qits-release's
@@ -393,6 +388,8 @@ func (r requestStalled) Resolved(ctx context.Context, projectID string, lines []
 	return out
 }
 
-func (requestStalled) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Release requests that stopped moving:\n" + lines(events, false)
+func (requestStalled) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		return "Stopped moving: " + e.ItemRef + bracketed(text(e.Label))
+	})
 }

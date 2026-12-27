@@ -37,7 +37,7 @@ const (
 	OpeningCap = 20
 	// readsAtOnce is how many requests one section makes side by side.
 	readsAtOnce = 5
-	// nameMax and titleMax are the longest a name and a title are in it.
+	// nameMax and titleMax are the longest a name and a text are in it.
 	nameMax, titleMax = 100, 200
 	// quietFor is how long an agent has had no turn before it is counted.
 	quietFor = 30 * time.Minute
@@ -61,6 +61,7 @@ const (
 	cmdUnheld    = "qits work orphaned --project <slug> (their holder is gone), and qits work list --project <slug> --status IMPLEMENTING, also IMPLEMENTED and VERIFYING (epics and tickets that are not blocked and whose ASSIGNEE is -)"
 	cmdTargets   = "qits targets list"
 	cmdCapacity  = "qits workspaces capacity"
+	openingIntro = "Your conversation is new. Run qits help guide first: your brief is there. This is everything that is open for you."
 	openingClose = "Read the ticket behind a line before you act on it. A hold stays until its ticket says that it may go. Then do one whole pass of the delivery loop."
 )
 
@@ -80,8 +81,8 @@ func (deskOpening) Qualify(context.Context, *store.Queries, string, eventstream.
 	return nil, nil
 }
 
-func (deskOpening) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Your conversation is new:\n" + lines(events, false)
+func (deskOpening) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(store.DeskTriggerEvent) string { return "Your conversation is new" })
 }
 
 // OweOpening owes the desk its opening message, in q's transaction, because its
@@ -129,7 +130,7 @@ func (s *Service) openingOf(ctx context.Context, id string) (msg string, ok bool
 	if err != nil {
 		return "", false, err
 	}
-	return s.opening(ctx, p, sentAs(w)), true, nil
+	return s.opening(ctx, p, head(w.ID, s.deskHash(ctx))), true, nil
 }
 
 // Opening is the opening message as it would be now. Nothing is sent and
@@ -140,20 +141,27 @@ func (s *Service) Opening(ctx context.Context, projectID string) (string, error)
 	if err != nil || p.Slug != caller.PlatformProject {
 		return "", err
 	}
-	return s.opening(ctx, p, ""), nil
+	head := "What a new conversation of the delivery desk is told"
+	if mark := guide.Mark(s.deskHash(ctx)); mark != "" {
+		head += " · " + mark
+	}
+	return s.opening(ctx, p, head), nil
 }
 
-// opening composes the message. sent is the marker of its window, "" for a
-// message that is only read. A section that cannot be read says so; it never
+// deskHash is the hash of the desk's guide.
+func (s *Service) deskHash(ctx context.Context) string { return guide.RenderHash(ctx, s.D, "desk") }
+
+// opening composes the message below its first line. A section that cannot be read says so; it never
 // fails the message.
-func (s *Service) opening(ctx context.Context, home store.Project, sent string) string {
-	head := "You are the delivery desk of project " + home.Slug + ". " + guide.Pointer(guide.RenderHash(ctx, s.D, "desk")) +
-		" Your conversation is new. This is everything that is open for you, read from the platform now." + sent
+func (s *Service) opening(ctx context.Context, home store.Project, head string) string {
+	head += "\n" + openingIntro
 	ctx, cancel := context.WithTimeout(ctx, openingWithin)
 	defer cancel()
 	r := &openingReads{s: s, home: home, now: s.D.Clock()}
 	r.open = sync.OnceValue(func() openRequests { return r.readOpen(ctx) })
-	read := []func(context.Context) string{r.held, r.holds, r.told(approvalNeeded{}), r.told(requestFailed{}), r.told(requestStalled{}),
+	read := []func(context.Context) string{r.held, r.holds, r.told(approvalNeeded{}.ID(), "Needs your approval"),
+		r.told(requestFailed{}.ID(), "Release requests that failed, with no active agent told"),
+		r.told(requestStalled{}.ID(), "Release requests that stopped moving"),
 		r.mentions, r.reviews, r.waits, r.blocked, r.issues, r.agents, r.unheld, r.targets, r.slots}
 	sections := make([]string, len(read))
 	var wg sync.WaitGroup
@@ -447,11 +455,11 @@ func (r *openingReads) linesAbout(ctx context.Context, source string, open openR
 // told is the section of a source about release requests: what the desk was
 // told, or is yet to be, and that holds still. The newest line of a request
 // counts, and of each requirement it waits on.
-func (r *openingReads) told(of Source) func(context.Context) string {
-	src := r.s.source(of.ID())
+func (r *openingReads) told(source, title string) func(context.Context) string {
+	src := r.s.source(source)
 	return func(ctx context.Context) string {
 		open := r.open()
-		p := part{title: strings.TrimSuffix(strings.TrimSpace(src.Render("", nil)), ":"), all: cmdRequests, unread: open.err, missing: open.missing}
+		p := part{title: title, all: cmdRequests, unread: open.err, missing: open.missing}
 		if p.unread != nil {
 			return p.text()
 		}
@@ -465,7 +473,7 @@ func (r *openingReads) told(of Source) func(context.Context) string {
 			seen := map[string]bool{}
 			for _, l := range stored[project.ID] {
 				key := l.ItemRef
-				if src.ID() == (approvalNeeded{}).ID() {
+				if source == (approvalNeeded{}).ID() {
 					key += " " + requirementOf(l.Label)
 				}
 				if !seen[key] {
@@ -479,16 +487,19 @@ func (r *openingReads) told(of Source) func(context.Context) string {
 					continue
 				}
 				l.ItemRef = oneLine(l.ItemRef, nameMax) + r.tag(project.Slug)
-				l.Label = optional(oneLine(text(l.Label), detailMax))
 				events = append(events, l)
 			}
 		}
 		if ctx.Err() != nil {
 			p.missing = append(slices.Clone(p.missing), "whether each line holds still ("+shortly(ctx.Err())+")")
 		}
-		if len(events) > 0 {
-			slices.SortStableFunc(events, func(a, b store.DeskTriggerEvent) int { return b.OccurredAt.Compare(a.OccurredAt) })
-			p.lines = strings.Split(src.Render(r.home.Slug, events), "\n")[1:]
+		slices.SortStableFunc(events, func(a, b store.DeskTriggerEvent) int { return b.OccurredAt.Compare(a.OccurredAt) })
+		for _, e := range events {
+			line := "- " + e.ItemRef + bracketed(oneLine(text(e.Label), detailMax))
+			if source == (approvalNeeded{}).ID() {
+				line += follows(oneLine(text(e.Cause), nameMax)) // its fold
+			}
+			p.lines = append(p.lines, line)
 		}
 		return p.text()
 	}
@@ -506,7 +517,7 @@ func (r *openingReads) mentions(ctx context.Context) string {
 	list, older, err := r.work().MentionsToDesk(ctx, r.now.Add(-mentionsFor), OpeningCap)
 	p.older, p.unread = older, r.unread("the comments to @desk", err)
 	for _, m := range list {
-		p.lines = append(p.lines, "- "+m.QualifiedID+r.itemTag(m)+" ("+oneLine(m.Title, titleMax)+asked(oneLine(somebody(m.By), nameMax), m.At))
+		p.lines = append(p.lines, "- "+m.QualifiedID+r.itemTag(m)+" ("+oneLine(m.Title, itemTitleMax)+asked(oneLine(somebody(m.By), nameMax), m.At))
 	}
 	return p.text()
 }
@@ -624,7 +635,7 @@ func (r *openingReads) blocked(ctx context.Context) string {
 	list, err := r.work().BlockedWork(ctx)
 	p.unread = r.unread("the blocked items", err)
 	for _, b := range list {
-		p.lines = append(p.lines, "- "+b.QualifiedID+r.itemTag(b)+" ("+oneLine(b.Title, titleMax)+"): "+cmp.Or(oneLine(b.Reason, detailMax), "no reason given"))
+		p.lines = append(p.lines, "- "+b.QualifiedID+r.itemTag(b)+" ("+oneLine(b.Title, itemTitleMax)+"): "+cmp.Or(oneLine(b.Reason, detailMax), "no reason given"))
 	}
 	return p.text()
 }
@@ -634,7 +645,7 @@ func (r *openingReads) issues(ctx context.Context) string {
 	list, err := r.work().IssuesOfDesk(ctx)
 	p.unread = r.unread("the desk's issues", err)
 	for _, i := range list {
-		p.lines = append(p.lines, "- "+i.QualifiedID+r.itemTag(i)+" ("+oneLine(i.Title, titleMax)+"; since "+events.Instant(i.At.Truncate(time.Second))+")")
+		p.lines = append(p.lines, "- "+i.QualifiedID+r.itemTag(i)+" ("+oneLine(i.Title, itemTitleMax)+"; since "+events.Instant(i.At.Truncate(time.Second))+")")
 	}
 	return p.text()
 }
@@ -696,7 +707,7 @@ func (r *openingReads) targets(ctx context.Context) string {
 	return count("Targets in maintenance", cmdTargets, len(names), names, r.unread("the targets", err))
 }
 
-// slots is the Slots section of the other messages; "" while delivery is off.
+// slots is the Slots line of the other messages; "" while delivery is off.
 func (r *openingReads) slots(ctx context.Context) string {
 	out, err := r.s.slotsOf(ctx, r.home, r.now)
 	if r.unread("the slots", err) != nil {

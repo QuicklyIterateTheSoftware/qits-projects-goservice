@@ -29,7 +29,7 @@ func TestThePhaseTurns(t *testing.T) {
 		{epic, lifecycle.PhaseVerify, "", `Verify epic "Billing" (slug billing, id e1).`, "closing is a person's move."},
 	} {
 		got := phaseTurn(c.e, c.phase, c.q, "abc")
-		if !strings.HasPrefix(got, flowBriefPointer+" Its guide-hash is abc: re-read the guide only when that differs from the hash you last read. "+c.head) ||
+		if !strings.HasPrefix(got, "Run qits help guide first (guide-hash abc; read it again only when the hash is new). "+c.head) ||
 			!strings.Contains(got, c.ending) {
 			t.Fatalf("%s %s: %s", c.e.Archetype, c.phase, got)
 		}

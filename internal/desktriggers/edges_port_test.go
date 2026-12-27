@@ -2,7 +2,6 @@ package desktriggers_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -168,8 +167,7 @@ func TestFailedAndStalledLinesWithoutAState(t *testing.T) {
 	if got := f.source("request-stalled").Resolved(bg, "p1", []store.DeskTriggerEvent{{ID: "1", ItemRef: "rr-ready"}}); !got["1"] {
 		t.Fatal(got)
 	}
-	if !strings.HasPrefix(f.source("request-failed").Render("qits", []store.DeskTriggerEvent{{ItemRef: "rr-failed", Label: &label}}),
-		"Release requests that failed") {
-		t.Fatal("the section")
+	if got := f.source("request-failed").Render([]store.DeskTriggerEvent{{ItemRef: "rr-failed", Label: &label}}); got[0] != "Failed: rr-failed (conflict with main)" {
+		t.Fatal(got)
 	}
 }

@@ -88,7 +88,7 @@ type Trigger struct {
 type Source interface {
 	// ID is stored in desk_trigger_event.source: storage, never a label.
 	ID() string
-	// Order places the source's section in the message, ascending.
+	// Order places the source's lines in the message, ascending.
 	Order() int
 	// Names are the events it reads.
 	Names() []string
@@ -102,8 +102,9 @@ type Source interface {
 	// source's live lines of one window about projectID. A lookup that fails resolves
 	// nothing.
 	Resolved(ctx context.Context, projectID string, lines []store.DeskTriggerEvent) map[string]bool
-	// Render is the source's section: a heading, then one line per event.
-	Render(slug string, lines []store.DeskTriggerEvent) string
+	// Render says what happened, one text per line of the message. Each says by
+	// itself what it is.
+	Render(lines []store.DeskTriggerEvent) []string
 }
 
 // news is a source whose triggers report what the desk did not ask for and

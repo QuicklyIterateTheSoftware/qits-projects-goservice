@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -142,6 +143,8 @@ func (f *fixture) stored(window, state, id, source, ref, label, cause string, at
 		values ($1, $2, $3, $4, $5, $6, $9, $7, $7, 'p1', $8)`, id, window, source, ref, label, cause, at, dropped, id)
 }
 
+const openingIntro = "Your conversation is new. Run qits help guide first: your brief is there. This is everything that is open for you."
+
 const nothingOpen = `Held deployments: none.
 
 Held release requests that are not released yet: none.
@@ -174,9 +177,9 @@ func TestTheOpeningWithNothingOpen(t *testing.T) {
 	f.env.Deps.Dispatch = nil
 	f.exec("update project set delivery_enabled = false")
 	got := f.opening()
-	has(t, got, "You are the delivery desk of project qits. ", " Your conversation is new. This is everything that is open for you, read from the platform now.\n\n"+
+	has(t, got, "What a new conversation of the delivery desk is told · guide "+guide.RenderHash(bg, f.env.Deps, "desk")+"\n"+openingIntro+"\n\n"+
 		nothingOpen+"\n\nRead the ticket behind a line before you act on it. A hold stays until its ticket says that it may go. Then do one whole pass of the delivery loop.")
-	hasNot(t, got, "desk trigger ")
+	hasNot(t, got, "Desk trigger ")
 }
 
 // everything fills every section.
@@ -494,7 +497,9 @@ func TestAnOpeningIsOwedOnce(t *testing.T) {
 	if w.State != "DELIVERED" || len(f.p.prompts) != 1 || *w.Message != f.p.prompts[0] {
 		t.Fatal(w.State, f.p.prompts)
 	}
-	has(t, f.p.prompts[0], "read from the platform now. (desk trigger "+w.ID+", since 2026-12-08T10:00:00Z)\n\nHeld deployments: none.")
+	if !strings.HasPrefix(f.p.prompts[0], "Desk trigger "+w.ID+" · guide "+guide.RenderHash(bg, f.env.Deps, "desk")+"\n"+openingIntro+"\n\nHeld deployments: none.") {
+		t.Fatal(f.p.prompts[0])
+	}
 	if f.owe("p1", "s-1") || len(f.windows("p1")) != 1 {
 		t.Fatal("s-1 got it before")
 	}
@@ -561,6 +566,17 @@ func is(t *testing.T, got, want string) {
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
+}
+
+// An item's title is cut at 80 characters.
+func TestTheOpeningCutsTitles(t *testing.T) {
+	f, _, _ := opened(t)
+	f.work("e-1", "p1", 1, "TICKET", "IMPLEMENTING", strings.Repeat("ä", 81))
+	f.comment("e-1", "dana", "@desk?", f.now.Add(-time.Hour))
+	f.exec("update entity set blocked = true, blocked_reason = 'stuck'")
+	title := strings.Repeat("ä", 79) + "…"
+	got := f.opening()
+	has(t, got, "- qits-1 ("+title+"; from dana, ", "- qits-1 ("+title+"): stuck")
 }
 
 // A comment to @desk is listed for 24 hours; the older ones are counted.

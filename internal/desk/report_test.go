@@ -243,8 +243,8 @@ func TestTheOpeningDoor(t *testing.T) {
 	f.ensure()
 	f.sql("insert into project (id, name, slug) values ('p-shop', 'shop', 'shop')")
 	got := f.must(200, "GET", "/projects/p-qits/desk-opening", f.admin, nil)
-	if m := fmt.Sprint(got["message"]); !strings.HasPrefix(m, "You are the delivery desk of project qits. ") ||
-		!strings.Contains(m, "Blocked items: none.") || strings.Contains(m, "desk trigger ") || got["composedAt"] == nil {
+	if m := fmt.Sprint(got["message"]); !strings.HasPrefix(m, "What a new conversation of the delivery desk is told · guide ") ||
+		!strings.Contains(m, "Blocked items: none.") || strings.Contains(m, "Desk trigger ") || got["composedAt"] == nil {
 		t.Fatal(got)
 	}
 	if got := f.must(200, "GET", "/projects/p-shop/desk-opening", f.admin, nil); got["message"] != "" {

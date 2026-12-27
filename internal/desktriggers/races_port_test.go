@@ -36,8 +36,8 @@ func (m *meddling) Resolved(_ context.Context, _ string, lines []store.DeskTrigg
 	}
 	return out
 }
-func (*meddling) Render(_ string, lines []store.DeskTriggerEvent) string {
-	return "Meddling:\n- " + lines[0].ItemRef
+func (*meddling) Render(lines []store.DeskTriggerEvent) []string {
+	return []string{"Meddling: " + lines[0].ItemRef}
 }
 
 // meddlingDesk is the fake desk with a hook run while it is asked.

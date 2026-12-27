@@ -19,31 +19,63 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
-// lines are "- <item> (<label>)", one a line (Java DeskTriggerEventRow.line).
-func lines(events []store.DeskTriggerEvent, distinct bool) string {
+// itemTitleMax is the longest an item's title is in a message to the desk.
+const itemTitleMax = 80
+
+// each is say of every line, on one line.
+func each(events []store.DeskTriggerEvent, say func(e store.DeskTriggerEvent) string) []string {
+	out := make([]string, len(events))
+	for i, e := range events {
+		out[i] = oneLine(say(e), lineMax)
+	}
+	return out
+}
+
+// once is each, without a line that is there already.
+func once(events []store.DeskTriggerEvent, say func(e store.DeskTriggerEvent) string) []string {
 	var out []string
-	for _, e := range events {
-		l := "- " + e.ItemRef
-		if !blank(text(e.Label)) {
-			l += " (" + *e.Label + ")"
-		}
-		if !distinct || !slices.Contains(out, l) {
+	for _, l := range each(events, say) {
+		if !slices.Contains(out, l) {
 			out = append(out, l)
 		}
 	}
-	return strings.Join(out, "\n")
+	return out
 }
 
-// colonLines are "- <item>: <label>", one a line.
-func colonLines(events []store.DeskTriggerEvent) string {
-	out := make([]string, len(events))
-	for i, e := range events {
-		out[i] = "- " + e.ItemRef
-		if !blank(text(e.Label)) {
-			out[i] += ": " + *e.Label
+// bracketed is " (<s>)"; "" for a blank s.
+func bracketed(s string) string {
+	if blank(s) {
+		return ""
+	}
+	return " (" + s + ")"
+}
+
+// follows is ", <s>"; "" for a blank s.
+func follows(s string) string {
+	if blank(s) {
+		return ""
+	}
+	return ", " + s
+}
+
+// parted undoes join: the title of a label and what stands after it, which
+// starts with one of begins. The last one counts, as a title may hold any text.
+func parted(label string, begins ...string) (title, what string) {
+	at := -1
+	for _, b := range begins {
+		if i := strings.LastIndex(label, "; "+b); i > at {
+			at = i
 		}
 	}
-	return strings.Join(out, "\n")
+	if at >= 0 {
+		return label[:at], label[at+2:]
+	}
+	for _, b := range begins {
+		if strings.HasPrefix(label, b) {
+			return "", label
+		}
+	}
+	return label, ""
 }
 
 // shown is who did it, for the desk to read: the name, else the principal;
@@ -65,12 +97,13 @@ func somebody(who string) string {
 	return who
 }
 
-// join is "<title>; <what>", or what alone for no title.
+// join is "<title>; <what>", or what alone for no title. The title is cut, so
+// that what is never lost at the end of a stored label.
 func join(title, what string) string {
 	if blank(title) {
 		return what
 	}
-	return title + "; " + what
+	return oneLine(title, detailMax) + "; " + what
 }
 
 // commentCause is "comment <first 8 of the id>"; "" for none (Java
@@ -144,8 +177,10 @@ func (workVerified) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 	return out, nil
 }
 
-func (workVerified) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Moved to VERIFIED:\n" + lines(events, false)
+func (workVerified) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		return "Moved to VERIFIED: " + e.ItemRef + bracketed(oneLine(text(e.Label), itemTitleMax))
+	})
 }
 
 // issueAnswered: a person resolved an issue or commented on it (Java
@@ -198,8 +233,11 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 		CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
 }
 
-func (issueAnswered) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Issues a person answered (read the thread, then continue the blocked work):\n" + lines(events, true)
+func (issueAnswered) Render(events []store.DeskTriggerEvent) []string {
+	return once(events, func(e store.DeskTriggerEvent) string {
+		title, what := parted(text(e.Label), "resolved by ", "comment from ")
+		return "Issue answered: " + e.ItemRef + bracketed(oneLine(title, itemTitleMax)) + follows(what)
+	})
 }
 
 // deskMentioned: a comment mentions @desk (Java DeskMentionedSource).
@@ -218,26 +256,20 @@ func (deskMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f 
 	if err != nil || ref == "" {
 		return nil, err
 	}
-	from := ""
-	switch {
-	case c.AuthorAgentOf != nil:
+	// Always said, so that a title cannot say it (parted).
+	from := "from " + somebody(shown(c.AuthorName, c.Author))
+	if c.AuthorAgentOf != nil {
 		from = "from " + *c.AuthorAgentOf + "'s agent"
-	case c.Author != nil:
-		from = "from " + somebody(shown(c.AuthorName, c.Author))
 	}
-	label := from
-	if !blank(c.Title) {
-		label = c.Title
-		if from != "" {
-			label += "; " + from
-		}
-	}
-	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID), Label: label,
+	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID), Label: join(c.Title, from),
 		EventID: id, OccurredAt: occurred(c.CommentedAt, f), CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
 }
 
-func (deskMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Comments to @desk:\n" + lines(events, true)
+func (deskMentioned) Render(events []store.DeskTriggerEvent) []string {
+	return once(events, func(e store.DeskTriggerEvent) string {
+		_, from := parted(text(e.Label), "from ")
+		return "Comment to @desk: " + e.ItemRef + follows(from)
+	})
 }
 
 // reviewMentioned: a comment on a release request's review thread mentions
@@ -280,8 +312,17 @@ func (r reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string
 		Principal: c.Author}}, nil
 }
 
-func (reviewMentioned) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Review comments to @desk (read them with qits release-request comments --request <id>):\n" + lines(events, true)
+func (reviewMentioned) Render(events []store.DeskTriggerEvent) []string {
+	return once(events, func(e store.DeskTriggerEvent) string {
+		// The label is "review thread <id>; [edited ]comment from <who>".
+		thread, comment, _ := strings.Cut(strings.TrimPrefix(text(e.Label), "review "), "; ")
+		kind := "Review comment"
+		if strings.HasPrefix(comment, "edited ") {
+			kind = "Edited review comment"
+		}
+		from := strings.TrimPrefix(strings.TrimPrefix(comment, "edited "), "comment ")
+		return kind + " to @desk: " + e.ItemRef + follows(thread) + follows(from)
+	})
 }
 
 // WaitPublishers are the publishers a DeskWaitClosed is read from:
@@ -352,15 +393,14 @@ func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 	}
 	turn := c.Turn
 	if blank(turn) {
-		how := "matched"
+		// As qits-workspaces words it.
+		turn = "Wait closed"
 		if c.State == "TIMED_OUT" {
-			how = "timed out"
-		}
-		turn = "Your wait \"" + oneLine(c.Label, detailMax) + "\" " + how
-		if !blank(c.EventName) {
+			turn = "Wait timed out"
+		} else if !blank(c.EventName) {
 			turn += ": " + oneLine(c.EventName, detailMax)
 		}
-		turn += "."
+		turn += ". Your label: \"" + oneLine(c.Label, detailMax) + "\""
 	}
 	cause := "wait \"" + oneLine(c.Label, detailMax) + "\" " + oneLine(c.State, detailMax)
 	if matched, err := ids.Parse(c.MatchedEventID); err == nil && c.State == "MATCHED" {
@@ -373,12 +413,21 @@ func (w waitClosed) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 		OccurredAt: occurred(c.ClosedAt, f), Principal: cause, Shown: shown}}, nil
 }
 
-func (waitClosed) Render(_ string, events []store.DeskTriggerEvent) string {
-	turns := make([]string, len(events))
+func (waitClosed) Render(events []store.DeskTriggerEvent) []string {
+	out := make([]string, len(events))
 	for i, e := range events {
-		turns[i] = text(e.Label)
+		out[i] = turnLines(text(e.Label))
 	}
-	return "Waits you declared:\n" + strings.Join(turns, "\n\n")
+	return out
+}
+
+// turnLines is a wait's turn as qits-workspaces wrote it. An older one has many
+// lines: those after the first are set in, so that none looks like a line of
+// the message.
+func turnLines(turn string) string {
+	lines := strings.FieldsFunc(turn, func(r rune) bool { return r == '\n' || r == '\u2028' || r == '\u2029' })
+	out := slices.DeleteFunc(lines, blank)
+	return strings.Join(out, "\n  ")
 }
 
 // detailMax is the longest a label's part is (Java RequestFailedSource.DETAIL_MAX).
@@ -496,8 +545,10 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 		Label: label, EventID: id, OccurredAt: occurred(c.OccurredAt, f)}}, nil
 }
 
-func (waitBroken) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Agents' waits that broke:\n" + colonLines(events)
+func (waitBroken) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		return "Wait of an agent broke: " + e.ItemRef + follows(strings.TrimPrefix(text(e.Label), "broken wait "))
+	})
 }
 
 // oomKilled: a target lost processes to the out-of-memory killer (Java
@@ -595,6 +646,8 @@ func oomLabel(k targetOomKilled) string {
 	return fmt.Sprintf("%s (%s %d → %d)", what, which, *counter-*k.Delta, *counter)
 }
 
-func (oomKilled) Render(_ string, events []store.DeskTriggerEvent) string {
-	return "Out-of-memory kills on targets running your work:\n" + colonLines(events)
+func (oomKilled) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		return "Out of memory: " + e.ItemRef + follows(strings.TrimPrefix(text(e.Label), "the out-of-memory killer "))
+	})
 }

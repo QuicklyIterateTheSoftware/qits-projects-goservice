@@ -129,15 +129,22 @@ func RenderHash(ctx context.Context, d *app.Deps, variant string) string {
 	return Hash(md)
 }
 
-// Pointer is the brief pointer before a prompt to the desk (Java
-// DeskBrief.pointer); hash is the desk guide's hash, "" when not known.
+// Pointer tells an agent to read the guide with this hash, "" when not known.
+// The delivery desk gets Mark instead.
 func Pointer(hash string) string {
 	if hash == "" {
-		return "Run `qits help guide` and follow your brief. `qits help guide --hash-only` prints its current hash:" +
-			" re-read the guide only when that differs from the hash you last read."
+		return "Run qits help guide first."
 	}
-	return "Run `qits help guide` and follow your brief. Its guide-hash is " + hash + ": re-read the guide only when that" +
-		" differs from the hash you last read."
+	return "Run qits help guide first (guide-hash " + hash + "; read it again only when the hash is new)."
+}
+
+// Mark names the guide's hash in a message to the delivery desk, whose brief says
+// what it is for; "" when the hash is not known.
+func Mark(hash string) string {
+	if hash == "" {
+		return ""
+	}
+	return "guide " + hash
 }
 
 func (s Service) getDevelopmentGuide(ctx context.Context, call apigen.GetDevelopmentGuideCall) (none apigen.GetDevelopmentGuideAnswer, _ error) {
