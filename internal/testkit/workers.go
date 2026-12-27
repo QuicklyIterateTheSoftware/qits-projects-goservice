@@ -26,6 +26,8 @@ type Workers struct {
 	asked              int
 	prompts, ended     []string
 	keys               []string
+	// PerWorkspace is what each creation said of sharing.
+	PerWorkspace []int
 	// OnCreate and OnList run before the answer.
 	OnCreate, OnList func()
 	// EndErr fails EndWorker.
@@ -87,7 +89,7 @@ func (w *Workers) Workers(_ context.Context, ended bool) (workspaces.WorkerList,
 }
 
 // CreateWorker makes the next one, or answers that of the key.
-func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspaces.Worker, error) {
+func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspace int) (workspaces.Worker, error) {
 	if w.OnCreate != nil {
 		w.OnCreate()
 	}
@@ -95,6 +97,7 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspace
 	defer w.mu.Unlock()
 	w.asked++
 	w.keys = append(w.keys, key)
+	w.PerWorkspace = append(w.PerWorkspace, perWorkspace)
 	if id := w.byKey[key]; id != "" {
 		return w.list[slices.IndexFunc(w.list, func(x workspaces.Worker) bool { return x.ID == id })], nil
 	}

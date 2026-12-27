@@ -3049,6 +3049,11 @@ type WorkQueueWorker struct {
 	Had int32 `json:"had"`
 	// Why it gets no more items.
 	Note *string `json:"note"`
+	// What it declared to wait for, the oldest open wait; null for none. While it has one it is
+	// not called silent.
+	WaitsFor *string `json:"waitsFor"`
+	// Since when it waits for that.
+	WaitsSince *time.Time `json:"waitsSince"`
 }
 
 // WorkQueueAction is the document's schema.

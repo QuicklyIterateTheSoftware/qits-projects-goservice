@@ -504,8 +504,8 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 The platform keeps a number of work items in work by itself: it assigns them to its workers, the agents
 of qits-workspaces that are bound to no project, and creates and ends workers for that (`internal/work/queue.go`).
 **It is set by hand** (qits-5552), with `PATCH /projects/api/work/queue` (`qits work queue set`): the mode, how many items are in
-work (`open`, 1 to 50, default 10) and how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1; only
-kept until qits-5553). `OFF`, the default, makes no pass; `DRY` makes them and only says on `GET /projects/api/work/queue`
+work (`open`, 1 to 50, default 10) and how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1;
+sent to qits-workspaces with each creation, qits-5553). `OFF`, the default, makes no pass; `DRY` makes them and only says on `GET /projects/api/work/queue`
 (`qits work queue`) and in the log what it would do; `ON` does it. A change counts from the next pass on, and OFF at once. Each one
 is a row of `work_queue_setting` with who and when. Off, only who held an item is written (`item_hold`). People with
 `qits:admin`, admin agents and the platform's desk change it.
@@ -547,7 +547,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   decides about the others: stopped or refused for five minutes, or open items and no sign of life for 30 minutes,
   an hour while its harness reports a turn or background work. Signs are the begin and end of a turn, a push, a
   comment or change by it on its items, a new item, and its last `AgentUsageRecorded`, which `internal/eventlog` asks
-  qits-events for only when the others are too old. A worker with an open wait of its own is not silent. No worker is created while one is refused or has not run.
+  qits-events for only when the others are too old. A worker with an open wait of its own is not silent;
+  the page shows the wait (`waitsFor`, `waitsSince`). Silent is said once two passes in a row saw it. No worker is created while one is refused or has not run.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
 - **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.

@@ -167,8 +167,8 @@ type queuePass struct {
 	standing map[string]bool
 	// pushes are when the agents pushed.
 	pushes map[string][]*time.Time
-	// waits: the agent has an open wait that it declared.
-	waits map[string]bool
+	// waits are the open waits that the agents declared.
+	waits map[string]*workspaces.AgentWait
 	// startRefined: a worker schedules a REFINED item it holds.
 	startRefined bool
 
@@ -251,10 +251,10 @@ func (p *queuePass) askWorkspaces(ctx context.Context) error {
 	slices.SortStableFunc(p.workers, func(a, b *queueWorker) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.Name, b.Name))
 	})
-	p.standing, p.pushes, p.waits = map[string]bool{}, map[string][]*time.Time{}, map[string]bool{}
+	p.standing, p.pushes, p.waits = map[string]bool{}, map[string][]*time.Time{}, map[string]*workspaces.AgentWait{}
 	for _, a := range agents {
 		id := strings.ToLower(a.AgentID)
-		p.alive[id], p.waits[id] = true, a.HasOpenWait()
+		p.alive[id], p.waits[id] = true, a.OpenWait()
 		for _, b := range a.Branches {
 			p.pushes[id] = append(p.pushes[id], b.PushedAt)
 		}
@@ -800,8 +800,12 @@ const noRoom = "No node has a place for another worker: "
 // that was last asked and nothing changed since.
 func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool, err error) {
 	room, grantable := p.room(ctx)
+	if room != "" && p.set.perWorkspace > 1 {
+		// A place beside other workers comes and goes without the capacity.
+		room += fmt.Sprintf("; %d workers, %d share", len(p.workers), p.set.perWorkspace)
+	}
 	if p.dry() {
-		if grantable == 0 {
+		if grantable == 0 && p.set.perWorkspace == 1 { // else it may join another one
 			p.note = noRoom + "the capacity is used up"
 			return nil, true, nil
 		}
@@ -822,7 +826,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 				return nil, false, err
 			}
 		}
-		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key)
+		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key, p.set.perWorkspace)
 		var refused *workspaces.WorkerRefused
 		switch {
 		case ctx.Err() != nil:
@@ -917,7 +921,13 @@ func (p *queuePass) report(ctx context.Context) error {
 		Waiting: int32(len(p.next)), HeldUp: append([]apigen.WorkQueueItem{}, p.heldUp[:min(queueListMost, len(p.heldUp))]...),
 		Actions: []apigen.WorkQueueAction{}}
 	for _, w := range p.workers {
-		out.Workers = append(out.Workers, apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, State: w.State, Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w)})
+		row := apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, State: w.State, Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w),
+			WaitsFor: nil, WaitsSince: nil}
+		if wait := p.waits[w.ID]; wait != nil {
+			since := wait.CreatedAt.UTC()
+			row.WaitsFor, row.WaitsSince = &wait.Label, &since
+		}
+		out.Workers = append(out.Workers, row)
 	}
 	texts := func(actions []apigen.WorkQueueAction) string {
 		var b strings.Builder

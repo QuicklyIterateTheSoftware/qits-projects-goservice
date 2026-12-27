@@ -235,7 +235,7 @@ func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, key st
 		return none, err
 	}
 	// Never a key of the queue's own.
-	w, err := s.D.Workers.CreateWorker(ctx, set.Prompt, "hand-"+cmp.Or(strings.TrimSpace(key), newID()))
+	w, err := s.D.Workers.CreateWorker(ctx, set.Prompt, "hand-"+cmp.Or(strings.TrimSpace(key), newID()), set.perWorkspace)
 	if err != nil {
 		return none, unanswered("Whether a worker was created is not known; the list of workers shows it", err)
 	}

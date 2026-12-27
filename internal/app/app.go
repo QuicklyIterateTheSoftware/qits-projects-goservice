@@ -109,7 +109,7 @@ type Deps struct {
 		Workers(ctx context.Context, ended bool) (workspaces.WorkerList, error)
 		// CreateWorker makes one; the same key answers the same worker.
 		// What is refused is a *workspaces.WorkerRefused.
-		CreateWorker(ctx context.Context, prompt, requestKey string) (workspaces.Worker, error)
+		CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int) (workspaces.Worker, error)
 		// EndWorker asks a worker to finish and go, or with force ends it at once.
 		EndWorker(ctx context.Context, id, reason string, force bool) (workspaces.Worker, error)
 	}

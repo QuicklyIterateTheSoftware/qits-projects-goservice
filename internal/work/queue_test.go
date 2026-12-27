@@ -874,6 +874,7 @@ func TestTheSignsOfLife(t *testing.T) {
 			want(t, len(u.desk(q)), 0)
 			u.after(3 * time.Minute)
 			u.pass()
+			u.pass()
 			want(t, len(u.desk(q)), 1)
 		})
 	}
@@ -1032,17 +1033,31 @@ func TestAWorkerThatWaitsIsNotSilent(t *testing.T) {
 	u.runs()
 	u.dead = true
 	waits := func(state string) {
+		if state == "" {
+			u.h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("worker-1"), Name: "worker-1", Kind: workspaces.KindWorker,
+				Waits: []workspaces.AgentWait{{State: "MATCHED"}}})
+			return
+		}
 		u.h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("worker-1"), Name: "worker-1", Kind: workspaces.KindWorker,
-			Waits: []workspaces.AgentWait{{State: "TIMED_OUT"}, {State: state}}})
+			Waits: []workspaces.AgentWait{{State: "TIMED_OUT"}, {State: "OPEN", Label: "newer", CreatedAt: u.now.Add(time.Hour)},
+				{State: state, Label: "the release", CreatedAt: u.now}}})
 	}
+	since := u.now
 	waits("OPEN")
 	u.after(5 * time.Hour)
 	u.pass()
 	want(t, len(u.desk(q)), 0)
 	want(t, u.note(), "")
-	waits("MATCHED")
+	row := u.page()["workers"].([]any)[0].(map[string]any)
+	want(t, str(row, "waitsFor")+" "+str(row, "waitsSince"), "the release "+since.Format("2006-01-02T15:04:05Z"))
+	// Met: its turn comes in some seconds, so one pass that sees neither says nothing.
+	waits("")
+	u.pass()
+	want(t, len(u.desk(q)), 0)
+	want(t, u.note(), "")
 	u.pass()
 	want(t, len(u.desk(q)), 1)
+	want(t, strings.HasSuffix(u.desk(q)[0], " Take the steps of your brief for an agent that does not go on."), true)
 }
 
 // qits-events is asked only about a worker that would be called silent.
@@ -1061,6 +1076,17 @@ func TestTheUseOfTokensIsReadWhenItMatters(t *testing.T) {
 	want(t, u.log.read, 1)
 	want(t, len(u.desk(q)), 0)
 	u.log.err = nil
+	u.pass()
+	u.pass()
+	want(t, len(u.desk(q)), 1)
+	// Neither is it news: the desk does not hear it again, and it gets nothing.
+	late := u.item("alpha", "Late", "")
+	u.log.err = errors.New("down")
+	u.pass()
+	want(t, u.holderOf(late) == "worker-1", false)
+	want(t, strings.Contains(u.note(), "worker-1: it showed no sign of life when that could last be read"), true)
+	u.log.err = nil
+	u.pass()
 	u.pass()
 	want(t, len(u.desk(q)), 1)
 }
@@ -1133,4 +1159,48 @@ func TestTheCapOfReturns(t *testing.T) {
 	u.after(25 * time.Hour)
 	u.pass()
 	want(t, u.holderOf(q) != "", true)
+}
+
+// The same when a pass sees it ENDING first, by an orderly end or by force: its
+// returns say nothing of the items, and there is no pause.
+func TestAWorkerThatIsEndedBeforeItsFirstRun(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.tickets("alpha", 1)
+	for i := 1; i <= 4; i++ {
+		u.pass()
+		worker := fmt.Sprintf("worker-%d", i)
+		want(t, u.held(), worker+":1")
+		u.w.Change(worker, func(x *workspaces.Worker) { x.State = workspaces.WorkerEnding })
+		u.after(neverRan)
+		u.pass()
+		u.ends(worker, "")
+	}
+	want(t, u.named("heldUp"), "")
+}
+
+// How many workers may share a workspace goes with each creation, and a refused
+// one is tried again when there may be a place beside another worker.
+func TestWorkersThatShareAWorkspace(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.tickets("alpha", 1)
+	u.pass()
+	u.runs()
+	u.sets(m{"workersPerWorkspace": 3, "open": 20})
+	u.tickets("alpha", 11)
+	u.w.Set(false, nil, noSpace, false)
+	for range 3 {
+		u.pass()
+	}
+	want(t, fmt.Sprint(u.w.PerWorkspace), "[1 3]")
+	u.w.Set(false, nil, nil, false)
+	u.made("by hand")
+	want(t, fmt.Sprint(u.w.PerWorkspace), "[1 3 3]")
+	u.w.Set(false, nil, noSpace, false)
+	u.runs()
+	for i := range 2 {
+		u.w.Change(fmt.Sprintf("worker-%d", i+1), func(x *workspaces.Worker) { x.RunState = "STOPPED" })
+	}
+	u.pass()
+	u.pass()
+	want(t, fmt.Sprint(u.w.PerWorkspace), "[1 3 3 3]")
 }

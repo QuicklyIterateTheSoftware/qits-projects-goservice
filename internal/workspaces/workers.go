@@ -124,10 +124,11 @@ func (c *Client) Workers(ctx context.Context, ended bool) (WorkerList, error) {
 }
 
 // CreateWorker makes a worker that is told prompt. The same requestKey answers
-// the worker it made, also an ended one.
-func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string) (Worker, error) {
+// the worker it made, also an ended one. It may join a workspace with fewer than
+// perWorkspace workers; a qits-workspaces from before qits-5553 ignores that.
+func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int) (Worker, error) {
 	var out Worker
-	raw, err := json.Marshal(map[string]string{"prompt": prompt, "requestKey": requestKey})
+	raw, err := json.Marshal(map[string]any{"prompt": prompt, "requestKey": requestKey, "workersPerWorkspace": perWorkspace})
 	if err != nil {
 		return out, err
 	}

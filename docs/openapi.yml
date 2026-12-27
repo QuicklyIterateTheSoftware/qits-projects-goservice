@@ -3446,7 +3446,7 @@ components:
           type: [string, "null"]
     WorkQueueWorker:
       type: object
-      required: [id, name, state, open, had, note]
+      required: [id, name, state, open, had, note, waitsFor, waitsSince]
       properties:
         id:
           type: string
@@ -3466,6 +3466,13 @@ components:
         note:
           type: [string, "null"]
           description: "Why it gets no more items."
+        waitsFor:
+          type: [string, "null"]
+          description: "What it declared to wait for, the oldest open wait; null for none. While it has one it is not called silent."
+        waitsSince:
+          type: [string, "null"]
+          format: date-time
+          description: "Since when it waits for that."
     WorkQueueAction:
       type: object
       required: [at, text]

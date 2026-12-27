@@ -40,23 +40,23 @@ func TestTheWorkers(t *testing.T) {
 	}
 
 	reply = answer(200, `{"id":"b","name":"worker-2","state":"STARTED"}`)
-	made, err := c.CreateWorker(ctx, "Work.", "key")
+	made, err := c.CreateWorker(ctx, "Work.", "key", 2)
 	_, sent := last()
-	var body map[string]string
+	var body map[string]any
 	_ = json.Unmarshal([]byte(sent), &body)
-	if err != nil || made.Name != "worker-2" || body["prompt"] != "Work." || body["requestKey"] != "key" {
+	if err != nil || made.Name != "worker-2" || body["prompt"] != "Work." || body["requestKey"] != "key" || body["workersPerWorkspace"] != 2.0 {
 		t.Fatal(made, err, sent)
 	}
 	for code, want := range map[string]bool{workspaces.NoSpace: true, workspaces.WorkerNotFilled: true, workspaces.WorkersOff: false} {
 		reply = answer(409, `{"message":"m","code":"`+code+`"}`)
-		_, err := c.CreateWorker(ctx, "Work.", "key")
+		_, err := c.CreateWorker(ctx, "Work.", "key", 2)
 		var refused *workspaces.WorkerRefused
 		if !errors.As(err, &refused) || refused.ForWant() != want || refused.Message != "m" {
 			t.Fatal(code, err)
 		}
 	}
 	reply = answer(200, `{}`)
-	if _, err := c.CreateWorker(ctx, "Work.", "key"); err == nil {
+	if _, err := c.CreateWorker(ctx, "Work.", "key", 2); err == nil {
 		t.Fatal("a worker without an id")
 	}
 

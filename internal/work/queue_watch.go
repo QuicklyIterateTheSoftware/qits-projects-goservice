@@ -41,6 +41,8 @@ const (
 	refused  = "refused"
 	stopped  = "stopped"
 	silent   = "silent"
+	// unknown: whether it is silent could not be read.
+	unknown = "unknown"
 )
 
 // queueMemory is what the queue remembers from pass to pass. It is stored with
@@ -107,9 +109,14 @@ func (p *queuePass) store(ctx context.Context, q *store.Queries, report apigen.W
 		if w.ID == "" {
 			continue // the one a dry pass would make
 		}
+		was := p.memory.NotRunning[w.ID]
 		delete(p.memory.NotRunning, w.ID)
-		if w.State == workspaces.WorkerStarted || w.StartRefusal != "" {
+		switch started := w.State == workspaces.WorkerStarted; {
+		case started, w.StartRefusal != "":
 			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Failed: w.StartRefusal != "" || p.now.Sub(w.CreatedAt) >= neverRanAfter}
+		case w.State == workspaces.WorkerEnding && w.WorkingAt == nil:
+			// It is ending before its first run, so it was not given the time to fail.
+			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Failed: was.Failed}
 		}
 	}
 	raw, err := json.Marshal(struct {
@@ -138,7 +145,7 @@ func (p *queuePass) trouble(ctx context.Context, w *queueWorker) (kind string, s
 		return refused, since, haltedAfter, "it does not start: " + w.StartRefusal, nil
 	case w.State == workspaces.WorkerWorking && w.Stopped():
 		return stopped, since, haltedAfter, "it is stopped", nil
-	case w.open == 0 || p.waits[w.ID]: // what it waits for is late, not the worker
+	case w.open == 0 || p.waits[w.ID] != nil: // what it waits for is late, not the worker
 		return "", since, 0, "", nil
 	}
 	after = silentAfter
@@ -166,7 +173,7 @@ func (p *queuePass) trouble(ctx context.Context, w *queueWorker) (kind string, s
 		if err != nil {
 			// Unknown is not silent.
 			p.s.D.Log.Warn("whether a worker uses tokens could not be read, so it is not called silent", "worker", w.Name, "error", err)
-			return "", since, 0, "", nil
+			return unknown, since, 0, "", nil
 		}
 		if used != nil && used.After(since) {
 			since = *used
@@ -223,10 +230,24 @@ func (p *queuePass) watch(ctx context.Context) error {
 		if kind == "" {
 			continue
 		}
+		if kind == unknown {
+			// What was known stays, so that it is not said again.
+			key := w.ID + " " + silent
+			if present[key] = true; p.memory.Troubles[key].Told != nil {
+				w.trouble = "it showed no sign of life when that could last be read"
+				p.troubles = append(p.troubles, w.Name+": "+w.trouble)
+			}
+			continue
+		}
 		key := w.ID + " " + kind
 		present[key] = true
 		if _, known := p.memory.Troubles[key]; !known {
 			p.memory.Troubles[key] = trouble{Since: p.now}
+			if kind == silent {
+				// A wait that was just met has its turn in some seconds: only a second
+				// pass that sees the same calls it silent.
+				continue
+			}
 		}
 		if since.IsZero() {
 			since = p.memory.Troubles[key].Since
@@ -277,7 +298,7 @@ func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error
 			"Look why it did not run."
 		p.memory.NeverRanTold = true
 	} else {
-		text += "Look what it does. Start it again, or end it, by force when it does not answer: then its items go back to the queue."
+		text += "Take the steps of your brief for an agent that does not go on."
 	}
 	t.Told = &p.now
 	p.memory.Troubles[key] = t
