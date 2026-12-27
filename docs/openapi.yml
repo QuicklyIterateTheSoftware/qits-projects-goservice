@@ -5637,10 +5637,10 @@ paths:
         notes:
         - "The state is one of STOPPED, STARTING, IDLE, BUSY or FAILED; the desk is listed first."
         examples:
-        - "qits projects agents list --project qits"
-        - "qits projects agents list --project qits -o json"
+        - "qits projects agents list"
+        - "qits projects agents list --project billing -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
         output:
           rows: agents
           columns: [name, surface, state, sessionId, commandId]
@@ -5703,10 +5703,10 @@ paths:
           or somebody else's."
         - "-o json prints the service's answer: commandId, sessionId, state, text, at."
         examples:
-        - "qits projects agents answer --project qits --name ui-builder"
-        - "qits projects agents answer --project qits --name ui-builder -o json"
+        - "qits projects agents answer --name ui-builder"
+        - "qits projects agents answer --project billing --name ui-builder -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
           name: { completes: projects agents list }
         output:
           columns: [at, state, commandId, sessionId]
@@ -5792,11 +5792,11 @@ paths:
           disturbs the front desk's session or queue."
         - "-o json prints the service's answer: commandId, state, delivered, queued, position."
         examples:
-        - "qits projects agents prompt --project qits --name ui-builder Pitch a calmer header."
-        - "qits projects agents prompt --project qits --name ui-builder -o json Mock the empty state."
+        - "qits projects agents prompt --name ui-builder Pitch a calmer header."
+        - "qits projects agents prompt --project billing --name ui-builder -o json Mock the empty state."
         args:
           body.text: { position: 1, words: true }
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
           name: { completes: projects agents list }
         output:
           columns: [delivered, queued, position, state, commandId]
@@ -6051,11 +6051,11 @@ paths:
           every project, and a line about another project ends with [project <slug>]."
         - "The table shows how many lines a message collected; -o json has each one."
         examples:
-        - "qits projects desk triggers --project qits"
-        - "qits projects desk triggers --project qits --limit 50"
-        - "qits projects desk triggers --project qits -o json"
+        - "qits projects desk triggers"
+        - "qits projects desk triggers --limit 50"
+        - "qits projects desk triggers -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
           limit: {}
         output:
           rows: messages
@@ -6164,10 +6164,10 @@ paths:
           else's."
         - "-o json prints the service's answer: commandId, sessionId, state, text, at."
         examples:
-        - "qits projects desk answer --project qits"
-        - "qits projects desk answer --project qits -o json"
+        - "qits projects desk answer"
+        - "qits projects desk answer -o json"
         args:
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
         output:
           columns: [at, state, commandId, sessionId]
           text: text
@@ -6244,12 +6244,12 @@ paths:
           schedule."
         - "-o json prints the service's answer: commandId, state, delivered, queued, position."
         examples:
-        - "qits projects desk prompt --project qits What is in flight right now?"
-        - "qits projects desk prompt --project qits -o json Summarise the open release requests"
-        - "qits projects desk prompt --project qits Run one pass of the delivery loop."
+        - "qits projects desk prompt What is in flight right now?"
+        - "qits projects desk prompt -o json Summarise the open release requests"
+        - "qits projects desk prompt Run one pass of the delivery loop."
         args:
           body.text: { position: 1, words: true }
-          projectId: { option: --project, completes: projects list }
+          projectId: { option: --project, default: qits, completes: projects list }
         output:
           columns: [delivered, queued, position, state, commandId]
       parameters:
@@ -6506,21 +6506,6 @@ paths:
   /projects/api/projects/{projectId}/refinements:
     get:
       operationId: listProjectRefinements
-      x-qits-action:
-        version: 1
-        command: projects refinements
-        summary: "List a project's open refinement rooms, as the Refinement page does: the work item, its
-          label and the room's status."
-        notes:
-        - "`qits work --entity <item> refinement` acts on one room."
-        examples:
-        - "qits projects refinements --project qits"
-        - "qits projects refinements --project qits -o json"
-        args:
-          projectId: { option: --project, completes: projects list }
-        output:
-          rows: refinements
-          columns: [qualifiedId, label, runtimeStatus, runtimeError]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."
@@ -6992,6 +6977,69 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:system
+        - qits:agent
+  /projects/api/refinements:
+    get:
+      operationId: listRefinements
+      x-qits-action:
+        version: 1
+        command: projects refinements
+        summary: "List the open refinement rooms of all projects, or of one with --project: the work item, its
+          project, its label and the room's status."
+        notes:
+        - "`qits work --entity <item> refinement` acts on one room."
+        examples:
+        - "qits projects refinements"
+        - "qits projects refinements --project qits"
+        - "qits projects refinements --project qits -o json"
+        args:
+          project: { option: --project, completes: projects list }
+        output:
+          rows: refinements
+          columns: [qualifiedId, projectSlug, label, runtimeStatus, runtimeError]
+      summary: List the refinement rooms of all projects
+      description: "The open rooms of every project, or of one, oldest first (qits-5418). A credential bound to one
+        item sees only that item's room, as in a project's list."
+      parameters:
+      - name: project
+        description: "Only the rooms of this project: its slug, its name or its id."
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "It cannot be done now, or the name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Refinements Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
         - qits:agent
   /projects/api/refinements/{id}:
     get:
@@ -10969,8 +11017,8 @@ paths:
 x-qits-action-groups:
   projects:
     summary: "The platform's projects: list shows them, delivery shows one's delivery desk, desk talks to
-      one's front desk, agents talks to one's named agents, refinements lists one's refinement
-      rooms, wrapper-closings shows where its VERIFIED tickets' wrapper closings stand, reconcile
+      one's front desk, agents talks to one's named agents, refinements lists the refinement
+      rooms of all or of one, wrapper-closings shows where its VERIFIED tickets' wrapper closings stand, reconcile
       reads one's project.yml again and re-asserts its domain, agent-capabilities shows what the
       agent harnesses can do."
   ideas:

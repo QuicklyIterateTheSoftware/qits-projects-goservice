@@ -63,7 +63,7 @@ var entityDocs = entitydocs.Options{
 		"agent_mcp_credential":                  entitydocs.Domain("listAgentMcpCredentials", "setAgentMcpCredential"),
 		"agent_harness_capability":              entitydocs.Domain("getAgentCapabilities"),
 		// refinement rooms
-		"refinement": entitydocs.Domain("listProjectRefinements", "getRefinement", "getWorkRefinement",
+		"refinement": entitydocs.Domain("listProjectRefinements", "listRefinements", "getRefinement", "getWorkRefinement",
 			"startWorkRefinement", "ensureRefinementSession"),
 		"refinement_design": entitydocs.Domain("listRefinementDesigns", "getRefinementDesign", "addRefinementDesign",
 			"updateRefinementDesign"),

@@ -5431,6 +5431,54 @@ func ListWrapperClosings503(body Refusal) ListWrapperClosingsAnswer {
 	return ListWrapperClosingsAnswer{apicall.JSON(503, body)}
 }
 
+// OpListRefinements is the operation listRefinements.
+var OpListRefinements = apicall.Operation{ID: "listRefinements", Pattern: "GET /projects/api/refinements"}
+
+// ListRefinementsCall is a call of listRefinements.
+type ListRefinementsCall struct{ isListRefinementsCall apicall.Call }
+
+// Project is the query parameter project. Only the rooms of this project: its slug, its name
+// or its id.
+func (c ListRefinementsCall) Project() string {
+	return c.isListRefinementsCall.Text("query", "project")
+}
+
+// HasProject reports whether the call has the parameter project, be it empty.
+func (c ListRefinementsCall) HasProject() bool {
+	return c.isListRefinementsCall.Given("query", "project")
+}
+
+// ListRefinementsAnswer is an answer of listRefinements. Only the functions below make one.
+type ListRefinementsAnswer struct{ isListRefinementsAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListRefinementsAnswer) With(name, value string) ListRefinementsAnswer {
+	return ListRefinementsAnswer{a.isListRefinementsAnswer.With(name, value)}
+}
+
+// ListRefinements200 answers 200. OK
+func ListRefinements200(body ListResponse) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(200, body)}
+}
+
+// ListRefinements401 answers 401. Not Authorized
+func ListRefinements401() ListRefinementsAnswer { return ListRefinementsAnswer{apicall.Empty(401)} }
+
+// ListRefinements403 answers 403. Not Allowed
+func ListRefinements403(body Refusal) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(403, body)}
+}
+
+// ListRefinements404 answers 404. It is not there
+func ListRefinements404(body Refusal) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(404, body)}
+}
+
+// ListRefinements409 answers 409. It cannot be done now, or the name names several
+func ListRefinements409(body Refusal) ListRefinementsAnswer {
+	return ListRefinementsAnswer{apicall.JSON(409, body)}
+}
+
 // OpGetRefinement is the operation getRefinement.
 var OpGetRefinement = apicall.Operation{ID: "getRefinement", Pattern: "GET /projects/api/refinements/{id}"}
 
@@ -8956,6 +9004,9 @@ type ProjectRefinementsControllerEndpoints interface {
 	// ListProjectRefinements answers GET /projects/api/projects/{projectId}/refinements.
 	// List
 	ListProjectRefinements(ctx context.Context, call ListProjectRefinementsCall) (ListProjectRefinementsAnswer, error)
+	// ListRefinements answers GET /projects/api/refinements.
+	// List the refinement rooms of all projects
+	ListRefinements(ctx context.Context, call ListRefinementsCall) (ListRefinementsAnswer, error)
 }
 
 // RegisterProjectRefinementsController registers them on mux, each behind gate. fail is the body of a 500.
@@ -8964,6 +9015,10 @@ func RegisterProjectRefinementsController(mux apicall.Mux, h ProjectRefinementsC
 	mux.Handle(OpListProjectRefinements.Pattern, gate(OpListProjectRefinements, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListProjectRefinements(ctx, ListProjectRefinementsCall{c})
 		return a.isListProjectRefinementsAnswer, err
+	}, options...)))
+	mux.Handle(OpListRefinements.Pattern, gate(OpListRefinements, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListRefinements(ctx, ListRefinementsCall{c})
+		return a.isListRefinementsAnswer, err
 	}, options...)))
 }
 

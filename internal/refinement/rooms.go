@@ -463,6 +463,17 @@ type (
 
 // view is the room as the APIs answer it (Java RefinementService.view).
 func (r Rooms) view(ctx context.Context, room Room) Dto {
+	slug := resolve.SlugOf(ctx, r.q(), room.ProjectID)
+	qualified := r.qualified(ctx, room.EntityID, slug)
+	var agent *string
+	if qualified != nil {
+		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
+	}
+	return r.dto(room, slug, qualified, agent)
+}
+
+// dto is the room with the names read for it; slug is "" when its project has none.
+func (r Rooms) dto(room Room, slug string, qualified, agent *string) Dto {
 	now := r.D.Clock()
 	status := "STOPPED"
 	switch {
@@ -472,15 +483,9 @@ func (r Rooms) view(ctx context.Context, room Room) Dto {
 		status = "STARTING"
 	}
 	var project, repository *string
-	slug := resolve.SlugOf(ctx, r.q(), room.ProjectID)
 	if slug != "" {
 		wrapper := githost.WrapperName(slug)
 		project, repository = &slug, &wrapper
-	}
-	qualified := r.qualified(ctx, room.EntityID, slug)
-	var agent *string
-	if qualified != nil {
-		agent = r.D.Desks().RoomAgent(ctx, room.ProjectID, *qualified)
 	}
 	return Dto{ID: room.ID, QualifiedID: qualified,
 		ProjectSlug: project, RepositoryName: repository, Label: room.Label, RuntimeStatus: status, RuntimeError: room.SessionDetail,
@@ -498,15 +503,70 @@ func (r Rooms) list(ctx context.Context, c caller.Caller, projectID string) ([]D
 	if err != nil {
 		return nil, err
 	}
+	return r.views(ctx, c, rooms)
+}
+
+// listAll is the rooms of every project the caller sees, oldest first (qits-5418): those that the lists of
+// the single projects have.
+func (r Rooms) listAll(ctx context.Context, c caller.Caller) ([]Dto, error) {
+	rooms, err := r.q().ListRefinements(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.views(ctx, c, rooms)
+}
+
+// views are those of rooms the caller sees. What they name is read once for all of them. A room whose
+// project is gone is in no list.
+func (r Rooms) views(ctx context.Context, c caller.Caller, rooms []Room) ([]Dto, error) {
 	out := []Dto{}
+	if len(rooms) == 0 {
+		return out, nil
+	}
+	var projects, items []string
 	for _, room := range rooms {
-		item, err := r.claimed(ctx, c, room.EntityID)
-		if err != nil {
-			return nil, err
+		projects, items = append(projects, room.ProjectID), append(items, room.EntityID)
+	}
+	named, err := r.q().ProjectSlugs(ctx, projects)
+	if err != nil {
+		return nil, err
+	}
+	slugs := map[string]string{}
+	for _, p := range named {
+		slugs[p.ID] = p.Slug
+	}
+	entities, err := r.q().EntityNames(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	qualified := map[string]string{}
+	for _, e := range entities {
+		if e.Number > 0 {
+			qualified[e.ID] = *resolve.Qualified(e.Slug, e.Number)
 		}
-		if access.SeesEntity(c, item.ID, item.QualifiedID) {
-			out = append(out, r.view(ctx, room))
+	}
+	var seen []Room
+	var ids []string
+	for _, room := range rooms {
+		id, named := qualified[room.EntityID]
+		if _, there := slugs[room.ProjectID]; !there || !access.SeesEntity(c, room.EntityID, id) {
+			continue
 		}
+		seen = append(seen, room)
+		if named {
+			ids = append(ids, id)
+		}
+	}
+	agents := r.D.Desks().RoomAgents(ctx, ids)
+	for _, room := range seen {
+		var item, agent *string
+		if id, ok := qualified[room.EntityID]; ok {
+			item = &id
+			if a, ok := agents[id]; ok {
+				agent = &a
+			}
+		}
+		out = append(out, r.dto(room, slugs[room.ProjectID], item, agent))
 	}
 	return out, nil
 }

@@ -55,7 +55,7 @@ var served = []string{
 	// qits-3394: a project's agent configuration repository, behind the repository stub.
 	"ensureAgentConfigRepository",
 	// qits-3393: refinement rooms.
-	"listProjectRefinements", "getRefinement", "ensureRefinementSession",
+	"listProjectRefinements", "listRefinements", "getRefinement", "ensureRefinementSession",
 	"stopRefinementSession", "ensureRefinementContainer", "discardRefinement",
 	"streamRefinementEvents", "startWorkRefinement", "getWorkRefinement",
 	"listRefinementDesigns", "addRefinementDesign", "getRefinementDesign",

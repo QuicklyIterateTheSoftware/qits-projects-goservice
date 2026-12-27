@@ -245,8 +245,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         }
       ]
     },
@@ -256,8 +255,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         }
       ]
     },
@@ -274,8 +272,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         },
         {
           "names": [
@@ -303,8 +300,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         }
       ]
     },
@@ -314,8 +310,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         },
         {
           "names": [
@@ -338,8 +333,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         }
       ]
     },
@@ -361,8 +355,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         }
       ]
     },
