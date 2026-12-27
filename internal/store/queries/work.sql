@@ -11,8 +11,9 @@ returning (next_number - 1)::bigint as number;
 insert into entity (
     id, project_id, archetype, number, title, slug, slug_scope, description, status,
     ticket_type, impetus, assignee, assignee_claimed, created_by, repository_id, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23);
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id,
+    created_by_agent_id, created_by_work_id)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25);
 
 -- name: GetEntity :one
 select * from entity where id = $1;
@@ -40,7 +41,8 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
+    created_by_agent_id, created_by_work_id
 from entity where project_id = @project_id order by created_at, id;
 
 -- name: ListEntityRowsByStatus :many
@@ -54,7 +56,8 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
+    created_by_agent_id, created_by_work_id
 from entity
 where archetype = @archetype and status = @status
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
@@ -69,7 +72,8 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
+    created_by_agent_id, created_by_work_id
 from entity
 where (sqlc.narg('archetype')::text is null or archetype = sqlc.narg('archetype')::text)
     and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
@@ -94,7 +98,7 @@ update entity set
     agent_activity_at = $15, ticket_type = $16, impetus = $17, created_by = $18,
     superseded_by_entity_id = $19, outcome = $20, repository_id = $21, implemented_at = $22,
     implementing_at = $23, inspired_by = $24, related_to = $25, error_issue = $26, priority = $27,
-    updated_at = $28, release_due_at = $29
+    updated_at = $28, release_due_at = $29, created_by_agent_id = $30, created_by_work_id = $31
 where id = $1;
 
 -- name: SetHolder :exec

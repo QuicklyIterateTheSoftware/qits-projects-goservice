@@ -207,3 +207,66 @@ func TestAnItemNamesItsCreator(t *testing.T) {
 		}
 	}
 }
+
+// An item an agent made names that agent as a comment does, never by the name
+// of its token (qits-5164). created_by itself stays the token's.
+func TestAnItemNamesTheAgentThatCreatedIt(t *testing.T) {
+	const fox, gone = "01a2a4d6-0000-7000-8000-000000000001", "01a2a4d6-0000-7000-8000-000000000002"
+	const token = "tok-workspace-agent-01a2a4d6-0000-7000-5LMG"
+	f := setup(t)
+	ws := f.workspaces()
+	home := f.ticket("alpha", "The agent's own") // alpha-1
+	ws.Works = map[string]string{agentA: f.idOf(home)}
+	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "adhoc-fox", ProjectSlug: "alpha"}}
+	made := func(claims map[string]any) string {
+		t.Helper()
+		claims["project"] = f.alpha
+		return str(f.must(201, "POST", "/work", f.env.Idp.MintClaims(t, claims, "qits:agent", "qits:desk"), map[string]any{"archetype": "TICKET",
+			"project": "alpha", "title": "One", "ticketType": "BUG", "impetus": "x", "acceptanceCriteria": []string{"It works"}}), "qualifiedId")
+	}
+	named := func(q, by string, want any) {
+		t.Helper()
+		if it := f.must(200, "GET", "/work/"+q, f.admin, nil); it["createdBy"] != by || it["createdByName"] != want {
+			t.Errorf("%s: created by %v, named %v, want %v", q, it["createdBy"], it["createdByName"], want)
+		}
+	}
+	dispatched := made(map[string]any{"sub": token, "agent": agentA})
+	adhoc := made(map[string]any{"sub": "tok-workspace-admin-agent-01a2a4d6-0000-7000-9XYZ", "agent": fox})
+	named(dispatched, token, "alpha-1's agent")
+	named(adhoc, "tok-workspace-admin-agent-01a2a4d6-0000-7000-9XYZ", "adhoc-fox")
+	named(made(map[string]any{"sub": "tok-desk-delivery-8273c743-Z5u0"}), "tok-desk-delivery-8273c743-Z5u0", "desk")
+	named(made(map[string]any{"sub": "tok-desk-delivery-8273c743-Z5u0", "agent": gone}), "tok-desk-delivery-8273c743-Z5u0", "desk")
+	named("alpha-1", "dev", "dev")
+
+	// Nobody knows these: an agent that is gone, a token without an agent, and one with a whole id in it.
+	named(made(map[string]any{"sub": token, "agent": gone}), token, "an agent")
+	named(made(map[string]any{"sub": token}), token, "an agent")
+	named(made(map[string]any{"sub": "tok-x-" + gone}), "tok-x-"+gone, "an agent")
+
+	// qits-workspaces does not answer: the read goes through.
+	ws.AdhocErr = errors.New("down")
+	named(adhoc, "tok-workspace-admin-agent-01a2a4d6-0000-7000-9XYZ", "an agent")
+
+	// A write of the whole row keeps the agent, and an epic has no creator.
+	item := f.must(200, "GET", "/work/"+dispatched, f.admin, nil)
+	id := f.idOf(item)
+	f.must(200, "PATCH", "/work/"+dispatched, f.admin, map[string]any{"title": "Two"})
+	f.move(200, dispatched, f.admin, target("REFINED"))
+	named(dispatched, token, "alpha-1's agent")
+	reshape := func(archetype string) {
+		t.Helper()
+		e := map[string]any{"archetype": archetype, "title": "Two", "status": "REFINED", "acceptanceCriteria": []string{"It works"}}
+		if archetype == "TICKET" {
+			e["ticketType"], e["impetus"] = "MAINTENANCE", "x"
+		}
+		f.must(200, "POST", "/work/transition", f.admin, map[string]any{dispatched: e})
+	}
+	reshape("TICKET")
+	named(dispatched, token, "alpha-1's agent")
+	reshape("EPIC")
+	for _, column := range []string{"created_by", "created_by_agent_id", "created_by_work_id"} {
+		if v := f.row(id, column); v != nil {
+			t.Errorf("an epic has %s %v", column, v)
+		}
+	}
+}

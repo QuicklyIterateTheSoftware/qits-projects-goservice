@@ -925,7 +925,7 @@ func insertRow(ctx context.Context, q *store.Queries, r *row) error {
 		ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: r.Slug,
 		SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
 		Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, AssigneeType: r.AssigneeType,
-		AssigneeID: r.AssigneeID, CreatedBy: r.CreatedBy,
+		AssigneeID: r.AssigneeID, CreatedBy: r.CreatedBy, CreatedByAgentID: r.CreatedByAgentID, CreatedByWorkID: r.CreatedByWorkID,
 		RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
 		Priority: r.Priority, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}); err != nil {

@@ -162,6 +162,7 @@ func TestAnEntityRoundTripsAndSaves(t *testing.T) {
 	in := item("a", 7, 0)
 	in.Description, in.TicketType, in.Impetus = ptr("why"), ptr("BUG"), ptr("seen")
 	in.Assignee, in.AssigneeClaimed, in.CreatedBy = ptr("dev"), true, ptr("ci")
+	in.CreatedByAgentID, in.CreatedByWorkID = ptr("agent"), ptr("work")
 	in.RepositoryID, in.InspiredBy, in.ErrorIssue, in.Priority = ptr("repo"), ptr("idea"), ptr("0123456789abcdef0123456789abcdef"), 5
 	put(t, q, in)
 	e, err := q.GetEntity(bg, "a")
@@ -169,7 +170,8 @@ func TestAnEntityRoundTripsAndSaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	if e.Number != 7 || *e.Description != "why" || *e.TicketType != "BUG" || *e.Impetus != "seen" || *e.Assignee != "dev" ||
-		!e.AssigneeClaimed || *e.CreatedBy != "ci" || *e.RepositoryID != "repo" || *e.InspiredBy != "idea" ||
+		!e.AssigneeClaimed || *e.CreatedBy != "ci" || *e.CreatedByAgentID != "agent" || *e.CreatedByWorkID != "work" ||
+		*e.RepositoryID != "repo" || *e.InspiredBy != "idea" ||
 		*e.ErrorIssue != "0123456789abcdef0123456789abcdef" || e.Priority != 5 || !e.CreatedAt.Equal(at(0)) {
 		t.Fatalf("%+v", e)
 	}
@@ -192,6 +194,7 @@ func TestAnEntityRoundTripsAndSaves(t *testing.T) {
 		e.DispatchContinues || *e.PreApprovedBy != "owner" || *e.BlockedBy != "ci" || *e.BlockedReason != "red" ||
 		!e.AgentWaitingSince.Equal(at(4)) || *e.AgentWaitingCause != "QUESTION" || *e.AgentWaitingOn != "person" ||
 		!e.AgentActivityAt.Equal(at(5)) || *e.Assignee != "dev" || !e.AssigneeClaimed || e.CreatedBy != nil ||
+		e.CreatedByAgentID != nil || e.CreatedByWorkID != nil ||
 		*e.SupersededByEntityID != "b" || *e.Outcome != "SUPERSEDED" || !e.ImplementingAt.Equal(at(6)) ||
 		!e.ImplementedAt.Equal(at(7)) || *e.RelatedTo != "b" || e.Priority != 2 || !e.UpdatedAt.Equal(at(9)) {
 		t.Fatalf("saved: %+v", e)

@@ -509,6 +509,9 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	}
 	if spec.Permits(apigen.EntityPropertyCreatedBy) {
 		r.CreatedBy = by
+		if a := agentOf(c); a != "" {
+			r.CreatedByAgentID, r.CreatedByWorkID = &a, s.authorWork(ctx, c)
+		}
 	}
 	if w.inspiredBy != nil {
 		idea, err := ideas.RequireInspirable(ctx, q, *w.inspiredBy, projectID)
@@ -558,7 +561,7 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 					ID: r.ID, ProjectID: r.ProjectID, Archetype: r.Archetype, Number: r.Number, Title: r.Title, Slug: slug,
 					SlugScope: r.SlugScope, Description: r.Description, Status: r.Status, TicketType: r.TicketType,
 					Impetus: r.Impetus, Assignee: r.Assignee, AssigneeClaimed: r.AssigneeClaimed, AssigneeType: r.AssigneeType,
-					AssigneeID: r.AssigneeID, CreatedBy: r.CreatedBy,
+					AssigneeID: r.AssigneeID, CreatedBy: r.CreatedBy, CreatedByAgentID: r.CreatedByAgentID, CreatedByWorkID: r.CreatedByWorkID,
 					RepositoryID: r.RepositoryID, InspiredBy: r.InspiredBy, RelatedTo: r.RelatedTo, ErrorIssue: r.ErrorIssue,
 					Priority: 0, CreatedAt: now, UpdatedAt: now,
 				})

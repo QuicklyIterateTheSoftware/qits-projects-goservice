@@ -192,6 +192,8 @@ erDiagram
     uuid causation_id
     timestamptz created_at "not null"
     text created_by
+    text created_by_agent_id
+    text created_by_work_id
     text description
     boolean dispatch_continues "not null"
     text error_issue
