@@ -3,6 +3,7 @@ package guide_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -188,5 +190,28 @@ func TestThePointer(t *testing.T) {
 	}
 	if got := guide.Pointer(""); !strings.Contains(got, "--hash-only") {
 		t.Fatal(got)
+	}
+}
+
+// qits-5423: a worker's token is that of the agent of one item, so qits-workspaces says which it is.
+func TestAWorkerReadsTheGuideOfAgentsWithManyItems(t *testing.T) {
+	env := testkit.Start(t)
+	h := env.Deps.Assignees.Agents.(*testkit.Holders)
+	h.AddAgent(workspaces.LiveAgent{Name: "worker-1", Kind: workspaces.KindWorker})
+	guideOf := func(agent string) (int, any) {
+		token := env.Idp.MintClaims(t, map[string]any{"context_kind": "workspace", "agent": testkit.HolderID(agent)}, "qits:agent")
+		code, raw := env.Call(t, "GET", "/projects/api/guide", token, nil)
+		var out map[string]any
+		_ = json.Unmarshal(raw, &out)
+		return code, out["variant"]
+	}
+	for agent, want := range map[string]string{"worker-1": "project-agent", "ada": "agent", "unknown": "agent"} {
+		if code, v := guideOf(agent); code != 200 || v != want {
+			t.Errorf("%s: %d %v", agent, code, v)
+		}
+	}
+	h.Fail(nil, errors.New("down"))
+	if code, _ := guideOf("worker-1"); code != 503 {
+		t.Errorf("the kind is not known: %d", code)
 	}
 }

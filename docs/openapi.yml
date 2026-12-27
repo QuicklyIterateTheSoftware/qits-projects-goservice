@@ -4200,6 +4200,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces did not say what kind of agent the caller is"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Development Guide Controller

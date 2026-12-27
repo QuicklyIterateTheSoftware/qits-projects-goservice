@@ -260,3 +260,42 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 		}
 	}
 }
+
+// qits-5423: with the queue on, four texts describe its workers. Without it nothing of that is said.
+func TestTheTextsForTheQueue(t *testing.T) {
+	on, off := QueueRollouts(true), QueueRollouts(false)
+	say := map[string][]string{
+		ProjectDelivery:           {"10. The queue.", "qits work queue -o json", "Never\n   dispatch an agent for one item.", "qits agents discard --work <worker id> --force", "Ten is only"},
+		ProjectAgent:              {"You take no work yourself."},
+		GuideKey("desk"):          {"You are told of a worker that does not start or does not respond"},
+		GuideKey("project-agent"): {"# Development guide: worker\n", "## Where your work comes from", "You take none yourself"},
+	}
+	gone := map[string][]string{
+		ProjectDelivery:           {"qits work dispatch", "Slots:", "resume-orphaned", "developer takes the backlog"},
+		ProjectAgent:              {"--unassigned", "about five"},
+		GuideKey("desk"):          {"slot opened"},
+		GuideKey("project-agent"): {"--unassigned", "## Picking work"},
+	}
+	if len(on) != len(say) {
+		t.Fatal(len(on))
+	}
+	for i, r := range on {
+		shipped := Shipped(r.Surface).SystemPrompt
+		if off[i].Current != shipped || r.Previous[0] != shipped || off[i].Previous[0] != r.Current || r.Current == shipped {
+			t.Errorf("%s: the two forms do not roll into one another", r.Surface)
+		}
+		if strings.Contains(r.Current, "{{") || strings.Contains(shipped, "{{") || strings.Contains(r.Current, "\n\n\n") {
+			t.Errorf("%s is not rendered", r.Surface)
+		}
+		for _, has := range say[r.Surface] {
+			if !strings.Contains(r.Current, has) || strings.Contains(shipped, has) {
+				t.Errorf("%s: %q is not said with the queue only", r.Surface, has)
+			}
+		}
+		for _, not := range gone[r.Surface] {
+			if strings.Contains(r.Current, not) || !strings.Contains(shipped, not) {
+				t.Errorf("%s: %q is not said without the queue only", r.Surface, not)
+			}
+		}
+	}
+}

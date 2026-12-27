@@ -18,6 +18,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // Variant is one kind of caller the guide is written for.
@@ -34,7 +35,7 @@ var Variants = []Variant{
 	{Name: "agent", Description: "A workspace agent: its brief and the development flow.", holder: agentdefaults.TicketDispatch},
 	{Name: "desk", Description: "The delivery desk: its brief and the development flow.", holder: agentdefaults.ProjectDelivery},
 	{Name: "refinement", Description: "A refinement room: its brief and the development flow.", holder: agentdefaults.ProjectWork},
-	{Name: "project-agent", Description: "A long-running project agent: picking, holding and waiting on work, then the development flow."},
+	{Name: "project-agent", Description: "A worker or a long-running project agent: getting, holding and waiting on work, then the development flow."},
 	// No token says that its agent is ad-hoc, so Detect never picks this one: the CLI of an ad-hoc
 	// workspace asks for it (qits-4753).
 	{Name: "adhoc", Description: "An ad-hoc agent that a person leads from a terminal: it takes work only when asked, then the development flow."},
@@ -63,6 +64,25 @@ func Detect(c caller.Caller) string {
 		return "agent"
 	}
 	return "workstation"
+}
+
+// detect is Detect, but for a worker (qits-5421): its token is that of the agent of
+// one item, so qits-workspaces is asked. It reads what a project agent reads.
+func (s Service) detect(ctx context.Context, c caller.Caller) (string, error) {
+	name := Detect(c)
+	id := c.HolderID()
+	if name != "agent" || id == "" || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
+		return name, nil
+	}
+	a, err := s.D.Assignees.Agents.AgentByID(ctx, id)
+	if err != nil {
+		s.D.Log.Warn("the guide's variant is not known: qits-workspaces did not say what the agent is", "agent", id, "error", err)
+		return "", app.Errorf(http.StatusServiceUnavailable, "qits-workspaces did not say what kind of agent you are. Try again.")
+	}
+	if a != nil && a.Kind == workspaces.KindWorker {
+		return "project-agent", nil
+	}
+	return name, nil
 }
 
 // Render is a variant's Markdown: its part, the holder's brief where it has
@@ -145,7 +165,10 @@ func (s Service) getDevelopmentGuide(ctx context.Context, call apigen.GetDevelop
 	detected := strings.TrimSpace(wanted) == ""
 	name := strings.ToLower(strings.TrimSpace(wanted))
 	if detected {
-		name = Detect(caller.From(ctx))
+		var err error
+		if name, err = s.detect(ctx, caller.From(ctx)); err != nil {
+			return none, err
+		}
 	}
 	v, ok := find(name)
 	if !ok {

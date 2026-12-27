@@ -11,8 +11,10 @@
 package agentdefaults
 
 import (
+	"bytes"
 	"embed"
 	"strings"
+	"text/template"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
@@ -21,12 +23,39 @@ import (
 var texts embed.FS
 
 // text is the shipped text texts/<class>/<name>.txt.
-func text(class, name string) string {
+//
+// A text may say one thing while the platform's queue gives out the work and
+// another while it does not (qits-5423): {{if .Queue}}...{{else}}...{{end}}.
+// text is the one without the queue; queued is the other.
+func text(class, name string) string { return form(class, name, false) }
+
+func queued(class, name string) string { return form(class, name, true) }
+
+func form(class, name string, queue bool) string {
 	b, err := texts.ReadFile("texts/" + class + "/" + name + ".txt")
 	if err != nil {
 		panic(err) // embedded at build time; the checksum test reads every name
 	}
-	return string(b)
+	if !bytes.Contains(b, []byte("{{")) {
+		return string(b)
+	}
+	var out strings.Builder
+	if err := template.Must(template.New(name).Parse(string(b))).Execute(&out, struct{ Queue bool }{queue}); err != nil {
+		panic(err)
+	}
+	return out.String()
+}
+
+// forms are the forms of the texts named, one for a text without a part for the queue.
+func forms(class string, names ...string) []string {
+	var out []string
+	for _, n := range names {
+		off, on := text(class, n), queued(class, n)
+		if out = append(out, off); on != off {
+			out = append(out, on)
+		}
+	}
+	return out
 }
 
 func surfaceText(name string) string { return text("AgentSurfaceDefaults", name) }
@@ -228,11 +257,25 @@ func DeliveryDeskRollout() Rollout {
 		"QITS_5535_PRE_DELIVERY_DESK_PROMPT", "QITS_5423_PRE_DELIVERY_DESK_PROMPT")}
 }
 
-// surfaceTexts are the surface texts named.
-func surfaceTexts(names ...string) []string {
-	out := make([]string, len(names))
-	for i, n := range names {
-		out[i] = surfaceText(n)
+// surfaceTexts are the surface texts named, in each of their forms.
+func surfaceTexts(names ...string) []string { return forms("AgentSurfaceDefaults", names...) }
+
+// QueueRollouts are the texts that depend on the queue. The boot rolls each to
+// its form for the queue as it is set now, after the other rollouts, which leave
+// the form without it. So turning the queue on or off changes the texts with it.
+func QueueRollouts(on bool) []Rollout {
+	var out []Rollout
+	for _, t := range []struct{ surface, class, name string }{
+		{ProjectDelivery, "AgentSurfaceDefaults", "DELIVERY_DESK_PROMPT"},
+		{ProjectAgent, "AgentSurfaceDefaults", "PROJECT_AGENT_PROMPT"},
+		{GuideKey("desk"), "DevelopmentGuideDefaults", "DESK_GUIDE"},
+		{GuideKey("project-agent"), "DevelopmentGuideDefaults", "PROJECT_AGENT_GUIDE"},
+	} {
+		from, to := text(t.class, t.name), queued(t.class, t.name)
+		if !on {
+			from, to = to, from
+		}
+		out = append(out, Rollout{Surface: t.surface, Previous: []string{from}, Current: to})
 	}
 	return out
 }
@@ -283,11 +326,7 @@ func GuideSurface(key string) Configuration {
 // DevelopmentGuideDefaults.PREVIOUS).
 func GuideRollouts() []Rollout {
 	g := func(key string, names ...string) Rollout {
-		prev := make([]string, len(names))
-		for i, n := range names {
-			prev[i] = guideText(n)
-		}
-		return Rollout{Surface: key, Previous: prev, Current: guideShipped[key]}
+		return Rollout{Surface: key, Previous: forms("DevelopmentGuideDefaults", names...), Current: guideShipped[key]}
 	}
 	return []Rollout{
 		g(GuideKey("workstation"), "QITS_1679_WORKSTATION_GUIDE", "QITS_1724_PREVIOUS_WORKSTATION_GUIDE",

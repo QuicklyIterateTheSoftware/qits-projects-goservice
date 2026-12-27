@@ -151,6 +151,8 @@ extracted from the Java classes `AgentSurfaceDefaults` and `DevelopmentGuideDefa
 each text's checksum and their count). At every start the service writes each shipped surface and
 guide part it lacks and rolls an unedited shipped prompt forward to the current text, as Java does.
 The guide reads its parts and each holder's brief from these surfaces.
+A worker reads the variant `project-agent`; its token does not tell it from the agent of one item, so
+`internal/guide` asks qits-workspaces and answers 503 when that does not answer.
 The ad-hoc guide has one more part, fixed in the code, for a caller with `qits:admin-agent` (qits-5065);
 the hash is that of the text the caller gets.
 
@@ -516,6 +518,10 @@ who held an item is written (`item_hold`).
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
 - **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.
+- **The texts follow the setting** (qits-5423): the desk's brief and guide and those of a project agent have parts
+  for the queue, `{{if .Queue}}...{{else}}...{{end}}` in `internal/agentdefaults/texts`. The boot stores the form for
+  `on`, or the other one for `off` and `dry`; an edited text stays. With `on` the desk gets no `Slots:` line and is
+  not told of a free slot. What a worker is told at its start is `internal/config/worker_prompt.txt`.
 - **Way back:** `off` and a restart. The workers and their items stay as they are.
 
 A worker schedules a REFINED item it holds while the project `qits` sets `front_desk.delivery.start_refined`.

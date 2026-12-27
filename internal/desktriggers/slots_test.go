@@ -8,6 +8,7 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -171,6 +172,20 @@ func TestTheSlotsSection(t *testing.T) {
 }
 
 // The reading's failures leave the section out with a warning.
+// qits-5423: with the queue on, no desk is told to fill a slot.
+func TestTheQueueFillsTheSlots(t *testing.T) {
+	f, _, _ := slotted(t)
+	f.item("e-1", 4, "IMPLEMENTING", false)
+	f.env.Deps.Config.Queue = config.QueueOn
+	f.on("AgentObsolete", map[string]any{"agentId": "agent-1", "workId": "e-1"})
+	if got := f.windows("p1"); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if got := f.s.Slots("p1"); got != "" {
+		t.Fatal(got)
+	}
+}
+
 func TestASlotsReadingThatFails(t *testing.T) {
 	f, _, _ := slotted(t)
 	wy := ids.New().String()

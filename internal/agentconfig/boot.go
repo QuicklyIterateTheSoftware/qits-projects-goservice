@@ -4,13 +4,15 @@ import (
 	"context"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 )
 
 // Boot brings the store up to what ships, as Java does at every start
 // (AgentSurfaceSeed, AgentBriefRollout, DeliveryDeskBriefRollout,
 // DevelopmentGuideSeed): it writes each shipped surface and guide part the
 // store lacks, then rewrites each stored prompt that still holds an earlier
-// shipped text to the current one. An edited prompt stays. Boot never
+// shipped text to the current one, in its form for the queue as it is set
+// (qits-5423). An edited prompt stays. Boot never
 // fails: what it cannot write still reads as its shipped default, and the
 // next start tries again.
 func (s Service) Boot(ctx context.Context) {
@@ -21,6 +23,7 @@ func (s Service) Boot(ctx context.Context) {
 		guide += s.seed(ctx, k)
 	}
 	rolled += s.roll(ctx, agentdefaults.GuideRollouts())
+	rolled += s.roll(ctx, agentdefaults.QueueRollouts(s.D.Config.Queue == config.QueueOn))
 	s.log().Info("agent configuration is up to date with what ships", "surfaces_seeded", seeded, "guide_parts_seeded", guide,
 		"prompts_rolled_forward", rolled)
 }

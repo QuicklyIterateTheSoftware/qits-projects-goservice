@@ -3743,6 +3743,12 @@ func GetDevelopmentGuide400(body Refusal) GetDevelopmentGuideAnswer {
 	return GetDevelopmentGuideAnswer{apicall.JSON(400, body)}
 }
 
+// GetDevelopmentGuide503 answers 503. qits-workspaces did not say what kind of agent the
+// caller is
+func GetDevelopmentGuide503(body Refusal) GetDevelopmentGuideAnswer {
+	return GetDevelopmentGuideAnswer{apicall.JSON(503, body)}
+}
+
 // OpListDevelopmentGuideVariants is the operation listDevelopmentGuideVariants.
 var OpListDevelopmentGuideVariants = apicall.Operation{ID: "listDevelopmentGuideVariants", Pattern: "GET /projects/api/guide/variants"}
 
