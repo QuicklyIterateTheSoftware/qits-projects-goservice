@@ -67,6 +67,7 @@ func namesRepository(t *testing.T, gm *contracts.GoldenMasters, state, operation
 func workspacesPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice")
 	const dispatched, stated = "a wrapper repository and a ticket to dispatch by its qualified id", "a project with no agents of its own named by its slug"
+	const ending = "a project with a running desk whose session shall end"
 	// What an agent and its branch say of their repository in a state: the
 	// fields of both, and what this service reads of them.
 	repository := func(state string, fields []string, reads func(workspaces.Repository) bool) contracts.GoldenRow {
@@ -269,10 +270,10 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		// waitingSince; nor its kind and name, as no recorded list has an agent with them.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "agents of two projects waiting",
 			OperationID: "listAgents", Client: workspacesClient, Variant: "what they wait on",
-			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].entityId", "agents[].runState", "agents[].waitingOn"},
+			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].entityId", "agents[].runState", "agents[].waitingOn", "agents[].waits[].state", "agents[].waits[].label", "agents[].waits[].createdAt"},
 			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
 				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).LiveAgents(ctx, "")
-				if err == nil && (len(got) == 0 || got[0].EntityID == "" || got[0].RunState == "" || got[0].WaitingOn == "") {
+				if err == nil && (len(got) == 0 || got[0].EntityID == "" || got[0].RunState == "" || got[0].WaitingOn == "" || got[0].OpenWait() == nil || got[0].OpenWait().Label == "" || got[0].OpenWait().CreatedAt.IsZero()) {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err
@@ -292,31 +293,40 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		// recorded nowhere, so no pact binds them.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
 			OperationID: "listWorkers", Client: workspacesClient,
-			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].runState"},
+			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].runState", "workers[].workingAt", "workers[].lastActivityAt", "workers[].node"},
 			Exact:    []string{"enabled"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).Workers(ctx, false)
 				if err == nil && (!got.Enabled || len(got.Workers) != 1 || got.Workers[0].ID != op.Params["workerId"] || got.Workers[0].Name == "" ||
-					got.Workers[0].CreatedAt.IsZero()) {
+					got.Workers[0].CreatedAt.IsZero() ||
+					got.Workers[0].WorkingAt == nil || got.Workers[0].LastActivityAt == nil) {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a platform with room for a worker",
 			OperationID: "createWorker", Client: workspacesClient, Consumes: []string{"id", "name", "state", "createdAt"},
-			Body: []byte(`{"prompt":"Run qits help guide first.","requestKey":"` + technicalID + `"}`), BodyType: "application/json",
+			Body: []byte(`{"prompt":"Run qits help guide first.","requestKey":"` + technicalID + `","workersPerWorkspace":1}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
-				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).CreateWorker(ctx, "Run qits help guide first.", technicalID)
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).CreateWorker(ctx, "Run qits help guide first.", technicalID, 1)
 				if err == nil && (got.State != workspaces.WorkerStarted || got.Name == "") {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
-			OperationID: "endWorker", Client: workspacesClient, Consumes: []string{"state"},
+			OperationID: "endWorker", Client: workspacesClient, Consumes: []string{"id", "name", "state"},
 			Body: []byte(`{"force":false,"reason":"Its ten items are done."}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				return (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "Its ten items are done.")
+				_, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "Its ten items are done.", false)
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("endWorker"), State: "a worker at work",
+			OperationID: "endWorker", Client: workspacesClient, Variant: "by force", Consumes: []string{"id", "name", "state", "createdAt"},
+			Body: []byte(`{"force":true,"reason":"It does not answer."}`), BodyType: "application/json",
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				_, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "It does not answer.", true)
+				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "an agent with a saved prompt draft",
 			OperationID: "getAgent", Client: workspacesClient, Consumes: []string{"agentId", "state", "entityId"},
@@ -367,6 +377,23 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				got, err := c.WantProjectAgents(ctx, op.Params["projectSlug"], want)
 				if err == nil && len(got) != len(want.Agents) {
 					err = fmt.Errorf("wanted %d agents, read %+v", len(want.Agents), got)
+				}
+				return err
+			}},
+		// The desk's conversation shall end (qits-5513).
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desk.Keeper"), State: ending,
+			OperationID: "putProjectAgents", Variant: ending, Client: workspacesClient,
+			Body: namesRepository(t, gm, ending, "putProjectAgents", "invoices"), BodyType: "application/json",
+			Consumes: []string{"[].agentId", "[].name", "[].runState", "[].sessionId", "[].endSessionWaitsFor"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				var want workspaces.ProjectAgents
+				if err := json.Unmarshal(namesRepository(t, gm, ending, "putProjectAgents", "invoices"), &want); err != nil {
+					return err
+				}
+				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.WantProjectAgents(ctx, op.Params["projectId"], want)
+				if err == nil && (len(got) != 1 || got[0].SessionID == nil || got[0].EndSessionWaitsFor == nil) {
+					err = fmt.Errorf("read %+v", got)
 				}
 				return err
 			}},

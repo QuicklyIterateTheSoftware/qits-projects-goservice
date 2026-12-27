@@ -1144,6 +1144,170 @@
         "references": {
           "qits-call": {
             "app": "qits-workspaces-goservice",
+            "operationId": "putProjectAgents"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "desk.Keeper"
+          }
+        }
+      },
+      "description": "desk.Keeper: putProjectAgents a project with a running desk whose session shall end",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a project with a running desk whose session shall end",
+          "params": {
+            "projectId": "00000000-0000-4000-8000-00000000000e",
+            "repositoryId": "00000000-0000-4000-8000-000000000013"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "agents": [
+              {
+                "endSession": {
+                  "askedAt": "2026-01-01T00:00:00Z",
+                  "sessionId": "00000000-0000-4000-8000-0000000000d1"
+                },
+                "name": "desk",
+                "state": "RUNNING",
+                "surface": "project.work",
+                "token": {
+                  "context": "00000000-0000-4000-8000-00000000000e",
+                  "kind": "desk-delivery"
+                }
+              }
+            ],
+            "projectSlug": "contract-qits",
+            "repositoryName": "invoices"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "path": {
+            "expression": "/workspaces/api/projects/${projectId}/agents",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "PUT",
+        "path": "/workspaces/api/projects/00000000-0000-4000-8000-00000000000e/agents"
+      },
+      "response": {
+        "body": {
+          "content": [
+            {
+              "agentId": "00000000-0000-4000-8000-0000000000a1",
+              "endSessionWaitsFor": "DAEMON_UNREACHABLE",
+              "name": "desk",
+              "runState": "RUNNING",
+              "sessionId": "00000000-0000-4000-8000-0000000000d1"
+            }
+          ],
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$[*].agentId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$[*].endSessionWaitsFor": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[*].runState": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[*].sessionId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
             "operationId": "listAgents"
           },
           "qits-trigger": {
@@ -1178,14 +1342,28 @@
                 "entityId": "contract-00000001-11",
                 "runState": "RUNNING",
                 "state": "ACTIVE",
-                "waitingOn": "release request ledger-rr-7 to end"
+                "waitingOn": "release request ledger-rr-7 to end",
+                "waits": [
+                  {
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "label": "release request ledger-rr-7 to end",
+                    "state": "OPEN"
+                  }
+                ]
               },
               {
                 "agentId": "00000000-0000-4000-8000-0000000000c1",
                 "entityId": "contract-00000001-11",
                 "runState": "RUNNING",
                 "state": "ACTIVE",
-                "waitingOn": "release request ledger-rr-7 to end"
+                "waitingOn": "release request ledger-rr-7 to end",
+                "waits": [
+                  {
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "label": "release request ledger-rr-7 to end",
+                    "state": "OPEN"
+                  }
+                ]
               }
             ]
           },
@@ -1256,6 +1434,56 @@
               ]
             },
             "$.agents[*].waitingOn": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.agents[*].waits": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                },
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.agents[*].waits[*].createdAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                },
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                }
+              ]
+            },
+            "$.agents[*].waits[*].label": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.agents[*].waits[*].state": {
               "combine": "AND",
               "matchers": [
                 {
@@ -2249,6 +2477,131 @@
               ]
             },
             "$.entries[*].agent.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "endWorker"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "operation",
+            "operationId": "endWorker"
+          }
+        }
+      },
+      "description": "endWorker: endWorker by force",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a worker at work",
+          "params": {
+            "workerId": "00000000-0000-4000-8000-0000000000a7"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "force": true,
+            "reason": "It does not answer."
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "path": {
+            "expression": "/workspaces/api/workers/${workerId}/end",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "path": "/workspaces/api/workers/00000000-0000-4000-8000-0000000000a7/end"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "createdAt": "2026-01-01T00:00:00Z",
+            "id": "00000000-0000-4000-8000-0000000000a7",
+            "name": "worker-1",
+            "state": "ENDING"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.createdAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.state": {
               "combine": "AND",
               "matchers": [
                 {
@@ -3276,7 +3629,8 @@
         "body": {
           "content": {
             "prompt": "Run qits help guide first.",
-            "requestKey": "00000000-0000-4000-8000-000000000001"
+            "requestKey": "00000000-0000-4000-8000-000000000001",
+            "workersPerWorkspace": 1
           },
           "contentType": "application/json",
           "encoded": false
@@ -3419,6 +3773,8 @@
       "response": {
         "body": {
           "content": {
+            "id": "00000000-0000-4000-8000-0000000000a7",
+            "name": "worker-1",
             "state": "ENDING"
           },
           "contentType": "application/json",
@@ -3431,6 +3787,22 @@
         },
         "matchingRules": {
           "body": {
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.state": {
               "combine": "AND",
               "matchers": [
@@ -3493,9 +3865,12 @@
               {
                 "createdAt": "2026-01-01T00:00:00Z",
                 "id": "00000000-0000-4000-8000-0000000000a7",
+                "lastActivityAt": "2026-01-01T00:00:00Z",
                 "name": "worker-1",
+                "node": "lab",
                 "runState": "RUNNING",
-                "state": "WORKING"
+                "state": "WORKING",
+                "workingAt": "2026-01-01T00:00:00Z"
               }
             ]
           },
@@ -3535,7 +3910,23 @@
                 }
               ]
             },
+            "$.workers[*].lastActivityAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.workers[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].node": {
               "combine": "AND",
               "matchers": [
                 {
@@ -3552,6 +3943,14 @@
               ]
             },
             "$.workers[*].state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].workingAt": {
               "combine": "AND",
               "matchers": [
                 {

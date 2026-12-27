@@ -11,7 +11,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
 
@@ -432,14 +431,14 @@ func TestBootFollowsTheQueue(t *testing.T) {
 	f := setup(t)
 	f.s.Boot(bg)
 	f.sql("update agent_surface_configuration set system_prompt = 'mine' where surface_key = 'guide.desk'")
-	for i, mode := range []config.QueueMode{config.QueueOn, config.QueueOn, config.QueueDry, config.QueueOn, config.QueueOff} {
-		f.s.D.Config.Queue = mode
+	for i, mode := range []string{"ON", "ON", "DRY", "ON", "OFF"} {
+		f.sql("insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('" + mode + "', 10, 5, 1, 'x', 'x', now())")
 		if i%2 == 0 {
 			f.s.FollowQueue(bg)
 		} else {
 			f.s.Boot(bg)
 		}
-		for _, r := range agentdefaults.QueueRollouts(mode == config.QueueOn) {
+		for _, r := range agentdefaults.QueueRollouts(mode == "ON") {
 			want := r.Current
 			if r.Surface == "guide.desk" {
 				want = "mine"

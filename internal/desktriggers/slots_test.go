@@ -8,7 +8,6 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -175,7 +174,7 @@ func TestTheSlotsSection(t *testing.T) {
 func TestTheQueueFillsTheSlots(t *testing.T) {
 	f, _, _ := slotted(t)
 	f.item("e-1", 4, "IMPLEMENTING", false)
-	f.env.Deps.Config.Queue = config.QueueOn
+	f.exec("insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 5, 1, 'x', 'x', now())")
 	f.on("AgentObsolete", map[string]any{"agentId": "agent-1", "workId": "e-1"})
 	if got := f.windows("p1"); len(got) != 0 {
 		t.Fatal(got)

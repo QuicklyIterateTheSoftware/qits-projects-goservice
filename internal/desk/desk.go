@@ -51,6 +51,8 @@ type Service struct {
 
 	named  *namedStates
 	passes passes
+	// nameless is since when the desk reports no conversation.
+	nameless nameless
 	// catalogueDue is when the keeper next reads the harness report.
 	catalogueDue time.Time
 }

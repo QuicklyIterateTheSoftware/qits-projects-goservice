@@ -15,7 +15,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -580,6 +579,23 @@ var stateSetups = map[string]stateSetup{
 	"a-ticket-with-a-branch-to-give-up":     branchToGiveUp,
 	"a-finished-ticket-with-a-stale-branch": staleBranches,
 	"a-queue-with-an-item-in-work":          queueAtWork,
+	"a-queue-that-is-off":                   projectOnly,
+	"a-queue-on-trial":                      func(t testing.TB, b *backend, state string) seeded { return queueIn(t, b, state, "DRY", 2) },
+	"a-queue-with-a-worker-that-is-ending": func(t testing.TB, b *backend, state string) seeded {
+		out := queueIn(t, b, state, "ON", 1)
+		w := b.env.Deps.Workers.(*testkit.Workers)
+		w.Change("worker-1", func(x *workspaces.Worker) {
+			x.State, x.RunState, x.Activity, x.HeldBecause = workspaces.WorkerEnding, "RUNNING", "BUSY", "It is at work, and hands its items over at the end of its turn."
+			now := b.env.Deps.Clock()
+			x.WorkingAt, x.EndingAt, x.LastActivityAt = &now, &now, &now
+		})
+		b.sql(`insert into worker_by_hand (agent_id, action, by, by_name, at) values ($1, 'END', $2, $2, now())`, out.params["workerId"], personName)
+		if err := (work.Service{D: b.env.Deps}).PassQueue(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		b.env.Bus.Reset()
+		return out
+	},
 	"a-ticket-with-a-given-up-branch": func(t testing.TB, b *backend, state string) seeded {
 		out := branchToGiveUp(t, b, state)
 		b.call(personName, "POST", "/work/"+out.params["qualifiedId"]+"/given-up-branches",
@@ -850,7 +866,24 @@ func staleBranches(t testing.TB, b *backend, state string) seeded {
 
 // queueAtWork is the queue that keeps one item in work: a worker has it, the
 // next one waits, and one is left to its refinement room (qits-5422).
+// The worker runs, and waits for a release.
 func queueAtWork(t testing.TB, b *backend, state string) seeded {
+	out := queueIn(t, b, state, "ON", 1)
+	w, now := b.env.Deps.Workers.(*testkit.Workers), b.env.Deps.Clock()
+	w.Change("worker-1", func(x *workspaces.Worker) {
+		x.State, x.RunState, x.Activity, x.WorkingAt, x.LastActivityAt = workspaces.WorkerWorking, "RUNNING", "WAITING", &now, &now
+	})
+	w.Holders.AddAgent(workspaces.LiveAgent{AgentID: out.params["workerId"], Name: "worker-1", Kind: workspaces.KindWorker,
+		Waits: []workspaces.AgentWait{{State: "OPEN", Label: "release request contract-qits-rr-368 to end", CreatedAt: now}}})
+	if err := (work.Service{D: b.env.Deps}).PassQueue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b.env.Bus.Reset()
+	return out
+}
+
+// queueIn is a queue in that mode that made a pass, with that many items for a worker.
+func queueIn(t testing.TB, b *backend, state, mode string, perWorker int) seeded {
 	out := projectOnly(t, b, state)
 	p := out.params["projectId"]
 	var slug string
@@ -864,16 +897,18 @@ func queueAtWork(t testing.TB, b *backend, state string) seeded {
 	// Not new any more.
 	b.sql(`update entity set created_at = created_at - interval '1 hour' where project_id = $1`, p)
 	b.sql(`update audit_entry set changed_at = changed_at - interval '1 hour' where entity_id in (select id from entity where project_id = $1)`, p)
-	b.sql(`update work_queue set settings = '{"open": 1, "perWorker": 10, "startAt": "REPORTED", "prompt": "Work."}'`)
+	b.sql(`update work_queue set settings = '{"startAt": "REPORTED", "prompt": "Work."}'`)
+	b.sql(`insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at)
+		values ($2, $3, 0, 1, $1, $1, now())`, personName, mode, perWorker)
 	holders := testkit.NewHolders(personName)
 	d := b.env.Deps
 	d.Assignees = holders.Directory()
 	d.Workers = &testkit.Workers{Holders: holders, Now: d.Clock}
-	d.Config.Queue = config.QueueOn
 	if err := (work.Service{D: d}).PassQueue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	b.env.Bus.Reset()
+	out.params["workerId"] = testkit.HolderID("worker-1")
 	return out
 }
 

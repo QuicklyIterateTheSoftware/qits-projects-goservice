@@ -36,6 +36,9 @@ const EndedWorkersMost = 200
 // looks for a node.
 const workerTimeout = 30 * time.Second
 
+// forceTimeout bounds an end by force, which may take half a minute.
+const forceTimeout = 45 * time.Second
+
 // Worker is a worker as qits-workspaces lists it.
 type Worker struct {
 	ID        string    `json:"id"`
@@ -56,6 +59,7 @@ type Worker struct {
 	EndingAt       *time.Time `json:"endingAt"`
 	LastActivityAt *time.Time `json:"lastActivityAt"`
 	Activity       string     `json:"activity"`
+	Node           string     `json:"node"`
 }
 
 // Stopped: somebody stopped it, so it does nothing until it is started again.
@@ -120,10 +124,11 @@ func (c *Client) Workers(ctx context.Context, ended bool) (WorkerList, error) {
 }
 
 // CreateWorker makes a worker that is told prompt. The same requestKey answers
-// the worker it made, also an ended one.
-func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string) (Worker, error) {
+// the worker it made, also an ended one. It may join a workspace with fewer than
+// perWorkspace workers; a qits-workspaces from before qits-5553 ignores that.
+func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int) (Worker, error) {
 	var out Worker
-	raw, err := json.Marshal(map[string]string{"prompt": prompt, "requestKey": requestKey})
+	raw, err := json.Marshal(map[string]any{"prompt": prompt, "requestKey": requestKey, "workersPerWorkspace": perWorkspace})
 	if err != nil {
 		return out, err
 	}
@@ -141,17 +146,29 @@ func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string) (W
 }
 
 // EndWorker asks the worker to finish: it pushes, writes on its items where they
-// stand, and is discarded then.
-func (c *Client) EndWorker(ctx context.Context, id, reason string) error {
-	raw, err := json.Marshal(map[string]any{"reason": reason, "force": false})
+// stand, and is discarded then. With force it is discarded at once, for which
+// its workspace is asked first what it leaves.
+func (c *Client) EndWorker(ctx context.Context, id, reason string, force bool) (Worker, error) {
+	var out Worker
+	raw, err := json.Marshal(map[string]any{"reason": reason, "force": force})
 	if err != nil {
-		return err
+		return out, err
 	}
-	status, body, err := c.do(ctx, agentTimeout, http.MethodPost, "/workspaces/api/workers/"+url.PathEscape(id)+"/end", raw)
-	if err == nil && status != http.StatusOK {
-		err = refusedWorker(status, body)
+	timeout := agentTimeout
+	if force {
+		timeout = forceTimeout
 	}
-	return err
+	status, body, err := c.do(ctx, timeout, http.MethodPost, "/workspaces/api/workers/"+url.PathEscape(id)+"/end", raw)
+	if err != nil {
+		return out, err
+	}
+	if status != http.StatusOK {
+		return out, refusedWorker(status, body)
+	}
+	if err := json.Unmarshal(body, &out); err != nil || out.ID == "" || out.State == "" {
+		return out, fmt.Errorf("qits-workspaces answered the end of a worker that is unreadable: %s", clip(body))
+	}
+	return out, nil
 }
 
 func refusedWorker(status int, body []byte) error {

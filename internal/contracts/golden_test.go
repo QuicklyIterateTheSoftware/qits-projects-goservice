@@ -23,6 +23,8 @@ var served = []string{
 	"startAgent", "getAgentLastAnswer", "listLaunchPins", "listDeskTriggerMessages",
 	// qits-5515: the message a desk without its conversation gets.
 	"getDeskOpening",
+	// qits-5513: the desk's conversation, and the request to replace it.
+	"getFrontDeskConversation", "requestNewFrontDeskConversation", "cancelNewFrontDeskConversation",
 	// qits-3390: projects, the reconcile, the guide.
 	"createProject", "getProject", "getProjectDelivery", "listProjects", "updateProject",
 	"reconcileProject", "deleteProject", "streamProjectEvents",
@@ -33,7 +35,7 @@ var served = []string{
 	"getWorkAudit", "listWorkChildren", "createWorkChild", "listWorkComments",
 	"addWorkComment", "editWorkComment", "deleteWorkComment", "getWork",
 	"createWork", "putWork", "patchWork", "reprioritizeWork",
-	"transitionWork", "setWorkStatus", "setWorkBlocked", "giveUpWorkBranch", "sweepStaleBranches", "getWorkQueue", "deleteWork",
+	"transitionWork", "setWorkStatus", "setWorkBlocked", "giveUpWorkBranch", "sweepStaleBranches", "getWorkQueue", "setWorkQueue", "listWorkers", "createWorker", "endWorker", "deleteWork",
 	// qits-3392: ideas.
 	"listIdeas", "getIdea", "createIdea", "patchIdea", "reprioritizeIdea",
 	"archiveIdea", "unarchiveIdea",
@@ -165,6 +167,9 @@ var finerRules = func() map[string]string {
 	}{
 		{"createPitch", "only a named agent pitches", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
 		{"addPitchVersion", "only the pitch's agent adds a version", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
+		{"setWorkQueue", "of the desks only the platform's; the recorded state has no platform project", []string{caller.DeskAdmin}},
+		{"createWorker", "of the desks only the platform's; the recorded state has no platform project", []string{caller.DeskAdmin}},
+		{"endWorker", "of the desks only the platform's; the recorded state has no platform project", []string{caller.DeskAdmin}},
 		{"archivePitch", "only the pitch's agent archives it without an admin's role", []string{caller.Desk, caller.Agent, caller.System}},
 		{"editWorkComment", "only the comment's author edits it", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Agent}},
 		{"giveUpWorkBranch", "only a person with qits:admin, the item's agent and its project's desk give up a branch; nobody holds the recorded item",

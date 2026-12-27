@@ -36,13 +36,15 @@ var entityDocs = entitydocs.Options{
 		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWork", "listWorkChildren", "createWorkChild"),
 		"entity_number_sequence": entitydocs.Technical("The next number of each project's qualified ids; " +
 			"a work item's qualified id shows the number it took"),
-		"entity_tag":        entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
-		"work_need":         entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
-		"work_need_outside": entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
-		"item_hold":         entitydocs.Domain("getWorkQueue"),
-		"work_queue":        entitydocs.Domain("getWorkQueue"),
-		"audit_entry":       entitydocs.Domain("getWorkAudit"),
-		"orphaned_work":     entitydocs.Domain("listOrphanedWork"),
+		"entity_tag":         entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
+		"work_need":          entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
+		"work_need_outside":  entitydocs.Domain("getWork", "listProjectWork", "listWork", "putWork", "patchWork"),
+		"item_hold":          entitydocs.Domain("getWorkQueue"),
+		"work_queue":         entitydocs.Domain("getWorkQueue"),
+		"work_queue_setting": entitydocs.Domain("getWorkQueue", "setWorkQueue"),
+		"worker_by_hand":     entitydocs.Domain("listWorkers", "createWorker", "endWorker"),
+		"audit_entry":        entitydocs.Domain("getWorkAudit"),
+		"orphaned_work":      entitydocs.Domain("listOrphanedWork"),
 		"orphaned_work_issue": entitydocs.Technical("The one open issue of each project about its orphaned work, " +
 			"so that there is never a second; the issue itself is a work item"),
 		// ideas and pitches
@@ -75,7 +77,8 @@ var entityDocs = entitydocs.Options{
 			"replaceRefinementPromptAttachment", "getRefinementPromptAttachmentContent"),
 		"refinement_prompt_draft": entitydocs.Domain("getRefinementPromptDraft", "saveRefinementPromptDraft"),
 		// the desk
-		"front_desk":  entitydocs.Domain("startAgent", "promptFrontDesk", "getFrontDeskLastAnswer"),
+		"front_desk": entitydocs.Domain("startAgent", "promptFrontDesk", "getFrontDeskLastAnswer",
+			"getFrontDeskConversation", "requestNewFrontDeskConversation", "cancelNewFrontDeskConversation"),
 		"named_agent": entitydocs.Domain("listAgents", "startAgent", "promptAgent", "getAgentLastAnswer"),
 		"runner_agent": entitydocs.Technical("Who the project agents are that qits-workspaces runs, as it last " +
 			"reported them; listAgents shows their state"),

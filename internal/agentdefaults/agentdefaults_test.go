@@ -199,7 +199,8 @@ func TestRollouts(t *testing.T) {
 		t.Fatal("the brief qits-5423 replaced does not roll forward")
 	}
 	for _, has := range []string{"never dispatch it and ask nobody to resume it", "Skip one with an external/ branch too, also when that branch is live",
-		`message that starts "Desk trigger"`, "only when that hash is another one than the last you read"} {
+		`message that starts "Desk trigger"`, "only when that hash is another one than the last you read",
+		"qits projects desk conversation show"} {
 		if strings.Count(desk.Current, has) != 1 {
 			t.Errorf("the desk's brief has %q %d times", has, strings.Count(desk.Current, has))
 		}

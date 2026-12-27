@@ -2,12 +2,15 @@
   "mode": "ON",
   "passedAt": "2026-01-01T00:00:00Z",
   "settings": {
-    "open": 1,
-    "perWorker": 10,
+    "workersPerWorkspace": 1,
+    "changedBy": "dana.weber",
+    "changedAt": "2026-01-01T00:00:00Z",
+    "perWorker": 1,
+    "newWorkerAt": 0,
     "startAt": "REPORTED"
   },
   "open": 1,
-  "note": null,
+  "note": "1 in work, the next worker comes at 0",
   "items": [
     {
       "qualifiedId": "contract-00000001-1",
@@ -25,10 +28,12 @@
     {
       "id": "00000000-0000-4000-8000-000000000002",
       "name": "worker-1",
-      "state": "STARTED",
+      "state": "WORKING",
       "open": 1,
       "had": 1,
-      "note": null
+      "note": "it has had its 1 items",
+      "waitsFor": "release request contract-qits-rr-368 to end",
+      "waitsSince": "2026-01-01T00:00:00Z"
     }
   ],
   "next": [

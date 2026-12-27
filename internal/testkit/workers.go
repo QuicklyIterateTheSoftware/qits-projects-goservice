@@ -26,10 +26,14 @@ type Workers struct {
 	asked              int
 	prompts, ended     []string
 	keys               []string
+	// PerWorkspace is what each creation said of sharing.
+	PerWorkspace []int
 	// OnCreate and OnList run before the answer.
 	OnCreate, OnList func()
 	// EndErr fails EndWorker.
 	EndErr error
+	// Reasons are those of the ends asked for.
+	Reasons []string
 }
 
 // Set changes the fake under its lock.
@@ -85,7 +89,7 @@ func (w *Workers) Workers(_ context.Context, ended bool) (workspaces.WorkerList,
 }
 
 // CreateWorker makes the next one, or answers that of the key.
-func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspaces.Worker, error) {
+func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspace int) (workspaces.Worker, error) {
 	if w.OnCreate != nil {
 		w.OnCreate()
 	}
@@ -93,6 +97,7 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspace
 	defer w.mu.Unlock()
 	w.asked++
 	w.keys = append(w.keys, key)
+	w.PerWorkspace = append(w.PerWorkspace, perWorkspace)
 	if id := w.byKey[key]; id != "" {
 		return w.list[slices.IndexFunc(w.list, func(x workspaces.Worker) bool { return x.ID == id })], nil
 	}
@@ -114,18 +119,24 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspace
 	return x, nil
 }
 
-// EndWorker makes the worker ENDING.
-func (w *Workers) EndWorker(_ context.Context, id, _ string) error {
+// EndWorker makes the worker ENDING, and with force ENDED.
+func (w *Workers) EndWorker(_ context.Context, id, reason string, force bool) (workspaces.Worker, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.EndErr != nil {
-		return w.EndErr
+		return workspaces.Worker{}, w.EndErr
 	}
 	for i := range w.list {
-		if w.list[i].ID == id {
-			w.list[i].State = workspaces.WorkerEnding
-			w.ended = append(w.ended, w.list[i].Name)
+		if x := &w.list[i]; x.ID == id {
+			now := w.Now()
+			x.State, x.EndingAt = workspaces.WorkerEnding, &now
+			if force {
+				x.State = workspaces.WorkerEnded
+			}
+			w.ended = append(w.ended, x.Name)
+			w.Reasons = append(w.Reasons, reason)
+			return *x, nil
 		}
 	}
-	return nil
+	return workspaces.Worker{}, &workspaces.WorkerRefused{Status: 404, Message: "Worker not found: " + id}
 }

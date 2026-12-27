@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"gopkg.in/yaml.v3"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
@@ -32,9 +33,11 @@ type Config struct {
 	DeliveryEnabled      bool
 	DeliveryStartRefined bool
 	DeliveryApproves     []string
-	FeatureFreeze        *int32
-	StandingAgents       []StandingAgent
-	Names                []events.NameSource
+	// NewConversationSeconds is how old the desk's conversation gets before it is replaced; nil for never.
+	NewConversationSeconds *int64
+	FeatureFreeze          *int32
+	StandingAgents         []StandingAgent
+	Names                  []events.NameSource
 	// Workers are the platform's workers; nil when the file does not name them.
 	Workers *config.Workers
 }
@@ -94,12 +97,15 @@ func ParseConfig(content string) (Config, error) {
 			}
 			c.FrontDeskLifecycle = s
 		}
+		var err error
+		if c.NewConversationSeconds, err = newConversationOf(desk["new_conversation_every"]); err != nil {
+			return Config{}, err
+		}
 		if d, ok := desk["delivery"]; ok && d != nil {
 			loop, ok := d.(map[string]any)
 			if !ok {
 				return Config{}, fmt.Errorf("Expected a mapping at 'front_desk.delivery' in %s, got: %T", ConfigPath, d)
 			}
-			var err error
 			if c.DeliveryEnabled, err = boolAt(loop, "enabled"); err != nil {
 				return Config{}, err
 			}
@@ -224,6 +230,24 @@ func standingAgentsOf(v any) ([]StandingAgent, error) {
 		out = append(out, StandingAgent{Name: rawName, Description: desc, Surface: surface})
 	}
 	return out, nil
+}
+
+// newConversationOf reads front_desk.new_conversation_every (qits-5513), a
+// duration such as 24h; nil when it is absent or 0, which is off.
+func newConversationOf(v any) (*int64, error) {
+	if v == nil || v == 0 {
+		return nil, nil
+	}
+	s, _ := v.(string)
+	d, err := time.ParseDuration(s)
+	if err != nil || d != 0 && d < time.Hour {
+		return nil, fmt.Errorf("Expected a duration of at least 1h such as 24h (0 turns it off) at 'front_desk.new_conversation_every' in %s, got: %v", ConfigPath, v)
+	}
+	if d == 0 {
+		return nil, nil
+	}
+	seconds := int64(d / time.Second)
+	return &seconds, nil
 }
 
 func boolAt(loop map[string]any, key string) (bool, error) {
@@ -412,6 +436,11 @@ func (s Service) readConfig(ctx context.Context, projectID, branch string) (conf
 			caller.PlatformProject+", and it serves this project too", "project", p.ID, "slug", p.Slug)
 		cfg.FrontDeskLifecycle = onDemand
 	}
+	if p.Slug != caller.PlatformProject && cfg.NewConversationSeconds != nil {
+		s.D.Log.Warn("front_desk.new_conversation_every of project.yml is ignored: the platform's one front desk is that of project "+
+			caller.PlatformProject+", and it serves this project too", "project", p.ID, "slug", p.Slug)
+		cfg.NewConversationSeconds = nil
+	}
 	if err := s.keepWorkers(ctx, p, cfg.Workers); err != nil {
 		return configRead{}, err
 	}
@@ -439,6 +468,7 @@ func (s Service) readConfig(ctx context.Context, projectID, branch string) (conf
 		ID: p.ID, SupportsEnvironments: cfg.SupportsEnvironments, FrontDeskLifecycle: cfg.FrontDeskLifecycle,
 		DeliveryEnabled: cfg.DeliveryEnabled, DeliveryEnabledAt: enabledAt, DeliveryStartRefined: cfg.DeliveryStartRefined,
 		DeliveryApproves: approves, ReleaseFeatureFreeze: cfg.FeatureFreeze, StandingAgents: agentsJSON, NameSources: namesJSON,
+		NewConversationSeconds: cfg.NewConversationSeconds,
 	}); err != nil {
 		return configRead{}, err
 	}
@@ -448,6 +478,7 @@ func (s Service) readConfig(ctx context.Context, projectID, branch string) (conf
 	p.SupportsEnvironments, p.FrontDeskLifecycle, p.DeliveryEnabled = cfg.SupportsEnvironments, cfg.FrontDeskLifecycle, cfg.DeliveryEnabled
 	p.DeliveryEnabledAt, p.DeliveryStartRefined, p.DeliveryApproves = enabledAt, cfg.DeliveryStartRefined, approves
 	p.ReleaseFeatureFreeze, p.StandingAgents, p.NameSources = cfg.FeatureFreeze, agentsJSON, namesJSON
+	p.NewConversationSeconds = cfg.NewConversationSeconds
 	return configRead{project: p, moved: true, deskMoved: deskMoved}, nil
 }
 
@@ -458,15 +489,6 @@ func workersOf(v any) (*config.Workers, error) {
 		return nil, fmt.Errorf("Expected a mapping at 'workers' in %s, got: %T", ConfigPath, v)
 	}
 	w := config.DefaultWorkers
-	for key, into := range map[string]*int{"open": &w.Open, "per_worker": &w.PerWorker} {
-		if v, ok := m[key]; ok && v != nil {
-			n, ok := v.(int)
-			if !ok || n < 1 || n > 50 {
-				return nil, fmt.Errorf("Expected an integer from 1 to 50 at 'workers.%s' in %s, got: %v", key, ConfigPath, v)
-			}
-			*into = n
-		}
-	}
 	if v, ok := m["start_at"]; ok && v != nil {
 		s, _ := v.(string)
 		if s != lifecycle.Reported && s != lifecycle.ReadyForDev {
@@ -521,12 +543,15 @@ func nonNilAgents(in []StandingAgent) []StandingAgent {
 	return in
 }
 
+func equal(a, b *int64) bool { return a == b || a != nil && b != nil && *a == *b }
+
 func moved(p store.Project, c Config) bool {
 	freezeMoved := (p.ReleaseFeatureFreeze == nil) != (c.FeatureFreeze == nil) ||
 		(p.ReleaseFeatureFreeze != nil && *p.ReleaseFeatureFreeze != *c.FeatureFreeze)
 	return p.SupportsEnvironments != c.SupportsEnvironments || p.FrontDeskLifecycle != c.FrontDeskLifecycle ||
 		p.DeliveryEnabled != c.DeliveryEnabled || p.DeliveryStartRefined != c.DeliveryStartRefined ||
 		!slices.Equal(sortedCopy(p.DeliveryApproves), sortedCopy(c.DeliveryApproves)) || freezeMoved ||
+		!equal(p.NewConversationSeconds, c.NewConversationSeconds) ||
 		!slices.Equal(decodeStandingAgents(p.StandingAgents), nonNilAgents(c.StandingAgents)) ||
 		decodeNames(p.NameSources) == nil || !slices.Equal(decodeNames(p.NameSources), c.Names)
 }

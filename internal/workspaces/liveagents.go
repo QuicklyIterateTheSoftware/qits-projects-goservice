@@ -35,6 +35,28 @@ type LiveAgent struct {
 	WaitingOn    string     `json:"waitingOn"`
 	// Branches are the branches it stands on or pushed.
 	Branches []AgentBranch `json:"branches"`
+	// Waits are what it declared to wait for.
+	Waits []AgentWait `json:"waits"`
+}
+
+// AgentWait is a declared wait of an agent: OPEN until it is met, times out, or
+// is given up.
+type AgentWait struct {
+	State string `json:"state"`
+	// Label says what it waits for, CreatedAt since when.
+	Label     string    `json:"label"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// OpenWait is the oldest open wait of the agent; nil for none.
+func (a LiveAgent) OpenWait() *AgentWait {
+	var out *AgentWait
+	for i, w := range a.Waits {
+		if w.State == "OPEN" && (out == nil || w.CreatedAt.Before(out.CreatedAt)) {
+			out = &a.Waits[i]
+		}
+	}
+	return out
 }
 
 // AgentBranch is a branch of an agent; PushedAt is nil for none, or when it is

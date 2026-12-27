@@ -62,6 +62,10 @@ type Config struct {
 	// SystemURL is qits-system's origin (QITS_PROJECTS_SYSTEM_URL, else
 	// https://system.qits.<QITS_DOMAIN>). Without either the start stops.
 	SystemURL string
+	// EventsURL is qits-events' origin (QITS_EVENTS_URL, which the eventstream
+	// library reads too, else https://events.qits.<QITS_DOMAIN>). "" without
+	// either: whether that stops the start is the library's to say.
+	EventsURL string
 	// PublicURL is this service's own public origin, which the URLs of
 	// the image store and of a dossier's figures name (QITS_PROJECTS_PUBLIC_URL, else
 	// https://projects.qits.<QITS_DOMAIN>). Without either the start stops.
@@ -78,29 +82,11 @@ type Config struct {
 	// OrphanSweepInterval is how often the sweep looks for work whose holder
 	// is gone (QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL, default 5m).
 	OrphanSweepInterval time.Duration
-	// Queue: the platform keeps work items in work with its workers (qits-5422)
-	// (QITS_PROJECTS_QUEUE: off, dry or on; default off).
-	Queue QueueMode
 }
-
-// QueueMode is what the queue does: nothing (QueueOff, and ""), say what it
-// would do (QueueDry), or do it (QueueOn).
-type QueueMode string
-
-// The queue modes.
-const (
-	QueueOff QueueMode = "off"
-	QueueDry QueueMode = "dry"
-	QueueOn  QueueMode = "on"
-)
 
 // Workers are the platform's workers as project.yml of the project qits sets
 // them. A value it leaves out is that of DefaultWorkers.
 type Workers struct {
-	// Open is how many items are kept in work, PerWorker how many one worker
-	// gets by itself.
-	Open      int `json:"open"`
-	PerWorker int `json:"perWorker"`
 	// StartAt is the first status at which an item is given out.
 	StartAt string `json:"startAt"`
 	// Prompt is what a new worker is told at its start.
@@ -113,8 +99,8 @@ type Workers struct {
 //go:embed worker_prompt.txt
 var workerPrompt string
 
-// DefaultWorkers are the owner's numbers (qits-5410).
-var DefaultWorkers = Workers{Open: 10, PerWorker: 10, StartAt: "REPORTED", Prompt: strings.TrimSpace(workerPrompt)}
+// DefaultWorkers are what holds without a word in project.yml (qits-5410).
+var DefaultWorkers = Workers{StartAt: "REPORTED", Prompt: strings.TrimSpace(workerPrompt)}
 
 // Ingress are the switches of direct ingress (qits-3260). They act only
 // when the deployer sets QITS_TLS_CERT_FILE and QITS_TLS_KEY_FILE
@@ -220,6 +206,11 @@ func Load() (Config, error) {
 	if c.SystemURL, err = origin("QITS_PROJECTS_SYSTEM_URL", "system", c.Domain); err != nil {
 		return Config{}, err
 	}
+	if c.Domain != "" || strings.TrimSpace(os.Getenv("QITS_EVENTS_URL")) != "" {
+		if c.EventsURL, err = origin("QITS_EVENTS_URL", "events", c.Domain); err != nil {
+			return Config{}, err
+		}
+	}
 	if c.PublicURL, err = origin("QITS_PROJECTS_PUBLIC_URL", "projects", c.Domain); err != nil {
 		return Config{}, err
 	}
@@ -228,11 +219,6 @@ func Load() (Config, error) {
 	}
 	if c.OrphanSweepInterval, err = duration("QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL", 5*time.Minute); err != nil {
 		return Config{}, err
-	}
-	switch c.Queue = QueueMode(strings.ToLower(get("QITS_PROJECTS_QUEUE", string(QueueOff)))); c.Queue {
-	case QueueOff, QueueDry, QueueOn:
-	default:
-		return Config{}, fmt.Errorf("QITS_PROJECTS_QUEUE: %q is none of off, dry and on", c.Queue)
 	}
 	if c.Desk, err = loadDesk(c.Domain); err != nil {
 		return Config{}, err

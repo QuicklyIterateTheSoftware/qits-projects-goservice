@@ -26,10 +26,16 @@ const (
 	// haltedAfter is how long a worker may be stopped or refused before it is said.
 	haltedAfter = 5 * time.Minute
 	// silentAfter is how long a worker with open items may show no sign of life,
-	// silentAtWork while its harness reports a turn or background work: nothing is
-	// reported from within a turn but what the worker pushes and writes.
+	// silentAtWork while its harness reports a turn or background work: a
+	// single step of it may take that long.
 	silentAfter  = 30 * time.Minute
 	silentAtWork = time.Hour
+	// agentUsage is qits-workspaces' event of the tokens an agent used. It comes
+	// within a turn too, and nothing else does.
+	agentUsage = "AgentUsageRecorded"
+	// stillAfter is how long the items in work may stay the same while others wait
+	// for the next worker.
+	stillAfter = 12 * time.Hour
 )
 
 // The kinds of trouble.
@@ -38,6 +44,8 @@ const (
 	refused  = "refused"
 	stopped  = "stopped"
 	silent   = "silent"
+	// unknown: whether it is silent could not be read.
+	unknown = "unknown"
 )
 
 // queueMemory is what the queue remembers from pass to pass. It is stored with
@@ -51,9 +59,26 @@ type queueMemory struct {
 	NeverRan     map[string]time.Time `json:"neverRan,omitempty"`
 	NeverRanAt   *time.Time           `json:"neverRanAt,omitempty"`
 	NeverRanTold bool                 `json:"neverRanTold,omitempty"`
+	// NotRunning are the workers that had not run or were refused when they were
+	// last seen: one that is gone since, by whoever's hand, counts as NeverRan.
+	NotRunning map[string]notRunning `json:"notRunning,omitempty"`
 	// NeedMet is when an item was last seen with a need that was met after it was
 	// given back: it goes on, so what was before does not count as going round.
 	NeedMet map[string]time.Time `json:"needMet,omitempty"`
+	// Still are the items in work with their holders, and since when they are the same.
+	Still *still `json:"still,omitempty"`
+}
+
+type still struct {
+	Items []string `json:"items"`
+	trouble
+}
+
+// notRunning is a worker that does not run: SeenAt is when it was last seen so.
+// Failed: it did not start, and was not merely young.
+type notRunning struct {
+	SeenAt time.Time `json:"seenAt"`
+	Failed bool      `json:"failed,omitempty"`
 }
 
 type trouble struct {
@@ -73,6 +98,9 @@ func memoryOf(raw []byte, now time.Time) queueMemory {
 	if m.Troubles == nil {
 		m.Troubles = map[string]trouble{}
 	}
+	if m.NotRunning == nil {
+		m.NotRunning = map[string]notRunning{}
+	}
 	for _, x := range []*map[string]time.Time{&m.NeverRan, &m.NeedMet} {
 		if *x == nil {
 			*x = map[string]time.Time{}
@@ -87,6 +115,20 @@ func memoryOf(raw []byte, now time.Time) queueMemory {
 }
 
 func (p *queuePass) store(ctx context.Context, q *store.Queries, report apigen.WorkQueue) error {
+	for _, w := range p.workers {
+		if w.ID == "" {
+			continue // the one a dry pass would make
+		}
+		was := p.memory.NotRunning[w.ID]
+		delete(p.memory.NotRunning, w.ID)
+		switch started := w.State == workspaces.WorkerStarted; {
+		case started, w.StartRefusal != "":
+			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Failed: w.StartRefusal != "" || p.now.Sub(w.CreatedAt) >= neverRanAfter}
+		case w.State == workspaces.WorkerEnding && w.WorkingAt == nil:
+			// It is ending before its first run, so it was not given the time to fail.
+			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Failed: was.Failed}
+		}
+	}
 	raw, err := json.Marshal(struct {
 		apigen.WorkQueue
 		Memory queueMemory `json:"memory"`
@@ -113,7 +155,7 @@ func (p *queuePass) trouble(ctx context.Context, w *queueWorker) (kind string, s
 		return refused, since, haltedAfter, "it does not start: " + w.StartRefusal, nil
 	case w.State == workspaces.WorkerWorking && w.Stopped():
 		return stopped, since, haltedAfter, "it is stopped", nil
-	case w.open == 0:
+	case w.open == 0 || p.waits[w.ID] != nil: // what it waits for is late, not the worker
 		return "", since, 0, "", nil
 	}
 	after = silentAfter
@@ -136,7 +178,18 @@ func (p *queuePass) trouble(ctx context.Context, w *queueWorker) (kind string, s
 	if said.After(since) {
 		since = said
 	}
-	why = "it has shown no sign of life since " + instant(since) + ": no turn, no push, no comment"
+	if p.now.Sub(since) >= after && p.s.D.EventLog != nil {
+		used, err := p.s.D.EventLog.Last(ctx, agentUsage, since, "agentId="+w.ID)
+		if err != nil {
+			// Unknown is not silent.
+			p.s.D.Log.Warn("whether a worker uses tokens could not be read, so it is not called silent", "worker", w.Name, "error", err)
+			return unknown, since, 0, "", nil
+		}
+		if used != nil && used.After(since) {
+			since = *used
+		}
+	}
+	why = "it has shown no sign of life since " + instant(since) + ": no turn, no use of tokens, no push, no comment"
 	if w.State == workspaces.WorkerEnding {
 		why += ". It is to end, and has not"
 		if w.HeldBecause != "" {
@@ -144,6 +197,26 @@ func (p *queuePass) trouble(ctx context.Context, w *queueWorker) (kind string, s
 		}
 	}
 	return silent, since, after, why, nil
+}
+
+// gone finds the workers that did not run and are gone since the last pass, as
+// when the desk ended them by force. What they gave back says nothing of the
+// items, and the next worker would fare as they did.
+func (p *queuePass) gone(context.Context) error {
+	for id, x := range p.memory.NotRunning {
+		if p.worker(&id) != nil {
+			continue
+		}
+		delete(p.memory.NotRunning, id)
+		if _, known := p.memory.NeverRan[id]; known {
+			continue
+		}
+		p.memory.NeverRan[id] = x.SeenAt
+		if at := p.memory.NeverRanAt; x.Failed && (at == nil || x.SeenAt.After(*at)) {
+			p.memory.NeverRanAt = &x.SeenAt
+		}
+	}
+	return nil
 }
 
 // watch finds the workers that do nothing, and tells the desk once of each that
@@ -167,10 +240,24 @@ func (p *queuePass) watch(ctx context.Context) error {
 		if kind == "" {
 			continue
 		}
+		if kind == unknown {
+			// What was known stays, so that it is not said again.
+			key := w.ID + " " + silent
+			if present[key] = true; p.memory.Troubles[key].Told != nil {
+				w.trouble = "it showed no sign of life when that could last be read"
+				p.troubles = append(p.troubles, w.Name+": "+w.trouble)
+			}
+			continue
+		}
 		key := w.ID + " " + kind
 		present[key] = true
 		if _, known := p.memory.Troubles[key]; !known {
 			p.memory.Troubles[key] = trouble{Since: p.now}
+			if kind == silent {
+				// A wait that was just met has its turn in some seconds: only a second
+				// pass that sees the same calls it silent.
+				continue
+			}
 		}
 		if since.IsZero() {
 			since = p.memory.Troubles[key].Since
@@ -190,6 +277,41 @@ func (p *queuePass) watch(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// still tells the desk once when items wait for the next worker, and nothing was
+// given out or finished for long: the number in work then never comes down to
+// where that one is made. It is said again only after something moved.
+func (p *queuePass) still(ctx context.Context) error {
+	if p.dry() {
+		return nil
+	}
+	items := make([]string, len(p.inWork))
+	for i, r := range p.inWork {
+		items[i] = r.ID + " " + strings.ToLower(deref(r.AssigneeID))
+	}
+	slices.Sort(items)
+	x := p.memory.Still
+	// Whoever changes the setting begins anew: the queue may have been off.
+	if x == nil || p.set.at != nil && p.set.at.After(x.Since) || !slices.Equal(x.Items, items) {
+		x = &still{Items: items, trouble: trouble{Since: p.now}}
+		p.memory.Still = x
+	}
+	if len(p.next) == 0 || len(p.inWork) <= p.set.newWorkerAt || p.now.Sub(x.Since) < stillAfter {
+		return nil
+	}
+	p.troubles = append(p.troubles, fmt.Sprintf("Nothing was given out or finished since %s: a worker made by hand gets up to %d items at once",
+		instant(x.Since), p.set.perWorker))
+	if x.Told != nil {
+		return nil
+	}
+	oldest := slices.MinFunc(p.next, func(a, b *row) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	p.did("@desk is told that %d items are in work and none was given out or finished since %s.", len(p.inWork), instant(x.Since))
+	x.Told = &p.now
+	return p.tellDesk(ctx, oldest, fmt.Sprintf("Items that can start wait (%d), this one the longest, and the queue has given out and finished nothing since %s. "+
+		"%d items are in work, and it makes the next worker only at %d. Look what holds them up: `qits work queue -o json`. "+
+		"A worker made by hand (`qits workers create`) gets up to %d items at once.",
+		len(p.next), instant(x.Since), len(p.inWork), p.set.newWorkerAt, p.set.perWorker))
 }
 
 // tell writes the trouble of w to the desk, on the thread of the first open item
@@ -221,13 +343,18 @@ func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error
 			"Look why it did not run."
 		p.memory.NeverRanTold = true
 	} else {
-		text += "Take the steps of your brief. Ended, its items go back to the queue."
+		text += "Take the steps of your brief for an agent that does not go on."
 	}
 	t.Told = &p.now
 	p.memory.Troubles[key] = t
+	return p.tellDesk(ctx, first, text)
+}
+
+// tellDesk writes text to the desk on the thread of r.
+func (p *queuePass) tellDesk(ctx context.Context, r *row, text string) error {
 	var said *toldComment
 	err := p.write(ctx, func(q *store.Queries) (err error) {
-		if said, err = p.s.writeToHolder(ctx, q, first.Entity, true, text); err != nil {
+		if said, err = p.s.writeToHolder(ctx, q, r.Entity, true, text); err != nil {
 			return err
 		}
 		// With the comment, so that a pass that breaks off does not say it again.
@@ -245,17 +372,20 @@ func (p *queuePass) endedUnrun(ctx context.Context, w *queueWorker) error {
 	return p.write(ctx, func(q *store.Queries) error { return p.store(ctx, q, p.before) })
 }
 
-// returns are the times r was left to nobody that speak of r going round: not
-// those from before a need of it was met, nor those by a worker that never ran.
-func (p *queuePass) returns(r *row) []store.ItemHold {
-	var out []store.ItemHold
+// returns are the times r was left to nobody, but by a worker that did not run;
+// and those of them since a need of it was last met.
+func (p *queuePass) returns(r *row) (all, sinceMet []store.ItemHold) {
 	for _, h := range p.gaveBack[r.ID] {
 		_, unrun := p.memory.NeverRan[strings.ToLower(h.AgentID)]
-		if met, ok := p.memory.NeedMet[r.ID]; !unrun && (!ok || h.Until.After(met)) {
-			out = append(out, h)
+		if unrun {
+			continue
+		}
+		all = append(all, h)
+		if met, ok := p.memory.NeedMet[r.ID]; !ok || h.Until.After(met) {
+			sinceMet = append(sinceMet, h)
 		}
 	}
-	return out
+	return all, sinceMet
 }
 
 // noteNeedsMet remembers which of the items had a need met since they were last

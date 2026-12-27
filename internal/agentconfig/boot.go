@@ -2,9 +2,13 @@ package agentconfig
 
 import (
 	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // Boot brings the store up to what ships, as Java does at every start
@@ -31,8 +35,12 @@ func (s Service) Boot(ctx context.Context) {
 
 // QueueOn says whether the queue gives out the work (qits-5422). Everything that
 // a text or the desk is told depends on asks here.
-func (s Service) QueueOn(context.Context) (bool, error) {
-	return s.D.Config.Queue == config.QueueOn, nil
+func (s Service) QueueOn(ctx context.Context) (bool, error) {
+	set, err := store.New(s.D.DB).GetQueueSetting(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil // off is the default
+	}
+	return err == nil && set.Mode == apigen.WorkQueueModeOn.String(), err
 }
 
 // FollowQueue gives each unedited text that depends on the queue its form for the

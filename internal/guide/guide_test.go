@@ -10,7 +10,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -219,7 +218,9 @@ func TestAWorkerReadsTheGuideOfAgentsWithManyItems(t *testing.T) {
 	if code, v := guideOf("ada"); code != 200 || v != "agent" {
 		t.Errorf("without the queue: %d %v", code, v)
 	}
-	env.Deps.Config.Queue = config.QueueOn
+	if _, err := env.Deps.DB.Exec(bg, "insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 5, 1, 'x', 'x', now())"); err != nil {
+		t.Fatal(err)
+	}
 	if code, _ := guideOf("worker-1"); code != 503 {
 		t.Errorf("the kind is not known: %d", code)
 	}

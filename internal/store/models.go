@@ -260,12 +260,17 @@ type EntityTag struct {
 }
 
 type FrontDesk struct {
-	ProjectID    string
-	Desired      string
-	LastDemandAt *time.Time
-	CreatedAt    time.Time
-	SessionID    *string
-	OnWorkspaces bool
+	ProjectID               string
+	Desired                 string
+	LastDemandAt            *time.Time
+	CreatedAt               time.Time
+	SessionID               *string
+	OnWorkspaces            bool
+	SessionSince            *time.Time
+	EndSessionID            *string
+	EndSessionAskedAt       *time.Time
+	EndSessionAskedBy       *string
+	ConversationCountedFrom *time.Time
 }
 
 type GivenUpBranch struct {
@@ -402,24 +407,25 @@ type PitchVersion struct {
 }
 
 type Project struct {
-	ID                   string
-	Name                 string
-	Slug                 string
-	Description          *string
-	DnsDomain            *string
-	DnsType              *string
-	DnsValue             *string
-	AnnouncedAt          *time.Time
-	SupportsEnvironments bool
-	FrontDeskLifecycle   string
-	DeliveryEnabled      bool
-	DeliveryEnabledAt    *time.Time
-	DeliveryStartRefined bool
-	DeliveryApproves     []string
-	ReleaseFeatureFreeze *int32
-	CausationID          *string
-	StandingAgents       []byte
-	NameSources          []byte
+	ID                     string
+	Name                   string
+	Slug                   string
+	Description            *string
+	DnsDomain              *string
+	DnsType                *string
+	DnsValue               *string
+	AnnouncedAt            *time.Time
+	SupportsEnvironments   bool
+	FrontDeskLifecycle     string
+	DeliveryEnabled        bool
+	DeliveryEnabledAt      *time.Time
+	DeliveryStartRefined   bool
+	DeliveryApproves       []string
+	ReleaseFeatureFreeze   *int32
+	CausationID            *string
+	StandingAgents         []byte
+	NameSources            []byte
+	NewConversationSeconds *int64
 }
 
 type Refinement struct {
@@ -519,4 +525,25 @@ type WorkQueue struct {
 	RefusedAt   *time.Time
 	RefusedRoom *string
 	Report      []byte
+}
+
+type WorkQueueSetting struct {
+	ID                  int64
+	Mode                string
+	PerWorker           int32
+	NewWorkerAt         int32
+	WorkersPerWorkspace int32
+	ChangedBy           string
+	ChangedByName       string
+	ChangedAt           time.Time
+}
+
+type WorkerByHand struct {
+	ID      int64
+	AgentID string
+	Action  string
+	By      string
+	ByName  string
+	Reason  string
+	At      time.Time
 }
