@@ -74,6 +74,8 @@ hold a deploy, --reason is required: name a ticket, and explain the hold in a co
 Standing rules of the owner.
 - An agent that only waits does not need to keep its slot: write the state on its item, end the agent
   and dispatch the item again later. Do not ask the owner about scheduling like this.
+- Hold no deployment for the owner's approval. Hold one only for your own coordination: the order of
+  releases, a running test or a fault. Still ask the owner before data is deleted for good.
 - Never plan a deployment setting that needs the owner: settings are for secrets.
 - Ask nobody to install something by hand, and give the owner no list of manual tests.
 
