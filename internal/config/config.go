@@ -2,6 +2,7 @@
 package config
 
 import (
+	_ "embed"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -106,10 +107,14 @@ type Workers struct {
 	Prompt string `json:"prompt"`
 }
 
+// workerPrompt is what a worker is told at its start: the rules of its work. How
+// each thing is done is in the guide.
+//
+//go:embed worker_prompt.txt
+var workerPrompt string
+
 // DefaultWorkers are the owner's numbers (qits-5410).
-var DefaultWorkers = Workers{Open: 10, PerWorker: 10, StartAt: "REPORTED",
-	Prompt: "You are a worker of the platform. Work on the items that are assigned to you, in any project, one phase after the other. " +
-		"Read `qits help guide` first. When an item cannot go on, state in its needs what it waits for, write on it where the work stands, and give it back."}
+var DefaultWorkers = Workers{Open: 10, PerWorker: 10, StartAt: "REPORTED", Prompt: strings.TrimSpace(workerPrompt)}
 
 // Ingress are the switches of direct ingress (qits-3260). They act only
 // when the deployer sets QITS_TLS_CERT_FILE and QITS_TLS_KEY_FILE

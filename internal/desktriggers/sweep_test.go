@@ -360,7 +360,7 @@ const everyLine = `Desk trigger 01a2b832-e1e1-740b-85ed-3039fbbc4034 · guide ce
 - Target node-1 offline since 17:02Z: in maintenance (kernel upgrade, until 18:00Z), not an outage
 ` + "- Direct connection suggested: accept or dismiss it with `POST https://nodes.<domain>/nodes/api/suggestions/49860000-0000-4000-8000-000000000001/accept` " +
 	`or ` + "`/dismiss`" + `: workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)
-- Slot opened, dispatch the next item: qits-6 (its agent is done; running 1, free 1 of 2)
+- Slot opened; your brief says what may get an agent of its own: qits-6 (its agent is done; running 1, free 1 of 2)
 Slots: running 2, other 2, free 0 of 4`
 
 // A message with every source, whole.

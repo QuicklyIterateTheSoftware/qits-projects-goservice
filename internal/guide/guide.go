@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"slices"
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
@@ -18,6 +19,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // Variant is one kind of caller the guide is written for.
@@ -34,7 +36,7 @@ var Variants = []Variant{
 	{Name: "agent", Description: "A workspace agent: its brief and the development flow.", holder: agentdefaults.TicketDispatch},
 	{Name: "desk", Description: "The delivery desk: its brief and the development flow.", holder: agentdefaults.ProjectDelivery},
 	{Name: "refinement", Description: "A refinement room: its brief and the development flow.", holder: agentdefaults.ProjectWork},
-	{Name: "project-agent", Description: "A long-running project agent: picking, holding and waiting on work, then the development flow."},
+	{Name: "project-agent", Description: "A worker or a long-running project agent: getting, holding and waiting on work, then the development flow."},
 	// No token says that its agent is ad-hoc, so Detect never picks this one: the CLI of an ad-hoc
 	// workspace asks for it (qits-4753).
 	{Name: "adhoc", Description: "An ad-hoc agent that a person leads from a terminal: it takes work only when asked, then the development flow."},
@@ -63,6 +65,30 @@ func Detect(c caller.Caller) string {
 		return "agent"
 	}
 	return "workstation"
+}
+
+// detect is Detect, but for a worker (qits-5421): its token is that of the agent of
+// one item, so qits-workspaces is asked. It reads what a project agent reads.
+func (s Service) detect(ctx context.Context, c caller.Caller) (string, error) {
+	name := Detect(c)
+	id := c.HolderID()
+	if name != "agent" || id == "" || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
+		return name, nil
+	}
+	a, err := s.D.Assignees.Agents.AgentByID(ctx, id)
+	if err != nil {
+		s.D.Log.Warn("the guide's variant is not known: qits-workspaces did not say what the agent is", "agent", id, "error", err)
+		// Without the queue there are no workers, unless a person made one.
+		if on, err := (agentconfig.Service{D: s.D}).QueueOn(ctx); !on || err != nil {
+			return name, err
+		}
+		return "", app.Errorf(http.StatusServiceUnavailable, "qits-workspaces did not say what kind of agent you are. Try again, or name the guide: "+
+			"`qits help guide --for project-agent` as a worker, `--for agent` as the agent of one item.")
+	}
+	if a != nil && a.Kind == workspaces.KindWorker {
+		return "project-agent", nil
+	}
+	return name, nil
 }
 
 // Render is a variant's Markdown: its part, the holder's brief where it has
@@ -100,13 +126,30 @@ func Render(ctx context.Context, s agentconfig.Service, v Variant, domain string
 		if err != nil {
 			return "", err
 		}
-		add("", flow.SystemPrompt)
+		text := flow.SystemPrompt
+		if v.Name == "desk" {
+			text = without(text, notForTheDesk)
+		}
+		add("", text)
 	}
 	md := strings.Join(parts, "\n\n") + "\n"
 	if d := wording.Strip(domain); d != "" {
 		md = strings.ReplaceAll(md, "<domain>", d)
 	}
 	return md, nil
+}
+
+// notForTheDesk are the sections of the flow for who writes code: the desk writes none.
+var notForTheDesk = []string{"Go repositories", "Go services on Postgres", "See what a program you start does",
+	"Calls to the outside go through the egress proxy"}
+
+// without leaves the sections with these titles out of a text.
+func without(text string, titles []string) string {
+	parts := strings.Split(text, "\n## ")
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool {
+		title, _, _ := strings.Cut(p, "\n")
+		return slices.Contains(titles, title)
+	}), "\n## ")
 }
 
 // Hash is the first 16 hex digits of the Markdown's SHA-256.
@@ -152,7 +195,10 @@ func (s Service) getDevelopmentGuide(ctx context.Context, call apigen.GetDevelop
 	detected := strings.TrimSpace(wanted) == ""
 	name := strings.ToLower(strings.TrimSpace(wanted))
 	if detected {
-		name = Detect(caller.From(ctx))
+		var err error
+		if name, err = s.detect(ctx, caller.From(ctx)); err != nil {
+			return none, err
+		}
 	}
 	v, ok := find(name)
 	if !ok {

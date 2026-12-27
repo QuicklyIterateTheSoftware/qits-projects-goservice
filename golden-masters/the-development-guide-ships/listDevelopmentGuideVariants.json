@@ -18,7 +18,7 @@
     },
     {
       "name": "project-agent",
-      "description": "A long-running project agent: picking, holding and waiting on work, then the development flow."
+      "description": "A worker or a long-running project agent: getting, holding and waiting on work, then the development flow."
     },
     {
       "name": "adhoc",

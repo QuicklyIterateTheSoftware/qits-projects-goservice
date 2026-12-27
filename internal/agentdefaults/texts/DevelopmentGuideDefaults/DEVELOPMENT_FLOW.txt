@@ -14,8 +14,8 @@ epic's branch. The wrapper is already on that branch when you start, so
 **Ordering is needs.** When one item has to wait for another, say so on the
 item that waits: `needs: [{"item": "<qualified id>", "status": "<STATUS>"}]`
 on create or `work update`. It is met once that item is at or past the status.
-An item does not start implementation while a need is unmet, and the dispatch
-refuses it. An item can also wait for a release request
+An item does not start implementation while a need is unmet. An issue is needed
+at `RESOLVED`. An item can also wait for a release request
 (`{"releaseRequest": "<qualified id>"}`, met at FINALIZED), for a branch
 (`{"repository": "<name>", "branch": "<name>"}`, met when it is live, also
 before it is in a request) or for a date (`{"at": "2026-12-25T11:34:00Z"}`). A
@@ -195,7 +195,7 @@ again.
 
 ## Ask the delivery desk
 
-To ask the project's delivery desk for something (an approval, an action your credential
+To ask the delivery desk for something (an approval, an action your credential
 cannot do, a decision), write a comment on the work item that starts with `@desk` and says
 exactly what you need. An `@desk` comment prompts the desk through its triggers (qits-1660);
 the Desk page lists it, with a link to the comment. Do not block yourself on "a person" for
@@ -209,6 +209,19 @@ on at a release or is superseded, and your branch does not. A branch wait also r
 when your branch fails its build, conflicts or is withdrawn. You need no wait to hear of a
 failed build or a move: the platform tells you `fyi: your <branch> failed its build in
 <request>` and `fyi: your <branch> moved from <request> to <request>`.
+
+## When a person has to act
+
+Ask a person only what is theirs to decide. Decide the rest yourself, or ask the desk. When an
+item that you hold cannot go on without a person, file an issue about it, unless one is open
+(`qits work list --archetype ISSUE --status OPEN`):
+
+    echo '{"project":"<project>","title":"...","description":"...","relatedTo":"<item>"}' |
+      qits work create --archetype issue
+
+The description says in 280 characters at most what is wrong and what is needed. The details go
+on the item. File the issue before you set a need on the item: an issue about an item that has an
+unmet need is refused.
 
 ## Open them early; do not batch
 
@@ -244,7 +257,8 @@ branch that merged proves nothing until its version is live.
 
 To coordinate a deployment with other work, make it manual with `qits release-request hold-deploy`:
 the release is published, but deploys only when an agent, the desk or a person starts it
-(`qits deployments requests approve`); it is not a review, which happens on the release request.
+(`qits deployments requests approve`). Hold one only to coordinate work, never for a person's
+approval: the review happens on the release request.
 
 ## Libraries pull their consumers along
 
@@ -342,7 +356,8 @@ environment, and only the environment can answer it.
 A criterion or a verification never waits on passive background retention or
 GC (BuildKit keepDuration, a cache TTL). Trigger or prune it and check the
 outcome now, or leave the housekeeping to its daemon and keep it out of the
-criteria. Never block an item to wait for a timer.
+criteria. Never block an item to wait for a timer. A criterion that needs a
+person's hands is only for what cannot be checked in another way.
 
 ## Calls to the outside go through the egress proxy
 
@@ -375,8 +390,9 @@ A phase that does not finish has two other words, and neither of them is a
 status you fake. If the phase cannot go on — waiting on somebody, on a
 decision, or on an API that is shut to you — **block it** with `work_block`,
 for a ticket or an epic alike, and say what is in the way: the
-reason is required, it lands on the thread, and while the flag is set nothing
-dispatches an agent onto that phase again. It is temporary and scoped to the
+reason is required and lands on the thread. When a person has to act, it names
+the issue. An agent whose guide says to give such an item back does that
+instead. It is temporary and scoped to the
 phase it blocks, so the next transition clears it. Moving a status back corrects
 a claim that turned out wrong; it is never how a phase reports that it failed.
 A verification that finds a defect it can fix is not stuck either: fix it on
@@ -391,18 +407,35 @@ from sitting at `REFINED` looking like work that is ready to be picked up. A
 dropped ticket reopens to `REPORTED`, because changing your mind about
 abandoned work means asking again what it is for.
 
-## The workspace is resolved last
+## Keep what you know on the item
 
-Only once every component you touched has been released, and the ticket or epic
-has been transitioned to VERIFIED, do you trigger the release or integration of
-the workspace. There is no `qits workspace` verb, and for the workspace branch
-the mechanism is the wrapper repository's own release request: a release deletes
-its source branches, and a workspace branch that is gone is a workspace that is
-resolved. That is the signal the work is closed.
+An item outlives the agent that works on it: whoever goes on with it has nothing
+but the item. So at the end of each phase, and before you give an item back, hand
+it over or end, its thread says:
 
-This is emphatically **not** the end of the implement phase. A ticket's implement
-instruction forbids integrating the workspace, because the verification that
-follows runs in this same workspace and needs it alive. For an epic, "integrate
-the workspace" means at the end of the whole epic, not at the end of a task
-inside it. When in doubt, leave the workspace standing: somebody can always
-resolve it later, and nobody can bring it back.
+- what is done, and what of it is live;
+- what is left, and the very next step;
+- what it waits for;
+- its branches, and what you changed outside Git;
+- what you tried that did not work.
+
+What is true beyond the one item goes into your memory files.
+
+## VERIFIED releases what is left
+
+When a ticket or an epic is moved to VERIFIED, the platform asks for the release
+of its branches that are not released yet, whoever holds it: the branch named
+exactly for the item, and those that an agent of the item reported. Any other
+branch with the item's name and a suffix is only named on the thread: ask for its
+release yourself, or give it up.
+
+So release every component you touched before that, and leave the wrapper's branch
+for last. Do not move an item to VERIFIED while one of its branches has to wait:
+state what it waits for in the item's needs. An unmet need holds the release.
+
+The release of the wrapper's branch resolves the workspace: a release deletes its
+source branches, and a workspace whose branch is gone is resolved. That is **not**
+the end of the implement phase. The verification that follows runs in this same
+workspace, and an epic's workspace stays until the whole epic is verified. When in
+doubt, leave the workspace standing: somebody can always resolve it later, and
+nobody can bring it back.

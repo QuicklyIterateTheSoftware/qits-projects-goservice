@@ -4213,6 +4213,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces did not say what kind of agent the caller is"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       summary: Get
       tags:
       - Development Guide Controller
@@ -6126,7 +6132,7 @@ paths:
         - qits:desk-admin
   /projects/api/projects/{projectId}/delivery:
     get:
-      summary: "What a project's delivery desk may do"
+      summary: "What the delivery desk may do"
       description: "The settings of front_desk.delivery in the wrapper's project.yml, each with its default
         when the wrapper declares none. The platform has one delivery desk, that of the project qits, and
         it serves every project: startRefined of qits holds for the items of every project. In any other
@@ -6135,7 +6141,7 @@ paths:
       x-qits-action:
         version: 1
         command: projects delivery
-        summary: "A project's delivery desk: whether its front desk holds the delivery rights, whether it may
+        summary: "The delivery desk: whether the front desk holds the delivery rights, whether it may
           move a REFINED item to READY_FOR_DEV itself, and the approvals it may give. The desk runs only
           when a person prompts it."
         notes:
@@ -6256,7 +6262,7 @@ paths:
         - qits:agent
   /projects/api/projects/{projectId}/desk-triggers:
     get:
-      summary: The messages the project's delivery desk was sent by its desk triggers
+      summary: The messages the delivery desk was sent by its desk triggers
       description: "Newest first by openedAt, every state: OPEN (collecting), OWED\
         \ (closed, not yet taken — attempts, lastStatus and lastDetail say why), QUEUED\
         \ (told, with acceptedAt, and not taken yet; SENT is the same of an older window),\
@@ -6270,7 +6276,7 @@ paths:
       x-qits-action:
         version: 1
         command: projects desk triggers
-        summary: "The messages the project's desk triggers sent its front desk: one row per window, newest
+        summary: "The messages the desk triggers sent the front desk: one row per window, newest
           first by when it opened."
         notes:
         - "A window is OPEN (still collecting), OWED (closed, not yet delivered), QUEUED (the desk
@@ -9186,7 +9192,7 @@ paths:
         - "An agent may delete a feature or a task of its own project, or one it holds when its
           token names no project, while the epic is REPORTED;
           deleting an epic or a ticket takes qits:admin, qits:admin-agent, qits:desk-admin or the
-          project's delivery desk."
+          delivery desk."
         - "Refusals: 403 an epic or a ticket for an agent, or another project, 404 an item it does
           not know, 409 a feature or a task of an epic past REPORTED, or an issue (move it to
           OBSOLETE instead)."
@@ -10036,15 +10042,14 @@ paths:
     delete:
       summary: Delete a comment
       description: "Removes a comment from a work entity's thread; audited. qits:admin,\
-        \ qits:admin-agent, or the project's delivery desk (qits:desk) on an entity\
-        \ of its own project; never a plain agent."
+        \ qits:admin-agent, or the delivery desk (qits:desk); never a plain agent."
       operationId: deleteWorkComment
       x-qits-action:
         version: 1
         command: work comment delete
         summary: "Delete a comment from a work entity's thread, as the comment's Delete button does."
         notes:
-        - "Takes qits:admin, qits:admin-agent, qits:desk-admin or the project's delivery desk; a
+        - "Takes qits:admin, qits:admin-agent, qits:desk-admin or the delivery desk; a
           plain agent gets HTTP 403."
         - "Refusals: 403 your roles, 404 an entity it does not know or a comment that is not on its
           thread."
@@ -11451,7 +11456,7 @@ x-qits-action-groups:
       until it is discarded or the item reaches a final status."
     - "--entity is the epic or the ticket, not the room."
     - "show takes qits:admin, qits:admin-agent, qits:desk-admin or qits:agent. open and discard take
-      qits:admin, qits:admin-agent, qits:desk-admin or the project's delivery desk; an agent with
+      qits:admin, qits:admin-agent, qits:desk-admin or the delivery desk; an agent with
       qits:agent alone is refused (HTTP 403)."
   projects desk:
     summary: "The platform's front desk: prompt types a turn into its kept front desk session, answer shows that

@@ -258,7 +258,7 @@ func TestStatusRolesAndRules(t *testing.T) {
 	f.move(200, "alpha-1", agent, target("REFINED"))
 	f.refused(409, "A task cannot move from REFINED to DONE", "POST", "/work/"+str(task, "qualifiedId")+"/status", f.admin, target("DONE"))
 	f.refused(409, "Feature "+f.name(fid)+" cannot move to DONE: CHILDREN_CLOSED: closing to DONE needs a person or the delivery desk; test-subject is neither"+
-		" — a person closes it from the board or their own qits CLI, or the project's desk does; a child is not closed yet: "+
+		" — a person closes it from the board or their own qits CLI, or the delivery desk does; a child is not closed yet: "+
 		str(task, "qualifiedId")+" (REFINED) — close or drop it first", "POST", "/work/"+fq+"/status", agent, target("DONE"))
 	f.move(200, str(task, "qualifiedId"), f.admin, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")

@@ -221,7 +221,7 @@ func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error
 			"Look why it did not run."
 		p.memory.NeverRanTold = true
 	} else {
-		text += "Look what it does. Start it again, or end it, by force when it does not answer: then its items go back to the queue."
+		text += "Take the steps of your brief. Ended, its items go back to the queue."
 	}
 	t.Told = &p.now
 	p.memory.Troubles[key] = t
