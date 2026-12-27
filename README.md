@@ -561,8 +561,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   comment or change by it on its items, a new item, and its last `AgentUsageRecorded`, which `internal/eventlog` asks
   qits-events for only when the others are too old. A worker with an open wait of its own is not silent;
   the page shows the wait (`waitsFor`, `waitsSince`). Silent is said once two passes in a row saw it. No worker is created while one is refused or has not run.
-- **Nothing moves:** when items wait for the next worker and none was given out or finished for twelve hours, `note` says
-  so and @desk hears of it once, on the thread of the oldest one that waits; again only after something moved.
+- **Nothing moves:** when items that can start wait for twelve hours and none was given out or finished meanwhile, `note` says
+  so and @desk hears of it once with the reason (the number in work, no room, workers switched off), on the thread of the oldest one that waits; again only after something moved.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
 - **By hand** anybody who may assign can give a worker more; they count for when the next worker comes.

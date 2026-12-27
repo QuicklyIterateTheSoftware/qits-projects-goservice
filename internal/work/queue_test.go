@@ -1294,7 +1294,7 @@ func TestTheDeskHearsThatNothingMoves(t *testing.T) {
 	want(t, u.named("next"), "alpha-10 alpha-9 alpha-11")
 	want(t, len(u.desk(q...)), 1)
 	said := u.desk(q[8])[0]
-	for _, part := range []string{"wait (3)", "10 items are in work, and it makes the next worker only at 5", "gets up to 10 items at once"} {
+	for _, part := range []string{"wait (3)", "10 items are in work. The next worker comes only at 5", "gets up to 10 items at once"} {
 		if !strings.Contains(said, part) {
 			t.Errorf("%q is not in %q", part, said)
 		}
@@ -1331,3 +1331,62 @@ func TestTheDeskHearsThatNothingMoves(t *testing.T) {
 }
 
 const still12 = 12 * time.Hour
+
+// The desk hears the reason too when few are in work and no worker can be made.
+func TestTheDeskHearsWhyNoWorkerIsMade(t *testing.T) {
+	for why, stop := range map[string]func(u *queued){
+		"0 items are in work. No node has a place for another worker: " + noSpace.Message: func(u *queued) { u.w.Set(false, nil, noSpace, false) },
+		"0 items are in work. Creating workers is switched off in qits-workspaces":        func(u *queued) { u.w.Set(true, nil, nil, false) },
+	} {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 2)
+		stop(u)
+		u.pass()
+		u.after(still12 - 5*time.Minute)
+		u.pass()
+		want(t, len(u.desk(q...)), 0)
+		u.after(5 * time.Minute)
+		for range 3 {
+			u.pass()
+		}
+		want(t, len(u.desk(q...)), 1)
+		if said := u.desk(q[0])[0]; !strings.Contains(said, why) || strings.Contains(said, "workers create") {
+			t.Error(said)
+		}
+		want(t, strings.Contains(u.note(), "Nothing was given out or finished since"), true)
+	}
+}
+
+// The twelve hours begin when something starts to wait, and a change of the
+// setting brings no second word.
+func TestTheWaitBeginsWithTheFirstThatWaits(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 10)
+	u.pass()
+	u.runs()
+	u.after(still12 + time.Hour)
+	u.pass()
+	late := u.item("alpha", "Late", "")
+	u.after(time.Hour)
+	u.pass()
+	want(t, len(u.desk(late)), 0)
+	u.after(still12)
+	u.pass()
+	want(t, len(u.desk(late)), 1)
+
+	u.sets(m{"newWorkerAt": 4})
+	u.pass()
+	u.after(still12 + time.Hour)
+	u.pass()
+	u.sets(m{"mode": "OFF"})
+	u.sets(m{"mode": "ON"})
+	u.pass()
+	u.after(still12 + time.Hour)
+	u.pass()
+	want(t, len(u.desk(late)), 1)
+	u.moved("VERIFIED", q[0])
+	u.pass()
+	u.after(still12 + time.Hour)
+	u.pass()
+	want(t, len(u.desk(late)), 2)
+}

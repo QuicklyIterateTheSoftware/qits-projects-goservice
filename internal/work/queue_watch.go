@@ -65,7 +65,8 @@ type queueMemory struct {
 	// NeedMet is when an item was last seen with a need that was met after it was
 	// given back: it goes on, so what was before does not count as going round.
 	NeedMet map[string]time.Time `json:"needMet,omitempty"`
-	// Still are the items in work with their holders, and since when they are the same.
+	// Still are the items in work with their holders, and since when they are the
+	// same while others wait.
 	Still *still `json:"still,omitempty"`
 }
 
@@ -279,9 +280,9 @@ func (p *queuePass) watch(ctx context.Context) error {
 	return nil
 }
 
-// still tells the desk once when items wait for the next worker, and nothing was
-// given out or finished for long: the number in work then never comes down to
-// where that one is made. It is said again only after something moved.
+// still tells the desk once when items that can start wait for long, and nothing
+// was given out or finished meanwhile, whatever holds the next worker back. It is
+// said again only after something moved.
 func (p *queuePass) still(ctx context.Context) error {
 	if p.dry() {
 		return nil
@@ -292,26 +293,34 @@ func (p *queuePass) still(ctx context.Context) error {
 	}
 	slices.Sort(items)
 	x := p.memory.Still
-	// Whoever changes the setting begins anew: the queue may have been off.
-	if x == nil || p.set.at != nil && p.set.at.After(x.Since) || !slices.Equal(x.Items, items) {
+	if x == nil || !slices.Equal(x.Items, items) {
 		x = &still{Items: items, trouble: trouble{Since: p.now}}
 		p.memory.Still = x
 	}
-	if len(p.next) == 0 || len(p.inWork) <= p.set.newWorkerAt || p.now.Sub(x.Since) < stillAfter {
+	// The time counts while something waits, and anew after a change of the setting:
+	// the queue may have been off.
+	if len(p.next) == 0 || x.Told == nil && p.set.at != nil && p.set.at.After(x.Since) {
+		x.Since = p.now
+	}
+	if p.now.Sub(x.Since) < stillAfter {
 		return nil
 	}
-	p.troubles = append(p.troubles, fmt.Sprintf("Nothing was given out or finished since %s: a worker made by hand gets up to %d items at once",
-		instant(x.Since), p.set.perWorker))
+	hint := ""
+	why := p.note
+	if len(p.inWork) > p.set.newWorkerAt {
+		hint = fmt.Sprintf(": a worker made by hand gets up to %d items at once", p.set.perWorker)
+		why = fmt.Sprintf("The next worker comes only at %d. Look what holds them up: `qits work queue -o json`. "+
+			"A worker made by hand (`qits workers create`) gets up to %d items at once", p.set.newWorkerAt, p.set.perWorker)
+	}
+	p.troubles = append(p.troubles, "Nothing was given out or finished since "+instant(x.Since)+hint)
 	if x.Told != nil {
 		return nil
 	}
 	oldest := slices.MinFunc(p.next, func(a, b *row) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	p.did("@desk is told that %d items are in work and none was given out or finished since %s.", len(p.inWork), instant(x.Since))
+	p.did("@desk is told that %d items wait and none was given out or finished since %s.", len(p.next), instant(x.Since))
 	x.Told = &p.now
-	return p.tellDesk(ctx, oldest, fmt.Sprintf("Items that can start wait (%d), this one the longest, and the queue has given out and finished nothing since %s. "+
-		"%d items are in work, and it makes the next worker only at %d. Look what holds them up: `qits work queue -o json`. "+
-		"A worker made by hand (`qits workers create`) gets up to %d items at once.",
-		len(p.next), instant(x.Since), len(p.inWork), p.set.newWorkerAt, p.set.perWorker))
+	return p.tellDesk(ctx, oldest, strings.TrimSpace(fmt.Sprintf("Items that can start wait (%d), this one the longest, and the queue has given out and finished nothing since %s. "+
+		"%d items are in work. %s", len(p.next), instant(x.Since), len(p.inWork), why)))
 }
 
 // tell writes the trouble of w to the desk, on the thread of the first open item
