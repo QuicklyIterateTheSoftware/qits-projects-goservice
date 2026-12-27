@@ -588,7 +588,7 @@ func TestAPassThatCannotRead(t *testing.T) {
 	u.pass()
 	n, _, _ := u.w.Asked()
 	want(t, n, 0)
-	want(t, u.note(), "qits-workspaces creates no workers now (QITS_WORKSPACES_WORKERS_ENABLED)")
+	want(t, u.note(), "Creating workers is switched off in qits-workspaces")
 }
 
 // Passes at the same time assign ten, once each, and make one worker.
@@ -752,7 +752,7 @@ func TestTheQueueLeavesPeoplesWorkAlone(t *testing.T) {
 		u.moved(status, nobody, person, verified, back, after)
 		u.pass()
 		want(t, u.holderOf(nobody)+u.holderOf(person)+u.holderOf(after), "")
-		want(t, u.heldUp(nobody), "it is past READY_FOR_DEV and no agent held it last, so it is left to whoever works on it")
+		want(t, u.heldUp(nobody), "work on it has begun and no agent held it last, so it is left to whoever works on it")
 		want(t, u.holderOf(back)+u.holderOf(verified), "worker-1worker-1")
 	}
 	// Before that status nobody has begun.
@@ -967,11 +967,11 @@ func TestTheRefinedItemsOfWorkers(t *testing.T) {
 	fresh := u.item("alpha", "Nobody's REFINED one", "")
 	u.moved("REFINED", fresh)
 	u.pass()
-	want(t, u.note(), "10 of the 10 items in work are REFINED, and no worker schedules them while start_refined of the project qits is off: the desk or a person does")
+	want(t, u.note(), "10 of the 10 items in work are refined, and the workers may not schedule them: the desk or a person does")
 	u.ends("worker-1", "")
 	u.pass()
 	want(t, u.held(), "worker-2:2")
-	want(t, strings.HasPrefix(u.heldUp(q[0]), "it is REFINED, and no worker schedules it while start_refined"), true)
+	want(t, strings.HasPrefix(u.heldUp(q[0]), "it is refined, and the workers may not schedule it"), true)
 	want(t, u.heldUp(fresh), "")
 
 	u.exec(`insert into project (id, name, slug, delivery_start_refined) values ('p-qits', 'qits', 'qits', true)`)
@@ -1250,4 +1250,22 @@ func TestWorkersThatShareAWorkspace(t *testing.T) {
 	u.pass()
 	u.pass()
 	want(t, fmt.Sprint(u.w.PerWorkspace), "[1 3 3 3]")
+}
+
+// The trial says of an idle worker that the queue would end it, and leaves it the
+// state it has.
+func TestTheTrialSaysWhichWorkerItWouldEnd(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 1)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0])
+	u.sets(m{"mode": "DRY"})
+	u.after(neverRan)
+	u.pass()
+	w := u.page()["workers"].([]any)[0].(map[string]any)
+	want(t, str(w, "note"), "the queue would end it")
+	want(t, str(w, "state"), workspaces.WorkerWorking)
+	_, _, ended := u.w.Asked()
+	want(t, len(ended), 0)
 }

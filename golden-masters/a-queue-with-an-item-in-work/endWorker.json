@@ -2,8 +2,8 @@
   "id": "00000000-0000-4000-8000-000000000002",
   "name": "worker-1",
   "state": "ENDING",
-  "runState": "QUEUED",
-  "activity": null,
+  "runState": "RUNNING",
+  "activity": "WAITING",
   "node": null,
   "createdAt": "2026-01-01T00:00:00Z",
   "createdBy": null,
@@ -12,7 +12,7 @@
   "heldBecause": null,
   "leftOver": null,
   "startRefusal": null,
-  "lastActivityAt": null,
+  "lastActivityAt": "2026-01-01T00:00:00Z",
   "openItems": [
     {
       "qualifiedId": "contract-00000001-1",

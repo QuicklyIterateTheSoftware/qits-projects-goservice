@@ -141,6 +141,8 @@ type queueWorker struct {
 	open, had int
 	// trouble is why it does not work though it should (queue_watch.go).
 	trouble string
+	// wouldEnd is the state of a worker that the dry mode would end; State is ENDING then.
+	wouldEnd string
 }
 
 // takes: the worker can be given an item. An ending one would hand it back, and
@@ -499,7 +501,7 @@ func (p *queuePass) apart(ctx context.Context, q *store.Queries, rows ...*row) (
 	for _, e := range past {
 		switch until := e.WrittenAt.Add(newFor); {
 		case status[e.ID] != lifecycle.Reported && !e.OfAgent:
-			out[e.ID] = "it is past READY_FOR_DEV and no agent held it last, so it is left to whoever works on it"
+			out[e.ID] = "work on it has begun and no agent held it last, so it is left to whoever works on it"
 		case status[e.ID] == lifecycle.Reported && until.After(p.now):
 			out[e.ID] = "it is new: until " + instant(until) + " its author can state its needs or take it"
 		}
@@ -516,7 +518,7 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 	case p.standing[strings.ToLower(p.name(r))]:
 		return "an agent of its own stands on it", nil
 	case r.Status == lifecycle.Refined && !p.startRefined:
-		return "it is REFINED, and no worker schedules it while start_refined of the project qits is off: the desk or a person does", nil
+		return "it is refined, and the workers may not schedule it: the desk or a person does", nil
 	case apart != "":
 		return apart, nil
 	}
@@ -592,6 +594,9 @@ func (p *queuePass) end(ctx context.Context) error {
 				p.s.D.Log.Warn("a worker could not be ended; the next pass tries again", "worker", w.Name, "error", err)
 				continue
 			}
+		}
+		if p.dry() {
+			w.wouldEnd = w.State
 		}
 		w.State = workspaces.WorkerEnding
 		if unrun && !p.dry() {
@@ -746,7 +751,7 @@ func (p *queuePass) create(ctx context.Context) error {
 		return p.refill(ctx)
 	}
 	if !p.enabled {
-		p.note = "qits-workspaces creates no workers now (QITS_WORKSPACES_WORKERS_ENABLED)"
+		p.note = "Creating workers is switched off in qits-workspaces"
 		if !p.dry() {
 			return nil
 		}
@@ -876,6 +881,8 @@ func (p *queuePass) items(rows []*row, most int) []apigen.WorkQueueItem {
 func (p *queuePass) noWork(w *queueWorker) *string {
 	why := ""
 	switch {
+	case w.wouldEnd != "":
+		why = "the queue would end it"
 	case w.State == workspaces.WorkerEnding:
 		why = cmp.Or(w.HeldBecause, "it is finishing")
 	case w.StartRefusal != "":
@@ -899,7 +906,7 @@ func (p *queuePass) noteRefined() {
 		}
 	}
 	if n > 0 && !p.startRefined && p.note == "" && len(p.next) > 0 {
-		p.note = fmt.Sprintf("%d of the %d items in work are REFINED, and no worker schedules them while start_refined of the project qits is off: the desk or a person does",
+		p.note = fmt.Sprintf("%d of the %d items in work are refined, and the workers may not schedule them: the desk or a person does",
 			n, len(p.inWork))
 	}
 }
@@ -921,7 +928,7 @@ func (p *queuePass) report(ctx context.Context) error {
 		Waiting: int32(len(p.next)), HeldUp: append([]apigen.WorkQueueItem{}, p.heldUp[:min(queueListMost, len(p.heldUp))]...),
 		Actions: []apigen.WorkQueueAction{}}
 	for _, w := range p.workers {
-		row := apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, State: w.State, Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w),
+		row := apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, State: cmp.Or(w.wouldEnd, w.State), Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w),
 			WaitsFor: nil, WaitsSince: nil}
 		if wait := p.waits[w.ID]; wait != nil {
 			since := wait.CreatedAt.UTC()

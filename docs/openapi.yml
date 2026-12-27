@@ -9605,6 +9605,7 @@ paths:
         - "mode OFF: the platform assigns nothing by itself. DRY: it only says what it would do. ON: it does it."
         - "note says why the queue gives out no more although items wait, for example how many are in work and at
           how many the next worker comes, or that no node has room for another worker."
+        - "The table lists only what comes next. Mode, settings, items in work and reasons: -o json."
         examples:
         - "qits work queue"
         - "qits work queue -o json"
@@ -9702,6 +9703,8 @@ paths:
         version: 1
         command: workers list
         summary: "List the platform's workers with the open items each one holds."
+        notes:
+        - "The table lists only the workers. The open items each one holds: -o json."
         examples:
         - "qits workers list"
         - "qits workers list -o json"
