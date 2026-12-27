@@ -31,7 +31,9 @@
       "state": "STARTED",
       "open": 1,
       "had": 1,
-      "note": null
+      "note": null,
+      "waitsFor": null,
+      "waitsSince": null
     }
   ],
   "next": [

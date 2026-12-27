@@ -31,7 +31,9 @@
       "state": "ENDING",
       "open": 1,
       "had": 1,
-      "note": "It is at work, and hands its items over at the end of its turn."
+      "note": "It is at work, and hands its items over at the end of its turn.",
+      "waitsFor": null,
+      "waitsSince": null
     }
   ],
   "next": [

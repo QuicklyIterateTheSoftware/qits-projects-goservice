@@ -1040,7 +1040,8 @@ func TestAWorkerThatWaitsIsNotSilent(t *testing.T) {
 		}
 		u.h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("worker-1"), Name: "worker-1", Kind: workspaces.KindWorker,
 			Waits: []workspaces.AgentWait{{State: "TIMED_OUT"}, {State: "OPEN", Label: "newer", CreatedAt: u.now.Add(time.Hour)},
-				{State: state, Label: "the release", CreatedAt: u.now}}})
+				{State: state, Label: "the release", CreatedAt: u.now},
+				{State: "OPEN", Label: "newest", CreatedAt: u.now.Add(2 * time.Hour)}}})
 	}
 	since := u.now
 	waits("OPEN")

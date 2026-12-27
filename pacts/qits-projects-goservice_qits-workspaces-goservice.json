@@ -1181,6 +1181,8 @@
                 "waitingOn": "release request ledger-rr-7 to end",
                 "waits": [
                   {
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "label": "release request ledger-rr-7 to end",
                     "state": "OPEN"
                   }
                 ]
@@ -1193,6 +1195,8 @@
                 "waitingOn": "release request ledger-rr-7 to end",
                 "waits": [
                   {
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "label": "release request ledger-rr-7 to end",
                     "state": "OPEN"
                   }
                 ]
@@ -1288,6 +1292,30 @@
                   "match": "type",
                   "max": 1,
                   "min": 1
+                }
+              ]
+            },
+            "$.agents[*].waits[*].createdAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                },
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                }
+              ]
+            },
+            "$.agents[*].waits[*].label": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
                 }
               ]
             },
@@ -3437,7 +3465,8 @@
         "body": {
           "content": {
             "prompt": "Run qits help guide first.",
-            "requestKey": "00000000-0000-4000-8000-000000000001"
+            "requestKey": "00000000-0000-4000-8000-000000000001",
+            "workersPerWorkspace": 1
           },
           "contentType": "application/json",
           "encoded": false
