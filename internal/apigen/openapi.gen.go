@@ -2856,6 +2856,123 @@ func (e *WorkOutcome) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
+// WorkQueue: The queue as its last pass saw it (qits-5422). With mode OFF there is no pass,
+// and all but the settings is empty.
+type WorkQueue struct {
+	Mode WorkQueueMode `json:"mode"`
+	// When the last pass in this mode was; null for none.
+	PassedAt *time.Time        `json:"passedAt"`
+	Settings WorkQueueSettings `json:"settings"`
+	// How many items are in work: the epics and tickets that are not VERIFIED, DONE or DROPPED
+	// and that a worker holds, or, until the change-over is done, a standing agent or the agent
+	// of one ticket.
+	Open int32 `json:"open"`
+	// Why the queue gives out no more although items wait, or why a pass did nothing.
+	Note *string `json:"note"`
+	// The items in work.
+	Items []WorkQueueItem `json:"items"`
+	// The workers that have not ended, the oldest first.
+	Workers []WorkQueueWorker `json:"workers"`
+	// The items that can start, in the order they are given out, 50 at most.
+	Next []WorkQueueItem `json:"next"`
+	// How many items can start.
+	Waiting int32 `json:"waiting"`
+	// The items the queue leaves alone although nobody holds them and nothing blocks them; note
+	// says why.
+	HeldUp []WorkQueueItem `json:"heldUp"`
+	// DRY: what this pass would have done. ON: what the last passes did, the newest first, 50 at
+	// most.
+	Actions []WorkQueueAction `json:"actions"`
+}
+
+// WorkQueueMode: OFF: the platform assigns nothing by itself. DRY: a pass only says what it
+// would do. ON: it does it.
+type WorkQueueMode struct{ isWorkQueueMode string }
+
+// The values of WorkQueueMode. There are no others: the zero WorkQueueMode is no value, and is not written.
+var (
+	WorkQueueModeOff = WorkQueueMode{"OFF"}
+	WorkQueueModeDry = WorkQueueMode{"DRY"}
+	WorkQueueModeOn  = WorkQueueMode{"ON"}
+)
+
+// ParseWorkQueueMode is the WorkQueueMode that s names, or an *apicall.EnumError.
+func ParseWorkQueueMode(s string) (WorkQueueMode, error) {
+	switch s {
+	case "OFF":
+		return WorkQueueModeOff, nil
+	case "DRY":
+		return WorkQueueModeDry, nil
+	case "ON":
+		return WorkQueueModeOn, nil
+	}
+	return WorkQueueMode{}, &apicall.EnumError{Enum: "WorkQueueMode", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero WorkQueueMode.
+func (e WorkQueueMode) String() string { return e.isWorkQueueMode }
+
+// IsZero reports whether e is no value.
+func (e WorkQueueMode) IsZero() bool { return e == WorkQueueMode{} }
+
+// MarshalText refuses the zero WorkQueueMode.
+func (e WorkQueueMode) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "WorkQueueMode"}
+	}
+	return []byte(e.isWorkQueueMode), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *WorkQueueMode) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseWorkQueueMode(string(text))
+	return err
+}
+
+// WorkQueueSettings: The workers of project.yml of the project qits.
+type WorkQueueSettings struct {
+	// How many items the queue keeps in work.
+	Open int32 `json:"open"`
+	// How many items a worker gets by itself, finished ones too.
+	PerWorker int32 `json:"perWorker"`
+	// The first status at which an item is given out: REPORTED or READY_FOR_DEV.
+	StartAt string `json:"startAt"`
+}
+
+// WorkQueueItem is the document's schema.
+type WorkQueueItem struct {
+	QualifiedID string `json:"qualifiedId"`
+	Archetype   string `json:"archetype"`
+	Title       string `json:"title"`
+	Status      string `json:"status"`
+	Priority    int32  `json:"priority"`
+	// Its holder left it, so it comes before all others.
+	Returned bool    `json:"returned"`
+	Holder   *string `json:"holder"`
+	HolderID *string `json:"holderId"`
+	Note     *string `json:"note"`
+}
+
+// WorkQueueWorker is the document's schema.
+type WorkQueueWorker struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// STARTED, WORKING or ENDING, as qits-workspaces says.
+	State string `json:"state"`
+	// How many of the items in work it holds.
+	Open int32 `json:"open"`
+	// How many items it ever got, without those it gave back.
+	Had int32 `json:"had"`
+	// Why it gets no more items.
+	Note *string `json:"note"`
+}
+
+// WorkQueueAction is the document's schema.
+type WorkQueueAction struct {
+	At   time.Time `json:"at"`
+	Text string    `json:"text"`
+}
+
 // WorkPatch: A JSON merge patch (RFC 7396) of one work item. The fields differ for each type:
 // `qits work details --entity <id>` shows the item's type, and `qits work schema --archetype
 // <type> --for update` its fields. An absent property is left as it is; an explicit null
@@ -7181,6 +7298,31 @@ func SetWorkBlocked413(body Refusal) SetWorkBlockedAnswer {
 	return SetWorkBlockedAnswer{apicall.JSON(413, body)}
 }
 
+// OpGetWorkQueue is the operation getWorkQueue.
+var OpGetWorkQueue = apicall.Operation{ID: "getWorkQueue", Pattern: "GET /projects/api/work/queue"}
+
+// GetWorkQueueCall is a call of getWorkQueue.
+type GetWorkQueueCall struct{ isGetWorkQueueCall apicall.Call }
+
+// GetWorkQueueAnswer is an answer of getWorkQueue. Only the functions below make one.
+type GetWorkQueueAnswer struct{ isGetWorkQueueAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GetWorkQueueAnswer) With(name, value string) GetWorkQueueAnswer {
+	return GetWorkQueueAnswer{a.isGetWorkQueueAnswer.With(name, value)}
+}
+
+// GetWorkQueue200 answers 200. The queue
+func GetWorkQueue200(body WorkQueue) GetWorkQueueAnswer {
+	return GetWorkQueueAnswer{apicall.JSON(200, body)}
+}
+
+// GetWorkQueue401 answers 401. Not Authorized
+func GetWorkQueue401() GetWorkQueueAnswer { return GetWorkQueueAnswer{apicall.Empty(401)} }
+
+// GetWorkQueue403 answers 403. Not Allowed
+func GetWorkQueue403() GetWorkQueueAnswer { return GetWorkQueueAnswer{apicall.Empty(403)} }
+
 // OpSweepStaleBranches is the operation sweepStaleBranches.
 var OpSweepStaleBranches = apicall.Operation{ID: "sweepStaleBranches", Pattern: "POST /projects/api/work/stale-branches/sweep"}
 
@@ -9304,6 +9446,9 @@ type WorkControllerEndpoints interface {
 	// SetWorkBlocked answers POST /projects/api/work/{qualifiedId}/blocked.
 	// Block or unblock a work entity
 	SetWorkBlocked(ctx context.Context, call SetWorkBlockedCall) (SetWorkBlockedAnswer, error)
+	// GetWorkQueue answers GET /projects/api/work/queue.
+	// The queue that gives work to the workers
+	GetWorkQueue(ctx context.Context, call GetWorkQueueCall) (GetWorkQueueAnswer, error)
 	// SweepStaleBranches answers POST /projects/api/work/stale-branches/sweep.
 	// Remove the stale branches of finished work items
 	SweepStaleBranches(ctx context.Context, call SweepStaleBranchesCall) (SweepStaleBranchesAnswer, error)
@@ -9352,6 +9497,10 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpSetWorkBlocked.Pattern, gate(OpSetWorkBlocked, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SetWorkBlocked(ctx, SetWorkBlockedCall{c})
 		return a.isSetWorkBlockedAnswer, err
+	}, options...)))
+	mux.Handle(OpGetWorkQueue.Pattern, gate(OpGetWorkQueue, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GetWorkQueue(ctx, GetWorkQueueCall{c})
+		return a.isGetWorkQueueAnswer, err
 	}, options...)))
 	mux.Handle(OpSweepStaleBranches.Pattern, gate(OpSweepStaleBranches, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SweepStaleBranches(ctx, SweepStaleBranchesCall{c})

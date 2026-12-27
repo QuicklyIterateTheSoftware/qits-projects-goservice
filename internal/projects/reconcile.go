@@ -13,9 +13,11 @@ import (
 	"gopkg.in/yaml.v3"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -33,6 +35,8 @@ type Config struct {
 	FeatureFreeze        *int32
 	StandingAgents       []StandingAgent
 	Names                []events.NameSource
+	// Workers are the platform's workers; nil when the file does not name them.
+	Workers *config.Workers
 }
 
 const defaultStandingAgentSurface = "project.agent"
@@ -120,6 +124,13 @@ func ParseConfig(content string) (Config, error) {
 			f := int32(n)
 			c.FeatureFreeze = &f
 		}
+	}
+	if w, ok := m["workers"]; ok && w != nil {
+		workers, err := workersOf(w)
+		if err != nil {
+			return Config{}, err
+		}
+		c.Workers = workers
 	}
 	if a, ok := m["agents"]; ok && a != nil {
 		agents, err := standingAgentsOf(a)
@@ -401,6 +412,9 @@ func (s Service) readConfig(ctx context.Context, projectID, branch string) (conf
 			caller.PlatformProject+", and it serves this project too", "project", p.ID, "slug", p.Slug)
 		cfg.FrontDeskLifecycle = onDemand
 	}
+	if err := s.keepWorkers(ctx, p, cfg.Workers); err != nil {
+		return configRead{}, err
+	}
 	if !moved(p, cfg) {
 		return configRead{project: p}, nil
 	}
@@ -435,6 +449,60 @@ func (s Service) readConfig(ctx context.Context, projectID, branch string) (conf
 	p.DeliveryEnabledAt, p.DeliveryStartRefined, p.DeliveryApproves = enabledAt, cfg.DeliveryStartRefined, approves
 	p.ReleaseFeatureFreeze, p.StandingAgents, p.NameSources = cfg.FeatureFreeze, agentsJSON, namesJSON
 	return configRead{project: p, moved: true, deskMoved: deskMoved}, nil
+}
+
+// workersOf reads the workers of project.yml (qits-5422).
+func workersOf(v any) (*config.Workers, error) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("Expected a mapping at 'workers' in %s, got: %T", ConfigPath, v)
+	}
+	w := config.DefaultWorkers
+	for key, into := range map[string]*int{"open": &w.Open, "per_worker": &w.PerWorker} {
+		if v, ok := m[key]; ok && v != nil {
+			n, ok := v.(int)
+			if !ok || n < 1 || n > 50 {
+				return nil, fmt.Errorf("Expected an integer from 1 to 50 at 'workers.%s' in %s, got: %v", key, ConfigPath, v)
+			}
+			*into = n
+		}
+	}
+	if v, ok := m["start_at"]; ok && v != nil {
+		s, _ := v.(string)
+		if s != lifecycle.Reported && s != lifecycle.ReadyForDev {
+			return nil, fmt.Errorf("Expected REPORTED or READY_FOR_DEV at 'workers.start_at' in %s, got: %v", ConfigPath, v)
+		}
+		w.StartAt = s
+	}
+	if v, ok := m["prompt"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok || strings.TrimSpace(s) == "" || len(s) > 60000 {
+			return nil, fmt.Errorf("Expected a text of at most 60000 bytes at 'workers.prompt' in %s", ConfigPath)
+		}
+		w.Prompt = s
+	}
+	return &w, nil
+}
+
+// keepWorkers stores the platform's workers for the queue. Only the project
+// qits sets them: they serve every project.
+func (s Service) keepWorkers(ctx context.Context, p store.Project, w *config.Workers) error {
+	if p.Slug != caller.PlatformProject {
+		if w != nil {
+			s.D.Log.Warn("workers of project.yml is ignored: the platform's workers are set in that of project "+
+				caller.PlatformProject+", and they serve this project too", "project", p.ID, "slug", p.Slug)
+		}
+		return nil
+	}
+	var raw []byte
+	if w != nil {
+		var err error
+		if raw, err = json.Marshal(w); err != nil {
+			return err
+		}
+	}
+	_, err := store.New(s.D.DB).SetQueueSettings(ctx, raw)
+	return err
 }
 
 // decodeNames are the stored name sources; nil when none were ever read.
