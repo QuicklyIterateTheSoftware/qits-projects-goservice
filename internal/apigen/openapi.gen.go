@@ -2939,20 +2939,21 @@ func (e *WorkQueueMode) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// WorkQueueSettings: The numbers of the queue. open, workersPerWorkspace and the mode are set
-// with setWorkQueue, once for the platform, and count from the next pass on; startAt is in
-// project.yml of the project qits.
+// WorkQueueSettings: The numbers of the queue. They and the mode are set with setWorkQueue,
+// once for the platform, and count from the next pass on; startAt is in project.yml of the
+// project qits.
 type WorkQueueSettings struct {
-	// How many workers may share one workspace. Only kept for now (qits-5553): each worker has
-	// its own.
+	// How many workers may share one workspace (qits-5553).
 	WorkersPerWorkspace int32 `json:"workersPerWorkspace"`
 	// Who last set the mode or a number; null while nobody has, so that they are the defaults.
 	ChangedBy *string    `json:"changedBy"`
 	ChangedAt *time.Time `json:"changedAt"`
-	// How many items the queue keeps in work.
-	Open int32 `json:"open"`
-	// How many items the queue gives one worker in its life, finished ones too: always 10.
+	// How many items the queue gives one worker in its life, finished ones too, those it gave
+	// back not. It gets them at once, as far as there are any.
 	PerWorker int32 `json:"perWorker"`
+	// A new worker is created when at most this many items are in work, over all workers and
+	// projects. It is lower than perWorker.
+	NewWorkerAt int32 `json:"newWorkerAt"`
 	// The first status at which an item is given out: REPORTED or READY_FOR_DEV.
 	StartAt string `json:"startAt"`
 }
@@ -2960,9 +2961,11 @@ type WorkQueueSettings struct {
 // WorkQueueChange: What to set; what is left out stays. At least one is needed.
 type WorkQueueChange struct {
 	Mode WorkQueueMode `json:"mode,omitzero"`
-	// How many items the queue keeps in work, 1 to 50. A lower number takes nothing from anybody:
-	// the queue waits until fewer are open.
-	Open *int32 `json:"open,omitempty"`
+	// How many items the queue gives one worker, 1 to 50. A lower number takes nothing from
+	// anybody.
+	PerWorker *int32 `json:"perWorker,omitempty"`
+	// At how many items in work the next worker is created, 0 to 49, and lower than perWorker.
+	NewWorkerAt *int32 `json:"newWorkerAt,omitempty"`
 	// How many workers may share one workspace, 1 to 10.
 	WorkersPerWorkspace *int32 `json:"workersPerWorkspace,omitempty"`
 }
@@ -7483,7 +7486,8 @@ func SetWorkQueue200(body WorkQueue) SetWorkQueueAnswer {
 	return SetWorkQueueAnswer{apicall.JSON(200, body)}
 }
 
-// SetWorkQueue400 answers 400. Nothing to set, or a number out of its range
+// SetWorkQueue400 answers 400. Nothing to set, a number out of its range, or newWorkerAt not
+// lower than perWorker
 func SetWorkQueue400(body Refusal) SetWorkQueueAnswer {
 	return SetWorkQueueAnswer{apicall.JSON(400, body)}
 }

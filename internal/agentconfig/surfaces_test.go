@@ -432,7 +432,7 @@ func TestBootFollowsTheQueue(t *testing.T) {
 	f.s.Boot(bg)
 	f.sql("update agent_surface_configuration set system_prompt = 'mine' where surface_key = 'guide.desk'")
 	for i, mode := range []string{"ON", "ON", "DRY", "ON", "OFF"} {
-		f.sql("insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('" + mode + "', 10, 1, 'x', 'x', now())")
+		f.sql("insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('" + mode + "', 10, 5, 1, 'x', 'x', now())")
 		if i%2 == 0 {
 			f.s.FollowQueue(bg)
 		} else {

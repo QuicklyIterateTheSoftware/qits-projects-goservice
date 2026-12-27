@@ -5,12 +5,12 @@
     "workersPerWorkspace": 1,
     "changedBy": "dana.weber",
     "changedAt": "2026-01-01T00:00:00Z",
-    "open": 1,
-    "perWorker": 10,
+    "perWorker": 1,
+    "newWorkerAt": 0,
     "startAt": "REPORTED"
   },
   "open": 1,
-  "note": null,
+  "note": "1 in work, the next worker comes at 0",
   "items": [
     {
       "qualifiedId": "contract-00000001-1",

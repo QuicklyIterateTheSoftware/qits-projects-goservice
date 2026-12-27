@@ -4,11 +4,13 @@
 create table work_queue_setting (
     id                    bigint generated always as identity primary key,
     mode                  text        not null check (mode in ('OFF', 'DRY', 'ON')),
-    open                  integer     not null check (open between 1 and 50),
+    per_worker            integer     not null check (per_worker between 1 and 50),
+    new_worker_at         integer     not null check (new_worker_at between 0 and 49),
     workers_per_workspace integer     not null check (workers_per_workspace between 1 and 10),
     changed_by            text        not null,
     changed_by_name       text        not null,
-    changed_at            timestamptz not null
+    changed_at            timestamptz not null,
+    check (new_worker_at < per_worker)
 );
 
 -- The workers that somebody made or asked to end by hand: who, when and why. END is the orderly end, FORCE the

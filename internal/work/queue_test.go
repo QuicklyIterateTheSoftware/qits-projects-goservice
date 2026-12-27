@@ -155,42 +155,75 @@ func (u *queued) ends(worker, left string) {
 
 var noSpace = &workspaces.WorkerRefused{Status: 409, Code: workspaces.NoSpace, Message: "ws has 2 GB free, a worker takes 6 GB."}
 
-// Ten are in work while there are more, of every project; the eleventh waits
-// until one of them is VERIFIED (criteria 1, 3, 17 and 18).
-func TestTheQueueKeepsTenItemsInWork(t *testing.T) {
+// A worker gets ten at once, of every project. The next one comes when five are
+// left in work and gets ten too, so there are fifteen at most (the owner's rule of
+// 2026-12-27).
+func TestTheQueueWorksInBatches(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	a, b := u.tickets("alpha", 7), u.tickets("beta", 7)
+	a, b := u.tickets("alpha", 7), u.tickets("beta", 25)
 	u.env.Bus.Reset()
 	u.pass()
 	want(t, u.held(), "worker-1:10")
 	want(t, u.holderOf(a[0])+u.holderOf(b[2]), "worker-1worker-1")
 	want(t, u.named("next"), strings.Join(b[3:], " "))
 	want(t, u.page()["open"].(float64), 10)
+	want(t, u.note(), "10 in work, the next worker comes at 5")
 	got := u.assigned()
 	want(t, len(got), 10)
 	if got[0]["assigneeId"] != testkit.HolderID("worker-1") || got[0]["claimed"] != true || got[0]["changedBy"] != "qits-projects" {
 		t.Fatal(got[0])
 	}
+	u.runs()
+	u.moved("VERIFIED", a[:3]...)
+	u.moved("DONE", a[3])
 	for range 3 {
 		u.pass()
 	}
+	want(t, u.held(), "worker-1:6")
+	want(t, u.note(), "6 in work, the next worker comes at 5")
 	n, prompts, _ := u.w.Asked()
 	want(t, n, 1)
 	want(t, prompts[0], config.DefaultWorkers.Prompt)
-	want(t, u.note(), "")
 
-	// The worker has had its ten, so the next two make a second one.
-	u.runs()
-	u.moved("VERIFIED", a[0])
-	u.moved("DONE", a[1])
+	u.moved("VERIFIED", a[4])
+	for range 3 {
+		u.pass()
+		u.runs()
+	}
+	want(t, u.held(), "worker-1:5 worker-2:10")
+	want(t, u.note(), "15 in work, the next worker comes at 5")
+	u.moved("VERIFIED", append(a[5:], b[:3]...)...)
+	u.moved("VERIFIED", b[3:7]...)
 	u.pass()
-	want(t, u.held(), "worker-1:8 worker-2:2")
-	want(t, u.holderOf(a[0]), "worker-1")
-	// It has a free place, so there is no third.
-	u.runs()
-	u.moved("VERIFIED", a[2])
+	want(t, u.held(), "worker-2:6")
+	u.moved("VERIFIED", b[7])
 	u.pass()
-	want(t, u.held(), "worker-1:7 worker-2:3")
+	want(t, u.held(), "worker-2:5 worker-3:10")
+	// Nothing waits that the number holds back, so nothing is said.
+	u.moved("DONE", b[23:]...)
+	u.pass()
+	want(t, u.note(), "")
+}
+
+// A worker with a place gets the next items whatever the number in work: one made
+// by hand its ten at once, and one that gave an item back another one for it.
+func TestAWorkerIsFilledAtAnyNumber(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 24)
+	u.pass()
+	u.made("by hand")
+	u.pass()
+	want(t, u.held(), "worker-1:10 worker-2:10")
+	u.runs()
+	u.moved("VERIFIED", q[:8]...)
+	u.give(q[8], nil)
+	u.pass()
+	want(t, u.held(), "worker-1:2 worker-2:10")
+	want(t, u.holderOf(q[20]), "worker-1") // not the one it gave back
+	want(t, u.holderOf(q[8]), "")
+	want(t, u.named("next"), strings.Join(append([]string{q[8]}, q[21:]...), " "))
+	n, _, _ := u.w.Asked()
+	want(t, n, 2)
 }
 
 // The epic's examples: A has finished nine of its ten and got nine more by hand,
@@ -287,25 +320,34 @@ func TestTheQueueIsOff(t *testing.T) {
 	}
 }
 
-// The first status and the prompt are those of project.yml, the number in work is
-// set by hand and counts from the next pass on; a lower one takes nothing away.
+// The first status and the prompt are those of project.yml, the numbers are set by
+// hand and count from the next pass on; a lower one takes nothing away.
 func TestTheQueuesSettings(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	u.exec(`update work_queue set settings = '{"startAt": "READY_FOR_DEV", "prompt": "Go."}'`)
-	u.sets(m{"open": 3})
-	q := u.tickets("alpha", 7)
+	u.sets(m{"perWorker": 3, "newWorkerAt": 0})
+	q := u.tickets("alpha", 12)
 	u.moved("READY_FOR_DEV", q[1:]...)
 	u.pass()
 	want(t, u.held(), "worker-1:3")
 	n, prompts, _ := u.w.Asked()
 	want(t, n, 1)
 	want(t, prompts[0], "Go.")
-	u.sets(m{"open": 5})
+	u.sets(m{"perWorker": 6})
 	u.pass()
-	want(t, u.held(), "worker-1:5")
-	u.sets(m{"open": 1})
+	want(t, u.held(), "worker-1:6")
+	u.sets(m{"perWorker": 2})
 	u.pass()
-	want(t, u.held(), "worker-1:5")
+	want(t, u.held(), "worker-1:6")
+	u.runs()
+	u.sets(m{"perWorker": 7, "newWorkerAt": 6})
+	u.sets(m{"perWorker": 8})
+	u.moved("VERIFIED", q[1])
+	u.pass()
+	want(t, u.held(), "worker-1:7")
+	u.moved("VERIFIED", q[2])
+	u.pass()
+	want(t, u.held(), "worker-1:6 worker-2:3")
 	want(t, u.holderOf(q[0]), "")
 }
 
@@ -313,6 +355,7 @@ func TestTheQueuesSettings(t *testing.T) {
 // another worker when its need is met (criterion 2).
 func TestAReturnedItemGoesToAnotherWorker(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"newWorkerAt": 9})
 	q := u.tickets("alpha", 10)
 	u.pass()
 	u.runs()
@@ -331,13 +374,14 @@ func TestAReturnedItemGoesToAnotherWorker(t *testing.T) {
 	late := u.item("beta", "Late", "")
 	u.pass()
 	want(t, u.holderOf(q[0]), "worker-2")
-	want(t, u.named("next"), late)
+	want(t, u.holderOf(late), "worker-2")
 }
 
 // With two workers that have a place, the item goes to the one that did not give
 // it back, though it is the younger one.
 func TestAReturnedItemAvoidsWhoGaveItBack(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"newWorkerAt": 9})
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -472,7 +516,7 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 	u.after(time.Hour)
 	u.w.Set(false, nil, nil, false)
 	u.pass()
-	want(t, u.held(), "worker-1:5 worker-2:5")
+	want(t, u.held(), "worker-1:5 worker-2:8")
 	want(t, u.note(), "")
 
 	// A worker without an open item ends instead of being filled.
@@ -489,6 +533,7 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 // A lost answer, or a restart before it, makes no second worker.
 func TestALostAnswerMakesNoSecondWorker(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"newWorkerAt": 9})
 	u.tickets("alpha", 12)
 	// Until an answer comes, each pass asks for the same worker.
 	u.w.Set(false, nil, errors.New("connection reset"), false)
@@ -582,7 +627,7 @@ func TestAPassThatLostItsTurnStops(t *testing.T) {
 	want(t, u.held(), "worker-1:1")
 }
 
-// Somebody who takes an item, or fills up the ten, while the pass runs wins.
+// Somebody who takes items while the pass runs wins.
 func TestAPersonIsFasterThanTheQueue(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 3)
@@ -600,7 +645,7 @@ func TestAPersonIsFasterThanTheQueue(t *testing.T) {
 		}
 	}
 	u.pass()
-	want(t, u.held(), "developer:9 worker-1:1")
+	want(t, u.held(), "developer:9 worker-1:3")
 	n, _, _ := u.w.Asked()
 	want(t, n, 1)
 }
@@ -609,6 +654,7 @@ func TestAPersonIsFasterThanTheQueue(t *testing.T) {
 // that was created with a holder has one.
 func TestTheHoldsOfAnOlderVersion(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"newWorkerAt": 9})
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -720,6 +766,7 @@ func TestTheQueueLeavesPeoplesWorkAlone(t *testing.T) {
 // until an hour later (check 2 and 5).
 func TestAWorkerThatNeverRuns(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"newWorkerAt": 9})
 	q := u.tickets("alpha", 12)
 	u.pass()
 	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
@@ -764,7 +811,7 @@ func TestAWorkerThatNeverRuns(t *testing.T) {
 	u.runs()
 	u.moved("VERIFIED", q[0])
 	u.pass()
-	want(t, u.held(), "worker-5:9 worker-6:1")
+	want(t, u.held(), "worker-5:9 worker-6:2")
 	u.after(neverRan)
 	u.pass()
 	want(t, len(u.desk(q...)), 2)
@@ -933,7 +980,7 @@ func TestTheRefinedItemsOfWorkers(t *testing.T) {
 	want(t, u.held(), "worker-2:10")
 	want(t, u.holderOf(q[0]), "worker-2")
 	want(t, u.holderOf(fresh), "")
-	want(t, u.note(), "")
+	want(t, u.note(), "10 in work, the next worker comes at 5")
 }
 
 // Waits whose need was met are no going round, also when the next holder
@@ -1186,8 +1233,9 @@ func TestWorkersThatShareAWorkspace(t *testing.T) {
 	u.tickets("alpha", 1)
 	u.pass()
 	u.runs()
-	u.sets(m{"workersPerWorkspace": 3, "open": 20})
-	u.tickets("alpha", 11)
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.RunState = "STOPPED" })
+	u.sets(m{"workersPerWorkspace": 3})
+	u.tickets("alpha", 2)
 	u.w.Set(false, nil, noSpace, false)
 	for range 3 {
 		u.pass()
@@ -1198,9 +1246,7 @@ func TestWorkersThatShareAWorkspace(t *testing.T) {
 	want(t, fmt.Sprint(u.w.PerWorkspace), "[1 3 3]")
 	u.w.Set(false, nil, noSpace, false)
 	u.runs()
-	for i := range 2 {
-		u.w.Change(fmt.Sprintf("worker-%d", i+1), func(x *workspaces.Worker) { x.RunState = "STOPPED" })
-	}
+	u.w.Change("worker-2", func(x *workspaces.Worker) { x.RunState = "STOPPED" })
 	u.pass()
 	u.pass()
 	want(t, fmt.Sprint(u.w.PerWorkspace), "[1 3 3 3]")

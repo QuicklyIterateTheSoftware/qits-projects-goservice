@@ -5,8 +5,8 @@
     "workersPerWorkspace": 1,
     "changedBy": null,
     "changedAt": null,
-    "open": 10,
     "perWorker": 10,
+    "newWorkerAt": 5,
     "startAt": "REPORTED"
   },
   "open": 0,

@@ -5,8 +5,8 @@
     "workersPerWorkspace": 2,
     "changedBy": "dev",
     "changedAt": "2026-01-01T00:00:00Z",
-    "open": 5,
-    "perWorker": 10,
+    "perWorker": 12,
+    "newWorkerAt": 6,
     "startAt": "REPORTED"
   },
   "open": 0,

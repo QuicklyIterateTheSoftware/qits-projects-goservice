@@ -22,25 +22,27 @@ func TestTheQueueIsSetByHand(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOff)
 	set := func() map[string]any { return u.page()["settings"].(map[string]any) }
 	want(t, str(u.page(), "mode"), "OFF")
-	want(t, set()["open"].(float64), 10)
+	want(t, set()["newWorkerAt"].(float64), 5)
 	want(t, set()["workersPerWorkspace"].(float64), 1)
 	want(t, set()["perWorker"].(float64), 10)
 	want(t, set()["changedBy"], nil)
 	want(t, set()["changedAt"], nil)
 
-	got := u.sets(m{"mode": "DRY", "open": 4})
+	got := u.sets(m{"mode": "DRY", "perWorker": 12, "newWorkerAt": 0})
 	want(t, str(got, "mode"), "DRY")
 	u.after(time.Hour)
 	got = u.sets(m{"workersPerWorkspace": 2})["settings"].(map[string]any)
-	want(t, got["open"].(float64), 4)
+	want(t, got["perWorker"].(float64), 12)
+	want(t, got["newWorkerAt"].(float64), 0)
 	want(t, got["workersPerWorkspace"].(float64), 2)
 	want(t, str(got, "changedAt"), "2026-12-23T10:00:00Z")
 	want(t, str(got, "changedBy") != "", true)
 	want(t, str(u.page(), "mode"), "DRY")
-	u.sets(m{"open": 4}) // changes nothing
+	u.sets(m{"newWorkerAt": 0}) // changes nothing
 	want(t, u.count("select count(*) from work_queue_setting"), 2)
 
-	for body, why := range map[string]m{"Nothing to set": {}, "open must be from 1 to 50": {"open": 0}, "from 1 to 50": {"open": 51},
+	for body, why := range map[string]m{"Nothing to set": {}, "perWorker must be from 1 to 50": {"perWorker": 0}, "from 1 to 50": {"perWorker": 51},
+		"newWorkerAt must be from 0 to 49": {"newWorkerAt": 50}, "from 0 to 49": {"newWorkerAt": -1}, "newWorkerAt (12) must be lower than perWorker (12): ": {"newWorkerAt": 12},
 		"workersPerWorkspace must be from 1 to 10": {"workersPerWorkspace": 11}, "": {"mode": "MAYBE"}} {
 		if code, got := u.call("PATCH", "/work/queue", u.admin, why); code != 400 || !strings.Contains(str(got, "message"), body) {
 			t.Fatal(code, got)
@@ -54,7 +56,7 @@ func TestWhoSetsTheQueue(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOff)
 	u.platformProject()
 	worker := testkit.HolderID("nobody")
-	doors := map[string]m{"PATCH /work/queue": {"open": 3}, "POST /workers": {}, "POST /workers/" + worker + "/end": {}}
+	doors := map[string]m{"PATCH /work/queue": {"perWorker": 9}, "POST /workers": {}, "POST /workers/" + worker + "/end": {}}
 	for name, c := range map[string]struct {
 		token string
 		may   bool
@@ -249,10 +251,10 @@ func TestTheTextsFollowTheQueue(t *testing.T) {
 	follows(true)
 	u.sets(m{"mode": "OFF"})
 	follows(false)
-	u.exec(`insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 1, 'x', 'x', now())`)
+	u.exec(`insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 5, 1, 'x', 'x', now())`)
 	u.pass()
 	follows(true)
-	u.exec(`insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('OFF', 10, 1, 'x', 'x', now())`)
+	u.exec(`insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('OFF', 10, 5, 1, 'x', 'x', now())`)
 	u.pass()
 	follows(false)
 }

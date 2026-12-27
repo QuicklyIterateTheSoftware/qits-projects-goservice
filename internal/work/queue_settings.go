@@ -27,12 +27,12 @@ import (
 // alone; what is about a worker is passed on to qits-workspaces.
 
 const (
-	// itemsPerWorker is how many items the queue gives one worker in its life. It is
-	// no setting: it bounds how much one session takes on, and the number of items
-	// in work at a time (openDefault) is another thing.
-	itemsPerWorker = 10
-	openDefault    = 10
-	openMost       = 50
+	// The defaults: what a worker gets, and at how many items in work the next one
+	// is created. So they come in batches, and at most 15 are in work.
+	perWorker   = 10
+	newWorkerAt = 5
+
+	perWorkerTo    = 50
 	perWorkspace   = 1
 	perWorkspaceTo = 10
 	keyMost        = 100
@@ -43,19 +43,21 @@ const (
 // what project.yml says of the workers.
 type queueSet struct {
 	config.Workers
-	mode               apigen.WorkQueueMode
-	open, perWorkspace int
-	by                 *string
-	at                 *time.Time
+	mode apigen.WorkQueueMode
+	// perWorker is how many items the queue gives one worker in its life,
+	// newWorkerAt at how many in work the next one is created.
+	perWorker, newWorkerAt, perWorkspace int
+	by                                   *string
+	at                                   *time.Time
 }
 
 func (w queueSet) shown() apigen.WorkQueueSettings {
-	return apigen.WorkQueueSettings{Open: int32(w.open), WorkersPerWorkspace: int32(w.perWorkspace), ChangedBy: w.by, ChangedAt: w.at,
-		PerWorker: itemsPerWorker, StartAt: w.StartAt}
+	return apigen.WorkQueueSettings{NewWorkerAt: int32(w.newWorkerAt), WorkersPerWorkspace: int32(w.perWorkspace), ChangedBy: w.by, ChangedAt: w.at,
+		PerWorker: int32(w.perWorker), StartAt: w.StartAt}
 }
 
 func (s Service) queueSettings(ctx context.Context, q *store.Queries) (queueSet, error) {
-	out := queueSet{Workers: config.DefaultWorkers, mode: apigen.WorkQueueModeOff, open: openDefault, perWorkspace: perWorkspace}
+	out := queueSet{Workers: config.DefaultWorkers, mode: apigen.WorkQueueModeOff, perWorker: perWorker, newWorkerAt: newWorkerAt, perWorkspace: perWorkspace}
 	stored, err := q.GetWorkQueue(ctx)
 	if err != nil {
 		return out, err
@@ -74,7 +76,8 @@ func (s Service) queueSettings(ctx context.Context, q *store.Queries) (queueSet,
 		return out, err
 	}
 	at := set.ChangedAt.UTC()
-	out.open, out.perWorkspace, out.by, out.at = int(set.Open), int(set.WorkersPerWorkspace), &set.ChangedByName, &at
+	out.perWorker, out.newWorkerAt, out.perWorkspace = int(set.PerWorker), int(set.NewWorkerAt), int(set.WorkersPerWorkspace)
+	out.by, out.at = &set.ChangedByName, &at
 	return out, nil
 }
 
@@ -92,15 +95,16 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 	if err := requireQueueKeeper(c); err != nil {
 		return err
 	}
-	if change.Mode == (apigen.WorkQueueMode{}) && change.Open == nil && change.WorkersPerWorkspace == nil {
-		return badRequest("Nothing to set: name mode, open or workersPerWorkspace.")
+	if change.Mode == (apigen.WorkQueueMode{}) && change.PerWorker == nil && change.NewWorkerAt == nil && change.WorkersPerWorkspace == nil {
+		return badRequest("Nothing to set: name mode, perWorker, newWorkerAt or workersPerWorkspace.")
 	}
 	for name, x := range map[string]struct {
-		n    *int32
-		most int32
-	}{"open": {change.Open, openMost}, "workersPerWorkspace": {change.WorkersPerWorkspace, perWorkspaceTo}} {
-		if x.n != nil && (*x.n < 1 || *x.n > x.most) {
-			return badRequest(fmt.Sprintf("%s must be from 1 to %d", name, x.most))
+		n           *int32
+		least, most int32
+	}{"perWorker": {change.PerWorker, 1, perWorkerTo}, "newWorkerAt": {change.NewWorkerAt, 0, perWorkerTo - 1},
+		"workersPerWorkspace": {change.WorkersPerWorkspace, 1, perWorkspaceTo}} {
+		if x.n != nil && (*x.n < x.least || *x.n > x.most) {
+			return badRequest(fmt.Sprintf("%s must be from %d to %d", name, x.least, x.most))
 		}
 	}
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -117,17 +121,24 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 		if change.Mode != (apigen.WorkQueueMode{}) {
 			to.mode = change.Mode
 		}
-		if change.Open != nil {
-			to.open = int(*change.Open)
+		if change.PerWorker != nil {
+			to.perWorker = int(*change.PerWorker)
+		}
+		if change.NewWorkerAt != nil {
+			to.newWorkerAt = int(*change.NewWorkerAt)
 		}
 		if change.WorkersPerWorkspace != nil {
 			to.perWorkspace = int(*change.WorkersPerWorkspace)
 		}
+		if to.newWorkerAt >= to.perWorker {
+			return badRequest(fmt.Sprintf("newWorkerAt (%d) must be lower than perWorker (%d): the next worker comes when that many items are left in work.",
+				to.newWorkerAt, to.perWorker))
+		}
 		if to == is {
 			return nil
 		}
-		s.D.Log.Info("the queue was set", "by", c.Name(), "mode", to.mode.String(), "open", to.open, "workersPerWorkspace", to.perWorkspace)
-		return q.AddQueueSetting(ctx, store.AddQueueSettingParams{Mode: to.mode.String(), Open: int32(to.open),
+		s.D.Log.Info("the queue was set", "by", c.Name(), "mode", to.mode.String(), "perWorker", to.perWorker, "newWorkerAt", to.newWorkerAt, "workersPerWorkspace", to.perWorkspace)
+		return q.AddQueueSetting(ctx, store.AddQueueSettingParams{Mode: to.mode.String(), PerWorker: int32(to.perWorker), NewWorkerAt: int32(to.newWorkerAt),
 			WorkersPerWorkspace: int32(to.perWorkspace), ChangedBy: c.Name(), ChangedByName: displayName(c), ChangedAt: s.D.Clock()})
 	})
 	if err == nil {

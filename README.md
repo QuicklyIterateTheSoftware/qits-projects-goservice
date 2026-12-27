@@ -501,10 +501,10 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 
 ## The queue (qits-5422)
 
-The platform keeps a number of work items in work by itself: it assigns them to its workers, the agents
+The platform gives out the work items by itself: it assigns them in batches to its workers, the agents
 of qits-workspaces that are bound to no project, and creates and ends workers for that (`internal/work/queue.go`).
-**It is set by hand** (qits-5552), with `PATCH /projects/api/work/queue` (`qits work queue set`): the mode, how many items are in
-work (`open`, 1 to 50, default 10) and how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1;
+**It is set by hand** (qits-5552), with `PATCH /projects/api/work/queue` (`qits work queue set`): the mode, how many items
+a worker gets (`perWorker`, 1 to 50, default 10), at how many in work the next worker comes (`newWorkerAt`, lower than that, default 5) and how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1;
 sent to qits-workspaces with each creation, qits-5553). `OFF`, the default, makes no pass; `DRY` makes them and only says on `GET /projects/api/work/queue`
 (`qits work queue`) and in the log what it would do; `ON` does it. A change counts from the next pass on, and OFF at once. Each one
 is a row of `work_queue_setting` with who and when. Off, only who held an item is written (`item_hold`). People with
@@ -513,6 +513,9 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
 - **In work** are the epics and tickets that a worker holds and that are not VERIFIED, DONE or DROPPED; what
   a standing agent (`developer`) or the agent of one ticket holds counts too. What people, the desk, the
   refinement rooms and the ad-hoc agents hold does not. Features and tasks never count.
+- **In batches:** a worker gets its `perWorker` items at once, and whatever the number in work another one for each
+  it gave back. Finished ones count for its life, those it gave back not. The next worker is created only when no
+  more than `newWorkerAt` items are in work, so with the defaults at most 15 are; until then `note` says how many are.
 - **The order**, over all projects: items with the mark of a returned one, then bugs, then priority, then the
   oldest. An item comes when nobody holds it and it is not blocked, reserved, a condition or in unmet need.
   The page names in `heldUp`, with the reason, what the queue leaves alone although it could start:
@@ -525,8 +528,7 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   - a REFINED item that an agent left, while `start_refined` (below) is off. On, a worker gets it. Any other
     REFINED item waits for whoever schedules it, and is not named.
 - **The first status and the prompt** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional.
-  Another project's are ignored with a warning. `open` and `per_worker` there count for nothing. How many items the
-  queue gives one worker in its life, finished ones too and those it gave back not, is no setting: 10.
+  Another project's are ignored with a warning. `open` and `per_worker` there count for nothing.
 
   ```yaml
   workers:
@@ -535,10 +537,11 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   ```
 
 - **A pass**, every 30 seconds, by one replica at a time: it takes the items of ended workers back, ends
-  workers, assigns to the oldest worker with a place, and creates a worker when none has one. Every write
-  checks that no later pass has begun, and an assignment judges the item and counts again under its lock.
+  workers, assigns to the oldest worker with a place (an item goes back to who gave it back only when there is no
+  other item and no other worker), and creates a worker when none has one. Every write
+  checks that no later pass has begun, and an assignment judges the item again under its lock.
   What cannot be read ends the pass. The request key of a new worker is stored before it is used.
-- **A worker ends** when none of its items is open and it has had its ten, or nothing can start (not within
+- **A worker ends** when none of its items is open and it has had its `perWorker`, or nothing can start (not within
   ten minutes after it was made, an hour when somebody made it by hand). Always the orderly end; people may force one.
 - **A worker that does not work** (`queue_watch.go`) gets nothing more, is named in the page's `note`, and @desk
   hears of it once, on the thread of an item it holds. The queue ends only one that has not run ten minutes after its
@@ -551,7 +554,7 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   the page shows the wait (`waitsFor`, `waitsSince`). Silent is said once two passes in a row saw it. No worker is created while one is refused or has not run.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
-- **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.
+- **By hand** anybody who may assign can give a worker more; they count for when the next worker comes.
 - **Workers by hand**, in every mode: `GET` and `POST /projects/api/workers`, `POST /projects/api/workers/{id}/end`. They pass on to
   qits-workspaces, whose refusals and `heldBecause` are handed through, and `worker_by_hand` keeps who did it. The list names
   the open items an end would release.

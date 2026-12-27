@@ -525,7 +525,8 @@ erDiagram
     text changed_by "not null"
     text changed_by_name "not null"
     text mode "not null"
-    integer open "not null"
+    integer new_worker_at "not null"
+    integer per_worker "not null"
     integer workers_per_workspace "not null"
   }
   %% worker_by_hand: qits.wohlben.eu/qits-projects-goservice/internal/store.WorkerByHand (service)

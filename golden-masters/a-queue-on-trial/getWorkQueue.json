@@ -5,8 +5,8 @@
     "workersPerWorkspace": 1,
     "changedBy": "dana.weber",
     "changedAt": "2026-01-01T00:00:00Z",
-    "open": 2,
-    "perWorker": 10,
+    "perWorker": 2,
+    "newWorkerAt": 0,
     "startAt": "REPORTED"
   },
   "open": 2,
@@ -42,7 +42,7 @@
       "state": "STARTED",
       "open": 2,
       "had": 2,
-      "note": null,
+      "note": "it has had its 2 items",
       "waitsFor": null,
       "waitsSince": null
     }

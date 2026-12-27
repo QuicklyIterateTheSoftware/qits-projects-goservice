@@ -524,7 +524,8 @@ type WorkQueue struct {
 type WorkQueueSetting struct {
 	ID                  int64
 	Mode                string
-	Open                int32
+	PerWorker           int32
+	NewWorkerAt         int32
 	WorkersPerWorkspace int32
 	ChangedBy           string
 	ChangedByName       string
