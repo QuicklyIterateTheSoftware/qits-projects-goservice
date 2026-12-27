@@ -10,7 +10,7 @@
     "startAt": "REPORTED"
   },
   "open": 1,
-  "note": "1 in work, the next worker comes at 0",
+  "note": "1 item is in work. The next worker comes when none is.",
   "items": [
     {
       "qualifiedId": "contract-00000001-1",
@@ -31,7 +31,7 @@
       "state": "WORKING",
       "open": 1,
       "had": 1,
-      "note": "it has had its 1 items",
+      "note": "it has had its 1 item",
       "waitsFor": "release request contract-qits-rr-368 to end",
       "waitsSince": "2026-01-01T00:00:00Z"
     }

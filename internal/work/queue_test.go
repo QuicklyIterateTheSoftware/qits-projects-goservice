@@ -167,7 +167,7 @@ func TestTheQueueWorksInBatches(t *testing.T) {
 	want(t, u.holderOf(a[0])+u.holderOf(b[2]), "worker-1worker-1")
 	want(t, u.named("next"), strings.Join(b[3:], " "))
 	want(t, u.page()["open"].(float64), 10)
-	want(t, u.note(), "10 in work, the next worker comes at 5")
+	want(t, u.note(), "10 items are in work. The next worker comes when 5 or fewer are.")
 	got := u.assigned()
 	want(t, len(got), 10)
 	if got[0]["assigneeId"] != testkit.HolderID("worker-1") || got[0]["claimed"] != true || got[0]["changedBy"] != "qits-projects" {
@@ -180,7 +180,7 @@ func TestTheQueueWorksInBatches(t *testing.T) {
 		u.pass()
 	}
 	want(t, u.held(), "worker-1:6")
-	want(t, u.note(), "6 in work, the next worker comes at 5")
+	want(t, u.note(), "6 items are in work. The next worker comes when 5 or fewer are.")
 	n, prompts, _ := u.w.Asked()
 	want(t, n, 1)
 	want(t, prompts[0], config.DefaultWorkers.Prompt)
@@ -191,7 +191,7 @@ func TestTheQueueWorksInBatches(t *testing.T) {
 		u.runs()
 	}
 	want(t, u.held(), "worker-1:5 worker-2:10")
-	want(t, u.note(), "15 in work, the next worker comes at 5")
+	want(t, u.note(), "15 items are in work. The next worker comes when 5 or fewer are.")
 	u.moved("VERIFIED", append(a[5:], b[:3]...)...)
 	u.moved("VERIFIED", b[3:7]...)
 	u.pass()
@@ -285,7 +285,7 @@ func TestWhatTheQueueGivesOut(t *testing.T) {
 	for _, a := range page["actions"].([]any) {
 		said = append(said, str(a.(map[string]any), "text"))
 	}
-	want(t, strings.Join(said, "\n"), "A new worker is created: 1 items are in work, and no worker has a free place.\n"+
+	want(t, strings.Join(said, "\n"), "A new worker is created: 1 item is in work, and no worker has a free place.\n"+
 		back+" (A returned epic) is assigned to the new worker.\n"+young+" (An urgent bug) is assigned to the new worker.\n"+
 		old+" (An old bug) is assigned to the new worker.\n"+epic+" (An epic) is assigned to the new worker.")
 	want(t, u.named("heldUp"), room+" "+own)
@@ -980,7 +980,7 @@ func TestTheRefinedItemsOfWorkers(t *testing.T) {
 	want(t, u.held(), "worker-2:10")
 	want(t, u.holderOf(q[0]), "worker-2")
 	want(t, u.holderOf(fresh), "")
-	want(t, u.note(), "10 in work, the next worker comes at 5")
+	want(t, u.note(), "10 items are in work. The next worker comes when 5 or fewer are.")
 }
 
 // Waits whose need was met are no going round, also when the next holder
@@ -1286,7 +1286,7 @@ func TestTheDeskHearsThatNothingMoves(t *testing.T) {
 	u.after(still12 - 5*time.Minute)
 	u.pass()
 	want(t, len(u.desk(q...)), 0)
-	want(t, u.note(), "10 in work, the next worker comes at 5")
+	want(t, u.note(), "10 items are in work. The next worker comes when 5 or fewer are.")
 	u.after(5 * time.Minute)
 	for range 3 {
 		u.pass()
@@ -1294,12 +1294,12 @@ func TestTheDeskHearsThatNothingMoves(t *testing.T) {
 	want(t, u.named("next"), "alpha-10 alpha-9 alpha-11")
 	want(t, len(u.desk(q...)), 1)
 	said := u.desk(q[8])[0]
-	for _, part := range []string{"wait (3)", "10 items are in work. The next worker comes only at 5", "gets up to 10 items at once"} {
+	for _, part := range []string{"wait (3)", "10 items are in work. The next worker comes when 5 or fewer are. Look", "gets up to 10 items at once"} {
 		if !strings.Contains(said, part) {
 			t.Errorf("%q is not in %q", part, said)
 		}
 	}
-	if note := u.note(); !strings.HasPrefix(note, "10 in work, the next worker comes at 5. Nothing was given out or finished since 2") {
+	if note := u.note(); !strings.HasPrefix(note, "10 items are in work. The next worker comes when 5 or fewer are. Nothing was given out or finished since 2") {
 		t.Error(note)
 	}
 	u.after(still12)
@@ -1308,7 +1308,7 @@ func TestTheDeskHearsThatNothingMoves(t *testing.T) {
 
 	u.moved("VERIFIED", q[0])
 	u.pass()
-	want(t, u.note(), "9 in work, the next worker comes at 5")
+	want(t, u.note(), "9 items are in work. The next worker comes when 5 or fewer are.")
 	u.after(still12 + time.Minute)
 	u.pass()
 	want(t, len(u.desk(q...)), 2)
@@ -1389,4 +1389,28 @@ func TestTheWaitBeginsWithTheFirstThatWaits(t *testing.T) {
 	u.after(still12 + time.Hour)
 	u.pass()
 	want(t, len(u.desk(late)), 2)
+}
+
+// When all that waited is gone, others that wait later are news, though the same
+// items are in work.
+func TestTheDeskHearsOfOthersThatWait(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+	q := u.tickets("alpha", 2)
+	u.pass()
+	u.runs()
+	want(t, u.note(), "1 item is in work. The next worker comes when none is.")
+	want(t, str(u.page()["workers"].([]any)[0].(map[string]any), "note"), "it has had its 1 item")
+	u.after(still12 + time.Hour)
+	u.pass()
+	want(t, len(u.desk(q[1])), 1)
+	u.moved("DONE", q[1])
+	u.pass()
+	late := u.item("alpha", "Late", "")
+	u.after(time.Hour)
+	u.pass()
+	want(t, len(u.desk(late)), 0)
+	u.after(still12)
+	u.pass()
+	want(t, len(u.desk(late)), 1)
 }

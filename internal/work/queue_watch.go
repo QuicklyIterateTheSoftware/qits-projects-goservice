@@ -282,7 +282,7 @@ func (p *queuePass) watch(ctx context.Context) error {
 
 // still tells the desk once when items that can start wait for long, and nothing
 // was given out or finished meanwhile, whatever holds the next worker back. It is
-// said again only after something moved.
+// said again only after something moved or nothing waited any more.
 func (p *queuePass) still(ctx context.Context) error {
 	if p.dry() {
 		return nil
@@ -300,7 +300,7 @@ func (p *queuePass) still(ctx context.Context) error {
 	// The time counts while something waits, and anew after a change of the setting:
 	// the queue may have been off.
 	if len(p.next) == 0 || x.Told == nil && p.set.at != nil && p.set.at.After(x.Since) {
-		x.Since = p.now
+		x.Since, x.Told = p.now, nil // what waits later is news
 	}
 	if p.now.Sub(x.Since) < stillAfter {
 		return nil
@@ -308,9 +308,9 @@ func (p *queuePass) still(ctx context.Context) error {
 	hint := ""
 	why := p.note
 	if len(p.inWork) > p.set.newWorkerAt {
-		hint = fmt.Sprintf(": a worker made by hand gets up to %d items at once", p.set.perWorker)
-		why = fmt.Sprintf("The next worker comes only at %d. Look what holds them up: `qits work queue -o json`. "+
-			"A worker made by hand (`qits workers create`) gets up to %d items at once", p.set.newWorkerAt, p.set.perWorker)
+		hint = ": a worker made by hand gets up to " + itemCount(p.set.perWorker) + " at once"
+		why = p.nextWorker() + " Look what holds them up: `qits work queue -o json`. " +
+			"A worker made by hand (`qits workers create`) gets up to " + itemCount(p.set.perWorker) + " at once"
 	}
 	p.troubles = append(p.troubles, "Nothing was given out or finished since "+instant(x.Since)+hint)
 	if x.Told != nil {
@@ -320,7 +320,7 @@ func (p *queuePass) still(ctx context.Context) error {
 	p.did("@desk is told that %d items wait and none was given out or finished since %s.", len(p.next), instant(x.Since))
 	x.Told = &p.now
 	return p.tellDesk(ctx, oldest, strings.TrimSpace(fmt.Sprintf("Items that can start wait (%d), this one the longest, and the queue has given out and finished nothing since %s. "+
-		"%d items are in work. %s", len(p.next), instant(x.Since), len(p.inWork), why)))
+		"%s. %s", len(p.next), instant(x.Since), inWorkCount(len(p.inWork)), why)))
 }
 
 // tell writes the trouble of w to the desk, on the thread of the first open item

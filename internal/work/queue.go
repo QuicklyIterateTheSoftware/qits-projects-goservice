@@ -576,7 +576,7 @@ func (p *queuePass) end(ctx context.Context) error {
 		case w.trouble != "":
 			reason = strings.ToUpper(w.trouble[:1]) + w.trouble[1:] + "."
 		case w.had >= p.set.perWorker:
-			reason = fmt.Sprintf("It has had its %d items, and none of them is open.", p.set.perWorker)
+			reason = "It has had its " + itemCount(p.set.perWorker) + ", and none is open."
 		case len(p.next) == 0 && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
 			reason = "It has no open item, and nothing in the queue can start."
 		default:
@@ -811,7 +811,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 			p.note = noRoom + "the capacity is used up"
 			return nil, true, nil
 		}
-		p.did("A new worker is created: %d items are in work, and no worker has a free place.", len(p.inWork))
+		p.did("A new worker is created: %s, and no worker has a free place.", inWorkCount(len(p.inWork)))
 		return p.join(workspaces.Worker{Name: "the new worker", State: workspaces.WorkerStarted, CreatedAt: p.now}), false, nil
 	}
 	if at := p.stored.RefusedAt; at != nil && p.now.Before(at.Add(refusedFor)) && (room == "" || room == deref(p.stored.RefusedRoom)) {
@@ -857,7 +857,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 		}); err != nil {
 			return nil, false, err
 		}
-		p.did("%s is created: %d items are in work, and no worker has a free place.", w.Name, len(p.inWork))
+		p.did("%s is created: %s, and no worker has a free place.", w.Name, inWorkCount(len(p.inWork)))
 		return p.join(w), false, nil
 	}
 	p.note = "No further worker was created: qits-workspaces answered a new request with an old worker"
@@ -892,7 +892,7 @@ func (p *queuePass) noWork(w *queueWorker) *string {
 	case w.trouble != "":
 		why = w.trouble
 	case w.had >= p.set.perWorker:
-		why = fmt.Sprintf("it has had its %d items", p.set.perWorker)
+		why = "it has had its " + itemCount(p.set.perWorker)
 	}
 	return blankToNil(&why)
 }
@@ -911,16 +911,45 @@ func (p *queuePass) noteRefined() {
 	}
 }
 
+func itemCount(n int) string {
+	if n == 1 {
+		return "1 item"
+	}
+	return fmt.Sprintf("%d items", n)
+}
+
+func inWorkCount(n int) string {
+	if n == 1 {
+		return "1 item is in work"
+	}
+	return itemCount(n) + " are in work"
+}
+
+// nextWorker says at how many items in work the next worker is created.
+func (p *queuePass) nextWorker() string {
+	switch n := p.set.newWorkerAt; n {
+	case 0:
+		return "The next worker comes when none is."
+	case 1:
+		return "The next worker comes when 1 or none is."
+	default:
+		return fmt.Sprintf("The next worker comes when %d or fewer are.", n)
+	}
+}
+
 // report stores what the pass saw and did for the page, and logs what is new.
 func (p *queuePass) report(ctx context.Context) error {
 	p.noteRefined()
-	said := p.note != "" && !strings.Contains(deref(p.before.Note), p.note)
+	said := p.note != "" && !strings.Contains(deref(p.before.Note), strings.TrimSuffix(p.note, "."))
 	if p.note == "" && len(p.next) > 0 && len(p.inWork) > p.set.newWorkerAt {
-		p.note = fmt.Sprintf("%d in work, the next worker comes at %d", len(p.inWork), p.set.newWorkerAt)
+		p.note = inWorkCount(len(p.inWork)) + ". " + p.nextWorker()
 	}
 	notes := p.troubles
 	if p.note != "" {
 		notes = append([]string{p.note}, notes...)
+	}
+	for i := range len(notes) - 1 {
+		notes[i] = strings.TrimSuffix(notes[i], ".")
 	}
 	note := strings.Join(notes, ". ")
 	out := apigen.WorkQueue{Mode: p.mode, PassedAt: &p.now, Settings: p.set.shown(), Open: int32(len(p.inWork)), Note: blankToNil(&note),

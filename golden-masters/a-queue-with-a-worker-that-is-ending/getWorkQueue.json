@@ -10,7 +10,7 @@
     "startAt": "REPORTED"
   },
   "open": 1,
-  "note": "1 in work, the next worker comes at 0",
+  "note": "1 item is in work. The next worker comes when none is.",
   "items": [
     {
       "qualifiedId": "contract-00000001-1",
