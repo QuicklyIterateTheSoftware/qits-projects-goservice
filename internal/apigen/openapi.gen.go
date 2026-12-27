@@ -1538,7 +1538,7 @@ type NamedAgentRefusal struct {
 
 // NamedAgents is the document's schema.
 type NamedAgents struct {
-	// Every named agent of the project, the desk first
+	// Every named agent, the desk first
 	Agents []NamedAgent `json:"agents"`
 }
 
@@ -2194,12 +2194,15 @@ type RefinementDto struct {
 	// The name of the project's wrapper repository.
 	RepositoryName *string `json:"repositoryName"`
 	Label          string  `json:"label"`
-	RuntimeStatus  string  `json:"runtimeStatus"`
-	RuntimeError   *string `json:"runtimeError"`
-	AgentActivity  *string `json:"agentActivity"`
-	CreatedAt      Instant `json:"createdAt"`
-	SessionID      *string `json:"sessionId"`
-	CommandID      *string `json:"commandId"`
+	// STOPPED, STARTING, RUNNING or FAILED; FAILED also while qits-workspaces did not take the
+	// room's agent, which is asked for again within a minute
+	RuntimeStatus string `json:"runtimeStatus"`
+	// Why the session is not up, where that is known.
+	RuntimeError  *string `json:"runtimeError"`
+	AgentActivity *string `json:"agentActivity"`
+	CreatedAt     Instant `json:"createdAt"`
+	SessionID     *string `json:"sessionId"`
+	CommandID     *string `json:"commandId"`
 	// The session's agent at qits-workspaces while that service runs it, else absent: its
 	// terminal and chat are under /workspaces/agent/{agentId}/
 	AgentID string `json:"agentId,omitempty"`
@@ -4214,8 +4217,8 @@ func CreatePitch201(body PitchDetail) CreatePitchAnswer {
 // CreatePitch401 answers 401. Not Authorized
 func CreatePitch401() CreatePitchAnswer { return CreatePitchAnswer{apicall.Empty(401)} }
 
-// CreatePitch403 answers 403. A caller that is not a named agent of the project, whatever its
-// roles
+// CreatePitch403 answers 403. A caller that is neither a named agent of the project nor the
+// platform's UI builder, whatever its roles
 func CreatePitch403(body Refusal) CreatePitchAnswer {
 	return CreatePitchAnswer{apicall.JSON(403, body)}
 }
@@ -5884,9 +5887,9 @@ func EnsureRefinementSession404(body Refusal) EnsureRefinementSessionAnswer {
 	return EnsureRefinementSessionAnswer{apicall.JSON(404, body)}
 }
 
-// EnsureRefinementSession409 answers 409. REFINEMENT_SESSIONS_FULL: the project already runs
-// as many refinement sessions as qits.projects.refinement-sessions-max allows; the message
-// names them
+// EnsureRefinementSession409 answers 409. REFINEMENT_SESSIONS_FULL: the platform already runs
+// as many refinement sessions, of all projects, as qits.projects.refinement-sessions-max
+// allows; the message names them
 func EnsureRefinementSession409(body Refusal) EnsureRefinementSessionAnswer {
 	return EnsureRefinementSessionAnswer{apicall.JSON(409, body)}
 }
@@ -8352,8 +8355,8 @@ func StartWorkRefinement404(body Refusal) StartWorkRefinementAnswer {
 }
 
 // StartWorkRefinement409 answers 409. The entity cannot be refined now, or
-// REFINEMENT_SESSIONS_FULL: the project already runs as many refinement sessions as
-// qits.projects.refinement-sessions-max allows
+// REFINEMENT_SESSIONS_FULL: the platform already runs as many refinement sessions, of all
+// projects, as qits.projects.refinement-sessions-max allows
 func StartWorkRefinement409(body Refusal) StartWorkRefinementAnswer {
 	return StartWorkRefinementAnswer{apicall.JSON(409, body)}
 }
@@ -8928,7 +8931,7 @@ func RegisterProjectController(mux apicall.Mux, h ProjectControllerEndpoints, ga
 // ProjectAgentsControllerEndpoints are the operations of the tag Project Agents Controller.
 type ProjectAgentsControllerEndpoints interface {
 	// ListAgents answers GET /projects/api/projects/{projectId}/agents.
-	// The project's named agents: the desk, then every other, prompted or not
+	// The platform's named agents: the desk, then every other, prompted or not
 	ListAgents(ctx context.Context, call ListAgentsCall) (ListAgentsAnswer, error)
 	// GetAgentLastAnswer answers GET /projects/api/projects/{projectId}/agents/{name}/last-answer.
 	// The last answer a named agent gave
@@ -8991,11 +8994,11 @@ func RegisterProjectEventsController(mux apicall.Mux, h ProjectEventsControllerE
 // ProjectFrontDeskControllerEndpoints are the operations of the tag Project Front Desk Controller.
 type ProjectFrontDeskControllerEndpoints interface {
 	// GetFrontDeskLastAnswer answers GET /projects/api/projects/{projectId}/front-desk/last-answer.
-	// The last answer the project's front desk gave
+	// The last answer the platform's front desk gave
 	// It is raw: qits-workspaces' answer goes on as it came
 	GetFrontDeskLastAnswer(w http.ResponseWriter, r *http.Request)
 	// PromptFrontDesk answers POST /projects/api/projects/{projectId}/front-desk/prompt.
-	// Hand the project's front desk a prompt
+	// Hand the platform's front desk a prompt
 	// It is raw: qits-workspaces' answer goes on as it came
 	PromptFrontDesk(w http.ResponseWriter, r *http.Request)
 }

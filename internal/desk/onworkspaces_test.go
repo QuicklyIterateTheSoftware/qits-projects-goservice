@@ -24,6 +24,8 @@ type runner struct {
 	projects []string
 	// sessions are the sessions it reports by agent, else the one it was given.
 	sessions map[string]string
+	// refuses are the projects whose statements fail, skips the agents it leaves out of its answer.
+	refuses, skips map[string]bool
 }
 
 func (r *runner) WantProjectAgents(_ context.Context, project string, want workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
@@ -33,9 +35,15 @@ func (r *runner) WantProjectAgents(_ context.Context, project string, want works
 	if r.err != nil {
 		return nil, r.err
 	}
+	if r.refuses[project] {
+		return nil, errors.New("refused")
+	}
 	r.wanted = append(r.wanted, want)
 	var out []workspaces.RunningAgent
 	for _, a := range want.Agents {
+		if r.skips[a.Name] {
+			continue
+		}
 		session, command := a.SessionID, "cmd-"+a.Name
 		if s := r.sessions[a.Name]; s != "" {
 			session = s
@@ -79,8 +87,8 @@ func (r *runner) last() (map[string]workspaces.ProjectAgent, int) {
 func elsewhere(r desk.Runner) func(*fixture) func(*app.Deps) {
 	return func(*fixture) func(*app.Deps) {
 		return func(d *app.Deps) {
-			name := "alpha-alpha"
-			d.Githost = &testkit.Githost{Repos: []githost.Repository{{ID: "repo-1", ProjectSlug: "alpha", Name: &name}}}
+			name := "qits-qits"
+			d.Githost = &testkit.Githost{Repos: []githost.Repository{{ID: "repo-1", ProjectSlug: "qits", Name: &name}}}
 			d.Desk.(*desk.Service).Runner = r
 		}
 	}
@@ -88,7 +96,7 @@ func elsewhere(r desk.Runner) func(*fixture) func(*app.Deps) {
 
 func (f *fixture) alwaysOn(delivery bool) {
 	f.t.Helper()
-	f.sql("update project set front_desk_lifecycle = 'ALWAYS_ON', delivery_enabled = $1 where id = 'p-alpha'", delivery)
+	f.sql("update project set front_desk_lifecycle = 'ALWAYS_ON', delivery_enabled = $1 where id = 'p-qits'", delivery)
 }
 
 func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
@@ -98,10 +106,10 @@ func TestAProjectRunsItsDeskInQitsWorkspaces(t *testing.T) {
 	f.svc.Pass(bg)
 	got, _ := r.last()
 	d := got["desk"]
-	if len(got) != 1 || d.State != "RUNNING" || d.Surface != "project.work" || d.Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "alpha"}) {
+	if len(got) != 1 || d.State != "RUNNING" || d.Surface != "project.work" || d.Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "qits"}) {
 		t.Fatalf("told %+v", got)
 	}
-	if r.wanted[0].RepositoryName != "alpha-alpha" || r.wanted[0].ProjectSlug != "alpha" {
+	if r.wanted[0].RepositoryName != "qits-qits" || r.wanted[0].ProjectSlug != "qits" {
 		t.Fatalf("told %+v", r.wanted[0])
 	}
 	// Delivery goes off: the desk loses its rights with the same statement.
@@ -147,14 +155,14 @@ func TestTheSessionOfADeskElsewhereIsKeptHere(t *testing.T) {
 // The statement names the project by its slug and a room's work item by its qualified id; the room
 // itself keeps its number. What is reported comes back to the room by its technical id.
 func TestTheStatementNamesItsAgentsReadably(t *testing.T) {
-	r := &runner{sessions: map[string]string{"refinement-alpha-7": "room-session"}}
+	r := &runner{sessions: map[string]string{"refinement-qits-7": "room-session"}}
 	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
 	f.sql(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, created_at, updated_at)
-		values ('e-1', 'p-alpha', 'TICKET', 7, 'Export', 'e-1', 'p-alpha', 'REPORTED', now(), now())`)
-	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at) values ('p-alpha', 'e-1', 'r', 'l', now(), now())`)
-	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-alpha', 'e-gone', 'r', 'l', now())`)
-	f.sql(`insert into named_agent (project_id, name, surface, last_demand_at) values ('p-alpha', 'ui-builder', 'project.ui-builder', now())
+		values ('e-1', 'p-qits', 'TICKET', 7, 'Export', 'e-1', 'p-qits', 'REPORTED', now(), now())`)
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at) values ('p-qits', 'e-1', 'r', 'l', now(), now())`)
+	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-qits', 'e-gone', 'r', 'l', now())`)
+	f.sql(`insert into named_agent (project_id, name, surface, last_demand_at) values ('p-qits', 'ui-builder', 'project.ui-builder', now())
 		on conflict (project_id, name) do update set last_demand_at = now()`)
 	f.svc.Pass(bg)
 	room, err := f.q.GetRefinementByEntity(bg, "e-1")
@@ -162,10 +170,10 @@ func TestTheStatementNamesItsAgentsReadably(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := r.last()
-	if len(got) != 3 || r.projects[0] != "alpha" ||
-		got["desk"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "alpha"}) ||
-		got["ui-builder"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindNamedAgent, Context: "alpha"}) ||
-		got["refinement-alpha-7"].Token != (workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: fmt.Sprint(room.ID), Entity: "alpha-7"}) {
+	if len(got) != 3 || r.projects[0] != "qits" ||
+		got["desk"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "qits"}) ||
+		got["ui-builder"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindNamedAgent, Context: "qits"}) ||
+		got["refinement-qits-7"].Token != (workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: fmt.Sprint(room.ID), Entity: "qits-7"}) {
 		t.Fatalf("told %v: %+v", r.projects, got)
 	}
 	if room.SessionID == nil || *room.SessionID != "room-session" {

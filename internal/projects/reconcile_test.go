@@ -288,3 +288,34 @@ func TestDeliveryOfAnotherProjectIsIgnored(t *testing.T) {
 		t.Fatal(log.String())
 	}
 }
+
+// The platform has one front desk (qits-5404): another project's
+// front_desk.lifecycle is valid, says so in the log, is stored as the default
+// and starts nothing.
+func TestLifecycleOfAnotherProjectIsIgnored(t *testing.T) {
+	gh := &testkit.Githost{}
+	var log bytes.Buffer
+	env := testkit.StartWith(t, func(d *app.Deps) {
+		d.Githost = gh
+		d.Log = slog.New(slog.NewTextHandler(&log, nil))
+	})
+	create(t, env, "Qits", "qits")
+	p := create(t, env, "Other", "other")
+	q := store.New(env.Deps.DB)
+	// As it was stored before.
+	if _, err := env.Deps.DB.Exec(context.Background(), "update project set front_desk_lifecycle = 'ALWAYS_ON' where id = $1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	gh.AddWrapper("other", "front_desk:\n  lifecycle: ALWAYS_ON\n")
+	reconcile(t, env, p.ID)
+	if row, err := q.GetProject(context.Background(), p.ID); err != nil || row.FrontDeskLifecycle != "ON_DEMAND" {
+		t.Fatalf("stored: %+v %v", row, err)
+	}
+	var desks int
+	if err := env.Deps.DB.QueryRow(context.Background(), "select count(*) from front_desk").Scan(&desks); err != nil || desks != 0 {
+		t.Fatal(desks, err)
+	}
+	if !strings.Contains(log.String(), "front_desk.lifecycle of project.yml is ignored") || strings.Contains(log.String(), "front_desk.delivery of") {
+		t.Fatal(log.String())
+	}
+}

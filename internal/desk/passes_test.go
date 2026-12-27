@@ -43,9 +43,9 @@ func TestWaitingCallersShareOnePass(t *testing.T) {
 	// While the first statement is on its way, five ask for the UI builder.
 	answered := make(chan error, 5)
 	for range 5 {
-		go func() { answered <- f.svc.StartAgent(bg, "p-alpha", desk.UIBuilder) }()
+		go func() { answered <- f.svc.StartAgent(bg, desk.UIBuilder) }()
 	}
-	waitFor(t, "all five wait", func() bool { return f.svc.PassWaiters("p-alpha") == 5 })
+	waitFor(t, "all five wait", func() bool { return f.svc.PassWaiters() == 5 })
 	r.through <- struct{}{}
 	<-first
 	<-r.asked
@@ -72,8 +72,8 @@ func TestACallerThatGivesUpDoesNotWait(t *testing.T) {
 	f.alwaysOn(true)
 	for name, call := range map[string]func(context.Context){
 		"the keeper":         f.svc.Pass,
-		"a room":             func(ctx context.Context) { f.svc.RoomsChanged(ctx, "p-alpha") },
-		"a project's change": func(ctx context.Context) { f.svc.ProjectChanged(ctx, "p-alpha") },
+		"a room":             func(ctx context.Context) { f.svc.RoomsChanged(ctx, "p-qits") },
+		"a project's change": func(ctx context.Context) { f.svc.ProjectChanged(ctx, "p-qits") },
 	} {
 		_, before := r.last()
 		ctx, cancel := context.WithCancel(bg)

@@ -118,7 +118,7 @@ type Service struct {
 	D *app.Deps
 	// Sources in Order, then ID.
 	Sources []Source
-	// Prompter types into a project's desk; nil types nothing.
+	// Prompter types into the platform's desk; nil types nothing.
 	Prompter Prompter
 	// Issues files an issue when a window never reached the desk; nil
 	// files none.

@@ -23,6 +23,7 @@ select * from runner_agent where project_id = @project_id and token_subject = @t
 select * from runner_agent where token_subject = @token_subject::text order by project_id, name limit 1;
 
 -- name: ListRunnerAgentsNamed :many
--- The agents of these names, of the projects whose agents qits-workspaces runs (qits-5418).
+-- The project's agents of these names, while qits-workspaces runs its agents (qits-5418).
 select a.name, a.agent_id from runner_agent a join front_desk d on d.project_id = a.project_id
-where a.name = any(@names::text[]) and d.on_workspaces;
+    join project p on p.id = a.project_id
+where p.slug = @project_slug and a.name = any(@names::text[]) and d.on_workspaces;

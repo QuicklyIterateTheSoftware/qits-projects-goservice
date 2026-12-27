@@ -85,7 +85,7 @@ func moved(t *testing.T) (*fixture, *live) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		for _, p := range l.projects {
-			if p != "alpha" {
+			if p != "qits" {
 				t.Errorf("asked for the project %q", p)
 			}
 		}
@@ -98,33 +98,33 @@ func moved(t *testing.T) (*fixture, *live) {
 func TestATriggerIsDeliveredOnceTheDesksSessionTookIt(t *testing.T) {
 	f, l := moved(t)
 	p := desk.Prompter{S: f.svc}
-	if o := p.Prompt(bg, "p-alpha", "desk trigger w-1: look"); o.Kind != desktriggers.PromptTaken {
+	if o := p.Prompt(bg, "p-qits", "desk trigger w-1: look"); o.Kind != desktriggers.PromptTaken {
 		t.Fatalf("%+v", o)
 	}
 	if got := l.told["id-desk"]; len(got) != 1 || got[0] != "desk trigger w-1: look" {
 		t.Fatalf("the desk was told %v", got)
 	}
 	l.unheard = true
-	if r := p.Turn(bg, "p-alpha"); r.Unknown || r.TakenAt != nil {
+	if r := p.Turn(bg, "p-qits"); r.Unknown || r.TakenAt != nil {
 		t.Fatalf("still to be heard, it reads %+v", r)
 	}
 	// Idle and not taking it: since when, so that the sweep can file the outage. A busy desk gets to it.
 	since := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	l.idle = &since
-	if r := p.Turn(bg, "p-alpha"); r.IdleSince == nil || !r.IdleSince.Equal(since) {
+	if r := p.Turn(bg, "p-qits"); r.IdleSince == nil || !r.IdleSince.Equal(since) {
 		t.Fatalf("idle, it reads %+v", r)
 	}
 	l.activity = "BUSY"
-	if r := p.Turn(bg, "p-alpha"); r.IdleSince != nil || r.TakenAt != nil {
+	if r := p.Turn(bg, "p-qits"); r.IdleSince != nil || r.TakenAt != nil {
 		t.Fatalf("busy, it reads %+v", r)
 	}
 	l.unheard, l.activity = false, ""
-	if r := p.Turn(bg, "p-alpha"); r.TakenAt == nil {
+	if r := p.Turn(bg, "p-qits"); r.TakenAt == nil {
 		t.Fatalf("heard, it reads %+v", r)
 	}
 	// Not known is neither: nothing is counted as delivered on a guess.
 	l.err = errors.New("not reachable")
-	if r := p.Turn(bg, "p-alpha"); !r.Unknown || r.TakenAt != nil {
+	if r := p.Turn(bg, "p-qits"); !r.Unknown || r.TakenAt != nil {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -152,12 +152,12 @@ func TestADeskElsewhereIsIdleSinceItsTurnEnded(t *testing.T) {
 		{"held back by a half-typed prompt", "IDLE", &since, true, false},
 	} {
 		l.activity, l.idle, l.unheard = c.activity, c.since, c.unheard
-		if r := p.Rest(bg, "p-alpha"); r.Idle != c.want || r.Idle && r.Since != c.since {
+		if r := p.Rest(bg, "p-qits"); r.Idle != c.want || r.Idle && r.Since != c.since {
 			t.Errorf("%s: %+v", c.name, r)
 		}
 	}
 	l.activity, l.idle, l.unheard, l.err = "IDLE", &since, false, errors.New("not reachable")
-	if r := p.Rest(bg, "p-alpha"); r.Idle {
+	if r := p.Rest(bg, "p-qits"); r.Idle {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -174,7 +174,7 @@ func TestATriggerThatWasNotTakenIsOwedStill(t *testing.T) {
 		"malformed":  {&workspaces.Refused{Status: 400, Message: "no text"}, desktriggers.PromptInvalid},
 	} {
 		l.tellErr = c.err
-		if o := p.Prompt(bg, "p-alpha", "x"); o.Kind != c.want {
+		if o := p.Prompt(bg, "p-qits", "x"); o.Kind != c.want {
 			t.Errorf("%s: %+v", name, o)
 		}
 	}
@@ -183,12 +183,12 @@ func TestATriggerThatWasNotTakenIsOwedStill(t *testing.T) {
 func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	f, l := moved(t)
 	l.activity = "BUSY"
-	got := f.must(200, "GET", "/projects/p-alpha/agents/desk/last-answer", f.admin, nil)
+	got := f.must(200, "GET", "/projects/p-qits/agents/desk/last-answer", f.admin, nil)
 	if got["text"] != "desk said this" || got["state"] != "BUSY" || got["commandId"] != "cmd-desk" {
 		t.Fatalf("%v", got)
 	}
 	// Queued until its session took it, and the answer names the command it goes to.
-	code, raw := f.env.Call(t, "POST", api+"/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
+	code, raw := f.env.Call(t, "POST", api+"/projects/p-qits/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
 	if code != 200 || string(raw) != `{"commandId":"cmd-desk","state":"BUSY","delivered":false,"queued":true,"position":null}` {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -197,14 +197,14 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 		t.Fatalf("told %v", l.told)
 	}
 	// Asked for, the ui-builder is wanted, and told at once: qits-workspaces keeps it until it is up.
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
 	if got := l.told["id-ui-builder"]; len(got) != 1 || got[0] != "draw" {
 		t.Fatalf("told %v", l.told)
 	}
 	if row := f.row(); row.Desired != desk.Running || !row.OnWorkspaces {
 		t.Fatalf("the desk is %+v", row)
 	}
-	agents := f.must(200, "GET", "/projects/p-alpha/agents", f.admin, nil)["agents"].([]any)
+	agents := f.must(200, "GET", "/projects/p-qits/agents", f.admin, nil)["agents"].([]any)
 	for _, a := range agents {
 		if v := a.(map[string]any); v["state"] != "BUSY" || v["agentId"] != "id-"+v["name"].(string) {
 			t.Errorf("%v", v)
@@ -214,22 +214,22 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 		t.Fatalf("%v", agents)
 	}
 	// A room is found by its item, in any spelling; one without an agent has none.
-	f.sql("insert into runner_agent (project_id, name, agent_id) values ('p-alpha', 'refinement-alpha-7', 'id-room')")
-	if got := f.svc.RoomAgent(bg, "p-alpha", "Alpha-7"); got == nil || *got != "id-room" {
+	f.sql("insert into runner_agent (project_id, name, agent_id) values ('p-qits', 'refinement-qits-7', 'id-room')")
+	if got := f.svc.RoomAgent(bg, "p-qits", "Qits-7"); got == nil || *got != "id-room" {
 		t.Fatalf("the room's agent is %v", got)
 	}
-	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-8"); got != nil {
+	if got := f.svc.RoomAgent(bg, "p-qits", "qits-8"); got != nil {
 		t.Fatalf("a room without an agent has %v", *got)
 	}
-	if got := f.svc.RoomAgents(bg, []string{"Alpha-7", "alpha-8"}); len(got) != 1 || got["Alpha-7"] != "id-room" {
+	if got := f.svc.RoomAgents(bg, []string{"Qits-7", "qits-8"}); len(got) != 1 || got["Qits-7"] != "id-room" {
 		t.Fatalf("the rooms' agents are %v", got)
 	}
 	// Not told of its agents, qits-workspaces runs none of them.
-	f.sql("update front_desk set on_workspaces = false where project_id = 'p-alpha'")
-	if got := f.svc.RoomAgent(bg, "p-alpha", "alpha-7"); got != nil {
+	f.sql("update front_desk set on_workspaces = false where project_id = 'p-qits'")
+	if got := f.svc.RoomAgent(bg, "p-qits", "qits-7"); got != nil {
 		t.Fatalf("a room nobody runs has %v", *got)
 	}
-	if got := f.svc.RoomAgents(bg, []string{"alpha-7"}); len(got) != 0 {
+	if got := f.svc.RoomAgents(bg, []string{"qits-7"}); len(got) != 0 {
 		t.Fatalf("rooms nobody runs have %v", got)
 	}
 }
@@ -237,15 +237,15 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 func TestTheAgentsElsewhereAreKnownByTheirTokens(t *testing.T) {
 	f, _ := moved(t)
 	named := f.env.Deps.NamedAgents
-	if name, ok := named.Resolve(bg, "p-alpha", "tok-desk-elsewhere"); !ok || name != "desk" {
+	if name, ok := named.Resolve(bg, "p-qits", "tok-desk-elsewhere"); !ok || name != "desk" {
 		t.Fatalf("the desk is %q %v", name, ok)
 	}
-	if name, ok := named.Resolve(bg, "p-alpha", "tok-somebody"); ok {
+	if name, ok := named.Resolve(bg, "p-qits", "tok-somebody"); ok {
 		t.Fatalf("a stranger is %q", name)
 	}
 	// Its desk deleted, the token is nobody's.
-	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
-	if name, ok := named.Resolve(bg, "p-alpha", "tok-desk-elsewhere"); ok {
+	f.env.Deps.Desks().ProjectDeleting(bg, "p-qits")
+	if name, ok := named.Resolve(bg, "p-qits", "tok-desk-elsewhere"); ok {
 		t.Fatalf("a token of an agent that is gone is %q", name)
 	}
 }
@@ -254,13 +254,13 @@ func TestTheAgentsElsewhereAreKnownByTheirTokens(t *testing.T) {
 func TestAPromptIsTakenWhateverIsReadAfter(t *testing.T) {
 	f, l := moved(t)
 	l.err = errors.New("not reachable")
-	got := f.must(200, "POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
+	got := f.must(200, "POST", "/projects/p-qits/front-desk/prompt", f.admin, map[string]string{"text": "hello"})
 	if got["commandId"] != nil || got["state"] != "STARTING" || got["queued"] != true || len(l.told["id-desk"]) != 1 {
 		t.Fatal(got, l.told)
 	}
 	for want, err := range map[int]error{409: &workspaces.Refused{Status: 409, Message: "removed"}, 503: errors.New("connection reset")} {
 		l.tellErr = err
-		if code, body := f.call("POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]string{"text": "hello"}); code != want {
+		if code, body := f.call("POST", "/projects/p-qits/front-desk/prompt", f.admin, map[string]string{"text": "hello"}); code != want {
 			t.Error(want, code, body)
 		}
 	}
@@ -270,8 +270,8 @@ func TestAPromptIsTakenWhateverIsReadAfter(t *testing.T) {
 func TestASweepWithoutADesk(t *testing.T) {
 	f := setup(t)
 	p := desk.Prompter{S: f.svc}
-	if p.Rest(bg, "p-alpha").Idle || !p.Turn(bg, "p-alpha").Unknown ||
-		p.Prompt(bg, "p-alpha", "x").Kind != desktriggers.PromptUnreachable {
+	if p.Rest(bg, "p-qits").Idle || !p.Turn(bg, "p-qits").Unknown ||
+		p.Prompt(bg, "p-qits", "x").Kind != desktriggers.PromptUnreachable {
 		t.Fatal("a desk that does not run is read")
 	}
 }

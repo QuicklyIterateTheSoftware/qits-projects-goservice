@@ -42,6 +42,16 @@ where project_id = $1 and name = $2 and (session_id is null or session_id <> $3)
 -- name: DeleteNamedAgents :execrows
 delete from named_agent where project_id = $1;
 
+-- name: ListLeftDesks :many
+-- The projects other than the platform's own that still have a desk, a named agent or an agent of
+-- qits-workspaces: each project had its own until qits-5404.
+select p.id, p.slug, coalesce(d.on_workspaces, false)::bool as on_workspaces, d.session_id
+from project p left join front_desk d on d.project_id = p.id
+where p.id <> @home and (d.project_id is not null
+    or exists (select 1 from named_agent n where n.project_id = p.id)
+    or exists (select 1 from runner_agent a where a.project_id = p.id))
+order by p.slug, p.id;
+
 -- name: ListDeskTriggerWindows :many
 -- A project's windows, newest first.
 select id, project_id, opened_at, state, message, closed_at, attempts, last_attempt_at, last_status,

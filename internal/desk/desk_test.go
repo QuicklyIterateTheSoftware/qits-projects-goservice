@@ -51,7 +51,7 @@ type fixture struct {
 	admin string
 }
 
-// setup runs the service with project p-alpha (slug alpha); no Runner runs its
+// setup runs the service with the platform's project p-qits (slug qits); no Runner runs its
 // agents unless a configure says so.
 func setup(t *testing.T, configure ...func(f *fixture) func(*app.Deps)) *fixture {
 	t.Helper()
@@ -65,7 +65,7 @@ func setup(t *testing.T, configure ...func(f *fixture) func(*app.Deps)) *fixture
 	})
 	f.svc = f.env.Deps.Desk.(*desk.Service)
 	f.q = store.New(f.env.Deps.DB)
-	if err := f.q.InsertProject(bg, store.InsertProjectParams{ID: "p-alpha", Name: "alpha", Slug: "alpha"}); err != nil {
+	if err := f.q.InsertProject(bg, store.InsertProjectParams{ID: "p-qits", Name: "qits", Slug: "qits"}); err != nil {
 		t.Fatal(err)
 	}
 	f.admin = f.env.Idp.Person(t, "qits:admin")
@@ -100,7 +100,7 @@ func (f *fixture) must(want int, method, path, bearer string, body any) map[stri
 
 func (f *fixture) row() store.FrontDesk {
 	f.t.Helper()
-	row, err := f.q.GetFrontDesk(bg, "p-alpha")
+	row, err := f.q.GetFrontDesk(bg, "p-qits")
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -115,13 +115,13 @@ func (f *fixture) deskToken(project string) string {
 // ensure asks for the desk through its named agent's door.
 func (f *fixture) ensure() {
 	f.t.Helper()
-	f.must(200, "POST", "/projects/p-alpha/agents/desk/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/desk/start", f.admin, nil)
 }
 
 // desired is the desk's desired state; "" for a project without a desk.
 func (f *fixture) desired() string {
 	f.t.Helper()
-	row, err := f.q.GetFrontDesk(bg, "p-alpha")
+	row, err := f.q.GetFrontDesk(bg, "p-qits")
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ""
 	}
@@ -144,15 +144,21 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 func TestARefinementRoomWantsTheDesk(t *testing.T) {
 	f := setup(t)
-	for _, project := range []string{"p-alpha", "p-nope"} {
+	for _, project := range []string{"p-qits", "p-nope"} {
 		f.env.Deps.Desks().RoomsChanged(bg, project)
 		if row, err := f.q.GetFrontDesk(bg, project); !errors.Is(err, pgx.ErrNoRows) {
 			t.Fatal("no room and no project makes a desk", project, row, err)
 		}
 	}
-	// A room's demand wants the desk up.
-	f.sql("insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at) values ('p-alpha', 'e', 'r', 'l', now(), now())")
-	f.env.Deps.Desks().RoomsChanged(bg, "p-alpha")
+	// A room's demand wants the desk up, once the room has an item to be named by.
+	f.sql("insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at) values ('p-qits', 'e', 'r', 'l', now(), now())")
+	f.env.Deps.Desks().RoomsChanged(bg, "p-qits")
+	if got := f.desired(); got != "" {
+		t.Fatal("a room without its item wants nothing", got)
+	}
+	f.sql("delete from refinement")
+	f.roomIn("qits", 1)
+	f.env.Deps.Desks().RoomsChanged(bg, "p-qits")
 	if f.row().Desired != desk.Running {
 		t.Fatal("a room in use wants the desk")
 	}
@@ -169,34 +175,35 @@ func TestADeskAbsentWantedStoppedRemoved(t *testing.T) {
 		t.Fatal(row)
 	}
 	f.sql("update front_desk set last_demand_at = null")
-	f.env.Deps.Desks().RoomsChanged(bg, "p-alpha")
+	f.env.Deps.Desks().RoomsChanged(bg, "p-qits")
 	if got := f.desired(); got != desk.Stopped {
 		t.Fatal(got)
 	}
 	// The project goes: its desk goes.
-	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
+	f.env.Deps.Desks().ProjectDeleting(bg, "p-qits")
 	if got := f.desired(); got != "" {
 		t.Fatal(got)
 	}
 	// Removing what is gone is quiet.
-	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
+	f.env.Deps.Desks().ProjectDeleting(bg, "p-qits")
 }
 
 func TestDeletingAProjectRemovesItsDesk(t *testing.T) {
 	f := setup(t)
 	f.ensure()
-	f.must(200, "DELETE", "/projects/p-alpha", f.admin, nil)
-	if _, err := f.q.GetFrontDesk(bg, "p-alpha"); err == nil {
+	f.must(200, "DELETE", "/projects/p-qits", f.admin, nil)
+	if _, err := f.q.GetFrontDesk(bg, "p-qits"); err == nil {
 		t.Fatal("the desk went with its project")
 	}
 }
 
-func TestAProjectWithoutASlugHasNoDesk(t *testing.T) {
+// A project without a slug has no wrapper repository, and needs none for the one desk.
+func TestAProjectWithoutASlugReachesTheDesk(t *testing.T) {
 	f := setup(t)
 	f.sql("insert into project (id, name, slug) values ('p-noslug', 'noslug', '')")
-	if code, body := f.call("POST", "/projects/p-noslug/agents/desk/start", f.admin, nil); code != 409 ||
-		!strings.Contains(body["message"].(string), "has no slug") {
-		t.Fatal(code, body)
+	f.must(200, "POST", "/projects/p-noslug/agents/desk/start", f.admin, nil)
+	if f.row().Desired != desk.Running || f.left("p-noslug") != 0 {
+		t.Fatal(f.row())
 	}
 }
 
@@ -204,16 +211,16 @@ func TestAProjectWithoutASlugHasNoDesk(t *testing.T) {
 // once and then every interval, until its context ends.
 func TestTheKeeperKeepsTheDesks(t *testing.T) {
 	off := setup(t)
-	off.sql("update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-alpha'")
+	off.sql("update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-qits'")
 	off.svc.Keep(bg, time.Millisecond) // returns at once
 	off.svc.Pass(bg)
-	if _, err := off.q.GetFrontDesk(bg, "p-alpha"); err == nil {
+	if _, err := off.q.GetFrontDesk(bg, "p-qits"); err == nil {
 		t.Fatal("no pass makes a desk nobody runs")
 	}
 
 	r := &runner{}
 	on := setup(t, elsewhere(r))
-	on.sql("update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-alpha'")
+	on.sql("update project set front_desk_lifecycle = 'ALWAYS_ON' where id = 'p-qits'")
 	on.sql("insert into project (id, name, slug) values ('p-noslug', 'noslug', '')")
 	ctx, cancel := context.WithCancel(bg)
 	stopped := make(chan struct{})

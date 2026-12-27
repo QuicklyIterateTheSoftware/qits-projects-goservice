@@ -51,7 +51,7 @@ type triggerLine struct {
 	at                                 time.Time
 }
 
-// The agents of a project that qits-workspaces runs (qits-4855).
+// The agents that qits-workspaces runs (qits-4855).
 const (
 	runnerDesk    = "48550000-0000-4000-8000-000000000001"
 	runnerBuilder = "48550000-0000-4000-8000-000000000002"
@@ -80,8 +80,16 @@ func (e elsewhere) WantProjectAgents(context.Context, string, workspaces.Project
 	return e.agents, nil
 }
 
-// runs makes a fake qits-workspaces run the project's desk and UI builder.
-func (b *backend) runs(projectID string, names ...string) {
+// home is the platform's own project, whose workspace runs the desk, the UI builder and the rooms of
+// all projects (qits-5404).
+func (b *backend) home() string {
+	b.sql("insert into project (id, name, slug) values ('p-home', 'qits', 'qits') on conflict do nothing")
+	return "p-home"
+}
+
+// runs makes a fake qits-workspaces run the desk and the UI builder.
+func (b *backend) runs(names ...string) {
+	home := b.home()
 	ids := map[string]string{"desk": runnerDesk, "ui-builder": runnerBuilder}
 	e := elsewhere{texts: map[string]string{"desk": "Two tickets are ready for dev.",
 		"ui-builder": "Pitched one snapshot: the header without its banner."}}
@@ -91,10 +99,10 @@ func (b *backend) runs(projectID string, names ...string) {
 	}
 	b.deskOf().Runner = e
 	for _, name := range names {
-		b.sql("insert into runner_agent (project_id, name, agent_id) values ($1, $2, $3)", projectID, name, ids[name])
+		b.sql("insert into runner_agent (project_id, name, agent_id) values ($1, $2, $3)", home, name, ids[name])
 	}
 	b.sql(`insert into front_desk (project_id, desired, on_workspaces) values ($1, 'RUNNING', true)
-		on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, projectID)
+		on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, home)
 }
 
 func init() {
@@ -109,8 +117,8 @@ func init() {
 			b.deskOf().Runner = elsewhere{agents: []workspaces.RunningAgent{agent(runnerDesk, "desk"),
 				agent(runnerBuilder, "ui-builder"), agent(runnerRoom, "refinement-"+qid)}}
 			b.sql(`insert into front_desk (project_id, desired, on_workspaces) values ($1, 'RUNNING', true)
-				on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, project)
-			b.sql(`insert into runner_agent (project_id, name, agent_id) values ($1, $2, $3)`, project, "refinement-"+qid, runnerRoom)
+				on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, b.home())
+			b.sql(`insert into runner_agent (project_id, name, agent_id) values ($1, $2, $3)`, b.home(), "refinement-"+qid, runnerRoom)
 			b.sql(`update refinement set session_state = 'RUNNING', session_id = 'refinement-session-1',
 				session_command_id = 'refinement-command-1' where project_id = $1`, project)
 			delete(s.params, "designId")
@@ -119,13 +127,13 @@ func init() {
 		"a-project-whose-front-desk-is-running": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
-			b.runs(p.id, "desk")
+			b.runs("desk")
 			return seeded{params("projectId", p.id), []string{tok}}
 		},
 		"a-project-whose-named-agent-is-running": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
-			b.runs(p.id, "desk", "ui-builder")
+			b.runs("desk", "ui-builder")
 			return seeded{params("projectId", p.id, "name", "ui-builder"), []string{tok}}
 		},
 		"a-project-whose-desk-received-a-trigger-message": func(t testing.TB, b *backend, state string) seeded {

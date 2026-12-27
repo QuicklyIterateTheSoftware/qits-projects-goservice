@@ -13,7 +13,7 @@ import (
 func (f *fixture) agents() map[string]map[string]any {
 	f.t.Helper()
 	out := map[string]map[string]any{}
-	for _, a := range f.must(200, "GET", "/projects/p-alpha/agents", f.admin, nil)["agents"].([]any) {
+	for _, a := range f.must(200, "GET", "/projects/p-qits/agents", f.admin, nil)["agents"].([]any) {
 		m := a.(map[string]any)
 		out[m["name"].(string)] = m
 	}
@@ -42,7 +42,7 @@ func TestTheAgentsBeforeTheyRun(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Starting the UI builder wants the desk and the agent: both read STARTING.
-	started := f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	started := f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	if started["state"] != "STARTING" || started["name"] != "ui-builder" {
 		t.Fatal(started)
 	}
@@ -51,19 +51,19 @@ func TestTheAgentsBeforeTheyRun(t *testing.T) {
 	}
 	waitFor(t, "the agent's state is announced", func() bool {
 		for _, e := range f.announced() {
-			if e["agentName"] == "ui-builder" && e["state"] == "STARTING" && e["projectId"] == "alpha" {
+			if e["agentName"] == "ui-builder" && e["state"] == "STARTING" && e["projectId"] == "qits" {
 				return true
 			}
 		}
 		return false
 	})
 	// Starting the desk is ensuring it.
-	if got := f.must(200, "POST", "/projects/p-alpha/agents/desk/start", f.admin, nil); got["state"] != "STARTING" {
+	if got := f.must(200, "POST", "/projects/p-qits/agents/desk/start", f.admin, nil); got["state"] != "STARTING" {
 		t.Fatal(got)
 	}
 	// They have said nothing yet: the last answers are a 503.
 	for _, name := range []string{"desk", "ui-builder"} {
-		code, body := f.call("GET", "/projects/p-alpha/agents/"+name+"/last-answer", f.admin, nil)
+		code, body := f.call("GET", "/projects/p-qits/agents/"+name+"/last-answer", f.admin, nil)
 		if code != 503 || body["reason"] != "qits-workspaces has not started this agent yet." {
 			t.Fatal(name, code, body)
 		}
@@ -74,7 +74,7 @@ func TestThePromptRefusals(t *testing.T) {
 	f := setup(t)
 	for _, path := range []string{"/front-desk/prompt", "/agents/desk/prompt", "/agents/ui-builder/prompt"} {
 		for _, body := range []any{map[string]any{"text": "  "}, map[string]any{}, nil} {
-			if code, out := f.call("POST", "/projects/p-alpha"+path, f.admin, body); code != 400 || out["reason"] != "A prompt needs text." {
+			if code, out := f.call("POST", "/projects/p-qits"+path, f.admin, body); code != 400 || out["reason"] != "A prompt needs text." {
 				t.Fatal(path, body, code, out)
 			}
 		}
@@ -85,7 +85,7 @@ func TestThePromptRefusals(t *testing.T) {
 	}
 	unknown := "No named agent nobody (known: desk, ui-builder)."
 	for _, c := range []struct{ method, path string }{{"POST", "/prompt"}, {"POST", "/start"}, {"GET", "/last-answer"}} {
-		if code, out := f.call(c.method, "/projects/p-alpha/agents/nobody"+c.path, f.admin, map[string]any{"text": "x"}); code != 404 ||
+		if code, out := f.call(c.method, "/projects/p-qits/agents/nobody"+c.path, f.admin, map[string]any{"text": "x"}); code != 404 ||
 			out["reason"] != unknown {
 			t.Fatal(c, code, out)
 		}
@@ -94,7 +94,7 @@ func TestThePromptRefusals(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	// It does not run: nobody is told.
-	if code, out := f.call("POST", "/projects/p-alpha/front-desk/prompt", f.admin, map[string]any{"text": "x"}); code != 503 ||
+	if code, out := f.call("POST", "/projects/p-qits/front-desk/prompt", f.admin, map[string]any{"text": "x"}); code != 503 ||
 		out["reason"] != "The project's agent could not be told: qits-workspaces has not started this agent yet." {
 		t.Fatal(code, out)
 	}
@@ -103,7 +103,7 @@ func TestThePromptRefusals(t *testing.T) {
 	other := f.deskToken("p-beta")
 	for _, c := range []struct{ method, path string }{{"GET", "/agents"}, {"POST", "/agents/desk/start"}, {"GET", "/front-desk/last-answer"},
 		{"POST", "/front-desk/prompt"}} {
-		if code, _ := f.call(c.method, "/projects/p-alpha"+c.path, other, map[string]any{"text": "x"}); code != 403 {
+		if code, _ := f.call(c.method, "/projects/p-qits"+c.path, other, map[string]any{"text": "x"}); code != 403 {
 			t.Fatal(c, code)
 		}
 	}
@@ -112,13 +112,13 @@ func TestThePromptRefusals(t *testing.T) {
 // The announcements: once per move, never a first STOPPED of an agent nobody asked for.
 func TestAnnouncingAgentStates(t *testing.T) {
 	f := setup(t)
-	f.svc.ObserveAgents("p-alpha")
+	f.svc.ObserveAgents()
 	if len(f.announced()) != 0 {
 		t.Fatal("nothing to announce", f.announced())
 	}
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	waitFor(t, "announced", func() bool { return len(f.announced()) == 1 })
-	f.svc.ObserveAgents("p-alpha")
+	f.svc.ObserveAgents()
 	time.Sleep(20 * time.Millisecond)
 	if len(f.announced()) != 1 {
 		t.Fatal("an unmoved state is not announced again", f.announced())
@@ -129,17 +129,17 @@ func TestAnnouncingAgentStates(t *testing.T) {
 // refinement session's names nobody.
 func TestTheNamedAgentsTokens(t *testing.T) {
 	f := setup(t)
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	waitFor(t, "the agent is announced starting", func() bool { return len(f.announced()) == 1 })
-	f.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ('p-alpha', 'desk', 'a-1', 's-desk'),
-		('p-alpha', 'ui-builder', 'a-2', 's-agent'), ('p-alpha', 'refinement-alpha-7', 'a-3', 's-room')`)
+	f.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ('p-qits', 'desk', 'a-1', 's-desk'),
+		('p-qits', 'ui-builder', 'a-2', 's-agent'), ('p-qits', 'refinement-qits-7', 'a-3', 's-room')`)
 	resolve := f.env.Deps.NamedAgents.Resolve
 	for subject, want := range map[string]string{"s-agent": "ui-builder", "s-desk": "desk"} {
-		if got, ok := resolve(bg, "p-alpha", subject); !ok || got != want {
+		if got, ok := resolve(bg, "p-qits", subject); !ok || got != want {
 			t.Fatal(subject, got, ok)
 		}
 	}
-	for _, c := range [][2]string{{"p-alpha", "tok-nobody"}, {"p-alpha", ""}, {"p-alpha", "s-room"}, {"p-beta", "s-agent"}} {
+	for _, c := range [][2]string{{"p-qits", "tok-nobody"}, {"p-qits", ""}, {"p-qits", "s-room"}, {"p-beta", "s-agent"}} {
 		if _, ok := resolve(bg, c[0], c[1]); ok {
 			t.Fatal(c)
 		}
@@ -156,12 +156,12 @@ func TestTheNamedAgentsTokens(t *testing.T) {
 	free := func(kind string) string {
 		return f.env.Idp.MintClaims(t, map[string]any{"context_kind": kind}, "qits:agent")
 	}
-	f.must(200, "GET", "/projects/p-alpha/desk-triggers", free("workspace"), nil)
-	if code, _ := f.call("GET", "/projects/p-alpha/desk-triggers", free("ci-run"), nil); code != 403 {
+	f.must(200, "GET", "/projects/p-qits/desk-triggers", free("workspace"), nil)
+	if code, _ := f.call("GET", "/projects/p-qits/desk-triggers", free("ci-run"), nil); code != 403 {
 		t.Fatal(code)
 	}
-	f.env.Deps.Desks().ProjectDeleting(bg, "p-alpha")
-	if list, err := f.q.ListNamedAgents(bg, "p-alpha"); err != nil || len(list) != 0 {
+	f.env.Deps.Desks().ProjectDeleting(bg, "p-qits")
+	if list, err := f.q.ListNamedAgents(bg, "p-qits"); err != nil || len(list) != 0 {
 		t.Fatal("the named agents went", list, err)
 	}
 	waitFor(t, "the agent is announced stopped", func() bool {
@@ -193,9 +193,9 @@ func TestAnOlderReadingIsNotAnnouncedAfterANewer(t *testing.T) {
 	g := &gated{live: &live{}, asked: make(chan struct{}), release: make(chan struct{})}
 	g.activity = "IDLE"
 	f := setup(t, elsewhere(g))
-	f.must(200, "POST", "/projects/p-alpha/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	f.svc.Pass(bg)
-	f.svc.ObserveAgents("p-alpha")
+	f.svc.ObserveAgents()
 	waitFor(t, "the idle agent is announced", func() bool { a := f.announced(); return len(a) > 0 && a[len(a)-1]["state"] == "IDLE" })
 
 	// The first look read BUSY; its answer is on the way when the agent is idle again.
@@ -203,16 +203,16 @@ func TestAnOlderReadingIsNotAnnouncedAfterANewer(t *testing.T) {
 	g.armed.Store(true)
 	look := func() chan struct{} {
 		done := make(chan struct{})
-		go func() { f.svc.ObserveAgents("p-alpha"); close(done) }()
+		go func() { f.svc.ObserveAgents(); close(done) }()
 		return done
 	}
 	first := look()
 	<-g.asked
 	g.activity = "IDLE"
 	second := look()
-	waitFor(t, "the second look waits", func() bool { return f.svc.ObserveWaits("p-alpha") })
+	waitFor(t, "the second look waits", func() bool { return f.svc.ObserveWaits() })
 	// While one waits, a third leaves it to that one.
-	f.svc.ObserveAgents("p-alpha")
+	f.svc.ObserveAgents()
 	close(g.release)
 	<-first
 	<-second

@@ -94,8 +94,12 @@ func agentNamed(name string) (Agent, error) {
 	return a, nil
 }
 
-func (s *Service) promptDesk(ctx context.Context, projectID, text string) Reply {
-	return s.prompt(ctx, projectID, DeskAgent.Name, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
+// The doors below name a project, which must exist and be one the caller may
+// act in. The desk and the UI builder they reach are the platform's one of each
+// (qits-5404).
+
+func (s *Service) promptDesk(ctx context.Context, text string) Reply {
+	return s.prompt(ctx, DeskAgent.Name, guide.Pointer(guide.RenderHash(ctx, s.D, "desk"))+"\n\n"+text)
 }
 
 // agentRefusal is a refusal of startAgent, whose own ones say a reason.
@@ -119,7 +123,7 @@ func (a API) PromptFrontDesk(w http.ResponseWriter, r *http.Request) {
 		a.refuse(w, r, err)
 		return
 	}
-	a.promptDesk(r.Context(), r.PathValue("projectId"), text).write(w)
+	a.promptDesk(r.Context(), text).write(w)
 }
 
 // GetFrontDeskLastAnswer answers GET /projects/api/projects/{projectId}/front-desk/last-answer.
@@ -128,15 +132,14 @@ func (a API) GetFrontDeskLastAnswer(w http.ResponseWriter, r *http.Request) {
 		a.refuse(w, r, err)
 		return
 	}
-	a.lastAnswer(r.Context(), r.PathValue("projectId"), DeskAgent.Name).write(w)
+	a.lastAnswer(r.Context(), DeskAgent.Name).write(w)
 }
 
 func (s *Service) listAgents(ctx context.Context, call apigen.ListAgentsCall) (none apigen.ListAgentsAnswer, _ error) {
-	id := call.ProjectID()
-	if err := s.reaches(ctx, id); err != nil {
+	if err := s.reaches(ctx, call.ProjectID()); err != nil {
 		return none, err
 	}
-	list, err := s.ListAgents(ctx, id)
+	list, err := s.ListAgents(ctx)
 	if err != nil {
 		return none, err
 	}
@@ -162,9 +165,8 @@ func (a API) PromptAgent(w http.ResponseWriter, r *http.Request) {
 		a.refuse(w, r, err)
 		return
 	}
-	id := r.PathValue("projectId")
 	if named != DeskAgent {
-		reply, err := a.Service.PromptAgent(r.Context(), id, named, text)
+		reply, err := a.Service.PromptAgent(r.Context(), named, text)
 		if err != nil {
 			app.WriteError(w, r, a.D.Log, err)
 			return
@@ -172,17 +174,16 @@ func (a API) PromptAgent(w http.ResponseWriter, r *http.Request) {
 		reply.write(w)
 		return
 	}
-	if err := a.Ensure(r.Context(), id); err != nil {
+	if err := a.Ensure(r.Context()); err != nil {
 		app.WriteError(w, r, a.D.Log, err)
 		return
 	}
-	a.promptDesk(r.Context(), id, text).write(w)
+	a.promptDesk(r.Context(), text).write(w)
 }
 
 func (s *Service) startAgent(ctx context.Context, call apigen.StartAgentCall) (none apigen.StartAgentAnswer, _ error) {
-	id := call.ProjectID()
 	a, err := agentNamed(call.Name())
-	if missing := s.known(ctx, id); missing != nil {
+	if missing := s.known(ctx, call.ProjectID()); missing != nil {
 		err = missing
 	}
 	var u unknown
@@ -193,14 +194,14 @@ func (s *Service) startAgent(ctx context.Context, call apigen.StartAgentCall) (n
 		return none, err
 	}
 	if a == DeskAgent {
-		err = s.Ensure(ctx, id)
+		err = s.Ensure(ctx)
 	} else {
-		err = s.StartAgent(ctx, id, a)
+		err = s.StartAgent(ctx, a)
 	}
 	if err != nil {
 		return none, err
 	}
-	list, err := s.ListAgents(ctx, id)
+	list, err := s.ListAgents(ctx)
 	if err != nil {
 		return none, err
 	}
@@ -209,7 +210,7 @@ func (s *Service) startAgent(ctx context.Context, call apigen.StartAgentCall) (n
 			return apigen.StartAgent200(v), nil
 		}
 	}
-	return none, errors.New("the agent " + a.Name + " is not among the project's agents")
+	return none, errors.New("the agent " + a.Name + " is not among the named agents")
 }
 
 // GetAgentLastAnswer answers GET /projects/api/projects/{projectId}/agents/{name}/last-answer.
@@ -223,7 +224,7 @@ func (a API) GetAgentLastAnswer(w http.ResponseWriter, r *http.Request) {
 		a.refuse(w, r, err)
 		return
 	}
-	a.lastAnswer(r.Context(), r.PathValue("projectId"), named.Name).write(w)
+	a.lastAnswer(r.Context(), named.Name).write(w)
 }
 
 func (s *Service) listDeskTriggerMessages(ctx context.Context, call apigen.ListDeskTriggerMessagesCall) (none apigen.ListDeskTriggerMessagesAnswer, _ error) {

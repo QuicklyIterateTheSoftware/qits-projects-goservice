@@ -9,19 +9,27 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
-	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// What the doors, the trigger sweep and the named agents ask of a project's
-// agents, which qits-workspaces runs.
+// What the doors, the trigger sweep and the named agents ask of the agents,
+// which qits-workspaces runs for the home. Whichever project is asked for, they
+// are the same ones (qits-5404).
 
-// runs: qits-workspaces was told of the project's agents.
-func (s *Service) runs(ctx context.Context, projectID string) bool {
-	row, ok, err := s.deskOf(ctx, projectID)
-	return err == nil && ok && row.OnWorkspaces && s.Runner != nil
+// runs is the home, once qits-workspaces was told of its agents.
+func (s *Service) runs(ctx context.Context) (store.Project, bool) {
+	if s.Runner == nil {
+		return store.Project{}, false
+	}
+	home, ok, err := s.home(ctx)
+	if err != nil || !ok {
+		return store.Project{}, false
+	}
+	row, ok, err := s.deskOf(ctx, home.ID)
+	return home, err == nil && ok && row.OnWorkspaces
 }
 
 // remember keeps who the agents are.
@@ -42,13 +50,13 @@ func (s *Service) remember(ctx context.Context, projectID string, running []work
 	}
 }
 
-// running are the project's agents by name, as they are now.
-func (s *Service) running(ctx context.Context, projectID string) (map[string]workspaces.RunningAgent, error) {
-	list, err := s.Runner.ProjectAgents(ctx, resolve.SlugOrID(ctx, s.q(), projectID))
+// running are the home's agents by name, as they are now.
+func (s *Service) running(ctx context.Context, home store.Project) (map[string]workspaces.RunningAgent, error) {
+	list, err := s.Runner.ProjectAgents(ctx, home.Slug)
 	if err != nil {
 		return nil, err
 	}
-	s.remember(ctx, projectID, list)
+	s.remember(ctx, home.ID, list)
 	out := map[string]workspaces.RunningAgent{}
 	for _, a := range list {
 		out[a.Name] = a
@@ -57,12 +65,14 @@ func (s *Service) running(ctx context.Context, projectID string) (map[string]wor
 }
 
 // RoomAgent is the agent at qits-workspaces that runs the refinement session
-// of the item with this qualified id; nil while that service runs none.
-func (s *Service) RoomAgent(ctx context.Context, projectID, qualifiedID string) *string {
-	if !s.runs(ctx, projectID) {
+// of the item with this qualified id; nil while that service runs none. It is
+// the home's, whatever project the item is of.
+func (s *Service) RoomAgent(ctx context.Context, _, qualifiedID string) *string {
+	home, ok := s.runs(ctx)
+	if !ok {
 		return nil
 	}
-	a, err := s.q().GetRunnerAgent(ctx, store.GetRunnerAgentParams{ProjectID: projectID, Name: roomAgent(qualifiedID)})
+	a, err := s.q().GetRunnerAgent(ctx, store.GetRunnerAgentParams{ProjectID: home.ID, Name: roomAgent(qualifiedID)})
 	if err != nil {
 		return nil
 	}
@@ -79,7 +89,7 @@ func (s *Service) RoomAgents(ctx context.Context, qualifiedIDs []string) map[str
 	for _, id := range qualifiedIDs {
 		names = append(names, roomAgent(id))
 	}
-	rows, err := s.q().ListRunnerAgentsNamed(ctx, names)
+	rows, err := s.q().ListRunnerAgentsNamed(ctx, store.ListRunnerAgentsNamedParams{ProjectSlug: caller.PlatformProject, Names: names})
 	if err != nil {
 		s.D.Log.Warn("could not read the agents of the refinement rooms", "error", err)
 		return nil
@@ -100,11 +110,12 @@ func (s *Service) RoomAgents(ctx context.Context, qualifiedIDs []string) map[str
 const notThere = "qits-workspaces has not started this agent yet."
 
 // tell hands the agent name text.
-func (s *Service) tell(ctx context.Context, projectID, name, text string) error {
-	if !s.runs(ctx, projectID) {
+func (s *Service) tell(ctx context.Context, name, text string) error {
+	home, ok := s.runs(ctx)
+	if !ok {
 		return errNotThere
 	}
-	a, err := s.q().GetRunnerAgent(ctx, store.GetRunnerAgentParams{ProjectID: projectID, Name: name})
+	a, err := s.q().GetRunnerAgent(ctx, store.GetRunnerAgentParams{ProjectID: home.ID, Name: name})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errNotThere
 	}
@@ -120,8 +131,8 @@ var errNotThere = errors.New(notThere)
 // qits-workspaces keeps the text until the agent's session took it, so it is
 // queued, also for an idle agent. The command it goes to is null while the
 // agent has none, or when it cannot be read: the text is with it all the same.
-func (s *Service) prompt(ctx context.Context, projectID, name, said string) Reply {
-	err := s.tell(ctx, projectID, name, said)
+func (s *Service) prompt(ctx context.Context, name, said string) Reply {
+	err := s.tell(ctx, name, said)
 	var refused *workspaces.Refused
 	switch {
 	case errors.As(err, &refused) && (refused.Status == http.StatusBadRequest || refused.Status == http.StatusConflict):
@@ -130,9 +141,11 @@ func (s *Service) prompt(ctx context.Context, projectID, name, said string) Repl
 		return Reply{Status: http.StatusServiceUnavailable, Message: "The project's agent could not be told: " + err.Error()}
 	}
 	out := apigen.NamedAgentPromptResponse{CommandID: nil, State: apigen.NamedAgentStateStarting.String(), Delivered: false, Queued: true, Position: nil}
-	if running, err := s.running(ctx, projectID); err == nil {
-		if a, ok := running[name]; ok {
-			out.CommandID, out.State = a.CommandID, stateOf(a).String()
+	if home, ok := s.runs(ctx); ok {
+		if running, err := s.running(ctx, home); err == nil {
+			if a, ok := running[name]; ok {
+				out.CommandID, out.State = a.CommandID, stateOf(a).String()
+			}
 		}
 	}
 	raw, err := json.Marshal(out)
@@ -144,11 +157,12 @@ func (s *Service) prompt(ctx context.Context, projectID, name, said string) Repl
 
 // lastAnswer is the agent's last answer (Java FrontDeskPrompter.lastAnswer
 // and NamedAgentHost.lastAnswer).
-func (s *Service) lastAnswer(ctx context.Context, projectID, name string) Reply {
-	if !s.runs(ctx, projectID) {
+func (s *Service) lastAnswer(ctx context.Context, name string) Reply {
+	home, ok := s.runs(ctx)
+	if !ok {
 		return Reply{Status: http.StatusServiceUnavailable, Message: notThere}
 	}
-	running, err := s.running(ctx, projectID)
+	running, err := s.running(ctx, home)
 	if err != nil {
 		return Reply{Status: http.StatusServiceUnavailable, Message: "The project's agents could not be read: " + err.Error()}
 	}
@@ -156,7 +170,7 @@ func (s *Service) lastAnswer(ctx context.Context, projectID, name string) Reply 
 	if !ok {
 		return Reply{Status: http.StatusServiceUnavailable, Message: notThere}
 	}
-	answer, err := s.Runner.ProjectAgentAnswer(ctx, resolve.SlugOrID(ctx, s.q(), projectID), name)
+	answer, err := s.Runner.ProjectAgentAnswer(ctx, home.Slug, name)
 	if err != nil {
 		return Reply{Status: http.StatusServiceUnavailable, Message: "The agent's answer could not be read: " + err.Error()}
 	}
@@ -183,15 +197,15 @@ func stateOf(a workspaces.RunningAgent) apigen.NamedAgentState {
 	return apigen.NamedAgentStateIdle
 }
 
-// Prompter is the desk trigger sweep's way into a project's desk (Java
+// Prompter is the desk trigger sweep's way into the desk (Java
 // FrontDeskPrompter.prompt and turn). No method fails.
 type Prompter struct{ S *Service }
 
 var _ desktriggers.Prompter = Prompter{}
 
 // Prompt hands the desk msg.
-func (p Prompter) Prompt(ctx context.Context, projectID, msg string) desktriggers.Outcome {
-	err := p.S.tell(ctx, projectID, DeskAgent.Name, msg)
+func (p Prompter) Prompt(ctx context.Context, _, msg string) desktriggers.Outcome {
+	err := p.S.tell(ctx, DeskAgent.Name, msg)
 	var refused *workspaces.Refused
 	switch {
 	case err == nil:
@@ -208,11 +222,12 @@ func (p Prompter) Prompt(ctx context.Context, projectID, msg string) desktrigger
 
 // Turn reads whether the desk took what it was told: qits-workspaces confirms
 // each message itself, so all is taken once the desk has nothing unheard.
-func (p Prompter) Turn(ctx context.Context, projectID string) desktriggers.Reading {
-	if !p.S.runs(ctx, projectID) {
+func (p Prompter) Turn(ctx context.Context, _ string) desktriggers.Reading {
+	home, there := p.S.runs(ctx)
+	if !there {
 		return desktriggers.Reading{Unknown: true, Detail: notThere}
 	}
-	running, err := p.S.running(ctx, projectID)
+	running, err := p.S.running(ctx, home)
 	if err != nil {
 		return desktriggers.Reading{Unknown: true, Detail: err.Error()}
 	}
@@ -237,11 +252,12 @@ func (p Prompter) Turn(ctx context.Context, projectID string) desktriggers.Readi
 // The activity says it only of a session that was started anew and has had no
 // turn yet; after a turn it also reads WAITING, once the harness reminds of its
 // idle prompt, or BUSY, while background work of the desk goes on.
-func (p Prompter) Rest(ctx context.Context, projectID string) desktriggers.Rest {
-	if !p.S.runs(ctx, projectID) {
+func (p Prompter) Rest(ctx context.Context, _ string) desktriggers.Rest {
+	home, there := p.S.runs(ctx)
+	if !there {
 		return desktriggers.Rest{}
 	}
-	running, err := p.S.running(ctx, projectID)
+	running, err := p.S.running(ctx, home)
 	a, ok := running[DeskAgent.Name]
 	if err != nil || !ok || a.MessageUnheard {
 		return desktriggers.Rest{}
@@ -254,8 +270,8 @@ func (p Prompter) Rest(ctx context.Context, projectID string) desktriggers.Rest 
 }
 
 // runnerViews are the desk and every named agent, in their order.
-func (s *Service) runnerViews(ctx context.Context, projectID string) ([]AgentView, error) {
-	running, err := s.running(ctx, projectID)
+func (s *Service) runnerViews(ctx context.Context, home store.Project) ([]AgentView, error) {
+	running, err := s.running(ctx, home)
 	if err != nil {
 		return nil, app.Errorf(http.StatusServiceUnavailable, "The project's agents could not be read: %s", err.Error())
 	}

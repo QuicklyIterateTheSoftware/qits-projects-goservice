@@ -40,8 +40,8 @@ func TestTheBootPass(t *testing.T) {
 		d.Githost = gh
 		d.Log = slog.New(slog.NewTextHandler(log, nil))
 	})
-	p := create(t, env, "Cfg", "cfg")
-	gh.AddWrapper("cfg", "front_desk:\n  lifecycle: ALWAYS_ON\n")
+	p := create(t, env, "Cfg", "qits")
+	gh.AddWrapper("qits", "front_desk:\n  lifecycle: ALWAYS_ON\n")
 	if err := store.New(env.Deps.DB).InsertProject(context.Background(), store.InsertProjectParams{ID: "p-dev", Name: "dev",
 		Slug: "dev"}); err != nil {
 		t.Fatal(err)

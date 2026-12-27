@@ -42,6 +42,18 @@ func (q *Queries) DeleteDesign(ctx context.Context, arg DeleteDesignParams) (int
 	return result.RowsAffected(), nil
 }
 
+const deleteProjectRefinements = `-- name: DeleteProjectRefinements :execrows
+delete from refinement where project_id = $1
+`
+
+func (q *Queries) DeleteProjectRefinements(ctx context.Context, projectID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProjectRefinements, projectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deletePromptAttachment = `-- name: DeletePromptAttachment :execrows
 delete from refinement_prompt_attachment where refinement_id_fk = $1 and id = $2
 `
@@ -484,6 +496,61 @@ func (q *Queries) ListRefinements(ctx context.Context) ([]Refinement, error) {
 			&i.SessionDetail,
 			&i.SessionCommandID,
 			&i.ReadySince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRooms = `-- name: ListRooms :many
+select r.id, r.entity_id, r.project_id, r.repository_id, r.label, r.created_at, r.causation_id, r.last_demand_at, r.session_id, r.session_state, r.session_detail, r.session_command_id, r.ready_since, p.slug, coalesce(e.number, 0)::bigint as number, coalesce(e.title, '')::text as title,
+    coalesce(e.status, '')::text as status
+from refinement r join project p on p.id = r.project_id left join entity e on e.id = r.entity_id
+order by r.created_at, r.id
+`
+
+type ListRoomsRow struct {
+	Refinement Refinement
+	Slug       string
+	Number     int64
+	Title      string
+	Status     string
+}
+
+// The rooms of every project there is, oldest first, each with what its agent is named by. The slug is
+// empty for a project without one, the number 0 when the room's item is gone.
+func (q *Queries) ListRooms(ctx context.Context) ([]ListRoomsRow, error) {
+	rows, err := q.db.Query(ctx, listRooms)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRoomsRow
+	for rows.Next() {
+		var i ListRoomsRow
+		if err := rows.Scan(
+			&i.Refinement.ID,
+			&i.Refinement.EntityID,
+			&i.Refinement.ProjectID,
+			&i.Refinement.RepositoryID,
+			&i.Refinement.Label,
+			&i.Refinement.CreatedAt,
+			&i.Refinement.CausationID,
+			&i.Refinement.LastDemandAt,
+			&i.Refinement.SessionID,
+			&i.Refinement.SessionState,
+			&i.Refinement.SessionDetail,
+			&i.Refinement.SessionCommandID,
+			&i.Refinement.ReadySince,
+			&i.Slug,
+			&i.Number,
+			&i.Title,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}

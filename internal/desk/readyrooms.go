@@ -3,6 +3,7 @@ package desk
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,32 @@ import (
 
 // The rooms whose item is ready for dev (qits-5413): an hour later their agent
 // goes, and comes back when somebody opens the room.
+
+// room is a refinement room of any project, with what its agent is named by:
+// the qualified id, the title and the status of its item.
+type room struct {
+	store.Refinement
+	item, title, status string
+}
+
+// rooms are the rooms of every project, oldest first. One without its item, or
+// whose project has no slug, has no name for an agent: it is left out, and the
+// others are not held up by it.
+func (s *Service) rooms(ctx context.Context) ([]room, error) {
+	rows, err := s.q().ListRooms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]room, 0, len(rows))
+	for _, r := range rows {
+		item := resolve.ItemIn(store.Project{Slug: strings.TrimSpace(r.Slug)}, store.Entity{Number: r.Number})
+		if item.QualifiedID == "" {
+			continue
+		}
+		out = append(out, room{Refinement: r.Refinement, item: item.QualifiedID, title: r.Title, status: r.Status})
+	}
+	return out, nil
+}
 
 // doneRooms are the rooms that are to have no agent, by their id, each with
 // when it was last asked for.
@@ -29,44 +56,28 @@ func (s *Service) roomWants(r store.Refinement, done doneRooms, now time.Time) b
 	return refinement.Wanted(s.D.Config.Desk, r, now) || r.LastDemandAt != nil && s.D.Config.Desk.RoomDone(r.ReadySince, now)
 }
 
-// readAgents are the project's agents by name, read once in a pass.
+// readAgents are the home's agents by name, read once in a pass.
 type readAgents func() (map[string]projectAgent, error)
 
 // settleRooms keeps since when each room's item is ready, and tells the rooms
 // that are done with their agent. An error says that it could not tell.
-func (s *Service) settleRooms(ctx context.Context, projectID string, now time.Time, live readAgents) (doneRooms, error) {
-	q := s.q()
-	rooms, err := q.ListProjectRefinements(ctx, projectID)
+func (s *Service) settleRooms(ctx context.Context, home string, now time.Time, live readAgents) (doneRooms, error) {
+	rooms, err := s.rooms(ctx)
 	if err != nil || len(rooms) == 0 || s.Runner == nil {
-		return nil, err
-	}
-	p, err := q.GetProject(ctx, projectID)
-	if err != nil {
 		return nil, err
 	}
 	done := doneRooms{}
 	for _, r := range rooms {
-		e, err := q.GetEntity(ctx, r.EntityID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue // the room is discarded with its item
-		}
-		if err != nil {
-			return nil, err
-		}
-		if ready := lifecycle.IsAtOrPast(e.Status, lifecycle.ReadyForDev); ready != (r.ReadySince != nil) {
+		if ready := lifecycle.IsAtOrPast(r.status, lifecycle.ReadyForDev); ready != (r.ReadySince != nil) {
 			r.ReadySince = nil
 			if ready {
 				r.ReadySince = &now
 			}
-			if err := q.SetRefinementReadySince(ctx, store.SetRefinementReadySinceParams{ID: r.ID, ReadySince: r.ReadySince}); err != nil {
+			if err := s.q().SetRefinementReadySince(ctx, store.SetRefinementReadySinceParams{ID: r.ID, ReadySince: r.ReadySince}); err != nil {
 				return nil, err
 			}
 		}
-		item := resolve.ItemIn(p, e)
-		if item.QualifiedID == "" {
-			continue
-		}
-		over, err := s.agentIsOver(ctx, r, roomAgent(item.QualifiedID), now, live)
+		over, err := s.agentIsOver(ctx, home, r, now, live)
 		if err != nil {
 			return nil, err
 		}
@@ -79,10 +90,11 @@ func (s *Service) settleRooms(ctx context.Context, projectID string, now time.Ti
 
 // agentIsOver: the room is to have no agent. A removal deletes the message an
 // agent has not heard, so one that has any, or works, is kept.
-func (s *Service) agentIsOver(ctx context.Context, r store.Refinement, name string, now time.Time, live readAgents) (bool, error) {
+func (s *Service) agentIsOver(ctx context.Context, home string, r room, now time.Time, live readAgents) (bool, error) {
+	name := roomAgent(r.item)
 	if r.LastDemandAt == nil {
 		// It has no agent and nobody asked for one: it gets none by itself.
-		_, err := s.q().GetRunnerAgent(ctx, store.GetRunnerAgentParams{ProjectID: r.ProjectID, Name: name})
+		_, err := s.q().GetRunnerAgent(ctx, store.GetRunnerAgentParams{ProjectID: home, Name: name})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return true, nil
 		}

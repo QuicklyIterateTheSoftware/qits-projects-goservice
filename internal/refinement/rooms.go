@@ -1,6 +1,7 @@
 // Package refinement is the refinement rooms (Java refinementhost and its
-// APIs): one room per REPORTED epic or ticket, a session of the project's
-// front desk, with its prompt draft, prompt images and HTML designs.
+// APIs): one room per REPORTED epic or ticket, whichever project it is of, a
+// session beside the platform's one front desk (qits-5404), with its prompt
+// draft, prompt images and HTML designs.
 //
 // qits-workspaces runs the session (qits-4854) and mints its token.
 package refinement
@@ -34,8 +35,8 @@ import (
 
 // Java's settings, at their shipped values.
 const (
-	// SessionsMax is how many rooms of a project may want their session at
-	// once (qits.projects.refinement-sessions-max).
+	// SessionsMax is how many rooms of all projects may want their session at
+	// once (qits.projects.refinement-sessions-max): they share one workspace.
 	SessionsMax = 4
 	// SessionsFull names the refusal of a room beyond SessionsMax.
 	SessionsFull = "REFINEMENT_SESSIONS_FULL"
@@ -185,15 +186,15 @@ func (r Rooms) wanted(room Room, now time.Time) bool {
 	return Wanted(r.D.Config.Desk, room, now)
 }
 
-// running are the project's rooms that want their session.
-func (r Rooms) running(ctx context.Context, projectID string, now time.Time) ([]Room, error) {
-	rooms, err := r.q().ListProjectRefinements(ctx, projectID)
+// running are the rooms of all projects that want their session, oldest first.
+func (r Rooms) running(ctx context.Context, now time.Time) ([]store.ListRoomsRow, error) {
+	rooms, err := r.q().ListRooms(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []Room
+	var out []store.ListRoomsRow
 	for _, room := range rooms {
-		if r.wanted(room, now) {
+		if r.wanted(room.Refinement, now) {
 			out = append(out, room)
 		}
 	}
@@ -209,38 +210,30 @@ func (r Rooms) project(ctx context.Context, id string) (store.Project, error) {
 	return p, err
 }
 
-// refuseBeyondCap refuses a room while SessionsMax others of the project
-// want their session (Java RefinementService.refuseBeyondCap). self, when
-// set, is not counted.
-func (r Rooms) refuseBeyondCap(ctx context.Context, p store.Project, self *int64, now time.Time) error {
-	all, err := r.running(ctx, p.ID, now)
+// refuseBeyondCap refuses a room while SessionsMax others want their session
+// (Java RefinementService.refuseBeyondCap). self, when set, is not counted.
+func (r Rooms) refuseBeyondCap(ctx context.Context, self *int64, now time.Time) error {
+	all, err := r.running(ctx, now)
 	if err != nil {
 		return err
 	}
 	var names []string
 	for _, room := range all {
-		if self == nil || room.ID != *self {
-			names = append(names, r.qualifiedOrID(ctx, room.EntityID, p))
+		if self != nil && room.Refinement.ID == *self {
+			continue
 		}
+		name := room.Refinement.EntityID
+		if q := resolve.Qualified(room.Slug, room.Number); q != nil && room.Number > 0 {
+			name = *q
+		}
+		names = append(names, name)
 	}
 	if len(names) < SessionsMax {
 		return nil
 	}
-	project := p.ID
-	if p.Slug != "" {
-		project = p.Slug
-	}
-	return &app.HTTPError{Status: http.StatusConflict, Code: SessionsFull, Message: fmt.Sprintf("Project %s already has %d"+
+	return &app.HTTPError{Status: http.StatusConflict, Code: SessionsFull, Message: fmt.Sprintf("The platform already has %d"+
 		" refinement rooms running (%s), the most qits.projects.refinement-sessions-max allows. Stop one of them, then"+
-		" open this one.", project, len(names), strings.Join(names, ", "))}
-}
-
-// qualifiedOrID is the entity's qualified id, or its id when it has none.
-func (r Rooms) qualifiedOrID(ctx context.Context, entityID string, p store.Project) string {
-	if q := r.qualified(ctx, entityID, p.Slug); q != nil {
-		return *q
-	}
-	return entityID
+		" open this one.", len(names), strings.Join(names, ", "))}
 }
 
 // nameOf is the item's qualified id, or its id when it has none.
@@ -283,13 +276,13 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
 	case err == nil:
 		room := existing
 		now := r.D.Clock()
-		others, err := r.running(ctx, room.ProjectID, now)
+		others, err := r.running(ctx, now)
 		if err != nil {
 			return Room{}, err
 		}
 		beside := 0
 		for _, o := range others {
-			if o.ID != room.ID {
+			if o.Refinement.ID != room.ID {
 				beside++
 			}
 		}
@@ -346,7 +339,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
 		return Room{}, err
 	}
 	now := r.D.Clock()
-	if err := r.refuseBeyondCap(ctx, p, nil, now); err != nil {
+	if err := r.refuseBeyondCap(ctx, nil, now); err != nil {
 		return Room{}, err
 	}
 	room, err := r.q().InsertRefinement(ctx, store.InsertRefinementParams{EntityID: e.ID, ProjectID: p.ID,
@@ -362,7 +355,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
 	if err != nil {
 		return Room{}, err
 	}
-	r.D.Log.Info("opened a refinement room as a session of the project's front desk", "refinement", room.ID,
+	r.D.Log.Info("opened a refinement room as a session beside the platform's front desk", "refinement", room.ID,
 		"entity", e.ID, "project", p.ID)
 	r.announce(ctx, room, "ROOM")
 	r.D.Desks().RoomsChanged(ctx, room.ProjectID)
@@ -396,11 +389,10 @@ func (r Rooms) wrapper(ctx context.Context, p store.Project) (string, error) {
 func (r Rooms) ensure(ctx context.Context, room Room) (Room, error) {
 	now := r.D.Clock()
 	if !r.wanted(room, now) {
-		p, err := r.project(ctx, room.ProjectID)
-		if err != nil {
+		if _, err := r.project(ctx, room.ProjectID); err != nil {
 			return Room{}, err
 		}
-		if err := r.refuseBeyondCap(ctx, p, &room.ID, now); err != nil {
+		if err := r.refuseBeyondCap(ctx, &room.ID, now); err != nil {
 			return Room{}, err
 		}
 	}

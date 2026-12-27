@@ -29,6 +29,17 @@ select id, entity_id, project_id, repository_id, label, created_at, causation_id
     session_id, session_state, session_detail, session_command_id, ready_since
 from refinement order by id;
 
+-- name: ListRooms :many
+-- The rooms of every project there is, oldest first, each with what its agent is named by. The slug is
+-- empty for a project without one, the number 0 when the room's item is gone.
+select sqlc.embed(r), p.slug, coalesce(e.number, 0)::bigint as number, coalesce(e.title, '')::text as title,
+    coalesce(e.status, '')::text as status
+from refinement r join project p on p.id = r.project_id left join entity e on e.id = r.entity_id
+order by r.created_at, r.id;
+
+-- name: DeleteProjectRefinements :execrows
+delete from refinement where project_id = $1;
+
 -- name: SetRefinementDemand :exec
 -- Stamps (a time) or clears (null) when the session was last asked for.
 update refinement set last_demand_at = $2 where id = $1;
