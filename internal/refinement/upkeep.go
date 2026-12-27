@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 )
 
 // UpkeepInterval is how often Upkeep runs after the boot (Java
@@ -29,8 +30,8 @@ func (r Rooms) Upkeep(ctx context.Context) {
 	}
 }
 
-// Sweep discards the rooms whose work item is gone (Java
-// OrphanedRefinementSweep): a missing item is trusted only in a project
+// Sweep discards the rooms whose work item is DONE or DROPPED, which its move
+// could not discard (qits-5413), or gone (Java OrphanedRefinementSweep): a missing item is trusted only in a project
 // that holds some, so an empty or unreadable table discards nothing.
 func (r Rooms) Sweep(ctx context.Context) (int, error) {
 	q := r.q()
@@ -41,7 +42,16 @@ func (r Rooms) Sweep(ctx context.Context) (int, error) {
 	trusted := map[string]bool{}
 	discarded := 0
 	for _, room := range rooms {
-		if _, err := q.GetEntity(ctx, room.EntityID); !errors.Is(err, pgx.ErrNoRows) {
+		e, err := q.GetEntity(ctx, room.EntityID)
+		if err == nil && (e.Status == lifecycle.Done || e.Status == lifecycle.Dropped) {
+			if err := r.discard(ctx, Room(room)); err != nil {
+				return discarded, err
+			}
+			r.D.Log.Info("discarded a refinement room: its work item is closed", "refinement", room.ID, "entity", room.EntityID, "status", e.Status)
+			discarded++
+			continue
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		has, seen := trusted[room.ProjectID]

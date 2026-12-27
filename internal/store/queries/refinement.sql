@@ -6,32 +6,40 @@ insert into refinement (entity_id, project_id, repository_id, label, created_at,
 values ($1, $2, $3, $4, $5, $5)
 on conflict (entity_id) do nothing
 returning id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id;
+    session_id, session_state, session_detail, session_command_id, ready_since;
 
 -- name: GetRefinement :one
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement where id = $1;
 
 -- name: GetRefinementByEntity :one
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement where entity_id = $1;
 
 -- name: ListProjectRefinements :many
 -- A project's rooms, oldest first.
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement where project_id = $1 order by created_at, id;
 
 -- name: ListRefinements :many
 select id, entity_id, project_id, repository_id, label, created_at, causation_id, last_demand_at,
-    session_id, session_state, session_detail, session_command_id
+    session_id, session_state, session_detail, session_command_id, ready_since
 from refinement order by id;
 
 -- name: SetRefinementDemand :exec
 -- Stamps (a time) or clears (null) when the session was last asked for.
 update refinement set last_demand_at = $2 where id = $1;
+
+-- name: SetRefinementReadySince :exec
+-- Since when the room's item is ready for dev or later; null: it is not.
+update refinement set ready_since = $2 where id = $1;
+
+-- name: ClearRefinementDemand :exec
+-- Forgets a demand of the session, unless it was asked for again since.
+update refinement set last_demand_at = null where id = @id and last_demand_at = @asked::timestamptz;
 
 -- name: DeleteRefinement :execrows
 delete from refinement where id = $1;

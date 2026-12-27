@@ -187,7 +187,7 @@ type Rollout struct {
 }
 
 // BriefRollouts are the workspace and composed surfaces' briefs, the UI
-// builder's (Java AgentBriefRollout) and the standing agent's.
+// builder's (Java AgentBriefRollout) and the project agent's.
 func BriefRollouts() []Rollout {
 	var out []Rollout
 	for _, s := range []string{EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent} {
@@ -200,7 +200,8 @@ func BriefRollouts() []Rollout {
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
 		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
 		"QITS_5400_UI_BUILDER_PROMPT")})
-	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: surfaceTexts("QITS_5400_PROJECT_AGENT_PROMPT")})
+	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: surfaceTexts(
+		"QITS_5415_PREVIOUS_PROJECT_AGENT_PROMPT", "QITS_5400_PROJECT_AGENT_PROMPT")})
 	return out
 }
 
@@ -302,10 +303,10 @@ func GuideRollouts() []Rollout {
 			"QITS_3298_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3462_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3967_PREVIOUS_DEVELOPMENT_FLOW",
 			"QITS_4018_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5054_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5120_PREVIOUS_DEVELOPMENT_FLOW",
 			"QITS_5150_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5126_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5194_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5250_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_5379_PREVIOUS_DEVELOPMENT_FLOW"),
+			"QITS_5379_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5415_PREVIOUS_DEVELOPMENT_FLOW"),
 		g(GuideKey("project-agent"), "QITS_3428_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_3967_PREVIOUS_PROJECT_AGENT_GUIDE",
-			"QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE"),
+			"QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5415_PREVIOUS_PROJECT_AGENT_GUIDE"),
 		g(GuideKey("adhoc"), "QITS_5035_PREVIOUS_ADHOC_GUIDE", "QITS_5035_RELEASED_ADHOC_GUIDE",
-			"QITS_5054_PREVIOUS_ADHOC_GUIDE", "QITS_5133_PREVIOUS_ADHOC_GUIDE"),
+			"QITS_5054_PREVIOUS_ADHOC_GUIDE", "QITS_5133_PREVIOUS_ADHOC_GUIDE", "QITS_5415_PREVIOUS_ADHOC_GUIDE"),
 	}
 }

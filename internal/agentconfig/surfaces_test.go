@@ -345,6 +345,14 @@ func TestBoot(t *testing.T) {
 	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=8") {
 		t.Fatal(f.logs.String())
 	}
+	// Each earlier text of the project agent's prompt rolls forward, not only the newest one.
+	for i, previous := range briefs[7].Previous {
+		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", previous, briefs[7].Surface)
+		f.s.Boot(bg)
+		if c, err := f.s.Surface(bg, briefs[7].Surface); err != nil || c.SystemPrompt != briefs[7].Current {
+			t.Errorf("previous text %d stays: %v %q", i, err, c.SystemPrompt)
+		}
+	}
 }
 
 func TestADatabaseThatFailsIsAnError(t *testing.T) {

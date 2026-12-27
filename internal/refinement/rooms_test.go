@@ -372,6 +372,39 @@ func TestTheCap(t *testing.T) {
 		" qits.projects.refinement-sessions-max allows. Stop one of them, then open this one.", "POST", "/refinements/2/ensure", f.admin, nil)
 }
 
+// Beyond the hour after its item is ready, a room whose agent went does not
+// count towards the cap, though it is there (qits-5413).
+func TestARoomWithoutAnAgentDoesNotCountTowardsTheCap(t *testing.T) {
+	f := setup(t)
+	var qids []string
+	for i := range refinement.SessionsMax + 1 {
+		qids = append(qids, f.item("alpha", "TICKET", fmt.Sprintf("t%d", i), "REPORTED"))
+	}
+	for _, qid := range qids[:refinement.SessionsMax] {
+		f.open(qid)
+	}
+	set := func(query string) {
+		t.Helper()
+		if _, err := f.env.Deps.DB.Exec(bg, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Its agent works on past the hour: the room counts, however long ago it was asked for.
+	set("update refinement set ready_since = now() - interval '2 hours', last_demand_at = now() - interval '9 hours'," +
+		" session_state = 'RUNNING' where id = 1")
+	if code, _ := f.call("POST", "/work/"+qids[4]+"/refinement", f.admin, nil); code != 409 {
+		t.Fatal(code)
+	}
+	// Its agent stopped long ago, it does not, though the keeper did not forget its demand yet.
+	set("update refinement set session_state = 'STOPPED' where id = 1")
+	f.open(qids[4])
+	set("update refinement set last_demand_at = null where id = 1") // as the desk's keeper does once it removed the agent
+	// Opened again, it needs room as any other.
+	if code, _ := f.call("POST", "/refinements/1/ensure", f.admin, nil); code != 409 {
+		t.Fatal(code)
+	}
+}
+
 func TestSessionAndDiscard(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
@@ -513,7 +546,7 @@ func TestAccess(t *testing.T) {
 	}
 }
 
-// The work APIs discard the room of an item that resolves or is deleted.
+// The work APIs discard the room of an item that closes or is deleted.
 func TestResolvedAndDeletedItemsLoseTheirRoom(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
@@ -568,6 +601,15 @@ func TestPutAndBatchTransitionDiscardTheRoomOfAResolvedItem(t *testing.T) {
 	f.must(200, "POST", "/work/transition", f.admin, map[string]any{batch: at("Batch", "DROPPED")})
 	if _, err := f.q.GetRefinementByEntity(bg, batchID); err == nil {
 		t.Fatal("a batch transition that resolves the item discards its room")
+	}
+
+	open, openID := ticket("Open")
+	if _, err := f.env.Deps.DB.Exec(bg, "update entity set status = 'IMPLEMENTING' where id = $1", openID); err != nil {
+		t.Fatal(err)
+	}
+	f.must(200, "POST", "/work/transition", f.admin, map[string]any{open: at("Open", "IMPLEMENTED")})
+	if _, err := f.q.GetRefinementByEntity(bg, openID); err != nil {
+		t.Fatal("a batch to IMPLEMENTED keeps the room", err)
 	}
 
 	kept, keptID := ticket("Kept")
