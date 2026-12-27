@@ -1,13 +1,20 @@
 package desktriggers_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
+
+// noBranches is a qits-release whose ledger has no branch.
+type noBranches struct{ app.NoReleases }
+
+func (noBranches) ItemBranches(context.Context, string) ([]app.ListedBranch, error) { return nil, nil }
 
 // The issue about orphaned work (qits-5036): filing it, naming items in it and
 // resolving it, which this service does itself, tell the desk nothing. A
@@ -17,6 +24,7 @@ func TestThePersonsAnswerToOrphanedWorkWakesTheDesk(t *testing.T) {
 	f.project("p1", "qits")
 	h := testkit.NewHolders("dana", "erin")
 	f.env.Deps.Assignees = h.Directory()
+	f.env.Deps.Releases = noBranches{}
 	person := f.env.Idp.MintClaims(t, map[string]any{"credential_type": "cli", "preferred_username": "erin", "sub": "erin"}, "qits:admin")
 	call := func(want int, method, path string, body any) {
 		t.Helper()
