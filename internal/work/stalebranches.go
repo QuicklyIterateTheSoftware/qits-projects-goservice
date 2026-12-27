@@ -282,7 +282,7 @@ func (w *staleSweep) reason(b staleBranch) string {
 // what other services say. An error keeps the branch.
 func (w *staleSweep) judge(ctx context.Context, r staleRepository, b githost.Branch) (staleBranch, keptReason, error) {
 	var none keptReason
-	e, name, why, err := w.itemOfBranch(ctx, w.projects, b.Name)
+	e, name, why, err := w.itemOfBranch(ctx, b.Name)
 	out := staleBranch{item: e, name: name}
 	if err != nil || why != none {
 		return out, why, err
@@ -371,9 +371,9 @@ func (w *staleSweep) agentWorks(ctx context.Context, e store.Entity, branch stri
 var itemNumber = regexp.MustCompile(`-[1-9][0-9]{0,17}`)
 
 // itemOfBranch is the ticket or epic whose branch name is, by its name, and its
-// qualified id; projects are all projects by slug. A slug may end with a number itself: when a name fits two
+// qualified id. A slug may end with a number itself: when a name fits two
 // projects, it is not known whose it is, also when one has no such item.
-func (s Service) itemOfBranch(ctx context.Context, projects map[string]store.Project, name string) (e store.Entity, qualifiedID string, why keptReason, err error) {
+func (w *staleSweep) itemOfBranch(ctx context.Context, name string) (e store.Entity, qualifiedID string, why keptReason, err error) {
 	kind, rest, _ := strings.Cut(name, "/")
 	archetype := strings.ToUpper(kind)
 	if kind != strings.ToLower(kind) || !dispatched(archetype) {
@@ -383,7 +383,7 @@ func (s Service) itemOfBranch(ctx context.Context, projects map[string]store.Pro
 	var number int64
 	for _, at := range itemNumber.FindAllStringIndex(rest, -1) {
 		slug, n, ok := resolve.ParseQualified(rest[:at[1]])
-		p, known := projects[slug]
+		p, known := w.projects[slug]
 		if !ok || !known || !app.BranchOfItem(kind+"/"+rest[:at[1]], name) {
 			continue
 		}
@@ -395,7 +395,7 @@ func (s Service) itemOfBranch(ctx context.Context, projects map[string]store.Pro
 	if qualifiedID == "" {
 		return e, "", apigen.KeptBranchReasonNoItem, nil
 	}
-	e, err = s.q().GetEntityByNumber(ctx, store.GetEntityByNumberParams{ProjectID: in.ID, Number: number})
+	e, err = w.q().GetEntityByNumber(ctx, store.GetEntityByNumberParams{ProjectID: in.ID, Number: number})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && e.Archetype != archetype {
 		return e, "", apigen.KeptBranchReasonNoItem, nil
 	}

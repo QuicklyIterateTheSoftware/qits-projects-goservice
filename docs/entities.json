@@ -945,6 +945,26 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.ItemRelease",
+      "table": "item_release",
+      "marking": "technical",
+      "reason": "Which replica asks for a VERIFIED item's release now, and whether every repository was read for it",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.ItemReleaseBranch",
+      "table": "item_release_branch",
+      "marking": "technical",
+      "reason": "The branches a VERIFIED item is released with, as they were when it was moved there",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.NamedAgent",
       "table": "named_agent",
       "marking": "domain",

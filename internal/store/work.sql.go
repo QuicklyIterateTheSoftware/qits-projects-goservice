@@ -10,6 +10,30 @@ import (
 	"time"
 )
 
+const addItemReleaseBranch = `-- name: AddItemReleaseBranch :exec
+insert into item_release_branch (entity_id, due_at, repository_id, branch, commit_sha)
+values ($1, $2, $3, $4, $5) on conflict do nothing
+`
+
+type AddItemReleaseBranchParams struct {
+	EntityID     string
+	DueAt        time.Time
+	RepositoryID string
+	Branch       string
+	CommitSha    *string
+}
+
+func (q *Queries) AddItemReleaseBranch(ctx context.Context, arg AddItemReleaseBranchParams) error {
+	_, err := q.db.Exec(ctx, addItemReleaseBranch,
+		arg.EntityID,
+		arg.DueAt,
+		arg.RepositoryID,
+		arg.Branch,
+		arg.CommitSha,
+	)
+	return err
+}
+
 const allocateEntityNumbers = `-- name: AllocateEntityNumbers :one
 insert into entity_number_sequence (project_id, next_number) values ($1, $2::bigint + 1)
 on conflict (project_id) do update set next_number = entity_number_sequence.next_number + $2::bigint
@@ -87,6 +111,30 @@ type CloseGapAfterParams struct {
 
 func (q *Queries) CloseGapAfter(ctx context.Context, arg CloseGapAfterParams) error {
 	_, err := q.db.Exec(ctx, closeGapAfter, arg.ParentID, arg.Position, arg.UpdatedAt)
+	return err
+}
+
+const commitOfItemReleaseBranch = `-- name: CommitOfItemReleaseBranch :exec
+update item_release_branch set commit_sha = $1::text
+where entity_id = $2 and due_at = $3 and repository_id = $4 and branch = $5 and commit_sha is null
+`
+
+type CommitOfItemReleaseBranchParams struct {
+	CommitSha    string
+	EntityID     string
+	DueAt        time.Time
+	RepositoryID string
+	Branch       string
+}
+
+func (q *Queries) CommitOfItemReleaseBranch(ctx context.Context, arg CommitOfItemReleaseBranchParams) error {
+	_, err := q.db.Exec(ctx, commitOfItemReleaseBranch,
+		arg.CommitSha,
+		arg.EntityID,
+		arg.DueAt,
+		arg.RepositoryID,
+		arg.Branch,
+	)
 	return err
 }
 
@@ -518,6 +566,22 @@ func (q *Queries) GetGivenUpBranch(ctx context.Context, arg GetGivenUpBranchPara
 	return i, err
 }
 
+const getItemRelease = `-- name: GetItemRelease :one
+select entity_id, holder, held_until, swept_for from item_release where entity_id = $1
+`
+
+func (q *Queries) GetItemRelease(ctx context.Context, entityID string) (ItemRelease, error) {
+	row := q.db.QueryRow(ctx, getItemRelease, entityID)
+	var i ItemRelease
+	err := row.Scan(
+		&i.EntityID,
+		&i.Holder,
+		&i.HeldUntil,
+		&i.SweptFor,
+	)
+	return i, err
+}
+
 const getMembership = `-- name: GetMembership :one
 select id, causation_id, kind, parent_id, child_id, position, created_at, updated_at from entity_membership where child_id = $1
 `
@@ -536,6 +600,29 @@ func (q *Queries) GetMembership(ctx context.Context, childID string) (EntityMemb
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const holdItemRelease = `-- name: HoldItemRelease :execrows
+insert into item_release (entity_id, holder, held_until)
+values ($1, $2::text, now() + make_interval(secs => $3::int))
+on conflict (entity_id) do update set holder = excluded.holder, held_until = excluded.held_until
+where item_release.held_until is null or item_release.held_until < now()
+`
+
+type HoldItemReleaseParams struct {
+	EntityID string
+	Holder   string
+	Seconds  int32
+}
+
+// One replica asks for the release of an item at a time: 0 rows when another one does. The hold ends
+// by itself, in case its replica did.
+func (q *Queries) HoldItemRelease(ctx context.Context, arg HoldItemReleaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, holdItemRelease, arg.EntityID, arg.Holder, arg.Seconds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const identifyHolder = `-- name: IdentifyHolder :execrows
@@ -802,6 +889,20 @@ type InsertTagParams struct {
 
 func (q *Queries) InsertTag(ctx context.Context, arg InsertTagParams) error {
 	_, err := q.db.Exec(ctx, insertTag, arg.EntityID, arg.Tag)
+	return err
+}
+
+const letGoOfItemRelease = `-- name: LetGoOfItemRelease :exec
+update item_release set holder = null, held_until = null where entity_id = $1 and holder = $2::text
+`
+
+type LetGoOfItemReleaseParams struct {
+	EntityID string
+	Holder   string
+}
+
+func (q *Queries) LetGoOfItemRelease(ctx context.Context, arg LetGoOfItemReleaseParams) error {
+	_, err := q.db.Exec(ctx, letGoOfItemRelease, arg.EntityID, arg.Holder)
 	return err
 }
 
@@ -1646,6 +1747,37 @@ func (q *Queries) ListGivenUpOfVerified(ctx context.Context) ([]GivenUpBranch, e
 			&i.KeptAt,
 			&i.ReturnedKeptAt,
 			&i.LookedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemReleaseBranches = `-- name: ListItemReleaseBranches :many
+select entity_id, due_at, repository_id, branch, commit_sha, taken_at from item_release_branch where entity_id = $1 order by due_at, repository_id, branch
+`
+
+func (q *Queries) ListItemReleaseBranches(ctx context.Context, entityID string) ([]ItemReleaseBranch, error) {
+	rows, err := q.db.Query(ctx, listItemReleaseBranches, entityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ItemReleaseBranch
+	for rows.Next() {
+		var i ItemReleaseBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.DueAt,
+			&i.RepositoryID,
+			&i.Branch,
+			&i.CommitSha,
+			&i.TakenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2948,16 +3080,40 @@ func (q *Queries) SlugsInScope(ctx context.Context, slugScope string) ([]string,
 	return items, nil
 }
 
-const tryItemRelease = `-- name: TryItemRelease :one
-select pg_try_advisory_xact_lock(hashtextextended('item-release:' || $1::text, 0))
+const sweptForItemRelease = `-- name: SweptForItemRelease :exec
+update item_release set swept_for = $1 where entity_id = $2
 `
 
-// One replica asks for the release of an item at a time; the lock ends with the transaction.
-func (q *Queries) TryItemRelease(ctx context.Context, id string) (bool, error) {
-	row := q.db.QueryRow(ctx, tryItemRelease, id)
-	var pg_try_advisory_xact_lock bool
-	err := row.Scan(&pg_try_advisory_xact_lock)
-	return pg_try_advisory_xact_lock, err
+type SweptForItemReleaseParams struct {
+	DueAt    *time.Time
+	EntityID string
+}
+
+func (q *Queries) SweptForItemRelease(ctx context.Context, arg SweptForItemReleaseParams) error {
+	_, err := q.db.Exec(ctx, sweptForItemRelease, arg.DueAt, arg.EntityID)
+	return err
+}
+
+const takeItemReleaseBranch = `-- name: TakeItemReleaseBranch :exec
+update item_release_branch set taken_at = now()
+where entity_id = $1 and due_at = $2 and repository_id = $3 and branch = $4 and taken_at is null
+`
+
+type TakeItemReleaseBranchParams struct {
+	EntityID     string
+	DueAt        time.Time
+	RepositoryID string
+	Branch       string
+}
+
+func (q *Queries) TakeItemReleaseBranch(ctx context.Context, arg TakeItemReleaseBranchParams) error {
+	_, err := q.db.Exec(ctx, takeItemReleaseBranch,
+		arg.EntityID,
+		arg.DueAt,
+		arg.RepositoryID,
+		arg.Branch,
+	)
+	return err
 }
 
 const tryStaleBranchSweep = `-- name: TryStaleBranchSweep :one

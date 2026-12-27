@@ -29,6 +29,8 @@ var entityDocs = entitydocs.Options{
 			"createWork", "createWorkChild", "putWork", "patchWork", "transitionWork", "setWorkStatus", "setWorkBlocked",
 			"reprioritizeWork", "deleteWork"),
 		"given_up_branch":             entitydocs.Domain("giveUpWorkBranch", "sweepStaleBranches", "getWork", "listWrapperClosings"),
+		"item_release":                entitydocs.Technical("Which replica asks for a VERIFIED item's release now, and whether every repository was read for it"),
+		"item_release_branch":         entitydocs.Technical("The branches a VERIFIED item is released with, as they were when it was moved there"),
 		"entity_acceptance_criterion": entitydocs.Domain("getWork", "putWork", "patchWork"),
 		"entity_comment":              entitydocs.Domain("listWorkComments", "addWorkComment", "editWorkComment", "deleteWorkComment"),
 		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWork", "listWorkChildren", "createWorkChild"),

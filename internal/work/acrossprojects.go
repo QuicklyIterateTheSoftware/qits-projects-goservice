@@ -85,6 +85,8 @@ type verifiedItems struct {
 	alone bool
 	// agents is why the item's agents are not known.
 	agents error
+	// swept: every repository was read for the item's branches.
+	swept bool
 }
 
 // each changes the item in every project.
@@ -99,12 +101,14 @@ func (v *verifiedItems) each(change func(*app.VerifiedItem)) {
 // e's branches, by project. When ok is false they are not known, and held says
 // why. What is not known of another project alone is in unread and ledger.
 //
-// The release of an item that is due (qits-5420) needs no agent: every branch of
-// its name is asked for, the ones its agents pushed, the ledger's and, with
-// everywhere, the ones the git host has in any repository of any project. Of an
-// item that was VERIFIED before that, only the branches its agents pushed are
-// asked for; one with no agent is ReadOnly.
-func (s Service) verifiedItem(ctx context.Context, e store.Entity, everywhere bool) (item verifiedItems, held app.Released, ok bool) {
+// The release of an item that is due (qits-5420) needs no agent: the branch with
+// exactly its name is asked for, wherever the ledger or, with everywhere, the git
+// host has it, and the ones its agents pushed; and of these only what was there
+// when it was moved to VERIFIED (releasefixed.go). again is false in that move
+// alone. Any other branch of its name is Listed. Of an item that was VERIFIED
+// before that, only the branches its agents pushed are asked for; one with no
+// agent is ReadOnly.
+func (s Service) verifiedItem(ctx context.Context, e store.Entity, again, everywhere bool) (item verifiedItems, held app.Released, ok bool) {
 	due := e.ReleaseDueAt != nil
 	failed := func(err error, sentence string) (verifiedItems, app.Released, bool) {
 		return verifiedItems{}, app.Released{Held: []string{sentence}, Failed: true, Cause: err}, false
@@ -209,42 +213,45 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, everywhere bo
 	item.ledger = err
 	// The git host knows the ones whose push the ledger missed.
 	if due && everywhere {
-		found, err := s.branchesEverywhere(ctx, projects, t.branch)
-		if err != nil {
+		limit := sweepAtMove
+		if again {
+			limit = sweepInPass
+		}
+		found, err := s.branchesEverywhere(ctx, projects, t.branch, limit)
+		item.swept = err == nil
+		switch {
+		case err != nil && !again && errors.Is(err, context.DeadlineExceeded):
+			s.D.Log.Info("the repositories took too long to read; the next interval reads the rest", "item", e.ID, "error", err)
+			item.unread.Failed, item.unread.Cause = true, err
+		case err != nil:
 			s.D.Log.Warn("not every repository could be asked for the branches of an item", "item", e.ID, "error", err)
 			unread(err, "Not every repository could be read from the git host, so it is not known whether one of them has another branch of this "+noun+".")
 		}
 		rows = append(rows, found...)
 	}
-	var named map[string]store.Project
-	if due && len(rows) > 0 {
-		if named, err = s.projectsBySlug(ctx); err != nil {
-			return failed(err, "The projects could not be read, so no release was asked for.")
-		}
-	}
 	for _, r := range rows {
 		branch := app.ItemBranch{RepositoryID: r.RepositoryID, Branch: r.Branch}
-		if due {
-			// The name of a branch can fit another item too; that one is only looked at.
-			of, _, why, err := s.itemOfBranch(ctx, named, r.Branch)
-			if err != nil {
-				return failed(err, "Whose the branch `"+r.Branch+"` is could not be read, so no release was asked for.")
-			}
-			_, here := item.own.Repositories[r.RepositoryID]
-			switch {
-			case why != (keptReason{}) || of.ID != e.ID:
-			case r.ProjectID != e.ProjectID:
-				if !slices.Contains(pushed[r.ProjectID], branch) {
-					pushed[r.ProjectID] = append(pushed[r.ProjectID], branch)
-				}
-				projects.other(r.ProjectID)
-				continue
-			case here && !slices.Contains(item.own.Branches, branch):
-				item.own.Branches = append(item.own.Branches, branch)
-			}
+		_, here := item.own.Repositories[r.RepositoryID]
+		exact := due && r.Branch == t.branch
+		switch {
+		case r.ProjectID != e.ProjectID && exact:
+			pushed[r.ProjectID] = appendNew(pushed[r.ProjectID], branch)
+			projects.other(r.ProjectID)
+		case r.ProjectID != e.ProjectID:
+			listed[r.ProjectID] = appendNew(listed[r.ProjectID], branch)
+		case due && here && exact:
+			item.own.Branches = appendNew(item.own.Branches, branch)
+		case due && here:
+			item.own.Listed = appendNew(item.own.Listed, branch)
 		}
-		if r.ProjectID != e.ProjectID {
-			listed[r.ProjectID] = append(listed[r.ProjectID], branch)
+	}
+	var fixed fixedBranches
+	if due {
+		if fixed, err = s.fixedOf(ctx, e, again, rows, item.ledger == nil); err != nil {
+			return failed(err, "The branches this "+noun+" was VERIFIED with could not be read, so no release was asked for.")
+		}
+		if err := fixed.split(ctx, &item.own); err != nil {
+			return failed(err, "The branches this "+noun+" was VERIFIED with could not be stored, so no release was asked for.")
 		}
 	}
 	for id := range listed {
@@ -282,6 +289,11 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, everywhere bo
 		there.ProjectID, there.ProjectSlug, there.InProject = id, in.slug, in.slug
 		there.WrapperRepositoryID, there.Repositories = wrapper.ID, in.names()
 		there.Branches, there.Listed, there.OutOfScope = pushed[id], listed[id], nil
+		if due {
+			if err := fixed.split(ctx, &there); err != nil {
+				return failed(err, "The branches this "+noun+" was VERIFIED with could not be stored, so no release was asked for.")
+			}
+		}
 		item.others = append(item.others, there)
 	}
 	slices.SortFunc(item.others, func(a, b app.VerifiedItem) int { return cmp.Compare(a.InProject, b.InProject) })
@@ -305,6 +317,13 @@ func (s Service) release(ctx context.Context, v verifiedItems) (app.Released, er
 		out.Held = append(out.Held, r.Held...)
 		out.Failed, out.Cause = out.Failed || r.Failed, errors.Join(out.Cause, r.Cause)
 		out.NothingToRelease = out.NothingToRelease && r.NothingToRelease
+		out.Waiting, out.Taken = out.Waiting || r.Waiting, append(out.Taken, r.Taken...)
+		for b, commit := range r.Heads {
+			if out.Heads == nil {
+				out.Heads = map[app.ItemBranch]string{}
+			}
+			out.Heads[b] = commit
+		}
 	}
 	if v.ledger != nil {
 		unknown := app.Released{Failed: true, Cause: v.ledger}

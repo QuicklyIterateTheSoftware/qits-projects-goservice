@@ -315,6 +315,22 @@ type Image struct {
 	CreatedAt  time.Time
 }
 
+type ItemRelease struct {
+	EntityID  string
+	Holder    *string
+	HeldUntil *time.Time
+	SweptFor  *time.Time
+}
+
+type ItemReleaseBranch struct {
+	EntityID     string
+	DueAt        time.Time
+	RepositoryID string
+	Branch       string
+	CommitSha    *string
+	TakenAt      *time.Time
+}
+
 type NamedAgent struct {
 	ProjectID    string
 	Name         string

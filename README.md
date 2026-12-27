@@ -511,20 +511,31 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   wrapper-done reconcile (every 10 minutes) asks again, for an epic only until it was asked for. A
   refusal of qits-release's, a withdrawn request and a branch no agent reported are named once too:
   they wait for a person. A move back to IMPLEMENTED or VERIFYING names the release request still open.
-- **The release needs no agent of the item** (qits-5420). The move to VERIFIED stores `entity.release_due_at`
-  in its transaction, so a restart before the asking loses nothing: the reconcile takes the item up. Every
-  branch of the item's name is asked for, in every repository of every project: those its agents reported,
-  the delivery ledger's, and the git host's (`internal/work/everywhere.go`, eight repositories at a time).
-  The git host is read in full at the move, for an epic until it was asked for, and before a ticket's
-  DONE; a pass over a ticket otherwise reads the ledger. A repository that cannot be read holds the
-  DONE. A name that fits items of two projects is looked at and named, not asked for.
-  **Not twice**: a branch that a request carries, in any state that is no end (FAILED, CONFLICTED and
-  REJECTED too), or whose commit is released, is not asked for; one replica at a time asks for an item
-  (an advisory lock); qits-release puts a second ask on the open request. A withdrawn request is asked for
-  again only by a new move to VERIFIED. For an item without an agent, what holds the release goes to its
-  holder and `@desk`, and a ticket with nothing to release is DONE by the next pass, not in the move.
-  An item that was VERIFIED before this, or by a PUT, has no `release_due_at`: only what its agents
-  reported is asked for, as before.
+- **The release needs no agent of the item** (qits-5420). A move to VERIFIED, by the status API or a whole
+  state, stores `entity.release_due_at` in its transaction, so a restart before the asking loses nothing:
+  the reconcile takes the item up. It asks for the branch with exactly the item's name (`ticket/<id>`,
+  `epic/<id>`), in every repository of every project where the delivery ledger or the git host has it, and
+  for the branches that an agent of the item reported. Any other `<name>-…` may be held back on purpose: it
+  is named once on the thread and holds the DONE.
+- **What is released is fixed at that move** (`internal/work/releasefixed.go`, table `item_release_branch`):
+  the branches that were there, with their commits as far as the git host was read. A branch that comes
+  later, one with other commits before the platform could ask, and one pushed again after a request
+  carried it are named, not asked for, until the item is moved to VERIFIED anew. When the move could not
+  read everything, a pass that finds a branch asks for it only if the ledger's row is not younger than the move.
+- **The reading** (`internal/work/everywhere.go`): the git host is read in full at the move, for 20 seconds
+  at most, by the passes until one could read everything, for a minute at most, and before a ticket's DONE.
+  Archived repositories are left out. A repository that cannot be read holds the DONE.
+- **Not twice**: a branch that a request carries, in any state that is no end (FAILED, CONFLICTED and
+  REJECTED too), or whose commit is released, is not asked for. One replica at a time asks for an item, by a
+  row with an end (`item_release`) and no connection held; qits-release puts a second ask on the open
+  request. A withdrawn request holds, also after a push, until the item is moved to VERIFIED anew. One
+  withdrawn before the item's first move to VERIFIED holds at that move too.
+- **What holds the release**: the tag `reserved for human`, a block, and a need that is not met, also for
+  what an agent reported. The thread says so once, and the pass asks when it is over. For an item without an
+  agent, what else is in the way goes to its holder and `@desk`, and a ticket with nothing to release is
+  DONE by the next pass, not in the move.
+- **An item that was VERIFIED before this** has no `release_due_at`: only what its agents reported is asked for,
+  as before.
 - **Branches in several projects** (qits-5428, `internal/work/acrossprojects.go`). A branch named
   `ticket/<id>` or `ticket/<id>-…` (`epic/…`) is the item's in every project. They are the ones its
   agents reported and, for those that no agent reports any more, the ones in qits-release's delivery

@@ -674,10 +674,8 @@ func (s Service) write(ctx context.Context, q *store.Queries, r *row, to, target
 	if err != nil {
 		return nil, err
 	}
-	r.Status, r.ReleaseDueAt = to, nil
-	if to == lifecycle.Verified && dispatched(r.Archetype) {
-		r.ReleaseDueAt = &now
-	}
+	r.Status = to
+	releaseDue(&r.Entity, now)
 	cleared := r.Blocked
 	clearBlocks(&r.Entity, now)
 	if to == lifecycle.Dropped {

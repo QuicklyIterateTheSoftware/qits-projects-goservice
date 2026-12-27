@@ -345,9 +345,37 @@ select * from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' o
     select 1 from entity_comment c where c.entity_id = e.id and strpos(c.body, @asks_again::text) > 0)))
 order by e.project_id, e.number;
 
--- name: TryItemRelease :one
--- One replica asks for the release of an item at a time; the lock ends with the transaction.
-select pg_try_advisory_xact_lock(hashtextextended('item-release:' || @id::text, 0));
+-- name: HoldItemRelease :execrows
+-- One replica asks for the release of an item at a time: 0 rows when another one does. The hold ends
+-- by itself, in case its replica did.
+insert into item_release (entity_id, holder, held_until)
+values (@entity_id, @holder::text, now() + make_interval(secs => @seconds::int))
+on conflict (entity_id) do update set holder = excluded.holder, held_until = excluded.held_until
+where item_release.held_until is null or item_release.held_until < now();
+
+-- name: LetGoOfItemRelease :exec
+update item_release set holder = null, held_until = null where entity_id = @entity_id and holder = @holder::text;
+
+-- name: GetItemRelease :one
+select * from item_release where entity_id = $1;
+
+-- name: SweptForItemRelease :exec
+update item_release set swept_for = @due_at where entity_id = @entity_id;
+
+-- name: ListItemReleaseBranches :many
+select * from item_release_branch where entity_id = $1 order by due_at, repository_id, branch;
+
+-- name: AddItemReleaseBranch :exec
+insert into item_release_branch (entity_id, due_at, repository_id, branch, commit_sha)
+values ($1, $2, $3, $4, $5) on conflict do nothing;
+
+-- name: CommitOfItemReleaseBranch :exec
+update item_release_branch set commit_sha = @commit_sha::text
+where entity_id = @entity_id and due_at = @due_at and repository_id = @repository_id and branch = @branch and commit_sha is null;
+
+-- name: TakeItemReleaseBranch :exec
+update item_release_branch set taken_at = now()
+where entity_id = $1 and due_at = $2 and repository_id = $3 and branch = $4 and taken_at is null;
 
 -- name: ReleaseAsked :exec
 -- The epic's release was asked for, unless the epic was moved to VERIFIED anew since.

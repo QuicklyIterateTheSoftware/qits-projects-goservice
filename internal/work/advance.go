@@ -401,36 +401,46 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 // was closed.
 //
 // One replica at a time does it for an item. qits-release puts a branch that is
-// asked for twice on the one open request; the lock is for the rest: a request
-// that ends between the read and the asking, and what the thread is told.
-func (s Service) deliver(ctx context.Context, listed store.Entity, by string, again bool) (closed bool) {
+// asked for twice on the one open request; the hold is for the rest: a request
+// that ends between the read and the asking, and what the thread is told. It is
+// a row with an end, so that no connection waits for the other services.
+func (s Service) deliver(ctx context.Context, listed store.Entity, by string, again bool) bool {
 	if s.D.Releases == nil {
 		return false
 	}
-	err := s.inTx(ctx, func(q *store.Queries) error {
-		// This transaction holds the lock alone; every write has its own.
-		mine, err := q.TryItemRelease(ctx, listed.ID)
-		if err != nil {
-			return err
-		}
-		if !mine {
-			s.D.Log.Info("the release of an item is asked for by another one now", "item", listed.ID)
-			return nil
-		}
-		e, err := s.q().GetEntity(ctx, listed.ID)
-		if err != nil || e.Status != lifecycle.Verified {
-			return err // moved on, or closed by the one before
-		}
-		closed = s.askForRelease(ctx, e, by, again)
-		return nil
-	})
-	if err != nil {
+	failed := func(err error) bool {
 		s.D.Log.Warn("the release of a VERIFIED item could not be looked at; the next interval asks again", "item", listed.ID, "error", err)
+		return false
 	}
-	return closed
+	holder := newID()
+	held, err := s.q().HoldItemRelease(ctx, store.HoldItemReleaseParams{EntityID: listed.ID, Holder: holder, Seconds: int32(releaseHeldFor / time.Second)})
+	if err != nil {
+		return failed(err)
+	}
+	if held == 0 {
+		s.D.Log.Info("the release of an item is asked for by another one now", "item", listed.ID)
+		return false
+	}
+	defer func() {
+		if err := s.q().LetGoOfItemRelease(context.WithoutCancel(ctx), store.LetGoOfItemReleaseParams{EntityID: listed.ID, Holder: holder}); err != nil {
+			s.D.Log.Warn("the hold on an item's release could not be let go; it ends by itself", "item", listed.ID, "error", err)
+		}
+	}()
+	ctx, stop := context.WithTimeout(ctx, releaseTime)
+	defer stop()
+	e, err := s.q().GetEntity(ctx, listed.ID)
+	if err != nil {
+		return failed(err)
+	}
+	// Else it was moved on, or closed by the one before.
+	return e.Status == lifecycle.Verified && s.askForRelease(ctx, e, by, again)
 }
 
-// askForRelease is deliver under the item's lock.
+// How long one replica asks for an item's release at most, and when its hold
+// ends by itself: later, so that never two do.
+const releaseTime, releaseHeldFor = 4 * time.Minute, 5 * time.Minute
+
+// askForRelease is deliver under the hold on the item.
 func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, again bool) bool {
 	author := by
 	if again {
@@ -438,16 +448,29 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 	}
 	epic, due := e.Archetype == apigen.ArchetypeEpic.String(), e.ReleaseDueAt != nil
 	requester := cmp.Or(strings.TrimSpace(by), platformRequester)
-	// The pass over a ticket asks the ledger, and every repository of the git
-	// host only before it closes the ticket.
-	everywhere := !again || epic
+	hold, err := s.releaseHeldBy(ctx, e)
+	if err != nil {
+		s.D.Log.Warn("could not read whether an item's release is held; the next interval asks again", "item", e.ID, "error", err)
+		return false
+	}
+	// The pass asks the ledger, and every repository of the git host only when
+	// the move could not, and before it closes a ticket.
+	everywhere := !again
+	if due && again {
+		stored, err := s.q().GetItemRelease(ctx, e.ID)
+		if err != nil {
+			s.D.Log.Warn("could not read what is known of an item's release; the next interval asks again", "item", e.ID, "error", err)
+			return false
+		}
+		everywhere = stored.SweptFor == nil || !stored.SweptFor.Equal(*e.ReleaseDueAt)
+	}
 	var item verifiedItems
 	var answer app.Released
 	for {
 		var ok bool
-		item, answer, ok = s.verifiedItem(ctx, e, everywhere)
+		item, answer, ok = s.verifiedItem(ctx, e, again, everywhere)
 		if ok {
-			item.each(func(i *app.VerifiedItem) { i.Again, i.Requester = again, requester })
+			item.each(func(i *app.VerifiedItem) { i.Again, i.Requester, i.Wait = again, requester, hold != "" })
 			var err error
 			if answer, err = s.release(ctx, item); err != nil {
 				s.D.Log.Info("an item is VERIFIED, but the release requests could not be asked for its release", "item", e.ID,
@@ -455,10 +478,29 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 				return false
 			}
 		}
-		if !answer.NothingToRelease || everywhere || !due {
+		if item.swept {
+			s.stored(ctx, e, s.q().SweptForItemRelease(ctx, store.SweptForItemReleaseParams{DueAt: e.ReleaseDueAt, EntityID: e.ID}))
+		}
+		if !answer.NothingToRelease || everywhere || !due || epic {
 			break
 		}
 		everywhere = true
+	}
+	for b, commit := range answer.Heads {
+		if due && !again { // the pass sees what may have been pushed since
+			s.stored(ctx, e, s.q().CommitOfItemReleaseBranch(ctx, store.CommitOfItemReleaseBranchParams{CommitSha: commit, EntityID: e.ID,
+				DueAt: *e.ReleaseDueAt, RepositoryID: b.RepositoryID, Branch: b.Branch}))
+		}
+	}
+	for _, b := range answer.Taken {
+		if due {
+			s.stored(ctx, e, s.q().TakeItemReleaseBranch(ctx, store.TakeItemReleaseBranchParams{EntityID: e.ID, DueAt: *e.ReleaseDueAt,
+				RepositoryID: b.RepositoryID, Branch: b.Branch}))
+		}
+	}
+	if answer.Waiting {
+		answer.Sentence = strings.TrimSpace(answer.Sentence + " The release of this " + strings.ToLower(e.Archetype) + " waits: " + hold +
+			". The platform asks for it within 10 minutes once that is over.")
 	}
 	if answer.NothingToRelease && item.agents != nil && again && !epic {
 		answer = app.Released{Failed: true, Cause: item.agents, Held: []string{"Nothing is left to release, but the agents of this ticket could" +
@@ -475,7 +517,7 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 	}
 	s.sayReleased(ctx, e, answer, author, again, item.alone && due)
 	if epic {
-		if due && !answer.Failed {
+		if due && !answer.Failed && !answer.Waiting {
 			if err := s.q().ReleaseAsked(ctx, store.ReleaseAskedParams{ID: e.ID, ReleaseDueAt: e.ReleaseDueAt}); err != nil {
 				s.D.Log.Warn("could not store that an epic's release was asked for; the next interval asks again", "epic", e.ID, "error", err)
 			}
@@ -483,6 +525,13 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 		return false
 	}
 	return answer.NothingToRelease && !wait && s.closeDelivered(ctx, e, item.others)
+}
+
+// stored logs a note on e's release that could not be written.
+func (s Service) stored(ctx context.Context, e store.Entity, err error) {
+	if err != nil {
+		s.D.Log.WarnContext(ctx, "could not store how far an item's release is", "item", e.ID, "error", err)
+	}
 }
 
 // sayReleased says on e's thread what became of its release. The pass says a

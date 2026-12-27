@@ -33,6 +33,10 @@ type estate struct {
 	// before the read of a branch's family.
 	down     []string
 	noFamily bool
+	// changed is when the ledger wrote a row, ended the state of a request that is withdrawn or declined, and commits what the branches are at.
+	changed map[string]time.Time
+	ended   map[string]string
+	commits map[string]string
 }
 
 func (e *estate) row(key string) map[string]any {
@@ -40,7 +44,7 @@ func (e *estate) row(key string) map[string]any {
 	for _, r := range e.repos() {
 		if r.ID == repoID {
 			row := map[string]any{"projectId": e.projects[r.ProjectSlug], "projectSlug": r.ProjectSlug, "repoId": r.ID, "repository": *r.Name,
-				"branch": branch, "step": e.steps[key], "qualifiedId": nil}
+				"branch": branch, "step": e.steps[key], "qualifiedId": nil, "changedAt": e.changed[key]}
 			if e.steps[key] != "PUSHED" {
 				row["qualifiedId"] = repoID + "-rr-1"
 			}
@@ -83,13 +87,18 @@ func (e *estate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		key := parts[1] + " " + body.Branch
 		e.posts, e.steps[key] = append(e.posts, key), "JOINED"
+		delete(e.ended, key)
 		answer(map[string]any{"request": map[string]any{"qualifiedId": parts[1] + "-rr-1", "state": "PENDING"}})
 	case parts[0] == "projects" && len(parts) == 4:
 		answer(map[string]any{"request": map[string]any{"qualifiedId": parts[3], "state": "PENDING"}})
 	default: // the requests of a project or a repository: the ledger's rows that name one
 		out := []map[string]any{}
 		for _, row := range rows(func(row map[string]any) bool { return row["projectId"] == parts[1] || row["repoId"] == parts[1] }) {
-			if row["qualifiedId"] != nil {
+			key := row["repoId"].(string) + " " + row["branch"].(string)
+			if state := e.ended[key]; state != "" {
+				out = append(out, map[string]any{"qualifiedId": row["repoId"].(string) + "-rr-1", "state": state, "detail": "by dana",
+					"sources": []any{map[string]any{"name": row["branch"]}}})
+			} else if row["qualifiedId"] != nil {
 				state := "PENDING"
 				if row["step"] == "LIVE" {
 					state = "FINALIZED"
@@ -113,7 +122,7 @@ func (e *estate) ListBranches(_ context.Context, slug, name string) ([]githost.B
 	for _, r := range e.repos() {
 		for key := range e.heads {
 			if id, branch, _ := strings.Cut(key, " "); id == r.ID && r.ProjectSlug == slug && *r.Name == name {
-				out = append(out, githost.Branch{Name: branch})
+				out = append(out, githost.Branch{Name: branch, Sha: e.commits[key]})
 			}
 		}
 	}
@@ -129,7 +138,7 @@ func (e *estate) push(keys ...string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, key := range keys {
-		e.heads[key], e.steps[key] = true, "PUSHED"
+		e.heads[key], e.steps[key], e.changed[key] = true, "PUSHED", time.Now()
 	}
 }
 
@@ -137,7 +146,10 @@ func (e *estate) step(step string, keys ...string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, key := range keys {
-		e.steps[key] = step
+		e.steps[key], e.changed[key] = step, time.Now()
+		if step == "WITHDRAWN" {
+			e.ended[key] = step
+		}
 	}
 }
 
@@ -154,7 +166,8 @@ func across(t *testing.T, repos ...string) (f *fixture, e *estate, id, q string)
 	gh.Repos = append(gh.Repos, githost.Repository{ID: "wrap-b", ProjectSlug: "beta", Name: &name})
 	gh.Repos[1].ID = "repo-b"
 	e = &estate{repos: func() []githost.Repository { return gh.Repos }, projects: map[string]string{"alpha": f.alpha, "beta": f.beta},
-		steps: map[string]string{}, heads: map[string]bool{}}
+		steps: map[string]string{}, heads: map[string]bool{},
+		changed: map[string]time.Time{}, ended: map[string]string{}, commits: map[string]string{}}
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
 	f.env.Deps.Releases = &releaseclient.Client{BaseURL: srv.URL, HTTP: srv.Client(), Githost: e}

@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -15,27 +17,29 @@ import (
 // How many repositories are read for their branches at once.
 const branchReaders = 8
 
-// projectsBySlug are all projects.
-func (s Service) projectsBySlug(ctx context.Context) (map[string]store.Project, error) {
-	rows, err := s.q().ListProjects(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]store.Project, len(rows))
-	for _, p := range rows {
-		out[p.Slug] = p
-	}
-	return out, nil
-}
+// How long all of them are read: in the move, whose caller waits, and in a pass.
+var sweepAtMove, sweepInPass = 20 * time.Second, time.Minute
 
 // branchesEverywhere are the branches that the git host has of the item with
-// this wrapper branch, in every repository of every project. The error names
-// what could not be read; the branches of the others are there all the same.
-func (s Service) branchesEverywhere(ctx context.Context, projects *itemProjects, wrapperBranch string) ([]app.ListedBranch, error) {
+// this wrapper branch, in every repository of every project that is not
+// archived, the item's own project first. The error names what could not be read
+// within limit; the branches of the others are there all the same.
+func (s Service) branchesEverywhere(ctx context.Context, projects *itemProjects, wrapperBranch string, limit time.Duration) ([]app.ListedBranch, error) {
+	ctx, stop := context.WithTimeout(ctx, limit)
+	defer stop()
 	all, err := s.q().ListProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
+	slices.SortStableFunc(all, func(a, b store.Project) int {
+		switch projects.own.projectID {
+		case a.ID:
+			return -1
+		case b.ID:
+			return 1
+		}
+		return 0
+	})
 	type repository struct {
 		app.ListedBranch
 		slug string
@@ -52,6 +56,9 @@ func (s Service) branchesEverywhere(ctx context.Context, projects *itemProjects,
 			continue
 		}
 		for _, r := range in.rows {
+			if r.Archived { // nothing is released there
+				continue
+			}
 			repos = append(repos, repository{app.ListedBranch{ProjectID: p.ID, RepositoryID: r.ID, Repository: cmp.Or(deref(r.Name), r.ID)}, p.Slug})
 		}
 	}
@@ -71,7 +78,7 @@ func (s Service) branchesEverywhere(ctx context.Context, projects *itemProjects,
 				for _, b := range branches {
 					if app.BranchOfItem(wrapperBranch, b.Name) {
 						one := r.ListedBranch
-						one.Branch = b.Name
+						one.Branch, one.Commit = b.Name, b.Sha
 						found[i] = append(found[i], one)
 					}
 				}

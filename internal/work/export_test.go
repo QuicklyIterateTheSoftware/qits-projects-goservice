@@ -16,3 +16,10 @@ func SweepFor(d time.Duration) (restore func()) {
 	sweepTime = d
 	return func() { sweepTime = before }
 }
+
+// SetSweepAtMove sets how long a move reads repositories; the answer sets it back.
+func SetSweepAtMove(d time.Duration) func() {
+	was := sweepAtMove
+	sweepAtMove = d
+	return func() { sweepAtMove = was }
+}
