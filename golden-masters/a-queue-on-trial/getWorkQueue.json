@@ -1,0 +1,77 @@
+{
+  "mode": "DRY",
+  "passedAt": "2026-01-01T00:00:00Z",
+  "settings": {
+    "workersPerWorkspace": 1,
+    "changedBy": "dana.weber",
+    "changedAt": "2026-01-01T00:00:00Z",
+    "open": 2,
+    "perWorker": 10,
+    "startAt": "REPORTED"
+  },
+  "open": 2,
+  "note": null,
+  "items": [
+    {
+      "qualifiedId": "contract-00000001-1",
+      "archetype": "TICKET",
+      "title": "Export the invoices as CSV",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": "the new worker",
+      "holderId": "",
+      "note": null
+    },
+    {
+      "qualifiedId": "contract-00000001-2",
+      "archetype": "TICKET",
+      "title": "Round the totals",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": "the new worker",
+      "holderId": "",
+      "note": null
+    }
+  ],
+  "workers": [
+    {
+      "id": "",
+      "name": "the new worker",
+      "state": "STARTED",
+      "open": 2,
+      "had": 2,
+      "note": null
+    }
+  ],
+  "next": [],
+  "waiting": 0,
+  "heldUp": [
+    {
+      "qualifiedId": "contract-00000001-3",
+      "archetype": "TICKET",
+      "title": "Sort the invoices",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": null,
+      "holderId": null,
+      "note": "it has a refinement room"
+    }
+  ],
+  "actions": [
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "text": "A new worker is created: 0 items are in work, and no worker has a free place."
+    },
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "text": "contract-00000001-1 (Export the invoices as CSV) is assigned to the new worker."
+    },
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "text": "contract-00000001-2 (Round the totals) is assigned to the new worker."
+    }
+  ]
+}

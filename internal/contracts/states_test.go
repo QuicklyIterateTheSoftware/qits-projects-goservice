@@ -579,6 +579,23 @@ var stateSetups = map[string]stateSetup{
 	"a-ticket-with-a-branch-to-give-up":     branchToGiveUp,
 	"a-finished-ticket-with-a-stale-branch": staleBranches,
 	"a-queue-with-an-item-in-work":          queueAtWork,
+	"a-queue-that-is-off":                   projectOnly,
+	"a-queue-on-trial":                      func(t testing.TB, b *backend, state string) seeded { return queueIn(t, b, state, "DRY", 2) },
+	"a-queue-with-a-worker-that-is-ending": func(t testing.TB, b *backend, state string) seeded {
+		out := queueAtWork(t, b, state)
+		w := b.env.Deps.Workers.(*testkit.Workers)
+		w.Change("worker-1", func(x *workspaces.Worker) {
+			x.State, x.RunState, x.Activity, x.HeldBecause = workspaces.WorkerEnding, "RUNNING", "BUSY", "It is at work, and hands its items over at the end of its turn."
+			now := b.env.Deps.Clock()
+			x.WorkingAt, x.EndingAt, x.LastActivityAt = &now, &now, &now
+		})
+		b.sql(`insert into worker_by_hand (agent_id, action, by, by_name, at) values ($1, 'END', $2, $2, now())`, out.params["workerId"], personName)
+		if err := (work.Service{D: b.env.Deps}).PassQueue(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		b.env.Bus.Reset()
+		return out
+	},
 	"a-ticket-with-a-given-up-branch": func(t testing.TB, b *backend, state string) seeded {
 		out := branchToGiveUp(t, b, state)
 		b.call(personName, "POST", "/work/"+out.params["qualifiedId"]+"/given-up-branches",
@@ -849,7 +866,10 @@ func staleBranches(t testing.TB, b *backend, state string) seeded {
 
 // queueAtWork is the queue that keeps one item in work: a worker has it, the
 // next one waits, and one is left to its refinement room (qits-5422).
-func queueAtWork(t testing.TB, b *backend, state string) seeded {
+func queueAtWork(t testing.TB, b *backend, state string) seeded { return queueIn(t, b, state, "ON", 1) }
+
+// queueIn is a queue in that mode that made a pass with room for open items.
+func queueIn(t testing.TB, b *backend, state, mode string, open int) seeded {
 	out := projectOnly(t, b, state)
 	p := out.params["projectId"]
 	var slug string
@@ -865,7 +885,7 @@ func queueAtWork(t testing.TB, b *backend, state string) seeded {
 	b.sql(`update audit_entry set changed_at = changed_at - interval '1 hour' where entity_id in (select id from entity where project_id = $1)`, p)
 	b.sql(`update work_queue set settings = '{"startAt": "REPORTED", "prompt": "Work."}'`)
 	b.sql(`insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at)
-		values ('ON', 1, 1, $1, $1, now())`, personName)
+		values ($2, $3, 1, $1, $1, now())`, personName, mode, open)
 	holders := testkit.NewHolders(personName)
 	d := b.env.Deps
 	d.Assignees = holders.Directory()

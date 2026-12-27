@@ -8690,6 +8690,126 @@
       ]
     },
     {
+      "name": "a queue that is off",
+      "slug": "a-queue-that-is-off",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-that-is-off/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at",
+              "$.settings.changedAt"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a queue on trial",
+      "slug": "a-queue-on-trial",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-on-trial/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at",
+              "$.settings.changedAt"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a queue with a worker that is ending",
+      "slug": "a-queue-with-a-worker-that-is-ending",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-with-a-worker-that-is-ending/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at",
+              "$.settings.changedAt"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text",
+              "$.note"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "status": 200,
+          "file": "a-queue-with-a-worker-that-is-ending/listWorkers.json",
+          "frozen": {
+            "ids": [
+              "$.workers[*].id",
+              "$.workers[*].openItems[*].holderId"
+            ],
+            "instants": [
+              "$.workers[*].createdAt",
+              "$.workers[*].endingAt"
+            ],
+            "strings": [
+              "$.workers[*].openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a ticket with a given-up branch",
       "slug": "a-ticket-with-a-given-up-branch",
       "params": {
