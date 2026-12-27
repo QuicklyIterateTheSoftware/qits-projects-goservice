@@ -262,6 +262,19 @@ UNDELIVERED, with an issue filed as `qits-projects` (qits:system) that the turn 
 the desk works it waits. A message whose handing over broke off stays OWED and is told again: a doubled
 one costs a turn, a lost one is worse (qits-4770).
 
+**The opening message** (`opening.go`, qits-5515). A desk whose conversation is new is told once what
+is open for it: the held deployments and release requests, the requests that need its approval, failed or
+stopped moving, the comments to @desk without an answer, its open waits, the blocked items, the issues it
+filed, and counts of quiet agents, items without a holder and targets in maintenance. All of it is read
+from the platform when it is sent, at most 30 s long; nothing is handed over between conversations (owner
+ruling). A section has at most 20 lines, and one that could not be read says so. The pass that records the
+desk's new session at qits-workspaces owes the message in the same transaction, while delivery is on
+(`OweOpening`). It is a window of its own with one line of the source `desk-opening`, so it is handed
+over, confirmed and given up on like every other one, but goes before them. One that is still OWED when
+the conversation changes again serves the new one. No other window goes out to a conversation that no pass
+recorded yet. `GET .../desk-opening` (`qits projects desk opening`) answers the text and sends and writes
+nothing.
+
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
@@ -442,7 +455,11 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **Orphaned work** (qits-5036, `internal/assignees/gone.go`, `internal/work/orphans.go`): an item that is
   assigned, is not VERIFIED, DONE or DROPPED, and whose holder is gone: the user is deleted, the agent is
   not ACTIVE any more, or a name without an id is nobody's. `GET /projects/{project}/work/orphaned` lists
-  it at once; when qits-idp or qits-workspaces does not answer, it is a 503 and nothing counts as orphaned.
+  it at once; when qits-idp, qits-workspaces or qits-release does not answer, it is a 503 and nothing counts
+  as orphaned. An item with an open branch `external/<id>` or `external/<id>-…` is held by whoever works
+  there, mostly the owner's own session (qits-5515, `internal/work/withoutholder.go`), so it is left out:
+  the delivery ledger has a row of the branch that is not LIVE or WITHDRAWN, and it was not given up.
+  `Service.WithoutHolder` are these orphans of all projects and the started items that nobody holds.
   A sweep (one replica at a time) keeps since when each holder is gone (`orphaned_work`) and files one
   issue per project (`orphaned_work_issue`) about the items gone for an hour. Comments name the items;
   the description states how many. The service resolves the issue when none is left. When somebody else
@@ -460,9 +477,9 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   the thread stay as they are.
 - **The mark of a returned item** (`entity.returned_at`, `returnedAt` of an item and a list entry): an open
   item whose agent left it, was ended on purpose or was taken off, has it until somebody holds the item
-  again. It clears what the item says of its agent's wait, and later reports of that wait are ignored.
-  An item that a person held gets none. The queue gives it out before all others; no list is
-  sorted by it.
+  again. A closed item does not show it (qits-5549). It clears what the item says of its agent's wait, and
+  later reports of that wait are ignored. An item that a person held gets none. The queue gives it out before
+  all others; no list is sorted by it.
 - **Taking over** (qits-5035, qits-5133): a PATCH, a PUT or a transition that gives a held item to
   somebody else, or to nobody, says that it means to, whoever writes, the holder too. The query parameter
   `overwriteAssignee=true` (`qits work update --overwrite-assignee`) says so for whoever holds it. A
@@ -565,7 +582,7 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
   REFINED resumes when they are met (on the needs write, the met need's move, and once at start);
   a VERIFIED item asks for its release, and a VERIFIED ticket with nothing left to release moves to
   DONE (qits-4666). A failure to ask keeps it VERIFIED and is named on its thread once; the
-  wrapper-done reconcile (every 10 minutes) asks again, for an epic only until it was asked for. A
+  wrapper-done reconcile (30 seconds after a start, then every 10 minutes) asks again, for an epic only until it was asked for. A
   refusal of qits-release's, a withdrawn request and a branch no agent reported are named once too:
   they wait for a person. A move back to IMPLEMENTED or VERIFYING names the release request still open.
 - **The release needs no agent of the item** (qits-5420). A move to VERIFIED, by the status API or a whole
@@ -589,6 +606,15 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
   VERIFIED anew. One withdrawn before the first move to VERIFIED holds at that move too, unless the one who
   makes the move withdrew it. qits-release names who did only where no reason was given: with a reason it holds.
   A branch that adds nothing to main and never had a request needs none.
+- **A branch taken off its request** (qits-5549). The ledger's row stays, so the request itself is read: when it
+  does not carry the branch, the branch is not on its way. Deleted, it is settled when main has the commit it
+  was VERIFIED with; else it is named once to the holder and holds the DONE, as nothing shows that its work is on
+  main. There again, it is judged like any other: main's commit pushed as that branch lets the ticket go on.
+- **Branches of others** (qits-5549): `external/<id>` and `external/<id>-…`, in every project, are of a person or
+  an ad-hoc agent. The platform never asks for their release. An unreleased one holds a ticket's DONE and is
+  named once; one on a release request is waited for without a word; a deleted one holds nothing. Of an epic,
+  which a person closes, they are not looked at.
+- **The platform's name** (`qits-projects`) is on all it says of the release and of the phases, whoever moved the item.
 - **What holds the release**: the tag `reserved for human`, a block, and a need that is not met, also for
   what an agent reported; but not the need that a branch is LIVE which this release asks for. The thread says so once, and the pass asks when it is over. For an item without an
   agent, what else is in the way goes to its holder and `@desk`, and a ticket with nothing to release is
@@ -700,7 +726,7 @@ itself needs nothing. When the last need of a returned item is met, `@desk` hear
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
 wrapper repository (`<slug>-<slug>`) of any project moves that VERIFIED ticket to DONE, unless another
 branch of it is left to release, in any project, or its agent is not finished (the reconcile closes
-it then). It starts at the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor under it.
+it then). It starts at the head of the log; the wrapper-done reconcile (30 seconds after a start, then every 10 minutes) is the floor under it.
 
 **Seams.**
 
@@ -857,6 +883,8 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
+| `QITS_PROJECTS_DEPLOYMENTS_URL` | qits-deployments' origin, asked for the held deployments. Default `https://deployments.qits.<QITS_DOMAIN>`; without either the start stops. |
+| `QITS_PROJECTS_SYSTEM_URL` | qits-system's origin, asked for the targets and their maintenance. Default `https://system.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
@@ -923,7 +951,9 @@ This service publishes its own contracts (qits-3398). They are declared in
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
   libraries'. The user list of qits-idp (`internal/assignees`) has its own pact, written from
   qits-idp's Go golden masters. The workspace capacity read (`internal/systemleases`) binds
-  qits-workspaces' golden masters (`workspaces_pact_test.go`). Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
+  qits-workspaces' golden masters (`workspaces_pact_test.go`). The held deployments
+  (`internal/deployments`, `deployments_pact_test.go`) and qits-system's targets (`internal/systemtargets`,
+  `systemtargets_pact_test.go`) have a row each (qits-5515). Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
   that a recording holds (qits-4870); of qits-workspaces only the readable ones, of the githost a
   repository's own id beside its name and its project's slug. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails
@@ -981,6 +1011,7 @@ also touch repositories.
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/adopt` | adoptRepository | system | githost (qits-3368) |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/backup-sync` | backupSyncProject | admin, admin-agent | githost (qits-3368) |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/reconcile` | reconcileProjectRepositories | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-opening` | getDeskOpening | admin, admin-agent, desk-admin, system, agent | here, qits-5515 |
 | ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-triggers` | listDeskTriggerMessages | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
 | ProjectEventsController | GET | `/projects/api/projects/{projectId}/events` | streamProjectEvents | admin, admin-agent, desk-admin, agent | here, qits-3390 |
 | ProjectFrontDeskController | POST | `/projects/api/projects/{projectId}/front-desk/prompt` | promptFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |

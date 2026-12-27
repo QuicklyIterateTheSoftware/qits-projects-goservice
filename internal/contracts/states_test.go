@@ -740,6 +740,7 @@ var stateSetups = map[string]stateSetup{
 		// before the ids, which is nobody's, and was not seen yet. The third has a holder.
 		tok := token()
 		p := b.contract(tok, state)
+		b.env.Deps.Releases = wrapperLedger{} // no external branch
 		old, gone, had := b.ticket(p, "Export the invoices as CSV"), b.ticket(p, "Sort the invoices"), b.ticket(p, "Print the invoices")
 		b.call(seederName, "PATCH", "/work/"+had.qid, map[string]any{"assignee": personName})
 		b.sql("update entity set assignee = 'old-helper', assignee_claimed = true where id = $1", old.id)
@@ -794,6 +795,14 @@ func (wrapperLedger) NeededRequest(context.Context, string) (*app.NeededRequest,
 
 func (wrapperLedger) NeededBranch(context.Context, app.NeededBranch) (app.BranchStanding, error) {
 	return app.BranchStanding{}, app.ErrUnknown
+}
+
+func (wrapperLedger) OpenRequests(context.Context, string) ([]app.OpenRequest, error) {
+	return nil, app.ErrUnknown
+}
+
+func (wrapperLedger) RequestComments(context.Context, string) ([]app.RequestComment, error) {
+	return nil, app.ErrUnknown
 }
 
 // room is the item's refinement room, opened as the refine press opens it; its id.

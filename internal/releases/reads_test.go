@@ -26,6 +26,10 @@ func (branchesErr) Repository(context.Context, string) (githost.Repository, erro
 	return githost.Repository{}, githost.ErrNotFound
 }
 
+func (branchesErr) Contains(context.Context, string, string, string, string) (bool, error) {
+	return false, nil
+}
+
 func (b branchesErr) ListBranches(_ context.Context, _, id string) ([]githost.Branch, error) {
 	if err := b.errs[id]; err != nil {
 		return nil, err
@@ -415,6 +419,10 @@ func (*onceDown) Repository(context.Context, string) (githost.Repository, error)
 	return githost.Repository{}, githost.ErrNotFound
 }
 
+func (*onceDown) Contains(context.Context, string, string, string, string) (bool, error) {
+	return false, nil
+}
+
 func (o *onceDown) ListBranches(_ context.Context, _, id string) ([]githost.Branch, error) {
 	if !o.asked {
 		o.asked = true
@@ -511,6 +519,10 @@ func (g *catalog) ListBranches(_ context.Context, slug, name string) ([]githost.
 		return nil, errors.New("githost answered 404: no-such-repository")
 	}
 	return b, nil
+}
+
+func (*catalog) Contains(context.Context, string, string, string, string) (bool, error) {
+	return false, nil
 }
 
 func (g *catalog) Repository(_ context.Context, id string) (githost.Repository, error) {

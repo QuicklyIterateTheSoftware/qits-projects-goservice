@@ -246,6 +246,21 @@ func (s Service) SeedIfAbsent(ctx context.Context, key string) (bool, error) {
 // replacement where it is exactly expected, every other field kept, as an
 // unattributed write; true when it did.
 func (s Service) ReplaceSystemPromptIfUnedited(ctx context.Context, key, expected, replacement string) (bool, error) {
+	return s.replaceIfUnedited(ctx, key, expected, replacement,
+		func(r store.AgentSurfaceConfiguration) string { return r.SystemPrompt }, func(c *Configuration) *string { return &c.SystemPrompt })
+}
+
+// ReplaceInitialPromptIfUnedited is ReplaceSystemPromptIfUnedited for the
+// surface's first prompt.
+func (s Service) ReplaceInitialPromptIfUnedited(ctx context.Context, key, expected, replacement string) (bool, error) {
+	return s.replaceIfUnedited(ctx, key, expected, replacement,
+		func(r store.AgentSurfaceConfiguration) string { return r.InitialPrompt }, func(c *Configuration) *string { return &c.InitialPrompt })
+}
+
+// replaceIfUnedited rewrites the prompt that stored reads of the row and prompt
+// names in the configuration.
+func (s Service) replaceIfUnedited(ctx context.Context, key, expected, replacement string,
+	stored func(store.AgentSurfaceConfiguration) string, prompt func(*Configuration) *string) (bool, error) {
 	key, err := requireSurfaceKey(key)
 	if err != nil {
 		return false, err
@@ -256,14 +271,14 @@ func (s Service) ReplaceSystemPromptIfUnedited(ctx context.Context, key, expecte
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		if err != nil || row.SystemPrompt != expected {
+		if err != nil || stored(row) != expected {
 			return err
 		}
 		current, err := s.surface(ctx, q, key)
 		if err != nil {
 			return err
 		}
-		current.SystemPrompt = replacement
+		*prompt(&current) = replacement
 		wrote = true
 		_, err = s.save(ctx, q, key, current, nil)
 		return err

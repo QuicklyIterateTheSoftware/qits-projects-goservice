@@ -5,6 +5,9 @@
 // desk that works gets it when its turn ends (qits-5067). Then the sweep
 // confirms that the desk took it, and only then sends the next.
 //
+// A desk whose conversation is new gets the opening message first
+// (opening.go, qits-5515).
+//
 // Only event-driven sources are ported. The desk has no timer of its own
 // (owner ruling): nothing here finds a trigger because time passed, and no
 // trigger is raised again on a schedule. The release request sources
@@ -141,7 +144,7 @@ func New(d *app.Deps) *Service {
 	s := &Service{D: d, wake: make(chan struct{}, 1), GiveUp: or(cfg.TriggerGiveUp, DefaultGiveUp),
 		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin),
 		Gather: DefaultGather}
-	s.Sources = sorted([]Source{waitClosed{d: d}, workVerified{}, issueAnswered{}, deskMentioned{},
+	s.Sources = sorted([]Source{waitClosed{d: d}, deskOpening{}, workVerified{}, issueAnswered{}, deskMentioned{},
 		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, oomKilled{},
 		errorOpened{}, waitBroken{}, newTargetConnectivity(d), connectionSuggested{d: d}, capacityOpened{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
 		requestStalled{d: d}})

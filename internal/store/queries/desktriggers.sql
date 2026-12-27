@@ -74,12 +74,13 @@ select accepted_at, confirmed_at from desk_trigger_window
 where project_id = $1 and accepted_at is not null order by accepted_at desc limit 1;
 
 -- name: ListOwedDeskTriggerWindows :many
--- The OWED windows, oldest first, of the projects whose desk took the last
--- one: none is SENT or QUEUED.
+-- The OWED windows, the opening message first, then the oldest, of the projects
+-- whose desk took the last one: none is SENT or QUEUED.
 select w.id, w.project_id from desk_trigger_window w
 where w.state = 'OWED' and not exists (
     select 1 from desk_trigger_window o where o.project_id = w.project_id and o.state in ('SENT', 'QUEUED'))
-order by w.closed_at, w.opened_at;
+order by exists (select 1 from desk_trigger_event e where e.window_id = w.id and e.source = 'desk-opening') desc,
+    w.closed_at, w.opened_at;
 
 -- name: ClaimOwedDeskTriggerWindow :one
 -- The OWED window, locked while it is typed; none when another process types
@@ -132,3 +133,24 @@ update desk_trigger_event set dropped_at = $2, dropped_reason = $3 where id = $1
 select id, issue from desk_trigger_window
 where project_id = $1 and state = 'UNDELIVERED' and issue is not null and issue_resolved_at is null and id <> $2
 limit 1;
+
+-- name: LockOwedDeskOpening :one
+-- The project's opening message that its desk was not told yet, locked. One
+-- that is being told is waited for, and counts only when it is OWED still.
+select w.id from desk_trigger_window w
+where w.project_id = $1 and w.state = 'OWED'
+    and exists (select 1 from desk_trigger_event e where e.window_id = w.id and e.source = 'desk-opening')
+limit 1 for update of w;
+
+-- name: OweDeskTriggerWindow :exec
+-- A window that is owed from the start: it gathers nothing.
+insert into desk_trigger_window (id, project_id, opened_at, closed_at, state, attempts)
+values (@id, @project_id, @at, @at, 'OWED', 0);
+
+-- name: ListDeskTriggerLinesAbout :many
+-- The lines of the sources about these items, in any window of the project,
+-- newest first, but for those that were found to hold no more.
+select e.* from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where w.project_id = @project_id and e.source = any(@sources::text[]) and e.item_ref = any(@refs::text[])
+    and e.dropped_reason is distinct from 'resolved'
+order by e.occurred_at desc, e.admitted_at desc, e.id;

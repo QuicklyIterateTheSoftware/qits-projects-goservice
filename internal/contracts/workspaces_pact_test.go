@@ -262,6 +262,32 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
+		// What the desk's opening message reads (qits-5515), which the sweep sends and
+		// getDeskOpening answers: the agents of every project, with
+		// what they wait on, and the open waits of the project's desk. Not bound, as they are null
+		// in some of each recorded list, which the kit cannot match: an agent's activity and
+		// waitingSince; nor its kind and name, as no recorded list has an agent with them.
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "agents of two projects waiting",
+			OperationID: "listAgents", Client: workspacesClient, Variant: "what they wait on",
+			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].entityId", "agents[].runState", "agents[].waitingOn"},
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).LiveAgents(ctx, "")
+				if err == nil && (len(got) == 0 || got[0].EntityID == "" || got[0].RunState == "" || got[0].WaitingOn == "") {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a project desk with an open wait",
+			OperationID: "listDeskWaits", Client: workspacesClient,
+			Consumes: []string{"waits[].id", "waits[].label", "waits[].selection.event", "waits[].createdAt", "waits[].expiresAt"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				// Recorded with the project's id; this service asks by the slug.
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).DeskWaits(ctx, op.Params["projectId"])
+				if err == nil && (len(got) != 1 || got[0].Label == "" || got[0].Event == "" || got[0].ExpiresAt == nil) {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
 		// The queue's workers (qits-5422). The codes that refuse a worker are
 		// recorded nowhere, so no pact binds them.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",

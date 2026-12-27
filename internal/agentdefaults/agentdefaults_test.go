@@ -53,7 +53,7 @@ func TestEveryTextIsUsed(t *testing.T) {
 		c := Shipped(s)
 		used[c.SystemPrompt], used[c.InitialPrompt] = true, true
 	}
-	for _, r := range append(append(BriefRollouts(), DeliveryDeskRollout()), GuideRollouts()...) {
+	for _, r := range slices.Concat(BriefRollouts(), []Rollout{DeliveryDeskRollout()}, InitialPromptRollouts(), GuideRollouts()) {
 		for _, p := range r.Previous {
 			used[p] = true
 		}
@@ -96,7 +96,7 @@ func TestShipped(t *testing.T) {
 		{WorkspaceAgent, false, false, agentDeskBrief, "", nil},
 		{EpicAutonomous, true, true, composedRunBrief, "Read the work item for this project with the qits MCP server's work_details tool, then implement what it describes.", nil},
 		{TicketDispatch, true, true, composedRunBrief, "Read the work item this workspace is for with the qits MCP server's work_details tool, then implement what it describes.", nil},
-		{ProjectDelivery, true, false, deliveryDesk, "Run one pass of the delivery loop.", nil},
+		{ProjectDelivery, true, false, deliveryDesk, "", nil},
 		{ProjectUIBuilder, true, false, uiBuilder, "", nil},
 		{ProjectAgent, true, false, projectAgentPrompt, projectAgentInitialPrompt, []string{
 			"gopls-lsp@claude-plugins-official",
@@ -190,16 +190,21 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 42 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 43 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5535_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5535 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5515_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-5515 replaced does not roll forward")
 	}
 	for _, r := range append(briefs, desk) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {
 			t.Errorf("%s: the current text is not the shipped one, or a previous one", r.Surface)
 		}
+	}
+	first := InitialPromptRollouts()
+	if len(first) != 1 || first[0].Surface != ProjectDelivery || first[0].Current != "" ||
+		!slices.Equal(first[0].Previous, []string{"Run one pass of the delivery loop."}) {
+		t.Fatal(first)
 	}
 }
 

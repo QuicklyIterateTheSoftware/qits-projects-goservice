@@ -68,7 +68,11 @@ func TestFrontDesks(t *testing.T) {
 		t.Fatal(got.LastDemandAt)
 	}
 
-	_ = q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{ProjectID: "q", SessionID: ptr("sess")})
+	for i, want := range []int64{1, 0} { // the second time it is no new conversation
+		if n, err := q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{ProjectID: "q", SessionID: ptr("sess")}); n != want || err != nil {
+			t.Fatal(i, n, err)
+		}
+	}
 	if got, _ := q.GetFrontDesk(bg, "q"); *got.SessionID != "sess" {
 		t.Fatal(got.SessionID)
 	}
