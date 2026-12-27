@@ -81,6 +81,11 @@ func (a API) ListOrphanedWork(ctx context.Context, call apigen.ListOrphanedWorkC
 	return app.Refusals[apigen.ListOrphanedWorkAnswer]{404: apigen.ListOrphanedWork404, 409: apigen.ListOrphanedWork409, 503: apigen.ListOrphanedWork503}.Of(a.listOrphanedWork(ctx, call))
 }
 
+// GetWorkQueue answers GET /projects/api/work/queue.
+func (a API) GetWorkQueue(ctx context.Context, call apigen.GetWorkQueueCall) (apigen.GetWorkQueueAnswer, error) {
+	return app.Refusals[apigen.GetWorkQueueAnswer]{}.Of(a.getWorkQueue(ctx, call))
+}
+
 // SetWorkStatus answers POST /projects/api/work/{qualifiedId}/status.
 func (a API) SetWorkStatus(ctx context.Context, call apigen.SetWorkStatusCall) (apigen.SetWorkStatusAnswer, error) {
 	return app.Refusals[apigen.SetWorkStatusAnswer]{400: apigen.SetWorkStatus400, 403: apigen.SetWorkStatus403, 404: apigen.SetWorkStatus404, 409: apigen.SetWorkStatus409, 413: apigen.SetWorkStatus413, 500: apigen.SetWorkStatus500, 503: apigen.SetWorkStatus503}.Of(a.setWorkStatus(ctx, call))

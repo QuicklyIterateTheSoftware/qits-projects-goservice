@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
@@ -126,10 +127,31 @@ func save(ctx context.Context, q *store.Queries, e store.Entity) error {
 	})
 }
 
-// saveHolder writes who holds e, whose row the transaction has locked.
+// saveHolder writes who holds e, whose row the transaction has locked, since
+// e.UpdatedAt.
 func saveHolder(ctx context.Context, q *store.Queries, e store.Entity) error {
-	return q.SetHolder(ctx, store.SetHolderParams{ID: e.ID, Assignee: e.Assignee, AssigneeType: e.AssigneeType,
-		AssigneeID: e.AssigneeID, AssigneeClaimed: e.AssigneeClaimed, ReturnedAt: e.ReturnedAt})
+	if err := q.SetHolder(ctx, store.SetHolderParams{ID: e.ID, Assignee: e.Assignee, AssigneeType: e.AssigneeType,
+		AssigneeID: e.AssigneeID, AssigneeClaimed: e.AssigneeClaimed, ReturnedAt: e.ReturnedAt}); err != nil {
+		return err
+	}
+	var agent *string
+	if deref(e.AssigneeType) == apigen.AssigneeTypeAgent.String() {
+		agent = e.AssigneeID
+	}
+	if err := q.EndHold(ctx, store.EndHoldParams{EntityID: e.ID, AgentID: agent, At: &e.UpdatedAt,
+		GivenBack: e.Assignee == nil && e.ReturnedAt != nil}); err != nil {
+		return err
+	}
+	return beginHold(ctx, q, e)
+}
+
+// beginHold remembers that an agent got e, if one holds it: a worker gets only
+// so many items (queue.go).
+func beginHold(ctx context.Context, q *store.Queries, e store.Entity) error {
+	if deref(e.AssigneeType) != apigen.AssigneeTypeAgent.String() || e.AssigneeID == nil {
+		return nil
+	}
+	return q.BeginHold(ctx, store.BeginHoldParams{EntityID: e.ID, AgentID: *e.AssigneeID, Since: e.UpdatedAt})
 }
 
 // writeCriteria replaces the row's criteria.

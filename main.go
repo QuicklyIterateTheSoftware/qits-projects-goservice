@@ -150,6 +150,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	}
 	d.Assignees = &assignees.Directory{Users: assignees.NewIdpUsers(auth.IdpURL(), tokens),
 		Agents: workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("assignees"))}
+	d.Workers = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workers"))
 	d.Dispatch = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch"))
 	listeners := work.Listeners(d)
 	triggers := desktriggers.New(d)
@@ -211,6 +212,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	go work.Service{D: d}.IdentifyHolders(ctx, work.IdentifyAgainAfter)
 	// The work whose holder is gone, and each project's issue about it.
 	go work.Service{D: d}.KeepSweepingOrphans(ctx, cfg.OrphanSweepInterval)
+	// The items in work and the workers that hold them, unless it is off.
+	go work.Service{D: d}.KeepQueue(ctx, work.QueueInterval)
 	// The given-up branches: the calls that broke off, and what was pushed
 	// again without its event being heard, now and every 5 minutes.
 	go work.Service{D: d}.KeepGivenUp(ctx, work.GivenUpInterval)

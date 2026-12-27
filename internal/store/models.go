@@ -315,6 +315,16 @@ type Image struct {
 	CreatedAt  time.Time
 }
 
+type ItemHold struct {
+	ID        int64
+	EntityID  string
+	AgentID   string
+	Since     time.Time
+	Until     *time.Time
+	GivenBack bool
+	ToldAt    *time.Time
+}
+
 type ItemRelease struct {
 	EntityID  string
 	Holder    *string
@@ -496,4 +506,15 @@ type WorkNeedOutside struct {
 	CreatedAt      time.Time
 	ChangedAt      time.Time
 	ToldAt         *time.Time
+}
+
+type WorkQueue struct {
+	ID          bool
+	Pass        int64
+	Settings    []byte
+	RequestKey  *string
+	RefusedWhy  *string
+	RefusedAt   *time.Time
+	RefusedRoom *string
+	Report      []byte
 }

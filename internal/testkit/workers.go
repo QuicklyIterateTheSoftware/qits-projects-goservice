@@ -1,0 +1,117 @@
+package testkit
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// Workers is a fake qits-workspaces that has workers (qits-5421). Holders knows
+// each of them as an agent.
+type Workers struct {
+	mu      sync.Mutex
+	Holders *Holders
+	Now     func() time.Time
+	list    []workspaces.Worker
+	byKey   map[string]string
+	off     bool
+	// readErr fails the lists, createErr the creation; lost creates and then
+	// fails with it.
+	readErr, createErr error
+	lost               bool
+	asked              int
+	prompts, ended     []string
+	// OnCreate and OnList run before the answer.
+	OnCreate, OnList func()
+}
+
+// Set changes the fake under its lock.
+func (w *Workers) Set(off bool, readErr, createErr error, lost bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.off, w.readErr, w.createErr, w.lost = off, readErr, createErr, lost
+}
+
+// Asked is how often a worker was asked for, with the prompts, and which were
+// asked to end.
+func (w *Workers) Asked() (creations int, prompts, ended []string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.asked, slices.Clone(w.prompts), slices.Clone(w.ended)
+}
+
+// Change edits the worker with that name.
+func (w *Workers) Change(name string, edit func(x *workspaces.Worker)) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i := range w.list {
+		if w.list[i].Name == name {
+			edit(&w.list[i])
+		}
+	}
+}
+
+// Workers lists them.
+func (w *Workers) Workers(_ context.Context, ended bool) (workspaces.WorkerList, error) {
+	if w.OnList != nil {
+		w.OnList()
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.readErr != nil {
+		return workspaces.WorkerList{}, w.readErr
+	}
+	out := workspaces.WorkerList{Enabled: !w.off, Workers: []workspaces.Worker{}}
+	for _, x := range slices.Backward(w.list) {
+		if ended || x.State != workspaces.WorkerEnded {
+			out.Workers = append(out.Workers, x)
+		}
+	}
+	return out, nil
+}
+
+// CreateWorker makes the next one, or answers that of the key.
+func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspaces.Worker, error) {
+	if w.OnCreate != nil {
+		w.OnCreate()
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.asked++
+	if id := w.byKey[key]; id != "" {
+		return w.list[slices.IndexFunc(w.list, func(x workspaces.Worker) bool { return x.ID == id })], nil
+	}
+	if w.createErr != nil && !w.lost {
+		return workspaces.Worker{}, w.createErr
+	}
+	w.prompts = append(w.prompts, prompt)
+	name := fmt.Sprintf("worker-%d", len(w.list)+1)
+	x := workspaces.Worker{ID: HolderID(name), Name: name, State: workspaces.WorkerStarted, RunState: "QUEUED", CreatedAt: w.Now()}
+	w.list = append(w.list, x)
+	if w.byKey == nil {
+		w.byKey = map[string]string{}
+	}
+	w.byKey[key] = x.ID
+	w.Holders.AddAgent(workspaces.LiveAgent{AgentID: x.ID, Name: name, Kind: workspaces.KindWorker})
+	if w.lost {
+		return workspaces.Worker{}, w.createErr
+	}
+	return x, nil
+}
+
+// EndWorker makes the worker ENDING.
+func (w *Workers) EndWorker(_ context.Context, id, _ string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i := range w.list {
+		if w.list[i].ID == id {
+			w.list[i].State = workspaces.WorkerEnding
+			w.ended = append(w.ended, w.list[i].Name)
+		}
+	}
+	return nil
+}

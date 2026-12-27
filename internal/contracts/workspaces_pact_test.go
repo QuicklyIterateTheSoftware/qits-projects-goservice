@@ -262,6 +262,36 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
+		// The queue's workers (qits-5422). The codes that refuse a worker are
+		// recorded nowhere, so no pact binds them.
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
+			OperationID: "listWorkers", Client: workspacesClient,
+			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].runState"},
+			Exact:    []string{"enabled"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).Workers(ctx, false)
+				if err == nil && (!got.Enabled || len(got.Workers) != 1 || got.Workers[0].ID != op.Params["workerId"] || got.Workers[0].Name == "" ||
+					got.Workers[0].CreatedAt.IsZero()) {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a platform with room for a worker",
+			OperationID: "createWorker", Client: workspacesClient, Consumes: []string{"id", "name", "state", "createdAt"},
+			Body: []byte(`{"prompt":"Run qits help guide first.","requestKey":"` + technicalID + `"}`), BodyType: "application/json",
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).CreateWorker(ctx, "Run qits help guide first.", technicalID)
+				if err == nil && (got.State != workspaces.WorkerStarted || got.Name == "") {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
+			OperationID: "endWorker", Client: workspacesClient, Consumes: []string{"state"},
+			Body: []byte(`{"force":false,"reason":"Its ten items are done."}`), BodyType: "application/json",
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				return (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "Its ten items are done.")
+			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "an agent with a saved prompt draft",
 			OperationID: "getAgent", Client: workspacesClient, Consumes: []string{"agentId", "state", "entityId"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {

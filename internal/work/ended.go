@@ -8,8 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // EndedAgentsConsumer keys the listener's claims and watermark. It is storage:
@@ -56,8 +58,16 @@ func (s Service) unassignEnded(ctx context.Context, agentID string, by *string) 
 	if err != nil {
 		return err
 	}
+	left := ""
+	if slices.ContainsFunc(items, func(e store.Entity) bool { return !slices.Contains(keepsHolder, e.Status) }) {
+		// Read first: once the items are nobody's, the event is not looked at again.
+		if left, err = s.leftBehind(ctx, agentID); err != nil {
+			return err
+		}
+	}
 	for _, item := range items {
 		var before held
+		var said *toldComment
 		done := false
 		e, err := s.setColumnIf(ctx, item.ID, by, func(r *row) bool {
 			before = heldBy(r.Entity)
@@ -65,6 +75,11 @@ func (s Service) unassignEnded(ctx context.Context, agentID string, by *string) 
 				holderChange{verdict: clearHolder}.apply(&r.Entity, s.D.Clock())
 			}
 			return done
+		}, func(q *store.Queries, e store.Entity) (err error) {
+			if left != "" {
+				said, err = s.leftBehindComment(ctx, q, e, deref(before.name), left)
+			}
+			return err
 		})
 		if err != nil {
 			if err = transient(err); err != nil {
@@ -76,8 +91,37 @@ func (s Service) unassignEnded(ctx context.Context, agentID string, by *string) 
 			continue
 		}
 		s.announceAssigned(ctx, e, before, by, s.readableName(ctx, by))
+		s.announce(ctx, said)
 		s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
 		s.D.Log.Info("an item is unassigned, for its agent was ended on purpose", "item", e.ID, "agent", agentID)
 	}
 	return nil
+}
+
+// leftBehind is what the ended worker with this id left on its node, as
+// qits-workspaces knows it; "" for nothing, and for an agent that is no worker.
+func (s Service) leftBehind(ctx context.Context, agentID string) (string, error) {
+	if s.D.Workers == nil {
+		return "", nil
+	}
+	list, err := s.D.Workers.Workers(ctx, true)
+	if err != nil {
+		return "", err
+	}
+	for _, w := range list.Workers {
+		if strings.EqualFold(w.ID, agentID) {
+			return strings.TrimSpace(w.LeftOver), nil
+		}
+	}
+	return "", nil
+}
+
+// leftBehindComment tells whoever takes e up next what its worker left behind.
+// It mentions nobody.
+func (s Service) leftBehindComment(ctx context.Context, q *store.Queries, e store.Entity, worker, left string) (*toldComment, error) {
+	self := caller.Self(platform)
+	now := s.D.Clock()
+	w := &toldComment{e: e, cm: store.EntityComment{ID: newID(), EntityID: e.ID, Author: commentAuthor(self), CreatedAt: now, UpdatedAt: now,
+		Body: "The worker " + quietLine(worker) + " was ended by force. What it left behind, on any of its items: " + quietLine(left)}}
+	return w, s.insertComment(ctx, q, w.cm, changedBy(self), &w.root)
 }
