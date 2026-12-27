@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -25,7 +25,7 @@ import (
 // reading failed (Java DeskTriggerSweep.slots). A window closes whatever
 // this answers.
 func (s *Service) slots(ctx context.Context, windowID string, now time.Time) string {
-	if s.D.Config.Queue == config.QueueOn {
+	if on, err := (agentconfig.Service{D: s.D}).QueueOn(ctx); on || err != nil {
 		return "" // the queue gives out the work, not the desk
 	}
 	q := s.q()
@@ -175,8 +175,8 @@ type agentLeft struct {
 }
 
 func (c capacityOpened) Qualify(ctx context.Context, q *store.Queries, name string, f eventstream.Frame) ([]Trigger, error) {
-	if c.d.Config.Queue == config.QueueOn {
-		return nil, nil // the queue sees the place itself
+	if on, err := (agentconfig.Service{D: c.d}).QueueOn(ctx); on || err != nil {
+		return nil, err // with the queue on, it sees the place itself
 	}
 	if !slices.Contains(WaitPublishers, f.Publisher) {
 		return nil, fmt.Errorf("an %s published by %q, not by qits-workspaces, is not read", name, f.Publisher)

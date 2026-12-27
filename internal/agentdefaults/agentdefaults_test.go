@@ -186,7 +186,7 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 5 ||
+	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 6 ||
 		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 3 {
 		t.Fatal(briefs)
 	}
@@ -295,6 +295,17 @@ func TestTheTextsForTheQueue(t *testing.T) {
 		for _, not := range gone[r.Surface] {
 			if strings.Contains(r.Current, not) || !strings.Contains(shipped, not) {
 				t.Errorf("%s: %q is not said without the queue only", r.Surface, not)
+			}
+		}
+	}
+}
+
+// There is one desk and one UI builder for all projects (qits-5404).
+func TestNoTextGivesEachProjectItsOwnDesk(t *testing.T) {
+	for _, key := range append(GuideKeys(), Surfaces()...) {
+		for _, not := range []string{"project's delivery desk", "Each project has a delivery desk", "UI builder of this project"} {
+			if strings.Contains(Shipped(key).SystemPrompt, not) {
+				t.Errorf("%s says %q", key, not)
 			}
 		}
 	}

@@ -228,7 +228,7 @@ func BriefRollouts() []Rollout {
 	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
 		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
-		"QITS_5400_UI_BUILDER_PROMPT")})
+		"QITS_5400_UI_BUILDER_PROMPT", "QITS_5423_UI_BUILDER_PROMPT")})
 	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: surfaceTexts(
 		"QITS_5415_PREVIOUS_PROJECT_AGENT_PROMPT", "QITS_5400_PROJECT_AGENT_PROMPT", "QITS_5423_PREVIOUS_PROJECT_AGENT_PROMPT")})
 	return out
@@ -260,8 +260,8 @@ func DeliveryDeskRollout() Rollout {
 // surfaceTexts are the surface texts named, in each of their forms.
 func surfaceTexts(names ...string) []string { return forms("AgentSurfaceDefaults", names...) }
 
-// QueueRollouts are the texts that depend on the queue. The boot rolls each to
-// its form for the queue as it is set now, after the other rollouts, which leave
+// QueueRollouts are the texts that depend on the queue. agentconfig.FollowQueue
+// rolls each to its form for the queue as it is set now, at the boot after the other rollouts, which leave
 // the form without it. So turning the queue on or off changes the texts with it.
 func QueueRollouts(on bool) []Rollout {
 	var out []Rollout

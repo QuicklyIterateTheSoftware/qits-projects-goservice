@@ -62,7 +62,7 @@ func TestAWindowIsDeliveredAndConfirmed(t *testing.T) {
 	f.p.reading = desktriggers.Reading{TakenAt: &taken}
 	f.pass(0)
 	got := f.window(w.ID)
-	want := "You are the delivery desk of project qits. " + guide.Pointer(guide.RenderHash(bg, f.env.Deps, "desk")) +
+	want := "You are the delivery desk. " + guide.Pointer(guide.RenderHash(bg, f.env.Deps, "desk")) +
 		" Then act on what happened below. (desk trigger " + w.ID + ", since 2026-12-08T10:00:00Z)" +
 		"\n\nMoved to VERIFIED:\n- qits-7 (Fix)"
 	if len(f.p.prompts) != 1 || f.p.prompts[0] != want || text(got.Message) != want {

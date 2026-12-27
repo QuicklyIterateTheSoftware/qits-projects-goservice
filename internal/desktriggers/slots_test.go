@@ -171,7 +171,6 @@ func TestTheSlotsSection(t *testing.T) {
 	}
 }
 
-// The reading's failures leave the section out with a warning.
 // qits-5423: with the queue on, no desk is told to fill a slot.
 func TestTheQueueFillsTheSlots(t *testing.T) {
 	f, _, _ := slotted(t)
@@ -186,6 +185,7 @@ func TestTheQueueFillsTheSlots(t *testing.T) {
 	}
 }
 
+// The reading's failures leave the section out with a warning.
 func TestASlotsReadingThatFails(t *testing.T) {
 	f, _, _ := slotted(t)
 	wy := ids.New().String()

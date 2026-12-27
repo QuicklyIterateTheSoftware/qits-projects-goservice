@@ -23,9 +23,27 @@ func (s Service) Boot(ctx context.Context) {
 		guide += s.seed(ctx, k)
 	}
 	rolled += s.roll(ctx, agentdefaults.GuideRollouts())
-	rolled += s.roll(ctx, agentdefaults.QueueRollouts(s.D.Config.Queue == config.QueueOn))
+	rolled += s.FollowQueue(ctx)
 	s.log().Info("agent configuration is up to date with what ships", "surfaces_seeded", seeded, "guide_parts_seeded", guide,
 		"prompts_rolled_forward", rolled)
+}
+
+// QueueOn says whether the queue gives out the work (qits-5422). Everything that
+// a text or the desk is told depends on asks here.
+func (s Service) QueueOn(context.Context) (bool, error) {
+	return s.D.Config.Queue == config.QueueOn, nil
+}
+
+// FollowQueue gives each unedited text that depends on the queue its form for the
+// queue as it is set now (qits-5423); the number rewritten. Call it after each
+// change of the setting. While the setting cannot be read, the texts stay.
+func (s Service) FollowQueue(ctx context.Context) int {
+	on, err := s.QueueOn(ctx)
+	if err != nil {
+		s.log().Warn("the texts stay as they are: the queue's setting could not be read", "error", err)
+		return 0
+	}
+	return s.roll(ctx, agentdefaults.QueueRollouts(on))
 }
 
 // SeedSurfaces writes each shipped surface the store holds no row for;

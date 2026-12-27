@@ -29,7 +29,7 @@ func (b *backend) deskOf() *desk.Service { return b.env.Deps.Desk.(*desk.Service
 func (b *backend) window(id, projectID, slug, heading string, lines []triggerLine) {
 	closed := deskTriggerOpened.Add(15*time.Minute + 5*time.Second)
 	attempt := closed.Add(time.Second)
-	message := "You are the delivery desk of project " + slug + ". Run `qits help guide` and follow your brief." +
+	message := "You are the delivery desk. Run `qits help guide` and follow your brief." +
 		" Its guide-hash is 0000000000000000: re-read the guide only when that differs from the hash you last read." +
 		" Then act on what happened below. (desk trigger " + id + ", since " + deskTriggerOpened.Format(time.RFC3339) + ")" + heading
 	b.sql(`insert into desk_trigger_window (id, project_id, opened_at, state, message, closed_at, attempts,

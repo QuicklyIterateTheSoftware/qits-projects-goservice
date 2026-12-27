@@ -206,7 +206,7 @@ func TestTheOneDeskHearsEveryProject(t *testing.T) {
 	f.pass(15 * time.Minute)
 	msg := text(f.window(w.ID).Message)
 	if !strings.HasSuffix(msg, "Moved to VERIFIED:\n- beta-7 [project beta] (Fix)\n- gamma-7 [project gamma] (Fix)\n- qits-7 (Fix)") ||
-		!strings.HasPrefix(msg, "You are the delivery desk of project qits. ") {
+		!strings.HasPrefix(msg, "You are the delivery desk. ") {
 		t.Fatalf("%q", msg)
 	}
 	// The stored line keeps the item alone; a deleted project takes its lines along.

@@ -87,7 +87,7 @@ func platformWide(c caller.Caller) bool {
 // delivery desk; a caller holding a wider role is judged by that role.
 func refuseDeskAdminAlone(c caller.Caller) error {
 	if c.Has(caller.DeskAdmin) && !c.Has(caller.Desk) && !platformWide(c) {
-		return app.Errorf(http.StatusForbidden, "qits:desk-admin dispatches only beside qits:desk, as its project's delivery desk.")
+		return app.Errorf(http.StatusForbidden, "qits:desk-admin dispatches only beside qits:desk, as the delivery desk.")
 	}
 	return nil
 }

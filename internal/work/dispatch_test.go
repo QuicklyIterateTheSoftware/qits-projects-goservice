@@ -613,7 +613,7 @@ func TestTheDispatchAuthorization(t *testing.T) {
 	f.must(200, "GET", path, f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent"), nil)
 	f.must(200, "GET", path, f.env.Idp.Mint(t, "qits:admin-agent"), nil)
 
-	presses := "qits:desk-admin dispatches only beside qits:desk, as its project's delivery desk."
+	presses := "qits:desk-admin dispatches only beside qits:desk, as the delivery desk."
 	f.refused(403, presses, "POST", path, f.env.Idp.MintClaims(t, map[string]any{"project": f.beta}, "qits:desk-admin"),
 		map[string]any{"mode": "PHASE"})
 	f.refused(403, presses, "POST", path, f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent", "qits:desk-admin"),

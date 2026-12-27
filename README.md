@@ -519,8 +519,8 @@ who held an item is written (`item_hold`).
   after an hour. Meanwhile workers with one to four open items get up to five.
 - **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.
 - **The texts follow the setting** (qits-5423): the desk's brief and guide and those of a project agent have parts
-  for the queue, `{{if .Queue}}...{{else}}...{{end}}` in `internal/agentdefaults/texts`. The boot stores the form for
-  `on`, or the other one for `off` and `dry`; an edited text stays. With `on` the desk gets no `Slots:` line and is
+  for the queue, `{{if .Queue}}...{{else}}...{{end}}` in `internal/agentdefaults/texts`. `agentconfig.FollowQueue`
+  stores the form for `on`, or the other one for `off` and `dry`, at each start; an edited text stays. With `on` the desk gets no `Slots:` line and is
   not told of a free slot. What a worker is told at its start is `internal/config/worker_prompt.txt`.
 - **Way back:** `off` and a restart. The workers and their items stay as they are.
 

@@ -403,14 +403,19 @@ func TestADatabaseThatFailsIsAnError(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// qits-5423: the texts follow the queue's setting at each start, there and back. An edited one stays.
+// qits-5423: the texts follow the queue's setting at each start and at once after a change, there and back.
+// An edited one stays.
 func TestBootFollowsTheQueue(t *testing.T) {
 	f := setup(t)
 	f.s.Boot(bg)
 	f.sql("update agent_surface_configuration set system_prompt = 'mine' where surface_key = 'guide.desk'")
-	for _, mode := range []config.QueueMode{config.QueueOn, config.QueueOn, config.QueueDry, config.QueueOn, config.QueueOff} {
+	for i, mode := range []config.QueueMode{config.QueueOn, config.QueueOn, config.QueueDry, config.QueueOn, config.QueueOff} {
 		f.s.D.Config.Queue = mode
-		f.s.Boot(bg)
+		if i%2 == 0 {
+			f.s.FollowQueue(bg)
+		} else {
+			f.s.Boot(bg)
+		}
 		for _, r := range agentdefaults.QueueRollouts(mode == config.QueueOn) {
 			want := r.Current
 			if r.Surface == "guide.desk" {

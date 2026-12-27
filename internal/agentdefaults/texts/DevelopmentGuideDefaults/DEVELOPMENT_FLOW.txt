@@ -195,7 +195,7 @@ again.
 
 ## Ask the delivery desk
 
-To ask the project's delivery desk for something (an approval, an action your credential
+To ask the delivery desk for something (an approval, an action your credential
 cannot do, a decision), write a comment on the work item that starts with `@desk` and says
 exactly what you need. An `@desk` comment prompts the desk through its triggers (qits-1660);
 the Desk page lists it, with a link to the comment. Do not block yourself on "a person" for

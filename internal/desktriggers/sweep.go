@@ -435,7 +435,7 @@ func (s *Service) message(slug, hash string, w window, grouped map[string][]stor
 	if waitsOnly {
 		b.WriteString("A wait you declared has closed. " + guide.Pointer(hash))
 	} else {
-		b.WriteString("You are the delivery desk of project " + slug + ". " + guide.Pointer(hash) + " Then act on what happened below.")
+		b.WriteString("You are the delivery desk. " + guide.Pointer(hash) + " Then act on what happened below.")
 	}
 	b.WriteString(" (" + Marker(w.ID) + ", since " + events.Instant(w.OpenedAt.Truncate(time.Second)) + ")")
 	for _, src := range s.Sources {

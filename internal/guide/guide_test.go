@@ -35,8 +35,8 @@ func TestRender(t *testing.T) {
 	// The Java service's answer as its golden master records it was b105ea5defd1ced6; qits-3967
 	// moved the workstation guide off the removed `qits ci` commands; qits-4042 told the main
 	// session to stop subagents that only wait; qits-5418 took --project off the desk's commands;
-	// qits-5423 has each phase done by a new subagent.
-	if h := guide.Hash(md); h != "0c715f901e5da584" {
+	// qits-5423 has each phase done by a new subagent, and one desk.
+	if h := guide.Hash(md); h != "a78aa463ae1f6fde" {
 		t.Fatalf("workstation hash: %s", h)
 	}
 	if strings.Contains(md, "# Development flow") {
