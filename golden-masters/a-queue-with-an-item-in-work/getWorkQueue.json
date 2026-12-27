@@ -1,0 +1,71 @@
+{
+  "mode": "ON",
+  "passedAt": "2026-01-01T00:00:00Z",
+  "settings": {
+    "open": 1,
+    "perWorker": 10,
+    "startAt": "REPORTED"
+  },
+  "open": 1,
+  "note": null,
+  "items": [
+    {
+      "qualifiedId": "contract-00000001-1",
+      "archetype": "TICKET",
+      "title": "Export the invoices as CSV",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": "worker-1",
+      "holderId": "00000000-0000-4000-8000-000000000002",
+      "note": null
+    }
+  ],
+  "workers": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "worker-1",
+      "state": "STARTED",
+      "open": 1,
+      "had": 1,
+      "note": null
+    }
+  ],
+  "next": [
+    {
+      "qualifiedId": "contract-00000001-2",
+      "archetype": "TICKET",
+      "title": "Round the totals",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": null,
+      "holderId": null,
+      "note": null
+    }
+  ],
+  "waiting": 1,
+  "heldUp": [
+    {
+      "qualifiedId": "contract-00000001-3",
+      "archetype": "TICKET",
+      "title": "Sort the invoices",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": null,
+      "holderId": null,
+      "note": "it has a refinement room"
+    }
+  ],
+  "actions": [
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "text": "contract-00000001-1 (Export the invoices as CSV) is assigned to worker-1."
+    },
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "text": "worker-1 is created: 0 items are in work, and no worker has a free place."
+    }
+  ]
+}

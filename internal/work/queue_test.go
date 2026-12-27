@@ -289,6 +289,22 @@ func TestAReturnedItemGoesToAnotherWorker(t *testing.T) {
 	want(t, u.named("next"), late)
 }
 
+// With two workers that have a place, the item goes to the one that did not give
+// it back, though it is the younger one.
+func TestAReturnedItemAvoidsWhoGaveItBack(t *testing.T) {
+	u := queue(t, config.QueueOn)
+	q := u.tickets("alpha", 11)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0])
+	u.pass()
+	u.runs()
+	want(t, u.held(), "worker-1:9 worker-2:1")
+	u.give(q[1], nil) // worker-1 has a place now, and so has worker-2
+	u.pass()
+	want(t, u.holderOf(q[1]), "worker-2")
+}
+
 // An item that comes back again and again is left alone after the third time
 // within a day, and the desk hears it once.
 func TestAnItemDoesNotGoRoundForEver(t *testing.T) {
@@ -429,8 +445,13 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 func TestALostAnswerMakesNoSecondWorker(t *testing.T) {
 	u := queue(t, config.QueueOn)
 	u.tickets("alpha", 12)
+	// Until an answer comes, each pass asks for the same worker.
+	u.w.Set(false, nil, errors.New("connection reset"), false)
+	u.pass()
 	u.w.Set(false, nil, errors.New("connection reset"), true)
 	u.pass()
+	keys := u.w.Keys()
+	want(t, keys[0], keys[1])
 	want(t, u.held(), "")
 	want(t, u.note(), "No further worker was created: connection reset")
 	u.w.Set(false, nil, nil, false)

@@ -25,6 +25,7 @@ type Workers struct {
 	lost               bool
 	asked              int
 	prompts, ended     []string
+	keys               []string
 	// OnCreate and OnList run before the answer.
 	OnCreate, OnList func()
 }
@@ -42,6 +43,13 @@ func (w *Workers) Asked() (creations int, prompts, ended []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.asked, slices.Clone(w.prompts), slices.Clone(w.ended)
+}
+
+// Keys are the request keys of the creations asked for.
+func (w *Workers) Keys() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.keys)
 }
 
 // Change edits the worker with that name.
@@ -82,6 +90,7 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspace
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.asked++
+	w.keys = append(w.keys, key)
 	if id := w.byKey[key]; id != "" {
 		return w.list[slices.IndexFunc(w.list, func(x workspaces.Worker) bool { return x.ID == id })], nil
 	}
