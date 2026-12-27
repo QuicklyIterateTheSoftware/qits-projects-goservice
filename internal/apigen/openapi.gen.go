@@ -9041,7 +9041,7 @@ type ProjectControllerEndpoints interface {
 	// Create the project's qits-agent-config, or answer the one it has
 	EnsureAgentConfigRepository(ctx context.Context, call EnsureAgentConfigRepositoryCall) (EnsureAgentConfigRepositoryAnswer, error)
 	// GetProjectDelivery answers GET /projects/api/projects/{projectId}/delivery.
-	// What a project's delivery desk may do
+	// What the delivery desk may do
 	GetProjectDelivery(ctx context.Context, call GetProjectDeliveryCall) (GetProjectDeliveryAnswer, error)
 	// ReconcileProject answers POST /projects/api/projects/{projectId}/reconcile.
 	// Re-assert a project's domain through the dns registrar
@@ -9121,7 +9121,7 @@ func RegisterProjectAgentsController(mux apicall.Mux, h ProjectAgentsControllerE
 // ProjectDeskTriggersControllerEndpoints are the operations of the tag Project Desk Triggers Controller.
 type ProjectDeskTriggersControllerEndpoints interface {
 	// ListDeskTriggerMessages answers GET /projects/api/projects/{projectId}/desk-triggers.
-	// The messages the project's delivery desk was sent by its desk triggers
+	// The messages the delivery desk was sent by its desk triggers
 	ListDeskTriggerMessages(ctx context.Context, call ListDeskTriggerMessagesCall) (ListDeskTriggerMessagesAnswer, error)
 }
 
