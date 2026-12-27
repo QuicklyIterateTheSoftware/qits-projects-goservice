@@ -216,7 +216,11 @@ off, a REFINED item of any project waits for a person.
 source finds triggers in them, and the triggers of every project go into the open window of the
 platform's delivery desk. `desk_trigger_event.project_id` says which project a line is
 about; the message ends it with `[project <slug>]` unless that is `qits`. A closed wait goes to the
-project that declared it.
+project that declared it. What `/desk` shows of such a line (`shown_ref`, `shown_project_id`,
+`shown_label`, qits-5450) is the wait's label and its subject, found by `subjectKind`, `subjectRef` and
+`subjectQualifiedId` of the event within 3 s: a work item in the own database, a release request at
+qits-release. One that is not known or cannot be read is shown without a link, and the desk gets its
+turn all the same. `item_ref`, `label` and `cause` keep the wait's id, the turn and the matched event.
 No time is set for collecting (qits-5067, owner ruling): an idle desk is sent the open window at once,
 and a desk that works collects until its turn ends. The end of a turn is the signal by which the agents
 get their notices: qits-workspaces' `AgentActivityChanged` with `waitingSince`. It, and every admitted

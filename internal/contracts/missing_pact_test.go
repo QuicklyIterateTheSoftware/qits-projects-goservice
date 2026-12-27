@@ -297,6 +297,17 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
+		// The project of the request that a wait of the desk was about (qits-5450).
+		contracts.GoldenRow{Trigger: contracts.OnEvent("DeskWaitClosed"), State: "a release request named by its readable ids",
+			OperationID: "getReleaseRequest", Client: releaseClient, Query: map[string]string{}, Variant: "the request of a wait",
+			Consumes: []string{"request.qualifiedId", "request.state", "request.projectSlug"},
+			Call: func(_ context.Context, base string, op contracts.Operation) error {
+				r, err := needed(base, op)
+				if err == nil && (r == nil || r.QualifiedID != op.Params["requestId"] || r.ProjectSlug == "") {
+					err = fmt.Errorf("the request of a wait reads %+v", r)
+				}
+				return err
+			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "a merged release request",
 			OperationID: "getReleaseRequest", Client: releaseClient, Variant: "a merged request",
 			Consumes: []string{"request.qualifiedId", "request.state"}, Exact: []string{"request.state"},

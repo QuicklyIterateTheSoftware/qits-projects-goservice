@@ -556,13 +556,20 @@ type DeskTriggerEvent struct {
 	// issue-answered, request-failed, target-oom-killed, request-stalled, agent-idle,
 	// verified-unshipped, wait-broken or capacity-opened
 	Source string `json:"source"`
-	// The item as the desk is shown it, e.g. qits-1580
+	// The item as the desk is shown it, e.g. qits-1580. For wait: what the wait was about, e.g.
+	// qits-1580 or qprgs-rr-277, never the wait's id. A word before it, as in work item <id>,
+	// release request <id>, branch <name> or step run <n>, says that there is nothing to link to;
+	// empty when the wait names nothing, such as a timer
 	ItemRef string `json:"itemRef"`
-	// The slug of the project the item belongs to, which need not be the desk's own
+	// The slug of the project the item belongs to, which need not be the desk's own; the desk's
+	// own for a wait whose subject is of no known project
 	ProjectSlug string `json:"projectSlug"`
-	// What follows the item in brackets
+	// What follows the item in brackets. For wait: the wait's own label on one line, cut at 120
+	// characters, then how it ended, e.g. qprgs-rr-277 live: matched; the turn the desk was given
+	// is in the message. Of a line stored before there was one, the first line of that turn, cut
+	// the same way
 	Label *string `json:"label"`
-	// Who or what caused it
+	// Who or what caused it; null for wait, whose label says it
 	Cause *string `json:"cause"`
 	// The comment it came from, for desk-mentioned; null for the other sources
 	CommentID *string `json:"commentId"`
