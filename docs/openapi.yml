@@ -9831,7 +9831,7 @@ paths:
           body.force: {}
       parameters:
       - name: workerId
-        description: "The worker's id, as listWorkers has it."
+        description: "The worker's id, as `qits workers list` shows it."
         in: path
         required: true
         schema:

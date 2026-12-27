@@ -1269,3 +1269,65 @@ func TestTheTrialSaysWhichWorkerItWouldEnd(t *testing.T) {
 	_, _, ended := u.w.Asked()
 	want(t, len(ended), 0)
 }
+
+// While items wait for the next worker and the same ones are in work for twelve
+// hours, the desk hears it once, on the thread of the oldest that waits, and again
+// only after something moved.
+func TestTheDeskHearsThatNothingMoves(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 13)
+	u.set(u.idOf(m{"qualifiedId": q[12]}), "priority", 5)
+	u.set(u.idOf(m{"qualifiedId": q[11]}), "priority", 4)
+	u.pass()
+	u.runs()
+	want(t, u.held(), "worker-1:10")
+	want(t, u.named("next"), "alpha-9 alpha-10 alpha-11")
+	u.set(u.idOf(m{"qualifiedId": q[9]}), "priority", 3)
+	u.after(still12 - 5*time.Minute)
+	u.pass()
+	want(t, len(u.desk(q...)), 0)
+	want(t, u.note(), "10 in work, the next worker comes at 5")
+	u.after(5 * time.Minute)
+	for range 3 {
+		u.pass()
+	}
+	want(t, u.named("next"), "alpha-10 alpha-9 alpha-11")
+	want(t, len(u.desk(q...)), 1)
+	said := u.desk(q[8])[0]
+	for _, part := range []string{"wait (3)", "10 items are in work, and it makes the next worker only at 5", "gets up to 10 items at once"} {
+		if !strings.Contains(said, part) {
+			t.Errorf("%q is not in %q", part, said)
+		}
+	}
+	if note := u.note(); !strings.HasPrefix(note, "10 in work, the next worker comes at 5. Nothing was given out or finished since 2") {
+		t.Error(note)
+	}
+	u.after(still12)
+	u.pass()
+	want(t, len(u.desk(q...)), 1)
+
+	u.moved("VERIFIED", q[0])
+	u.pass()
+	want(t, u.note(), "9 in work, the next worker comes at 5")
+	u.after(still12 + time.Minute)
+	u.pass()
+	want(t, len(u.desk(q...)), 2)
+
+	// The time in which the queue was off does not count, nor one with nothing that waits.
+	u.moved("VERIFIED", q[1])
+	u.pass()
+	u.sets(m{"mode": "DRY"})
+	u.after(still12 + time.Minute)
+	u.pass()
+	want(t, strings.Contains(u.note(), "Nothing was given out"), false)
+	u.sets(m{"mode": "ON"})
+	u.pass()
+	want(t, len(u.desk(q...)), 2)
+	u.moved("DONE", q[8:11]...)
+	u.after(still12 + time.Minute)
+	u.pass()
+	want(t, len(u.desk(q...)), 2)
+	want(t, u.note(), "")
+}
+
+const still12 = 12 * time.Hour

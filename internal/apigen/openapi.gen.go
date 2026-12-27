@@ -7601,7 +7601,7 @@ var OpEndWorker = apicall.Operation{ID: "endWorker", Pattern: "POST /projects/ap
 // EndWorkerCall is a call of endWorker.
 type EndWorkerCall struct{ isEndWorkerCall apicall.Call }
 
-// WorkerID is the path parameter workerId. The worker's id, as listWorkers has it.
+// WorkerID is the path parameter workerId. The worker's id, as `qits workers list` shows it.
 func (c EndWorkerCall) WorkerID() string { return c.isEndWorkerCall.Text("path", "workerId") }
 
 // Body is the call's body, of at most limit bytes.

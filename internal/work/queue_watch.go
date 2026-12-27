@@ -33,6 +33,9 @@ const (
 	// agentUsage is qits-workspaces' event of the tokens an agent used. It comes
 	// within a turn too, and nothing else does.
 	agentUsage = "AgentUsageRecorded"
+	// stillAfter is how long the items in work may stay the same while others wait
+	// for the next worker.
+	stillAfter = 12 * time.Hour
 )
 
 // The kinds of trouble.
@@ -62,6 +65,13 @@ type queueMemory struct {
 	// NeedMet is when an item was last seen with a need that was met after it was
 	// given back: it goes on, so what was before does not count as going round.
 	NeedMet map[string]time.Time `json:"needMet,omitempty"`
+	// Still are the items in work with their holders, and since when they are the same.
+	Still *still `json:"still,omitempty"`
+}
+
+type still struct {
+	Items []string `json:"items"`
+	trouble
 }
 
 // notRunning is a worker that does not run: SeenAt is when it was last seen so.
@@ -269,6 +279,41 @@ func (p *queuePass) watch(ctx context.Context) error {
 	return nil
 }
 
+// still tells the desk once when items wait for the next worker, and nothing was
+// given out or finished for long: the number in work then never comes down to
+// where that one is made. It is said again only after something moved.
+func (p *queuePass) still(ctx context.Context) error {
+	if p.dry() {
+		return nil
+	}
+	items := make([]string, len(p.inWork))
+	for i, r := range p.inWork {
+		items[i] = r.ID + " " + strings.ToLower(deref(r.AssigneeID))
+	}
+	slices.Sort(items)
+	x := p.memory.Still
+	// Whoever changes the setting begins anew: the queue may have been off.
+	if x == nil || p.set.at != nil && p.set.at.After(x.Since) || !slices.Equal(x.Items, items) {
+		x = &still{Items: items, trouble: trouble{Since: p.now}}
+		p.memory.Still = x
+	}
+	if len(p.next) == 0 || len(p.inWork) <= p.set.newWorkerAt || p.now.Sub(x.Since) < stillAfter {
+		return nil
+	}
+	p.troubles = append(p.troubles, fmt.Sprintf("Nothing was given out or finished since %s: a worker made by hand gets up to %d items at once",
+		instant(x.Since), p.set.perWorker))
+	if x.Told != nil {
+		return nil
+	}
+	oldest := slices.MinFunc(p.next, func(a, b *row) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	p.did("@desk is told that %d items are in work and none was given out or finished since %s.", len(p.inWork), instant(x.Since))
+	x.Told = &p.now
+	return p.tellDesk(ctx, oldest, fmt.Sprintf("Items that can start wait (%d), this one the longest, and the queue has given out and finished nothing since %s. "+
+		"%d items are in work, and it makes the next worker only at %d. Look what holds them up: `qits work queue -o json`. "+
+		"A worker made by hand (`qits workers create`) gets up to %d items at once.",
+		len(p.next), instant(x.Since), len(p.inWork), p.set.newWorkerAt, p.set.perWorker))
+}
+
 // tell writes the trouble of w to the desk, on the thread of the first open item
 // w holds, once. Of workers that never ran it hears once until one runs.
 func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error {
@@ -302,9 +347,14 @@ func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error
 	}
 	t.Told = &p.now
 	p.memory.Troubles[key] = t
+	return p.tellDesk(ctx, first, text)
+}
+
+// tellDesk writes text to the desk on the thread of r.
+func (p *queuePass) tellDesk(ctx context.Context, r *row, text string) error {
 	var said *toldComment
 	err := p.write(ctx, func(q *store.Queries) (err error) {
-		if said, err = p.s.writeToHolder(ctx, q, first.Entity, true, text); err != nil {
+		if said, err = p.s.writeToHolder(ctx, q, r.Entity, true, text); err != nil {
 			return err
 		}
 		// With the comment, so that a pass that breaks off does not say it again.
