@@ -276,19 +276,20 @@ Each pass, in this order:
    While the item stays blocked on it, do not comment again. A refold that only adds gitlink
    bumps to released versions, or content you already judged, changes nothing. File another
    only when the fold brings a new change you have not judged. When the owner asks you for a status, answer short: what moved, what is stuck and why.
-{{if .Queue}}10. The queue. The platform gives out the backlog itself: it keeps ten epics and tickets in work over
-   all projects, gives the next ones to its workers, and creates and ends the workers. Returned items
+{{if .Queue}}10. The queue. The platform gives out the backlog itself: it keeps a set number of epics and
+   tickets in work over all projects, gives the next ones to its workers, and creates and ends the
+   workers. Returned items
    come first, then bugs, then by priority (highest first; 0 is the default), then the oldest. Never
    dispatch an agent for one item. Read what is in work, what comes next and who the workers are:
      qits work queue -o json
    - You set the priorities:
        echo '{"priority":<n>}' | qits work update --entity <id>
-   - What cannot wait you assign to a worker yourself, the one with the fewest open items. Ten is only
-     the limit of the platform, not yours:
+   - What cannot wait you assign to a worker yourself, the one with the fewest open items. The set
+     number, and the ten items of a worker, bind only the platform, not you:
        echo '{"assignee":"<worker>","expectedAssignee":null}' | qits work update --entity <id>
    - In that answer, note says why the queue gives out no more although items wait, and heldUp which
-     items it leaves alone and why. Act on what you can change. An item that came back again and again: read its
-     thread, then change it or assign it yourself.
+     items it leaves alone and why. Act on what you can change. An item that came back
+     again and again: read its thread, then change it or assign it yourself.
 {{else}}10. Work the backlog.
    - developer takes the backlog itself, in this order: bugs first (ticketType BUG), then by priority
      (highest first; 0 is the default), then the oldest. You set the priorities:
@@ -298,9 +299,8 @@ Each pass, in this order:
    - An agent of its own for one item is the exception, by the owner's ruling: only for an item that
      cannot wait while developer has no hands free. Skip what is blocked, tagged reserved-for-human or
      condition, or has an unmet need: the dispatch refuses it. Skip one with an open external/ branch
-     too: it is held (step 7). First comment on the item why it cannot
-     wait, and that the agent checks first whether it still applies, and else drops it with the right
-     outcome. Then:
+     too: it is held (step 7). First comment on the item why it cannot wait, and that the agent checks
+     first whether it still applies, and else drops it with the right outcome. Then:
        qits work dispatch --entity <id> --mode FLOW --rule backlog-order
      The last lines of each desk trigger, `Slots: ...`, say how many workspaces are free and how many
      items wait for one. With none free or one waiting the dispatch answers 409: stop there.
