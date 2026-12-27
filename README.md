@@ -798,6 +798,8 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_DB_RETRY_DEADLINE` | How long a database call waits out a database that is not there yet. Default `15s`; `15S` and `PT15S` work too. |
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
+| `QITS_PROJECTS_DEPLOYMENTS_URL` | qits-deployments' origin, asked for the held deployments. Default `https://deployments.qits.<QITS_DOMAIN>`; without either the start stops. |
+| `QITS_PROJECTS_SYSTEM_URL` | qits-system's origin, asked for the targets and their maintenance. Default `https://system.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
@@ -864,7 +866,9 @@ This service publishes its own contracts (qits-3398). They are declared in
 - **This service's own pacts.** The idp calls of `auth` and the publish of `eventstream` are the
   libraries'. The user list of qits-idp (`internal/assignees`) has its own pact, written from
   qits-idp's Go golden masters. The workspace capacity read (`internal/systemleases`) binds
-  qits-workspaces' golden masters (`workspaces_pact_test.go`). Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
+  qits-workspaces' golden masters (`workspaces_pact_test.go`). The held deployments
+  (`internal/deployments`, `deployments_pact_test.go`) and qits-system's targets (`internal/systemtargets`,
+  `systemtargets_pact_test.go`) have a row each (qits-5515). Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
   that a recording holds (qits-4870); of qits-workspaces only the readable ones, of the githost a
   repository's own id beside its name and its project's slug. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails

@@ -794,6 +794,14 @@ func (wrapperLedger) NeededBranch(context.Context, app.NeededBranch) (app.Branch
 	return app.BranchStanding{}, app.ErrUnknown
 }
 
+func (wrapperLedger) OpenRequests(context.Context, string) ([]app.OpenRequest, error) {
+	return nil, app.ErrUnknown
+}
+
+func (wrapperLedger) RequestComments(context.Context, string) ([]app.RequestComment, error) {
+	return nil, app.ErrUnknown
+}
+
 // room is the item's refinement room, opened as the refine press opens it; its id.
 func (b *backend) room(it item) string {
 	id := b.call(seederName, "POST", "/work/"+it.qid+"/refinement", nil)["refinement"].(map[string]any)["id"].(float64)

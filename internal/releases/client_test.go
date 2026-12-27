@@ -207,7 +207,8 @@ func TestRequestState(t *testing.T) {
 			`"admits":["person","desk"],"excludesAuthors":false,"detail":[],"satisfied":false,"satisfiedBy":null},` +
 			`{"id":"agent-review","reason":"","admits":["agent"],"excludesAuthors":true,"detail":[],"satisfied":true,` +
 			`"satisfiedBy":{"approver":"a","roles":["agent"],"at":"2026-12-08T09:00:00Z"}}]}`,
-		"wrap-rr-2": `{"id":"rq-2","qualifiedId":"wrap-rr-2","state":"QUEUED","mergedSha":null,"approvalRequirements":[]}`,
+		"wrap-rr-2": `{"id":"rq-2","qualifiedId":"wrap-rr-2","state":"QUEUED","mergedSha":null,"approvalRequirements":[],` +
+			`"deployHold":true,"deployHoldBy":"ann","deployHoldByAgentId":null,"deployHoldAt":"2026-12-27T09:00:00Z","deployHoldReason":null}`,
 	}}
 	failing := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -235,6 +236,12 @@ func TestRequestState(t *testing.T) {
 	if unfolded, err := c.RequestState(ctx, "p1", "wrap-rr-2"); err != nil || unfolded == nil || unfolded.MergedSha != "" ||
 		len(unfolded.Requirements) != 0 {
 		t.Fatalf("RequestState unfolded = %+v, %v", unfolded, err)
+	}
+	if got.Hold != nil {
+		t.Fatalf("a request that is not held reads %+v", got.Hold)
+	}
+	if held, err := c.RequestState(ctx, "p1", "wrap-rr-2"); err != nil || held.Hold == nil || held.Hold.By != "ann" || !held.Hold.At.Equal(nine) {
+		t.Fatalf("a held request reads %+v, %v", held, err)
 	}
 	if gone, err := c.RequestState(ctx, "p1", "wrap-rr-3"); err != nil || gone != nil {
 		t.Fatalf("RequestState gone = %+v, %v", gone, err)

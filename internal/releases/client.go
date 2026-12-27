@@ -658,7 +658,7 @@ func (c *Client) RequestState(ctx context.Context, projectID, ref string) (*app.
 	if err != nil || r == nil {
 		return nil, err
 	}
-	out := &app.RequestState{QualifiedID: r.QualifiedID, State: r.State, MergedSha: r.MergedSha}
+	out := &app.RequestState{QualifiedID: r.QualifiedID, State: r.State, MergedSha: r.MergedSha, Hold: r.hold()}
 	for _, req := range r.ApprovalRequirements {
 		out.Requirements = append(out.Requirements, app.RequirementState{ID: req.ID, Satisfied: req.Satisfied})
 	}
@@ -677,6 +677,7 @@ type projectRequest struct {
 		ID        string `json:"id"`
 		Satisfied bool   `json:"satisfied"`
 	} `json:"approvalRequirements"`
+	heldDeploy
 }
 
 // noSuchReleaseRequest is the code of qits-release's 404 for a request it does

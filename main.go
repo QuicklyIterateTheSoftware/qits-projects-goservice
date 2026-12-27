@@ -30,6 +30,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -43,6 +44,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
@@ -144,6 +146,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Repositories: repostub.NewGithost(gh),
 		Githost:      gh,
 		Releases:     releases.New(cfg.ReleaseURL, tokens, gh),
+		Deployments:  deployments.New(cfg.DeploymentsURL, tokens),
+		Targets:      systemtargets.New(cfg.SystemURL, tokens),
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 		RoomHints:    &hints.Hub{},

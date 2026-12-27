@@ -337,18 +337,58 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 					err = fmt.Errorf("the needed branch reads %+v", b)
 				}
 				return err
+			}},
+		// What the desk's opening message reads (qits-5515): the project's open requests; who
+		// holds a deploy and why, by the request's qualified id alone; and the review comments.
+		// No recorded list has a held request, so the hold's other fields are bound by the
+		// single request only.
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a project with steps running, next and waiting",
+			OperationID: "listProjectReleaseRequests", Client: releaseClient, Variant: "the open requests",
+			Consumes:  []string{"requests[].qualifiedId", "requests[].state", "requests[].repoName", "requests[].deployHold"},
+			AnyLength: []string{"requests"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.OpenRequests(ctx, op.Params["projectId"])
+				if err == nil && (len(got) == 0 || got[0].Repository == "") {
+					err = fmt.Errorf("the open requests read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a released request whose deploy is held for a ticket",
+			OperationID: "getReleaseRequest", Client: releaseClient, Variant: "a held deploy",
+			Consumes: []string{"request.qualifiedId", "request.state", "request.deployHold", "request.deployHoldBy", "request.deployHoldAt",
+				"request.deployHoldReason"},
+			Exact: []string{"request.deployHold"},
+			Call: func(_ context.Context, base string, op contracts.Operation) error {
+				r, err := needed(base, op)
+				if err == nil && (r == nil || r.Hold == nil || r.Hold.By == "" || r.Hold.At == nil || r.Hold.Reason == "") {
+					err = fmt.Errorf("the held request reads %+v", r)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a release request with a review thread",
+			OperationID: "listReleaseRequestThreads", Client: releaseClient,
+			Consumes: []string{"threads[].id", "threads[].resolved", "threads[].comments[].id", "threads[].comments[].author",
+				"threads[].comments[].body", "threads[].comments[].createdAt"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.RequestComments(ctx, op.Params["requestId"])
+				if err == nil && (len(got) == 0 || got[0].Author == "" || got[0].Body == "") {
+					err = fmt.Errorf("the comments read %+v", got)
+				}
+				return err
 			}})
 }
 
-// anyRepository is the golden masters with the path a need is read by: "-" in
-// place of the repository, which the recordings name. The kit holds the sent
+// anyRepository is the golden masters with the path a request of any project and
+// its review threads are read by: "-" in place of the repository, which the recordings name. The kit holds the sent
 // path to the recorded one.
 type anyRepository struct{ fs.FS }
 
 func (f anyRepository) ReadFile(name string) ([]byte, error) {
 	raw, err := fs.ReadFile(f.FS, name)
-	return []byte(strings.ReplaceAll(string(raw), "/repositories/{repoId}/release-requests/{requestId}\"",
-		"/repositories/-/release-requests/{requestId}\"")), err
+	return []byte(strings.NewReplacer("/repositories/{repoId}/release-requests/{requestId}\"", "/repositories/-/release-requests/{requestId}\"",
+		"/repositories/{repoId}/release-requests/{requestId}/threads\"", "/repositories/-/release-requests/{requestId}/threads\"").Replace(string(raw))), err
 }
 
 // deliveredRepository is the name of the repository in the recorded delivery.

@@ -20,10 +20,12 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -85,6 +87,12 @@ type Deps struct {
 	// qits-release owns (epic qits-3367); nil is NoReleases, which knows
 	// nothing.
 	Releases ReleaseRequests
+	// Deployments reads the deployments that wait for a start; nil is
+	// NoDeployments, which cannot say.
+	Deployments Deployments
+	// Targets reads qits-system's targets; nil is NoTargets, which cannot
+	// say.
+	Targets Targets
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
@@ -143,8 +151,55 @@ func (d *Deps) Agents() Workspaces {
 	return d.Workspaces
 }
 
+// Deployments is what this service asks qits-deployments. *deployments.Client
+// is one.
+type Deployments interface {
+	// HeldDeployments are the deployments of every project that wait for
+	// somebody to start them.
+	HeldDeployments(ctx context.Context) ([]deployments.Held, error)
+}
+
+// NoDeployments cannot say which deployments are held.
+type NoDeployments struct{}
+
+// HeldDeployments is an error: nobody can say.
+func (NoDeployments) HeldDeployments(context.Context) ([]deployments.Held, error) {
+	return nil, errors.New("qits-deployments is not configured")
+}
+
+// DeploymentsOf are d.Deployments, NoDeployments when unset.
+func (d *Deps) DeploymentsOf() Deployments {
+	if d.Deployments == nil {
+		return NoDeployments{}
+	}
+	return d.Deployments
+}
+
+// Targets is what this service asks qits-system. *systemtargets.Client is one.
+type Targets interface {
+	// Targets are all targets, with their maintenance.
+	Targets(ctx context.Context) ([]systemtargets.Target, error)
+}
+
+// NoTargets knows no target, and says so.
+type NoTargets struct{}
+
+// Targets is an error: nobody can say.
+func (NoTargets) Targets(context.Context) ([]systemtargets.Target, error) {
+	return nil, errors.New("qits-system is not configured")
+}
+
+// TargetsOf are d.Targets, NoTargets when unset.
+func (d *Deps) TargetsOf() Targets {
+	if d.Targets == nil {
+		return NoTargets{}
+	}
+	return d.Targets
+}
+
 // Workspaces is what this service asks and tells qits-workspaces.
-// *workspaces.Client is one. No method but ReadAgents, AgentBranches and AdhocAgent fails:
+// *workspaces.Client is one. No method but ReadAgents, AgentBranches, LiveAgents,
+// DeskWaits and AdhocAgent fails:
 // each logs what goes wrong and answers empty.
 type Workspaces interface {
 	// AgentsFor are the agents of the work items, removed ones too.
@@ -155,6 +210,11 @@ type Workspaces interface {
 	// AgentBranches are the names of the branches that the ACTIVE agents of
 	// every project stand on, or pushed after since.
 	AgentBranches(ctx context.Context, since time.Time) (map[string]bool, error)
+	// LiveAgents are the ACTIVE agents of the project with this slug, of every
+	// kind, or of all projects for "", with what says whether they have a turn.
+	LiveAgents(ctx context.Context, projectSlug string) ([]workspaces.LiveAgent, error)
+	// DeskWaits are the open waits of the desk of the project with this slug.
+	DeskWaits(ctx context.Context, project string) ([]workspaces.DeskWait, error)
 	// WorkOf is the work item an agent works on, by its qualified id or its
 	// technical one; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
@@ -298,6 +358,16 @@ func (NoWorkspaces) ReadAgents(context.Context, []workspaces.Item) ([]workspaces
 
 // AgentBranches is an error: nobody can say.
 func (NoWorkspaces) AgentBranches(context.Context, time.Time) (map[string]bool, error) {
+	return nil, errors.New("qits-workspaces is not configured")
+}
+
+// LiveAgents is an error: nobody can say.
+func (NoWorkspaces) LiveAgents(context.Context, string) ([]workspaces.LiveAgent, error) {
+	return nil, errors.New("qits-workspaces is not configured")
+}
+
+// DeskWaits is an error: nobody can say.
+func (NoWorkspaces) DeskWaits(context.Context, string) ([]workspaces.DeskWait, error) {
 	return nil, errors.New("qits-workspaces is not configured")
 }
 
@@ -540,10 +610,56 @@ type ReleaseRequests interface {
 	// hold.
 	RequestState(ctx context.Context, projectID, ref string) (*RequestState, error)
 	// NeededRequest is the release request ref names (its id or qualified id),
-	// of any project; nil when qits-release knows none. A work item can need it.
+	// of any project; nil when qits-release knows none. A work item can need it,
+	// and a held deployment names it: its Hold says who holds it, and why.
 	NeededRequest(ctx context.Context, ref string) (*NeededRequest, error)
 	// NeededBranch is where a branch that a work item needs stands.
 	NeededBranch(ctx context.Context, b NeededBranch) (BranchStanding, error)
+	// OpenRequests are the open release requests of the project with this slug,
+	// in every repository, in the order they run.
+	OpenRequests(ctx context.Context, project string) ([]OpenRequest, error)
+	// RequestComments are the comments of the review threads of the release
+	// request ref names (its id or qualified id), of any project: thread by
+	// thread, oldest first. A request that is not known is an error.
+	RequestComments(ctx context.Context, ref string) ([]RequestComment, error)
+}
+
+// DeployHold is a release request's deploy, held until somebody starts it.
+type DeployHold struct {
+	// By is who holds it; ByAgentID that agent's id, "" when it is no agent or
+	// not known.
+	By, ByAgentID string
+	// At is when it was held.
+	At *time.Time
+	// Reason is "" when none was given.
+	Reason string
+}
+
+// OpenRequest is a release request that has not ended.
+type OpenRequest struct {
+	QualifiedID, State string
+	// Repository is its repository's name.
+	Repository string
+	// Detail says more about the state; "" for nothing.
+	Detail string
+	// ApprovalState is "" when it needs no approval.
+	ApprovalState string
+	// Hold is nil when its deploy is not held.
+	Hold *DeployHold
+}
+
+// RequestComment is a comment in a review thread of a release request.
+type RequestComment struct {
+	ThreadID string
+	// Resolved: the thread is.
+	Resolved bool
+	ID       string
+	// Author is the principal that wrote it; AuthorAgentID that agent's id, ""
+	// when it is no agent or not known.
+	Author, AuthorAgentID string
+	// Body is its text; whom it mentions is only said there.
+	Body      string
+	CreatedAt time.Time
 }
 
 // NeededRequest is a release request that a work item needs, as it stands.
@@ -556,6 +672,8 @@ type NeededRequest struct {
 	SupersededBy string
 	// Branches are the branches the request carries, or carried.
 	Branches []string
+	// Hold is nil when its deploy is not held.
+	Hold *DeployHold
 }
 
 // NeededBranch names a branch of a repository, which may be of another project
@@ -583,6 +701,8 @@ type RequestState struct {
 	MergedSha string
 	// Requirements are the fold's approval requirements.
 	Requirements []RequirementState
+	// Hold is nil when its deploy is not held.
+	Hold *DeployHold
 }
 
 // RequirementState is one approval requirement of a fold.
@@ -642,6 +762,16 @@ func (NoReleases) NeededRequest(context.Context, string) (*NeededRequest, error)
 // NeededBranch answers ErrUnknown.
 func (NoReleases) NeededBranch(context.Context, NeededBranch) (BranchStanding, error) {
 	return BranchStanding{}, ErrUnknown
+}
+
+// OpenRequests answers ErrUnknown.
+func (NoReleases) OpenRequests(context.Context, string) ([]OpenRequest, error) {
+	return nil, ErrUnknown
+}
+
+// RequestComments answers ErrUnknown.
+func (NoReleases) RequestComments(context.Context, string) ([]RequestComment, error) {
+	return nil, ErrUnknown
 }
 
 // NeedsChanged has the loop that keeps the work items' needs (work.KeepNeeds)
