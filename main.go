@@ -33,6 +33,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
+	"qits.wohlben.eu/qits-projects-goservice/internal/eventlog"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
@@ -155,6 +156,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	d.Assignees = &assignees.Directory{Users: assignees.NewIdpUsers(auth.IdpURL(), tokens),
 		Agents: workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("assignees"))}
 	d.Workers = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workers"))
+	d.EventLog = eventlog.New(cfg.EventsURL, tokens)
 	d.Dispatch = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch"))
 	listeners := work.Listeners(d)
 	triggers := desktriggers.New(d)

@@ -518,7 +518,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   - a REPORTED item until five minutes after its author last wrote it, or with a refinement room;
   - an item an agent of its own stands on;
   - one that was left to nobody three times within 24 hours, until the third is a day old: @desk hears it once.
-    Returns from before a need of the item was met do not count, nor those by a worker that never ran;
+    Returns from before a need of the item was met do not count, nor those by a worker that did not run. With
+    needs that were met in between, six times are the most;
   - a REFINED item that an agent left, while `start_refined` (below) is off. On, a worker gets it. Any other
     REFINED item waits for whoever schedules it, and is not named.
 - **The first status and the prompt** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional.
@@ -539,10 +540,12 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   ten minutes after it was made, an hour when somebody made it by hand). Always the orderly end; people may force one.
 - **A worker that does not work** (`queue_watch.go`) gets nothing more, is named in the page's `note`, and @desk
   hears of it once, on the thread of an item it holds. The queue ends only one that has not run ten minutes after its
-  creation: nothing can be lost there. The next one is then made an hour later, or once another one has run. The desk
+  creation: nothing can be lost there. The next one is then made an hour later, or once another one has run; so too
+  when the desk ended one that was refused. The desk
   decides about the others: stopped or refused for five minutes, or open items and no sign of life for 30 minutes,
   an hour while its harness reports a turn or background work. Signs are the begin and end of a turn, a push, a
-  comment or change by it on its items, and a new item. No worker is created while one is refused or has not run.
+  comment or change by it on its items, a new item, and its last `AgentUsageRecorded`, which `internal/eventlog` asks
+  qits-events for only when the others are too old. A worker with an open wait of its own is not silent. No worker is created while one is refused or has not run.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
 - **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.
@@ -884,6 +887,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_DEPLOYMENTS_URL` | qits-deployments' origin, asked for the held deployments. Default `https://deployments.qits.<QITS_DOMAIN>`; without either the start stops. |
+| `QITS_EVENTS_URL` | qits-events' origin, for the eventstream library and for the last use of tokens of a worker. Default `https://events.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's origin, asked for the targets and their maintenance. Default `https://system.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |

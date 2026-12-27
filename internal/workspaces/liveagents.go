@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,6 +36,19 @@ type LiveAgent struct {
 	WaitingOn    string     `json:"waitingOn"`
 	// Branches are the branches it stands on or pushed.
 	Branches []AgentBranch `json:"branches"`
+	// Waits are what it declared to wait for.
+	Waits []AgentWait `json:"waits"`
+}
+
+// AgentWait is a declared wait of an agent: OPEN until it is met, times out, or
+// is given up.
+type AgentWait struct {
+	State string `json:"state"`
+}
+
+// HasOpenWait: the agent waits for something it declared.
+func (a LiveAgent) HasOpenWait() bool {
+	return slices.ContainsFunc(a.Waits, func(w AgentWait) bool { return w.State == "OPEN" })
 }
 
 // AgentBranch is a branch of an agent; PushedAt is nil for none, or when it is

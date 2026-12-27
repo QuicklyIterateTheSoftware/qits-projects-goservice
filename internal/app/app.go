@@ -96,6 +96,12 @@ type Deps struct {
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
+	// EventLog is the log of qits-events; nil knows of no event.
+	EventLog interface {
+		// Last is when the newest event with that name and those key=value
+		// attributes occurred; nil for none since then.
+		Last(ctx context.Context, name string, since time.Time, attrs ...string) (*time.Time, error)
+	}
 	// Workers are the platform's workers at qits-workspaces (qits-5422); nil
 	// is none.
 	Workers interface {

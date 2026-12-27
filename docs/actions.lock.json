@@ -680,6 +680,28 @@
       ]
     },
     "work queue": {},
+    "work queue set": {
+      "args": [
+        {
+          "names": [
+            "--mode"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--open"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
+            "--workers-per-workspace"
+          ],
+          "type": "integer"
+        }
+      ]
+    },
     "work rank": {
       "args": [
         {
@@ -926,6 +948,40 @@
         }
       ],
       "stdin": "json"
-    }
+    },
+    "workers create": {
+      "args": [
+        {
+          "names": [
+            "--request-key"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "workers end": {
+      "args": [
+        {
+          "names": [
+            "--force"
+          ],
+          "type": "boolean"
+        },
+        {
+          "names": [
+            "--reason"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--worker"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "workers list": {}
   }
 }

@@ -269,10 +269,10 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		// waitingSince; nor its kind and name, as no recorded list has an agent with them.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "agents of two projects waiting",
 			OperationID: "listAgents", Client: workspacesClient, Variant: "what they wait on",
-			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].entityId", "agents[].runState", "agents[].waitingOn"},
+			Consumes: []string{"agents[].agentId", "agents[].state", "agents[].entityId", "agents[].runState", "agents[].waitingOn", "agents[].waits[].state"},
 			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
 				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).LiveAgents(ctx, "")
-				if err == nil && (len(got) == 0 || got[0].EntityID == "" || got[0].RunState == "" || got[0].WaitingOn == "") {
+				if err == nil && (len(got) == 0 || got[0].EntityID == "" || got[0].RunState == "" || got[0].WaitingOn == "" || !got[0].HasOpenWait()) {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err

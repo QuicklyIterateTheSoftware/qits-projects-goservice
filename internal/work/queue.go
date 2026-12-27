@@ -42,8 +42,10 @@ const (
 	// again although the capacity reads as it did.
 	refusedFor = time.Hour
 	// An item that was left to nobody returnsMost times within returnsWithin
-	// waits: it would go round for ever.
+	// waits: it would go round for ever. One whose needs were met in between has
+	// returnsCap times.
 	returnsMost   = 3
+	returnsCap    = 6
 	returnsWithin = 24 * time.Hour
 	// queueListMost bounds each list of the page.
 	queueListMost = 50
@@ -162,6 +164,8 @@ type queuePass struct {
 	standing map[string]bool
 	// pushes are when the agents pushed.
 	pushes map[string][]*time.Time
+	// waits: the agent has an open wait that it declared.
+	waits map[string]bool
 	// startRefined: a worker schedules a REFINED item it holds.
 	startRefined bool
 
@@ -199,7 +203,7 @@ func (p *queuePass) run(ctx context.Context) error {
 		}
 		return p.keep(ctx, report)
 	}
-	for _, step := range []func(context.Context) error{p.load, p.watch, p.end, p.assign, p.create} {
+	for _, step := range []func(context.Context) error{p.gone, p.load, p.watch, p.end, p.assign, p.create} {
 		if err := step(ctx); err != nil {
 			return err
 		}
@@ -244,10 +248,10 @@ func (p *queuePass) askWorkspaces(ctx context.Context) error {
 	slices.SortStableFunc(p.workers, func(a, b *queueWorker) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.Name, b.Name))
 	})
-	p.standing, p.pushes = map[string]bool{}, map[string][]*time.Time{}
+	p.standing, p.pushes, p.waits = map[string]bool{}, map[string][]*time.Time{}, map[string]bool{}
 	for _, a := range agents {
 		id := strings.ToLower(a.AgentID)
-		p.alive[id] = true
+		p.alive[id], p.waits[id] = true, a.HasOpenWait()
 		for _, b := range a.Branches {
 			p.pushes[id] = append(p.pushes[id], b.PushedAt)
 		}
@@ -515,12 +519,19 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 	case apart != "":
 		return apart, nil
 	}
-	ends := p.returns(r)
-	if len(ends) < returnsMost || !ends[returnsMost-1].Until.After(p.now.Add(-returnsWithin)) {
-		return "", nil
+	often := func(ends []store.ItemHold, most int) bool {
+		return len(ends) >= most && ends[most-1].Until.After(p.now.Add(-returnsWithin))
 	}
-	why := fmt.Sprintf("it was left to nobody %d times within a day and none of its needs was met since, so the queue leaves it alone until %s",
-		returnsMost, instant(ends[returnsMost-1].Until.Add(returnsWithin)))
+	all, ends := p.returns(r)
+	most, met := returnsMost, " and none of its needs was met since"
+	if !often(ends, most) {
+		ends, most, met = all, returnsCap, ", though a need of it was met in between"
+		if !often(ends, most) {
+			return "", nil
+		}
+	}
+	why := fmt.Sprintf("it was left to nobody %d times within a day%s, so the queue leaves it alone until %s",
+		most, met, instant(ends[most-1].Until.Add(returnsWithin)))
 	if p.dry() || ends[0].ToldAt != nil {
 		return why, nil
 	}
@@ -731,7 +742,7 @@ func (p *queuePass) create(ctx context.Context) error {
 		}
 	}
 	if at := p.memory.NeverRanAt; at != nil && p.now.Before(at.Add(refusedFor)) {
-		p.note = "The last new worker never ran and was ended, so the next one is created at " + instant(at.Add(refusedFor)) + ", or once another one runs"
+		p.note = "The last worker that did not run is gone, so the next one is created at " + instant(at.Add(refusedFor)) + ", or once another one runs"
 		return p.refill(ctx)
 	}
 	if !p.enabled {

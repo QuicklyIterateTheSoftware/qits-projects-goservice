@@ -1178,14 +1178,24 @@
                 "entityId": "contract-00000001-11",
                 "runState": "RUNNING",
                 "state": "ACTIVE",
-                "waitingOn": "release request ledger-rr-7 to end"
+                "waitingOn": "release request ledger-rr-7 to end",
+                "waits": [
+                  {
+                    "state": "OPEN"
+                  }
+                ]
               },
               {
                 "agentId": "00000000-0000-4000-8000-0000000000c1",
                 "entityId": "contract-00000001-11",
                 "runState": "RUNNING",
                 "state": "ACTIVE",
-                "waitingOn": "release request ledger-rr-7 to end"
+                "waitingOn": "release request ledger-rr-7 to end",
+                "waits": [
+                  {
+                    "state": "OPEN"
+                  }
+                ]
               }
             ]
           },
@@ -1256,6 +1266,32 @@
               ]
             },
             "$.agents[*].waitingOn": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.agents[*].waits": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                },
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.agents[*].waits[*].state": {
               "combine": "AND",
               "matchers": [
                 {

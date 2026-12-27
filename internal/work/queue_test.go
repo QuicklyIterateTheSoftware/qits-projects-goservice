@@ -24,6 +24,25 @@ type queued struct {
 	room *testkit.Leases
 	// dead: the running workers show no sign of life.
 	dead bool
+	log  usage
+}
+
+// usage is a fake log of qits-events: when a worker last used tokens.
+type usage struct {
+	at   map[string]time.Time
+	err  error
+	read int
+}
+
+func (l *usage) Last(_ context.Context, name string, since time.Time, attrs ...string) (*time.Time, error) {
+	l.read++
+	if len(attrs) != 1 || name != "AgentUsageRecorded" {
+		return nil, fmt.Errorf("asked for %s %v", name, attrs)
+	}
+	if at, ok := l.at[strings.TrimPrefix(attrs[0], "agentId=")]; l.err == nil && ok && !at.Before(since) {
+		return &at, nil
+	}
+	return nil, l.err
 }
 
 func queue(t *testing.T, mode apigen.WorkQueueMode) *queued {
@@ -31,7 +50,7 @@ func queue(t *testing.T, mode apigen.WorkQueueMode) *queued {
 	u := &queued{orphanage: o, w: &testkit.Workers{Holders: o.h, Now: o.env.Deps.Now}, room: &testkit.Leases{}}
 	u.capacity(3)
 	t.Cleanup(work.SetNewFor(0))
-	o.env.Deps.Workers, o.env.Deps.Capacity = u.w, u.room
+	o.env.Deps.Workers, o.env.Deps.Capacity, o.env.Deps.EventLog = u.w, u.room, &u.log
 	if mode != apigen.WorkQueueModeOff {
 		u.sets(m{"mode": mode.String()})
 	}
@@ -724,7 +743,7 @@ func TestAWorkerThatNeverRuns(t *testing.T) {
 	}
 	n, _, _ := u.w.Asked()
 	want(t, n, 1)
-	want(t, strings.HasPrefix(u.note(), "The last new worker never ran and was ended, so the next one is created at "), true)
+	want(t, strings.HasPrefix(u.note(), "The last worker that did not run is gone, so the next one is created at "), true)
 
 	// Three more of them: the desk does not hear it again, and no item is locked out.
 	for i := 2; i <= 4; i++ {
@@ -826,6 +845,9 @@ func TestTheSignsOfLife(t *testing.T) {
 		"a push": func(u *queued, _ string, at time.Time) {
 			u.h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("worker-1"), Name: "worker-1", Kind: workspaces.KindWorker,
 				Branches: []workspaces.AgentBranch{{}, {PushedAt: &at}}})
+		},
+		"use of tokens": func(u *queued, _ string, at time.Time) {
+			u.log.at = map[string]time.Time{testkit.HolderID("worker-1"): at}
 		},
 		"a comment": func(u *queued, q string, at time.Time) {
 			u.exec(`insert into entity_comment (id, entity_id, author, body, created_at, updated_at) values (gen_random_uuid()::text, $1, $2, 'x', $3, $3)`,
@@ -938,7 +960,9 @@ func TestWaitsThatWereMetDoNotCount(t *testing.T) {
 		want(t, u.holderOf(q), "")
 		u.moved("DONE", n)
 	}
-	// Nothing is met any more; then a need of another kind is.
+	// Nothing is met any more; then a need of another kind is. Far enough on that
+	// it is not the cap that holds the item.
+	u.after(23 * time.Hour)
 	u.pass()
 	u.runs()
 	u.must(200, "PATCH", "/work/"+q, u.admin, m{"needs": []m{{"item": old, "status": "DONE"}}})
@@ -997,4 +1021,116 @@ func TestTheDryModeOnlyNamesTheTrouble(t *testing.T) {
 	want(t, len(u.desk(q...)), 0)
 	_, _, ended := u.w.Asked()
 	want(t, len(ended), 0)
+}
+
+// A worker with an open wait is not silent, however long it takes; one whose
+// wait is over is.
+func TestAWorkerThatWaitsIsNotSilent(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.item("alpha", "One", "")
+	u.pass()
+	u.runs()
+	u.dead = true
+	waits := func(state string) {
+		u.h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("worker-1"), Name: "worker-1", Kind: workspaces.KindWorker,
+			Waits: []workspaces.AgentWait{{State: "TIMED_OUT"}, {State: state}}})
+	}
+	waits("OPEN")
+	u.after(5 * time.Hour)
+	u.pass()
+	want(t, len(u.desk(q)), 0)
+	want(t, u.note(), "")
+	waits("MATCHED")
+	u.pass()
+	want(t, len(u.desk(q)), 1)
+}
+
+// qits-events is asked only about a worker that would be called silent.
+func TestTheUseOfTokensIsReadWhenItMatters(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.item("alpha", "One", "")
+	u.pass()
+	u.runs()
+	u.pass()
+	want(t, u.log.read, 0)
+	u.dead = true
+	u.after(time.Hour)
+	// No answer is no silence.
+	u.log.err = errors.New("down")
+	u.pass()
+	want(t, u.log.read, 1)
+	want(t, len(u.desk(q)), 0)
+	u.log.err = nil
+	u.pass()
+	want(t, len(u.desk(q)), 1)
+}
+
+// A worker that does not start and is ended by force: the next comes an hour
+// later, or once another one runs, and no item is locked out.
+func TestAfterRefusedWorkersThatWereForced(t *testing.T) {
+	for name, ran := range map[string]bool{"it never ran": false, "it ran before": true} {
+		t.Run(name, func(t *testing.T) {
+			u := queue(t, apigen.WorkQueueModeOn)
+			u.tickets("alpha", 2)
+			for i := 1; i <= 5; i++ {
+				u.pass()
+				worker := fmt.Sprintf("worker-%d", i)
+				want(t, u.held(), worker+":2")
+				if ran {
+					u.runs()
+					u.pass()
+				}
+				u.w.Change(worker, func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
+				u.pass()
+				u.ends(worker, "")
+				u.pass()
+				u.after(50 * time.Minute)
+				u.pass()
+				n, _, _ := u.w.Asked()
+				want(t, n, i)
+				want(t, strings.HasPrefix(u.note(), "The last worker that did not run is gone, so the next one is created at "), true)
+				u.after(10 * time.Minute)
+			}
+			want(t, u.named("heldUp"), "")
+		})
+	}
+}
+
+// One that somebody ends right after it was made is no failure: no pause.
+func TestAYoungWorkerThatIsEndedMakesNoPause(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.tickets("alpha", 1)
+	for i := 1; i <= 4; i++ {
+		u.pass()
+		want(t, u.held(), fmt.Sprintf("worker-%d:1", i))
+		u.ends(fmt.Sprintf("worker-%d", i), "")
+	}
+}
+
+// Six times within a day is the most, also when a need was met each time; the
+// desk hears it once.
+func TestTheCapOfReturns(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.item("alpha", "Comes back", "")
+	for i := range 6 {
+		u.pass()
+		u.runs()
+		want(t, u.holderOf(q) != "", true)
+		n := u.item("beta", fmt.Sprintf("need %d", i), "dana")
+		u.must(200, "PATCH", "/work/"+q, u.admin, m{"needs": []m{{"item": n, "status": "DONE"}}})
+		u.give(q, nil)
+		u.after(time.Minute)
+		u.pass()
+		u.moved("DONE", n)
+		want(t, len(u.desk(q)), 0)
+	}
+	for range 3 {
+		u.pass()
+	}
+	want(t, u.holderOf(q), "")
+	want(t, strings.HasPrefix(u.heldUp(q), "it was left to nobody 6 times within a day, though a need of it was met in between, so the queue leaves it alone until "), true)
+	want(t, len(u.desk(q)), 1)
+	u.after(25 * time.Hour)
+	u.pass()
+	want(t, u.holderOf(q) != "", true)
 }
