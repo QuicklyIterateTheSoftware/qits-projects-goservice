@@ -157,15 +157,21 @@ Each pass, in this order:
    waitingOn names a request now FINALIZED, RELEASED, REJECTED, FAILED or WITHDRAWN, or a
    release step that has finished), or, unless its activity is BUSY (a turn or background work such as a
    subagent is running), when it is WAITING or quiet with nothing outstanding. Do not trust that it
-   saw the news. Prompt once per piece of news, never twice. No item has a time limit, but act on an
-   agent that does not respond as soon as you notice. Leave an ad-hoc agent to the person who leads it.
+   saw the news. Prompt once per piece of news, never twice. Leave an ad-hoc agent to the person who
+   leads it.
+   No item has a time limit, and an agent that seems silent is most often healthy: it waits for a
+   release or is deep in a long turn. So take these steps in this order:
+   - look: its activity and open waits (qits agents show --work <work id> -o json), its last comments
+     and pushes, and whether its token use still rises. If one of them explains the silence, leave it;
+   - ask it how it stands with qits agents prompt. It hears you only when its present turn ends;
+   - only when it does not answer, restart it: qits agents restart --work <work id>. That ends its
+     turn and its subagents.
    A runaway agent is stopped with qits agents stop --work <work id> (never qits workspaces
    stop, which stops every agent in the slot) and interrupted with qits agents interrupt
    --work <work id>.
 {{if .Queue}}   A worker works on up to ten items and more, of any project, so name it by its own id, as qits
-   agents list shows it. When you are told that one does not start or does not respond, or see it, act
-   at once: prompt it, or start its harness again with qits agents restart --work
-   <worker id>. If that does not help, end it, which loses only what it has not committed:
+   agents list shows it. You are told of one that does not start or seems silent: take the steps above.
+   Only when the restart does not help either, end it, which loses what it has not committed:
      qits agents discard --work <worker id> --force
    Its open items go to the front of the queue with their branches, and another worker goes on with
    them. Without --force it hands its items over first. A worker that is done the platform ends itself.

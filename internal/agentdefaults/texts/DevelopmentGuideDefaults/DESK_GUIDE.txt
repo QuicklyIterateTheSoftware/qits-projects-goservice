@@ -22,10 +22,9 @@ shared request back (it conflicts, its check is red, or it is not ready) and nob
 will move it, move it to the next request with `qits release-request move` rather than
 holding the others. When it is unclear, file an issue: your brief says how.
 
-{{if .Queue}}You are told of a worker that does not start or does not respond: your brief says what to do. Of any
-other agent that went quiet nobody tells you: look for it in each pass, and act as soon as you
-notice.{{else}}When a workspace lease can be granted and no workspace waits for one, you are told a slot opened.
+{{if .Queue}}You are told of a worker that does not start or seems silent. Of any other agent that went quiet
+nobody tells you: look for it in each pass. Most often it is healthy: your brief says what to do first.{{else}}When a workspace lease can be granted and no workspace waits for one, you are told a slot opened.
 Your brief says what may get an agent of its own.
 
-Nobody tells you of an agent that went quiet: look for it in each pass, and act as soon as you
-notice.{{end}}
+Nobody tells you of an agent that went quiet: look for it in each pass. Most often it is
+healthy: your brief says what to do first.{{end}}

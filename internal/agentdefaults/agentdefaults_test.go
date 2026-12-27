@@ -244,7 +244,8 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 		GuideKey("agent"): {"Whoever verifies the work did not\nimplement it."},
 		GuideKey("adhoc"): {"does not tell how it was built", "The desk\n  closes an epic."},
 		ProjectDelivery: {"you close an epic", "An agent of its own for one item is the exception, by the owner's ruling",
-			"Never hold a deployment for the owner's\n   approval", "files its issues about it itself"},
+			"Never hold a deployment for the owner's\n   approval", "files its issues about it itself",
+			"an agent that seems silent is most often healthy", "only when it does not answer, restart it"},
 		ProjectAgent: {"never let the one that built an item verify it", "keep its memory use in check"},
 	} {
 		for _, has := range say {
@@ -267,7 +268,7 @@ func TestTheTextsForTheQueue(t *testing.T) {
 	say := map[string][]string{
 		ProjectDelivery:           {"10. The queue.", "qits work queue -o json", "Never\n   dispatch an agent for one item.", "qits agents discard --work <worker id> --force", "Ten is only"},
 		ProjectAgent:              {"You take no work yourself."},
-		GuideKey("desk"):          {"You are told of a worker that does not start or does not respond"},
+		GuideKey("desk"):          {"You are told of a worker that does not start or seems silent"},
 		GuideKey("project-agent"): {"# Development guide: worker\n", "## Where your work comes from", "You take none yourself"},
 	}
 	gone := map[string][]string{
