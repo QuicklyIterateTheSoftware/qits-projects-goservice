@@ -10,6 +10,59 @@ import (
 	"time"
 )
 
+const addQueueSetting = `-- name: AddQueueSetting :exec
+insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at)
+values ($1, $2, $3, $4, $5, $6)
+`
+
+type AddQueueSettingParams struct {
+	Mode                string
+	Open                int32
+	WorkersPerWorkspace int32
+	ChangedBy           string
+	ChangedByName       string
+	ChangedAt           time.Time
+}
+
+func (q *Queries) AddQueueSetting(ctx context.Context, arg AddQueueSettingParams) error {
+	_, err := q.db.Exec(ctx, addQueueSetting,
+		arg.Mode,
+		arg.Open,
+		arg.WorkersPerWorkspace,
+		arg.ChangedBy,
+		arg.ChangedByName,
+		arg.ChangedAt,
+	)
+	return err
+}
+
+const addWorkerByHand = `-- name: AddWorkerByHand :one
+insert into worker_by_hand (agent_id, action, by, by_name, reason, at) values ($1, $2, $3, $4, $5, $6) returning id
+`
+
+type AddWorkerByHandParams struct {
+	AgentID string
+	Action  string
+	By      string
+	ByName  string
+	Reason  string
+	At      time.Time
+}
+
+func (q *Queries) AddWorkerByHand(ctx context.Context, arg AddWorkerByHandParams) (int64, error) {
+	row := q.db.QueryRow(ctx, addWorkerByHand,
+		arg.AgentID,
+		arg.Action,
+		arg.By,
+		arg.ByName,
+		arg.Reason,
+		arg.At,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const beginHold = `-- name: BeginHold :exec
 insert into item_hold (entity_id, agent_id, since) values ($1, $2, $3)
 on conflict (entity_id) where until is null do nothing
@@ -111,6 +164,15 @@ func (q *Queries) CountOpenHeld(ctx context.Context, agentIds []string) (int64, 
 	return count, err
 }
 
+const deleteWorkerByHand = `-- name: DeleteWorkerByHand :exec
+delete from worker_by_hand where id = $1
+`
+
+func (q *Queries) DeleteWorkerByHand(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, deleteWorkerByHand, id)
+	return err
+}
+
 const endHold = `-- name: EndHold :exec
 update item_hold set until = $1, given_back = $2
 where entity_id = $3 and until is null and agent_id is distinct from $4::uuid
@@ -144,6 +206,26 @@ where e.id = h.entity_id and h.until is null and (e.assignee_type is distinct fr
 func (q *Queries) EndStaleHolds(ctx context.Context, at *time.Time) error {
 	_, err := q.db.Exec(ctx, endStaleHolds, at)
 	return err
+}
+
+const getQueueSetting = `-- name: GetQueueSetting :one
+select id, mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at from work_queue_setting order by id desc limit 1
+`
+
+// The present settings; no row while nobody has set any.
+func (q *Queries) GetQueueSetting(ctx context.Context) (WorkQueueSetting, error) {
+	row := q.db.QueryRow(ctx, getQueueSetting)
+	var i WorkQueueSetting
+	err := row.Scan(
+		&i.ID,
+		&i.Mode,
+		&i.Open,
+		&i.WorkersPerWorkspace,
+		&i.ChangedBy,
+		&i.ChangedByName,
+		&i.ChangedAt,
+	)
+	return i, err
 }
 
 const getWorkQueue = `-- name: GetWorkQueue :one
@@ -252,6 +334,55 @@ func (q *Queries) ListNeedsAtReturn(ctx context.Context, entityIds []string) ([]
 			&i.Wanted,
 			&i.Present,
 			&i.AtReturn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenHeld = `-- name: ListOpenHeld :many
+select e.assignee_id, p.slug as project_slug, e.number, e.archetype, e.title, e.status, e.priority, e.assignee
+from entity e join project p on p.id = e.project_id
+where e.archetype in ('EPIC', 'TICKET') and e.status not in ('VERIFIED', 'DONE', 'DROPPED')
+    and e.assignee_type = 'AGENT' and e.assignee_id = any($1::uuid[])
+order by p.slug, e.number
+`
+
+type ListOpenHeldRow struct {
+	AssigneeID  *string
+	ProjectSlug string
+	Number      int64
+	Archetype   string
+	Title       string
+	Status      string
+	Priority    int32
+	Assignee    *string
+}
+
+// The open epics and tickets the agents hold, with their projects' slugs.
+func (q *Queries) ListOpenHeld(ctx context.Context, agentIds []string) ([]ListOpenHeldRow, error) {
+	rows, err := q.db.Query(ctx, listOpenHeld, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenHeldRow
+	for rows.Next() {
+		var i ListOpenHeldRow
+		if err := rows.Scan(
+			&i.AssigneeID,
+			&i.ProjectSlug,
+			&i.Number,
+			&i.Archetype,
+			&i.Title,
+			&i.Status,
+			&i.Priority,
+			&i.Assignee,
 		); err != nil {
 			return nil, err
 		}
@@ -469,6 +600,39 @@ func (q *Queries) ListRoomEntities(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, entity_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkersByHand = `-- name: ListWorkersByHand :many
+select id, agent_id, action, by, by_name, reason, at from worker_by_hand where agent_id = any($1::uuid[]) order by id
+`
+
+// What was done by hand with the workers, the oldest first.
+func (q *Queries) ListWorkersByHand(ctx context.Context, agentIds []string) ([]WorkerByHand, error) {
+	rows, err := q.db.Query(ctx, listWorkersByHand, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkerByHand
+	for rows.Next() {
+		var i WorkerByHand
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.Action,
+			&i.By,
+			&i.ByName,
+			&i.Reason,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -458,15 +458,6 @@ func workersOf(v any) (*config.Workers, error) {
 		return nil, fmt.Errorf("Expected a mapping at 'workers' in %s, got: %T", ConfigPath, v)
 	}
 	w := config.DefaultWorkers
-	for key, into := range map[string]*int{"open": &w.Open, "per_worker": &w.PerWorker} {
-		if v, ok := m[key]; ok && v != nil {
-			n, ok := v.(int)
-			if !ok || n < 1 || n > 50 {
-				return nil, fmt.Errorf("Expected an integer from 1 to 50 at 'workers.%s' in %s, got: %v", key, ConfigPath, v)
-			}
-			*into = n
-		}
-	}
 	if v, ok := m["start_at"]; ok && v != nil {
 		s, _ := v.(string)
 		if s != lifecycle.Reported && s != lifecycle.ReadyForDev {

@@ -484,9 +484,12 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 
 The platform keeps a number of work items in work by itself: it assigns them to its workers, the agents
 of qits-workspaces that are bound to no project, and creates and ends workers for that (`internal/work/queue.go`).
-**`QITS_PROJECTS_QUEUE` turns it on:** `off` (the default) makes no pass; `dry` makes them and only says on
-`GET /projects/api/work/queue` (`qits work queue`) and in the log what it would do; `on` does it. Off, only
-who held an item is written (`item_hold`).
+**It is set by hand** (qits-5552), with `PATCH /projects/api/work/queue` (`qits work queue set`): the mode, how many items are in
+work (`open`, 1 to 50, default 10) and how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1; only
+kept until qits-5553). `OFF`, the default, makes no pass; `DRY` makes them and only says on `GET /projects/api/work/queue`
+(`qits work queue`) and in the log what it would do; `ON` does it. A change counts from the next pass on, and OFF at once. Each one
+is a row of `work_queue_setting` with who and when. Off, only who held an item is written (`item_hold`). People with
+`qits:admin`, admin agents and the platform's desk change it.
 
 - **In work** are the epics and tickets that a worker holds and that are not VERIFIED, DONE or DROPPED; what
   a standing agent (`developer`) or the agent of one ticket holds counts too. What people, the desk, the
@@ -501,13 +504,12 @@ who held an item is written (`item_hold`).
     Returns from before a need of the item was met do not count, nor those by a worker that never ran;
   - a REFINED item that an agent left, while `start_refined` (below) is off. On, a worker gets it. Any other
     REFINED item waits for whoever schedules it, and is not named.
-- **The numbers** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional. Another
-  project's are ignored with a warning.
+- **The first status and the prompt** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional.
+  Another project's are ignored with a warning. `open` and `per_worker` there count for nothing. How many items the
+  queue gives one worker in its life, finished ones too and those it gave back not, is no setting: 10.
 
   ```yaml
   workers:
-    open: 10             # items in work (1 to 50)
-    per_worker: 10       # items a worker gets by itself, finished ones too, those it gave back not
     start_at: REPORTED   # or READY_FOR_DEV
     prompt: ...          # what a new worker is told
   ```
@@ -517,7 +519,7 @@ who held an item is written (`item_hold`).
   checks that no later pass has begun, and an assignment judges the item and counts again under its lock.
   What cannot be read ends the pass. The request key of a new worker is stored before it is used.
 - **A worker ends** when none of its items is open and it has had its ten, or nothing can start (not within
-  ten minutes after it was made). Always the orderly end; the desk may force one.
+  ten minutes after it was made, an hour when somebody made it by hand). Always the orderly end; people may force one.
 - **A worker that does not work** (`queue_watch.go`) gets nothing more, is named in the page's `note`, and @desk
   hears of it once, on the thread of an item it holds. The queue ends only one that has not run ten minutes after its
   creation: nothing can be lost there. The next one is then made an hour later, or once another one has run. The desk
@@ -527,7 +529,10 @@ who held an item is written (`item_hold`).
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
 - **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.
-- **Way back:** `off` and a restart. The workers and their items stay as they are.
+- **Workers by hand**, in every mode: `GET` and `POST /projects/api/workers`, `POST /projects/api/workers/{id}/end`. They pass on to
+  qits-workspaces, whose refusals and `heldBecause` are handed through, and `worker_by_hand` keeps who did it. The list names
+  the open items an end would release.
+- **Way back:** `OFF`. The workers and their items stay as they are.
 
 A worker schedules a REFINED item it holds while the project `qits` sets `front_desk.delivery.start_refined`.
 
@@ -855,7 +860,6 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
-| `QITS_PROJECTS_QUEUE` | `off`, `dry` or `on`: whether the platform assigns items to its workers by itself; see "The queue". Default `off`; anything else stops the start. |
 | `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN`, `_IDLE_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a desk that shows no turn after a message holds the next one up, how long an idle desk may leave a message untaken before an issue is filed. Defaults `30s`, `4h`, `60s`, `3m`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk image, reported by `/pins`. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |

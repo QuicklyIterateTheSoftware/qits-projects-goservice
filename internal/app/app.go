@@ -96,8 +96,8 @@ type Deps struct {
 		// CreateWorker makes one; the same key answers the same worker.
 		// What is refused is a *workspaces.WorkerRefused.
 		CreateWorker(ctx context.Context, prompt, requestKey string) (workspaces.Worker, error)
-		// EndWorker asks a worker to finish and go.
-		EndWorker(ctx context.Context, id, reason string) error
+		// EndWorker asks a worker to finish and go, or with force ends it at once.
+		EndWorker(ctx context.Context, id, reason string, force bool) (workspaces.Worker, error)
 	}
 	// Assignees finds the users and the agents a work item can be assigned
 	// to; nil finds nobody and says so: every new assignee is a 503.

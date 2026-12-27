@@ -2857,7 +2857,7 @@ func (e *WorkOutcome) UnmarshalText(text []byte) (err error) {
 }
 
 // WorkQueue: The queue as its last pass saw it (qits-5422). With mode OFF there is no pass,
-// and all but the settings is empty.
+// and all but the settings is empty: listWorkers tells what the workers hold then.
 type WorkQueue struct {
 	Mode WorkQueueMode `json:"mode"`
 	// When the last pass in this mode was; null for none.
@@ -2930,14 +2930,88 @@ func (e *WorkQueueMode) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// WorkQueueSettings: The workers of project.yml of the project qits.
+// WorkQueueSettings: The numbers of the queue. open, workersPerWorkspace and the mode are set
+// with setWorkQueue, once for the platform, and count from the next pass on; startAt is in
+// project.yml of the project qits.
 type WorkQueueSettings struct {
+	// How many workers may share one workspace. Only kept for now (qits-5553): each worker has
+	// its own.
+	WorkersPerWorkspace int32 `json:"workersPerWorkspace"`
+	// Who last set the mode or a number; null while nobody has, so that they are the defaults.
+	ChangedBy *string    `json:"changedBy"`
+	ChangedAt *time.Time `json:"changedAt"`
 	// How many items the queue keeps in work.
 	Open int32 `json:"open"`
-	// How many items a worker gets by itself, finished ones too.
+	// How many items the queue gives one worker in its life, finished ones too: always 10.
 	PerWorker int32 `json:"perWorker"`
 	// The first status at which an item is given out: REPORTED or READY_FOR_DEV.
 	StartAt string `json:"startAt"`
+}
+
+// WorkQueueChange: What to set; what is left out stays. At least one is needed.
+type WorkQueueChange struct {
+	Mode WorkQueueMode `json:"mode,omitzero"`
+	// How many items the queue keeps in work, 1 to 50. A lower number takes nothing from anybody:
+	// the queue waits until fewer are open.
+	Open *int32 `json:"open,omitempty"`
+	// How many workers may share one workspace, 1 to 10.
+	WorkersPerWorkspace *int32 `json:"workersPerWorkspace,omitempty"`
+}
+
+// PlatformWorkers is the document's schema.
+type PlatformWorkers struct {
+	// Workers can be created: qits-workspaces has them turned on
+	// (QITS_WORKSPACES_WORKERS_ENABLED).
+	Enabled bool `json:"enabled"`
+	// The workers that have not ended, the oldest first.
+	Workers []PlatformWorker `json:"workers"`
+}
+
+// PlatformWorker: A worker as qits-workspaces answers it now, with the items it holds here.
+type PlatformWorker struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// STARTED: it has not run yet. WORKING. ENDING: it is asked to end, gets nothing more and
+	// hands over; there is no way back. ENDED.
+	State string `json:"state"`
+	// QUEUED, RUNNING or STOPPED
+	RunState string `json:"runState"`
+	// IDLE, BUSY, WAITING or ENDED: what its harness does; null while that is not known.
+	Activity  *string   `json:"activity"`
+	Node      *string   `json:"node"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Who made it by hand; null when the queue did.
+	CreatedBy *string    `json:"createdBy"`
+	EndingAt  *time.Time `json:"endingAt"`
+	// Who asked for its end by hand; null when nobody has.
+	EndingBy *string `json:"endingBy"`
+	// Why an ENDING worker has not ended yet, such as work that never reached the git host.
+	HeldBecause *string `json:"heldBecause"`
+	// What an end by force left behind, as far as its workspace could still say.
+	LeftOver *string `json:"leftOver"`
+	// Why it does not start.
+	StartRefusal   *string    `json:"startRefusal"`
+	LastActivityAt *time.Time `json:"lastActivityAt"`
+	// The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them
+	// to nobody, and they come first in the queue; after a request to end, they are those it had
+	// then.
+	OpenItems []WorkQueueItem `json:"openItems"`
+}
+
+// CreatePlatformWorker is the document's schema.
+type CreatePlatformWorker struct {
+	// Names this request, 100 characters at most: sent again, it is answered with the worker it
+	// made.
+	RequestKey string `json:"requestKey,omitempty"`
+}
+
+// EndPlatformWorker is the document's schema.
+type EndPlatformWorker struct {
+	// Why, 500 characters at most.
+	Reason string `json:"reason,omitempty"`
+	// true: it goes at once, without a handover, and what it has not pushed is lost. Only for one
+	// that does not answer. Without it, the end is orderly.
+	Force *bool `json:"force,omitempty"`
 }
 
 // WorkQueueItem is the document's schema.
@@ -7324,6 +7398,190 @@ func GetWorkQueue401() GetWorkQueueAnswer { return GetWorkQueueAnswer{apicall.Em
 // GetWorkQueue403 answers 403. Not Allowed
 func GetWorkQueue403() GetWorkQueueAnswer { return GetWorkQueueAnswer{apicall.Empty(403)} }
 
+// OpSetWorkQueue is the operation setWorkQueue.
+var OpSetWorkQueue = apicall.Operation{ID: "setWorkQueue", Pattern: "PATCH /projects/api/work/queue"}
+
+// SetWorkQueueCall is a call of setWorkQueue.
+type SetWorkQueueCall struct{ isSetWorkQueueCall apicall.Call }
+
+// Body is the call's body, of at most limit bytes.
+func (c SetWorkQueueCall) Body(limit int64) (WorkQueueChange, error) {
+	return apicall.Body[WorkQueueChange](c.isSetWorkQueueCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c SetWorkQueueCall) ContentType() string { return c.isSetWorkQueueCall.ContentType() }
+
+// SetWorkQueueAnswer is an answer of setWorkQueue. Only the functions below make one.
+type SetWorkQueueAnswer struct{ isSetWorkQueueAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a SetWorkQueueAnswer) With(name, value string) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{a.isSetWorkQueueAnswer.With(name, value)}
+}
+
+// SetWorkQueue200 answers 200. The queue, with the settings as they are now
+func SetWorkQueue200(body WorkQueue) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(200, body)}
+}
+
+// SetWorkQueue400 answers 400. Nothing to set, or a number out of its range
+func SetWorkQueue400(body Refusal) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(400, body)}
+}
+
+// SetWorkQueue401 answers 401. Not Authorized
+func SetWorkQueue401() SetWorkQueueAnswer { return SetWorkQueueAnswer{apicall.Empty(401)} }
+
+// SetWorkQueue403 answers 403. Not Allowed; or the desk of one project, which serves only
+// that one
+func SetWorkQueue403(body Refusal) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(403, body)}
+}
+
+// SetWorkQueue413 answers 413. The body is larger than 64 MiB
+func SetWorkQueue413(body Refusal) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(413, body)}
+}
+
+// OpListWorkers is the operation listWorkers.
+var OpListWorkers = apicall.Operation{ID: "listWorkers", Pattern: "GET /projects/api/workers"}
+
+// ListWorkersCall is a call of listWorkers.
+type ListWorkersCall struct{ isListWorkersCall apicall.Call }
+
+// ListWorkersAnswer is an answer of listWorkers. Only the functions below make one.
+type ListWorkersAnswer struct{ isListWorkersAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListWorkersAnswer) With(name, value string) ListWorkersAnswer {
+	return ListWorkersAnswer{a.isListWorkersAnswer.With(name, value)}
+}
+
+// ListWorkers200 answers 200. The workers
+func ListWorkers200(body PlatformWorkers) ListWorkersAnswer {
+	return ListWorkersAnswer{apicall.JSON(200, body)}
+}
+
+// ListWorkers401 answers 401. Not Authorized
+func ListWorkers401() ListWorkersAnswer { return ListWorkersAnswer{apicall.Empty(401)} }
+
+// ListWorkers403 answers 403. Not Allowed
+func ListWorkers403() ListWorkersAnswer { return ListWorkersAnswer{apicall.Empty(403)} }
+
+// ListWorkers503 answers 503. qits-workspaces did not say which workers there are
+func ListWorkers503(body Refusal) ListWorkersAnswer {
+	return ListWorkersAnswer{apicall.JSON(503, body)}
+}
+
+// OpCreateWorker is the operation createWorker.
+var OpCreateWorker = apicall.Operation{ID: "createWorker", Pattern: "POST /projects/api/workers"}
+
+// CreateWorkerCall is a call of createWorker.
+type CreateWorkerCall struct{ isCreateWorkerCall apicall.Call }
+
+// Body is the call's body, of at most limit bytes.
+func (c CreateWorkerCall) Body(limit int64) (CreatePlatformWorker, error) {
+	return apicall.Body[CreatePlatformWorker](c.isCreateWorkerCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c CreateWorkerCall) ContentType() string { return c.isCreateWorkerCall.ContentType() }
+
+// CreateWorkerAnswer is an answer of createWorker. Only the functions below make one.
+type CreateWorkerAnswer struct{ isCreateWorkerAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a CreateWorkerAnswer) With(name, value string) CreateWorkerAnswer {
+	return CreateWorkerAnswer{a.isCreateWorkerAnswer.With(name, value)}
+}
+
+// CreateWorker200 answers 200. The worker
+func CreateWorker200(body PlatformWorker) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(200, body)}
+}
+
+// CreateWorker400 answers 400. The key is too long
+func CreateWorker400(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(400, body)}
+}
+
+// CreateWorker401 answers 401. Not Authorized
+func CreateWorker401() CreateWorkerAnswer { return CreateWorkerAnswer{apicall.Empty(401)} }
+
+// CreateWorker403 answers 403. Not Allowed; or the desk of one project, which serves only
+// that one
+func CreateWorker403(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(403, body)}
+}
+
+// CreateWorker409 answers 409. As error: WORKERS_OFF, no workers are created;
+// NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node
+// could fill its workspace
+func CreateWorker409(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(409, body)}
+}
+
+// CreateWorker413 answers 413. The body is larger than 64 MiB
+func CreateWorker413(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(413, body)}
+}
+
+// CreateWorker503 answers 503. CAPACITY_UNKNOWN, or qits-workspaces did not answer. With the
+// same requestKey, sending it again makes no second worker
+func CreateWorker503(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(503, body)}
+}
+
+// OpEndWorker is the operation endWorker.
+var OpEndWorker = apicall.Operation{ID: "endWorker", Pattern: "POST /projects/api/workers/{workerId}/end"}
+
+// EndWorkerCall is a call of endWorker.
+type EndWorkerCall struct{ isEndWorkerCall apicall.Call }
+
+// WorkerID is the path parameter workerId. The worker's id, as listWorkers has it.
+func (c EndWorkerCall) WorkerID() string { return c.isEndWorkerCall.Text("path", "workerId") }
+
+// Body is the call's body, of at most limit bytes.
+func (c EndWorkerCall) Body(limit int64) (EndPlatformWorker, error) {
+	return apicall.Body[EndPlatformWorker](c.isEndWorkerCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c EndWorkerCall) ContentType() string { return c.isEndWorkerCall.ContentType() }
+
+// EndWorkerAnswer is an answer of endWorker. Only the functions below make one.
+type EndWorkerAnswer struct{ isEndWorkerAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a EndWorkerAnswer) With(name, value string) EndWorkerAnswer {
+	return EndWorkerAnswer{a.isEndWorkerAnswer.With(name, value)}
+}
+
+// EndWorker200 answers 200. The worker, and the items its end leaves to nobody
+func EndWorker200(body PlatformWorker) EndWorkerAnswer {
+	return EndWorkerAnswer{apicall.JSON(200, body)}
+}
+
+// EndWorker400 answers 400. The reason is too long
+func EndWorker400(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(400, body)} }
+
+// EndWorker401 answers 401. Not Authorized
+func EndWorker401() EndWorkerAnswer { return EndWorkerAnswer{apicall.Empty(401)} }
+
+// EndWorker403 answers 403. Not Allowed; or the desk of one project, which serves only that
+// one
+func EndWorker403(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(403, body)} }
+
+// EndWorker404 answers 404. No such worker
+func EndWorker404(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(404, body)} }
+
+// EndWorker413 answers 413. The body is larger than 64 MiB
+func EndWorker413(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(413, body)} }
+
+// EndWorker503 answers 503. qits-workspaces did not answer. Sending it again is safe
+func EndWorker503(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(503, body)} }
+
 // OpSweepStaleBranches is the operation sweepStaleBranches.
 var OpSweepStaleBranches = apicall.Operation{ID: "sweepStaleBranches", Pattern: "POST /projects/api/work/stale-branches/sweep"}
 
@@ -9450,6 +9708,18 @@ type WorkControllerEndpoints interface {
 	// GetWorkQueue answers GET /projects/api/work/queue.
 	// The queue that gives work to the workers
 	GetWorkQueue(ctx context.Context, call GetWorkQueueCall) (GetWorkQueueAnswer, error)
+	// SetWorkQueue answers PATCH /projects/api/work/queue.
+	// Set the mode and the numbers of the queue
+	SetWorkQueue(ctx context.Context, call SetWorkQueueCall) (SetWorkQueueAnswer, error)
+	// ListWorkers answers GET /projects/api/workers.
+	// The platform's workers
+	ListWorkers(ctx context.Context, call ListWorkersCall) (ListWorkersAnswer, error)
+	// CreateWorker answers POST /projects/api/workers.
+	// Create a worker by hand
+	CreateWorker(ctx context.Context, call CreateWorkerCall) (CreateWorkerAnswer, error)
+	// EndWorker answers POST /projects/api/workers/{workerId}/end.
+	// End a worker by hand
+	EndWorker(ctx context.Context, call EndWorkerCall) (EndWorkerAnswer, error)
 	// SweepStaleBranches answers POST /projects/api/work/stale-branches/sweep.
 	// Remove the stale branches of finished work items
 	SweepStaleBranches(ctx context.Context, call SweepStaleBranchesCall) (SweepStaleBranchesAnswer, error)
@@ -9502,6 +9772,22 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpGetWorkQueue.Pattern, gate(OpGetWorkQueue, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetWorkQueue(ctx, GetWorkQueueCall{c})
 		return a.isGetWorkQueueAnswer, err
+	}, options...)))
+	mux.Handle(OpSetWorkQueue.Pattern, gate(OpSetWorkQueue, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.SetWorkQueue(ctx, SetWorkQueueCall{c})
+		return a.isSetWorkQueueAnswer, err
+	}, options...)))
+	mux.Handle(OpListWorkers.Pattern, gate(OpListWorkers, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListWorkers(ctx, ListWorkersCall{c})
+		return a.isListWorkersAnswer, err
+	}, options...)))
+	mux.Handle(OpCreateWorker.Pattern, gate(OpCreateWorker, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.CreateWorker(ctx, CreateWorkerCall{c})
+		return a.isCreateWorkerAnswer, err
+	}, options...)))
+	mux.Handle(OpEndWorker.Pattern, gate(OpEndWorker, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.EndWorker(ctx, EndWorkerCall{c})
+		return a.isEndWorkerAnswer, err
 	}, options...)))
 	mux.Handle(OpSweepStaleBranches.Pattern, gate(OpSweepStaleBranches, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SweepStaleBranches(ctx, SweepStaleBranchesCall{c})

@@ -520,3 +520,23 @@ type WorkQueue struct {
 	RefusedRoom *string
 	Report      []byte
 }
+
+type WorkQueueSetting struct {
+	ID                  int64
+	Mode                string
+	Open                int32
+	WorkersPerWorkspace int32
+	ChangedBy           string
+	ChangedByName       string
+	ChangedAt           time.Time
+}
+
+type WorkerByHand struct {
+	ID      int64
+	AgentID string
+	Action  string
+	By      string
+	ByName  string
+	Reason  string
+	At      time.Time
+}

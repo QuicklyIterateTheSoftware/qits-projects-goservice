@@ -15,7 +15,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -37,6 +36,8 @@ const (
 	// idleGrace is how long a new worker without an item stays although nothing
 	// can start: somebody may have made it to assign something by hand.
 	idleGrace = 10 * time.Minute
+	// handGrace is that of a worker somebody made by hand.
+	handGrace = time.Hour
 	// refusedFor is after what time a worker that no node had room for is tried
 	// again although the capacity reads as it did.
 	refusedFor = time.Hour
@@ -55,12 +56,8 @@ var newFor = 5 * time.Minute
 // errQueueLost: another pass began, so this one writes nothing more.
 var errQueueLost = errors.New("another pass of the queue has begun")
 
-// KeepQueue makes a pass now and every interval until ctx ends, unless the
-// queue is off.
+// KeepQueue makes a pass now and every interval until ctx ends.
 func (s Service) KeepQueue(ctx context.Context, interval time.Duration) {
-	if s.queueMode() == apigen.WorkQueueModeOff {
-		return
-	}
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for {
@@ -75,22 +72,14 @@ func (s Service) KeepQueue(ctx context.Context, interval time.Duration) {
 	}
 }
 
-func (s Service) queueMode() apigen.WorkQueueMode {
-	switch s.D.Config.Queue {
-	case config.QueueOn:
-		return apigen.WorkQueueModeOn
-	case config.QueueDry:
-		return apigen.WorkQueueModeDry
-	}
-	return apigen.WorkQueueModeOff
-}
-
 // PassQueue is one pass. It does nothing while the queue is off or another
 // replica makes one.
 func (s Service) PassQueue(ctx context.Context) error {
-	mode := s.queueMode()
-	if mode == apigen.WorkQueueModeOff || s.D.Workers == nil || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
+	if s.D.Workers == nil || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
 		return nil
+	}
+	if set, err := s.queueSettings(ctx, s.q()); err != nil || set.mode == apigen.WorkQueueModeOff {
+		return err
 	}
 	return s.inTx(ctx, func(q *store.Queries) error {
 		// This transaction holds the lock alone; every write has its own.
@@ -101,8 +90,13 @@ func (s Service) PassQueue(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		p := &queuePass{s: s, mode: mode, stored: stored, now: s.D.Clock().UTC(), set: queueSettings(stored.Settings),
-			before: reportOf(stored.Report, mode), memory: memoryOf(stored.Report, s.D.Clock()), counted: map[string]bool{}, alive: map[string]bool{}}
+		// After the pass has begun: a later change takes the turn from it (setQueue).
+		set, err := s.queueSettings(ctx, s.q())
+		if err != nil || set.mode == apigen.WorkQueueModeOff {
+			return err
+		}
+		p := &queuePass{s: s, mode: set.mode, stored: stored, now: s.D.Clock().UTC(), set: set,
+			before: reportOf(stored.Report, set.mode), memory: memoryOf(stored.Report, s.D.Clock()), counted: map[string]bool{}, alive: map[string]bool{}}
 		if err := p.run(ctx); !errors.Is(err, errQueueLost) {
 			return err
 		}
@@ -110,27 +104,14 @@ func (s Service) PassQueue(ctx context.Context) error {
 	})
 }
 
-// queueSettings are the stored workers of project.yml, else the defaults.
-func queueSettings(raw []byte) config.Workers {
-	w := config.DefaultWorkers
-	if len(raw) > 0 && json.Unmarshal(raw, &w) != nil {
-		return config.DefaultWorkers
-	}
-	return w
-}
-
 // reportOf is the stored report; an empty one when there is none of this mode.
 func reportOf(raw []byte, mode apigen.WorkQueueMode) apigen.WorkQueue {
 	var out apigen.WorkQueue
 	if len(raw) == 0 || json.Unmarshal(raw, &out) != nil || out.Mode != mode {
-		return apigen.WorkQueue{Mode: mode, PassedAt: nil, Settings: settingsOf(config.DefaultWorkers), Open: 0, Note: nil, Waiting: 0, Items: []apigen.WorkQueueItem{}, Workers: []apigen.WorkQueueWorker{},
+		return apigen.WorkQueue{Mode: mode, PassedAt: nil, Settings: queueSet{}.shown(), Open: 0, Note: nil, Waiting: 0, Items: []apigen.WorkQueueItem{}, Workers: []apigen.WorkQueueWorker{},
 			Next: []apigen.WorkQueueItem{}, HeldUp: []apigen.WorkQueueItem{}, Actions: []apigen.WorkQueueAction{}}
 	}
 	return out
-}
-
-func settingsOf(w config.Workers) apigen.WorkQueueSettings {
-	return apigen.WorkQueueSettings{Open: int32(w.Open), PerWorker: int32(w.PerWorker), StartAt: w.StartAt}
 }
 
 // queue is GET /work/queue.
@@ -139,8 +120,12 @@ func (s Service) queue(ctx context.Context) (apigen.WorkQueue, error) {
 	if err != nil {
 		return apigen.WorkQueue{}, err
 	}
-	out := reportOf(stored.Report, s.queueMode())
-	out.Settings = settingsOf(queueSettings(stored.Settings))
+	set, err := s.queueSettings(ctx, s.q())
+	if err != nil {
+		return apigen.WorkQueue{}, err
+	}
+	out := reportOf(stored.Report, set.mode)
+	out.Settings = set.shown()
 	return out, nil
 }
 
@@ -164,7 +149,7 @@ type queuePass struct {
 	mode   apigen.WorkQueueMode
 	stored store.WorkQueue
 	now    time.Time
-	set    config.Workers
+	set    queueSet
 	before apigen.WorkQueue
 	memory queueMemory
 
@@ -208,7 +193,7 @@ func (p *queuePass) run(ctx context.Context) error {
 		// Unknown is never none: without the workers nothing is decided.
 		report := p.before
 		p.note = "qits-workspaces did not say which workers and agents there are, so nothing was done: " + err.Error()
-		report.PassedAt, report.Settings, report.Note = &p.now, settingsOf(p.set), &p.note
+		report.PassedAt, report.Settings, report.Note = &p.now, p.set.shown(), &p.note
 		if p.before.Note == nil || !strings.HasPrefix(*p.before.Note, p.note[:40]) {
 			p.s.D.Log.Warn("the queue does nothing: the workers or the agents could not be read", "error", err)
 		}
@@ -559,6 +544,14 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 // there is nothing, or that do not run, and those that never ran, with their
 // items. It is always the orderly end.
 func (p *queuePass) end(ctx context.Context) error {
+	ids := make([]string, len(p.workers))
+	for i, w := range p.workers {
+		ids[i] = w.ID
+	}
+	made, err := p.s.byHand(ctx, p.s.q(), ids, p.now.Add(-handGrace), handCreate)
+	if err != nil {
+		return err
+	}
 	for _, w := range p.workers {
 		unrun := w.State == workspaces.WorkerStarted && w.trouble != ""
 		if w.State == workspaces.WorkerEnding || w.open > 0 && !unrun {
@@ -568,9 +561,9 @@ func (p *queuePass) end(ctx context.Context) error {
 		switch {
 		case w.trouble != "":
 			reason = strings.ToUpper(w.trouble[:1]) + w.trouble[1:] + "."
-		case w.had >= p.set.PerWorker:
-			reason = fmt.Sprintf("It has had its %d items, and none of them is open.", p.set.PerWorker)
-		case len(p.next) == 0 && p.now.Sub(w.CreatedAt) >= idleGrace:
+		case w.had >= itemsPerWorker:
+			reason = fmt.Sprintf("It has had its %d items, and none of them is open.", itemsPerWorker)
+		case len(p.next) == 0 && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
 			reason = "It has no open item, and nothing in the queue can start."
 		default:
 			continue
@@ -583,7 +576,7 @@ func (p *queuePass) end(ctx context.Context) error {
 				w.open = int(n)
 				continue
 			}
-			if err := p.s.D.Workers.EndWorker(ctx, w.ID, reason); err != nil {
+			if _, err := p.s.D.Workers.EndWorker(ctx, w.ID, reason, false); err != nil {
 				p.s.D.Log.Warn("a worker could not be ended; the next pass tries again", "worker", w.Name, "error", err)
 				continue
 			}
@@ -600,11 +593,11 @@ func (p *queuePass) end(ctx context.Context) error {
 }
 
 // wants: fewer items are in work than there should be, and one can start.
-func (p *queuePass) wants() bool { return !p.full && len(p.inWork) < p.set.Open && len(p.next) > 0 }
+func (p *queuePass) wants() bool { return !p.full && len(p.inWork) < p.set.open && len(p.next) > 0 }
 
 // assign gives the next items to the workers that have a place.
 func (p *queuePass) assign(ctx context.Context) error {
-	return p.giveTo(ctx, func(w *queueWorker) bool { return w.had < p.set.PerWorker })
+	return p.giveTo(ctx, func(w *queueWorker) bool { return w.had < itemsPerWorker })
 }
 
 // giveTo gives the next items to the oldest workers with room, as long as there
@@ -669,7 +662,7 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given, fu
 		if err != nil {
 			return err
 		}
-		if full = n >= int64(p.set.Open); full {
+		if full = n >= int64(p.set.open); full {
 			return nil
 		}
 		cur, err := loadOne(ctx, q, r.ID)
@@ -681,6 +674,11 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given, fu
 			return err
 		}
 		if apart, err := p.apart(ctx, q, cur); err != nil || apart[r.ID] != "" {
+			return err
+		}
+		// Its end may have been asked for by hand since the workers were read; later
+		// they say so themselves.
+		if ending, err := p.s.byHand(ctx, q, []string{w.ID}, p.now.Add(-time.Minute), handEnd, handForce); err != nil || ending[w.ID] {
 			return err
 		}
 		if room, err := p.s.roomRefining(ctx, cur); err != nil || room != nil {
@@ -871,8 +869,8 @@ func (p *queuePass) noWork(w *queueWorker) *string {
 		why = "it is stopped"
 	case w.trouble != "":
 		why = w.trouble
-	case w.had >= p.set.PerWorker:
-		why = fmt.Sprintf("it has had its %d items", p.set.PerWorker)
+	case w.had >= itemsPerWorker:
+		why = fmt.Sprintf("it has had its %d items", itemsPerWorker)
 	}
 	return blankToNil(&why)
 }
@@ -900,7 +898,7 @@ func (p *queuePass) report(ctx context.Context) error {
 		notes = append([]string{p.note}, notes...)
 	}
 	note := strings.Join(notes, ". ")
-	out := apigen.WorkQueue{Mode: p.mode, PassedAt: &p.now, Settings: settingsOf(p.set), Open: int32(len(p.inWork)), Note: blankToNil(&note),
+	out := apigen.WorkQueue{Mode: p.mode, PassedAt: &p.now, Settings: p.set.shown(), Open: int32(len(p.inWork)), Note: blankToNil(&note),
 		Items: p.items(p.inWork, len(p.inWork)), Workers: []apigen.WorkQueueWorker{}, Next: p.items(p.next, queueListMost),
 		Waiting: int32(len(p.next)), HeldUp: append([]apigen.WorkQueueItem{}, p.heldUp[:min(queueListMost, len(p.heldUp))]...),
 		Actions: []apigen.WorkQueueAction{}}

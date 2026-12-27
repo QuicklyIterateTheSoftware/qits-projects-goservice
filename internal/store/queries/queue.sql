@@ -127,3 +127,29 @@ select greatest(max(h.since),
     'epoch'::timestamptz)::timestamptz as at
 from item_hold h join entity e on e.id = h.entity_id
 where h.agent_id = @agent_id and h.until is null;
+
+-- name: GetQueueSetting :one
+-- The present settings; no row while nobody has set any.
+select * from work_queue_setting order by id desc limit 1;
+
+-- name: AddQueueSetting :exec
+insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at)
+values ($1, $2, $3, $4, $5, $6);
+
+-- name: AddWorkerByHand :one
+insert into worker_by_hand (agent_id, action, by, by_name, reason, at) values ($1, $2, $3, $4, $5, $6) returning id;
+
+-- name: DeleteWorkerByHand :exec
+delete from worker_by_hand where id = $1;
+
+-- name: ListWorkersByHand :many
+-- What was done by hand with the workers, the oldest first.
+select * from worker_by_hand where agent_id = any(@agent_ids::uuid[]) order by id;
+
+-- name: ListOpenHeld :many
+-- The open epics and tickets the agents hold, with their projects' slugs.
+select e.assignee_id, p.slug as project_slug, e.number, e.archetype, e.title, e.status, e.priority, e.assignee
+from entity e join project p on p.id = e.project_id
+where e.archetype in ('EPIC', 'TICKET') and e.status not in ('VERIFIED', 'DONE', 'DROPPED')
+    and e.assignee_type = 'AGENT' and e.assignee_id = any(@agent_ids::uuid[])
+order by p.slug, e.number;

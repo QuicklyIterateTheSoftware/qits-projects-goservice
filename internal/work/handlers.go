@@ -230,6 +230,41 @@ func (s Service) getWorkQueue(ctx context.Context, _ apigen.GetWorkQueueCall) (n
 	return apigen.GetWorkQueue200(out), nil
 }
 
+func (s Service) setWorkQueue(ctx context.Context, call apigen.SetWorkQueueCall) (none apigen.SetWorkQueueAnswer, _ error) {
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	if err := s.setQueue(ctx, caller.From(ctx), req); err != nil {
+		return none, err
+	}
+	out, err := s.queue(ctx)
+	return apigen.SetWorkQueue200(out), err
+}
+
+func (s Service) listWorkers(ctx context.Context, _ apigen.ListWorkersCall) (apigen.ListWorkersAnswer, error) {
+	out, err := s.workers(ctx)
+	return apigen.ListWorkers200(out), err
+}
+
+func (s Service) createWorker(ctx context.Context, call apigen.CreateWorkerCall) (none apigen.CreateWorkerAnswer, _ error) {
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := s.createWorkerByHand(ctx, caller.From(ctx), req.RequestKey)
+	return apigen.CreateWorker200(out), err
+}
+
+func (s Service) endWorker(ctx context.Context, call apigen.EndWorkerCall) (none apigen.EndWorkerAnswer, _ error) {
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := s.endWorkerByHand(ctx, caller.From(ctx), call.WorkerID(), req.Reason, req.Force != nil && *req.Force)
+	return apigen.EndWorker200(out), err
+}
+
 func (s Service) setWorkStatus(ctx context.Context, call apigen.SetWorkStatusCall) (none apigen.SetWorkStatusAnswer, _ error) {
 	e, err := s.resolve(ctx, call.QualifiedID())
 	if err != nil {

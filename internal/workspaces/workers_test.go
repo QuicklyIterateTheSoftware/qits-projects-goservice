@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -59,12 +60,16 @@ func TestTheWorkers(t *testing.T) {
 		t.Fatal("a worker without an id")
 	}
 
-	err = c.EndWorker(ctx, "b", "Done.")
-	if asked, sent = last(); err != nil || asked != "/workspaces/api/workers/b/end" || !strings.Contains(sent, `"force":false`) {
-		t.Fatal(err, asked, sent)
+	for _, force := range []bool{false, true} {
+		reply = answer(200, `{"id":"b","name":"worker-2","state":"ENDING","heldBecause":"It is at work."}`)
+		w, err := c.EndWorker(ctx, "b", "Done.", force)
+		if asked, sent = last(); err != nil || w.HeldBecause != "It is at work." || asked != "/workspaces/api/workers/b/end" ||
+			!strings.Contains(sent, fmt.Sprintf(`"force":%v`, force)) {
+			t.Fatal(w, err, asked, sent)
+		}
 	}
 	reply = answer(404, `{"message":"No such worker"}`)
-	if err := c.EndWorker(ctx, "b", "Done."); err == nil || !strings.Contains(err.Error(), "404") {
+	if _, err := c.EndWorker(ctx, "b", "Done.", false); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Fatal(err)
 	}
 }

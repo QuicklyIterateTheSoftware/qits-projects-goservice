@@ -121,6 +121,26 @@ func (a API) DeleteWorkComment(ctx context.Context, call apigen.DeleteWorkCommen
 	return app.Refusals[apigen.DeleteWorkCommentAnswer]{403: apigen.DeleteWorkComment403, 404: apigen.DeleteWorkComment404, 409: apigen.DeleteWorkComment409}.Of(a.deleteWorkComment(ctx, call))
 }
 
+// SetWorkQueue answers PATCH /projects/api/work/queue.
+func (a API) SetWorkQueue(ctx context.Context, call apigen.SetWorkQueueCall) (apigen.SetWorkQueueAnswer, error) {
+	return app.Refusals[apigen.SetWorkQueueAnswer]{400: apigen.SetWorkQueue400, 403: apigen.SetWorkQueue403, 413: apigen.SetWorkQueue413}.Of(a.setWorkQueue(ctx, call))
+}
+
+// ListWorkers answers GET /projects/api/workers.
+func (a API) ListWorkers(ctx context.Context, call apigen.ListWorkersCall) (apigen.ListWorkersAnswer, error) {
+	return app.Refusals[apigen.ListWorkersAnswer]{503: apigen.ListWorkers503}.Of(a.listWorkers(ctx, call))
+}
+
+// CreateWorker answers POST /projects/api/workers.
+func (a API) CreateWorker(ctx context.Context, call apigen.CreateWorkerCall) (apigen.CreateWorkerAnswer, error) {
+	return app.Refusals[apigen.CreateWorkerAnswer]{400: apigen.CreateWorker400, 403: apigen.CreateWorker403, 409: apigen.CreateWorker409, 413: apigen.CreateWorker413, 503: apigen.CreateWorker503}.Of(a.createWorker(ctx, call))
+}
+
+// EndWorker answers POST /projects/api/workers/{workerId}/end.
+func (a API) EndWorker(ctx context.Context, call apigen.EndWorkerCall) (apigen.EndWorkerAnswer, error) {
+	return app.Refusals[apigen.EndWorkerAnswer]{400: apigen.EndWorker400, 403: apigen.EndWorker403, 404: apigen.EndWorker404, 413: apigen.EndWorker413, 503: apigen.EndWorker503}.Of(a.endWorker(ctx, call))
+}
+
 // SetWorkBlocked answers POST /projects/api/work/{qualifiedId}/blocked.
 func (a API) SetWorkBlocked(ctx context.Context, call apigen.SetWorkBlockedCall) (apigen.SetWorkBlockedAnswer, error) {
 	return app.Refusals[apigen.SetWorkBlockedAnswer]{400: apigen.SetWorkBlocked400, 403: apigen.SetWorkBlocked403, 404: apigen.SetWorkBlocked404, 409: apigen.SetWorkBlocked409, 413: apigen.SetWorkBlocked413, 503: apigen.SetWorkBlocked503}.Of(a.setWorkBlocked(ctx, call))

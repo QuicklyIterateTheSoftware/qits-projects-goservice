@@ -30,6 +30,8 @@ type Workers struct {
 	OnCreate, OnList func()
 	// EndErr fails EndWorker.
 	EndErr error
+	// Reasons are those of the ends asked for.
+	Reasons []string
 }
 
 // Set changes the fake under its lock.
@@ -114,18 +116,24 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string) (workspace
 	return x, nil
 }
 
-// EndWorker makes the worker ENDING.
-func (w *Workers) EndWorker(_ context.Context, id, _ string) error {
+// EndWorker makes the worker ENDING, and with force ENDED.
+func (w *Workers) EndWorker(_ context.Context, id, reason string, force bool) (workspaces.Worker, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.EndErr != nil {
-		return w.EndErr
+		return workspaces.Worker{}, w.EndErr
 	}
 	for i := range w.list {
-		if w.list[i].ID == id {
-			w.list[i].State = workspaces.WorkerEnding
-			w.ended = append(w.ended, w.list[i].Name)
+		if x := &w.list[i]; x.ID == id {
+			now := w.Now()
+			x.State, x.EndingAt = workspaces.WorkerEnding, &now
+			if force {
+				x.State = workspaces.WorkerEnded
+			}
+			w.ended = append(w.ended, x.Name)
+			w.Reasons = append(w.Reasons, reason)
+			return *x, nil
 		}
 	}
-	return nil
+	return workspaces.Worker{}, &workspaces.WorkerRefused{Status: 404, Message: "Worker not found: " + id}
 }

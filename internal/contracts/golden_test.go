@@ -31,7 +31,7 @@ var served = []string{
 	"getWorkAudit", "listWorkChildren", "createWorkChild", "listWorkComments",
 	"addWorkComment", "editWorkComment", "deleteWorkComment", "getWork",
 	"createWork", "putWork", "patchWork", "reprioritizeWork",
-	"transitionWork", "setWorkStatus", "setWorkBlocked", "giveUpWorkBranch", "sweepStaleBranches", "getWorkQueue", "deleteWork",
+	"transitionWork", "setWorkStatus", "setWorkBlocked", "giveUpWorkBranch", "sweepStaleBranches", "getWorkQueue", "setWorkQueue", "listWorkers", "createWorker", "endWorker", "deleteWork",
 	// qits-3392: ideas.
 	"listIdeas", "getIdea", "createIdea", "patchIdea", "reprioritizeIdea",
 	"archiveIdea", "unarchiveIdea",

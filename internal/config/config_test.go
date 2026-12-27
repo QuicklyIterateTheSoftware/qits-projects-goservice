@@ -336,17 +336,3 @@ func TestLoadPublicURL(t *testing.T) {
 		t.Fatalf("no public origin: %v", err)
 	}
 }
-
-func TestTheQueueIsOffUnlessItIsTurnedOn(t *testing.T) {
-	set(t)
-	for v, want := range map[string]QueueMode{"": QueueOff, "off": QueueOff, "DRY": QueueDry, "on": QueueOn} {
-		t.Setenv("QITS_PROJECTS_QUEUE", v)
-		if c, err := Load(); err != nil || c.Queue != want {
-			t.Fatalf("%q: %q %v", v, c.Queue, err)
-		}
-	}
-	t.Setenv("QITS_PROJECTS_QUEUE", "true")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_QUEUE") {
-		t.Fatal(err)
-	}
-}

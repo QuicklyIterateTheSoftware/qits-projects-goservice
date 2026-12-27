@@ -3237,7 +3237,7 @@ components:
     WorkQueue:
       type: object
       required: [mode, passedAt, open, settings, note, items, workers, next, waiting, heldUp, actions]
-      description: "The queue as its last pass saw it (qits-5422). With mode OFF there is no pass, and all but the settings is empty."
+      description: "The queue as its last pass saw it (qits-5422). With mode OFF there is no pass, and all but the settings is empty: listWorkers tells what the workers hold then."
       properties:
         mode:
           $ref: "#/components/schemas/WorkQueueMode"
@@ -3290,9 +3290,20 @@ components:
       enum: [OFF, DRY, ON]
     WorkQueueSettings:
       type: object
-      required: [open, perWorker, startAt]
-      description: "The workers of project.yml of the project qits."
+      required: [open, workersPerWorkspace, changedBy, changedAt, perWorker, startAt]
+      description: "The numbers of the queue. open, workersPerWorkspace and the mode are set with setWorkQueue, once for
+        the platform, and count from the next pass on; startAt is in project.yml of the project qits."
       properties:
+        workersPerWorkspace:
+          type: integer
+          format: int32
+          description: "How many workers may share one workspace. Only kept for now (qits-5553): each worker has its own."
+        changedBy:
+          type: [string, "null"]
+          description: "Who last set the mode or a number; null while nobody has, so that they are the defaults."
+        changedAt:
+          type: [string, "null"]
+          format: date-time
         open:
           type: integer
           format: int32
@@ -3300,10 +3311,102 @@ components:
         perWorker:
           type: integer
           format: int32
-          description: "How many items a worker gets by itself, finished ones too."
+          description: "How many items the queue gives one worker in its life, finished ones too: always 10."
         startAt:
           type: string
           description: "The first status at which an item is given out: REPORTED or READY_FOR_DEV."
+    WorkQueueChange:
+      type: object
+      description: "What to set; what is left out stays. At least one is needed."
+      properties:
+        mode:
+          $ref: "#/components/schemas/WorkQueueMode"
+        open:
+          type: integer
+          format: int32
+          description: "How many items the queue keeps in work, 1 to 50. A lower number takes nothing from anybody: the queue waits until fewer are open."
+        workersPerWorkspace:
+          type: integer
+          format: int32
+          description: "How many workers may share one workspace, 1 to 10."
+    PlatformWorkers:
+      type: object
+      required: [enabled, workers]
+      properties:
+        enabled:
+          type: boolean
+          description: "Workers can be created: qits-workspaces has them turned on (QITS_WORKSPACES_WORKERS_ENABLED)."
+        workers:
+          type: array
+          description: "The workers that have not ended, the oldest first."
+          items:
+            $ref: "#/components/schemas/PlatformWorker"
+    PlatformWorker:
+      type: object
+      required: [id, name, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
+        leftOver, startRefusal, lastActivityAt, openItems]
+      description: "A worker as qits-workspaces answers it now, with the items it holds here."
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+          description: "STARTED: it has not run yet. WORKING. ENDING: it is asked to end, gets nothing more and hands over; there is no way back. ENDED."
+        runState:
+          type: string
+          description: "QUEUED, RUNNING or STOPPED"
+        activity:
+          type: [string, "null"]
+          description: "IDLE, BUSY, WAITING or ENDED: what its harness does; null while that is not known."
+        node:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: [string, "null"]
+          description: "Who made it by hand; null when the queue did."
+        endingAt:
+          type: [string, "null"]
+          format: date-time
+        endingBy:
+          type: [string, "null"]
+          description: "Who asked for its end by hand; null when nobody has."
+        heldBecause:
+          type: [string, "null"]
+          description: "Why an ENDING worker has not ended yet, such as work that never reached the git host."
+        leftOver:
+          type: [string, "null"]
+          description: "What an end by force left behind, as far as its workspace could still say."
+        startRefusal:
+          type: [string, "null"]
+          description: "Why it does not start."
+        lastActivityAt:
+          type: [string, "null"]
+          format: date-time
+        openItems:
+          type: array
+          description: "The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them to nobody, and
+            they come first in the queue; after a request to end, they are those it had then."
+          items:
+            $ref: "#/components/schemas/WorkQueueItem"
+    CreatePlatformWorker:
+      type: object
+      properties:
+        requestKey:
+          type: string
+          description: "Names this request, 100 characters at most: sent again, it is answered with the worker it made."
+    EndPlatformWorker:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: "Why, 500 characters at most."
+        force:
+          type: boolean
+          description: "true: it goes at once, without a handover, and what it has not pushed is lost. Only for one that does not answer. Without it, the end is orderly."
     WorkQueueItem:
       type: object
       required: [qualifiedId, archetype, title, status, priority, returned, holder, holderId, note]
@@ -9386,7 +9489,7 @@ paths:
       description: "What the last pass of the queue saw and did, or would do (qits-5422). The queue keeps a number of
         epics and tickets of all projects in work: it gives what can start to the platform's workers, returned
         items first, then bugs, then by priority, then the oldest, and creates and ends workers for that. It is off
-        unless QITS_PROJECTS_QUEUE says dry or on."
+        until somebody sets another mode."
       operationId: getWorkQueue
       x-qits-action:
         version: 1
@@ -9424,6 +9527,250 @@ paths:
         - qits:system
         - qits:agent
         - qits:desk
+    patch:
+      summary: Set the mode and the numbers of the queue
+      description: "Sets what the body names, once for the platform (qits-5552). It counts from the next pass on, within half
+        a minute and without a deployment. Who changed what and when is kept. A lower number takes no item from anybody."
+      operationId: setWorkQueue
+      x-qits-action:
+        version: 1
+        command: work queue set
+        summary: "Turn the queue off, on or to the trial, and set how many items it keeps in work."
+        notes:
+        - "It counts from the next pass on, within half a minute. A lower number takes no item from anybody."
+        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        examples:
+        - "qits work queue set --mode DRY"
+        - "qits work queue set --open 5"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkQueueChange"
+        required: true
+      responses:
+        "200":
+          description: "The queue, with the settings as they are now"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkQueue"
+        "400":
+          description: "Nothing to set, or a number out of its range"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Not Allowed; or the desk of one project, which serves only that one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+  /projects/api/workers:
+    get:
+      summary: The platform's workers
+      description: "The workers that have not ended, as qits-workspaces answers now, each with the open items it holds:
+        those its end would leave to nobody. It works with every mode of the queue."
+      operationId: listWorkers
+      x-qits-action:
+        version: 1
+        command: workers list
+        summary: "List the platform's workers with the open items each one holds."
+        examples:
+        - "qits workers list"
+        - "qits workers list -o json"
+        output:
+          rows: workers
+          columns: [name, state, runState, activity, node, createdAt, heldBecause]
+      responses:
+        "200":
+          description: "The workers"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformWorkers"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "503":
+          description: "qits-workspaces did not say which workers there are"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
+        - qits:desk
+    post:
+      summary: Create a worker by hand
+      description: "Creates a worker, also while the queue is off or others have not run yet. With the queue on it gets
+        items as any other one; without one it stays for an hour at least. It answers at once, and the
+        worker starts after that."
+      operationId: createWorker
+      x-qits-action:
+        version: 1
+        command: workers create
+        summary: "Create a worker of the platform by hand."
+        notes:
+        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        - "HTTP 409: WORKERS_OFF, NO_SPACE_AVAILABLE or WORKER_NOT_FILLED, with the reason."
+        examples:
+        - "qits workers create"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePlatformWorker"
+        required: true
+      responses:
+        "200":
+          description: "The worker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformWorker"
+        "400":
+          description: "The key is too long"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Not Allowed; or the desk of one project, which serves only that one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "As error: WORKERS_OFF, no workers are created; NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node could fill its workspace"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "CAPACITY_UNKNOWN, or qits-workspaces did not answer. With the same requestKey, sending it again makes no second worker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+  /projects/api/workers/{workerId}/end:
+    post:
+      summary: End a worker by hand
+      description: "Asks for the end of a worker, and answers at once. It gets nothing more, pushes, and writes on each of its
+        items where that stands; then it is discarded, and its open items are nobody's and come first in the queue.
+        Until then heldBecause says what it waits for. With force it goes now, and leftOver says what it left. An
+        ENDING worker can still be ended by force. openItems are the items that the end leaves to nobody."
+      operationId: endWorker
+      x-qits-action:
+        version: 1
+        command: workers end
+        summary: "End a worker of the platform; its open items go back to the queue."
+        notes:
+        - "It hands its items over first. --force ends one that does not answer at once, and what it has not pushed is lost."
+        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        examples:
+        - "qits workers end --worker <id>"
+        - "qits workers end --worker <id> --force --reason 'It does not answer.'"
+        args:
+          workerId: { option: --worker }
+      parameters:
+      - name: workerId
+        description: "The worker's id, as listWorkers has it."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndPlatformWorker"
+        required: true
+      responses:
+        "200":
+          description: "The worker, and the items its end leaves to nobody"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformWorker"
+        "400":
+          description: "The reason is too long"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Not Allowed; or the desk of one project, which serves only that one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such worker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces did not answer. Sending it again is safe"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
   /projects/api/work/stale-branches/sweep:
     post:
       summary: Remove the stale branches of finished work items
@@ -11276,6 +11623,9 @@ x-qits-action-groups:
     notes:
     - "list takes the catalog's read roles: qits:admin, qits:admin-agent, qits:desk-admin or
       qits:agent. set and delete take qits:admin or qits:admin-agent."
+  workers:
+    summary: "The platform's workers, the agents that the queue gives work to: list them with what each one
+      holds, create one by hand, and end one."
   work:
     summary: "Work items of every archetype - epics, tickets, features, tasks and issues - and their
       comment threads."

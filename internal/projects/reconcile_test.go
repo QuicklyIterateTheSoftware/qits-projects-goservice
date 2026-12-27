@@ -76,9 +76,9 @@ names:
 		{"null names", "names: ~\n", func(c projects.Config) bool { return len(c.Names) == 0 }},
 		{"empty names", "names: []\n", func(c projects.Config) bool { return len(c.Names) == 0 }},
 		{"no workers", "agents: ~\n", func(c projects.Config) bool { return c.Workers == nil }},
-		{"workers", "workers:\n  open: 4\n  start_at: READY_FOR_DEV\n", func(c projects.Config) bool {
+		{"workers", "workers:\n  open: 4\n  per_worker: many\n  start_at: READY_FOR_DEV\n", func(c projects.Config) bool {
 			want := config.DefaultWorkers
-			want.Open, want.StartAt = 4, "READY_FOR_DEV"
+			want.StartAt = "READY_FOR_DEV" // the numbers are set by hand now (qits-5552)
 			return c.Workers != nil && *c.Workers == want
 		}},
 		{"blank surface defaults", "agents:\n  - name: dev\n    surface: '  '\n", func(c projects.Config) bool {
@@ -106,8 +106,6 @@ names:
 		{"release_requests:\n  feature_freeze: 21", "Expected an integer from 0 to 20"},
 		{"release_requests:\n  feature_freeze: x", "Expected an integer from 0 to 20"},
 		{"workers: 3", "Expected a mapping at 'workers'"},
-		{"workers:\n  open: 0", "Expected an integer from 1 to 50 at 'workers.open'"},
-		{"workers:\n  per_worker: many", "at 'workers.per_worker'"},
 		{"workers:\n  start_at: REFINED", "Expected REPORTED or READY_FOR_DEV at 'workers.start_at'"},
 		{"workers:\n  prompt: ' '", "at 'workers.prompt'"},
 		{"names: qits-deployments", "Expected a list at 'names'"},
@@ -345,14 +343,14 @@ func TestTheWorkersAreThoseOfThePlatformsProject(t *testing.T) {
 		}
 		return string(row.Settings)
 	}
-	gh.AddWrapper("other", "workers:\n  open: 40\n")
+	gh.AddWrapper("other", "workers:\n  start_at: READY_FOR_DEV\n")
 	reconcile(t, env, other.ID)
 	if got := stored(); got != "" {
 		t.Fatal(got)
 	}
-	gh.AddWrapper("qits", "workers:\n  open: 4\n")
+	gh.AddWrapper("qits", "workers:\n  start_at: READY_FOR_DEV\n")
 	reconcile(t, env, qits.ID)
-	if got := stored(); !strings.Contains(got, `"open": 4,`) || !strings.Contains(got, `"perWorker": 10`) {
+	if got := stored(); !strings.Contains(got, `"startAt": "READY_FOR_DEV"`) || strings.Contains(got, "open") {
 		t.Fatal(got)
 	}
 	gh.AddWrapper("qits", "supports_environments: true\n")

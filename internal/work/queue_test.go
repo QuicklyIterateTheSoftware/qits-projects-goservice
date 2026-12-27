@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
@@ -25,13 +26,22 @@ type queued struct {
 	dead bool
 }
 
-func queue(t *testing.T, mode config.QueueMode) *queued {
+func queue(t *testing.T, mode apigen.WorkQueueMode) *queued {
 	o := orphans(t)
 	u := &queued{orphanage: o, w: &testkit.Workers{Holders: o.h, Now: o.env.Deps.Now}, room: &testkit.Leases{}}
 	u.capacity(3)
 	t.Cleanup(work.SetNewFor(0))
-	o.env.Deps.Workers, o.env.Deps.Capacity, o.env.Deps.Config.Queue = u.w, u.room, mode
+	o.env.Deps.Workers, o.env.Deps.Capacity = u.w, u.room
+	if mode != apigen.WorkQueueModeOff {
+		u.sets(m{"mode": mode.String()})
+	}
 	return u
+}
+
+// sets changes the queue's settings; the page as answered.
+func (u *queued) sets(change m) map[string]any {
+	u.t.Helper()
+	return u.must(200, "PATCH", "/work/queue", u.admin, change)
 }
 
 func (u *queued) capacity(grantable int) {
@@ -129,7 +139,7 @@ var noSpace = &workspaces.WorkerRefused{Status: 409, Code: workspaces.NoSpace, M
 // Ten are in work while there are more, of every project; the eleventh waits
 // until one of them is VERIFIED (criteria 1, 3, 17 and 18).
 func TestTheQueueKeepsTenItemsInWork(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	a, b := u.tickets("alpha", 7), u.tickets("beta", 7)
 	u.env.Bus.Reset()
 	u.pass()
@@ -167,7 +177,7 @@ func TestTheQueueKeepsTenItemsInWork(t *testing.T) {
 // The epic's examples: A has finished nine of its ten and got nine more by hand,
 // so ten are open and nobody else gets anything (criterion 4).
 func TestByHandAWorkerGetsMoreThanItsTen(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	first := u.tickets("alpha", 10)
 	u.pass()
 	u.runs()
@@ -186,7 +196,7 @@ func TestByHandAWorkerGetsMoreThanItsTen(t *testing.T) {
 
 // The order: returned ones, bugs, priority, the oldest; and what never comes.
 func TestWhatTheQueueGivesOut(t *testing.T) {
-	u := queue(t, config.QueueDry)
+	u := queue(t, apigen.WorkQueueModeDry)
 	id := func(q string) string { return u.idOf(map[string]any{"qualifiedId": q}) }
 	old := u.item("alpha", "An old bug", "")
 	u.after(time.Minute)
@@ -240,8 +250,12 @@ func TestWhatTheQueueGivesOut(t *testing.T) {
 
 // Off, there is no pass, and the page says so.
 func TestTheQueueIsOff(t *testing.T) {
-	for _, mode := range []config.QueueMode{"", config.QueueOff} {
-		u := queue(t, mode)
+	for _, turned := range []bool{false, true} {
+		u := queue(t, apigen.WorkQueueModeOff)
+		if turned {
+			u.sets(m{"mode": "ON"})
+			u.sets(m{"mode": "OFF"})
+		}
 		u.tickets("alpha", 2)
 		u.pass()
 		want(t, u.held(), "")
@@ -254,32 +268,32 @@ func TestTheQueueIsOff(t *testing.T) {
 	}
 }
 
-// The first status and the numbers are those of project.yml (criteria 15, 17).
+// The first status and the prompt are those of project.yml, the number in work is
+// set by hand and counts from the next pass on; a lower one takes nothing away.
 func TestTheQueuesSettings(t *testing.T) {
-	u := queue(t, config.QueueOn)
-	if _, err := u.env.Deps.DB.Exec(t.Context(),
-		`update work_queue set settings = '{"open": 3, "perWorker": 2, "startAt": "READY_FOR_DEV", "prompt": "Go."}'`); err != nil {
-		t.Fatal(err)
-	}
-	q := u.tickets("alpha", 5)
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.exec(`update work_queue set settings = '{"startAt": "READY_FOR_DEV", "prompt": "Go."}'`)
+	u.sets(m{"open": 3})
+	q := u.tickets("alpha", 7)
 	u.moved("READY_FOR_DEV", q[1:]...)
 	u.pass()
-	want(t, u.held(), "worker-1:2")
-	u.pass() // the first one has not run yet
+	want(t, u.held(), "worker-1:3")
 	n, prompts, _ := u.w.Asked()
 	want(t, n, 1)
 	want(t, prompts[0], "Go.")
-	want(t, u.note(), "worker-1 was created and has not run yet, so no further worker is created")
-	u.runs()
+	u.sets(m{"open": 5})
 	u.pass()
-	want(t, u.held(), "worker-1:2 worker-2:1")
+	want(t, u.held(), "worker-1:5")
+	u.sets(m{"open": 1})
+	u.pass()
+	want(t, u.held(), "worker-1:5")
 	want(t, u.holderOf(q[0]), "")
 }
 
 // A worker that gave an item back gets another one, and the item goes to
 // another worker when its need is met (criterion 2).
 func TestAReturnedItemGoesToAnotherWorker(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 10)
 	u.pass()
 	u.runs()
@@ -304,7 +318,7 @@ func TestAReturnedItemGoesToAnotherWorker(t *testing.T) {
 // With two workers that have a place, the item goes to the one that did not give
 // it back, though it is the younger one.
 func TestAReturnedItemAvoidsWhoGaveItBack(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -320,7 +334,7 @@ func TestAReturnedItemAvoidsWhoGaveItBack(t *testing.T) {
 // An item that comes back again and again is left alone after the third time
 // within a day, and the desk hears it once.
 func TestAnItemDoesNotGoRoundForEver(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.item("alpha", "Round and round", "")
 	for range 3 {
 		u.pass()
@@ -351,7 +365,7 @@ func TestAnItemDoesNotGoRoundForEver(t *testing.T) {
 // A worker ends when its ten are done, or when there is nothing for it; not
 // while it has an open item, and not when it was just made (criterion 5).
 func TestWhenAWorkerEnds(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -378,7 +392,7 @@ func TestWhenAWorkerEnds(t *testing.T) {
 // The items of an ended worker go to another one, before all others; what it
 // left behind is on their threads; the event may come twice (criterion 9).
 func TestTheItemsOfAnEndedWorker(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 2)
 	u.pass()
 	u.runs()
@@ -405,7 +419,7 @@ func TestTheItemsOfAnEndedWorker(t *testing.T) {
 
 // Another agent that is gone stays the holder: its items are orphaned.
 func TestTheQueueLeavesOrphansAlone(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	u.h.AddAgents("bot")
 	q := u.item("alpha", "One", "bot")
 	u.h.SetAgentState("bot", "REMOVED")
@@ -417,7 +431,7 @@ func TestTheQueueLeavesOrphansAlone(t *testing.T) {
 // beyond their ten, and the next try comes with another capacity or after an
 // hour (criterion 12).
 func TestNoRoomForAnotherWorker(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 20)
 	u.pass()
 	u.runs()
@@ -455,7 +469,7 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 
 // A lost answer, or a restart before it, makes no second worker.
 func TestALostAnswerMakesNoSecondWorker(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	u.tickets("alpha", 12)
 	// Until an answer comes, each pass asks for the same worker.
 	u.w.Set(false, nil, errors.New("connection reset"), false)
@@ -479,7 +493,7 @@ func TestALostAnswerMakesNoSecondWorker(t *testing.T) {
 // A stopped worker, and one that does not start, get nothing; the latter is
 // not joined by another one.
 func TestAWorkerThatDoesNotRunGetsNothing(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	u.tickets("alpha", 1)
 	u.pass()
 	u.runs()
@@ -496,7 +510,7 @@ func TestAWorkerThatDoesNotRunGetsNothing(t *testing.T) {
 
 // Unknown is not none: without the workers or the agents a pass does nothing.
 func TestAPassThatCannotRead(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	u.tickets("alpha", 1)
 	u.w.Set(false, errors.New("down"), nil, false)
 	u.pass()
@@ -515,7 +529,7 @@ func TestAPassThatCannotRead(t *testing.T) {
 
 // Passes at the same time assign ten, once each, and make one worker.
 func TestTwoReplicasOfTheQueue(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	u.tickets("alpha", 14)
 	var all sync.WaitGroup
 	for range 4 {
@@ -535,7 +549,7 @@ func TestTwoReplicasOfTheQueue(t *testing.T) {
 // A pass that lost its turn, as when its lock's connection broke, writes
 // nothing more.
 func TestAPassThatLostItsTurnStops(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	u.tickets("alpha", 1)
 	u.w.OnCreate = func() {
 		if _, err := u.env.Deps.DB.Exec(context.Background(), "update work_queue set pass = pass + 1"); err != nil {
@@ -551,14 +565,14 @@ func TestAPassThatLostItsTurnStops(t *testing.T) {
 
 // Somebody who takes an item, or fills up the ten, while the pass runs wins.
 func TestAPersonIsFasterThanTheQueue(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 3)
 	u.w.OnCreate = func() { u.give(q[0], "dana") }
 	u.pass()
 	want(t, u.held(), "dana:1 worker-1:2")
 	want(t, u.holderOf(q[0]), "dana")
 
-	u = queue(t, config.QueueOn)
+	u = queue(t, apigen.WorkQueueModeOn)
 	q = u.tickets("alpha", 12)
 	u.h.AddAgent(workspaces.LiveAgent{Name: "developer", Kind: workspaces.KindStanding})
 	u.w.OnCreate = func() {
@@ -575,7 +589,7 @@ func TestAPersonIsFasterThanTheQueue(t *testing.T) {
 // The holds that the version before did not write are made good, and an item
 // that was created with a holder has one.
 func TestTheHoldsOfAnOlderVersion(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -590,7 +604,7 @@ func TestTheHoldsOfAnOlderVersion(t *testing.T) {
 // A worker schedules the REFINED item it holds while the project qits sets
 // start_refined, and no other (epic qits-5410).
 func TestAWorkerSchedulesWhatItHolds(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 2)
 	u.h.AddAgent(workspaces.LiveAgent{Name: "w", AgentID: testkit.HolderID("agent w"), Kind: workspaces.KindWorker})
 	for _, x := range q {
@@ -616,7 +630,7 @@ func TestAWorkerSchedulesWhatItHolds(t *testing.T) {
 // back all the same: of every agent with the queue off, and of one that was
 // started for an item with it on.
 func TestAnAgentsEndDoesNotHangOnTheWorkers(t *testing.T) {
-	for mode, workID := range map[config.QueueMode]string{config.QueueOff: "", config.QueueOn: "alpha-1"} {
+	for mode, workID := range map[apigen.WorkQueueMode]string{apigen.WorkQueueModeOff: "", apigen.WorkQueueModeOn: "alpha-1"} {
 		u := queue(t, mode)
 		u.h.AddAgents("bot")
 		q := u.item("alpha", "One", "bot")
@@ -654,7 +668,7 @@ func (u *queued) desk(items ...string) []string {
 // What people work on without an assignee stays theirs: past READY_FOR_DEV the
 // queue takes only what an agent held last (qits-5422, check 1).
 func TestTheQueueLeavesPeoplesWorkAlone(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	u.h.AddAgent(workspaces.LiveAgent{Name: "adhoc-x", Kind: "ADHOC"})
 	nobody, person, verified, back, after := u.item("alpha", "Nobody's", ""), u.item("alpha", "A person's", ""),
 		u.item("alpha", "Left at VERIFIED", ""), u.item("alpha", "Given back", ""), u.item("alpha", "A person took it over", "")
@@ -686,7 +700,7 @@ func TestTheQueueLeavesPeoplesWorkAlone(t *testing.T) {
 // that does not count for them, the desk hears it once, and no worker follows
 // until an hour later (check 2 and 5).
 func TestAWorkerThatNeverRuns(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 12)
 	u.pass()
 	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
@@ -742,7 +756,7 @@ const neverRan = 11 * time.Minute
 // The end of a worker that never ran cannot be asked for: it gets nothing more
 // all the same, and the desk hears it once.
 func TestAWorkerThatNeverRunsGetsNoMore(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 1)
 	u.pass()
 	u.w.EndErr = errors.New("down")
@@ -770,7 +784,7 @@ func TestAWorkerThatDoesNotWork(t *testing.T) {
 			"it has shown no sign of life since 2026-12-23T09:00:3"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			u := queue(t, config.QueueOn)
+			u := queue(t, apigen.WorkQueueModeOn)
 			q := u.item("alpha", "One", "")
 			u.pass()
 			u.runs()
@@ -825,7 +839,7 @@ func TestTheSignsOfLife(t *testing.T) {
 		"a new item": func(u *queued, _ string, _ time.Time) { u.hand(u.item("alpha", "New", ""), "worker-1") },
 	} {
 		t.Run(name, func(t *testing.T) {
-			u := queue(t, config.QueueOn)
+			u := queue(t, apigen.WorkQueueModeOn)
 			q := u.item("alpha", "One", "")
 			u.pass()
 			u.runs()
@@ -853,7 +867,7 @@ func (u *queued) exec(sql string, args ...any) {
 // A worker that was refused after its first run is followed by no other one
 // (check 5).
 func TestNoWorkerAfterARefusedOne(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	for i := range 5 {
 		u.tickets("alpha", 1)
 		u.pass()
@@ -875,7 +889,7 @@ func TestNoWorkerAfterARefusedOne(t *testing.T) {
 // The REFINED item of an ended worker goes to another one that may schedule it,
 // else it is shown; so are those that take all places (check 3).
 func TestTheRefinedItemsOfWorkers(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 12)
 	u.pass()
 	u.runs()
@@ -902,7 +916,7 @@ func TestTheRefinedItemsOfWorkers(t *testing.T) {
 // Waits whose need was met are no going round, also when the next holder
 // replaced the needs; three returns with nothing met are (check 4).
 func TestWaitsThatWereMetDoNotCount(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.item("alpha", "Waits for three things", "")
 	old := u.item("beta", "Met long ago", "dana")
 	u.after(time.Second)
@@ -946,7 +960,7 @@ func TestWaitsThatWereMetDoNotCount(t *testing.T) {
 // The author of a new item has some minutes, also after an edit of their own;
 // nobody else's write prolongs it (check 6).
 func TestANewItemWaitsForItsAuthor(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	t.Cleanup(work.SetNewFor(5 * time.Minute))
 	q := u.item("alpha", "New", "")
 	u.pass()
@@ -971,10 +985,10 @@ func TestANewItemWaitsForItsAuthor(t *testing.T) {
 
 // The dry mode names the trouble and does nothing about it.
 func TestTheDryModeOnlyNamesTheTrouble(t *testing.T) {
-	u := queue(t, config.QueueOn)
+	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 1)
 	u.pass()
-	u.env.Deps.Config.Queue = config.QueueDry
+	u.sets(m{"mode": "DRY"})
 	u.after(neverRan)
 	u.pass()
 	u.pass()

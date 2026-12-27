@@ -15,7 +15,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -855,12 +854,13 @@ func queueAtWork(t testing.TB, b *backend, state string) seeded {
 	// Not new any more.
 	b.sql(`update entity set created_at = created_at - interval '1 hour' where project_id = $1`, p)
 	b.sql(`update audit_entry set changed_at = changed_at - interval '1 hour' where entity_id in (select id from entity where project_id = $1)`, p)
-	b.sql(`update work_queue set settings = '{"open": 1, "perWorker": 10, "startAt": "REPORTED", "prompt": "Work."}'`)
+	b.sql(`update work_queue set settings = '{"startAt": "REPORTED", "prompt": "Work."}'`)
+	b.sql(`insert into work_queue_setting (mode, open, workers_per_workspace, changed_by, changed_by_name, changed_at)
+		values ('ON', 1, 1, $1, $1, now())`, personName)
 	holders := testkit.NewHolders(personName)
 	d := b.env.Deps
 	d.Assignees = holders.Directory()
 	d.Workers = &testkit.Workers{Holders: holders, Now: d.Clock}
-	d.Config.Queue = config.QueueOn
 	if err := (work.Service{D: d}).PassQueue(context.Background()); err != nil {
 		t.Fatal(err)
 	}

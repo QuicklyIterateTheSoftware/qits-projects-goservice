@@ -287,10 +287,11 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
-			OperationID: "endWorker", Client: workspacesClient, Consumes: []string{"state"},
+			OperationID: "endWorker", Client: workspacesClient, Consumes: []string{"id", "name", "state"},
 			Body: []byte(`{"force":false,"reason":"Its ten items are done."}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				return (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "Its ten items are done.")
+				_, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "Its ten items are done.", false)
+				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "an agent with a saved prompt draft",
 			OperationID: "getAgent", Client: workspacesClient, Consumes: []string{"agentId", "state", "entityId"},
