@@ -197,7 +197,7 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 	if code != 200 || string(raw) != `{"commandId":"cmd-desk","state":"BUSY","delivered":false,"queued":true,"position":null}` {
 		t.Fatalf("%d %s", code, raw)
 	}
-	if got := l.told["id-desk"]; len(got) != 1 || !strings.HasPrefix(got[0], "Run `qits help guide` and follow your brief. Its guide-hash is ") ||
+	if got := l.told["id-desk"]; len(got) != 1 || !strings.HasPrefix(got[0], "guide ") ||
 		!strings.HasSuffix(got[0], "\n\nhello") {
 		t.Fatalf("told %v", l.told)
 	}

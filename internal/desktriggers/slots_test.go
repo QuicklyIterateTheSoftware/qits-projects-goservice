@@ -102,7 +102,7 @@ func TestCapacityOpened(t *testing.T) {
 }
 
 // Its lines drop once the slots are known and closed; an unknown reading
-// keeps them. The Slots section ends the message (Java
+// keeps them. The Slots line ends the message (Java
 // VerifiedSlotHolders.section).
 func TestASlotThatClosesAgain(t *testing.T) {
 	f, _, room := slotted(t)
@@ -118,8 +118,8 @@ func TestASlotThatClosesAgain(t *testing.T) {
 	room.Room = &systemleases.Capacity{Grantable: 1}
 	f.pass(14 * time.Minute)
 	got := text(f.window(w.ID).Message)
-	if !strings.HasSuffix(got, "A slot opened; dispatch the next item:\n- qits-4 (its agent is done; running 1, free 1 of 2)\n\n"+
-		"Slots: running 1, free 1 of 2, 1 VERIFIED waiting to ship\n- qits-5 (VERIFIED 1h 20m)") {
+	if !strings.HasSuffix(got, "\n- Slot opened, dispatch the next item: qits-4 (its agent is done; running 1, free 1 of 2)\n"+
+		"Slots: running 1, free 1 of 2, 1 VERIFIED waiting to ship: qits-5 (1h 20m)") {
 		t.Fatal(got)
 	}
 	room.Room.Grantable = 0
@@ -150,7 +150,7 @@ func TestTheSlotsSection(t *testing.T) {
 		return ""
 	}
 	if got := section(); got != "Slots: running 1 (the targets' workspace capacity could not be read), 1 waiting for a"+
-		" workspace, 1 VERIFIED waiting to ship\n- qits-5 (VERIFIED 1h 20m)" {
+		" workspace, 1 VERIFIED waiting to ship: qits-5 (1h 20m)" {
 		t.Fatal(got)
 	}
 	ws.Agents = ws.Agents[1:]

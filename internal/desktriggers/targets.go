@@ -477,14 +477,9 @@ func (c *targetConnectivity) Resolved(_ context.Context, _ string, lines []store
 	return out
 }
 
-// Render is Java's: "- <target> <label>".
-func (*targetConnectivity) Render(_ string, events []store.DeskTriggerEvent) string {
-	out := make([]string, len(events))
-	for i, e := range events {
-		out[i] = "- " + e.ItemRef
-		if !blank(text(e.Label)) {
-			out[i] += " " + *e.Label
-		}
-	}
-	return "Targets that came online or went offline:\n" + strings.Join(out, "\n")
+// Render is "Target <target> <label>".
+func (*targetConnectivity) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		return strings.TrimSpace("Target " + e.ItemRef + " " + text(e.Label))
+	})
 }

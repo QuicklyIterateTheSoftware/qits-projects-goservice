@@ -235,12 +235,16 @@ off, a REFINED item of any project waits for a person.
 `projects-goservice-desk-triggers` reads the platform's events from the head of the log; each
 source finds triggers in them, and the triggers of every project go into the open window of the
 platform's delivery desk. `desk_trigger_event.project_id` says which project a line is
-about; the message ends it with `[project <slug>]` unless that is `qits`. A closed wait goes to the
+about; the message puts `[project <slug>]` after its item unless that is `qits`. A closed wait goes to the
 project that declared it. What `/desk` shows of such a line (`shown_ref`, `shown_project_id`,
 `shown_label`, qits-5450) is the wait's label and its subject, found by `subjectKind`, `subjectRef` and
 `subjectQualifiedId` of the event within 3 s: a work item in the own database, a release request at
 qits-release. One that is not known or cannot be read is shown without a link, and the desk gets its
 turn all the same. `item_ref`, `label` and `cause` keep the wait's id, the turn and the matched event.
+A message (qits-5559) starts with `Desk trigger <window id> · guide <guide hash>`; then each thing that
+happened is one line that says by itself what it is, then the Slots line. What the hash is for stands in the
+desk's brief. A title is cut at 80 characters, and text from elsewhere cannot start a line: the further
+lines of a wait's turn that has many are set in.
 No time is set for collecting (qits-5067, owner ruling): an idle desk is sent the open window at once,
 and a desk that works collects until its turn ends. The end of a turn is the signal by which the agents
 get their notices: qits-workspaces' `AgentActivityChanged` with `waitingSince`. It, and every admitted
@@ -257,15 +261,17 @@ the wait's window, dropped with the reason `wait`.
 The sweep closes the window into one message (OWED), drops the lines that no longer hold (REDUNDANT
 when none is left) and hands it to the desk at qits-workspaces while it holds the window's lock, so that
 two replicas tell it once (QUEUED). qits-workspaces keeps it until the desk's session took it: the window
-is DELIVERED once the desk has nothing unheard. One that a desk idle for `_IDLE_WITHIN` does not take is
+is DELIVERED once the desk has nothing unheard. It never goes by the text, so a message in an older wording
+is confirmed too. One that a desk idle for `_IDLE_WITHIN` does not take is
 UNDELIVERED, with an issue filed as `qits-projects` (qits:system) that the turn taking it resolves; while
 the desk works it waits. A message whose handing over broke off stays OWED and is told again: a doubled
 one costs a turn, a lost one is worse (qits-4770).
 
 **The opening message** (`opening.go`, qits-5515). A desk whose conversation is new is told once what
 is open for it: the held deployments and release requests, the requests that need its approval, failed or
-stopped moving, the comments to @desk without an answer, its open waits, the blocked items, the issues it
-filed, and counts of quiet agents, items without a holder and targets in maintenance. All of it is read
+stopped moving, the comments to @desk without an answer (of the last 24 hours; older ones are counted), its
+open waits, the blocked items, the issues it filed, and counts of quiet agents, items without a holder (those
+that others work on, on an `external/` branch, apart) and targets in maintenance. All of it is read
 from the platform when it is sent, at most 30 s long; nothing is handed over between conversations (owner
 ruling). A section has at most 20 lines, and one that could not be read says so. The pass that records the
 desk's new session at qits-workspaces owes the message in the same transaction, while delivery is on
@@ -300,7 +306,7 @@ request has sat in PENDING or FOLDED for 2 hours, or in READY or RELEASED for 1 
 the state, how long and the detail, and drops once the request is gone, has left that state or is
 on another fold). A
 request that qits-release cannot read keeps its lines. A window of a project with delivery on
-ends with its Slots section: the targets' WORKSPACE leases broken down as
+ends with its Slots line: the targets' WORKSPACE leases broken down as
 `running R, yielded Y, other O, free F of T` (a bucket at 0 left out, running and free always said;
 other is every held lease that is not the project's running or yielded agents, T the held plus
 grantable leases; the dispatch's no-slot 409 says the same), the items waiting
@@ -317,7 +323,7 @@ for a workspace, and the running items at VERIFIED with how long. Not ported:
 - A `wait-broken` line is not dropped once its agent is gone: qits-workspaces' agent read answers
   no agents when it fails, so a drop would rest on no evidence.
 - A prompt that got no answer records only that, never the transport's error text.
-- The Slots section does not name the open release requests of each VERIFIED item: they are
+- The Slots line does not name the open release requests of each VERIFIED item: they are
   qits-release's.
 
 Where it is stricter than Java, on purpose:
@@ -328,7 +334,7 @@ Where it is stricter than Java, on purpose:
   says it, so this narrows and does not prove. Java reads any publisher. Nothing in this service
   records which waits a desk declared, so a wait id is not checked against one. Like Java
   (`DeskTriggerListener.java:169`), a wait is admitted with delivery off.
-- The Slots section covers the items of the desk's own project only (qits-5058).
+- The Slots line covers the items of the desk's own project only (qits-5058).
 - A wait wakes a desk once per project; Java counts every project's lines
   (`WaitClosedSource.java:88`), so one project's wait id suppressed another's.
 - What an event says is cleaned before it is stored: the item, the cause and the label on one line
@@ -459,7 +465,9 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   as orphaned. An item with an open branch `external/<id>` or `external/<id>-…` is held by whoever works
   there, mostly the owner's own session (qits-5515, `internal/work/withoutholder.go`), so it is left out:
   the delivery ledger has a row of the branch that is not LIVE or WITHDRAWN, and it was not given up.
-  `Service.WithoutHolder` are these orphans of all projects and the started items that nobody holds.
+  `Service.WithoutHolder` are the items of all projects whose holder is gone and the started ones that
+  nobody holds. An `external/` branch puts them on a list of their own there, also when it is LIVE: others
+  work on them.
   A sweep (one replica at a time) keeps since when each holder is gone (`orphaned_work`) and files one
   issue per project (`orphaned_work_issue`) about the items gone for an hour. Comments name the items;
   the description states how many. The service resolves the issue when none is left. When somebody else

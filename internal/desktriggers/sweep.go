@@ -388,7 +388,7 @@ func projectOf(l store.DeskTriggerEvent, w window) string {
 
 // render is the window's message from its live lines (Java
 // DeskTriggerSweep.render); "" when no live line of a known source is
-// left, which the Slots section alone does not change. A line about another
+// left, which the Slots line alone does not change. A line about another
 // project than the desk's own names it after its item: the desk passes it as
 // --project.
 func (s *Service) render(ctx context.Context, q *store.Queries, w window, slots string) (string, int, error) {
@@ -413,45 +413,35 @@ func (s *Service) render(ctx context.Context, q *store.Queries, w window, slots 
 	if n == 0 {
 		return "", 0, nil
 	}
-	slug := w.ProjectID
-	if p, err := q.GetProject(ctx, w.ProjectID); err == nil && p.Slug != "" {
-		slug = p.Slug
-	}
-	return s.message(slug, guide.RenderHash(ctx, s.D, "desk"), w, grouped, slots), n, nil
+	return s.message(guide.RenderHash(ctx, s.D, "desk"), w, grouped, slots), n, nil
 }
 
-// message is a window's message (Java DeskTriggerMessage.render): the
-// preamble, then each source's section in order, then the Slots section.
-// A window holding only what the desk asked for opens without the
-// delivery desk's preamble and goes without the Slots section.
-func (s *Service) message(slug, hash string, w window, grouped map[string][]store.DeskTriggerEvent, slots string) string {
+// message is a window's message: its head, one line for each thing that
+// happened, by source, then the Slots line. A window holding only what the
+// desk asked for goes without the Slots line.
+func (s *Service) message(hash string, w window, grouped map[string][]store.DeskTriggerEvent, slots string) string {
+	out := []string{head(w.ID, hash)}
 	waitsOnly := true
-	for id := range grouped {
-		if !s.source(id).RequestedByDesk() {
-			waitsOnly = false
-		}
-	}
-	var b strings.Builder
-	if waitsOnly {
-		b.WriteString("A wait you declared has closed. " + guide.Pointer(hash))
-	} else {
-		b.WriteString("You are the delivery desk of project " + slug + ". " + guide.Pointer(hash) + " Then act on what happened below.")
-	}
-	b.WriteString(sentAs(w))
 	for _, src := range s.Sources {
 		if l := grouped[src.ID()]; len(l) > 0 {
-			b.WriteString("\n\n" + src.Render(slug, l))
+			waitsOnly = waitsOnly && src.RequestedByDesk()
+			for _, happened := range src.Render(l) {
+				out = append(out, "- "+happened)
+			}
 		}
 	}
-	if !waitsOnly && strings.TrimSpace(slots) != "" {
-		b.WriteString("\n\n" + slots)
+	if !waitsOnly && !blank(slots) {
+		out = append(out, slots)
 	}
-	return b.String()
+	return strings.Join(out, "\n")
 }
 
-// sentAs is what a message says of its window.
-func sentAs(w window) string {
-	return " (" + Marker(w.ID) + ", since " + events.Instant(w.OpenedAt.Truncate(time.Second)) + ")"
+// head is the first line of a message to the desk.
+func head(windowID, hash string) string {
+	if mark := guide.Mark(hash); mark != "" {
+		return Marker(windowID) + " · " + mark
+	}
+	return Marker(windowID)
 }
 
 // isoDuration writes d as Java's Duration.toString does: PT4H, PT1M30S.
@@ -576,8 +566,10 @@ func (s *Service) record(w *window, now time.Time, out Outcome) {
 	}
 }
 
-// Marker is the text every window's message carries.
-func Marker(windowID string) string { return "desk trigger " + windowID }
+// Marker starts every window's message and names it for a reader. Nothing
+// confirms a delivery by it: qits-workspaces says whether the desk took what it
+// was told, whatever the text (Prompter.Turn).
+func Marker(windowID string) string { return "Desk trigger " + windowID }
 
 // follow is what the sweep does once a reading is recorded.
 type follow int

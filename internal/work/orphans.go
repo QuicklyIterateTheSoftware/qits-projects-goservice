@@ -49,6 +49,16 @@ type (
 // external branch holds, by number; an *assignees.Unavailable when that cannot
 // be known.
 func (s Service) orphans(ctx context.Context, p store.Project) ([]store.Entity, error) {
+	gone, err := s.holderGone(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return s.withoutOpenExternal(ctx, p, gone)
+}
+
+// holderGone are the project's items whose holder is gone, by number, also
+// those that an external branch holds.
+func (s Service) holderGone(ctx context.Context, p store.Project) ([]store.Entity, error) {
 	rows, err := s.q().ListHeldEntities(ctx, p.ID)
 	if err != nil {
 		return nil, err
@@ -63,7 +73,7 @@ func (s Service) orphans(ctx context.Context, p store.Project) ([]store.Entity, 
 	if err != nil {
 		return nil, err
 	}
-	return s.withoutExternal(ctx, p, slices.DeleteFunc(rows, func(e store.Entity) bool { return !gone[e.ID] }))
+	return slices.DeleteFunc(rows, func(e store.Entity) bool { return !gone[e.ID] }), nil
 }
 
 // holderOf is the gone holder that r was kept for.

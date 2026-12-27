@@ -73,7 +73,7 @@ func (f *fixture) one() store.DeskTriggerEvent {
 		text(l.ProjectID) != "p1" {
 		f.t.Fatalf("stored: %+v", l)
 	}
-	if got := f.source("wait").Render("qits", all); got != "Waits you declared:\nLine one.\nLine two." {
+	if got := f.source("wait").Render(all); len(got) != 1 || got[0] != "Line one.\n  Line two." {
 		f.t.Fatalf("the desk reads %q", got)
 	}
 	return l
@@ -185,10 +185,11 @@ func TestTheShownLabelOfAWait(t *testing.T) {
 // A line stored before has the first line of its turn, cut the same way.
 func TestAWaitStoredBeforeIsShownByItsTurn(t *testing.T) {
 	for turn, want := range map[string]string{
-		"Your wait \"ci\" matched.\nMore.": "Your wait \"ci\" matched.",
-		"\n\n Go\ton. \nMore.":             "Go on.",
-		strings.Repeat("x", 121):           strings.Repeat("x", 119) + "…",
-		"":                                 "",
+		"Your wait \"ci\" matched.\nMore.":                                   "Your wait \"ci\" matched.",
+		"Wait closed: qrels-rr-450 is FINALIZED. Your label: \"it is live\"": "Wait closed: qrels-rr-450 is FINALIZED. Your label: \"it is live\"",
+		"\n\n Go\ton. \nMore.":                                               "Go on.",
+		strings.Repeat("x", 121):                                             strings.Repeat("x", 119) + "…",
+		"":                                                                   "",
 	} {
 		if got := desktriggers.ShownWait(store.DeskTriggerEvent{ItemRef: "w-1", Label: &turn}); got != (desktriggers.Shown{Label: want}) {
 			t.Errorf("%+v, not %q", got, want)
@@ -216,5 +217,5 @@ func TestABrokenWaitIsOfItsItemsProject(t *testing.T) {
 	}
 	f.taking()
 	f.pass(time.Minute)
-	f.typed(1, "- other-4 [project other]: broken wait \"ci\"", "!- agent agent-1 [project")
+	f.typed(1, "- Wait of an agent broke: other-4 [project other], \"ci\"", "!agent agent-1 [project")
 }

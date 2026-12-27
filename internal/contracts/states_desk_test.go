@@ -8,6 +8,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
+	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -29,13 +30,11 @@ var deskTriggerOpened = time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
 func (b *backend) deskOf() *desk.Service { return b.env.Deps.Desk.(*desk.Service) }
 
 // window writes a DELIVERED desk trigger window and its lines, as Java writes them straight to the
-// two tables; the message is rendered as DeskTriggerMessage.render renders it.
-func (b *backend) window(id, projectID, slug, heading string, lines []triggerLine) {
+// two tables; happened is what its message has below its head.
+func (b *backend) window(id, projectID, happened string, lines []triggerLine) {
 	closed := deskTriggerOpened.Add(15*time.Minute + 5*time.Second)
 	attempt := closed.Add(time.Second)
-	message := "You are the delivery desk of project " + slug + ". Run `qits help guide` and follow your brief." +
-		" Its guide-hash is 0000000000000000: re-read the guide only when that differs from the hash you last read." +
-		" Then act on what happened below. (desk trigger " + id + ", since " + deskTriggerOpened.Format(time.RFC3339) + ")" + heading
+	message := desktriggers.Marker(id) + " · guide 0000000000000000\n" + happened
 	b.sql(`insert into desk_trigger_window (id, project_id, opened_at, state, message, closed_at, attempts,
 		last_attempt_at, last_status, accepted_at, command_id) values ($1, $2, $3, 'DELIVERED', $4, $5, 1, $6, 200, $6,
 		'desk-command-1')`, id, projectID, deskTriggerOpened, message, closed, attempt)
@@ -163,8 +162,8 @@ func init() {
 		"a-project-whose-desk-received-a-trigger-message": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
-			b.window(deskTriggerWindow, p.id, p.slug, "\n\nMoved to VERIFIED:\n- "+p.slug+"-1580 (Desk triggers read door)"+
-				"\n\nNeeds your approval:\n- contract-service-rr-7 (Release qits-1580; waits on manual-review: a person approves), fold 5eed5eed",
+			b.window(deskTriggerWindow, p.id, "- Moved to VERIFIED: "+p.slug+"-1580 (Desk triggers read door)"+
+				"\n- Needs your approval: contract-service-rr-7 (Release qits-1580; waits on manual-review: a person approves), fold 5eed5eed",
 				[]triggerLine{
 					{id: "16040000-0000-4000-8000-000000000011", source: "work-verified", itemRef: p.slug + "-1580",
 						itemID: "16040000-0000-4000-8000-000000000021", label: "Desk triggers read door",
@@ -181,7 +180,7 @@ func init() {
 			ticket := b.ticket(p, "Desk mentions carry their comment")
 			label := "Desk mentions carry their comment; from " + seederName
 			comment := deskCommentID
-			b.window(deskCommentWindow, p.id, p.slug, "\n\nComments to @desk:\n- "+ticket.qid+" ("+label+")", []triggerLine{
+			b.window(deskCommentWindow, p.id, "- Comment to @desk: "+ticket.qid+", from "+seederName, []triggerLine{
 				{id: "16600000-0000-4000-8000-000000000011", source: "desk-mentioned", itemRef: ticket.qid, itemID: ticket.id,
 					label: label, cause: "comment " + deskCommentID[:8], eventID: "16600000-0000-4000-8000-000000000031",
 					commentID: &comment, at: deskTriggerOpened},
@@ -193,8 +192,8 @@ func init() {
 			tok, otherTok := token(), token()
 			p, other := b.contract(tok, state), b.project("Other project", "other-"+otherTok, state)
 			const request, timer = "54500000-0000-4000-8000-000000000021", "54500000-0000-4000-8000-000000000022"
-			live, over := "Your wait \"other-service-rr-7 live\" matched: BranchDeliveryChanged.", "Your wait \"look at the queue\" timed out."
-			b.window(deskWaitWindow, p.id, p.slug, "\n\nWaits you declared:\n"+live+"\n\n"+over, []triggerLine{
+			live, over := "Wait closed: other-service-rr-7 is live. Your label: \"other-service-rr-7 live\"", "Timer up: \"look at the queue\""
+			b.window(deskWaitWindow, p.id, "- "+live+"\n- "+over, []triggerLine{
 				{id: "54500000-0000-4000-8000-000000000011", source: "wait", itemRef: request, itemID: request, label: live,
 					cause: "wait \"other-service-rr-7 live\" MATCHED", eventID: "54500000-0000-4000-8000-000000000031", at: deskTriggerOpened,
 					shownRef: str("other-service-rr-7"), shownProject: &other.id, shownLabel: str("other-service-rr-7 live: matched")},

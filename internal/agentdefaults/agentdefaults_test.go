@@ -190,11 +190,17 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 43 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 45 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5515_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5515 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5559_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-5559 replaced does not roll forward")
+	}
+	for _, has := range []string{"never dispatch it and ask nobody to resume it", "Skip one with an external/ branch too, also when that branch is live",
+		`message that starts "Desk trigger"`, "only when that hash is another one than the last you read"} {
+		if strings.Count(desk.Current, has) != 1 {
+			t.Errorf("the desk's brief has %q %d times", has, strings.Count(desk.Current, has))
+		}
 	}
 	for _, r := range append(briefs, desk) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {

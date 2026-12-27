@@ -160,10 +160,10 @@ func (p *probe) Qualify(context.Context, *store.Queries, string, eventstream.Fra
 	return p.triggers, nil
 }
 func (*probe) Resolved(context.Context, string, []store.DeskTriggerEvent) map[string]bool { return nil }
-func (*probe) Render(_ string, lines []store.DeskTriggerEvent) string {
-	out := "Probes:"
+func (*probe) Render(lines []store.DeskTriggerEvent) []string {
+	var out []string
 	for _, l := range lines {
-		out += "\n- " + l.ItemRef
+		out = append(out, "Probe: "+l.ItemRef)
 	}
 	return out
 }
@@ -194,7 +194,7 @@ func TestASourceOfItsOwnIsAdmittedLikeAnyOther(t *testing.T) {
 	}
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 409}
 	f.pass(0)
-	if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "\n\nProbes:\n- probe-1") {
+	if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "\n- Probe: probe-1") {
 		t.Fatal(f.p.prompts)
 	}
 	// The real listener, without the probe, reads nothing of its event.

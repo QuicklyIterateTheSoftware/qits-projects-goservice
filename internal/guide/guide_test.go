@@ -182,10 +182,14 @@ func TestRenderHash(t *testing.T) {
 }
 
 func TestThePointer(t *testing.T) {
-	if got := guide.Pointer("abc"); !strings.Contains(got, "Its guide-hash is abc:") {
-		t.Fatal(got)
-	}
-	if got := guide.Pointer(""); !strings.Contains(got, "--hash-only") {
-		t.Fatal(got)
+	for got, want := range map[string]string{
+		guide.Pointer("abc"): "Run qits help guide first (guide-hash abc; read it again only when the hash is new).",
+		guide.Pointer(""):    "Run qits help guide first.",
+		guide.Mark("abc"):    "guide abc",
+		guide.Mark(""):       "",
+	} {
+		if got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
 	}
 }
