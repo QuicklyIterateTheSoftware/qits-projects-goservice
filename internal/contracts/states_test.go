@@ -575,7 +575,8 @@ var stateSetups = map[string]stateSetup{
 		comment := b.comment(ticket, "It answers 500 when the range holds no invoice.", devName)
 		return seeded{params("commentId", comment, "projectId", p.id, "qualifiedId", ticket.qid, "ticketId", ticket.id), []string{tok}}
 	},
-	"a-ticket-with-a-branch-to-give-up": branchToGiveUp,
+	"a-ticket-with-a-branch-to-give-up":     branchToGiveUp,
+	"a-finished-ticket-with-a-stale-branch": staleBranches,
 	"a-ticket-with-a-given-up-branch": func(t testing.TB, b *backend, state string) seeded {
 		out := branchToGiveUp(t, b, state)
 		b.call(personName, "POST", "/work/"+out.params["qualifiedId"]+"/given-up-branches",
@@ -816,6 +817,25 @@ func branchToGiveUp(_ testing.TB, b *backend, state string) seeded {
 	ticket := b.ticket(p, "Export the invoices as CSV")
 	b.githost.SetBranch(testkit.BranchKey(p.slug, "contract-service", "ticket/"+ticket.qid), "00000000000000000000000000000000000000c1")
 	return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "repoName", "contract-service"), []string{tok}}
+}
+
+// staleBranches is a DONE ticket with a stale branch and a young one, beside a
+// branch of no work item (qits-5441).
+func staleBranches(t testing.TB, b *backend, state string) seeded {
+	out := branchToGiveUp(t, b, state)
+	qid := out.params["qualifiedId"]
+	slug := qid[:strings.LastIndex(qid, "-")]
+	b.sql(`update entity set status = 'DONE', created_at = now() - interval '90 days'
+		where project_id = $1`, out.params["projectId"])
+	b.githost.Commits = map[string][]githost.Commit{}
+	branch := func(name, tip string, days int) {
+		b.githost.SetBranch(testkit.BranchKey(slug, "contract-service", name), tip)
+		b.githost.Commits[tip] = []githost.Commit{{Hash: tip, Date: time.Now().AddDate(0, 0, -days)}}
+	}
+	branch("ticket/"+qid, "00000000000000000000000000000000000000c1", 30)
+	branch("ticket/"+qid+"-tests", "00000000000000000000000000000000000000c2", 2)
+	branch("spike", "00000000000000000000000000000000000000c3", 60)
+	return out
 }
 
 // noOpenRequest is a qits-release whose requests carry none of the branches.

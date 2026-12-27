@@ -949,6 +949,50 @@ func (q *Queries) ListAuditOfRoot(ctx context.Context, epicID string) ([]AuditEn
 	return items, nil
 }
 
+const listBrokenGiveUps = `-- name: ListBrokenGiveUps :many
+select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at from given_up_branch
+where kept_at is null and given_up_by = $1::text and given_up_at < $2::timestamptz
+order by given_up_at, entity_id, repository_id, branch
+`
+
+type ListBrokenGiveUpsParams struct {
+	GivenUpBy string
+	Before    time.Time
+}
+
+// The rows of @given_up_by that are still not confirmed: the call that wrote
+// them broke off.
+func (q *Queries) ListBrokenGiveUps(ctx context.Context, arg ListBrokenGiveUpsParams) ([]GivenUpBranch, error) {
+	rows, err := q.db.Query(ctx, listBrokenGiveUps, arg.GivenUpBy, arg.Before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GivenUpBranch
+	for rows.Next() {
+		var i GivenUpBranch
+		if err := rows.Scan(
+			&i.EntityID,
+			&i.RepositoryID,
+			&i.Repository,
+			&i.Branch,
+			&i.CommitSha,
+			&i.Reason,
+			&i.GivenUpBy,
+			&i.GivenUpByName,
+			&i.GivenUpAt,
+			&i.KeptAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBySlugScopes = `-- name: ListBySlugScopes :many
 select id, slug, slug_scope from entity where slug_scope = any($1::text[]) order by created_at, id
 `
@@ -2725,6 +2769,18 @@ func (q *Queries) SlugsInScope(ctx context.Context, slugScope string) ([]string,
 		return nil, err
 	}
 	return items, nil
+}
+
+const tryStaleBranchSweep = `-- name: TryStaleBranchSweep :one
+select pg_try_advisory_xact_lock(hashtextextended('stale-branch-sweep', 0))
+`
+
+// One call removes stale branches at a time; the lock ends with the transaction.
+func (q *Queries) TryStaleBranchSweep(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, tryStaleBranchSweep)
+	var pg_try_advisory_xact_lock bool
+	err := row.Scan(&pg_try_advisory_xact_lock)
+	return pg_try_advisory_xact_lock, err
 }
 
 const updateCommentBody = `-- name: UpdateCommentBody :exec

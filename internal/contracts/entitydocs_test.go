@@ -28,7 +28,7 @@ var entityDocs = entitydocs.Options{
 		"entity": entitydocs.Domain("getWork", "listProjectWork", "listWork", "listProjectWorkBriefs", "listWorkChildren",
 			"createWork", "createWorkChild", "putWork", "patchWork", "transitionWork", "setWorkStatus", "setWorkBlocked",
 			"reprioritizeWork", "deleteWork"),
-		"given_up_branch":             entitydocs.Domain("giveUpWorkBranch", "getWork", "listWrapperClosings"),
+		"given_up_branch":             entitydocs.Domain("giveUpWorkBranch", "sweepStaleBranches", "getWork", "listWrapperClosings"),
 		"entity_acceptance_criterion": entitydocs.Domain("getWork", "putWork", "patchWork"),
 		"entity_comment":              entitydocs.Domain("listWorkComments", "addWorkComment", "editWorkComment", "deleteWorkComment"),
 		"entity_membership":           entitydocs.Domain("getWork", "listProjectWork", "listWork", "listWorkChildren", "createWorkChild"),

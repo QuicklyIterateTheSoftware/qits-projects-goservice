@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 const giveUpSha = "00000000000000000000000000000000000000aa"
@@ -105,5 +106,28 @@ func TestCanKeep(t *testing.T) {
 		if CanKeep(branch, giveUpSha) != want {
 			t.Errorf("%q: not %v", branch, want)
 		}
+	}
+}
+
+func TestUnmergedCommits(t *testing.T) {
+	ctx := context.Background()
+	c, seen := server(t, 200, `{"branch":"x","parent":"main","truncated":false,"commits":[{"hash":"`+giveUpSha+`","date":"2026-11-02T03:04:05+02:00"},{"hash":"b"}]}`)
+	got, err := c.UnmergedCommits(ctx, "qits", "repo", giveUpSha)
+	if err != nil || len(got) != 2 || got[0].Hash != giveUpSha || !got[0].Date.Equal(time.Date(2026, 11, 2, 1, 4, 5, 0, time.UTC)) || !got[1].Date.IsZero() {
+		t.Fatalf("%v %v", got, err)
+	}
+	if want := "GET /githost/api/repositories/repo/commits?branch=" + giveUpSha + "&project=qits"; (*seen)[0] != want {
+		t.Fatalf("asked %s, want %s", (*seen)[0], want)
+	}
+	// None is an answer; the whole history, no list and no JSON are not.
+	for body, ok := range map[string]bool{`{"parent":"main","commits":[]}`: true, `{"parent":null,"commits":[]}`: false, `{"parent":"main"}`: false, `{`: false} {
+		c, _ := server(t, 200, body)
+		if got, err := c.UnmergedCommits(ctx, "p", "r", "b"); ok != (err == nil) || len(got) != 0 {
+			t.Errorf("%s: %v %v", body, got, err)
+		}
+	}
+	c, _ = server(t, 404, `{"error":"no-such-rev"}`)
+	if _, err := c.UnmergedCommits(ctx, "p", "r", "b"); err == nil {
+		t.Error("a 404 passed")
 	}
 }

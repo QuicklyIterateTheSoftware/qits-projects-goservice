@@ -1,0 +1,28 @@
+{
+  "dryRun": false,
+  "repositoriesExamined": 2,
+  "branchesExamined": 3,
+  "removed": [
+    {
+      "project": "contract-00000001",
+      "repository": "contract-service",
+      "branch": "ticket/contract-00000001-1",
+      "item": "contract-00000001-1",
+      "commit": "0000000000000000000000000000000000000001",
+      "lastCommitAt": "2026-01-01T00:00:00Z",
+      "keptRef": "refs/qits/given-up/ticket/contract-00000001-1/0000000000000000000000000000000000000001"
+    }
+  ],
+  "kept": [
+    {
+      "reason": "NO_ITEM",
+      "count": 1
+    },
+    {
+      "reason": "YOUNG",
+      "count": 1
+    }
+  ],
+  "errors": [],
+  "more": false
+}

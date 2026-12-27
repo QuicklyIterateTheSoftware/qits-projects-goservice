@@ -8388,6 +8388,41 @@
       ]
     },
     {
+      "name": "a finished ticket with a stale branch",
+      "slug": "a-finished-ticket-with-a-stale-branch",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "sweepStaleBranches",
+          "method": "POST",
+          "path": "/projects/api/work/stale-branches/sweep",
+          "body": {
+            "dryRun": false
+          },
+          "status": 200,
+          "file": "a-finished-ticket-with-a-stale-branch/sweepStaleBranches.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.removed[*].lastCommitAt"
+            ],
+            "strings": [
+              "$.removed[*].project",
+              "$.removed[*].branch",
+              "$.removed[*].item",
+              "$.removed[*].keptRef"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a ticket with a given-up branch",
       "slug": "a-ticket-with-a-given-up-branch",
       "params": {

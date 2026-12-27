@@ -1981,7 +1981,7 @@ type ProjectWorkWorkspaces struct {
 // GivenUpBranch: A branch of a work item that somebody gave up: its work is never released,
 // the branch is deleted, and the git host keeps its last commit.
 type GivenUpBranch struct {
-	// The repository's name.
+	// The repository's name; <project>/<name> for one of another project than the item's.
 	Repository string `json:"repository"`
 	// The branch, e.g. ticket/qits-100.
 	Branch string `json:"branch"`
@@ -2011,6 +2011,155 @@ type GiveUpBranchRequest struct {
 // GiveUpBranchAnswer: The branch as it is given up now.
 type GiveUpBranchAnswer struct {
 	GivenUp GivenUpBranch `json:"givenUp"`
+}
+
+// StaleBranchSweepRequest: How the platform's clean-up removes the stale branches of finished
+// work items.
+type StaleBranchSweepRequest struct {
+	// true: only say what would go; nothing is changed. A request without it is a 400, so that
+	// nobody removes branches by leaving it out.
+	DryRun *bool `json:"dryRun,omitempty"`
+	// The most branches one call removes; 50 when left out. A dry run names them all.
+	Limit *int32 `json:"limit,omitempty"`
+}
+
+// StaleBranchSweepReport: What one clean-up of stale branches did, or would do. Every
+// examined branch is in removed or counted in kept, but the ones a call before had begun to
+// remove: those are in removed alone.
+type StaleBranchSweepReport struct {
+	DryRun bool `json:"dryRun"`
+	// The repositories whose branches were read, of all projects.
+	RepositoriesExamined int32 `json:"repositoriesExamined"`
+	// Their branches, the main branches left out.
+	BranchesExamined int32 `json:"branchesExamined"`
+	// The branches that were removed, or would be.
+	Removed []StaleBranch `json:"removed"`
+	// How many branches stay, for each reason that applies to any.
+	Kept []KeptBranchCount `json:"kept"`
+	// What could not be read or was refused, the first 20. Those branches stay, and the next call
+	// looks again.
+	Errors []StaleBranchError `json:"errors"`
+	// The call ended before it had looked at every branch: at its limit, at its time (90
+	// seconds), or because the git host did not say what became of a removal. Another call goes
+	// on.
+	More bool `json:"more"`
+}
+
+// StaleBranch is the document's schema.
+type StaleBranch struct {
+	// The slug of the project the repository is in; the item may be of another one.
+	Project string `json:"project"`
+	// The repository's name.
+	Repository string `json:"repository"`
+	Branch     string `json:"branch"`
+	// The qualified id of the work item the branch belongs to by its name.
+	Item string `json:"item"`
+	// The branch's last commit.
+	Commit string `json:"commit"`
+	// When the newest commit that main lacks was committed; null for a branch that a call before
+	// had begun to remove.
+	LastCommitAt Instant `json:"lastCommitAt"`
+	// The ref of the git host that keeps the commit: git fetch origin <keptRef> takes it back.
+	KeptRef string `json:"keptRef"`
+}
+
+// KeptBranchCount is the document's schema.
+type KeptBranchCount struct {
+	Reason KeptBranchReason `json:"reason"`
+	Count  int32            `json:"count"`
+}
+
+// KeptBranchReason: Why a branch stays. NO_ITEM: its name is that of no ticket or epic.
+// AMBIGUOUS_NAME: its name fits items of two projects. MERGED: main has all its commits; the
+// sweep of merged branches takes it. ITEM_OPEN: the item, or one below it, is not DONE or
+// DROPPED. YOUNG: a commit of it is at most 14 days old. OLDER_THAN_ITEM: all its commits are
+// from before the item, so it may be another one's. TAKEN_BACK: it was given up and pushed
+// again, with nothing newer on it. AGENT: an agent works on it. IN_RELEASE: a release request
+// that has not ended carries it. MOVED: it was pushed or removed while the call looked at it.
+// CANNOT_KEEP: the git host cannot be asked whether it keeps the commit of a branch of this
+// name. REFUSED: the git host refuses to delete it. UNREADABLE: something needed to decide
+// could not be read.
+type KeptBranchReason struct{ isKeptBranchReason string }
+
+// The values of KeptBranchReason. There are no others: the zero KeptBranchReason is no value, and is not written.
+var (
+	KeptBranchReasonNoItem        = KeptBranchReason{"NO_ITEM"}
+	KeptBranchReasonAmbiguousName = KeptBranchReason{"AMBIGUOUS_NAME"}
+	KeptBranchReasonMerged        = KeptBranchReason{"MERGED"}
+	KeptBranchReasonItemOpen      = KeptBranchReason{"ITEM_OPEN"}
+	KeptBranchReasonYoung         = KeptBranchReason{"YOUNG"}
+	KeptBranchReasonOlderThanItem = KeptBranchReason{"OLDER_THAN_ITEM"}
+	KeptBranchReasonTakenBack     = KeptBranchReason{"TAKEN_BACK"}
+	KeptBranchReasonAgent         = KeptBranchReason{"AGENT"}
+	KeptBranchReasonInRelease     = KeptBranchReason{"IN_RELEASE"}
+	KeptBranchReasonMoved         = KeptBranchReason{"MOVED"}
+	KeptBranchReasonCannotKeep    = KeptBranchReason{"CANNOT_KEEP"}
+	KeptBranchReasonRefused       = KeptBranchReason{"REFUSED"}
+	KeptBranchReasonUnreadable    = KeptBranchReason{"UNREADABLE"}
+)
+
+// ParseKeptBranchReason is the KeptBranchReason that s names, or an *apicall.EnumError.
+func ParseKeptBranchReason(s string) (KeptBranchReason, error) {
+	switch s {
+	case "NO_ITEM":
+		return KeptBranchReasonNoItem, nil
+	case "AMBIGUOUS_NAME":
+		return KeptBranchReasonAmbiguousName, nil
+	case "MERGED":
+		return KeptBranchReasonMerged, nil
+	case "ITEM_OPEN":
+		return KeptBranchReasonItemOpen, nil
+	case "YOUNG":
+		return KeptBranchReasonYoung, nil
+	case "OLDER_THAN_ITEM":
+		return KeptBranchReasonOlderThanItem, nil
+	case "TAKEN_BACK":
+		return KeptBranchReasonTakenBack, nil
+	case "AGENT":
+		return KeptBranchReasonAgent, nil
+	case "IN_RELEASE":
+		return KeptBranchReasonInRelease, nil
+	case "MOVED":
+		return KeptBranchReasonMoved, nil
+	case "CANNOT_KEEP":
+		return KeptBranchReasonCannotKeep, nil
+	case "REFUSED":
+		return KeptBranchReasonRefused, nil
+	case "UNREADABLE":
+		return KeptBranchReasonUnreadable, nil
+	}
+	return KeptBranchReason{}, &apicall.EnumError{Enum: "KeptBranchReason", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero KeptBranchReason.
+func (e KeptBranchReason) String() string { return e.isKeptBranchReason }
+
+// IsZero reports whether e is no value.
+func (e KeptBranchReason) IsZero() bool { return e == KeptBranchReason{} }
+
+// MarshalText refuses the zero KeptBranchReason.
+func (e KeptBranchReason) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "KeptBranchReason"}
+	}
+	return []byte(e.isKeptBranchReason), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *KeptBranchReason) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseKeptBranchReason(string(text))
+	return err
+}
+
+// StaleBranchError is the document's schema.
+type StaleBranchError struct {
+	// The project's slug.
+	Project string `json:"project"`
+	// The repository's name; null when the project's repositories could not be read.
+	Repository *string `json:"repository"`
+	// The branch; null when the repository's branches could not be read.
+	Branch *string `json:"branch"`
+	Error  string  `json:"error"`
 }
 
 // Refusal: What was refused, in words. error is the refusal's name, where it has one; code
@@ -6962,6 +7111,74 @@ func SetWorkBlocked413(body Refusal) SetWorkBlockedAnswer {
 	return SetWorkBlockedAnswer{apicall.JSON(413, body)}
 }
 
+// OpSweepStaleBranches is the operation sweepStaleBranches.
+var OpSweepStaleBranches = apicall.Operation{ID: "sweepStaleBranches", Pattern: "POST /projects/api/work/stale-branches/sweep"}
+
+// SweepStaleBranchesCall is a call of sweepStaleBranches.
+type SweepStaleBranchesCall struct{ isSweepStaleBranchesCall apicall.Call }
+
+// Body is the call's body, of at most limit bytes.
+func (c SweepStaleBranchesCall) Body(limit int64) (StaleBranchSweepRequest, error) {
+	return apicall.Body[StaleBranchSweepRequest](c.isSweepStaleBranchesCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c SweepStaleBranchesCall) ContentType() string { return c.isSweepStaleBranchesCall.ContentType() }
+
+// SweepStaleBranchesAnswer is an answer of sweepStaleBranches. Only the functions below make one.
+type SweepStaleBranchesAnswer struct{ isSweepStaleBranchesAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a SweepStaleBranchesAnswer) With(name, value string) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{a.isSweepStaleBranchesAnswer.With(name, value)}
+}
+
+// SweepStaleBranches200 answers 200. What was removed, or would be, and why the others stay
+func SweepStaleBranches200(body StaleBranchSweepReport) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(200, body)}
+}
+
+// SweepStaleBranches400 answers 400. No dryRun, or a limit that is not from 1 to 200; nothing
+// is changed
+func SweepStaleBranches400(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(400, body)}
+}
+
+// SweepStaleBranches401 answers 401. Not Authorized
+func SweepStaleBranches401() SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.Empty(401)}
+}
+
+// SweepStaleBranches403 answers 403. Not Allowed
+func SweepStaleBranches403() SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.Empty(403)}
+}
+
+// SweepStaleBranches409 answers 409. SWEEP_RUNNING: another call removes stale branches now;
+// nothing is changed
+func SweepStaleBranches409(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(409, body)}
+}
+
+// SweepStaleBranches413 answers 413. The body is larger than 64 MiB
+func SweepStaleBranches413(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(413, body)}
+}
+
+// SweepStaleBranches502 answers 502. COMMIT_NOT_KEPT: the git host deleted a branch and does
+// not keep its last commit. The call ended at once. The message names the commit, so that it
+// can be pushed back within two weeks, and what was removed before. Do not call again before
+// the git host is repaired
+func SweepStaleBranches502(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(502, body)}
+}
+
+// SweepStaleBranches503 answers 503. qits-workspaces does not say on which branches agents
+// work; nothing is changed
+func SweepStaleBranches503(body Refusal) SweepStaleBranchesAnswer {
+	return SweepStaleBranchesAnswer{apicall.JSON(503, body)}
+}
+
 // OpGiveUpWorkBranch is the operation giveUpWorkBranch.
 var OpGiveUpWorkBranch = apicall.Operation{ID: "giveUpWorkBranch", Pattern: "POST /projects/api/work/{qualifiedId}/given-up-branches"}
 
@@ -9010,6 +9227,9 @@ type WorkControllerEndpoints interface {
 	// SetWorkBlocked answers POST /projects/api/work/{qualifiedId}/blocked.
 	// Block or unblock a work entity
 	SetWorkBlocked(ctx context.Context, call SetWorkBlockedCall) (SetWorkBlockedAnswer, error)
+	// SweepStaleBranches answers POST /projects/api/work/stale-branches/sweep.
+	// Remove the stale branches of finished work items
+	SweepStaleBranches(ctx context.Context, call SweepStaleBranchesCall) (SweepStaleBranchesAnswer, error)
 	// GiveUpWorkBranch answers POST /projects/api/work/{qualifiedId}/given-up-branches.
 	// Give up one branch of a work item
 	GiveUpWorkBranch(ctx context.Context, call GiveUpWorkBranchCall) (GiveUpWorkBranchAnswer, error)
@@ -9055,6 +9275,10 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpSetWorkBlocked.Pattern, gate(OpSetWorkBlocked, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SetWorkBlocked(ctx, SetWorkBlockedCall{c})
 		return a.isSetWorkBlockedAnswer, err
+	}, options...)))
+	mux.Handle(OpSweepStaleBranches.Pattern, gate(OpSweepStaleBranches, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.SweepStaleBranches(ctx, SweepStaleBranchesCall{c})
+		return a.isSweepStaleBranchesAnswer, err
 	}, options...)))
 	mux.Handle(OpGiveUpWorkBranch.Pattern, gate(OpGiveUpWorkBranch, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GiveUpWorkBranch(ctx, GiveUpWorkBranchCall{c})
