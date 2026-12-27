@@ -43,11 +43,15 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
   rules are `internal/wording`. A feature package calls them and never copies them.
 - **Desks and dispatch seams.** The workspace capacity is read through `app.Deps.Capacity` (qits-workspaces since qits-5341), dispatches
   through `app.Deps.Dispatch` and a project's own agents through `desk.Runner` (both qits-workspaces). Never add a timer that prompts a desk (owner
-  ruling). New acting event listeners go in `work.Listeners`.
+  ruling); that the keeper has an old conversation of the desk replaced at rest (qits-5513) is no notification. New acting event listeners go in `work.Listeners`.
 - **Release requests are read through `app.ReleaseRequests`.** Never add release tables; a new
   release read is a method there, answered by qits-release.
 - A Postgres query is SQL compiled by sqlc on pgx (the first feature with tables adds `sqlc.yaml`);
   commit the generated code.
+- **A shipped agent text that changes keeps the one it had on main.** Add that one to its rollout in
+  `internal/agentdefaults`, and the new one's line to `testdata/shipped.txt`. In a merge keep the texts
+  and lines of both branches: each may be released on its own, and a stored text that no rollout knows
+  is never replaced again (qits-5513).
 - Never edit an applied migration; add `V<next>__<name>.sql`.
 - The module path is `qits.<QITS_DOMAIN>/qits-projects-goservice`; the domain is never built into
   addresses, which come from the environment.

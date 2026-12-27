@@ -259,11 +259,16 @@ erDiagram
   %% front_desk: qits.wohlben.eu/qits-projects-goservice/internal/store.FrontDesk (service)
   front_desk {
     text project_id PK, FK "not null"
+    timestamptz conversation_counted_from
     timestamptz created_at "not null"
     text desired "not null"
+    timestamptz end_session_asked_at
+    text end_session_asked_by
+    text end_session_id
     timestamptz last_demand_at
     boolean on_workspaces "not null"
     text session_id
+    timestamptz session_since
   }
   %% given_up_branch: qits.wohlben.eu/qits-projects-goservice/internal/store.GivenUpBranch (service)
   given_up_branch {
@@ -414,6 +419,7 @@ erDiagram
     text front_desk_lifecycle "not null"
     text name "not null"
     jsonb name_sources
+    bigint new_conversation_seconds
     integer release_feature_freeze
     text slug UK "not null"
     jsonb standing_agents "not null"

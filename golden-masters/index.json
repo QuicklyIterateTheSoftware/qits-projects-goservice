@@ -255,6 +255,138 @@
       ]
     },
     {
+      "name": "a desk in a conversation",
+      "slug": "a-desk-in-a-conversation",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-in-a-conversation/getFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-in-a-conversation/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "cancelNewFrontDeskConversation",
+          "method": "DELETE",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-in-a-conversation/cancelNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a desk whose conversation is to be replaced",
+      "slug": "a-desk-whose-conversation-is-to-be-replaced",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-be-replaced/getFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-be-replaced/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "cancelNewFrontDeskConversation",
+          "method": "DELETE",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-be-replaced/cancelNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a desk without a conversation",
+      "slug": "a-desk-without-a-conversation",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 409,
+          "file": "a-desk-without-a-conversation/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a done epic with every task implemented",
       "slug": "a-done-epic-with-every-task-implemented",
       "params": {

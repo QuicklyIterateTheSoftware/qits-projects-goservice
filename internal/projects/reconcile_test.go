@@ -46,6 +46,15 @@ release_requests:
 		{"nulls", "supports_environments: ~\nfront_desk:\n  lifecycle: ~\n  delivery: ~\nrelease_requests:\n  feature_freeze: ~\n",
 			func(c projects.Config) bool { return c.SupportsEnvironments && c.FeatureFreeze == nil }},
 		{"empty delivery", "front_desk:\n  delivery:\n    approves: ~\n", func(c projects.Config) bool { return !c.DeliveryEnabled }},
+		{"a new conversation a day", "front_desk:\n  new_conversation_every: 24h\n", func(c projects.Config) bool {
+			return c.NewConversationSeconds != nil && *c.NewConversationSeconds == 86400
+		}},
+		{"a new conversation an hour", "front_desk:\n  new_conversation_every: 60m\n", func(c projects.Config) bool {
+			return c.NewConversationSeconds != nil && *c.NewConversationSeconds == 3600
+		}},
+		{"no new conversation", "front_desk:\n  new_conversation_every: 0\n", func(c projects.Config) bool { return c.NewConversationSeconds == nil }},
+		{"no new conversation, 0s", "front_desk:\n  new_conversation_every: 0s\n", func(c projects.Config) bool { return c.NewConversationSeconds == nil }},
+		{"a new conversation null", "front_desk:\n  new_conversation_every: ~\n", func(c projects.Config) bool { return c.NewConversationSeconds == nil }},
 		{"standing agents", `
 agents:
   - name: developer
@@ -102,6 +111,12 @@ names:
 		{"front_desk:\n  delivery:\n    start_refined: x", "'front_desk.delivery.start_refined'"},
 		{"front_desk:\n  delivery:\n    approves: x", "'front_desk.delivery.approves'"},
 		{"front_desk:\n  delivery:\n    approves: [nothing]", "'front_desk.delivery.approves'"},
+		{"front_desk:\n  new_conversation_every: 59m", "at least 1h such as 24h (0 turns it off) at 'front_desk.new_conversation_every'"},
+		{"front_desk:\n  new_conversation_every: -24h", "'front_desk.new_conversation_every'"},
+		{"front_desk:\n  new_conversation_every: 24", "'front_desk.new_conversation_every'"},
+		{"front_desk:\n  new_conversation_every: daily", "'front_desk.new_conversation_every'"},
+		{"front_desk:\n  new_conversation_every: ''", "'front_desk.new_conversation_every'"},
+		{"front_desk:\n  new_conversation_every: [24h]", "'front_desk.new_conversation_every'"},
 		{"release_requests: 1", "Expected a mapping at 'release_requests'"},
 		{"release_requests:\n  feature_freeze: 21", "Expected an integer from 0 to 20"},
 		{"release_requests:\n  feature_freeze: x", "Expected an integer from 0 to 20"},
@@ -357,5 +372,46 @@ func TestTheWorkersAreThoseOfThePlatformsProject(t *testing.T) {
 	reconcile(t, env, qits.ID)
 	if got := stored(); got != "" {
 		t.Fatal(got)
+	}
+}
+
+// front_desk.new_conversation_every counts in the project qits only, holds as
+// soon as it is read, and is off again when it is taken out (qits-5513).
+func TestTheNewConversationSetting(t *testing.T) {
+	gh := &testkit.Githost{}
+	var log bytes.Buffer
+	env := testkit.StartWith(t, func(d *app.Deps) {
+		d.Githost = gh
+		d.Log = slog.New(slog.NewTextHandler(&log, nil))
+	})
+	qits, other := create(t, env, "Qits", "qits"), create(t, env, "Other", "other")
+	stored := func(id string) int64 {
+		p, err := store.New(env.Deps.DB).GetProject(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.NewConversationSeconds == nil {
+			return 0
+		}
+		return *p.NewConversationSeconds
+	}
+	const day = "front_desk:\n  new_conversation_every: 24h\n"
+	gh.AddWrapper("other", day)
+	reconcile(t, env, other.ID)
+	if stored(other.ID) != 0 || !strings.Contains(log.String(), "front_desk.new_conversation_every of project.yml is ignored") {
+		t.Fatal(stored(other.ID), log.String())
+	}
+	for _, c := range []struct {
+		file string
+		want int64
+	}{
+		{"", 0}, {day, 86400}, {day + "  lifecycle: SOMETIMES\n", 86400}, {"front_desk:\n  new_conversation_every: 10s\n", 86400},
+		{"front_desk:\n  new_conversation_every: 2h\n", 7200}, {"supports_environments: true\n", 0},
+	} {
+		gh.AddWrapper("qits", c.file)
+		reconcile(t, env, qits.ID)
+		if got := stored(qits.ID); got != c.want {
+			t.Fatalf("%q: %d", c.file, got)
+		}
 	}
 }

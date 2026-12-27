@@ -39,8 +39,9 @@ func find(report []reported, key string) reported {
 // RefinementSessions.apply and NamedAgentHost.onReport): the desk's session, the
 // named agents' sessions and commands, and the session state of each room of
 // every project. A new conversation of the desk is owed its opening message
-// (qits-5515). The report is written in one transaction, and the rooms are
-// hinted after it commits, so a reader never sees it half applied.
+// (qits-5515), and ends the request that asked for it (qits-5513). The report
+// is written in one transaction, and the rooms are hinted after it commits, so
+// a reader never sees it half applied.
 func (s *Service) onReport(ctx context.Context, home string, report []reported) {
 	namesAnAgent := false
 	for _, e := range report {
@@ -48,15 +49,16 @@ func (s *Service) onReport(ctx context.Context, home string, report []reported) 
 	}
 	var moved []int64
 	owed := false
+	now := s.D.Clock()
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		moved = moved[:0]
 		if desk := find(report, frontDeskKey); desk.sessionID != "" {
-			n, err := q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{ProjectID: home, SessionID: &desk.sessionID})
+			n, err := q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{ProjectID: home, SessionID: &desk.sessionID, At: &now})
 			if err != nil {
 				return err
 			}
 			if n > 0 { // another conversation than the one before, or the first
-				if owed, err = desktriggers.OweOpening(ctx, q, home, desk.sessionID, s.D.Clock()); err != nil {
+				if owed, err = desktriggers.OweOpening(ctx, q, home, desk.sessionID, now); err != nil {
 					return err
 				}
 			}
