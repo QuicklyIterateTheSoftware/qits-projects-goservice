@@ -326,6 +326,12 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	for _, p := range projects {
 		s.hint(p, hints.Epics, hints.Tickets)
 	}
+	// As the status API does; what these take too long for, the pass does.
+	for began, i := time.Now(), 0; i < len(done.written) && time.Since(began) < sweepAtMove; i++ {
+		if w := done.written[i]; w.r.Status != w.before && w.r.ReleaseDueAt != nil {
+			s.deliver(ctx, w.r.Entity, deref(by), false)
+		}
+	}
 	byKey := ojson.New()
 	now := s.D.Clock()
 	items := make([]Item, len(done.written))
@@ -665,12 +671,12 @@ func writeEntry(r *row, e *entry, now time.Time) {
 	r.Archetype = a
 	r.Title = deref(e.title)
 	r.Description = blankToNil(e.description)
-	r.Status = deref(blankToNil(e.status))
+	if to := deref(blankToNil(e.status)); to != r.Status {
+		r.Status = to
+		releaseDue(&r.Entity, now)
+	}
 	if r.Status == lifecycle.Dropped {
 		r.PreApprovedBy = nil
-	}
-	if r.Status != lifecycle.Verified {
-		r.ReleaseDueAt = nil
 	}
 	r.TicketType = e.ticketType
 	r.Impetus = blankToNil(e.impetus)

@@ -283,6 +283,19 @@ func TestWhatHoldsAnItemHoldsItsRelease(t *testing.T) {
 	}
 }
 
+// VERIFIED by a transition is VERIFIED by the status API.
+func TestATransitionToVerifiedAsksForTheRelease(t *testing.T) {
+	f, e, id, q := alone(t, "repo-a")
+	f.must(200, "POST", "/work/transition", f.admin, m{q: ticketState("VERIFIED", m{})})
+	if !slices.Equal(e.posts, []string{"repo-a ticket/" + q}) || f.row(id, "release_due_at") == nil {
+		t.Fatalf("asked for %v, said %q", e.posts, f.said(q))
+	}
+	f.must(200, "POST", "/work/transition", f.admin, m{q: ticketState("VERIFYING", m{})})
+	if f.row(id, "release_due_at") != nil {
+		t.Fatal("still due")
+	}
+}
+
 // Passes at once on a small pool: none waits for a connection that another one
 // keeps while it reads.
 func TestPassesAtOnceOnASmallPool(t *testing.T) {
