@@ -928,6 +928,7 @@ func TestWaitsThatWereMetDoNotCount(t *testing.T) {
 	u.pass()
 	u.runs()
 	u.must(200, "PATCH", "/work/"+q, u.admin, m{"needs": []m{{"item": old, "status": "DONE"}}})
+	u.after(time.Minute)
 	for range 2 {
 		u.give(q, nil)
 		u.pass()
