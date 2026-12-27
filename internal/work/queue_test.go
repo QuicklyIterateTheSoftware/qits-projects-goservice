@@ -1414,3 +1414,101 @@ func TestTheDeskHearsOfOthersThatWait(t *testing.T) {
 	u.pass()
 	want(t, len(u.desk(late)), 1)
 }
+
+// An item with a branch external/<id> or external/<id>-…, a live one too and in
+// any project's repository, is of whoever works on it: it is never given out,
+// whatever its status (qits-5552).
+func TestTheQueueLeavesWorkOfOthersAlone(t *testing.T) {
+	for _, status := range []string{"REPORTED", "REFINED", "READY_FOR_DEV", "IMPLEMENTING"} {
+		for branch, steps := range map[string][]string{"external/alpha-1": {"PUSHED", "LIVE"}, "external/alpha-1-sign-in": {"LIVE", "RELEASED"}} {
+			for _, step := range steps {
+				u := queue(t, apigen.WorkQueueModeOn)
+				u.exec(`insert into project (id, name, slug, delivery_start_refined) values ('p-qits', 'qits', 'qits', true)`)
+				q := u.item("alpha", "Of others", "")
+				if status != "REPORTED" {
+					u.moved(status, q)
+				}
+				if status == "REFINED" || status == "IMPLEMENTING" { // only one that an agent had can start
+					u.h.AddAgent(workspaces.LiveAgent{Name: "red-fox-2", Kind: workspaces.KindWork})
+					u.give(q, "red-fox-2")
+					u.give(q, nil)
+				}
+				u.led.at(branch, step) // in a repository of beta
+				u.pass()
+				if u.held() != "" || u.named("next") != "" || u.heldUp(q) != "others work on it, on the branch "+branch+" in beta-b, so it is left to them" {
+					t.Errorf("%s, %s %s: %q %q %q", status, branch, step, u.held(), u.named("next"), u.heldUp(q))
+				}
+				// Without it the item is given out, so nothing else held it.
+				u.led.at(branch, "WITHDRAWN")
+				u.after(11 * time.Minute)
+				u.pass()
+				want(t, u.held(), "worker-1:1")
+			}
+		}
+	}
+}
+
+// The number of an item is no beginning of a longer one, in either direction.
+func TestTheBranchOfALongerNumberIsOfAnotherItem(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 12)
+	u.led.at("external/alpha-10-pact", "LIVE")
+	u.led.at("external/alpha-2", "LIVE")
+	u.led.at("ticket/alpha-3", "LIVE")
+	u.pass()
+	want(t, u.named("heldUp"), "alpha-2 alpha-10")
+	want(t, u.held(), "worker-1:10")
+	want(t, u.holderOf(q[0])+u.holderOf(q[2])+u.holderOf(q[11]), "worker-1worker-1worker-1")
+}
+
+// An answer counts for ten minutes, but before an item is given out it is asked
+// again. Without an answer nothing is given out and no worker is made or ended.
+func TestTheQueueAsksWhetherOthersWorkOnAnItem(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.tickets("alpha", 1)
+	u.pass()
+	u.runs()
+	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+	late := u.tickets("alpha", 2)
+	u.pass()
+	u.led.asked()
+	for range 3 {
+		u.pass()
+	}
+	want(t, u.led.asked(), "")
+	u.led.at("external/"+late[0], "PUSHED")
+	u.sets(m{"perWorker": 10})
+	u.pass()
+	want(t, u.held(), "worker-1:2")
+	want(t, u.holderOf(late[0]), "")
+	want(t, strings.HasPrefix(u.heldUp(late[0]), "others work on it"), true)
+
+	u.moved("VERIFIED", "alpha-1", late[1])
+	u.led.fail(errors.New("down"))
+	fresh := u.tickets("alpha", 2)
+	u.led.asked()
+	u.after(neverRan)
+	u.pass()
+	want(t, u.led.asked(), "external/"+late[0]) // the first that is not answered is the last
+	want(t, u.held(), "")
+	want(t, strings.HasPrefix(u.note(), "It is not known which items others work on, so nothing is given out: "), true)
+	n, _, ended := u.w.Asked()
+	want(t, n, 1)
+	want(t, len(ended), 0)
+	u.led.fail(nil)
+	u.pass()
+	want(t, u.held(), "worker-1:2")
+	want(t, u.holderOf(fresh[0]), "worker-1")
+	want(t, u.note(), "")
+}
+
+// Nor does the trial say that it would give something out.
+func TestTheTrialKnowsNothingOfOthersWithoutAnAnswer(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeDry)
+	u.made("by hand")
+	u.tickets("alpha", 2)
+	u.led.fail(errors.New("down"))
+	u.pass()
+	want(t, len(u.page()["actions"].([]any)), 0)
+	want(t, strings.HasPrefix(u.note(), "It is not known which items others work on"), true)
+}

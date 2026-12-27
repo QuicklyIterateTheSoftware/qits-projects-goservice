@@ -9,9 +9,11 @@
     "newWorkerAt": 0,
     "startAt": "REPORTED"
   },
-  "open": 1,
-  "note": "1 item is in work. The next worker comes when none is.",
-  "items": [
+  "open": 0,
+  "note": "It is not known which items others work on, so nothing is given out: qits-release does not answer, so the assignee could not be checked. Nothing was written; try again.",
+  "items": [],
+  "workers": [],
+  "next": [
     {
       "qualifiedId": "contract-00000001-1",
       "archetype": "TICKET",
@@ -19,24 +21,10 @@
       "status": "REPORTED",
       "priority": 0,
       "returned": false,
-      "holder": "worker-1",
-      "holderId": "00000000-0000-4000-8000-000000000002",
+      "holder": null,
+      "holderId": null,
       "note": null
-    }
-  ],
-  "workers": [
-    {
-      "id": "00000000-0000-4000-8000-000000000002",
-      "name": "worker-1",
-      "state": "WORKING",
-      "open": 1,
-      "had": 1,
-      "note": "it has had its 1 item",
-      "waitsFor": "release request contract-qits-rr-368 to end",
-      "waitsSince": "2026-01-01T00:00:00Z"
-    }
-  ],
-  "next": [
+    },
     {
       "qualifiedId": "contract-00000001-2",
       "archetype": "TICKET",
@@ -49,7 +37,7 @@
       "note": null
     }
   ],
-  "waiting": 1,
+  "waiting": 2,
   "heldUp": [
     {
       "qualifiedId": "contract-00000001-3",
@@ -63,14 +51,5 @@
       "note": "it has a refinement room"
     }
   ],
-  "actions": [
-    {
-      "at": "2026-01-01T00:00:00Z",
-      "text": "contract-00000001-1 (Export the invoices as CSV) is assigned to worker-1."
-    },
-    {
-      "at": "2026-01-01T00:00:00Z",
-      "text": "worker-1 is created: 0 items are in work, and no worker has a free place."
-    }
-  ]
+  "actions": []
 }

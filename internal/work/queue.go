@@ -48,6 +48,9 @@ const (
 	returnsMost   = 3
 	returnsCap    = 6
 	returnsWithin = 24 * time.Hour
+	// othersFor is how long it counts that nobody else works on an item, or who
+	// does: one question for each item in each pass would be too many.
+	othersFor = 10 * time.Minute
 	// queueListMost bounds each list of the page.
 	queueListMost = 50
 )
@@ -184,6 +187,9 @@ type queuePass struct {
 	// order, and left alone.
 	inWork, next []*row
 	heldUp       []apigen.WorkQueueItem
+
+	// halted: it is not known which items others work on, so none is given out.
+	halted bool
 
 	note     string
 	troubles []string
@@ -469,9 +475,14 @@ func (p *queuePass) sort(ctx context.Context, free []*row) error {
 		}
 		return 1
 	})
+	asked := p.memory.Others
+	p.memory.Others = map[string]others{}
 	for _, r := range free {
 		if !p.startable(r, p.needs[r.ID]) {
 			continue
+		}
+		if x, ok := asked[r.ID]; ok {
+			p.memory.Others[r.ID] = x
 		}
 		why, err := p.why(ctx, r, apart[r.ID])
 		if err != nil {
@@ -481,11 +492,41 @@ func (p *queuePass) sort(ctx context.Context, free []*row) error {
 			p.next = append(p.next, r)
 			continue
 		}
-		it := p.item(r)
-		it.Note = &why
-		p.heldUp = append(p.heldUp, it)
+		p.holdUp(r, why)
 	}
 	return nil
+}
+
+func (p *queuePass) holdUp(r *row, why string) {
+	it := p.item(r)
+	it.Note = &why
+	p.heldUp = append(p.heldUp, it)
+}
+
+// ofOthers is the reason to leave r to whoever works on it on a branch
+// external/<id> or external/<id>-…, in any project's repository and a live one
+// too, but none that was withdrawn or given up; "" for none. An answer of
+// qits-release counts for so long. Without one the pass gives out nothing.
+func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) string {
+	if x, ok := p.memory.Others[r.ID]; ok && p.now.Sub(x.At) < counts {
+		return x.Why
+	}
+	if p.halted { // one that does not answer is not asked for each item
+		return ""
+	}
+	branches, err := p.s.externalBranches(ctx, p.name(r), r.ID)
+	if err != nil {
+		p.halted = true
+		p.note = "It is not known which items others work on, so nothing is given out: " + err.Error()
+		return ""
+	}
+	why := ""
+	if len(branches) > 0 {
+		b := branches[0]
+		why = fmt.Sprintf("others work on it, on the branch %s in %s, so it is left to them", b.Branch, b.Repository)
+	}
+	p.memory.Others[r.ID] = others{At: p.now, Why: why}
+	return why
 }
 
 // apart are the reasons to leave items to people, by the item's id: past
@@ -521,6 +562,9 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 		return "it is refined, and the workers may not schedule it: the desk or a person does", nil
 	case apart != "":
 		return apart, nil
+	}
+	if why := p.ofOthers(ctx, r, othersFor); why != "" {
+		return why, nil
 	}
 	often := func(ends []store.ItemHold, most int) bool {
 		return len(ends) >= most && ends[most-1].Until.After(p.now.Add(-returnsWithin))
@@ -642,6 +686,9 @@ func (p *queuePass) giveTo(ctx context.Context, room func(w *queueWorker) bool) 
 // and that worker. An item goes back to who gave it back only for want of another
 // worker and of another item: what replaces it is something else.
 func (p *queuePass) pick(room func(w *queueWorker) bool) (int, *queueWorker) {
+	if p.halted {
+		return 0, nil
+	}
 	var free *queueWorker
 	for _, w := range p.workers {
 		if w.takes() && room(w) {
@@ -672,6 +719,13 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given boo
 	if p.dry() {
 		to.apply(&r.Entity, p.now)
 		return true, nil
+	}
+	// Asked again, as the branch may be new. Not in the transaction: it is a call.
+	if why := p.ofOthers(ctx, r, 0); why != "" || p.halted {
+		if why != "" {
+			p.holdUp(r, why)
+		}
+		return false, nil
 	}
 	var before held
 	err = p.write(ctx, func(q *store.Queries) error {
@@ -726,7 +780,7 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given boo
 // create makes a worker when items wait, none has a place and few are in work, and
 // gives it its first items. While no node has room for one, the others get more.
 func (p *queuePass) create(ctx context.Context) error {
-	if len(p.next) == 0 {
+	if len(p.next) == 0 || p.halted {
 		return nil
 	}
 	if len(p.inWork) > p.set.newWorkerAt {

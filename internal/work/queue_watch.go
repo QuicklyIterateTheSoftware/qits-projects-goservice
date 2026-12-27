@@ -68,6 +68,15 @@ type queueMemory struct {
 	// Still are the items in work with their holders, and since when they are the
 	// same while others wait.
 	Still *still `json:"still,omitempty"`
+	// Others are the items that were asked about at qits-release.
+	Others map[string]others `json:"others,omitempty"`
+}
+
+// others is why an item is left to others who work on it, "" when nobody does,
+// and when that was asked.
+type others struct {
+	At  time.Time `json:"at"`
+	Why string    `json:"why,omitempty"`
 }
 
 type still struct {
