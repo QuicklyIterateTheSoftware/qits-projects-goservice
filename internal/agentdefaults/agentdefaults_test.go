@@ -257,7 +257,8 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 		GuideKey("adhoc"): {"does not tell how it was built", "The desk\n  closes an epic."},
 		ProjectDelivery: {"you close an epic", "An agent of its own for one item is the exception, by the owner's ruling",
 			"Hold no deployment for the owner's approval", "files its issues about it itself",
-			"an agent that seems silent is most often healthy", "only if it did not answer, is not BUSY and",
+			"an agent that seems silent is most often healthy", "`curl -v` through it, as it can print your token",
+			"only if it did not answer, is not BUSY and",
 			"An item with an unmet need is not:"},
 		ProjectAgent: {"never let the one that built an item verify it", "keep its memory use in check"},
 	} {
