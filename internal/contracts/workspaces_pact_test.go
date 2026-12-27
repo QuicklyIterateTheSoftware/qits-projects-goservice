@@ -266,12 +266,13 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		// recorded nowhere, so no pact binds them.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
 			OperationID: "listWorkers", Client: workspacesClient,
-			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].runState"},
+			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].runState", "workers[].workingAt", "workers[].lastActivityAt", "workers[].node"},
 			Exact:    []string{"enabled"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).Workers(ctx, false)
 				if err == nil && (!got.Enabled || len(got.Workers) != 1 || got.Workers[0].ID != op.Params["workerId"] || got.Workers[0].Name == "" ||
-					got.Workers[0].CreatedAt.IsZero()) {
+					got.Workers[0].CreatedAt.IsZero() ||
+					got.Workers[0].WorkingAt == nil || got.Workers[0].LastActivityAt == nil) {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err
@@ -291,6 +292,13 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 			Body: []byte(`{"force":false,"reason":"Its ten items are done."}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				_, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "Its ten items are done.", false)
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("endWorker"), State: "a worker at work",
+			OperationID: "endWorker", Client: workspacesClient, Variant: "by force", Consumes: []string{"id", "name", "state", "createdAt"},
+			Body: []byte(`{"force":true,"reason":"It does not answer."}`), BodyType: "application/json",
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				_, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "It does not answer.", true)
 				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("patchWork"), State: "an agent with a saved prompt draft",

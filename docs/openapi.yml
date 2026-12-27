@@ -9542,6 +9542,10 @@ paths:
         examples:
         - "qits work queue set --mode DRY"
         - "qits work queue set --open 5"
+        args:
+          body.mode: {}
+          body.open: {}
+          body.workersPerWorkspace: {}
       requestBody:
         content:
           application/json:
@@ -9597,7 +9601,7 @@ paths:
         - "qits workers list -o json"
         output:
           rows: workers
-          columns: [name, state, runState, activity, node, createdAt, heldBecause]
+          columns: [id, name, state, runState, activity, node, createdAt, heldBecause]
       responses:
         "200":
           description: "The workers"
@@ -9640,6 +9644,8 @@ paths:
         - "HTTP 409: WORKERS_OFF, NO_SPACE_AVAILABLE or WORKER_NOT_FILLED, with the reason."
         examples:
         - "qits workers create"
+        args:
+          body.requestKey: {}
       requestBody:
         content:
           application/json:
@@ -9711,7 +9717,9 @@ paths:
         - "qits workers end --worker <id>"
         - "qits workers end --worker <id> --force --reason 'It does not answer.'"
         args:
-          workerId: { option: --worker }
+          workerId: { option: --worker, completes: workers list }
+          body.reason: {}
+          body.force: {}
       parameters:
       - name: workerId
         description: "The worker's id, as listWorkers has it."

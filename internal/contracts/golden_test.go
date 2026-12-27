@@ -163,6 +163,9 @@ var finerRules = func() map[string]string {
 	}{
 		{"createPitch", "only a named agent pitches", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
 		{"addPitchVersion", "only the pitch's agent adds a version", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
+		{"setWorkQueue", "of the desks only the platform's; the recorded state has no platform project", []string{caller.DeskAdmin}},
+		{"createWorker", "of the desks only the platform's; the recorded state has no platform project", []string{caller.DeskAdmin}},
+		{"endWorker", "of the desks only the platform's; the recorded state has no platform project", []string{caller.DeskAdmin}},
 		{"archivePitch", "only the pitch's agent archives it without an admin's role", []string{caller.Desk, caller.Agent, caller.System}},
 		{"editWorkComment", "only the comment's author edits it", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Agent}},
 		{"giveUpWorkBranch", "only a person with qits:admin, the item's agent and its project's desk give up a branch; nobody holds the recorded item",

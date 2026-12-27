@@ -1486,6 +1486,68 @@
           "cardinality": "single"
         }
       ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.WorkQueueSetting",
+      "table": "work_queue_setting",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "dto": "WorkQueue",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "setWorkQueue",
+          "method": "PATCH",
+          "path": "/projects/api/work/queue",
+          "dto": "WorkQueue",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.WorkerByHand",
+      "table": "worker_by_hand",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "createWorker",
+          "method": "POST",
+          "path": "/projects/api/workers",
+          "dto": "PlatformWorker",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "endWorker",
+          "method": "POST",
+          "path": "/projects/api/workers/{workerId}/end",
+          "dto": "PlatformWorker",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "dto": "PlatformWorkers",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
     }
   ]
 }

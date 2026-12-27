@@ -865,6 +865,7 @@ func queueAtWork(t testing.TB, b *backend, state string) seeded {
 		t.Fatal(err)
 	}
 	b.env.Bus.Reset()
+	out.params["workerId"] = testkit.HolderID("worker-1")
 	return out
 }
 

@@ -1987,6 +1987,131 @@
         "references": {
           "qits-call": {
             "app": "qits-workspaces-goservice",
+            "operationId": "endWorker"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "operation",
+            "operationId": "endWorker"
+          }
+        }
+      },
+      "description": "endWorker: endWorker by force",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a worker at work",
+          "params": {
+            "workerId": "00000000-0000-4000-8000-0000000000a7"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "force": true,
+            "reason": "It does not answer."
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "path": {
+            "expression": "/workspaces/api/workers/${workerId}/end",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "path": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "method": "POST",
+        "path": "/workspaces/api/workers/00000000-0000-4000-8000-0000000000a7/end"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "createdAt": "2026-01-01T00:00:00Z",
+            "id": "00000000-0000-4000-8000-0000000000a7",
+            "name": "worker-1",
+            "state": "ENDING"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.createdAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
             "operationId": "getProjectAgentLastAnswer"
           },
           "qits-trigger": {
@@ -3127,6 +3252,8 @@
       "response": {
         "body": {
           "content": {
+            "id": "00000000-0000-4000-8000-0000000000a7",
+            "name": "worker-1",
             "state": "ENDING"
           },
           "contentType": "application/json",
@@ -3139,6 +3266,22 @@
         },
         "matchingRules": {
           "body": {
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.state": {
               "combine": "AND",
               "matchers": [
@@ -3201,9 +3344,12 @@
               {
                 "createdAt": "2026-01-01T00:00:00Z",
                 "id": "00000000-0000-4000-8000-0000000000a7",
+                "lastActivityAt": "2026-01-01T00:00:00Z",
                 "name": "worker-1",
+                "node": "lab",
                 "runState": "RUNNING",
-                "state": "WORKING"
+                "state": "WORKING",
+                "workingAt": "2026-01-01T00:00:00Z"
               }
             ]
           },
@@ -3243,7 +3389,23 @@
                 }
               ]
             },
+            "$.workers[*].lastActivityAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.workers[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].node": {
               "combine": "AND",
               "matchers": [
                 {
@@ -3260,6 +3422,14 @@
               ]
             },
             "$.workers[*].state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].workingAt": {
               "combine": "AND",
               "matchers": [
                 {

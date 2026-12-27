@@ -2,6 +2,9 @@
   "mode": "ON",
   "passedAt": "2026-01-01T00:00:00Z",
   "settings": {
+    "workersPerWorkspace": 1,
+    "changedBy": "dana.weber",
+    "changedAt": "2026-01-01T00:00:00Z",
     "open": 1,
     "perWorker": 10,
     "startAt": "REPORTED"

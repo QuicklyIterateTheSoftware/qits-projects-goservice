@@ -1,0 +1,20 @@
+{
+  "mode": "DRY",
+  "passedAt": null,
+  "settings": {
+    "workersPerWorkspace": 2,
+    "changedBy": "dev",
+    "changedAt": "2026-01-01T00:00:00Z",
+    "open": 5,
+    "perWorker": 10,
+    "startAt": "REPORTED"
+  },
+  "open": 0,
+  "note": null,
+  "items": [],
+  "workers": [],
+  "next": [],
+  "waiting": 0,
+  "heldUp": [],
+  "actions": []
+}

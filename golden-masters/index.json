@@ -8544,7 +8544,8 @@
       "name": "a queue with an item in work",
       "slug": "a-queue-with-an-item-in-work",
       "params": {
-        "projectId": "00000000-0000-4000-8000-000000000001"
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
       },
       "dependsOn": [],
       "operations": [
@@ -8558,13 +8559,104 @@
             "ids": [],
             "instants": [
               "$.passedAt",
-              "$.actions[*].at"
+              "$.actions[*].at",
+              "$.settings.changedAt"
             ],
             "strings": [
               "$.items[*].qualifiedId",
               "$.next[*].qualifiedId",
               "$.heldUp[*].qualifiedId",
               "$.actions[*].text"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "setWorkQueue",
+          "method": "PATCH",
+          "path": "/projects/api/work/queue",
+          "body": {
+            "mode": "DRY",
+            "open": 5,
+            "workersPerWorkspace": 2
+          },
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/setWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.settings.changedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/listWorkers.json",
+          "frozen": {
+            "ids": [
+              "$.workers[*].id",
+              "$.workers[*].openItems[*].holderId"
+            ],
+            "instants": [
+              "$.workers[*].createdAt",
+              "$.workers[*].endingAt"
+            ],
+            "strings": [
+              "$.workers[*].openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "createWorker",
+          "method": "POST",
+          "path": "/projects/api/workers",
+          "body": {
+            "requestKey": "page-1"
+          },
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/createWorker.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.openItems[*].holderId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.endingAt"
+            ],
+            "strings": [
+              "$.openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "endWorker",
+          "method": "POST",
+          "path": "/projects/api/workers/{workerId}/end",
+          "body": {
+            "reason": "It is not needed.",
+            "force": false
+          },
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/endWorker.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.openItems[*].holderId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.endingAt"
+            ],
+            "strings": [
+              "$.openItems[*].qualifiedId"
             ],
             "listFilteredTo": null
           }
