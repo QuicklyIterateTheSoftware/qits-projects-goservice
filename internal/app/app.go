@@ -351,6 +351,11 @@ type Released struct {
 	Taken []ItemBranch
 	// Heads are the commits of VerifiedItem.Branches, as they were read.
 	Heads map[ItemBranch]string
+	// Reopened are the withdrawn requests, by qualified id, that this move to
+	// VERIFIED may ask for anew: VerifiedItem.Reopen of the passes after it.
+	Reopened map[ItemBranch]string
+	// Withdrawn are those of Held that a withdrawn request is the reason of.
+	Withdrawn []string
 }
 
 // ItemBranch is a branch of a work item, in the repository with this id.
@@ -393,8 +398,10 @@ type VerifiedItem struct {
 	// VERIFIED, or whose release was asked for since. They are only looked at.
 	Late []ItemBranch
 	// FirstTime are those of Branches that this move is the first one for: a
-	// request that was withdrawn before stays so. A later move asks anew.
+	// request that somebody else than Requester withdrew stays so. A later move asks anew.
 	FirstTime []ItemBranch
+	// Reopen is Released.Reopened of the move.
+	Reopen map[ItemBranch]string
 	// Commits are where Branches were when the item was moved to VERIFIED, as far
 	// as that was read. One that is elsewhere now is like Late.
 	Commits map[ItemBranch]string

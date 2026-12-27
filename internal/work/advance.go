@@ -448,11 +448,7 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 	}
 	epic, due := e.Archetype == apigen.ArchetypeEpic.String(), e.ReleaseDueAt != nil
 	requester := cmp.Or(strings.TrimSpace(by), platformRequester)
-	hold, err := s.releaseHeldBy(ctx, e)
-	if err != nil {
-		s.D.Log.Warn("could not read whether an item's release is held; the next interval asks again", "item", e.ID, "error", err)
-		return false
-	}
+	hold := ""
 	// The pass asks the ledger, and every repository of the git host only when
 	// the move could not, and before it closes a ticket.
 	everywhere := !again
@@ -470,8 +466,12 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 		var ok bool
 		item, answer, ok = s.verifiedItem(ctx, e, again, everywhere)
 		if ok {
-			item.each(func(i *app.VerifiedItem) { i.Again, i.Requester, i.Wait = again, requester, hold != "" })
 			var err error
+			if hold, err = s.releaseHeldBy(ctx, e, &item); err != nil {
+				s.D.Log.Warn("could not read whether an item's release is held; the next interval asks again", "item", e.ID, "error", err)
+				return false
+			}
+			item.each(func(i *app.VerifiedItem) { i.Again, i.Requester, i.Wait = again, requester, hold != "" })
 			if answer, err = s.release(ctx, item); err != nil {
 				s.D.Log.Info("an item is VERIFIED, but the release requests could not be asked for its release", "item", e.ID,
 					"error", err)
@@ -489,6 +489,12 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 	for b, commit := range answer.Heads {
 		if due && !again { // the pass sees what may have been pushed since
 			s.stored(ctx, e, s.q().CommitOfItemReleaseBranch(ctx, store.CommitOfItemReleaseBranchParams{CommitSha: commit, EntityID: e.ID,
+				DueAt: *e.ReleaseDueAt, RepositoryID: b.RepositoryID, Branch: b.Branch}))
+		}
+	}
+	for b, request := range answer.Reopened {
+		if due {
+			s.stored(ctx, e, s.q().ReopenItemReleaseBranch(ctx, store.ReopenItemReleaseBranchParams{Reopens: request, EntityID: e.ID,
 				DueAt: *e.ReleaseDueAt, RepositoryID: b.RepositoryID, Branch: b.Branch}))
 		}
 	}
@@ -535,9 +541,10 @@ func (s Service) stored(ctx context.Context, e store.Entity, err error) {
 }
 
 // sayReleased says on e's thread what became of its release. The pass says a
-// sentence only when the thread does not hold it: the thread is what remembers
-// a failure that was named, across restarts too. What holds the release of an
-// item that is alone, without an agent, goes to its holder and the desk.
+// sentence only when the thread does not hold it since the item was moved to
+// VERIFIED: the thread is what remembers a failure that was named, across
+// restarts too. What holds the release of an item that is alone, without an
+// agent, goes to its holder and the desk; a withdrawn request always to the holder.
 func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Released, author string, again, alone bool) {
 	held := answer.Held
 	parts := []string{}
@@ -551,7 +558,9 @@ func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Rel
 			return
 		}
 		said := func(line string) bool {
-			return slices.ContainsFunc(thread, func(c store.EntityComment) bool { return strings.Contains(c.Body, line) })
+			return slices.ContainsFunc(thread, func(c store.EntityComment) bool {
+				return (e.ReleaseDueAt == nil || !c.CreatedAt.Before(*e.ReleaseDueAt)) && strings.Contains(c.Body, line)
+			})
 		}
 		parts = slices.DeleteFunc(parts, said)
 		held = slices.DeleteFunc(slices.Clone(held), said)
@@ -563,13 +572,14 @@ func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Rel
 	if answer.Failed && len(held) > 0 {
 		parts = append(parts, asksAgain)
 	}
-	if !alone || len(held) == 0 {
+	withdrawn := slices.ContainsFunc(held, func(line string) bool { return slices.Contains(answer.Withdrawn, line) })
+	if !withdrawn && (!alone || len(held) == 0) {
 		s.say(ctx, e, strings.Join(parts, " "), &author)
 		return
 	}
 	var said *toldComment
 	err := s.inTx(ctx, func(q *store.Queries) (err error) {
-		said, err = s.writeToHolder(ctx, q, e, true, strings.Join(parts, " "))
+		said, err = s.writeToHolder(ctx, q, e, alone, strings.Join(parts, " "))
 		return err
 	})
 	if err != nil {

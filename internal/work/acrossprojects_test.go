@@ -1,6 +1,7 @@
 package work_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,8 @@ type estate struct {
 	noFamily bool
 	// changed is when the ledger wrote a row, ended the state of a request that is withdrawn or declined, and commits what the branches are at.
 	changed map[string]time.Time
+	// detail is that of an ended request, one that dana withdrew without it.
+	detail  string
 	ended   map[string]string
 	commits map[string]string
 }
@@ -96,7 +99,7 @@ func (e *estate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, row := range rows(func(row map[string]any) bool { return row["projectId"] == parts[1] || row["repoId"] == parts[1] }) {
 			key := row["repoId"].(string) + " " + row["branch"].(string)
 			if state := e.ended[key]; state != "" {
-				out = append(out, map[string]any{"qualifiedId": row["repoId"].(string) + "-rr-1", "state": state, "detail": "by dana",
+				out = append(out, map[string]any{"qualifiedId": row["repoId"].(string) + "-rr-1", "state": state, "detail": cmp.Or(e.detail, "Withdrawn by dana"),
 					"sources": []any{map[string]any{"name": row["branch"]}}})
 			} else if row["qualifiedId"] != nil {
 				state := "PENDING"
