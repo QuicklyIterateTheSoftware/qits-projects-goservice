@@ -117,7 +117,7 @@ func queueSettings(raw []byte) config.Workers {
 func reportOf(raw []byte, mode apigen.WorkQueueMode) apigen.WorkQueue {
 	var out apigen.WorkQueue
 	if len(raw) == 0 || json.Unmarshal(raw, &out) != nil || out.Mode != mode {
-		return apigen.WorkQueue{Mode: mode, Items: []apigen.WorkQueueItem{}, Workers: []apigen.WorkQueueWorker{},
+		return apigen.WorkQueue{Mode: mode, PassedAt: nil, Settings: settingsOf(config.DefaultWorkers), Open: 0, Note: nil, Waiting: 0, Items: []apigen.WorkQueueItem{}, Workers: []apigen.WorkQueueWorker{},
 			Next: []apigen.WorkQueueItem{}, HeldUp: []apigen.WorkQueueItem{}, Actions: []apigen.WorkQueueAction{}}
 	}
 	return out
@@ -762,7 +762,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 
 func (p *queuePass) item(r *row) apigen.WorkQueueItem {
 	return apigen.WorkQueueItem{QualifiedID: p.name(r), Archetype: r.Archetype, Title: r.Title, Status: r.Status, Priority: r.Priority,
-		Returned: r.ReturnedAt != nil, Holder: r.Assignee, HolderID: r.AssigneeID}
+		Returned: r.ReturnedAt != nil, Holder: r.Assignee, HolderID: r.AssigneeID, Note: nil}
 }
 
 func (p *queuePass) items(rows []*row, most int) []apigen.WorkQueueItem {
@@ -793,7 +793,8 @@ func (p *queuePass) noWork(w *queueWorker) *string {
 func (p *queuePass) report(ctx context.Context) error {
 	out := apigen.WorkQueue{Mode: p.mode, PassedAt: &p.now, Settings: settingsOf(p.set), Open: int32(len(p.inWork)), Note: blankToNil(&p.note),
 		Items: p.items(p.inWork, len(p.inWork)), Workers: []apigen.WorkQueueWorker{}, Next: p.items(p.next, queueListMost),
-		Waiting: int32(len(p.next)), HeldUp: append([]apigen.WorkQueueItem{}, p.heldUp[:min(queueListMost, len(p.heldUp))]...)}
+		Waiting: int32(len(p.next)), HeldUp: append([]apigen.WorkQueueItem{}, p.heldUp[:min(queueListMost, len(p.heldUp))]...),
+		Actions: []apigen.WorkQueueAction{}}
 	for _, w := range p.workers {
 		out.Workers = append(out.Workers, apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, State: w.State, Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w)})
 	}
