@@ -40,7 +40,7 @@ func (s Service) get(ctx context.Context, e store.Entity) (Item, error) {
 	if it.GivenUpBranches, err = s.givenUpOf(ctx, e); err != nil || e.CreatedBy == nil {
 		return it, err
 	}
-	if n := s.authorName(ctx, e.ProjectID, *e.CreatedBy); n != nil {
+	if n := s.creatorName(ctx, e); n != nil {
 		it.CreatedByName = *n
 	}
 	return it, nil
