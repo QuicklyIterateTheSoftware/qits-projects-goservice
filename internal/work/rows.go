@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
@@ -124,6 +125,8 @@ type (
 type need struct {
 	NeedRef
 	id string
+	// branch is the needed branch of a need of that kind.
+	branch app.ItemBranch
 }
 
 // needsOf reads the needs of ids, keyed by the waiting item, in Java's
@@ -165,7 +168,7 @@ func needRef(id, wanted, title, archetype, current string, number int64, slug st
 	case lifecycle.NeedImpossible(archetype, current):
 		n.State, n.Reason = apigen.NeedStateImpossible, "the issue was made obsolete"
 	}
-	return need{n, id}
+	return need{NeedRef: n, id: id}
 }
 
 func unmet(needs []need) int {

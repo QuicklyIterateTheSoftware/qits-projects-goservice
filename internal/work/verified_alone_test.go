@@ -13,6 +13,7 @@ import (
 
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	releaseclient "qits.wohlben.eu/qits-projects-goservice/internal/releases"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -512,5 +513,137 @@ func TestATicketWithoutABranchIsDoneByThePass(t *testing.T) {
 	}
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("closed %d, %s", n, f.status(q))
+	}
+}
+
+// reported gives the item an agent that pushed its branch in repo-a.
+func (f *fixture) reported(id, q string) {
+	f.workspaces().Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id,
+		Branches: []workspaces.Branch{{Repository: testkit.Repo("repo-a"), Branch: "ticket/" + q}}}}
+}
+
+// Who withdrew a request asks anew by the move to VERIFIED, also when a
+// need holds the asking first. What somebody else withdrew, or nobody knows who, holds,
+// and the holder is told, an agent of the item or not.
+func TestTheMoverMayAskForWhatTheyWithdrew(t *testing.T) {
+	for name, c := range map[string]struct {
+		detail string
+		held   bool
+		asked  bool
+	}{
+		"their own":                  {detail: "Withdrawn by dev", asked: true},
+		"their own, asked for later": {detail: "Withdrawn by dev", held: true, asked: true},
+		"somebody else's":            {detail: "Withdrawn by developer"},
+		"with a reason":              {detail: "Waits for a review"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, e, id, q := alone(t, "repo-a")
+			b := "repo-a ticket/" + q
+			f.reported(id, q)
+			f.store(id, "bot", "AGENT", testkit.HolderID("bot"))
+			e.step("WITHDRAWN", b)
+			e.push(b)
+			e.detail = c.detail
+			if c.held {
+				f.must(200, "PATCH", "/work/"+q, f.admin, needing(m{"at": "2099-01-01T00:00:00Z"}))
+			}
+			f.verify(q)
+			if c.held {
+				if len(e.posts) != 0 {
+					t.Fatalf("asked for %v", e.posts)
+				}
+				f.must(200, "PATCH", "/work/"+q, f.admin, needing())
+			}
+			f.pass()
+			said := f.said(q)
+			if c.asked {
+				if !slices.Equal(e.posts, []string{b}) || strings.Contains(strings.Join(said, "\n"), "was withdrawn") {
+					t.Fatalf("asked for %v, said %q", e.posts, said)
+				}
+				e.step("WITHDRAWN", b) // after the move: it holds
+				f.pass()
+				if len(e.posts) != 1 {
+					t.Fatalf("asked again: %v", e.posts)
+				}
+				return
+			}
+			if len(e.posts) != 0 || len(said) != 1 || !strings.HasPrefix(said[0], "@bot Release request `repo-a-rr-1`") {
+				t.Fatalf("asked for %v, said %q", e.posts, said)
+			}
+		})
+	}
+}
+
+// aheadHost counts what these branches add to main.
+type aheadHost struct {
+	oneHost
+	ahead map[string]int
+}
+
+func (h aheadHost) ListBranches(ctx context.Context, slug, name string) ([]githost.Branch, error) {
+	out, err := h.oneHost.ListBranches(ctx, slug, name)
+	for i := range out {
+		if n, ok := h.ahead[out[i].Name]; ok {
+			out[i].Ahead = &n
+		}
+	}
+	return out, err
+}
+
+// A branch that adds nothing to main and never had a request needs none: it
+// holds no DONE. One that adds something does.
+func TestABranchThatAddsNothingHoldsNoDone(t *testing.T) {
+	for ahead, want := range []string{"DONE", "VERIFIED"} {
+		f, e, _, q := alone(t, "repo-a")
+		host := aheadHost{f.env.Deps.Githost.(oneHost), map[string]int{"ticket/" + q + "-part": ahead}}
+		f.env.Deps.Githost = host
+		f.env.Deps.Releases.(*releaseclient.Client).Githost = host
+		e.push("repo-a ticket/"+q+"-part", "repo-b ticket/"+q+"-part")
+		f.verify(q)
+		e.step("LIVE", "repo-a ticket/"+q)
+		f.pass()
+		if f.status(q) != want || ahead == 0 && strings.Contains(strings.Join(f.said(q), "\n"), "-part") {
+			t.Fatalf("%d ahead: %s, said %q", ahead, f.status(q), f.said(q))
+		}
+	}
+}
+
+// An item may need its own branch LIVE: that waits for the release, not the
+// release for it. Another branch still holds it.
+func TestTheNeedOfItsOwnBranchHoldsNoRelease(t *testing.T) {
+	f, e, _, q := alone(t, "repo-a")
+	own := m{"project": "alpha", "repository": "repo-a", "branch": "ticket/" + q}
+	f.must(200, "PATCH", "/work/"+q, f.admin, needing(own))
+	f.verify(q)
+	if !slices.Equal(e.posts, []string{"repo-a ticket/" + q}) || strings.Contains(strings.Join(f.said(q), "\n"), "waits") {
+		t.Fatalf("asked for %v, said %q", e.posts, f.said(q))
+	}
+
+	f, e, _, q = alone(t, "repo-a")
+	own["branch"] = "ticket/" + q
+	e.push("repo-a feature")
+	f.must(200, "PATCH", "/work/"+q, f.admin, needing(own, m{"project": "alpha", "repository": "repo-a", "branch": "feature"}))
+	f.verify(q)
+	if got := last(f.said(q)); len(e.posts) != 0 || !strings.Contains(got, "it needs branch feature") || strings.Contains(got, "branch ticket/") {
+		t.Fatalf("asked for %v, said %q", e.posts, got)
+	}
+}
+
+// What the platform does not ask for is said once for each move to VERIFIED.
+func TestLateWorkIsNamedAfterEveryMove(t *testing.T) {
+	f, e, _, q := alone(t, "repo-a")
+	b := "repo-a ticket/" + q
+	for round := 1; round <= 2; round++ {
+		f.verify(q)
+		e.step("LIVE", b)
+		e.push(b)
+		f.pass()
+		f.pass()
+		if n := strings.Count(strings.Join(f.said(q), "\n"), "The platform does not ask for the release"); n != round || len(e.posts) != round {
+			t.Fatalf("round %d: named %d times, asked for %v", round, n, e.posts)
+		}
+		if round == 1 {
+			f.move(200, q, f.admin, target("VERIFYING"))
+		}
 	}
 }

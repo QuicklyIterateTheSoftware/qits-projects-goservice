@@ -59,7 +59,8 @@ func (s Service) fixedOf(ctx context.Context, e store.Entity, again bool, rows [
 // ledger it is left out: the item stays, and the next pass knows more.
 func (f fixedBranches) split(ctx context.Context, i *app.VerifiedItem) error {
 	found := i.Branches
-	i.Fixed, i.Branches, i.Late, i.FirstTime, i.Commits = true, nil, nil, nil, map[app.ItemBranch]string{}
+	i.Fixed, i.Branches, i.Late, i.FirstTime = true, nil, nil, nil
+	i.Commits, i.Reopen = map[app.ItemBranch]string{}, map[app.ItemBranch]string{}
 	for _, b := range found {
 		r, known := f.stored[b]
 		if !known {
@@ -99,6 +100,9 @@ func (f fixedBranches) split(ctx context.Context, i *app.VerifiedItem) error {
 		if r.CommitSha != nil {
 			i.Commits[b] = *r.CommitSha
 		}
+		if r.Reopens != nil {
+			i.Reopen[b] = *r.Reopens
+		}
 		if !f.before[b] {
 			i.FirstTime = append(i.FirstTime, b)
 		}
@@ -114,8 +118,19 @@ func appendNew(to []app.ItemBranch, b app.ItemBranch) []app.ItemBranch {
 }
 
 // releaseHeldBy is what holds the release of the VERIFIED item e, in words; ""
-// for nothing.
-func (s Service) releaseHeldBy(ctx context.Context, e store.Entity) (string, error) {
+// for nothing. A need that a branch is LIVE which this very release asks for
+// would wait for itself, so it holds nothing.
+func (s Service) releaseHeldBy(ctx context.Context, e store.Entity, item *verifiedItems) (string, error) {
+	asks := map[app.ItemBranch]bool{}
+	item.each(func(i *app.VerifiedItem) {
+		for _, b := range i.Branches {
+			asks[b] = true
+		}
+		if !i.Fixed {
+			asks[app.ItemBranch{RepositoryID: i.WrapperRepositoryID, Branch: i.WrapperBranch}] = true
+		}
+	})
+	delete(asks, app.ItemBranch{}) // the branch of every need of another kind
 	r, err := loadOne(ctx, s.q(), e.ID)
 	if err != nil || r == nil {
 		return "", err
@@ -131,7 +146,7 @@ func (s Service) releaseHeldBy(ctx context.Context, e store.Entity) (string, err
 	if err != nil {
 		return "", err
 	}
-	if open := slices.DeleteFunc(all[e.ID], func(n need) bool { return n.Met }); len(open) > 0 {
+	if open := slices.DeleteFunc(all[e.ID], func(n need) bool { return n.Met || asks[n.branch] }); len(open) > 0 {
 		why = append(why, "it needs "+describeNeeds(open))
 	}
 	return strings.Join(why, ", and "), nil

@@ -373,6 +373,10 @@ values ($1, $2, $3, $4, $5) on conflict do nothing;
 update item_release_branch set commit_sha = @commit_sha::text
 where entity_id = @entity_id and due_at = @due_at and repository_id = @repository_id and branch = @branch and commit_sha is null;
 
+-- name: ReopenItemReleaseBranch :exec
+update item_release_branch set reopens = @reopens::text
+where entity_id = @entity_id and due_at = @due_at and repository_id = @repository_id and branch = @branch;
+
 -- name: TakeItemReleaseBranch :exec
 update item_release_branch set taken_at = now()
 where entity_id = $1 and due_at = $2 and repository_id = $3 and branch = $4 and taken_at is null;
