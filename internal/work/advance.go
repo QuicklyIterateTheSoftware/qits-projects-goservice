@@ -76,7 +76,7 @@ func (s Service) afterTransition(ctx context.Context, moved store.Entity, before
 		}
 		if e.Status == lifecycle.Refined && before == lifecycle.Reported && e.DispatchContinues &&
 			!s.scheduleOnItsPreApproval(ctx, e, by) {
-			s.noteTheFlowWaitsForAPerson(ctx, e, by)
+			s.noteTheFlowWaitsForAPerson(ctx, e)
 		}
 		return
 	}
@@ -91,7 +91,7 @@ func (s Service) afterTransition(ctx context.Context, moved store.Entity, before
 			"item", e.ID, "status", e.Status, "phase", phase)
 	}
 	if e.Status == lifecycle.Implemented || e.Status == lifecycle.Verifying {
-		s.noteTheReleaseThatStandsOpen(ctx, e, t, by)
+		s.noteTheReleaseThatStandsOpen(ctx, e, t)
 	}
 }
 
@@ -119,7 +119,7 @@ func (s Service) handOff(ctx context.Context, e store.Entity, phase string, t ta
 		s.D.Log.Warn("could not read whether an item's agent still holds it, so it is not told the next phase", "item", e.ID,
 			"phase", phase, "error", err)
 		s.say(ctx, e, turnComment(e, phase, t.branch, workspaces.Turn{Outcome: workspaces.CouldNot,
-			Detail: "qits-workspaces did not say whether the item's agent still holds it"}), &by)
+			Detail: "qits-workspaces did not say whether the item's agent still holds it"}), new(platform))
 		return
 	}
 	if taken {
@@ -132,7 +132,7 @@ func (s Service) handOff(ctx context.Context, e store.Entity, phase string, t ta
 		s.D.Log.Debug("an item has no agent, so it starts its phase when somebody dispatches one", "item", e.ID, "phase", phase)
 		return
 	}
-	s.say(ctx, e, turnComment(e, phase, t.branch, turn), &by)
+	s.say(ctx, e, turnComment(e, phase, t.branch, turn), new(platform))
 	if turn.Spoken() {
 		s.startPhase(ctx, e, &by)
 	}
@@ -188,14 +188,14 @@ func (s Service) tellTheAgentToStop(ctx context.Context, e store.Entity, by stri
 	case turn.Outcome == workspaces.NoAgent:
 		return
 	case turn.Spoken():
-		s.say(ctx, e, "Told the agent working on `"+t.branch+"` that `"+named+"` was dropped, and to stop work on it.", &by)
+		s.say(ctx, e, "Told the agent working on `"+t.branch+"` that `"+named+"` was dropped, and to stop work on it.", new(platform))
 	default:
 		detail := ""
 		if strings.TrimSpace(turn.Detail) != "" {
 			detail = ": " + turn.Detail
 		}
 		s.say(ctx, e, "Could not tell an agent on `"+t.branch+"` that `"+named+"` was dropped"+detail+". The "+
-			strings.ToLower(e.Archetype)+" is DROPPED and nothing was told to stop.", &by)
+			strings.ToLower(e.Archetype)+" is DROPPED and nothing was told to stop.", new(platform))
 	}
 }
 
@@ -261,14 +261,14 @@ func (s Service) scheduleOnTheDeskPreApproval(ctx context.Context, e store.Entit
 	if err != nil {
 		s.D.Log.Warn("an item carries the desk's pre-approval, but the delivery settings of the platform's project could not be read",
 			"item", e.ID, "error", err)
-		s.noteTheFlowWaitsForAPerson(ctx, e, by)
+		s.noteTheFlowWaitsForAPerson(ctx, e)
 		return
 	}
 	if !p.DeliveryEnabled || !p.DeliveryStartRefined {
 		if _, err := s.setPreApprovedBy(ctx, e.ID, nil, &by); err != nil {
 			s.D.Log.Warn("the withdrawn desk pre-approval could not be cleared", "item", e.ID, "error", err)
 		}
-		s.noteTheFlowWaitsForAPerson(ctx, e, by)
+		s.noteTheFlowWaitsForAPerson(ctx, e)
 		return
 	}
 	name := deskPreApproval
@@ -287,7 +287,7 @@ func (s Service) scheduleAs(ctx context.Context, e store.Entity, m mover, approv
 	var he *app.HTTPError
 	switch {
 	case errors.As(err, &he) && he.Status == 409:
-		s.say(ctx, e, refused(he.Message), &by)
+		s.say(ctx, e, refused(he.Message), new(platform))
 		return
 	case err != nil:
 		s.D.Log.Warn("a pre-approved item's scheduling failed unexpectedly", "item", e.ID, "approver", approver, "error", err)
@@ -307,11 +307,11 @@ func (s Service) scheduleAs(ctx context.Context, e store.Entity, m mover, approv
 
 // noteTheFlowWaitsForAPerson says a REFINED item's flow waits, when an
 // agent works on it (Java PhaseAdvance.noteTheFlowWaitsForAPerson).
-func (s Service) noteTheFlowWaitsForAPerson(ctx context.Context, e store.Entity, by string) {
+func (s Service) noteTheFlowWaitsForAPerson(ctx context.Context, e store.Entity) {
 	if s.D.Dispatch == nil || theLiveOne(s.agentsOf(ctx, e)) == nil {
 		return
 	}
-	s.say(ctx, e, waitingForSchedule, &by)
+	s.say(ctx, e, waitingForSchedule, new(platform))
 }
 
 // agentsOf are the agents of e, when this service dispatches agents.
@@ -357,7 +357,7 @@ func theLiveOne(agents []workspaces.Agent) *workspaces.Agent {
 // item's branch, after a move back (Java
 // PhaseAdvance.noteTheReleaseThatStandsOpen). The release requests are
 // qits-release's; an unknown answer says nothing.
-func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entity, t target, by string) {
+func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entity, t target) {
 	agent := theLiveOne(s.agentsOf(ctx, e))
 	if agent == nil {
 		return
@@ -388,7 +388,7 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 				where = " in project `" + repos.slug + "`"
 			}
 			s.say(ctx, e, "Release request "+open+" still names `"+b.Branch+"`"+where+" as a source: the release was not withdrawn,"+
-				" and withdrawing or declining it is a person's decision.", &by)
+				" and withdrawing or declining it is a person's decision.", new(platform))
 		}
 	}
 }
@@ -442,10 +442,6 @@ const releaseTime, releaseHeldFor = 4 * time.Minute, 5 * time.Minute
 
 // askForRelease is deliver under the hold on the item.
 func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, again bool) bool {
-	author := by
-	if again {
-		author = platform
-	}
 	epic, due := e.Archetype == apigen.ArchetypeEpic.String(), e.ReleaseDueAt != nil
 	requester := cmp.Or(strings.TrimSpace(by), platformRequester)
 	hold := ""
@@ -521,7 +517,7 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 	if wait {
 		answer.Sentence = strings.TrimSpace(answer.Sentence + " The platform moves this ticket to DONE within the next 10 minutes.")
 	}
-	s.sayReleased(ctx, e, answer, author, again, item.alone && due)
+	s.sayReleased(ctx, e, answer, again, item.alone && due)
 	if epic {
 		if due && !answer.Failed && !answer.Waiting {
 			if err := s.q().ReleaseAsked(ctx, store.ReleaseAskedParams{ID: e.ID, ReleaseDueAt: e.ReleaseDueAt}); err != nil {
@@ -545,7 +541,7 @@ func (s Service) stored(ctx context.Context, e store.Entity, err error) {
 // VERIFIED: the thread is what remembers a failure that was named, across
 // restarts too. What holds the release of an item that is alone, without an
 // agent, goes to its holder and the desk; a withdrawn request always to the holder.
-func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Released, author string, again, alone bool) {
+func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Released, again, alone bool) {
 	held := answer.Held
 	parts := []string{}
 	if answer.Sentence != "" {
@@ -574,7 +570,7 @@ func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Rel
 	}
 	withdrawn := slices.ContainsFunc(held, func(line string) bool { return slices.Contains(answer.Withdrawn, line) })
 	if !withdrawn && (!alone || len(held) == 0) {
-		s.say(ctx, e, strings.Join(parts, " "), &author)
+		s.say(ctx, e, strings.Join(parts, " "), new(platform))
 		return
 	}
 	var said *toldComment
@@ -672,8 +668,10 @@ func endedSentence(branch string, ended app.WrapperEnding) string {
 		return "The wrapper branch `" + branch + "` was deleted, and the last fold of it, in the wrapper release request " +
 			request + ", is already contained in main: nothing of it is left to add. The platform moves this ticket to **DONE**."
 	case "NO_BRANCH":
-		return "No wrapper branch `" + branch + "` exists on the git host and no release request ever carried one, so" +
-			" nothing will be released for this ticket. The platform moves it to **DONE**."
+		id := strings.TrimPrefix(branch, "ticket/")
+		return "The platform looked for branches named `" + branch + "` and `" + app.ExternalBranch(id) + "`, also with a suffix, in all projects:" +
+			" none is left to release. The wrapper repository has no `" + branch + "`, and none of its release requests carried one. The platform" +
+			" moves this ticket to **DONE**."
 	}
 	version := ""
 	if ended.Version != "" {
@@ -726,6 +724,11 @@ func (s Service) ResumeHeld(ctx context.Context) int {
 // qits.projects.wrapper-done.reconcile-every).
 const WrapperDoneInterval = 10 * time.Minute
 
+// WrapperDoneAfterStart is how long after a start the first one runs, so that
+// many deployments in a row do not put it off (qits-5549). Not at once: the
+// services it asks may start at the same time.
+const WrapperDoneAfterStart = 30 * time.Second
+
 // ReconcileVerified is Java TicketWrapperDone.reconcile: every VERIFIED
 // ticket is asked for the release of what no request carries yet, and moved
 // to DONE when nothing of it is left to release. An epic is asked for only
@@ -751,9 +754,15 @@ func (s Service) ReconcileVerified(ctx context.Context) int {
 	return closed
 }
 
-// KeepReconcilingVerified runs ReconcileVerified every interval until ctx
-// ends.
-func (s Service) KeepReconcilingVerified(ctx context.Context, interval time.Duration) {
+// KeepReconcilingVerified runs ReconcileVerified first after the time first,
+// then every interval, until ctx ends.
+func (s Service) KeepReconcilingVerified(ctx context.Context, first, interval time.Duration) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(first):
+		s.ReconcileVerified(ctx)
+	}
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for {

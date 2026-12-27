@@ -379,7 +379,7 @@ func TestTheWrapperDoneReconcile(t *testing.T) {
 			raw, _ := json.Marshal(e.Payload)
 			done = done || e.Name == "EntityTransitioned" && strings.Contains(string(raw), "DONE")
 		}
-		if !done || !strings.HasPrefix(last(f.said(str(a, "qualifiedId"))), "No wrapper branch") {
+		if !done || !strings.HasPrefix(last(f.said(str(a, "qualifiedId"))), "The platform looked for branches") {
 			t.Error("the room goes before its item's DONE is told")
 		}
 	}}
@@ -402,12 +402,12 @@ func TestTheWrapperDoneReconcile(t *testing.T) {
 	if len(rooms.discarded) != 1 || rooms.discarded[0] != f.idOf(a) {
 		t.Fatalf("discarded the rooms of %v", rooms.discarded)
 	}
-	if got := last(f.said(str(a, "qualifiedId"))); !strings.HasPrefix(got, "No wrapper branch `ticket/"+str(a, "qualifiedId")+"` exists") {
+	if got := last(f.said(str(a, "qualifiedId"))); !strings.HasPrefix(got, "The platform looked for branches named `ticket/"+str(a, "qualifiedId")+"` and `external/") {
 		t.Fatalf("said %q", got)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	svc.KeepReconcilingVerified(ctx, 5*time.Millisecond)
+	svc.KeepReconcilingVerified(ctx, time.Millisecond, 5*time.Millisecond)
 	f.env.Deps.DB.Close()
 	if n := svc.ReconcileVerified(context.Background()); n != 0 {
 		t.Fatalf("no database: %d", n)

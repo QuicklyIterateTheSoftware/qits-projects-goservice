@@ -23,6 +23,10 @@ func (f fakeBranches) Repository(context.Context, string) (githost.Repository, e
 	return githost.Repository{}, githost.ErrNotFound
 }
 
+func (fakeBranches) Contains(context.Context, string, string, string, string) (bool, error) {
+	return false, nil
+}
+
 // listed are repositories of an item's project, by id, each named as its id.
 func listed(ids ...string) map[string]string {
 	out := map[string]string{}

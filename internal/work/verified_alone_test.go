@@ -32,6 +32,14 @@ func (h oneHost) ListBranches(ctx context.Context, slug, name string) ([]githost
 	return h.e.ListBranches(ctx, slug, name)
 }
 
+func (h oneHost) Contains(ctx context.Context, slug, name, commit, in string) (bool, error) {
+	return h.e.Contains(ctx, slug, name, commit, in)
+}
+
+func (h oneHost) Repository(ctx context.Context, id string) (githost.Repository, error) {
+	return h.e.Repository(ctx, id)
+}
+
 // alone is across without an agent: the branches are only at the git host and
 // in the ledger.
 func alone(t *testing.T, repos ...string) (f *fixture, e *estate, id, q string) {
@@ -646,4 +654,157 @@ func TestLateWorkIsNamedAfterEveryMove(t *testing.T) {
 			f.move(200, q, f.admin, target("VERIFYING"))
 		}
 	}
+}
+
+// A branch that was deleted while its request went on without it is named once
+// and holds the DONE, until it is there with nothing to release (qits-5549).
+func TestABranchLostOnItsRequestIsNamedOnce(t *testing.T) {
+	for _, state := range []string{"FINALIZED", "WITHDRAWN"} {
+		f, e, _, q := alone(t, "repo-a")
+		key := "repo-a ticket/" + q
+		e.commits[key] = "c1"
+		f.verify(q)
+		e.drop(key, state)
+		f.pass()
+		f.pass()
+		lost := "`ticket/" + q + "` in repository `repo-a` was deleted while release request `repo-a-rr-1` carried it"
+		if n := strings.Count(strings.Join(f.said(q), "\n"), lost); f.status(q) != "VERIFIED" || n != 1 || len(e.posts) != 1 {
+			t.Fatalf("%s: %s, said %q", state, f.status(q), f.said(q))
+		}
+		// As the sentence says: main's commit is pushed as that branch.
+		e.heads[key], e.commits[key] = true, "m"
+		f.env.Deps.Releases.(*releaseclient.Client).Githost = aheadHost{f.env.Deps.Githost.(oneHost), map[string]int{"ticket/" + q: 0}}
+		if n := f.pass(); n != 1 || f.status(q) != "DONE" {
+			t.Fatalf("%s, pushed again: closed %d, said %q", state, n, f.said(q))
+		}
+	}
+}
+
+// One that was deleted after its work came to main by another way is settled.
+func TestABranchDeletedAfterItsWorkCameToMainIsSettled(t *testing.T) {
+	f, e, _, q := alone(t, "repo-a")
+	key := "repo-a ticket/" + q
+	e.commits[key], e.onMain = "c1", []string{"c1"}
+	f.verify(q)
+	e.drop(key, "FINALIZED")
+	if n := f.pass(); n != 1 || f.status(q) != "DONE" || strings.Contains(strings.Join(f.said(q), "\n"), "was deleted while") {
+		t.Fatalf("closed %d, %s, said %q", n, f.status(q), f.said(q))
+	}
+}
+
+// The order of qits-5132: VERIFIED before qits-5420, its agent gone, its branch
+// joined another request and was deleted.
+func TestAnOldTicketWhoseBranchIsLostSaysWhyItStays(t *testing.T) {
+	f, e, id, q := alone(t, "repo-a")
+	key := "repo-a ticket/" + q
+	e.step("JOINED", key)
+	e.drop(key, "FINALIZED")
+	f.set(id, "status", "VERIFIED")
+	f.pass()
+	f.pass()
+	if said := f.said(q); f.status(q) != "VERIFIED" || len(said) != 1 || !strings.Contains(said[0], "was deleted while release request `repo-a-rr-1`") || len(e.posts) != 0 {
+		t.Fatalf("%s, said %q, asked for %v", f.status(q), said, e.posts)
+	}
+}
+
+// A branch external/<id> is somebody else's: it is never asked for, named once
+// while nobody released it, waited for without a word while a request carries
+// it, and done with when it is live or deleted (qits-5549).
+func TestAnExternalBranchHoldsTheTicket(t *testing.T) {
+	for name, over := range map[string]func(e *estate, key string){
+		"live":    func(e *estate, key string) { e.step("LIVE", key) },
+		"deleted": func(e *estate, key string) { delete(e.heads, key) },
+	} {
+		for _, repo := range []string{"repo-a", "repo-b"} {
+			for _, old := range []bool{false, true} {
+				f, e, id, q := alone(t)
+				key := repo + " external/" + q + "-go"
+				e.push(key, repo+" external/"+q+"0") // the other is another item's
+				if old {
+					f.set(id, "status", "VERIFIED")
+				} else {
+					e.missed(key)
+					f.verify(q)
+				}
+				f.pass()
+				f.pass()
+				if all := strings.Join(f.said(q), "\n"); f.status(q) != "VERIFIED" || len(e.posts) != 0 || strings.Count(all, "external/"+q) != 1 ||
+					!strings.Contains(all, "`external/"+q+"-go` in repository `") {
+					t.Fatalf("%s in %s, old %v: %s, asked for %v, said %q", name, repo, old, f.status(q), e.posts, all)
+				}
+				said := len(f.said(q))
+				e.step("JOINED", key)
+				if f.pass(); f.status(q) != "VERIFIED" || len(f.said(q)) != said {
+					t.Fatalf("%s in %s, on its way: %s, said %q", name, repo, f.status(q), f.said(q))
+				}
+				e.step("PUSHED", key)
+				over(e, key)
+				if n := f.pass(); n != 1 || f.status(q) != "DONE" || len(e.posts) != 0 {
+					t.Fatalf("%s in %s, old %v: closed %d, said %q", name, repo, old, n, f.said(q))
+				}
+			}
+		}
+	}
+}
+
+// An agent's report of an external branch does not say it a second time.
+func TestAnExternalBranchOfAnAgentIsNamedOnce(t *testing.T) {
+	f, e, id, q := alone(t)
+	e.push("repo-a external/" + q)
+	f.workspaces().Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id,
+		Branches: []workspaces.Branch{{Repository: testkit.Repo("repo-a"), Branch: "external/" + q}}}}
+	f.verify(q)
+	f.pass()
+	if all := strings.Join(f.said(q), "\n"); strings.Count(all, "external/"+q) != 1 || strings.Contains(all, "outside this item's scope") {
+		t.Fatalf("said %q", all)
+	}
+}
+
+// The first pass comes soon after a start, not after the interval (qits-5549).
+func TestThePassRunsSoonAfterAStart(t *testing.T) {
+	if work.WrapperDoneAfterStart > time.Minute {
+		t.Fatal(work.WrapperDoneAfterStart)
+	}
+	f, _, _, q := alone(t)
+	f.verify(q)
+	ctx, stop := context.WithCancel(context.Background())
+	var pass sync.WaitGroup
+	pass.Go(func() { work.Service{D: f.env.Deps}.KeepReconcilingVerified(ctx, time.Millisecond, time.Hour) })
+	for end := time.Now().Add(10 * time.Second); f.status(q) != "DONE" && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	stop()
+	pass.Wait()
+	if f.status(q) != "DONE" {
+		t.Fatalf("%s, said %q", f.status(q), f.said(q))
+	}
+}
+
+// What the platform says of the release and of the phases is its own, whoever
+// moved the item (qits-5549).
+func TestThePlatformSignsItsOwnSentences(t *testing.T) {
+	signed := func(f *fixture, q, start string) {
+		t.Helper()
+		for _, e := range f.must(200, "GET", "/work/"+q+"/comments", f.admin, nil)["entries"].([]any) {
+			if c := comment(e.(m)); strings.HasPrefix(str(c, "body"), start) {
+				if str(c, "author") != "qits-projects" {
+					t.Fatalf("%q is signed by %v", str(c, "body"), c["author"])
+				}
+				return
+			}
+		}
+		t.Fatalf("no %q in %q", start, f.said(q))
+	}
+	f, _, _, q := alone(t, "repo-a")
+	f.verify(q)
+	signed(f, q, "Asked qits-release to release")
+
+	f, ws, _ := dispatching(t)
+	tk := f.ticket("alpha", "Fix it")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
+	f.set(id, "status", "IMPLEMENTING")
+	f.set(id, "dispatch_continues", true)
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id}}
+	f.move(200, q, f.admin, target("IMPLEMENTED"))
+	signed(f, q, "Started the verify phase")
 }

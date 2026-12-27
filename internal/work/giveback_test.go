@@ -238,3 +238,23 @@ func TestWhoFilesAnIssue(t *testing.T) {
 		t.Fatal(code, got)
 	}
 }
+
+// An item at an end waits for no holder; one that is taken up again does
+// (qits-5549).
+func TestAnItemAtAnEndIsNotReturned(t *testing.T) {
+	o, _ := bots(t)
+	q := o.item("alpha", "One", "bot")
+	id := o.idOf(o.read(q))
+	o.exec("update entity set assignee = null, assignee_type = null, assignee_id = null, returned_at = now() where id = $1", id)
+	for status, returned := range map[string]bool{"IMPLEMENTING": true, "DONE": false, "DROPPED": false} {
+		o.set(id, "status", status)
+		if o.isReturned(q) != returned {
+			t.Errorf("%s: %v", status, !returned)
+		}
+		for _, e := range o.must(200, "GET", "/projects/alpha/work", o.admin, nil)["entities"].([]any) {
+			if s := e.(m); str(s, "qualifiedId") == q && (str(s, "returnedAt") != "") != returned {
+				t.Errorf("%s in the list: %v", status, s["returnedAt"])
+			}
+		}
+	}
+}

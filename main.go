@@ -215,8 +215,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// again without its event being heard, now and every 5 minutes.
 	go work.Service{D: d}.KeepGivenUp(ctx, work.GivenUpInterval)
 	// The floor under the wrapper-endings listener: VERIFIED tickets
-	// whose wrapper release ended, every 10 minutes.
-	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneInterval)
+	// whose wrapper release ended, soon after the start and every 10 minutes.
+	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneAfterStart, work.WrapperDoneInterval)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)

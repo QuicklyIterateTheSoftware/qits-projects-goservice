@@ -460,7 +460,7 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   the thread stay as they are.
 - **The mark of a returned item** (`entity.returned_at`, `returnedAt` of an item and a list entry): an open
   item whose agent left it, was ended on purpose or was taken off, has it until somebody holds the item
-  again. It clears what the item says of its agent's wait, and later reports of that wait are ignored.
+  again. A closed item does not show it (qits-5549). It clears what the item says of its agent's wait, and later reports of that wait are ignored.
   An item that a person held gets none. No list is sorted by it yet (qits-5422).
 - **Taking over** (qits-5035, qits-5133): a PATCH, a PUT or a transition that gives a held item to
   somebody else, or to nobody, says that it means to, whoever writes, the holder too. The query parameter
@@ -508,7 +508,7 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   REFINED resumes when they are met (on the needs write, the met need's move, and once at start);
   a VERIFIED item asks for its release, and a VERIFIED ticket with nothing left to release moves to
   DONE (qits-4666). A failure to ask keeps it VERIFIED and is named on its thread once; the
-  wrapper-done reconcile (every 10 minutes) asks again, for an epic only until it was asked for. A
+  wrapper-done reconcile (30 seconds after a start, then every 10 minutes) asks again, for an epic only until it was asked for. A
   refusal of qits-release's, a withdrawn request and a branch no agent reported are named once too:
   they wait for a person. A move back to IMPLEMENTED or VERIFYING names the release request still open.
 - **The release needs no agent of the item** (qits-5420). A move to VERIFIED, by the status API or a whole
@@ -532,6 +532,15 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   VERIFIED anew. One withdrawn before the first move to VERIFIED holds at that move too, unless the one who
   makes the move withdrew it. qits-release names who did only where no reason was given: with a reason it holds.
   A branch that adds nothing to main and never had a request needs none.
+- **A branch taken off its request** (qits-5549). The ledger's row stays, so the request itself is read: when it
+  does not carry the branch, the branch is not on its way. Deleted, it is settled when main has the commit it
+  was VERIFIED with; else it is named once to the holder and holds the DONE, as nothing shows that its work is on
+  main. There again, it is judged like any other: main's commit pushed as that branch lets the ticket go on.
+- **Branches of others** (qits-5549): `external/<id>` and `external/<id>-…`, in every project, are of a person or
+  an ad-hoc agent. The platform never asks for their release. An unreleased one holds a ticket's DONE and is
+  named once; one on a release request is waited for without a word; a deleted one holds nothing. Of an epic,
+  which a person closes, they are not looked at.
+- **The platform's name** (`qits-projects`) is on all it says of the release and of the phases, whoever moved the item.
 - **What holds the release**: the tag `reserved for human`, a block, and a need that is not met, also for
   what an agent reported; but not the need that a branch is LIVE which this release asks for. The thread says so once, and the pass asks when it is over. For an item without an
   agent, what else is in the way goes to its holder and `@desk`, and a ticket with nothing to release is
@@ -643,7 +652,7 @@ itself needs nothing. When the last need of a returned item is met, `@desk` hear
 (qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
 wrapper repository (`<slug>-<slug>`) of any project moves that VERIFIED ticket to DONE, unless another
 branch of it is left to release, in any project, or its agent is not finished (the reconcile closes
-it then). It starts at the head of the log; the wrapper-done reconcile (every 10 minutes) is the floor under it.
+it then). It starts at the head of the log; the wrapper-done reconcile (30 seconds after a start, then every 10 minutes) is the floor under it.
 
 **Seams.**
 
