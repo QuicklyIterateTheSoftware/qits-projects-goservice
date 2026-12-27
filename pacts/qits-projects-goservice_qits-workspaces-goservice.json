@@ -2859,7 +2859,8 @@
               {
                 "branches": [
                   {
-                    "branch": "ticket/contract-00000001-9-totals"
+                    "branch": "ticket/contract-00000001-9-totals",
+                    "pushedAt": "2026-01-01T00:00:00Z"
                   }
                 ],
                 "wrapperBranch": "ticket/contract-00000001-9"
@@ -2900,6 +2901,15 @@
               "matchers": [
                 {
                   "match": "type"
+                }
+              ]
+            },
+            "$.agents[*].branches[*].pushedAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
                 }
               ]
             },

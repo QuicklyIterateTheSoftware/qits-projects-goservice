@@ -212,6 +212,18 @@ func TestABranchThatIsNotStaleStays(t *testing.T) {
 	}
 }
 
+// An agent with a name lives on for months: what it pushed long ago is not its work any more.
+func TestABranchThatAnActiveAgentPushedLongAgoGoes(t *testing.T) {
+	s := withStale(t)
+	pushed, active := s.now.Add(-13*day), "ACTIVE"
+	s.ws.Agents = []workspaces.Agent{{AgentID: "a", Item: "beta-9", State: &active, Branches: []workspaces.Branch{{Branch: "ticket/alpha-1", PushedAt: &pushed}}}}
+	s.stays("AGENT")
+	pushed = s.now.Add(-15 * day)
+	if removed, kept, _ := s.swept(m{"dryRun": false}); len(removed) != 1 || len(kept) != 0 {
+		t.Fatalf("removed %v kept %v", removed, kept)
+	}
+}
+
 func (f *fixture) exec(sql string, args ...any) {
 	f.t.Helper()
 	if _, err := f.env.Deps.DB.Exec(context.Background(), sql, args...); err != nil {

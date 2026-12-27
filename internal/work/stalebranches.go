@@ -163,7 +163,7 @@ func (w *staleSweep) run(ctx context.Context) error {
 	for _, p := range projects {
 		w.projects[p.Slug] = p
 	}
-	if w.agents, err = w.D.Agents().AgentBranches(ctx); err != nil {
+	if w.agents, err = w.D.Agents().AgentBranches(ctx, w.D.Clock().Add(-StaleAfter)); err != nil {
 		return w.notAnswered(ctx, err, "qits-workspaces does not say on which branches agents work. Nothing was changed; try again.")
 	}
 	var repos []staleRepository

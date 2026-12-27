@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -75,18 +76,20 @@ func TestAgentByID(t *testing.T) {
 
 func TestAgentBranches(t *testing.T) {
 	f := &fake{}
-	reply := answer(200, `{"agents":[{"agentId":"a1","state":"ACTIVE","wrapperBranch":"ticket/a-1","branches":[{"repositoryId":"r","branch":"ticket/a-1-fix"}]},`+
+	reply := answer(200, `{"agents":[{"agentId":"a1","state":"ACTIVE","wrapperBranch":"ticket/a-1","branches":[{"repositoryId":"r","branch":"ticket/a-1-fix"},`+
+		`{"branch":"ticket/a-2","pushedAt":"2026-12-02T00:00:00Z"},{"branch":"ticket/a-3","pushedAt":"2026-12-01T00:00:00Z"},{"branch":"ticket/a-4","pushedAt":null}]},`+
 		`{"agentId":"a2","state":"ACTIVE","kind":"STANDING","wrapperBranch":null}]}`)
 	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
 		"GET /workspaces/api/agents": func(w http.ResponseWriter, r *http.Request) { reply(w, r) },
 	})
-	got, err := c.AgentBranches(t.Context())
-	if err != nil || len(got) != 2 || !got["ticket/a-1"] || !got["ticket/a-1-fix"] || f.seen[0] != "/workspaces/api/agents?state=ACTIVE " {
+	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	got, err := c.AgentBranches(t.Context(), since)
+	if err != nil || len(got) != 4 || !got["ticket/a-1"] || !got["ticket/a-1-fix"] || !got["ticket/a-2"] || !got["ticket/a-4"] || f.seen[0] != "/workspaces/api/agents?state=ACTIVE " {
 		t.Fatalf("%v %v, asked %q", got, err, f.seen)
 	}
 	for _, r := range []func(http.ResponseWriter, *http.Request){answer(200, `{}`), answer(200, `nope`), answer(503, `down`)} {
 		reply = r
-		if got, err := c.AgentBranches(t.Context()); err == nil {
+		if got, err := c.AgentBranches(t.Context(), since); err == nil {
 			t.Errorf("no error, but %v", got)
 		}
 	}

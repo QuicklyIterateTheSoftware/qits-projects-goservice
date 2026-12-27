@@ -535,6 +535,7 @@ main lacks commits of the branch, and the newest of these is more than 14 days o
   `errors` names what could not be read. An epic with an item below it that is not DONE or DROPPED is
   open. A name that fits items of two projects is nobody's. An ACTIVE agent of any project on a branch
   of that name keeps it, whatever its repository, and so does an agent of the item that has not finished.
+  A branch that an ACTIVE agent only pushed counts for 14 days after that push: a named agent lives for months.
 - **The date** is the newest committer date of all commits that main lacks. The git host tells neither
   the author's date nor when a commit was pushed. A date ahead of this service's clock is young. A branch
   whose commits are all older than its item stays (a slug and its numbers can be used again), and so does

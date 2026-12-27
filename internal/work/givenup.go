@@ -460,7 +460,7 @@ func (s Service) notKept(ctx context.Context, e store.Entity, b store.GivenUpBra
 }
 
 func givenUpComment(b store.GivenUpBranch) string {
-	return fmt.Sprintf("Gave up branch `%s` of repository `%s`: its work is not released. The branch is deleted; the git host keeps its last commit %s.\n\n"+
+	return fmt.Sprintf("Gave up branch `%s` of repository `%s`: the platform does not release it. The branch is deleted; the git host keeps its last commit %s.\n\n"+
 		"Reason: %s\n\n"+
 		"To take it back, in a clone of `%s`:\n\n```\ngit fetch origin %s\ngit push origin FETCH_HEAD:refs/heads/%s\n```",
 		b.Branch, b.Repository, b.CommitSha, b.Reason, b.Repository, githost.KeptRef(b.Branch, b.CommitSha), b.Branch)

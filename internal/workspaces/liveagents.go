@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // LiveAgent is an agent as one a work item can be assigned to (qits-5034).
@@ -58,12 +59,15 @@ func (c *Client) LiveAgents(ctx context.Context, projectSlug string) ([]LiveAgen
 }
 
 // AgentBranches are the names of the branches that the ACTIVE agents of every
-// project and kind stand on or pushed, whatever the repository.
-func (c *Client) AgentBranches(ctx context.Context) (map[string]bool, error) {
+// project and kind stand on, or pushed after since, whatever the repository. An
+// agent with a name lives for months and keeps the record of every branch it
+// ever pushed. A push without a time counts.
+func (c *Client) AgentBranches(ctx context.Context, since time.Time) (map[string]bool, error) {
 	agents, err := activeAgents[struct {
 		WrapperBranch string `json:"wrapperBranch"`
 		Branches      []struct {
-			Branch string `json:"branch"`
+			Branch   string     `json:"branch"`
+			PushedAt *time.Time `json:"pushedAt"`
 		} `json:"branches"`
 	}](ctx, c, "")
 	if err != nil {
@@ -73,7 +77,9 @@ func (c *Client) AgentBranches(ctx context.Context) (map[string]bool, error) {
 	for _, a := range agents {
 		out[a.WrapperBranch] = true
 		for _, b := range a.Branches {
-			out[b.Branch] = true
+			if b.PushedAt == nil || b.PushedAt.After(since) {
+				out[b.Branch] = true
+			}
 		}
 	}
 	delete(out, "")

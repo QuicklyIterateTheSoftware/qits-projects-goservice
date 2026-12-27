@@ -153,8 +153,8 @@ type Workspaces interface {
 	// answer it did not get.
 	ReadAgents(ctx context.Context, items []workspaces.Item) ([]workspaces.Agent, error)
 	// AgentBranches are the names of the branches that the ACTIVE agents of
-	// every project stand on or pushed.
-	AgentBranches(ctx context.Context) (map[string]bool, error)
+	// every project stand on, or pushed after since.
+	AgentBranches(ctx context.Context, since time.Time) (map[string]bool, error)
 	// WorkOf is the work item an agent works on, by its qualified id or its
 	// technical one; "" when not known.
 	WorkOf(ctx context.Context, agentID string) string
@@ -296,7 +296,7 @@ func (NoWorkspaces) ReadAgents(context.Context, []workspaces.Item) ([]workspaces
 }
 
 // AgentBranches is an error: nobody can say.
-func (NoWorkspaces) AgentBranches(context.Context) (map[string]bool, error) {
+func (NoWorkspaces) AgentBranches(context.Context, time.Time) (map[string]bool, error) {
 	return nil, errors.New("qits-workspaces is not configured")
 }
 

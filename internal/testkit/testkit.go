@@ -783,7 +783,7 @@ func (w *Workspaces) WorkOf(_ context.Context, agentID string) string {
 }
 
 // AgentBranches answers the branches of the ACTIVE ones of Agents, or AgentsErr.
-func (w *Workspaces) AgentBranches(context.Context) (map[string]bool, error) {
+func (w *Workspaces) AgentBranches(_ context.Context, since time.Time) (map[string]bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	out := map[string]bool{}
@@ -795,7 +795,9 @@ func (w *Workspaces) AgentBranches(context.Context) (map[string]bool, error) {
 			out[*a.WrapperBranch] = true
 		}
 		for _, b := range a.Branches {
-			out[b.Branch] = true
+			if b.PushedAt == nil || b.PushedAt.After(since) {
+				out[b.Branch] = true
+			}
 		}
 	}
 	return out, w.AgentsErr
