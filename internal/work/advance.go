@@ -395,55 +395,101 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 
 // deliver asks for the release of a VERIFIED item's branches (Java
 // PhaseAdvance.releaseAgentBranches) and moves a ticket to DONE once nothing
-// of it is left to release (qits-4666). again is the periodic pass: it asks
-// for what no request carries yet, and says only what the thread does not
-// say. It answers whether the item was closed.
+// of it is left to release (qits-4666). It needs no agent of the item
+// (qits-5420). again is the periodic pass: it asks for what no request carries
+// yet, and says only what the thread does not say. It answers whether the item
+// was closed.
 //
-// With no dispatch or no release requests wired, it does nothing, as Java
-// says nothing when it has no agent lookup (PhaseAdvance.java line 1125):
-// there is nobody to ask.
-func (s Service) deliver(ctx context.Context, e store.Entity, by string, again bool) bool {
-	if s.D.Dispatch == nil || s.D.Releases == nil {
+// One replica at a time does it for an item. qits-release puts a branch that is
+// asked for twice on the one open request; the lock is for the rest: a request
+// that ends between the read and the asking, and what the thread is told.
+func (s Service) deliver(ctx context.Context, listed store.Entity, by string, again bool) (closed bool) {
+	if s.D.Releases == nil {
 		return false
 	}
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		// This transaction holds the lock alone; every write has its own.
+		mine, err := q.TryItemRelease(ctx, listed.ID)
+		if err != nil {
+			return err
+		}
+		if !mine {
+			s.D.Log.Info("the release of an item is asked for by another one now", "item", listed.ID)
+			return nil
+		}
+		e, err := s.q().GetEntity(ctx, listed.ID)
+		if err != nil || e.Status != lifecycle.Verified {
+			return err // moved on, or closed by the one before
+		}
+		closed = s.askForRelease(ctx, e, by, again)
+		return nil
+	})
+	if err != nil {
+		s.D.Log.Warn("the release of a VERIFIED item could not be looked at; the next interval asks again", "item", listed.ID, "error", err)
+	}
+	return closed
+}
+
+// askForRelease is deliver under the item's lock.
+func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, again bool) bool {
 	author := by
 	if again {
 		author = platform
 	}
-	item, answer, ok := s.verifiedItem(ctx, e)
-	if item.own.ReadOnly && !again {
-		text := "No agent is working on this " + strings.ToLower(e.Archetype) + ", so no release was asked for."
-		if e.Archetype == apigen.ArchetypeTicket.String() {
-			text = "No agent is working on this ticket, so no release was asked for. With no wrapper branch, the platform" +
-				" moves it to DONE about 15 minutes from now."
+	epic, due := e.Archetype == apigen.ArchetypeEpic.String(), e.ReleaseDueAt != nil
+	requester := cmp.Or(strings.TrimSpace(by), platformRequester)
+	// The pass over a ticket asks the ledger, and every repository of the git
+	// host only before it closes the ticket.
+	everywhere := !again || epic
+	var item verifiedItems
+	var answer app.Released
+	for {
+		var ok bool
+		item, answer, ok = s.verifiedItem(ctx, e, everywhere)
+		if ok {
+			item.each(func(i *app.VerifiedItem) { i.Again, i.Requester = again, requester })
+			var err error
+			if answer, err = s.release(ctx, item); err != nil {
+				s.D.Log.Info("an item is VERIFIED, but the release requests could not be asked for its release", "item", e.ID,
+					"error", err)
+				return false
+			}
 		}
-		s.say(ctx, e, text, &author)
-		if e.Archetype != apigen.ArchetypeTicket.String() {
-			return false
+		if !answer.NothingToRelease || everywhere || !due {
+			break
 		}
+		everywhere = true
 	}
-	if ok {
-		requester := cmp.Or(strings.TrimSpace(by), platformRequester)
-		item.each(func(i *app.VerifiedItem) { i.Again, i.Requester = again, requester })
-		var err error
-		if answer, err = s.release(ctx, item); err != nil {
-			s.D.Log.Info("an item is VERIFIED, but the release requests could not be asked for its release", "item", e.ID,
-				"error", err)
-			return false
-		}
+	if answer.NothingToRelease && item.agents != nil && again && !epic {
+		answer = app.Released{Failed: true, Cause: item.agents, Held: []string{"Nothing is left to release, but the agents of this ticket could" +
+			" not be read from qits-workspaces, so it is not moved to DONE."}}
 	}
 	if answer.Failed {
 		s.D.Log.Warn("the release of a VERIFIED item could not be asked for; the next interval asks again", "item", e.ID,
 			"held", answer.Held, "error", answer.Cause)
 	}
-	s.sayReleased(ctx, e, answer, author, again)
-	return answer.NothingToRelease && s.closeDelivered(ctx, e, item.others)
+	// Whoever verified an item that has no agent may still be at it.
+	wait := item.alone && !again && answer.NothingToRelease && !epic
+	if wait {
+		answer.Sentence = strings.TrimSpace(answer.Sentence + " The platform moves this ticket to DONE within the next 10 minutes.")
+	}
+	s.sayReleased(ctx, e, answer, author, again, item.alone && due)
+	if epic {
+		if due && !answer.Failed {
+			if err := s.q().ReleaseAsked(ctx, store.ReleaseAskedParams{ID: e.ID, ReleaseDueAt: e.ReleaseDueAt}); err != nil {
+				s.D.Log.Warn("could not store that an epic's release was asked for; the next interval asks again", "epic", e.ID, "error", err)
+			}
+		}
+		return false
+	}
+	return answer.NothingToRelease && !wait && s.closeDelivered(ctx, e, item.others)
 }
 
 // sayReleased says on e's thread what became of its release. The pass says a
 // sentence only when the thread does not hold it: the thread is what remembers
-// a failure that was named, across restarts too.
-func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Released, author string, again bool) {
+// a failure that was named, across restarts too. What holds the release of an
+// item that is alone, without an agent, goes to its holder and the desk.
+func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Released, author string, again, alone bool) {
 	held := answer.Held
 	parts := []string{}
 	if answer.Sentence != "" {
@@ -468,7 +514,20 @@ func (s Service) sayReleased(ctx context.Context, e store.Entity, answer app.Rel
 	if answer.Failed && len(held) > 0 {
 		parts = append(parts, asksAgain)
 	}
-	s.say(ctx, e, strings.Join(parts, " "), &author)
+	if !alone || len(held) == 0 {
+		s.say(ctx, e, strings.Join(parts, " "), &author)
+		return
+	}
+	var said *toldComment
+	err := s.inTx(ctx, func(q *store.Queries) (err error) {
+		said, err = s.writeToHolder(ctx, q, e, true, strings.Join(parts, " "))
+		return err
+	})
+	if err != nil {
+		s.D.Log.Warn("could not say on an item's thread what holds its release", "item", e.ID, "error", err)
+		return
+	}
+	s.announce(ctx, said)
 }
 
 // closeDelivered moves a VERIFIED ticket that has nothing left to release to

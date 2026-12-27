@@ -483,7 +483,7 @@ func listEntity(e store.ListProjectEntityRowsRow) store.Entity {
 		SupersededByEntityID: e.SupersededByEntityID, Outcome: e.Outcome, RepositoryID: e.RepositoryID, ImplementedAt: e.ImplementedAt,
 		ImplementingAt: e.ImplementingAt, InspiredBy: e.InspiredBy, RelatedTo: e.RelatedTo, ErrorIssue: e.ErrorIssue, Priority: e.Priority,
 		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt, AssigneeType: e.AssigneeType, AssigneeID: e.AssigneeID,
-		ReturnedAt: e.ReturnedAt,
+		ReturnedAt: e.ReturnedAt, ReleaseDueAt: e.ReleaseDueAt,
 	}
 	if e.Description != "" {
 		d := e.Description

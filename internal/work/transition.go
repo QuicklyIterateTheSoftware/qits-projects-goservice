@@ -669,6 +669,9 @@ func writeEntry(r *row, e *entry, now time.Time) {
 	if r.Status == lifecycle.Dropped {
 		r.PreApprovedBy = nil
 	}
+	if r.Status != lifecycle.Verified {
+		r.ReleaseDueAt = nil
+	}
 	r.TicketType = e.ticketType
 	r.Impetus = blankToNil(e.impetus)
 	e.holder.apply(&r.Entity, now)

@@ -205,6 +205,7 @@ erDiagram
     integer priority "not null"
     text project_id "not null"
     text related_to FK
+    timestamptz release_due_at
     text repository_id
     timestamptz returned_at
     text slug "not null"

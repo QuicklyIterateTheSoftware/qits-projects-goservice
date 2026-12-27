@@ -93,9 +93,9 @@ func TestARefusedReleaseIsNamedOnce(t *testing.T) {
 	}
 }
 
-// Agents that could not be read are not no agents: nothing is asked for, the
-// ticket stays, and the pass asks once they are readable, even when the git
-// host says there is no wrapper branch.
+// Agents that could not be read are not no agents: the release is asked for all
+// the same (qits-5420), but the ticket stays until they are readable, even when
+// the git host says there is no wrapper branch.
 func TestUnreadableAgentsKeepTheTicketVerified(t *testing.T) {
 	f, ws, rel := dispatching(t)
 	svc := work.Service{D: f.env.Deps}
@@ -105,17 +105,16 @@ func TestUnreadableAgentsKeepTheTicketVerified(t *testing.T) {
 	ws.AgentsErr = errors.New("a gateway's 404")
 	verify()
 	svc.ReconcileVerified(context.Background())
-	if said := f.said(q); f.status(q) != "VERIFIED" || len(rel.verified) != 0 || len(said) != 1 || !strings.HasSuffix(said[0], asksAgain) {
+	if said := f.said(q); f.status(q) != "VERIFIED" || len(rel.verified) == 0 || rel.verified[0].ReadOnly || len(said) != 1 || !strings.HasSuffix(said[0], asksAgain) {
 		t.Fatalf("%s, asked %v, said %q", f.status(q), rel.verified, said)
 	}
 	ws.AgentsErr = nil
-	if n := svc.ReconcileVerified(context.Background()); n != 1 || len(rel.verified) != 1 || f.status(q) != "DONE" {
+	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("readable: %d %v %s", n, rel.verified, f.status(q))
 	}
 }
 
-// With no agent nothing is asked for, but the branches the release ledger
-// names are read all the same.
+// With no agent the release is asked for all the same (qits-5420).
 func TestATicketWithoutAnAgentWaitsForItsBranches(t *testing.T) {
 	f, _, rel := dispatching(t)
 	svc := work.Service{D: f.env.Deps}
@@ -125,7 +124,7 @@ func TestATicketWithoutAnAgentWaitsForItsBranches(t *testing.T) {
 	rel.ending = app.WrapperEnding{Ending: "NO_BRANCH"}
 	f.move(200, q, f.admin, target("VERIFIED"))
 	svc.ReconcileVerified(context.Background())
-	if f.status(q) != "VERIFIED" || len(rel.verified) != 2 || !rel.verified[0].ReadOnly || !rel.verified[1].ReadOnly || len(f.said(q)) != 1 {
+	if f.status(q) != "VERIFIED" || len(rel.verified) != 2 || rel.verified[0].ReadOnly || rel.verified[1].ReadOnly || !rel.verified[1].Again || len(f.said(q)) != 0 {
 		t.Fatalf("%s %+v %q", f.status(q), rel.verified, f.said(q))
 	}
 	rel.released = app.Released{NothingToRelease: true}

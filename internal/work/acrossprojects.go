@@ -81,6 +81,10 @@ type verifiedItems struct {
 	unread app.Released
 	// ledger is why it is not known which other projects have a branch.
 	ledger error
+	// alone: no agent was started for the item.
+	alone bool
+	// agents is why the item's agents are not known.
+	agents error
 }
 
 // each changes the item in every project.
@@ -92,21 +96,33 @@ func (v *verifiedItems) each(change func(*app.VerifiedItem)) {
 }
 
 // verifiedItem is the item's side of Java PhaseAdvance.releaseAgentBranches:
-// e's agents and their branches, by project. ReadOnly is an item with no agent.
-// When ok is false they are not known, and held says why. What is not known of
-// another project alone is in unread and ledger.
-func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item verifiedItems, held app.Released, ok bool) {
+// e's branches, by project. When ok is false they are not known, and held says
+// why. What is not known of another project alone is in unread and ledger.
+//
+// The release of an item that is due (qits-5420) needs no agent: every branch of
+// its name is asked for, the ones its agents pushed, the ledger's and, with
+// everywhere, the ones the git host has in any repository of any project. Of an
+// item that was VERIFIED before that, only the branches its agents pushed are
+// asked for; one with no agent is ReadOnly.
+func (s Service) verifiedItem(ctx context.Context, e store.Entity, everywhere bool) (item verifiedItems, held app.Released, ok bool) {
+	due := e.ReleaseDueAt != nil
 	failed := func(err error, sentence string) (verifiedItems, app.Released, bool) {
 		return verifiedItems{}, app.Released{Held: []string{sentence}, Failed: true, Cause: err}, false
 	}
 	noun := strings.ToLower(e.Archetype)
 	read, err := s.D.Agents().ReadAgents(ctx, []workspaces.Item{s.itemOf(ctx, e)})
-	if err != nil {
+	if err != nil && !due {
 		return failed(err, "The agents of this "+noun+" could not be read from qits-workspaces, so no release was asked for.")
 	}
-	agents, err := s.agentsOn(ctx, e, read)
-	if err != nil {
-		return failed(err, "The agents of this "+noun+" could not be told from others, so no release was asked for.")
+	agents, agentsErr := s.agentsOn(ctx, e, read)
+	if agentsErr != nil && !due {
+		return failed(agentsErr, "The agents of this "+noun+" could not be told from others, so no release was asked for.")
+	}
+	if err := errors.Join(err, agentsErr); err != nil { // its DONE waits for them
+		s.D.Log.Warn("the agents of a VERIFIED item could not be read; its branches are released all the same", "item", e.ID, "error", err)
+		agents, item.agents = nil, err
+	} else {
+		item.alone = len(agents) == 0
 	}
 	projects := s.projectsOf(e)
 	repos := projects.own
@@ -117,11 +133,11 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item verifie
 	if err != nil {
 		return failed(err, "The project's repositories could not be read from the git host, so no release was asked for.")
 	}
-	if !found && len(agents) > 0 {
+	if !found && (due || len(agents) > 0) {
 		return item, app.Released{Held: []string{"The " + noun + "'s branch cannot be named, so no release was asked for."}}, false
 	}
 	item.own = app.VerifiedItem{ItemID: e.ID, QualifiedID: s.qualifiedIDOf(ctx, e), Archetype: e.Archetype, ProjectID: e.ProjectID,
-		WrapperRepositoryID: t.repositoryID, WrapperBranch: t.branch, ReadOnly: len(agents) == 0,
+		WrapperRepositoryID: t.repositoryID, WrapperBranch: t.branch, ReadOnly: !due && len(agents) == 0,
 		ProjectSlug: repos.slug, Repositories: repos.names()}
 	given, err := s.q().ListGivenUpBranches(ctx, e.ID)
 	if err != nil {
@@ -191,9 +207,44 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity) (item verifie
 	listed := map[string][]app.ItemBranch{}
 	rows, err := s.D.ReleasesOf().ItemBranches(ctx, t.branch)
 	item.ledger = err
+	// The git host knows the ones whose push the ledger missed.
+	if due && everywhere {
+		found, err := s.branchesEverywhere(ctx, projects, t.branch)
+		if err != nil {
+			s.D.Log.Warn("not every repository could be asked for the branches of an item", "item", e.ID, "error", err)
+			unread(err, "Not every repository could be read from the git host, so it is not known whether one of them has another branch of this "+noun+".")
+		}
+		rows = append(rows, found...)
+	}
+	var named map[string]store.Project
+	if due && len(rows) > 0 {
+		if named, err = s.projectsBySlug(ctx); err != nil {
+			return failed(err, "The projects could not be read, so no release was asked for.")
+		}
+	}
 	for _, r := range rows {
+		branch := app.ItemBranch{RepositoryID: r.RepositoryID, Branch: r.Branch}
+		if due {
+			// The name of a branch can fit another item too; that one is only looked at.
+			of, _, why, err := s.itemOfBranch(ctx, named, r.Branch)
+			if err != nil {
+				return failed(err, "Whose the branch `"+r.Branch+"` is could not be read, so no release was asked for.")
+			}
+			_, here := item.own.Repositories[r.RepositoryID]
+			switch {
+			case why != (keptReason{}) || of.ID != e.ID:
+			case r.ProjectID != e.ProjectID:
+				if !slices.Contains(pushed[r.ProjectID], branch) {
+					pushed[r.ProjectID] = append(pushed[r.ProjectID], branch)
+				}
+				projects.other(r.ProjectID)
+				continue
+			case here && !slices.Contains(item.own.Branches, branch):
+				item.own.Branches = append(item.own.Branches, branch)
+			}
+		}
 		if r.ProjectID != e.ProjectID {
-			listed[r.ProjectID] = append(listed[r.ProjectID], app.ItemBranch{RepositoryID: r.RepositoryID, Branch: r.Branch})
+			listed[r.ProjectID] = append(listed[r.ProjectID], branch)
 		}
 	}
 	for id := range listed {

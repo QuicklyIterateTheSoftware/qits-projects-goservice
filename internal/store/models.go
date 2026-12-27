@@ -216,6 +216,7 @@ type Entity struct {
 	AssigneeType         *string
 	AssigneeID           *string
 	ReturnedAt           *time.Time
+	ReleaseDueAt         *time.Time
 }
 
 type EntityAcceptanceCriterion struct {

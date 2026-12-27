@@ -40,7 +40,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at
 from entity where project_id = @project_id order by created_at, id;
 
 -- name: ListEntityRowsByStatus :many
@@ -54,7 +54,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at
 from entity
 where archetype = @archetype and status = @status
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
@@ -69,7 +69,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
     agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
-    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at
 from entity
 where (sqlc.narg('archetype')::text is null or archetype = sqlc.narg('archetype')::text)
     and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
@@ -94,7 +94,7 @@ update entity set
     agent_activity_at = $15, ticket_type = $16, impetus = $17, created_by = $18,
     superseded_by_entity_id = $19, outcome = $20, repository_id = $21, implemented_at = $22,
     implementing_at = $23, inspired_by = $24, related_to = $25, error_issue = $26, priority = $27,
-    updated_at = $28
+    updated_at = $28, release_due_at = $29
 where id = $1;
 
 -- name: SetHolder :exec
@@ -336,12 +336,22 @@ order by e.project_id, e.number;
 
 -- name: ListVerifiedToReconcile :many
 -- What the wrapper-done reconcile looks at: every VERIFIED ticket (Java
--- TicketWrapperDone.reconcile), and a VERIFIED epic only when its thread says
--- the platform asks again for its release (@asks_again, qits-4666). An epic
--- stays VERIFIED until a person closes it, so the others are old ones.
-select * from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' or e.archetype = 'EPIC' and exists (
-    select 1 from entity_comment c where c.entity_id = e.id and strpos(c.body, @asks_again::text) > 0))
+-- TicketWrapperDone.reconcile), and a VERIFIED epic only when its release is
+-- still to be asked for (qits-5420) or, from before that was stored, when its
+-- thread says the platform asks again (@asks_again, qits-4666). An epic stays
+-- VERIFIED until a person closes it, so the others are old ones.
+select * from entity e where e.status = 'VERIFIED' and (e.archetype = 'TICKET' or e.archetype = 'EPIC' and (
+    e.release_due_at is not null or exists (
+    select 1 from entity_comment c where c.entity_id = e.id and strpos(c.body, @asks_again::text) > 0)))
 order by e.project_id, e.number;
+
+-- name: TryItemRelease :one
+-- One replica asks for the release of an item at a time; the lock ends with the transaction.
+select pg_try_advisory_xact_lock(hashtextextended('item-release:' || @id::text, 0));
+
+-- name: ReleaseAsked :exec
+-- The epic's release was asked for, unless the epic was moved to VERIFIED anew since.
+update entity set release_due_at = null where id = $1 and release_due_at = $2;
 
 -- name: EntityNames :many
 -- What the qualified ids of ids are made of.
