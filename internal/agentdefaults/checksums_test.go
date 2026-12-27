@@ -106,6 +106,7 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/QITS_4018_PREVIOUS_DEVELOPMENT_FLOW.txt":    "80deeb1c863dc740dea0ea9977f47623d6c35ce6be369d1b9e7239c1e3c09b05",
 	"DevelopmentGuideDefaults/QITS_4018_PREVIOUS_REFINEMENT_GUIDE.txt":    "0b4c1fa7de177d42ec84078b22ad6c8fb548bb119c617ef4f05948d1b4474884",
 	"DevelopmentGuideDefaults/QITS_4042_PREVIOUS_WORKSTATION_GUIDE.txt":   "51420326b795fd017621a7b07de115d1dcc22ffea0e0a2f53a962e3fee6e9401",
+	"DevelopmentGuideDefaults/QITS_5418_PREVIOUS_WORKSTATION_GUIDE.txt":   "ebabad757ec708ca08c363d078cd92e6d9e362cdf0fb65be0b1cd94385adef92",
 	"DevelopmentGuideDefaults/QITS_5035_PREVIOUS_ADHOC_GUIDE.txt":         "d2e12d79740f6e848d5fa37271a91477ddcc41f968327c4b4d09b0fb29e77182",
 	"DevelopmentGuideDefaults/QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "cbb7a0ef968336863871f840bd4689925a087ff641914c04336631893ab4be9d",
 	"DevelopmentGuideDefaults/QITS_5035_RELEASED_ADHOC_GUIDE.txt":         "ba41d48db556e3870440a4dd66de4d42d01d4f12e7b3f54b50df1a8293ff455c",
@@ -125,5 +126,5 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/QITS_5415_PREVIOUS_DEVELOPMENT_FLOW.txt":    "f403f9fe6296be5c0c02c4add68eaa176a83137d5f90b3a45768e5ea265e6812",
 	"DevelopmentGuideDefaults/QITS_706_PREVIOUS_DEVELOPMENT_FLOW.txt":     "2088cccc883f6625eb8a7d833708787d018d119c88520aa4a0c7ff10d7bf47d3",
 	"DevelopmentGuideDefaults/REFINEMENT_GUIDE.txt":                       "e2fde66093d3bb745bfa5c0e56eb43118c5bd7d2a668c90c3fe83c681ce9dd00",
-	"DevelopmentGuideDefaults/WORKSTATION_GUIDE.txt":                      "ebabad757ec708ca08c363d078cd92e6d9e362cdf0fb65be0b1cd94385adef92",
+	"DevelopmentGuideDefaults/WORKSTATION_GUIDE.txt":                      "c4377104701f3a4c375e2dafc1e3681d2fc6825a02ebb2370176a555fa142c78",
 }

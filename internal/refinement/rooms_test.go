@@ -548,9 +548,25 @@ func TestAccess(t *testing.T) {
 	}
 }
 
+// roomAgents is a desk whose rooms have these agents, by qualified id.
+type roomAgents struct {
+	app.NoDesk
+	of map[string]string
+}
+
+func (d roomAgents) RoomAgent(_ context.Context, _, qualifiedID string) *string {
+	if a, ok := d.of[qualifiedID]; ok {
+		return &a
+	}
+	return nil
+}
+
+func (d roomAgents) RoomAgents(context.Context, []string) map[string]string { return d.of }
+
 // The rooms of all projects are those of each project's list, for every caller (qits-5418).
 func TestTheRoomsOfAllProjects(t *testing.T) {
 	f := setup(t)
+	f.env.Deps.Desk = roomAgents{of: map[string]string{"alpha-2": "agent-u", "beta-1": "agent-v"}}
 	wrapper := "beta-beta"
 	f.gh.Repos = append(f.gh.Repos, githost.Repository{ID: "r-beta", ProjectSlug: "beta", Name: &wrapper})
 	if list := f.must(200, "GET", "/refinements", f.admin, nil)["refinements"].([]any); len(list) != 0 {
@@ -590,6 +606,15 @@ func TestTheRoomsOfAllProjects(t *testing.T) {
 	if room := f.must(200, "GET", "/refinements/2", f.admin, nil)["refinement"]; !reflect.DeepEqual(all[1], room) {
 		t.Errorf("a room is shown as alone: %v, want %v", all[1], room)
 	}
+	for path, want := range map[string][]any{"/refinements": {nil, "agent-v", "agent-u"}, "/projects/p-alpha/refinements": {nil, "agent-u"}} {
+		got := []any{}
+		for _, r := range rooms(f.admin, path) {
+			got = append(got, r.(map[string]any)["agentId"])
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the rooms' agents are %v, want %v", path, got, want)
+		}
+	}
 	// A credential bound to one item sees that item's room only, by either id.
 	for _, entity := range []string{"u", "alpha-2"} {
 		bound := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha", "entity": entity}, "qits:agent")
@@ -604,6 +629,11 @@ func TestTheRoomsOfAllProjects(t *testing.T) {
 	if code, _ := f.call("GET", "/refinements", desk, nil); code != http.StatusForbidden {
 		t.Error("the desk reads no list of rooms", code)
 	}
+	// A room whose project is deleted is not listed.
+	if _, err := f.env.Deps.DB.Exec(bg, "update refinement set project_id = 'p-gone' where entity_id = 'v'"); err != nil {
+		t.Fatal(err)
+	}
+	of(f.admin, "/refinements", "alpha-1 of alpha", "alpha-2 of alpha")
 }
 
 // The work APIs discard the room of an item that closes or is deleted.

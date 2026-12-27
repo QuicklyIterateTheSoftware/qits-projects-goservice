@@ -164,7 +164,7 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 6 || len(rolls[0].Previous) != 11 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
+	if len(rolls) != 6 || len(rolls[0].Previous) != 12 || len(rolls[1].Previous) != 10 || len(rolls[2].Previous) != 2 ||
 		len(rolls[3].Previous) != 25 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 5 ||
 		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 5 {
 		t.Fatal(rolls)
