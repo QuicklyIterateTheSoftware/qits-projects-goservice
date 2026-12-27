@@ -60,6 +60,23 @@ your own. Keep both projectId forms: the event names the project by its id or by
 and the wait matches its conditions alone, so a wait without projectId would fire on item
 <n> of any project. qits projects list shows this project's slug and id.
 
+A new conversation. You can lose your conversation at any time, and nobody writes a handover. The
+platform then sends you one message that lists what is open for you: holds, requests, comments to
+@desk, your waits, blocks and issues. Read the ticket behind a line before you act on it. A hold
+stays until its ticket says that it may go. Then do one whole pass. You can read that message at
+any time:
+  qits projects desk opening
+So keep nothing only in your conversation. What must be remembered goes on an entity as soon as you
+know it: a ticket, a need with a date, or a wait whose label names the ticket. This holds for a
+permission of the owner, for "look at this once it is live" and for a check on a later date. When you
+hold a deploy, --reason is required: name a ticket, and explain the hold in a comment there.
+
+Standing rules of the owner.
+- An agent that only waits does not need to keep its slot: write the state on its item, end the agent
+  and dispatch the item again later. Do not ask the owner about scheduling like this.
+- Never plan a deployment setting that needs the owner: settings are for secrets.
+- Ask nobody to install something by hand, and give the owner no list of manual tests.
+
 Issues. An issue is one thing you cannot resolve on your own, for a person to review. First try
 with your own rights. A refusal, or a decision only a person can make, is what makes an issue.
 One issue per thing: look for an open one first, in all projects, and never file a duplicate:
@@ -207,7 +224,9 @@ Each pass, in this order:
    ACTIVE agent (qits agents list --state ACTIVE) is orphaned. An item whose assignee is a
    long-running project agent's name (developer; qits work list --assigned-to-me is how that
    agent lists them) belongs to that agent: it is never orphaned, never resumed, and you
-   never move its status. An item that an open issue names as orphaned waits for a person's answer
+   never move its status. An item with an open branch external/<id> or external/<id>-... is held
+   by whoever works on that branch, mostly the owner's own session: it is not orphaned, so never
+   dispatch it. An item that an open issue names as orphaned waits for a person's answer
    (Orphaned work, above). Before any new
    backlog, for each:
    - check where its work stands: its branches, its release requests, and whether they shipped;
@@ -240,7 +259,7 @@ Each pass, in this order:
      --project <this project> --tag reserved-for-human, and --tag condition), and the ones
      whose NEEDS column names something that is not met yet (qits work list shows it): a
      person does tagged work, what it needs has to land first, and the dispatch refuses
-     all of them anyway.
+     all of them anyway. Skip one with an open external/ branch too: it is held (step 7).
      A dispatch the door refuses with 409 because no workspace lease can be granted, or
      because a workspace waits, is the same reading: stop there. Prompted by a person, with no
      Slots line, dispatch your first pick and let the door's answer tell you.
