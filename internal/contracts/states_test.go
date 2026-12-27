@@ -408,6 +408,19 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("name", "Contract-"+tok, "projectId", p.id), []string{tok}}
 	},
 	"two-projects-exist": twoProjectsExist,
+	// qits-5428: one agent holds an open ticket of each and a closed one.
+	"work-of-two-projects-that-one-agent-holds": func(t testing.TB, b *backend, state string) seeded {
+		tok, other := token(), token()
+		p, q := b.contract(tok, state), b.contract(other, state)
+		held := func(p project, title, to string) {
+			b.walk(b.fullTicket(p, title, "Seeded work.", nil, "BUG", str("developer")), to)
+		}
+		held(p, "Totals round the wrong way", "IMPLEMENTING")
+		b.ticket(p, "Checkout times out under load")
+		held(q, "Receipts lose their line breaks", "IMPLEMENTING")
+		held(q, "Search forgets the last filter", "DONE")
+		return seeded{params("agentId", testkit.HolderID("developer")), []string{tok, other}}
+	},
 	// qits-5210: an image the seeder uploaded to the project.
 	"a-project-with-an-image": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
@@ -561,6 +574,13 @@ var stateSetups = map[string]stateSetup{
 		ticket := b.ticket(p, "Export fails for an empty quarter")
 		comment := b.comment(ticket, "It answers 500 when the range holds no invoice.", devName)
 		return seeded{params("commentId", comment, "projectId", p.id, "qualifiedId", ticket.qid, "ticketId", ticket.id), []string{tok}}
+	},
+	"a-ticket-with-a-branch-to-give-up": branchToGiveUp,
+	"a-ticket-with-a-given-up-branch": func(t testing.TB, b *backend, state string) seeded {
+		out := branchToGiveUp(t, b, state)
+		b.call(personName, "POST", "/work/"+out.params["qualifiedId"]+"/given-up-branches",
+			map[string]any{"repository": out.params["repoName"], "reason": "The export of qits-invoices does the same."})
+		return out
 	},
 	"a-ticket-with-a-dispatched-agent":            ticketIn("IMPLEMENTING"),
 	"a-ticket-its-agent-is-waiting-on":            agentWaiting("Export waits on a question nobody answered", "Stop", nil),
@@ -756,6 +776,10 @@ func (wrapperLedger) ReleaseVerified(context.Context, app.VerifiedItem) (app.Rel
 	return app.Released{}, app.ErrUnknown
 }
 
+func (wrapperLedger) ItemBranches(context.Context, string) ([]app.ListedBranch, error) {
+	return nil, nil
+}
+
 func (wrapperLedger) OpenCarrying(context.Context, string, string) (string, error) {
 	return "", app.ErrUnknown
 }
@@ -791,6 +815,22 @@ func (b *backend) invoiceTicket(p project) item {
 	return b.fullTicket(p, "Export invoices as CSV", "The accountants copy every invoice by hand at the quarter's close.",
 		str("Add a CSV export to the invoice list."), "IMPROVEMENT", nil)
 }
+
+// branchToGiveUp is a ticket whose branch nobody releases (qits-5025).
+func branchToGiveUp(_ testing.TB, b *backend, state string) seeded {
+	tok := token()
+	p := b.contract(tok, state)
+	b.repo(p, "contract-service", "SERVICE")
+	b.env.Deps.Releases = noOpenRequest{}
+	ticket := b.ticket(p, "Export the invoices as CSV")
+	b.githost.SetBranch(testkit.BranchKey(p.slug, "contract-service", "ticket/"+ticket.qid), "00000000000000000000000000000000000000c1")
+	return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "repoName", "contract-service"), []string{tok}}
+}
+
+// noOpenRequest is a qits-release whose requests carry none of the branches.
+type noOpenRequest struct{ wrapperLedger }
+
+func (noOpenRequest) OpenCarrying(context.Context, string, string) (string, error) { return "", nil }
 
 func projectOnly(t testing.TB, b *backend, state string) seeded {
 	tok := token()

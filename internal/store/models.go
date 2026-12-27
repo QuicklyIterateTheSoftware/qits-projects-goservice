@@ -261,6 +261,19 @@ type FrontDesk struct {
 	OnWorkspaces bool
 }
 
+type GivenUpBranch struct {
+	EntityID      string
+	RepositoryID  string
+	Repository    string
+	Branch        string
+	CommitSha     string
+	Reason        string
+	GivenUpBy     *string
+	GivenUpByName *string
+	GivenUpAt     time.Time
+	KeptAt        *time.Time
+}
+
 type Idea struct {
 	ID            string
 	CausationID   *string

@@ -7,9 +7,13 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
 // The shapes of the API, as docs/openapi.yml has them.
@@ -53,6 +57,42 @@ func closingOf(ticket, branch string, row *app.WrapperRow) WrapperClosing {
 	return c
 }
 
+// waitsElsewhere is c, or, where c says that no wrapper request holds e, the row
+// of another project's wrapper that carries e's branch and is under way: the
+// ticket is not DONE before that one is (qits-5428).
+func (s Service) waitsElsewhere(ctx context.Context, e store.Entity, c WrapperClosing) (WrapperClosing, error) {
+	if c.Verdict != apigen.WrapperClosingVerdictClosing && c.Verdict != apigen.WrapperClosingVerdictNoRequest {
+		return c, nil
+	}
+	listed, err := s.D.ReleasesOf().ItemBranches(ctx, c.Branch)
+	if err != nil {
+		return c, err
+	}
+	for _, l := range listed {
+		if l.ProjectID == e.ProjectID || l.Branch != c.Branch || verdictOf(&l.Row) != apigen.WrapperClosingVerdictInFlight {
+			continue
+		}
+		p, err := s.q().GetProject(ctx, l.ProjectID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return c, err
+		}
+		if l.Repository != githost.WrapperName(p.Slug) {
+			continue
+		}
+		row, err := s.D.ReleasesOf().WrapperRow(ctx, p.ID, p.Slug, c.Branch)
+		if err != nil {
+			return c, err
+		}
+		if there := closingOf(c.Ticket, c.Branch, row); there.Verdict == apigen.WrapperClosingVerdictInFlight {
+			return there, nil
+		}
+	}
+	return c, nil
+}
+
 func nonEmpty(s string) *string {
 	if s == "" {
 		return nil
@@ -64,7 +104,8 @@ func nonEmpty(s string) *string {
 // project at VERIFIED with a number, ordered by number, with where its
 // wrapper closing stands. The wrapper and each branch are named as
 // findTarget names them; the wrapper's ledger row and its request are
-// qits-release's. It asks the git host for no branch and moves nothing. A
+// qits-release's. A wrapper branch that ended without proof and was given up
+// closes (qits-5025). It asks the git host for no branch and moves nothing. A
 // project with no slug has no wrapper branch to name: an empty list. When
 // qits-release cannot be read for any ticket the whole read fails (502;
 // 503 when it is not wired), rather than answer a verdict it does not know.
@@ -91,9 +132,13 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 		return out, nil
 	}
 	slices.SortFunc(tickets, func(a, b int) int { return cmp.Compare(rows[a].Number, rows[b].Number) })
-	_, found, err := s.repositoriesOf(p.ID).wrapper(ctx)
+	wrapper, found, err := s.repositoriesOf(p.ID).wrapper(ctx)
 	if err != nil {
 		return out, app.Errorf(http.StatusBadGateway, "The project's wrapper repository could not be read from the git host: %v", err)
+	}
+	given, err := s.q().ListGivenUpOfVerified(ctx)
+	if err != nil {
+		return out, err
 	}
 	for _, i := range tickets {
 		e := rows[i]
@@ -110,7 +155,19 @@ func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperCl
 					"The wrapper delivery of %s could not be read from qits-release: %v", q, err)
 			}
 		}
-		out.Closings = append(out.Closings, closingOf(q, branch, row))
+		closing := closingOf(q, branch, row)
+		if closing.Verdict == apigen.WrapperClosingVerdictUnproven && slices.ContainsFunc(given, func(b store.GivenUpBranch) bool {
+			return b.EntityID == e.ID && b.RepositoryID == wrapper.ID && b.Branch == branch
+		}) {
+			closing.Verdict = apigen.WrapperClosingVerdictClosing
+		}
+		if found {
+			if closing, err = s.waitsElsewhere(ctx, e, closing); err != nil {
+				return WrapperClosings{}, app.Errorf(http.StatusBadGateway,
+					"The branches of %s in other projects could not be read from qits-release: %v", q, err)
+			}
+		}
+		out.Closings = append(out.Closings, closing)
 	}
 	return out, nil
 }

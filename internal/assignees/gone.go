@@ -3,6 +3,7 @@ package assignees
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
@@ -20,9 +21,10 @@ type Held struct {
 	Dispatched bool
 }
 
-var errNoUsers = errors.New("the list of users is empty")
-
-const stateActive = "ACTIVE"
+var (
+	errNoUsers = errors.New("the list of users is empty")
+	errNoState = errors.New("the agent has no state")
+)
 
 // Gone are the ids of the items whose holder is gone (qits-5036): the user is
 // deleted, the agent is unknown or not ACTIVE any more, or a name without an
@@ -106,14 +108,14 @@ func (d *Directory) Agent(ctx context.Context, id string, standing bool) (*Holde
 	case !strings.EqualFold(a.AgentID, id):
 		err = errors.New("the answer is about another agent")
 	case a.State == "":
-		err = errors.New("the agent has no state")
+		err = errNoState
 	case standing && a.Kind == "":
 		err = errors.New("the agent has no kind")
 	}
 	if err != nil {
 		return nil, &Unavailable{"qits-workspaces", err}
 	}
-	if a.State != stateActive || standing && a.Kind != kindStanding || a.DisplayName() == "" {
+	if !a.Active() || standing && a.Kind != kindStanding || a.DisplayName() == "" {
 		return nil, nil
 	}
 	return &Holder{apigen.AssigneeTypeAgent.String(), a.AgentID, a.DisplayName()}, nil
@@ -123,10 +125,27 @@ func (d *Directory) Agent(ctx context.Context, id string, standing bool) (*Holde
 func (d *Directory) active(ctx context.Context, id string) (bool, error) {
 	a, err := d.Agents.AgentByID(ctx, id)
 	if err == nil && a != nil && a.State == "" {
-		err = errors.New("the agent has no state")
+		err = errNoState
 	}
 	if err != nil {
 		return false, &Unavailable{"qits-workspaces", err}
 	}
-	return a != nil && a.State == stateActive, nil
+	return a != nil && a.Active(), nil
+}
+
+// OfProject: the agent with that id is one of the project with this slug, live
+// or not. false for an agent nobody knows.
+func (d *Directory) OfProject(ctx context.Context, id, slug string) (bool, error) {
+	rows, err := d.live(ctx, slug, false)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(rows, func(a workspaces.LiveAgent) bool { return strings.EqualFold(a.AgentID, id) }) {
+		return true, nil
+	}
+	a, err := d.Agents.AgentByID(ctx, id)
+	if err != nil {
+		return false, &Unavailable{"qits-workspaces", err}
+	}
+	return a != nil && a.Of(slug), nil
 }

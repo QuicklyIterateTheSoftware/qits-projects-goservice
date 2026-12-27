@@ -406,6 +406,102 @@ type Githost struct {
 	Files map[string]string // "<slug>/<repository> <path>"
 	Err   error
 	Asked []string // what the row reads named, in order
+
+	// Branches are the branches' commits and Kept the commits kept of given-up
+	// ones, by BranchKey. OnBranch, when set, runs ahead of a branch
+	// operation (head, delete, contains), without the lock; its error is the answer.
+	Branches, Kept map[string]string
+	OnBranch       func(operation string) error
+	// KeepsNothing is a git host from before qits-5025, which deletes only.
+	KeepsNothing bool
+	// Deleted are the deletes that were asked for, as BranchKey and the commit.
+	Deleted []string
+}
+
+// BranchKey names a branch in Githost.Branches, and with the commit after
+// it in Githost.Kept.
+func BranchKey(slug, repository, branch string) string { return slug + "/" + repository + " " + branch }
+
+// SetBranch puts the branch at sha, as a push does; "" removes it.
+func (g *Githost) SetBranch(key, sha string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Branches == nil {
+		g.Branches = map[string]string{}
+	}
+	g.Branches[key] = sha
+}
+
+// Branch is the branch's commit now, "" for none.
+func (g *Githost) Branch(key string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.Branches[key]
+}
+
+// Deletes are the deletes asked for so far.
+func (g *Githost) Deletes() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]string(nil), g.Deleted...)
+}
+
+func (g *Githost) onBranch(operation string) error {
+	if g.OnBranch != nil {
+		if err := g.OnBranch(operation); err != nil {
+			return err
+		}
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.Err
+}
+
+// BranchHead answers the branch's commit, or githost.ErrNotFound.
+func (g *Githost) BranchHead(_ context.Context, slug, repository, branch string) (string, error) {
+	if err := g.onBranch("head"); err != nil {
+		return "", err
+	}
+	if sha := g.Branch(BranchKey(slug, repository, branch)); sha != "" {
+		return sha, nil
+	}
+	return "", githost.ErrNotFound
+}
+
+// GiveUpBranch deletes the branch and keeps its commit, as the git host does.
+func (g *Githost) GiveUpBranch(_ context.Context, slug, repository, branch, sha string) error {
+	if err := g.onBranch("delete"); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	key := BranchKey(slug, repository, branch)
+	g.Deleted = append(g.Deleted, key+" "+sha)
+	switch at := g.Branches[key]; {
+	case at == "" && g.Kept[key+" "+sha] == "":
+		return githost.ErrNotFound
+	case at != "" && at != sha:
+		return &githost.StatusError{Status: http.StatusConflict, Code: githost.RefMoved, Message: "the branch moved"}
+	}
+	delete(g.Branches, key)
+	if g.KeepsNothing {
+		return nil
+	}
+	if g.Kept == nil {
+		g.Kept = map[string]string{}
+	}
+	g.Kept[key+" "+sha] = sha
+	return nil
+}
+
+// Keeps tells whether the commit of the given-up branch is kept.
+func (g *Githost) Keeps(_ context.Context, slug, repository, branch, sha string) (bool, error) {
+	if err := g.onBranch("contains"); err != nil {
+		return false, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.Kept[BranchKey(slug, repository, branch)+" "+sha] == sha, nil
 }
 
 // Repository answers the repository with id, or githost.ErrNotFound.

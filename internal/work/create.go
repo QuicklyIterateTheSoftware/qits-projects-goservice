@@ -110,7 +110,7 @@ func (s Service) statedNeeds(ctx context.Context, projectID, selfID string, entr
 
 // needRefusals are Java NeedService.refusals; selfID "" at create, where
 // no cycle is possible.
-func (s Service) needRefusals(ctx context.Context, projectID, selfID string, needs []stated) ([]string, error) {
+func (s Service) needRefusals(ctx context.Context, selfID string, needs []stated) ([]string, error) {
 	if len(needs) == 0 {
 		return nil, nil
 	}
@@ -155,8 +155,8 @@ func (s Service) needRefusals(ctx context.Context, projectID, selfID string, nee
 		}
 		itemOK := false
 		switch {
-		case !ok || item.ProjectID != projectID:
-			refused = append(refused, where+".item "+named+" is not a work item of this project")
+		case !ok:
+			refused = append(refused, where+".item "+named+" is not a work item")
 		case !lifecycle.HasNeeds(item.Archetype):
 			refused = append(refused, where+".item "+named+" is "+lifecycle.Article(item.Archetype)+" "+item.Archetype+
 				"; only an epic, a ticket, a feature or a task can be needed")
@@ -184,7 +184,7 @@ func (s Service) needRefusals(ctx context.Context, projectID, selfID string, nee
 		refused = append(refused, "needs names "+named+" twice")
 	}
 	if selfID != "" && len(valid) > 0 {
-		cycle, err := s.cycle(ctx, projectID, selfID, valid)
+		cycle, err := s.cycle(ctx, selfID, valid)
 		if err != nil {
 			return nil, err
 		}
@@ -203,68 +203,54 @@ func deref2(s *string) string {
 }
 
 // cycle is the shortest cycle the stated needs would close, found breadth
-// first; "" for none.
-func (s Service) cycle(ctx context.Context, projectID, selfID string, stated []string) (string, error) {
+// first through the items of every project; "" for none.
+func (s Service) cycle(ctx context.Context, selfID string, stated []string) (string, error) {
 	q := s.q()
-	rows, err := q.ListProjectNeeds(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	graph := map[string][]string{}
-	for _, r := range rows {
-		if r.EntityID != selfID {
-			graph[r.EntityID] = append(graph[r.EntityID], r.NeededEntityID)
-		}
-	}
-	graph[selfID] = stated
 	cameFrom := map[string]string{}
-	var queue []string
-	for _, next := range graph[selfID] {
-		if _, ok := cameFrom[next]; !ok {
-			cameFrom[next] = selfID
-			queue = append(queue, next)
+	var level []string
+	reach := func(from, to string) {
+		if _, seen := cameFrom[to]; !seen {
+			cameFrom[to] = from
+			level = append(level, to)
 		}
 	}
-	for len(queue) > 0 {
-		at := queue[0]
-		queue = queue[1:]
-		if at == selfID {
-			path := []string{selfID}
-			for step := cameFrom[selfID]; step != selfID; step = cameFrom[step] {
-				path = append([]string{step}, path...)
-			}
-			path = append([]string{selfID}, path...)
-			named, err := q.ListEntities(ctx, path)
-			if err != nil {
-				return "", err
-			}
-			numbers := map[string]int64{}
-			for _, e := range named {
-				numbers[e.ID] = e.Number
-			}
-			slug := s.slugOf(ctx, projectID)
-			words := make([]string, len(path))
-			for i, id := range path {
-				n, ok := numbers[id]
-				switch {
-				case !ok:
-					words[i] = id
-				case slug == "":
-					words[i] = strconv.Itoa(int(n))
-				default:
-					words[i] = renderQualified(slug, n)
-				}
-			}
-			return "needs would close a cycle: " + strings.Join(words, " → "), nil
+	for _, id := range stated {
+		reach(selfID, id)
+	}
+	for len(level) > 0 && !slices.Contains(level, selfID) {
+		at := level
+		level = nil
+		rows, err := q.ListNeedsOf(ctx, at)
+		if err != nil {
+			return "", err
 		}
-		for _, next := range graph[at] {
-			if _, ok := cameFrom[next]; !ok {
-				cameFrom[next] = at
-				queue = append(queue, next)
+		next := map[string][]string{}
+		for _, r := range rows {
+			next[r.EntityID] = append(next[r.EntityID], r.NeededEntityID)
+		}
+		for _, from := range at {
+			for _, to := range next[from] {
+				reach(from, to)
 			}
 		}
 	}
-	return "", nil
+	if len(level) == 0 {
+		return "", nil
+	}
+	path := []string{selfID}
+	for step := cameFrom[selfID]; step != selfID; step = cameFrom[step] {
+		path = append(path, step)
+	}
+	path = append(path, selfID)
+	slices.Reverse(path)
+	names := s.qualifiedWorks(ctx, path)
+	words := make([]string, len(path))
+	for i, id := range path {
+		if words[i] = names[id]; words[i] == "" {
+			words[i] = id
+		}
+	}
+	return "needs would close a cycle: " + strings.Join(words, " → "), nil
 }
 
 // repositoryIn is the id of the repository named, by its id or its name: it
@@ -356,7 +342,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 			return Item{}, err
 		}
 		if needs != nil && projectID != "" {
-			more, err := s.needRefusals(ctx, projectID, "", needs)
+			more, err := s.needRefusals(ctx, "", needs)
 			if err != nil {
 				return Item{}, err
 			}
@@ -396,7 +382,7 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		if why := h.refusal(); why != "" {
 			return Item{}, badRequest(why)
 		}
-		if w.holder, err = s.find(ctx, c, h.against(held{}), h, held{}, projectID); err != nil {
+		if w.holder, err = s.find(ctx, h.against(held{}), h, held{}, projectID); err != nil {
 			return Item{}, err
 		}
 	}
@@ -519,8 +505,8 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		if err != nil || rel.ProjectID != projectID || rel.ID == id {
-			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
+		if err != nil || rel.ID == id {
+			return nil, badRequest("relatedTo must name another work item: " + *w.relatedTo)
 		}
 		if archetype == apigen.ArchetypeIssue.String() {
 			if err := s.requireIssueRelatedNeedsMet(ctx, q, rel); err != nil {
@@ -653,7 +639,7 @@ func (s Service) requireIssueRelatedNeedsMet(ctx context.Context, q *store.Queri
 		return err
 	}
 	var unmet []need
-	for _, n := range qualifyNeeds(all[rel.ID], s.slugOf(ctx, rel.ProjectID)) {
+	for _, n := range all[rel.ID] {
 		if !n.Met {
 			unmet = append(unmet, n)
 		}

@@ -237,7 +237,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 		if needs, err = s.statedNeeds(ctx, cur.ProjectID, cur.ID, needEntries(v, true)); err != nil {
 			return Item{}, err
 		}
-		if needRefusals, err = s.needRefusals(ctx, cur.ProjectID, cur.ID, needs); err != nil {
+		if needRefusals, err = s.needRefusals(ctx, cur.ID, needs); err != nil {
 			return Item{}, err
 		}
 	}
@@ -259,7 +259,7 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 		return Item{}, err
 	}
 	if w.stated.any {
-		if w.holder, err = s.find(ctx, c, w.holder, w.stated, heldBy(cur.Entity), cur.ProjectID); err != nil {
+		if w.holder, err = s.find(ctx, w.holder, w.stated, heldBy(cur.Entity), cur.ProjectID); err != nil {
 			return Item{}, err
 		}
 		if err := right.Taker(w.holder.to.Type, w.holder.to.ID); err != nil {
@@ -306,7 +306,7 @@ func (s Service) answer(ctx context.Context, written, before *row) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
-	withNeeds(&it, needs[written.ID], slug)
+	withNeeds(&it, needs[written.ID])
 	return it, nil
 }
 
@@ -512,8 +512,8 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		r.RelatedTo = nil
 	case w.relatedTo != nil:
 		rel, err := q.GetEntity(ctx, *w.relatedTo)
-		if err != nil || rel.ProjectID != r.ProjectID || rel.ID == r.ID {
-			return nil, badRequest("relatedTo must name another work item of the same project: " + *w.relatedTo)
+		if err != nil || rel.ID == r.ID {
+			return nil, badRequest("relatedTo must name another work item: " + *w.relatedTo)
 		}
 		if r.Archetype == apigen.ArchetypeIssue.String() {
 			if err := s.requireIssueRelatedNeedsMet(ctx, q, rel); err != nil {
@@ -754,6 +754,7 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 	}
 	now := s.D.Clock()
 	var released []string
+	hinted := map[string]bool{}
 	for _, w := range waiting {
 		m := byID[w.NeededEntityID]
 		if lifecycle.NeedReached(m.before, w.Status) && !lifecycle.NeedReached(m.r.Status, w.Status) {
@@ -762,18 +763,22 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 				s.D.Log.Warn("a need that is open again was not noted", "item", w.EntityID, "error", err)
 			}
 		}
-		if lifecycle.NeedReached(m.before, w.Status) || !lifecycle.NeedReached(m.r.Status, w.Status) {
-			continue
-		}
 		waiter, err := q.GetEntity(ctx, w.EntityID)
 		if err != nil {
 			continue
 		}
+		if waiter.ProjectID != m.r.ProjectID && !hinted[waiter.ID] {
+			// The move's own hint reaches the moved item's project only.
+			hinted[waiter.ID] = true
+			s.hint(waiter.ProjectID, hints.TopicOf(waiter.Archetype))
+		}
+		if lifecycle.NeedReached(m.before, w.Status) || !lifecycle.NeedReached(m.r.Status, w.Status) {
+			continue
+		}
 		all, _ := needsOf(ctx, q, []string{w.EntityID})
-		slug := s.slugOf(ctx, m.r.ProjectID)
 		s.D.Publisher().Publish(ctx, events.NameWorkNeedMet, now, events.WorkNeedMet{
-			ProjectID: s.slugOrID(ctx, m.r.ProjectID), EntityID: w.EntityID, QualifiedID: qualify(slug, waiter.Number),
-			NeededEntityID: m.r.ID, NeededQualifiedID: qualify(slug, m.r.Number), Status: w.Status,
+			ProjectID: s.slugOrID(ctx, waiter.ProjectID), EntityID: w.EntityID, QualifiedID: qualify(s.slugOf(ctx, waiter.ProjectID), waiter.Number),
+			NeededEntityID: m.r.ID, NeededQualifiedID: qualify(s.slugOf(ctx, m.r.ProjectID), m.r.Number), Status: w.Status,
 			NeededStatus: m.r.Status, AllMet: unmet(all[w.EntityID]) == 0, MetAt: events.Instant(now),
 			Kind: apigen.NeedKindItem.String(),
 		})

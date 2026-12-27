@@ -394,6 +394,37 @@
         }
       ]
     },
+    "work branch give-up": {
+      "args": [
+        {
+          "names": [
+            "--branch"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--reason"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--repository"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "work comment create": {
       "args": [
         {

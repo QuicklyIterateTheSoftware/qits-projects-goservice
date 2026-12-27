@@ -31,7 +31,7 @@ var served = []string{
 	"getWorkAudit", "listWorkChildren", "createWorkChild", "listWorkComments",
 	"addWorkComment", "editWorkComment", "deleteWorkComment", "getWork",
 	"createWork", "putWork", "patchWork", "reprioritizeWork",
-	"transitionWork", "setWorkStatus", "setWorkBlocked", "deleteWork",
+	"transitionWork", "setWorkStatus", "setWorkBlocked", "giveUpWorkBranch", "deleteWork",
 	// qits-3392: ideas.
 	"listIdeas", "getIdea", "createIdea", "patchIdea", "reprioritizeIdea",
 	"archiveIdea", "unarchiveIdea",
@@ -165,6 +165,8 @@ var finerRules = func() map[string]string {
 		{"addPitchVersion", "only the pitch's agent adds a version", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
 		{"archivePitch", "only the pitch's agent archives it without an admin's role", []string{caller.Desk, caller.Agent, caller.System}},
 		{"editWorkComment", "only the comment's author edits it", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Agent}},
+		{"giveUpWorkBranch", "only a person with qits:admin, the item's agent and its project's desk give up a branch; nobody holds the recorded item",
+			[]string{caller.AdminAgent, caller.Agent}},
 		{"deleteImage", "only the image's uploader and qits:admin delete it; the recorded image is the seeder's",
 			[]string{caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent}},
 	} {

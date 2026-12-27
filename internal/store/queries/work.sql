@@ -47,6 +47,7 @@ from entity where project_id = @project_id order by created_at, id;
 -- The rows of ListProjectEntityRows of every project with this archetype and
 -- status (qits-5417), at most @most. The app asks for the open issues on every
 -- page: plain equality, so that a generic plan too finds them by the index.
+-- What a deleted project left behind is not among them.
 select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     coalesce(left(case when archetype = any(@excerpted::text[]) then description end,
         (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * @lead::int), '')::text as description,
@@ -57,6 +58,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
 from entity
 where archetype = @archetype and status = @status
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
+    and exists (select 1 from project p where p.id = entity.project_id)
 order by created_at, id limit sqlc.narg('most')::bigint;
 
 -- name: ListEntityRows :many
@@ -72,6 +74,7 @@ from entity
 where (sqlc.narg('archetype')::text is null or archetype = sqlc.narg('archetype')::text)
     and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
+    and exists (select 1 from project p where p.id = entity.project_id)
 order by created_at, id limit sqlc.narg('most')::bigint;
 
 -- name: ListProjectRoots :many
@@ -148,19 +151,23 @@ delete from entity_tag where entity_id = $1;
 insert into entity_tag (entity_id, tag) values ($1, $2);
 
 -- name: ListNeedsOf :many
--- The needs of the waiting items, with the needed items' rows beside them.
+-- The needs of the waiting items, with the needed items' rows beside them. A
+-- needed item may be of another project, so each has its own project's slug.
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where n.entity_id = any(@ids::text[])
 order by n.created_at, n.needed_entity_id;
 
 -- name: ListProjectNeeds :many
+-- ListNeedsOf for all items of one project.
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
-       e.title, e.archetype, e.status as current_status, e.number, e.project_id
+       e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n
 join entity w on w.id = n.entity_id
 join entity e on e.id = n.needed_entity_id
+left join project p on p.id = e.project_id
 where w.project_id = $1
 order by n.created_at, n.needed_entity_id;
 
@@ -339,3 +346,40 @@ order by e.project_id, e.number;
 -- name: EntityNames :many
 -- What the qualified ids of ids are made of.
 select e.id, p.slug, e.number from entity e join project p on p.id = e.project_id where e.id = any(@ids::text[]);
+
+-- name: GetGivenUpBranch :one
+select * from given_up_branch where entity_id = $1 and repository_id = $2 and branch = $3;
+
+-- name: ClaimGivenUpBranch :execrows
+-- The row of a branch about to be given up, not confirmed yet. No row when
+-- another call confirmed one since the caller read it (@seen, its kept_at).
+insert into given_up_branch as g (entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at)
+values (@entity_id, @repository_id, @repository, @branch, @commit_sha, @reason, @given_up_by, @given_up_by_name, @given_up_at)
+on conflict (entity_id, repository_id, branch) do update set repository = excluded.repository, commit_sha = excluded.commit_sha,
+    reason = excluded.reason, given_up_by = excluded.given_up_by, given_up_by_name = excluded.given_up_by_name,
+    given_up_at = excluded.given_up_at, kept_at = null
+where g.kept_at is not distinct from sqlc.narg('seen')::timestamptz;
+
+-- name: ConfirmGivenUpBranch :execrows
+-- The git host keeps the commit: the branch is given up from now on.
+update given_up_branch set repository = @repository, reason = @reason, given_up_by = @given_up_by, given_up_by_name = @given_up_by_name,
+    given_up_at = @given_up_at, kept_at = @kept_at::timestamptz
+where entity_id = @entity_id and repository_id = @repository_id and branch = @branch and commit_sha = @commit_sha and kept_at is null;
+
+-- name: DropGivenUpClaim :exec
+delete from given_up_branch
+where entity_id = $1 and repository_id = $2 and branch = $3 and commit_sha = $4 and kept_at is null;
+
+-- name: ListGivenUpBranches :many
+-- The confirmed ones of an item, in the order they were given up.
+select * from given_up_branch where entity_id = $1 and kept_at is not null order by given_up_at, repository, branch;
+
+-- name: ListGivenUpOfVerified :many
+-- The confirmed ones of every VERIFIED item: a branch that is there again
+-- loses its row.
+select g.* from given_up_branch g join entity e on e.id = g.entity_id
+where e.status = 'VERIFIED' and g.kept_at is not null order by e.project_id, e.number, g.repository, g.branch;
+
+-- name: DeleteGivenUpBranch :execrows
+delete from given_up_branch
+where entity_id = @entity_id and repository_id = @repository_id and branch = @branch and kept_at = @kept_at::timestamptz;

@@ -22,6 +22,9 @@ func TestLiveAgents(t *testing.T) {
 	if want := "/workspaces/api/agents?projectId=alpha-b&state=ACTIVE "; f.seen[0] != want {
 		t.Fatalf("asked %q", f.seen[0])
 	}
+	if _, err := c.LiveAgents(t.Context(), ""); err != nil || f.seen[1] != "/workspaces/api/agents?state=ACTIVE " {
+		t.Fatalf("all projects: asked %q %v", f.seen[1], err)
+	}
 	for _, a := range got {
 		if !a.Of("alpha-b") || a.Of("alpha") {
 			t.Errorf("the project of %+v", a)

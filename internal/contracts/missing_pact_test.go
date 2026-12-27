@@ -80,6 +80,37 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
+		// Giving up a branch (qits-5025).
+		contracts.GoldenRow{Trigger: contracts.OnOperation("giveUpWorkBranch"), State: "a repository with a side branch, asked for by its name",
+			OperationID: "getBranch", Client: githostClient, Consumes: []string{"sha"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				_, err := client(base).BranchHead(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["branch"])
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a repository without the given branch",
+			OperationID: "getBranch", Client: githostClient, Consumes: []string{"error"}, Exact: []string{"error"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				if _, err := client(base).BranchHead(ctx, "", op.Params["repositoryId"], op.Params["branch"]); !errors.Is(err, githost.ErrNotFound) {
+					return fmt.Errorf("the branch does not read as gone: %v", err)
+				}
+				return nil
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnOperation("giveUpWorkBranch"), State: "a repository with a branch to give up, asked for by its name",
+			OperationID: "deleteBranch", Client: githostClient,
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				return client(base).GiveUpBranch(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["branch"], op.Params["sha"])
+			}},
+		// Whether the commit is kept. The recording asks about main, this service
+		// about the ref that keeps it.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("giveUpWorkBranch"), State: "a repository whose main contains a commit, asked for by its name",
+			OperationID: "containsCommit", Client: githostClient, Consumes: []string{"contains"}, Exact: []string{"contains"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				kept, err := client(base).Contains(ctx, op.Params["projectSlug"], op.Params["repoName"], op.Params["commit"], op.Params["in"])
+				if err == nil && !kept {
+					err = errors.New("the commit does not read as kept")
+				}
+				return err
+			}},
 		// A repository the project's list does not hold, by the id this service
 		// or qits-release has of it: whose it is, or that it is gone.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a project with repository rows",
