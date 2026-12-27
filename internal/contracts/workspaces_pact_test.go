@@ -262,7 +262,8 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
-		// What the desk's opening message reads (qits-5515): the agents of every project, with
+		// What the desk's opening message reads (qits-5515), which the sweep sends and
+		// getDeskOpening answers: the agents of every project, with
 		// what they wait on, and the open waits of the project's desk. Not bound, as they are null
 		// in some of each recorded list, which the kit cannot match: an agent's activity and
 		// waitingSince; nor its kind and name, as no recorded list has an agent with them.

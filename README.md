@@ -262,6 +262,19 @@ UNDELIVERED, with an issue filed as `qits-projects` (qits:system) that the turn 
 the desk works it waits. A message whose handing over broke off stays OWED and is told again: a doubled
 one costs a turn, a lost one is worse (qits-4770).
 
+**The opening message** (`opening.go`, qits-5515). A desk whose conversation is new is told once what
+is open for it: the held deployments and release requests, the requests that need its approval, failed or
+stopped moving, the comments to @desk without an answer, its open waits, the blocked items, the issues it
+filed, and counts of quiet agents, items without a holder and targets in maintenance. All of it is read
+from the platform when it is sent, at most 30 s long; nothing is handed over between conversations (owner
+ruling). A section has at most 20 lines, and one that could not be read says so. The pass that records the
+desk's new session at qits-workspaces owes the message in the same transaction, while delivery is on
+(`OweOpening`). It is a window of its own with one line of the source `desk-opening`, so it is handed
+over, confirmed and given up on like every other one, but goes before them. One that is still OWED when
+the conversation changes again serves the new one. No other window goes out to a conversation that no pass
+recorded yet. `GET .../desk-opening` (`qits projects desk opening`) answers the text and sends and writes
+nothing.
+
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
@@ -926,6 +939,7 @@ also touch repositories.
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/adopt` | adoptRepository | system | githost (qits-3368) |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/backup-sync` | backupSyncProject | admin, admin-agent | githost (qits-3368) |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/reconcile` | reconcileProjectRepositories | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
+| ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-opening` | getDeskOpening | admin, admin-agent, desk-admin, system, agent | here, qits-5515 |
 | ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-triggers` | listDeskTriggerMessages | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
 | ProjectEventsController | GET | `/projects/api/projects/{projectId}/events` | streamProjectEvents | admin, admin-agent, desk-admin, agent | here, qits-3390 |
 | ProjectFrontDeskController | POST | `/projects/api/projects/{projectId}/front-desk/prompt` | promptFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |

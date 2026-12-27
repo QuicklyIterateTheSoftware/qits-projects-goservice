@@ -797,6 +797,32 @@
       ]
     },
     {
+      "name": "a platform with work for a new desk",
+      "slug": "a-platform-with-work-for-a-new-desk",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDeskOpening",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/desk-opening",
+          "status": 200,
+          "file": "a-platform-with-work-for-a-new-desk/getDeskOpening.json",
+          "frozen": {
+            "instants": [
+              "$.composedAt"
+            ],
+            "strings": [
+              "$.message"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a project exists",
       "slug": "a-project-exists",
       "params": {

@@ -437,7 +437,7 @@ func (s *Service) message(slug, hash string, w window, grouped map[string][]stor
 	} else {
 		b.WriteString("You are the delivery desk of project " + slug + ". " + guide.Pointer(hash) + " Then act on what happened below.")
 	}
-	b.WriteString(" (" + Marker(w.ID) + ", since " + events.Instant(w.OpenedAt.Truncate(time.Second)) + ")")
+	b.WriteString(sentAs(w))
 	for _, src := range s.Sources {
 		if l := grouped[src.ID()]; len(l) > 0 {
 			b.WriteString("\n\n" + src.Render(slug, l))
@@ -447,6 +447,11 @@ func (s *Service) message(slug, hash string, w window, grouped map[string][]stor
 		b.WriteString("\n\n" + slots)
 	}
 	return b.String()
+}
+
+// sentAs is what a message says of its window.
+func sentAs(w window) string {
+	return " (" + Marker(w.ID) + ", since " + events.Instant(w.OpenedAt.Truncate(time.Second)) + ")"
 }
 
 // isoDuration writes d as Java's Duration.toString does: PT4H, PT1M30S.
@@ -466,7 +471,8 @@ func isoDuration(d time.Duration) string {
 
 // deliver types an OWED window into the desk (Java DeskTriggerSweep.deliver):
 // held while the desk is not ready, re-checked and rendered, and typed under
-// the window's lock, so no other process types it too.
+// the window's lock, so no other process types it too. An opening message is
+// composed right before, outside the transaction as it asks other services.
 func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Time) error {
 	if ready, err := s.ready(ctx, projectID, now); err != nil || !ready {
 		return err
@@ -474,9 +480,16 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 	if err := s.recheck(ctx, id, now); err != nil {
 		return err
 	}
-	slots := s.slots(ctx, id, now)
+	opening, isOpening, err := s.openingOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	slots := ""
+	if !isOpening {
+		slots = s.slots(ctx, id, now)
+	}
 	var out *Outcome
-	err := s.inTx(ctx, func(q *store.Queries) error {
+	err = s.inTx(ctx, func(q *store.Queries) error {
 		if err := q.LimitDeskTriggerClaim(ctx); err != nil {
 			return err
 		}
@@ -489,9 +502,11 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 			return err
 		}
 		w := row
-		m, n, err := s.render(ctx, q, w, slots)
-		if err != nil {
-			return err
+		m, n := opening, 1
+		if !isOpening {
+			if m, n, err = s.render(ctx, q, w, slots); err != nil {
+				return err
+			}
 		}
 		if n == 0 {
 			w.State = Redundant

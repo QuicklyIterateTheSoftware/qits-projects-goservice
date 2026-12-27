@@ -12,7 +12,8 @@ import (
 )
 
 // deploymentsPact is the read of the held deployments of every project, for
-// the desk's opening message (qits-5515). Not bound, as they are null in the
+// the desk's opening message (qits-5515): the sweep sends it and getDeskOpening
+// answers it. Not bound, as they are null in the
 // recording: its variant, and of what it waits for the successor of the
 // release request, the toggle and its value, and the detail.
 func deploymentsPact(t *testing.T) contracts.ConsumerPact {

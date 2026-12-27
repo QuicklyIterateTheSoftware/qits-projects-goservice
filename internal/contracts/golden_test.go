@@ -21,6 +21,8 @@ var served = []string{
 	// qits-3395: the desk, its triggers and the named agents.
 	"promptFrontDesk", "getFrontDeskLastAnswer", "listAgents", "promptAgent",
 	"startAgent", "getAgentLastAnswer", "listLaunchPins", "listDeskTriggerMessages",
+	// qits-5515: the message a desk without its conversation gets.
+	"getDeskOpening",
 	// qits-3390: projects, the reconcile, the guide.
 	"createProject", "getProject", "getProjectDelivery", "listProjects", "updateProject",
 	"reconcileProject", "deleteProject", "streamProjectEvents",

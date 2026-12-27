@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
@@ -245,6 +246,21 @@ func (s *Service) listDeskTriggerMessages(ctx context.Context, call apigen.ListD
 		return none, err
 	}
 	return apigen.ListDeskTriggerMessages200(apigen.DeskTriggerMessages{Messages: list}), nil
+}
+
+// getDeskOpening composes the message and sends nothing. For another project
+// than the platform's there is none, as it has no trigger messages.
+func (s *Service) getDeskOpening(ctx context.Context, call apigen.GetDeskOpeningCall) (none apigen.GetDeskOpeningAnswer, _ error) {
+	id := call.ProjectID()
+	if err := s.reaches(ctx, id); err != nil {
+		return none, err
+	}
+	at := s.D.Clock()
+	msg, err := s.Triggers.Opening(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	return apigen.GetDeskOpening200(apigen.DeskOpening{Message: msg, ComposedAt: at.UTC().Truncate(time.Microsecond)}), nil
 }
 
 func (s *Service) listLaunchPins(ctx context.Context, call apigen.ListLaunchPinsCall) (none apigen.ListLaunchPinsAnswer, _ error) {

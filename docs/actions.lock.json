@@ -304,6 +304,16 @@
         }
       ]
     },
+    "projects desk opening": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "projects desk prompt": {
       "args": [
         {

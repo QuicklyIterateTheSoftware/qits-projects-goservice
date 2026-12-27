@@ -12,7 +12,8 @@ import (
 )
 
 // systemTargetsPact is the read of qits-system's targets: which is in
-// maintenance, for the desk's opening message (qits-5515). Not bound, as no
+// maintenance, for the desk's opening message (qits-5515): the sweep sends it
+// and getDeskOpening answers it. Not bound, as no
 // recording has one: the end of a maintenance.
 func systemTargetsPact(t *testing.T) contracts.ConsumerPact {
 	return contracts.MustReadGoldenMasters(t, systemgoldenmasters.FS, "qits-system-goservice").Pact(t, "qits-projects-goservice", nil,

@@ -111,6 +111,17 @@ var agentAuthors = map[string]string{
 	"tok-named-agent-":     "ui-builder",
 }
 
+// agentOfToken is the name of the agent whose token the subject is; "" for
+// another subject.
+func agentOfToken(subject string) string {
+	for prefix, name := range agentAuthors {
+		if strings.HasPrefix(subject, prefix) {
+			return name
+		}
+	}
+	return ""
+}
+
 // authorName is how people know the author of a comment in the project: the
 // username, or the name of the desk or agent; nil when nobody knows it (qits-5075).
 func (s Service) authorName(ctx context.Context, projectID, author string) *string {
@@ -125,10 +136,8 @@ func (s Service) authorName(ctx context.Context, projectID, author string) *stri
 	if n := s.projectAgentOf(ctx, author); n != "" {
 		return &n
 	}
-	for prefix, name := range agentAuthors {
-		if strings.HasPrefix(author, prefix) {
-			return &name
-		}
+	if name := agentOfToken(author); name != "" {
+		return &name
 	}
 	if uuidShape.MatchString(author) {
 		if a, err := s.D.Agents().AdhocAgent(ctx, author); err == nil && a != nil && a.Name != "" {

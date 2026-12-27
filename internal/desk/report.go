@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -37,7 +38,8 @@ func find(report []reported, key string) reported {
 // onReport records what qits-workspaces said of the sessions (Java
 // RefinementSessions.apply and NamedAgentHost.onReport): the desk's session, the
 // named agents' sessions and commands, and the session state of each room of
-// every project. The report is written in one transaction, and the rooms are
+// every project. A new conversation of the desk is owed its opening message
+// (qits-5515). The report is written in one transaction, and the rooms are
 // hinted after it commits, so a reader never sees it half applied.
 func (s *Service) onReport(ctx context.Context, home string, report []reported) {
 	namesAnAgent := false
@@ -45,11 +47,18 @@ func (s *Service) onReport(ctx context.Context, home string, report []reported) 
 		namesAnAgent = namesAnAgent || strings.HasPrefix(e.key, agentKeyPrefix)
 	}
 	var moved []int64
+	owed := false
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		moved = moved[:0]
 		if desk := find(report, frontDeskKey); desk.sessionID != "" {
-			if err := q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{ProjectID: home, SessionID: &desk.sessionID}); err != nil {
+			n, err := q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{ProjectID: home, SessionID: &desk.sessionID})
+			if err != nil {
 				return err
+			}
+			if n > 0 { // another conversation than the one before, or the first
+				if owed, err = desktriggers.OweOpening(ctx, q, home, desk.sessionID, s.D.Clock()); err != nil {
+					return err
+				}
 			}
 		}
 		for _, e := range report {
@@ -92,6 +101,10 @@ func (s *Service) onReport(ctx context.Context, home string, report []reported) 
 	if err != nil {
 		s.D.Log.Warn("could not record the agents' sessions", "project", home, "error", err)
 		return
+	}
+	if owed {
+		s.D.Log.Info("the desk's conversation is new; its opening message is owed", "project", home)
+		s.Triggers.Wake()
 	}
 	if s.D.RoomHints != nil {
 		for _, id := range moved {

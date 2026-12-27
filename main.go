@@ -184,6 +184,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	}
 	desks := desk.Attach(d)
 	desks.Runner = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("projectagents"))
+	desks.Triggers = triggers
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
 	triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
 	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)

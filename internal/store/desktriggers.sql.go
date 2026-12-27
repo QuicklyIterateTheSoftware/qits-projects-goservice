@@ -339,6 +339,59 @@ func (q *Queries) LimitDeskTriggerClaim(ctx context.Context) error {
 	return err
 }
 
+const listDeskTriggerLinesAbout = `-- name: ListDeskTriggerLinesAbout :many
+select e.id, e.window_id, e.source, e.item_ref, e.item_id, e.label, e.cause, e.event_id, e.occurred_at, e.admitted_at, e.comment_id, e.dropped_at, e.dropped_reason, e.project_id, e.shown_ref, e.shown_project_id, e.shown_label from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where w.project_id = $1 and e.source = any($2::text[]) and e.item_ref = any($3::text[])
+    and e.dropped_reason is distinct from 'resolved'
+order by e.occurred_at desc, e.admitted_at desc, e.id
+`
+
+type ListDeskTriggerLinesAboutParams struct {
+	ProjectID string
+	Sources   []string
+	Refs      []string
+}
+
+// The lines of the sources about these items, in any window of the project,
+// newest first, but for those that were found to hold no more.
+func (q *Queries) ListDeskTriggerLinesAbout(ctx context.Context, arg ListDeskTriggerLinesAboutParams) ([]DeskTriggerEvent, error) {
+	rows, err := q.db.Query(ctx, listDeskTriggerLinesAbout, arg.ProjectID, arg.Sources, arg.Refs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeskTriggerEvent
+	for rows.Next() {
+		var i DeskTriggerEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.WindowID,
+			&i.Source,
+			&i.ItemRef,
+			&i.ItemID,
+			&i.Label,
+			&i.Cause,
+			&i.EventID,
+			&i.OccurredAt,
+			&i.AdmittedAt,
+			&i.CommentID,
+			&i.DroppedAt,
+			&i.DroppedReason,
+			&i.ProjectID,
+			&i.ShownRef,
+			&i.ShownProjectID,
+			&i.ShownLabel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveDeskTriggerLines = `-- name: ListLiveDeskTriggerLines :many
 select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id, shown_ref, shown_project_id, shown_label from desk_trigger_event where window_id = $1 and dropped_at is null
 order by admitted_at, occurred_at, item_ref
@@ -416,7 +469,8 @@ const listOwedDeskTriggerWindows = `-- name: ListOwedDeskTriggerWindows :many
 select w.id, w.project_id from desk_trigger_window w
 where w.state = 'OWED' and not exists (
     select 1 from desk_trigger_window o where o.project_id = w.project_id and o.state in ('SENT', 'QUEUED'))
-order by w.closed_at, w.opened_at
+order by exists (select 1 from desk_trigger_event e where e.window_id = w.id and e.source = 'desk-opening') desc,
+    w.closed_at, w.opened_at
 `
 
 type ListOwedDeskTriggerWindowsRow struct {
@@ -424,8 +478,8 @@ type ListOwedDeskTriggerWindowsRow struct {
 	ProjectID string
 }
 
-// The OWED windows, oldest first, of the projects whose desk took the last
-// one: none is SENT or QUEUED.
+// The OWED windows, the opening message first, then the oldest, of the projects
+// whose desk took the last one: none is SENT or QUEUED.
 func (q *Queries) ListOwedDeskTriggerWindows(ctx context.Context) ([]ListOwedDeskTriggerWindowsRow, error) {
 	rows, err := q.db.Query(ctx, listOwedDeskTriggerWindows)
 	if err != nil {
@@ -561,6 +615,22 @@ func (q *Queries) LockOpenDeskTriggerWindow(ctx context.Context, projectID strin
 	return id, err
 }
 
+const lockOwedDeskOpening = `-- name: LockOwedDeskOpening :one
+select w.id from desk_trigger_window w
+where w.project_id = $1 and w.state = 'OWED'
+    and exists (select 1 from desk_trigger_event e where e.window_id = w.id and e.source = 'desk-opening')
+limit 1 for update of w
+`
+
+// The project's opening message that its desk was not told yet, locked. One
+// that is being told is waited for, and counts only when it is OWED still.
+func (q *Queries) LockOwedDeskOpening(ctx context.Context, projectID string) (string, error) {
+	row := q.db.QueryRow(ctx, lockOwedDeskOpening, projectID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const moveDeskTriggerLines = `-- name: MoveDeskTriggerLines :exec
 update desk_trigger_event set window_id = $1 where id = any($2::uuid[])
 `
@@ -594,6 +664,23 @@ func (q *Queries) OpenDeskTriggerWindow(ctx context.Context, arg OpenDeskTrigger
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const oweDeskTriggerWindow = `-- name: OweDeskTriggerWindow :exec
+insert into desk_trigger_window (id, project_id, opened_at, closed_at, state, attempts)
+values ($1, $2, $3, $3, 'OWED', 0)
+`
+
+type OweDeskTriggerWindowParams struct {
+	ID        string
+	ProjectID string
+	At        time.Time
+}
+
+// A window that is owed from the start: it gathers nothing.
+func (q *Queries) OweDeskTriggerWindow(ctx context.Context, arg OweDeskTriggerWindowParams) error {
+	_, err := q.db.Exec(ctx, oweDeskTriggerWindow, arg.ID, arg.ProjectID, arg.At)
+	return err
 }
 
 const saveDeskTriggerWindow = `-- name: SaveDeskTriggerWindow :exec

@@ -397,7 +397,7 @@ func (q *Queries) SetFrontDeskOnWorkspaces(ctx context.Context, arg SetFrontDesk
 	return err
 }
 
-const setFrontDeskSessionID = `-- name: SetFrontDeskSessionID :exec
+const setFrontDeskSessionID = `-- name: SetFrontDeskSessionID :execrows
 update front_desk set session_id = $2
 where project_id = $1 and (session_id is null or session_id <> $2)
 `
@@ -407,9 +407,13 @@ type SetFrontDeskSessionIDParams struct {
 	SessionID *string
 }
 
-func (q *Queries) SetFrontDeskSessionID(ctx context.Context, arg SetFrontDeskSessionIDParams) error {
-	_, err := q.db.Exec(ctx, setFrontDeskSessionID, arg.ProjectID, arg.SessionID)
-	return err
+// The desk's conversation; nothing when that is what it was.
+func (q *Queries) SetFrontDeskSessionID(ctx context.Context, arg SetFrontDeskSessionIDParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setFrontDeskSessionID, arg.ProjectID, arg.SessionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setNamedAgentDemand = `-- name: SetNamedAgentDemand :exec

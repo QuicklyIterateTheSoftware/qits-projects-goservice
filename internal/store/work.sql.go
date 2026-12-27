@@ -1052,6 +1052,48 @@ func (q *Queries) ListAuditOfRoot(ctx context.Context, epicID string) ([]AuditEn
 	return items, nil
 }
 
+const listBlockedWork = `-- name: ListBlockedWork :many
+select e.project_id, e.number, e.title, e.blocked_reason, p.slug from entity e join project p on p.id = e.project_id
+where e.blocked and e.status not in ('DONE', 'DROPPED', 'RESOLVED', 'OBSOLETE')
+order by e.updated_at desc, e.id
+`
+
+type ListBlockedWorkRow struct {
+	ProjectID     string
+	Number        int64
+	Title         string
+	BlockedReason *string
+	Slug          string
+}
+
+// The items of every project that somebody blocked and that are not at an end,
+// the newest change first.
+func (q *Queries) ListBlockedWork(ctx context.Context) ([]ListBlockedWorkRow, error) {
+	rows, err := q.db.Query(ctx, listBlockedWork)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBlockedWorkRow
+	for rows.Next() {
+		var i ListBlockedWorkRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Number,
+			&i.Title,
+			&i.BlockedReason,
+			&i.Slug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBrokenGiveUps = `-- name: ListBrokenGiveUps :many
 select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at, returned_kept_at, looked_at from given_up_branch
 where kept_at is null and given_up_at < $1::timestamptz
@@ -1877,6 +1919,50 @@ func (q *Queries) ListNeedsOf(ctx context.Context, ids []string) ([]ListNeedsOfR
 	return items, nil
 }
 
+const listOpenIssueAuthors = `-- name: ListOpenIssueAuthors :many
+select e.project_id, e.number, e.title, e.created_at, e.created_by::text as created_by, p.slug
+from entity e join project p on p.id = e.project_id
+where e.archetype = 'ISSUE' and e.status = 'OPEN' and e.created_by is not null
+order by e.created_at desc, e.id
+`
+
+type ListOpenIssueAuthorsRow struct {
+	ProjectID string
+	Number    int64
+	Title     string
+	CreatedAt time.Time
+	CreatedBy string
+	Slug      string
+}
+
+// The open issues of every project with who filed them, newest first.
+func (q *Queries) ListOpenIssueAuthors(ctx context.Context) ([]ListOpenIssueAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenIssueAuthors)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenIssueAuthorsRow
+	for rows.Next() {
+		var i ListOpenIssueAuthorsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Number,
+			&i.Title,
+			&i.CreatedAt,
+			&i.CreatedBy,
+			&i.Slug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenOutsideNeeds = `-- name: ListOpenOutsideNeeds :many
 select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
 where w.status not in ('DONE', 'DROPPED') and (n.kind in ('RELEASE_REQUEST', 'BRANCH') and n.state = 'OPEN'
@@ -2461,6 +2547,63 @@ func (q *Queries) ListTags(ctx context.Context, ids []string) ([]EntityTag, erro
 	for rows.Next() {
 		var i EntityTag
 		if err := rows.Scan(&i.EntityID, &i.Tag); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listThreadsToDesk = `-- name: ListThreadsToDesk :many
+select c.id, c.entity_id, c.author, c.author_work_id, c.created_at,
+    (case when c.body ilike '%@desk%' then c.body else '' end)::text as body, e.project_id, e.number, e.title, p.slug
+from entity_comment c join entity e on e.id = c.entity_id join project p on p.id = e.project_id
+where e.status not in ('DONE', 'DROPPED', 'RESOLVED', 'OBSOLETE')
+    and exists (select 1 from entity_comment m where m.entity_id = e.id and m.body ilike '%@desk%')
+order by c.created_at, c.id
+`
+
+type ListThreadsToDeskRow struct {
+	ID           string
+	EntityID     string
+	Author       *string
+	AuthorWorkID *string
+	CreatedAt    time.Time
+	Body         string
+	ProjectID    string
+	Number       int64
+	Title        string
+	Slug         string
+}
+
+// What the delivery desk is told of when it starts anew (qits-5515): the
+// threads of the items of every project that are not at an end and hold a
+// comment that may mention it, oldest comment first. Only such a comment has
+// its text.
+func (q *Queries) ListThreadsToDesk(ctx context.Context) ([]ListThreadsToDeskRow, error) {
+	rows, err := q.db.Query(ctx, listThreadsToDesk)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListThreadsToDeskRow
+	for rows.Next() {
+		var i ListThreadsToDeskRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntityID,
+			&i.Author,
+			&i.AuthorWorkID,
+			&i.CreatedAt,
+			&i.Body,
+			&i.ProjectID,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

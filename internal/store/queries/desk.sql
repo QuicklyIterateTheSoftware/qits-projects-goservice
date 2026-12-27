@@ -21,7 +21,8 @@ delete from front_desk where project_id = $1 returning on_workspaces;
 -- Stamps (a time) or clears (null) when the desk was last asked for.
 update front_desk set last_demand_at = $2 where project_id = $1;
 
--- name: SetFrontDeskSessionID :exec
+-- name: SetFrontDeskSessionID :execrows
+-- The desk's conversation; nothing when that is what it was.
 update front_desk set session_id = $2
 where project_id = $1 and (session_id is null or session_id <> $2);
 

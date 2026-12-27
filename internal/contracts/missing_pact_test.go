@@ -338,7 +338,8 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
-		// What the desk's opening message reads (qits-5515): the project's open requests; who
+		// What the desk's opening message reads (qits-5515), which the sweep sends and
+		// getDeskOpening answers: the project's open requests; who
 		// holds a deploy and why, by the request's qualified id alone; and the review comments.
 		// No recorded list has a held request, so the hold's other fields are bound by the
 		// single request only.

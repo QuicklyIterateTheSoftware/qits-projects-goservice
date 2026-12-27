@@ -468,3 +468,29 @@ order by given_up_at, entity_id, repository_id, branch;
 -- name: TryStaleBranchSweep :one
 -- One call removes stale branches at a time; the lock ends with the transaction.
 select pg_try_advisory_xact_lock(hashtextextended('stale-branch-sweep', 0));
+
+-- name: ListThreadsToDesk :many
+-- What the delivery desk is told of when it starts anew (qits-5515): the
+-- threads of the items of every project that are not at an end and hold a
+-- comment that may mention it, oldest comment first. Only such a comment has
+-- its text.
+select c.id, c.entity_id, c.author, c.author_work_id, c.created_at,
+    (case when c.body ilike '%@desk%' then c.body else '' end)::text as body, e.project_id, e.number, e.title, p.slug
+from entity_comment c join entity e on e.id = c.entity_id join project p on p.id = e.project_id
+where e.status not in ('DONE', 'DROPPED', 'RESOLVED', 'OBSOLETE')
+    and exists (select 1 from entity_comment m where m.entity_id = e.id and m.body ilike '%@desk%')
+order by c.created_at, c.id;
+
+-- name: ListBlockedWork :many
+-- The items of every project that somebody blocked and that are not at an end,
+-- the newest change first.
+select e.project_id, e.number, e.title, e.blocked_reason, p.slug from entity e join project p on p.id = e.project_id
+where e.blocked and e.status not in ('DONE', 'DROPPED', 'RESOLVED', 'OBSOLETE')
+order by e.updated_at desc, e.id;
+
+-- name: ListOpenIssueAuthors :many
+-- The open issues of every project with who filed them, newest first.
+select e.project_id, e.number, e.title, e.created_at, e.created_by::text as created_by, p.slug
+from entity e join project p on p.id = e.project_id
+where e.archetype = 'ISSUE' and e.status = 'OPEN' and e.created_by is not null
+order by e.created_at desc, e.id;
