@@ -541,7 +541,7 @@ func TestTheBranchesAreTheProjectsRepositorys(t *testing.T) {
 		reported      bool // an agent of the item reported the branch in r
 	}{
 		"its branch is there": {names: map[string]string{"r": "api"}, branches: map[string][]githost.Branch{"one/api": pushed, "two/api": {}},
-			asked: "one/api", notice: "No release request carries"},
+			asked: "one/api", notice: "Ask for its release, or give the branch up (`qits work branch give-up`) if it needs none."},
 		"only another project's has the branch": {names: map[string]string{"r": "api"}, branches: map[string][]githost.Branch{"one/api": {}, "two/api": pushed},
 			asked: "one/api", nothing: true},
 		"it has no name": {names: map[string]string{"r": ""}, branches: map[string][]githost.Branch{"one/r": pushed},

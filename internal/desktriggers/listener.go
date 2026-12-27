@@ -228,7 +228,9 @@ func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Tim
 		n, err := q.AdmitDeskTriggerEvent(ctx, store.AdmitDeskTriggerEventParams{ID: line, WindowID: into,
 			Source: src.ID(), ItemRef: oneLine(t.ItemRef, lineMax), ItemID: optional(t.ItemID), Label: optional(label),
 			Cause: optional(oneLine(t.Cause, lineMax)), CommentID: optional(t.CommentID), EventID: t.EventID,
-			OccurredAt: when.UTC().Truncate(time.Microsecond), AdmittedAt: at, ProjectID: &t.ProjectID})
+			OccurredAt: when.UTC().Truncate(time.Microsecond), AdmittedAt: at, ProjectID: &t.ProjectID,
+			ShownRef: optional(oneLine(t.Shown.Ref, detailMax)), ShownProjectID: optional(t.Shown.ProjectID),
+			ShownLabel: optional(t.Shown.Label)})
 		if err != nil {
 			return err
 		}

@@ -16,6 +16,7 @@ const (
 	deskTriggerWindow = "16040000-0000-4000-8000-000000000001"
 	deskCommentWindow = "16600000-0000-4000-8000-000000000001"
 	deskCommentID     = "16600000-0000-4000-8000-000000000041"
+	deskWaitWindow    = "54500000-0000-4000-8000-000000000001"
 )
 
 var deskTriggerOpened = time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
@@ -36,15 +37,18 @@ func (b *backend) window(id, projectID, slug, heading string, lines []triggerLin
 		'desk-command-1')`, id, projectID, deskTriggerOpened, message, closed, attempt)
 	for _, l := range lines {
 		b.sql(`insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at,
-			admitted_at, comment_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)`,
-			l.id, id, l.source, l.itemRef, l.itemID, l.label, l.cause, l.eventID, l.at, l.commentID)
+			admitted_at, comment_id, shown_ref, shown_project_id, shown_label)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13)`,
+			l.id, id, l.source, l.itemRef, l.itemID, l.label, l.cause, l.eventID, l.at, l.commentID, l.shownRef, l.shownProject, l.shownLabel)
 	}
 }
 
 type triggerLine struct {
 	id, source, itemRef, itemID, label, cause, eventID string
 	commentID                                          *string
-	at                                                 time.Time
+	// What a person is shown of a wait's line; nil for the other sources.
+	shownRef, shownProject, shownLabel *string
+	at                                 time.Time
 }
 
 // The agents of a project that qits-workspaces runs (qits-4855).
@@ -151,6 +155,22 @@ func init() {
 					commentID: &comment, at: deskTriggerOpened},
 			})
 			return seeded{params("projectId", p.id), []string{tok}}
+		},
+		// One wait on a release request of another project, and a timer.
+		"a-project-whose-desk-was-told-of-its-waits": func(t testing.TB, b *backend, state string) seeded {
+			tok, otherTok := token(), token()
+			p, other := b.contract(tok, state), b.project("Other project", "other-"+otherTok, state)
+			const request, timer = "54500000-0000-4000-8000-000000000021", "54500000-0000-4000-8000-000000000022"
+			live, over := "Your wait \"other-service-rr-7 live\" matched: BranchDeliveryChanged.", "Your wait \"look at the queue\" timed out."
+			b.window(deskWaitWindow, p.id, p.slug, "\n\nWaits you declared:\n"+live+"\n\n"+over, []triggerLine{
+				{id: "54500000-0000-4000-8000-000000000011", source: "wait", itemRef: request, itemID: request, label: live,
+					cause: "wait \"other-service-rr-7 live\" MATCHED", eventID: "54500000-0000-4000-8000-000000000031", at: deskTriggerOpened,
+					shownRef: str("other-service-rr-7"), shownProject: &other.id, shownLabel: str("other-service-rr-7 live: matched")},
+				{id: "54500000-0000-4000-8000-000000000012", source: "wait", itemRef: timer, itemID: timer, label: over,
+					cause: "wait \"look at the queue\" TIMED_OUT", eventID: "54500000-0000-4000-8000-000000000032",
+					at: deskTriggerOpened.Add(time.Minute), shownLabel: str("look at the queue: timed out")},
+			})
+			return seeded{params("projectId", p.id), []string{tok, otherTok}}
 		},
 		"an-agent-launch-image-in-use": func(t testing.TB, b *backend, state string) seeded {
 			agent, workspace := token(), token()

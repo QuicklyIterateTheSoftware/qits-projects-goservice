@@ -134,9 +134,13 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	// The sentences name the project where it is not the item's own.
 	at := func(branch string) string { return "`" + branch + "`" }
 	shown := func(repoID string) string { return cmp.Or(item.Repositories[repoID], repoID) }
+	// An item's branch in another project's repository cannot be given up, and
+	// no agent may delete one (qits-5460).
+	unwanted := "give the branch up (`qits work branch give-up`)"
 	if item.InProject != "" {
 		at = func(branch string) string { return "`" + branch + "` in project `" + item.InProject + "`" }
 		shown = func(repoID string) string { return item.InProject + "/" + cmp.Or(item.Repositories[repoID], repoID) }
+		unwanted = "have a person delete the branch"
 	}
 	nameOf := func(repoID string) string { return cmp.Or(item.Repositories[repoID], repoID) }
 	idOf := make(map[string]string, len(item.Repositories))
@@ -274,10 +278,10 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 			continue
 		case where == withdrawn && (item.Again || !ours[t]):
 			hold("Release request `%s` of `%s` in repository `%s` was withdrawn, so the platform does not ask for it again."+
-				" Ask for its release, or delete the branch if it needs none.", qid, t.branch, shown(t.repoID))
+				" Ask for its release, or "+unwanted+" if it needs none.", qid, t.branch, shown(t.repoID))
 			continue
 		case !ours[t]:
-			hold("No release request carries `%s` in repository `%s`. Ask for its release, or delete the branch if it needs none.",
+			hold("No release request carries `%s` in repository `%s`. Ask for its release, or "+unwanted+" if it needs none.",
 				t.branch, shown(t.repoID))
 			continue
 		}

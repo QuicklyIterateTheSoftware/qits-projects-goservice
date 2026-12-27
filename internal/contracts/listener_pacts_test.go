@@ -230,8 +230,9 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			// The desk's own turn ended: no work item.
 			{name: "AgentActivityChanged", scenario: "desk-idle", consumes: []string{"waitingSince"}, unread: true},
 			{name: "AgentActivityChanged", scenario: "agent-idle", consumes: []string{"workQualifiedId", "workId", "waitingSince"}, unread: true},
-			{name: "DeskWaitClosed", scenario: "desk-wait-matched", publisher: workspacesPublisher, triggers: []string{"wait"},
-				consumes: []string{"waitId", "projectSlug", "projectId", "label", "state", "eventName", "turn", "closedAt", "matchedEventId"}},
+			{name: "DeskWaitClosed", scenario: "desk-wait-matched", publisher: workspacesPublisher, triggers: []string{"wait"}, exact: []string{"subjectKind"},
+				consumes: []string{"waitId", "projectSlug", "projectId", "label", "state", "eventName", "turn", "closedAt", "matchedEventId",
+					"subjectKind", "subjectRef", "subjectQualifiedId"}},
 			// occurredAt is not in the payload: the frame's time stands in.
 			{name: "AgentWaitClosed", scenario: "agent-wait-broken", triggers: []string{"wait-broken"}, exact: []string{"state"},
 				consumes: []string{"agentId", "workQualifiedId", "workId", "projectSlug", "projectId", "waitId", "state", "label", "reason"}},

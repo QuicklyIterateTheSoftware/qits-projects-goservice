@@ -117,6 +117,9 @@ erDiagram
     text label
     timestamptz occurred_at "not null"
     text project_id FK
+    text shown_label
+    text shown_project_id FK
+    text shown_ref
     text source "not null"
     uuid window_id FK "not null"
   }
@@ -476,6 +479,7 @@ erDiagram
   agent_surface_mcp_attachment }o--|| agent_surface_configuration : "surface_key"
   desk_trigger_event }o--|| desk_trigger_window : "window_id"
   desk_trigger_event }o--o| project : "project_id"
+  desk_trigger_event }o--o| project : "shown_project_id"
   desk_trigger_window }o--|| project : "project_id"
   dossier_asset }o--|| entity : "epic_id"
   dossier_page }o--o| entity : "epic_id"

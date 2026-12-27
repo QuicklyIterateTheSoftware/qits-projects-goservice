@@ -107,20 +107,23 @@ type AuditEntry struct {
 }
 
 type DeskTriggerEvent struct {
-	ID            string
-	WindowID      string
-	Source        string
-	ItemRef       string
-	ItemID        *string
-	Label         *string
-	Cause         *string
-	EventID       string
-	OccurredAt    time.Time
-	AdmittedAt    time.Time
-	CommentID     *string
-	DroppedAt     *time.Time
-	DroppedReason *string
-	ProjectID     *string
+	ID             string
+	WindowID       string
+	Source         string
+	ItemRef        string
+	ItemID         *string
+	Label          *string
+	Cause          *string
+	EventID        string
+	OccurredAt     time.Time
+	AdmittedAt     time.Time
+	CommentID      *string
+	DroppedAt      *time.Time
+	DroppedReason  *string
+	ProjectID      *string
+	ShownRef       *string
+	ShownProjectID *string
+	ShownLabel     *string
 }
 
 type DeskTriggerWindow struct {

@@ -525,6 +525,8 @@ type ReleaseRequests interface {
 // NeededRequest is a release request that a work item needs, as it stands.
 type NeededRequest struct {
 	QualifiedID, State, Detail string
+	// ProjectSlug is the slug of the request's project.
+	ProjectSlug string
 	// SupersededBy is the qualified id of the request that took the branches of
 	// an OBSOLETE one over; "" for none.
 	SupersededBy string

@@ -12,24 +12,27 @@ import (
 
 const admitDeskTriggerEvent = `-- name: AdmitDeskTriggerEvent :execrows
 insert into desk_trigger_event (id, window_id, source, item_ref, item_id, label, cause, comment_id, event_id,
-    occurred_at, admitted_at, project_id)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    occurred_at, admitted_at, project_id, shown_ref, shown_project_id, shown_label)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 on conflict do nothing
 `
 
 type AdmitDeskTriggerEventParams struct {
-	ID         string
-	WindowID   string
-	Source     string
-	ItemRef    string
-	ItemID     *string
-	Label      *string
-	Cause      *string
-	CommentID  *string
-	EventID    string
-	OccurredAt time.Time
-	AdmittedAt time.Time
-	ProjectID  *string
+	ID             string
+	WindowID       string
+	Source         string
+	ItemRef        string
+	ItemID         *string
+	Label          *string
+	Cause          *string
+	CommentID      *string
+	EventID        string
+	OccurredAt     time.Time
+	AdmittedAt     time.Time
+	ProjectID      *string
+	ShownRef       *string
+	ShownProjectID *string
+	ShownLabel     *string
 }
 
 // One line; nothing when the window, or any window, holds it already.
@@ -47,6 +50,9 @@ func (q *Queries) AdmitDeskTriggerEvent(ctx context.Context, arg AdmitDeskTrigge
 		arg.OccurredAt,
 		arg.AdmittedAt,
 		arg.ProjectID,
+		arg.ShownRef,
+		arg.ShownProjectID,
+		arg.ShownLabel,
 	)
 	if err != nil {
 		return 0, err
@@ -277,7 +283,7 @@ func (q *Queries) LastDeskTriggerTaken(ctx context.Context, projectID string) (L
 }
 
 const latestDeskTriggerLineOfItem = `-- name: LatestDeskTriggerLineOfItem :one
-select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id from desk_trigger_event
+select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id, shown_ref, shown_project_id, shown_label from desk_trigger_event
 where source = $1 and item_id = $2 and cause like $3
     and occurred_at < $4
 order by occurred_at desc, admitted_at desc limit 1
@@ -315,6 +321,9 @@ func (q *Queries) LatestDeskTriggerLineOfItem(ctx context.Context, arg LatestDes
 		&i.DroppedAt,
 		&i.DroppedReason,
 		&i.ProjectID,
+		&i.ShownRef,
+		&i.ShownProjectID,
+		&i.ShownLabel,
 	)
 	return i, err
 }
@@ -331,7 +340,7 @@ func (q *Queries) LimitDeskTriggerClaim(ctx context.Context) error {
 }
 
 const listLiveDeskTriggerLines = `-- name: ListLiveDeskTriggerLines :many
-select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id from desk_trigger_event where window_id = $1 and dropped_at is null
+select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id, shown_ref, shown_project_id, shown_label from desk_trigger_event where window_id = $1 and dropped_at is null
 order by admitted_at, occurred_at, item_ref
 `
 
@@ -360,6 +369,9 @@ func (q *Queries) ListLiveDeskTriggerLines(ctx context.Context, windowID string)
 			&i.DroppedAt,
 			&i.DroppedReason,
 			&i.ProjectID,
+			&i.ShownRef,
+			&i.ShownProjectID,
+			&i.ShownLabel,
 		); err != nil {
 			return nil, err
 		}
