@@ -139,15 +139,68 @@ type noWrapper string
 
 func (n noWrapper) Error() string { return "project " + string(n) + " has no wrapper repository" }
 
-// inUse: the agent has a message it has not heard, or its session is up and it
-// works or ended its last turn less than idle ago. The activity WAITING says
-// nothing: an idle agent reports it too, after a minute (so not busy()).
-func inUse(a workspaces.RunningAgent, idle time.Duration, now time.Time) bool {
+// projectAgent is an agent as it is now, and when it was last known to be
+// active, which it does not say itself after its container was replaced.
+type projectAgent struct {
+	workspaces.RunningAgent
+	lastActive *time.Time
+}
+
+// liveAgents are the project's agents by name, as they are now.
+func (s *Service) liveAgents(ctx context.Context, projectID string) (map[string]projectAgent, error) {
+	running, err := s.running(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q().ListRunnerAgents(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]projectAgent, len(running))
+	for name, a := range running {
+		out[name] = projectAgent{RunningAgent: a}
+	}
+	for _, r := range rows {
+		if a, ok := out[r.Name]; ok {
+			a.lastActive = r.LastActiveAt
+			out[r.Name] = a
+		}
+	}
+	return out, nil
+}
+
+// works: the agent's session is up and in a turn, or has background work. The
+// activity WAITING says nothing: an idle agent reports it too, after a minute
+// (so not busy()), but then it says since when. Only IDLE needs no time: a
+// session that was resumed in a new container has none until its next turn.
+func works(a workspaces.RunningAgent) bool {
+	return a.RunState == Running && a.CommandID != nil &&
+		(text(a.Activity) == activityBusy || a.WaitingSince == nil && text(a.Activity) != activityIdle)
+}
+
+// lastActive is when the agent was last active as far as its report says; nil
+// when it does not say.
+func lastActive(a workspaces.RunningAgent, now time.Time) *time.Time {
+	if works(a) {
+		return &now
+	}
+	return a.WaitingSince
+}
+
+// inUse: the agent has a message it has not heard, works, or was active less
+// than idle ago. One that is stopped is not, whenever that was.
+func inUse(a projectAgent, idle time.Duration, now time.Time) bool {
 	if a.MessageUnheard {
 		return true
 	}
-	return a.RunState == Running && a.CommandID != nil &&
-		(text(a.Activity) == activityBusy || a.WaitingSince == nil || now.Sub(*a.WaitingSince) < idle)
+	if a.RunState == Stopped {
+		return false
+	}
+	since := a.WaitingSince
+	if since == nil {
+		since = a.lastActive
+	}
+	return works(a.RunningAgent) || since != nil && now.Sub(*since) < idle
 }
 
 // wantedAgents are the agents the project wants, each with what its token is

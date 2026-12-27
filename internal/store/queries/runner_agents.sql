@@ -1,9 +1,14 @@
 -- The project agents qits-workspaces runs (qits-4854), as it last reported them.
 
 -- name: SaveRunnerAgent :exec
-insert into runner_agent (project_id, name, agent_id, token_subject)
-values (@project_id, @name, @agent_id, @token_subject)
-on conflict (project_id, name) do update set agent_id = excluded.agent_id, token_subject = excluded.token_subject;
+-- A report without a time of its last activity leaves the one that is known.
+insert into runner_agent (project_id, name, agent_id, token_subject, last_active_at)
+values (@project_id, @name, @agent_id, @token_subject, @last_active_at)
+on conflict (project_id, name) do update set agent_id = excluded.agent_id, token_subject = excluded.token_subject,
+    last_active_at = coalesce(excluded.last_active_at, runner_agent.last_active_at);
+
+-- name: ListRunnerAgents :many
+select * from runner_agent where project_id = @project_id;
 
 -- name: DeleteRunnerAgentsBut :exec
 delete from runner_agent where project_id = @project_id and not (name = any (@names::text[]));

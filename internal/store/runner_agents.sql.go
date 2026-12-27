@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const deleteRunnerAgentsBut = `-- name: DeleteRunnerAgentsBut :exec
@@ -24,7 +25,7 @@ func (q *Queries) DeleteRunnerAgentsBut(ctx context.Context, arg DeleteRunnerAge
 }
 
 const findRunnerAgentBySubject = `-- name: FindRunnerAgentBySubject :one
-select project_id, name, agent_id, token_subject from runner_agent where project_id = $1 and token_subject = $2::text limit 1
+select project_id, name, agent_id, token_subject, last_active_at from runner_agent where project_id = $1 and token_subject = $2::text limit 1
 `
 
 type FindRunnerAgentBySubjectParams struct {
@@ -40,12 +41,13 @@ func (q *Queries) FindRunnerAgentBySubject(ctx context.Context, arg FindRunnerAg
 		&i.Name,
 		&i.AgentID,
 		&i.TokenSubject,
+		&i.LastActiveAt,
 	)
 	return i, err
 }
 
 const findRunnerAgentOfAnyProject = `-- name: FindRunnerAgentOfAnyProject :one
-select project_id, name, agent_id, token_subject from runner_agent where token_subject = $1::text order by project_id, name limit 1
+select project_id, name, agent_id, token_subject, last_active_at from runner_agent where token_subject = $1::text order by project_id, name limit 1
 `
 
 func (q *Queries) FindRunnerAgentOfAnyProject(ctx context.Context, tokenSubject string) (RunnerAgent, error) {
@@ -56,12 +58,13 @@ func (q *Queries) FindRunnerAgentOfAnyProject(ctx context.Context, tokenSubject 
 		&i.Name,
 		&i.AgentID,
 		&i.TokenSubject,
+		&i.LastActiveAt,
 	)
 	return i, err
 }
 
 const getRunnerAgent = `-- name: GetRunnerAgent :one
-select project_id, name, agent_id, token_subject from runner_agent where project_id = $1 and name = $2
+select project_id, name, agent_id, token_subject, last_active_at from runner_agent where project_id = $1 and name = $2
 `
 
 type GetRunnerAgentParams struct {
@@ -77,8 +80,39 @@ func (q *Queries) GetRunnerAgent(ctx context.Context, arg GetRunnerAgentParams) 
 		&i.Name,
 		&i.AgentID,
 		&i.TokenSubject,
+		&i.LastActiveAt,
 	)
 	return i, err
+}
+
+const listRunnerAgents = `-- name: ListRunnerAgents :many
+select project_id, name, agent_id, token_subject, last_active_at from runner_agent where project_id = $1
+`
+
+func (q *Queries) ListRunnerAgents(ctx context.Context, projectID string) ([]RunnerAgent, error) {
+	rows, err := q.db.Query(ctx, listRunnerAgents, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunnerAgent
+	for rows.Next() {
+		var i RunnerAgent
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Name,
+			&i.AgentID,
+			&i.TokenSubject,
+			&i.LastActiveAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRunnerAgentsNamed = `-- name: ListRunnerAgentsNamed :many
@@ -114,9 +148,10 @@ func (q *Queries) ListRunnerAgentsNamed(ctx context.Context, names []string) ([]
 
 const saveRunnerAgent = `-- name: SaveRunnerAgent :exec
 
-insert into runner_agent (project_id, name, agent_id, token_subject)
-values ($1, $2, $3, $4)
-on conflict (project_id, name) do update set agent_id = excluded.agent_id, token_subject = excluded.token_subject
+insert into runner_agent (project_id, name, agent_id, token_subject, last_active_at)
+values ($1, $2, $3, $4, $5)
+on conflict (project_id, name) do update set agent_id = excluded.agent_id, token_subject = excluded.token_subject,
+    last_active_at = coalesce(excluded.last_active_at, runner_agent.last_active_at)
 `
 
 type SaveRunnerAgentParams struct {
@@ -124,15 +159,18 @@ type SaveRunnerAgentParams struct {
 	Name         string
 	AgentID      string
 	TokenSubject *string
+	LastActiveAt *time.Time
 }
 
 // The project agents qits-workspaces runs (qits-4854), as it last reported them.
+// A report without a time of its last activity leaves the one that is known.
 func (q *Queries) SaveRunnerAgent(ctx context.Context, arg SaveRunnerAgentParams) error {
 	_, err := q.db.Exec(ctx, saveRunnerAgent,
 		arg.ProjectID,
 		arg.Name,
 		arg.AgentID,
 		arg.TokenSubject,
+		arg.LastActiveAt,
 	)
 	return err
 }
