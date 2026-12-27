@@ -1,7 +1,8 @@
 -- The front desk, its named agents and its trigger windows (qits-3395).
 
 -- name: GetFrontDesk :one
-select project_id, desired, last_demand_at, created_at, session_id, on_workspaces
+select project_id, desired, last_demand_at, created_at, session_id, on_workspaces,
+    session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from
 from front_desk where project_id = $1;
 
 -- name: InsertFrontDesk :execrows
@@ -22,9 +23,32 @@ delete from front_desk where project_id = $1 returning on_workspaces;
 update front_desk set last_demand_at = $2 where project_id = $1;
 
 -- name: SetFrontDeskSessionID :execrows
--- The desk's conversation; nothing when that is what it was.
-update front_desk set session_id = $2
-where project_id = $1 and (session_id is null or session_id <> $2);
+-- The desk's conversation, first seen now; nothing when that is what it was. What was asked of the one
+-- before is done with it.
+update front_desk set session_id = @session_id, session_since = @at, end_session_id = null,
+    end_session_asked_at = null, end_session_asked_by = null, conversation_counted_from = null
+where project_id = @project_id and (session_id is null or session_id <> @session_id);
+
+-- name: AskNewConversation :execrows
+-- Somebody wants the desk's conversation replaced; nothing when that is asked for, or when it has none.
+update front_desk set end_session_id = session_id, end_session_asked_at = @at, end_session_asked_by = @asked_by
+where project_id = @project_id and session_id <> '' and end_session_id is distinct from session_id;
+
+-- name: AskDueConversation :execrows
+-- The same by the schedule: the project has one, and the conversation is older than it says or of an
+-- unknown age. One statement, so that of two replicas one asks.
+update front_desk d set end_session_id = d.session_id, end_session_asked_at = @at, end_session_asked_by = null
+from project p
+where p.id = d.project_id and d.project_id = @project_id and d.session_id <> ''
+    and d.end_session_id is distinct from d.session_id
+    and coalesce(greatest(d.session_since, d.conversation_counted_from), '-infinity')
+        <= sqlc.arg(at)::timestamptz - make_interval(secs => p.new_conversation_seconds);
+
+-- name: WithdrawNewConversation :execrows
+-- The conversation stays, and the time to the next one counts from now; nothing when none was asked for.
+update front_desk set end_session_id = null, end_session_asked_at = null, end_session_asked_by = null,
+    conversation_counted_from = @at
+where project_id = @project_id and end_session_id = session_id;
 
 -- name: ListNamedAgents :many
 select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name;

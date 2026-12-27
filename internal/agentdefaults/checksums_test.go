@@ -8,7 +8,7 @@ package agentdefaults
 var checksums = map[string]string{
 	"AgentSurfaceDefaults/AGENT_DESK_BRIEF.txt":                           "6ebc6cb9367457161719a8bb3e7187d7585e4663a1a39c04e432ac7f7de0c392",
 	"AgentSurfaceDefaults/COMPOSED_RUN_PROMPT.txt":                        "86a42d0f183316a9e3a1e95f8aef277601908240bebbb8f1f240877f5e6b077e",
-	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "00429c1a072cb31070ef3a185fefb07519229a66fbc12f6dbbd5c007ba0c465a",
+	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "0da7f3ffc61cc68cebc9b68b8287113b07523d620940c8954ab43de4f578f96a",
 	"AgentSurfaceDefaults/PREVIOUS_DELIVERY_DESK_PROMPT.txt":              "7ff87ae20db25c122aab8e3410c22eb52e43d4ef68e6480a820337b8e45f0a3c",
 	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":               "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
 	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":                       "b0336f5e5cb52d0a58fd7cef89586085ac91e656c7478b950e21c9a07e6a5730",
@@ -137,6 +137,7 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/WORKSTATION_GUIDE.txt":                      "a91c82549c4d37281e5576a22b5aea31c7fdb0a81dcdd88a7e3c6327172224b6",
 	"AgentSurfaceDefaults/QITS_5423_PREVIOUS_PROJECT_AGENT_PROMPT.txt":    "f2bd84948984f82ce0159a1d8056110864dc17c391689123e5e6a48930b48df7",
 	"AgentSurfaceDefaults/QITS_5423_PRE_DELIVERY_DESK_PROMPT.txt":         "2ecda0f2b4b8605bd2d7b1dab391e9ce57f0bf8187afa7b74524a8e77c5ca0a3",
+	"AgentSurfaceDefaults/QITS_5513_PRE_DELIVERY_DESK_PROMPT.txt":         "00429c1a072cb31070ef3a185fefb07519229a66fbc12f6dbbd5c007ba0c465a",
 	"DevelopmentGuideDefaults/QITS_5423_DESK_GUIDE.txt":                   "ae70ff38063de11f85f349f6b9aca6dd8a82901ab2c3b7e49ef495235282f920",
 	"DevelopmentGuideDefaults/QITS_5423_PREVIOUS_ADHOC_GUIDE.txt":         "4d636948c36f9b0ca80944858d25f96cce0688482d8ae980900c108181da5738",
 	"DevelopmentGuideDefaults/QITS_5423_PREVIOUS_AGENT_GUIDE.txt":         "da2b11c0b2bbc6d5890aba600daf02850e2e6b94139246dc4b84374f103e3191",

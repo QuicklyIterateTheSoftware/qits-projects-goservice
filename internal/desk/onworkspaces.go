@@ -230,7 +230,7 @@ func (s *Service) wantedAgents(ctx context.Context, p store.Project, row store.F
 			kind = KindDelivery
 		}
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: DeskAgent.Name, Surface: deskSurface, State: state(kept),
-			SessionID: text(row.SessionID), Token: workspaces.ProjectAgentToken{Kind: kind, Context: p.Slug}})
+			SessionID: text(row.SessionID), EndSession: toEnd(row), Token: workspaces.ProjectAgentToken{Kind: kind, Context: p.Slug}})
 		keys[DeskAgent.Name] = frontDeskKey
 	}
 	rooms, err := s.rooms(ctx)

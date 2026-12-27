@@ -37,6 +37,16 @@ type ProjectAgent struct {
 	Token       ProjectAgentToken `json:"token"`
 	// SessionID is what a new agent resumes; a known one keeps its own.
 	SessionID string `json:"sessionId,omitempty"`
+	// EndSession asks for an empty conversation in place of the one it names;
+	// left out, a request that was not carried out is withdrawn (qits-5513).
+	EndSession *EndSession `json:"endSession,omitempty"`
+}
+
+// EndSession names the conversation that is to end, and since when that is
+// asked for. qits-workspaces waits until the agent is at rest.
+type EndSession struct {
+	SessionID string    `json:"sessionId"`
+	AskedAt   time.Time `json:"askedAt"`
 }
 
 // ProjectAgentToken is what qits-workspaces mints the agent's token with.
@@ -65,6 +75,10 @@ type RunningAgent struct {
 	WaitingSince   *time.Time `json:"waitingSince"`
 	MessageUnheard bool       `json:"messageUnheard"`
 	StartRefusal   *string    `json:"startRefusal"`
+	// EndSessionWaitsFor is why the conversation that is to end goes on still,
+	// as a code; nil when nothing is asked or it is done, and from a
+	// qits-workspaces that does not know the request.
+	EndSessionWaitsFor *string `json:"endSessionWaitsFor"`
 }
 
 // AgentAnswer is what a project agent said since its last prompt.

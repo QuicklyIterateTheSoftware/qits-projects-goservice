@@ -17,6 +17,8 @@ func TestADatabaseOutage(t *testing.T) {
 		{"POST", "/projects/p-qits/agents/ui-builder/prompt"}, {"GET", "/projects/p-qits/agents/ui-builder/last-answer"},
 		{"POST", "/projects/p-qits/front-desk/prompt"}, {"GET", "/projects/p-qits/front-desk/last-answer"},
 		{"GET", "/projects/p-qits/desk-triggers"},
+		{"GET", "/projects/p-qits/front-desk/conversation"}, {"POST", "/projects/p-qits/front-desk/conversation"},
+		{"DELETE", "/projects/p-qits/front-desk/conversation"},
 	} {
 		if code, _ := f.call(c.method, c.path, f.admin, map[string]any{"text": "x"}); code != 500 {
 			t.Error(c, code)

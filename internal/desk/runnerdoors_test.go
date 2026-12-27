@@ -23,6 +23,9 @@ type live struct {
 	idle     *time.Time
 	// session is the conversation of every agent; "" for the one it was asked to keep.
 	session string
+	// noSession: no agent says its conversation. waitsFor is why the one that is to end goes on.
+	noSession bool
+	waitsFor  *string
 }
 
 func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
@@ -31,6 +34,10 @@ func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
 	if l.session != "" {
 		a.SessionID = &l.session
 	}
+	if l.noSession {
+		a.SessionID = nil
+	}
+	a.EndSessionWaitsFor = l.waitsFor
 	if l.activity != "" {
 		activity := l.activity
 		a.Activity = &activity

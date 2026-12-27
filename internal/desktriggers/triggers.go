@@ -10,7 +10,8 @@
 //
 // Only event-driven sources are ported. The desk has no timer of its own
 // (owner ruling): nothing here finds a trigger because time passed, and no
-// trigger is raised again on a schedule. The release request sources
+// trigger is raised again on a schedule. That internal/desk has an old
+// conversation replaced while the desk is at rest is no notification. The release request sources
 // (approval-needed, request-failed, request-stalled) read qits-release's
 // events, and their lines drop on qits-release's read of the request. A
 // stall is qits-release's to time: it announces a request that sat in one

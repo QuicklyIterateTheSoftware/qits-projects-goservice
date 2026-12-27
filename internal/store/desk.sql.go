@@ -10,6 +10,50 @@ import (
 	"time"
 )
 
+const askDueConversation = `-- name: AskDueConversation :execrows
+update front_desk d set end_session_id = d.session_id, end_session_asked_at = $1, end_session_asked_by = null
+from project p
+where p.id = d.project_id and d.project_id = $2 and d.session_id <> ''
+    and d.end_session_id is distinct from d.session_id
+    and coalesce(greatest(d.session_since, d.conversation_counted_from), '-infinity')
+        <= $1::timestamptz - make_interval(secs => p.new_conversation_seconds)
+`
+
+type AskDueConversationParams struct {
+	At        *time.Time
+	ProjectID string
+}
+
+// The same by the schedule: the project has one, and the conversation is older than it says or of an
+// unknown age. One statement, so that of two replicas one asks.
+func (q *Queries) AskDueConversation(ctx context.Context, arg AskDueConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, askDueConversation, arg.At, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const askNewConversation = `-- name: AskNewConversation :execrows
+update front_desk set end_session_id = session_id, end_session_asked_at = $1, end_session_asked_by = $2
+where project_id = $3 and session_id <> '' and end_session_id is distinct from session_id
+`
+
+type AskNewConversationParams struct {
+	At        *time.Time
+	AskedBy   *string
+	ProjectID string
+}
+
+// Somebody wants the desk's conversation replaced; nothing when that is asked for, or when it has none.
+func (q *Queries) AskNewConversation(ctx context.Context, arg AskNewConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, askNewConversation, arg.At, arg.AskedBy, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteFrontDesk = `-- name: DeleteFrontDesk :one
 delete from front_desk where project_id = $1 returning on_workspaces
 `
@@ -35,7 +79,8 @@ func (q *Queries) DeleteNamedAgents(ctx context.Context, projectID string) (int6
 
 const getFrontDesk = `-- name: GetFrontDesk :one
 
-select project_id, desired, last_demand_at, created_at, session_id, on_workspaces
+select project_id, desired, last_demand_at, created_at, session_id, on_workspaces,
+    session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from
 from front_desk where project_id = $1
 `
 
@@ -50,6 +95,11 @@ func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (FrontDesk
 		&i.CreatedAt,
 		&i.SessionID,
 		&i.OnWorkspaces,
+		&i.SessionSince,
+		&i.EndSessionID,
+		&i.EndSessionAskedAt,
+		&i.EndSessionAskedBy,
+		&i.ConversationCountedFrom,
 	)
 	return i, err
 }
@@ -398,18 +448,21 @@ func (q *Queries) SetFrontDeskOnWorkspaces(ctx context.Context, arg SetFrontDesk
 }
 
 const setFrontDeskSessionID = `-- name: SetFrontDeskSessionID :execrows
-update front_desk set session_id = $2
-where project_id = $1 and (session_id is null or session_id <> $2)
+update front_desk set session_id = $1, session_since = $2, end_session_id = null,
+    end_session_asked_at = null, end_session_asked_by = null, conversation_counted_from = null
+where project_id = $3 and (session_id is null or session_id <> $1)
 `
 
 type SetFrontDeskSessionIDParams struct {
-	ProjectID string
 	SessionID *string
+	At        *time.Time
+	ProjectID string
 }
 
-// The desk's conversation; nothing when that is what it was.
+// The desk's conversation, first seen now; nothing when that is what it was. What was asked of the one
+// before is done with it.
 func (q *Queries) SetFrontDeskSessionID(ctx context.Context, arg SetFrontDeskSessionIDParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setFrontDeskSessionID, arg.ProjectID, arg.SessionID)
+	result, err := q.db.Exec(ctx, setFrontDeskSessionID, arg.SessionID, arg.At, arg.ProjectID)
 	if err != nil {
 		return 0, err
 	}
@@ -470,4 +523,24 @@ func (q *Queries) SetRefinementSession(ctx context.Context, arg SetRefinementSes
 		arg.SessionID,
 	)
 	return err
+}
+
+const withdrawNewConversation = `-- name: WithdrawNewConversation :execrows
+update front_desk set end_session_id = null, end_session_asked_at = null, end_session_asked_by = null,
+    conversation_counted_from = $1
+where project_id = $2 and end_session_id = session_id
+`
+
+type WithdrawNewConversationParams struct {
+	At        *time.Time
+	ProjectID string
+}
+
+// The conversation stays, and the time to the next one counts from now; nothing when none was asked for.
+func (q *Queries) WithdrawNewConversation(ctx context.Context, arg WithdrawNewConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawNewConversation, arg.At, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

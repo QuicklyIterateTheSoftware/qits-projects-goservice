@@ -77,7 +77,8 @@ var entityDocs = entitydocs.Options{
 			"replaceRefinementPromptAttachment", "getRefinementPromptAttachmentContent"),
 		"refinement_prompt_draft": entitydocs.Domain("getRefinementPromptDraft", "saveRefinementPromptDraft"),
 		// the desk
-		"front_desk":  entitydocs.Domain("startAgent", "promptFrontDesk", "getFrontDeskLastAnswer"),
+		"front_desk": entitydocs.Domain("startAgent", "promptFrontDesk", "getFrontDeskLastAnswer",
+			"getFrontDeskConversation", "requestNewFrontDeskConversation", "cancelNewFrontDeskConversation"),
 		"named_agent": entitydocs.Domain("listAgents", "startAgent", "promptAgent", "getAgentLastAnswer"),
 		"runner_agent": entitydocs.Technical("Who the project agents are that qits-workspaces runs, as it last " +
 			"reported them; listAgents shows their state"),

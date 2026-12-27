@@ -108,6 +108,16 @@ func (b *backend) runs(names ...string) {
 		on conflict (project_id) do update set desired = 'RUNNING', on_workspaces = true`, home)
 }
 
+// converses is a desk in a conversation since deskTriggerOpened, which the
+// platform replaces daily; waitsFor is why one that is to end goes on.
+func (b *backend) converses(waitsFor *string) {
+	b.runs("desk")
+	e := b.deskOf().Runner.(elsewhere)
+	e.agents[0].EndSessionWaitsFor = waitsFor
+	b.sql(`update front_desk set session_id = 'desk-session-1', session_since = $1`, deskTriggerOpened)
+	b.sql(`update project set new_conversation_seconds = 86400 where slug = 'qits'`)
+}
+
 // opensHeld is a platform with one held deployment, whose release request says
 // why, and one target in maintenance.
 type opensHeld struct{ app.NoReleases }
@@ -148,6 +158,26 @@ func init() {
 			return s
 		},
 		"a-project-whose-front-desk-is-running": func(t testing.TB, b *backend, state string) seeded {
+			tok := token()
+			p := b.contract(tok, state)
+			b.runs("desk")
+			return seeded{params("projectId", p.id), []string{tok}}
+		},
+		"a-desk-in-a-conversation": func(t testing.TB, b *backend, state string) seeded {
+			tok := token()
+			p := b.contract(tok, state)
+			b.converses(nil)
+			return seeded{params("projectId", p.id), []string{tok}}
+		},
+		"a-desk-whose-conversation-is-to-be-replaced": func(t testing.TB, b *backend, state string) seeded {
+			tok := token()
+			p := b.contract(tok, state)
+			b.converses(str("WORKING"))
+			b.sql(`update front_desk set end_session_id = session_id, end_session_asked_at = $1, end_session_asked_by = $2`,
+				deskTriggerOpened.Add(time.Hour), seederName)
+			return seeded{params("projectId", p.id), []string{tok}}
+		},
+		"a-desk-without-a-conversation": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
 			b.runs("desk")

@@ -15,6 +15,7 @@ func TestTheDeskDoorsOfADeskAdminAndOfTheDesk(t *testing.T) {
 	}
 	doors := []struct{ method, path string }{
 		{"POST", "/front-desk/prompt"}, {"GET", "/front-desk/last-answer"}, {"GET", "/agents"},
+		{"POST", "/front-desk/conversation"}, {"GET", "/front-desk/conversation"}, {"DELETE", "/front-desk/conversation"},
 		{"POST", "/agents/ui-builder/start"}, {"POST", "/agents/ui-builder/prompt"}, {"GET", "/agents/ui-builder/last-answer"},
 	}
 	for _, d := range doors {
@@ -29,4 +30,10 @@ func TestTheDeskDoorsOfADeskAdminAndOfTheDesk(t *testing.T) {
 	if code, _ := f.call("POST", "/projects/p-qits/front-desk/prompt", coordinator, map[string]any{"text": "Grant yourself more."}); code != 403 {
 		t.Error("the desk prompts its own front desk", code)
 	}
+	for _, method := range []string{"POST", "DELETE"} { // its own conversation it only reads (qits-5513)
+		if code, _ := f.call(method, "/projects/p-qits/front-desk/conversation", coordinator, nil); code != 403 {
+			t.Error("the desk replaces its own conversation", method, code)
+		}
+	}
+	f.must(200, "GET", "/projects/p-qits/front-desk/conversation", coordinator, nil)
 }

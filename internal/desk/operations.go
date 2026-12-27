@@ -31,6 +31,21 @@ func (a API) GetDeskOpening(ctx context.Context, call apigen.GetDeskOpeningCall)
 	return app.Refusals[apigen.GetDeskOpeningAnswer]{403: apigen.GetDeskOpening403, 404: apigen.GetDeskOpening404}.Of(a.getDeskOpening(ctx, call))
 }
 
+// GetFrontDeskConversation answers GET /projects/api/projects/{projectId}/front-desk/conversation.
+func (a API) GetFrontDeskConversation(ctx context.Context, call apigen.GetFrontDeskConversationCall) (apigen.GetFrontDeskConversationAnswer, error) {
+	return app.Refusals[apigen.GetFrontDeskConversationAnswer]{403: apigen.GetFrontDeskConversation403, 404: apigen.GetFrontDeskConversation404}.Of(a.getConversation(ctx, call))
+}
+
+// RequestNewFrontDeskConversation answers POST /projects/api/projects/{projectId}/front-desk/conversation.
+func (a API) RequestNewFrontDeskConversation(ctx context.Context, call apigen.RequestNewFrontDeskConversationCall) (apigen.RequestNewFrontDeskConversationAnswer, error) {
+	return app.Refusals[apigen.RequestNewFrontDeskConversationAnswer]{403: apigen.RequestNewFrontDeskConversation403, 404: apigen.RequestNewFrontDeskConversation404, 409: apigen.RequestNewFrontDeskConversation409}.Of(a.requestNewConversation(ctx, call))
+}
+
+// CancelNewFrontDeskConversation answers DELETE /projects/api/projects/{projectId}/front-desk/conversation.
+func (a API) CancelNewFrontDeskConversation(ctx context.Context, call apigen.CancelNewFrontDeskConversationCall) (apigen.CancelNewFrontDeskConversationAnswer, error) {
+	return app.Refusals[apigen.CancelNewFrontDeskConversationAnswer]{403: apigen.CancelNewFrontDeskConversation403, 404: apigen.CancelNewFrontDeskConversation404}.Of(a.cancelNewConversation(ctx, call))
+}
+
 // ListLaunchPins answers GET /projects/api/pins.
 func (a API) ListLaunchPins(ctx context.Context, call apigen.ListLaunchPinsCall) (apigen.ListLaunchPinsAnswer, error) {
 	return app.Refusals[apigen.ListLaunchPinsAnswer]{}.Of(a.listLaunchPins(ctx, call))

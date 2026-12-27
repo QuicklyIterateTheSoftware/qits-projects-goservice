@@ -764,6 +764,22 @@
       "dtos": [],
       "operations": [
         {
+          "operationId": "cancelNewFrontDeskConversation",
+          "method": "DELETE",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "dto": "FrontDeskConversation",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "dto": "FrontDeskConversation",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "getFrontDeskLastAnswer",
           "method": "GET",
           "path": "/projects/api/projects/{projectId}/front-desk/last-answer",
@@ -776,6 +792,14 @@
           "method": "POST",
           "path": "/projects/api/projects/{projectId}/front-desk/prompt",
           "dto": "FrontDeskPromptResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "dto": "FrontDeskConversation",
           "kind": "schema",
           "cardinality": "single"
         },

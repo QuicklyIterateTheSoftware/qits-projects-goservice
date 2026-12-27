@@ -1073,6 +1073,39 @@ type Entry2 struct {
 	Project ProjectDto `json:"project"`
 }
 
+// FrontDeskConversation: The conversation of the platform's front desk, and whether it is to
+// be replaced by an empty one.
+type FrontDeskConversation struct {
+	// The agent session the desk is in; null before the first, and when the platform has no desk
+	SessionID *string `json:"sessionId"`
+	// When that session was first seen; null when that is not known
+	Since *time.Time `json:"since"`
+	// How old a conversation gets before the platform asks for a new one, such as 24h:
+	// front_desk.new_conversation_every in the project.yml of qits. Null when that is off
+	NewConversationEvery *string `json:"newConversationEvery"`
+	// When the platform asks for the next one by itself. Null when that is off, when one is asked
+	// for already, and without a conversation. It is the time of this answer when it is due now,
+	// as the age is not known
+	NextDueAt *time.Time `json:"nextDueAt"`
+	// The open request for a new conversation; null when there is none
+	Request *FrontDeskConversationRequest `json:"request"`
+}
+
+// FrontDeskConversationRequest: An open request to replace the desk's conversation.
+type FrontDeskConversationRequest struct {
+	// When it was asked for
+	AskedAt time.Time `json:"askedAt"`
+	// Who asked, by name; the schedule when nobody did
+	AskedBy string `json:"askedBy"`
+	// Why the conversation goes on still, as qits-workspaces says it: WORKING, BACKGROUND_WORK,
+	// DIALOG, DRAFT, UNHEARD_MESSAGE, NOT_QUIET_YET, STARTING, NOT_RUNNING, OTHER_SESSION,
+	// LINE_BUSY, DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. Null when it did not
+	// say
+	WaitsFor *string `json:"waitsFor"`
+	// The same in words, also when it is not known
+	WaitsForText string `json:"waitsForText"`
+}
+
 // FrontDeskLastAnswer is the document's schema.
 type FrontDeskLastAnswer struct {
 	// The command that runs the desk's session now
@@ -5162,6 +5195,132 @@ func ListDeskTriggerMessages404(body Refusal) ListDeskTriggerMessagesAnswer {
 
 // OpStreamProjectEvents is the operation streamProjectEvents.
 var OpStreamProjectEvents = apicall.Operation{ID: "streamProjectEvents", Pattern: "GET /projects/api/projects/{projectId}/events"}
+
+// OpGetFrontDeskConversation is the operation getFrontDeskConversation.
+var OpGetFrontDeskConversation = apicall.Operation{ID: "getFrontDeskConversation", Pattern: "GET /projects/api/projects/{projectId}/front-desk/conversation"}
+
+// GetFrontDeskConversationCall is a call of getFrontDeskConversation.
+type GetFrontDeskConversationCall struct{ isGetFrontDeskConversationCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c GetFrontDeskConversationCall) ProjectID() string {
+	return c.isGetFrontDeskConversationCall.Text("path", "projectId")
+}
+
+// GetFrontDeskConversationAnswer is an answer of getFrontDeskConversation. Only the functions below make one.
+type GetFrontDeskConversationAnswer struct{ isGetFrontDeskConversationAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GetFrontDeskConversationAnswer) With(name, value string) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{a.isGetFrontDeskConversationAnswer.With(name, value)}
+}
+
+// GetFrontDeskConversation200 answers 200. OK
+func GetFrontDeskConversation200(body FrontDeskConversation) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.JSON(200, body)}
+}
+
+// GetFrontDeskConversation401 answers 401. Not Authorized
+func GetFrontDeskConversation401() GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.Empty(401)}
+}
+
+// GetFrontDeskConversation403 answers 403. A token without qits:admin, qits:admin-agent or
+// qits:system, outside its own project
+func GetFrontDeskConversation403(body Refusal) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.JSON(403, body)}
+}
+
+// GetFrontDeskConversation404 answers 404. No such project
+func GetFrontDeskConversation404(body Refusal) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.JSON(404, body)}
+}
+
+// OpRequestNewFrontDeskConversation is the operation requestNewFrontDeskConversation.
+var OpRequestNewFrontDeskConversation = apicall.Operation{ID: "requestNewFrontDeskConversation", Pattern: "POST /projects/api/projects/{projectId}/front-desk/conversation"}
+
+// RequestNewFrontDeskConversationCall is a call of requestNewFrontDeskConversation.
+type RequestNewFrontDeskConversationCall struct{ isRequestNewFrontDeskConversationCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c RequestNewFrontDeskConversationCall) ProjectID() string {
+	return c.isRequestNewFrontDeskConversationCall.Text("path", "projectId")
+}
+
+// RequestNewFrontDeskConversationAnswer is an answer of requestNewFrontDeskConversation. Only the functions below make one.
+type RequestNewFrontDeskConversationAnswer struct{ isRequestNewFrontDeskConversationAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a RequestNewFrontDeskConversationAnswer) With(name, value string) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{a.isRequestNewFrontDeskConversationAnswer.With(name, value)}
+}
+
+// RequestNewFrontDeskConversation200 answers 200. OK
+func RequestNewFrontDeskConversation200(body FrontDeskConversation) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(200, body)}
+}
+
+// RequestNewFrontDeskConversation401 answers 401. Not Authorized
+func RequestNewFrontDeskConversation401() RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.Empty(401)}
+}
+
+// RequestNewFrontDeskConversation403 answers 403. A token without qits:admin,
+// qits:admin-agent or qits:system, outside its own project
+func RequestNewFrontDeskConversation403(body Refusal) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(403, body)}
+}
+
+// RequestNewFrontDeskConversation404 answers 404. No such project
+func RequestNewFrontDeskConversation404(body Refusal) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(404, body)}
+}
+
+// RequestNewFrontDeskConversation409 answers 409. The desk has no conversation yet, so there
+// is none to replace, or the project's name is the name of several
+func RequestNewFrontDeskConversation409(body Refusal) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(409, body)}
+}
+
+// OpCancelNewFrontDeskConversation is the operation cancelNewFrontDeskConversation.
+var OpCancelNewFrontDeskConversation = apicall.Operation{ID: "cancelNewFrontDeskConversation", Pattern: "DELETE /projects/api/projects/{projectId}/front-desk/conversation"}
+
+// CancelNewFrontDeskConversationCall is a call of cancelNewFrontDeskConversation.
+type CancelNewFrontDeskConversationCall struct{ isCancelNewFrontDeskConversationCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c CancelNewFrontDeskConversationCall) ProjectID() string {
+	return c.isCancelNewFrontDeskConversationCall.Text("path", "projectId")
+}
+
+// CancelNewFrontDeskConversationAnswer is an answer of cancelNewFrontDeskConversation. Only the functions below make one.
+type CancelNewFrontDeskConversationAnswer struct{ isCancelNewFrontDeskConversationAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a CancelNewFrontDeskConversationAnswer) With(name, value string) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{a.isCancelNewFrontDeskConversationAnswer.With(name, value)}
+}
+
+// CancelNewFrontDeskConversation200 answers 200. OK
+func CancelNewFrontDeskConversation200(body FrontDeskConversation) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.JSON(200, body)}
+}
+
+// CancelNewFrontDeskConversation401 answers 401. Not Authorized
+func CancelNewFrontDeskConversation401() CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.Empty(401)}
+}
+
+// CancelNewFrontDeskConversation403 answers 403. A token without qits:admin, qits:admin-agent
+// or qits:system, outside its own project
+func CancelNewFrontDeskConversation403(body Refusal) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.JSON(403, body)}
+}
+
+// CancelNewFrontDeskConversation404 answers 404. No such project
+func CancelNewFrontDeskConversation404(body Refusal) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.JSON(404, body)}
+}
 
 // OpGetFrontDeskLastAnswer is the operation getFrontDeskLastAnswer.
 var OpGetFrontDeskLastAnswer = apicall.Operation{ID: "getFrontDeskLastAnswer", Pattern: "GET /projects/api/projects/{projectId}/front-desk/last-answer"}
@@ -9472,6 +9631,15 @@ func RegisterProjectEventsController(mux apicall.Mux, h ProjectEventsControllerE
 
 // ProjectFrontDeskControllerEndpoints are the operations of the tag Project Front Desk Controller.
 type ProjectFrontDeskControllerEndpoints interface {
+	// GetFrontDeskConversation answers GET /projects/api/projects/{projectId}/front-desk/conversation.
+	// The front desk's conversation, and whether it is to be replaced
+	GetFrontDeskConversation(ctx context.Context, call GetFrontDeskConversationCall) (GetFrontDeskConversationAnswer, error)
+	// RequestNewFrontDeskConversation answers POST /projects/api/projects/{projectId}/front-desk/conversation.
+	// Ask for a new, empty conversation of the front desk
+	RequestNewFrontDeskConversation(ctx context.Context, call RequestNewFrontDeskConversationCall) (RequestNewFrontDeskConversationAnswer, error)
+	// CancelNewFrontDeskConversation answers DELETE /projects/api/projects/{projectId}/front-desk/conversation.
+	// Withdraw the request for a new conversation of the front desk
+	CancelNewFrontDeskConversation(ctx context.Context, call CancelNewFrontDeskConversationCall) (CancelNewFrontDeskConversationAnswer, error)
 	// GetFrontDeskLastAnswer answers GET /projects/api/projects/{projectId}/front-desk/last-answer.
 	// The last answer the platform's front desk gave
 	// It is raw: qits-workspaces' answer goes on as it came
@@ -9485,6 +9653,18 @@ type ProjectFrontDeskControllerEndpoints interface {
 // RegisterProjectFrontDeskController registers them on mux, each behind gate. fail is the body of a 500.
 // options, one at most, say how calls are read and answers written.
 func RegisterProjectFrontDeskController(mux apicall.Mux, h ProjectFrontDeskControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpGetFrontDeskConversation.Pattern, gate(OpGetFrontDeskConversation, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GetFrontDeskConversation(ctx, GetFrontDeskConversationCall{c})
+		return a.isGetFrontDeskConversationAnswer, err
+	}, options...)))
+	mux.Handle(OpRequestNewFrontDeskConversation.Pattern, gate(OpRequestNewFrontDeskConversation, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.RequestNewFrontDeskConversation(ctx, RequestNewFrontDeskConversationCall{c})
+		return a.isRequestNewFrontDeskConversationAnswer, err
+	}, options...)))
+	mux.Handle(OpCancelNewFrontDeskConversation.Pattern, gate(OpCancelNewFrontDeskConversation, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.CancelNewFrontDeskConversation(ctx, CancelNewFrontDeskConversationCall{c})
+		return a.isCancelNewFrontDeskConversationAnswer, err
+	}, options...)))
 	mux.Handle(OpGetFrontDeskLastAnswer.Pattern, gate(OpGetFrontDeskLastAnswer, http.HandlerFunc(h.GetFrontDeskLastAnswer)))
 	mux.Handle(OpPromptFrontDesk.Pattern, gate(OpPromptFrontDesk, http.HandlerFunc(h.PromptFrontDesk)))
 }
