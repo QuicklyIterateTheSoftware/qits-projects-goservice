@@ -674,6 +674,19 @@ components:
             $ref: "#/components/schemas/DeskTriggerEvent"
           description: "The lines it collected, by admittedAt then itemRef, the dropped\
             \ ones included"
+    DeskOpening:
+      description: "The opening message of the platform's delivery desk, as it is now."
+      type: object
+      required: [message, composedAt]
+      properties:
+        message:
+          type: string
+          description: "The text the desk would get, but for the name of its trigger message. Empty\
+            \ for another project than the platform's own"
+        composedAt:
+          type: string
+          format: date-time
+          description: "When it was read"
     DeskTriggerMessages:
       description: "A project's desk trigger messages, newest first by openedAt."
       type: object
@@ -6177,6 +6190,76 @@ paths:
         - qits:desk-admin
         - qits:system
         - qits:agent
+  /projects/api/projects/{projectId}/desk-opening:
+    get:
+      summary: The message that a delivery desk without its conversation gets
+      description: "Everything that is open for the platform's delivery desk, read now from the platform's data:\
+        \ the held deployments and release requests, the release requests that wait for it, failed or stopped\
+        \ moving, the comments to @desk without an answer, its open waits, the blocked items, its open issues,\
+        \ and counts of the quiet agents, the items without a holder and the targets in maintenance. The desk\
+        \ is sent such a message once when its conversation is new. This only reads: nothing is sent and\
+        \ nothing is written. A part that could not be read says so. The message is empty for another\
+        \ project than qits, as the platform has one delivery desk. An unknown project is a 404."
+      operationId: getDeskOpening
+      x-qits-action:
+        version: 1
+        command: projects desk opening
+        summary: "Show the message that the platform's delivery desk gets when it lost its conversation:
+          everything that is open for it, read now. Nothing is sent."
+        notes:
+        - "It lists the holds, the release requests that need the desk, the comments to @desk without an answer,
+          the desk's open waits, the blocked items and the issues the desk filed. It counts the agents without
+          a turn, the items without a holder and the targets in maintenance."
+        - "A list has at most 20 lines. It says how many are left out, and the command that shows them all."
+        - "The desk itself gets this message once when its conversation is new. `qits projects desk triggers`
+          shows the message that was sent."
+        - "It can take up to 30 seconds, as it asks several services. A part that could not be read says so."
+        - "The platform has one delivery desk, that of the project qits. For another project the message is empty."
+        examples:
+        - "qits projects desk opening"
+        - "qits projects desk opening -o json"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+        output:
+          columns: [composedAt]
+          text: message
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeskOpening"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "It is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Desk Triggers Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
   /projects/api/projects/{projectId}/desk-triggers:
     get:
       summary: The messages the delivery desk was sent by its desk triggers
@@ -6925,11 +7008,13 @@ paths:
         is not VERIFIED, DONE or DROPPED, and whose holder is gone. A user is gone once deleted, an
         agent once removed; a stopped agent still holds its work. A name without an id is nobody's,
         unless it is one user's or one live agent's name, or the token of an agent dispatched onto the
-        item that still lives. Each item is as the work list shows it, with holderGoneSince: when the
-        platform first saw that the holder is gone, null when it has not seen it yet. After an hour
-        the project's issue about orphaned work counts the item. When qits-idp or qits-workspaces
-        does not answer, the answer is a 503 that names the system, never an empty list. The project is
-        its slug, its name or its id."
+        item that still lives. An item with an open branch external/<id> or external/<id>-... is held by
+        whoever works there, so it is left out; a branch is open until it is live, withdrawn or given up.
+        Each item is as the work list shows it, with holderGoneSince: when the platform first saw that
+        the holder is gone, null when it has not seen it yet. After an hour the project's issue about
+        orphaned work counts the item. When qits-idp, qits-workspaces or qits-release does not answer,
+        the answer is a 503 that names the system, never an empty list. The project is its slug, its
+        name or its id."
       operationId: listOrphanedWork
       x-qits-action:
         version: 1
@@ -6940,11 +7025,13 @@ paths:
         - "An item is orphaned when it is assigned, is not VERIFIED, DONE or DROPPED, and its holder is
           gone: a deleted user, a removed agent, or an old name that is nobody's. A stopped agent still
           holds its work."
+        - "An item with an open branch external/<id> or external/<id>-... is not orphaned: whoever works
+          on that branch holds it. A branch is open until it is live, withdrawn or given up."
         - "holderGoneSince is when the platform first saw that the holder is gone; empty when it has not
           yet. After an hour the project's issue \"Orphaned work needs a new holder\" counts the item."
         - "Give an item a new holder, or none, with `qits work update`."
-        - "Refusals: 404 a project it does not know, 503 qits-idp or qits-workspaces does not answer, so
-          it is not known what is orphaned."
+        - "Refusals: 404 a project it does not know, 503 qits-idp, qits-workspaces or qits-release does not
+          answer, so it is not known what is orphaned."
         examples:
         - "qits work orphaned --project qits"
         - "qits work orphaned --project qits -o json"
@@ -6974,8 +7061,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "503":
-          description: "qits-idp or qits-workspaces does not answer, so it is not known which work is
-            orphaned"
+          description: "qits-idp, qits-workspaces or qits-release does not answer, so it is not known which work
+            is orphaned"
           content:
             application/json:
               schema:
@@ -11373,13 +11460,14 @@ x-qits-action-groups:
       qits:agent alone is refused (HTTP 403)."
   projects desk:
     summary: "The platform's front desk: prompt types a turn into its kept front desk session, answer shows that
-      session's last answer, triggers shows the messages its desk triggers sent it."
+      session's last answer, triggers shows the messages its desk triggers sent it, opening shows the message a
+      desk without its conversation gets."
     notes:
     - "There is one front desk for all projects, whichever --project names. The session is an agent that
       qits-workspaces runs in the workspace of the project qits. A prompt or a desk
       trigger starts a turn; nothing prompts it on a schedule."
     - "prompt and answer take qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent
-      alone is refused (HTTP 403). triggers is a plain read, open to qits:agent too."
+      alone is refused (HTTP 403). triggers and opening are plain reads, open to qits:agent too."
   projects agents:
     summary: "The platform's named agents: list shows them, prompt types a turn into one's kept session, answer
       shows that session's last answer."

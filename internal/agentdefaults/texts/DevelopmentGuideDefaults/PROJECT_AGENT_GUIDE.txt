@@ -87,7 +87,8 @@ tells you what is in the way. For example:
 Do not reuse the subagent of an earlier step, neither resuming it nor sending it follow-up work: a
 subagent's prompt cache expires early, so a reused one pays for its whole context again.
 
-All agents of a workspace share one memory limit, and going over it can end them all. Before you
+Other agents may work in the same container, each with worktrees of its own: never touch theirs. The
+base clones, the ports and the memory are shared, and going over the memory limit can end you all. Before you
 start several subagents, compare the limit, `cat /sys/fs/cgroup/memory.max`, with what is in use:
 `anon` in `/sys/fs/cgroup/memory.stat`. (`memory.current` also counts the file cache, which is freed
 when needed.) Start only as many as fit. Builds, whole test suites and browsers run one at a time

@@ -260,6 +260,7 @@ var Routes = []Route{
 	op(apigen.OpGetAgentLastAnswer, Admin, AdminAgent, DeskAdmin),
 	// ProjectDeskTriggersController.
 	op(apigen.OpListDeskTriggerMessages, Admin, AdminAgent, DeskAdmin, System, Agent),
+	op(apigen.OpGetDeskOpening, Admin, AdminAgent, DeskAdmin, System, Agent),
 	// ProjectFrontDeskController.
 	op(apigen.OpPromptFrontDesk, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpGetFrontDeskLastAnswer, Admin, AdminAgent, DeskAdmin),

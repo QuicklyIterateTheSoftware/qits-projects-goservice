@@ -168,7 +168,7 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"DeleteFrontDesk":        func() error { return one(q.DeleteFrontDesk(gone, "p")) },
 		"SetFrontDeskDesired":    func() error { return one(q.SetFrontDeskDesired(gone, store.SetFrontDeskDesiredParams{})) },
 		"SetFrontDeskDemand":     func() error { return q.SetFrontDeskDemand(gone, store.SetFrontDeskDemandParams{}) },
-		"SetFrontDeskSessionID":  func() error { return q.SetFrontDeskSessionID(gone, store.SetFrontDeskSessionIDParams{}) },
+		"SetFrontDeskSessionID":  func() error { return one(q.SetFrontDeskSessionID(gone, store.SetFrontDeskSessionIDParams{})) },
 		"ListNamedAgents":        func() error { return one(q.ListNamedAgents(gone, "p")) },
 		"InsertNamedAgent":       func() error { return one(q.InsertNamedAgent(gone, store.InsertNamedAgentParams{})) },
 		"SetNamedAgentDemand":    func() error { return q.SetNamedAgentDemand(gone, store.SetNamedAgentDemandParams{}) },
@@ -196,6 +196,14 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"AdmitDeskTriggerEvent": func() error {
 			return one(q.AdmitDeskTriggerEvent(gone, store.AdmitDeskTriggerEventParams{}))
 		},
+		"LockOwedDeskOpening":  func() error { return one(q.LockOwedDeskOpening(gone, "p")) },
+		"OweDeskTriggerWindow": func() error { return q.OweDeskTriggerWindow(gone, store.OweDeskTriggerWindowParams{}) },
+		"ListDeskTriggerLinesAbout": func() error {
+			return one(q.ListDeskTriggerLinesAbout(gone, store.ListDeskTriggerLinesAboutParams{}))
+		},
+		"ListThreadsToDesk":       func() error { return one(q.ListThreadsToDesk(gone)) },
+		"ListBlockedWork":         func() error { return one(q.ListBlockedWork(gone)) },
+		"ListOpenIssueAuthors":    func() error { return one(q.ListOpenIssueAuthors(gone)) },
 		"DeleteDeskTriggerWindow": func() error { return q.DeleteDeskTriggerWindow(gone, "w") },
 		"CloseDeskTriggerWindow": func() error {
 			return one(q.CloseDeskTriggerWindow(gone, store.CloseDeskTriggerWindowParams{}))

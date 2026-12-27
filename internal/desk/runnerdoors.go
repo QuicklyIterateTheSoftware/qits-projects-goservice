@@ -251,7 +251,9 @@ func (p Prompter) Turn(ctx context.Context, _ string) desktriggers.Reading {
 // by: waitingSince, which it sets when a turn ends and clears when one begins.
 // The activity says it only of a session that was started anew and has had no
 // turn yet; after a turn it also reads WAITING, once the harness reminds of its
-// idle prompt, or BUSY, while background work of the desk goes on.
+// idle prompt, or BUSY, while background work of the desk goes on. A desk in a
+// conversation that no pass recorded yet is not idle: what comes first there is
+// its opening message, which that pass owes it.
 func (p Prompter) Rest(ctx context.Context, _ string) desktriggers.Rest {
 	home, there := p.S.runs(ctx)
 	if !there {
@@ -259,7 +261,7 @@ func (p Prompter) Rest(ctx context.Context, _ string) desktriggers.Rest {
 	}
 	running, err := p.S.running(ctx, home)
 	a, ok := running[DeskAgent.Name]
-	if err != nil || !ok || a.MessageUnheard {
+	if err != nil || !ok || a.MessageUnheard || p.S.unrecorded(ctx, home, a) {
 		return desktriggers.Rest{}
 	}
 	switch stateOf(a) {
@@ -267,6 +269,13 @@ func (p Prompter) Rest(ctx context.Context, _ string) desktriggers.Rest {
 		return desktriggers.Rest{Idle: a.WaitingSince != nil || text(a.Activity) == activityIdle, Since: a.WaitingSince}
 	}
 	return desktriggers.Rest{}
+}
+
+// unrecorded: the desk's agent is in another conversation than the last pass
+// recorded.
+func (s *Service) unrecorded(ctx context.Context, home store.Project, a workspaces.RunningAgent) bool {
+	row, ok, err := s.deskOf(ctx, home.ID)
+	return err != nil || !ok || text(a.SessionID) != "" && text(a.SessionID) != text(row.SessionID)
 }
 
 // runnerViews are the desk and every named agent, in their order.

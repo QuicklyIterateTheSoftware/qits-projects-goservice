@@ -32,6 +32,15 @@ func returned(e *store.Entity, now time.Time) {
 	e.AgentActivityAt = &now
 }
 
+// returnedAt is since when e waits for a new holder, as the API says it. An item
+// at an end waits for nobody; the row keeps the mark for a reopening.
+func returnedAt(e store.Entity) *time.Time {
+	if closed(e) {
+		return nil
+	}
+	return utc(e.ReturnedAt)
+}
+
 // holdsItself: the calling agent, and not somebody above or of its name, holds e.
 func (s Service) holdsItself(ctx context.Context, c caller.Caller, e store.Entity) bool {
 	if c.IsProjectAgent() {

@@ -30,6 +30,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -43,6 +44,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
+	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
@@ -144,6 +146,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Repositories: repostub.NewGithost(gh),
 		Githost:      gh,
 		Releases:     releases.New(cfg.ReleaseURL, tokens, gh),
+		Deployments:  deployments.New(cfg.DeploymentsURL, tokens),
+		Targets:      systemtargets.New(cfg.SystemURL, tokens),
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 		RoomHints:    &hints.Hub{},
@@ -181,6 +185,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	}
 	desks := desk.Attach(d)
 	desks.Runner = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("projectagents"))
+	desks.Triggers = triggers
 	go desks.Keep(ctx, cfg.Desk.SweepInterval)
 	triggers.Prompter, triggers.Issues = desk.Prompter{S: desks}, work.Issues{S: work.Service{D: d}}
 	go triggers.Keep(ctx, cfg.Desk.TriggerSweepInterval)
@@ -218,8 +223,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// again without its event being heard, now and every 5 minutes.
 	go work.Service{D: d}.KeepGivenUp(ctx, work.GivenUpInterval)
 	// The floor under the wrapper-endings listener: VERIFIED tickets
-	// whose wrapper release ended, every 10 minutes.
-	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneInterval)
+	// whose wrapper release ended, soon after the start and every 10 minutes.
+	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneAfterStart, work.WrapperDoneInterval)
 
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)

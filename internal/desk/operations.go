@@ -26,6 +26,11 @@ func (a API) ListDeskTriggerMessages(ctx context.Context, call apigen.ListDeskTr
 	return app.Refusals[apigen.ListDeskTriggerMessagesAnswer]{400: apigen.ListDeskTriggerMessages400, 403: apigen.ListDeskTriggerMessages403, 404: apigen.ListDeskTriggerMessages404}.Of(a.listDeskTriggerMessages(ctx, call))
 }
 
+// GetDeskOpening answers GET /projects/api/projects/{projectId}/desk-opening.
+func (a API) GetDeskOpening(ctx context.Context, call apigen.GetDeskOpeningCall) (apigen.GetDeskOpeningAnswer, error) {
+	return app.Refusals[apigen.GetDeskOpeningAnswer]{403: apigen.GetDeskOpening403, 404: apigen.GetDeskOpening404}.Of(a.getDeskOpening(ctx, call))
+}
+
 // ListLaunchPins answers GET /projects/api/pins.
 func (a API) ListLaunchPins(ctx context.Context, call apigen.ListLaunchPinsCall) (apigen.ListLaunchPinsAnswer, error) {
 	return app.Refusals[apigen.ListLaunchPinsAnswer]{}.Of(a.listLaunchPins(ctx, call))

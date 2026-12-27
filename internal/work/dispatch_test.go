@@ -95,6 +95,14 @@ func (r *releases) NeededBranch(_ context.Context, b app.NeededBranch) (app.Bran
 	return r.branches[b.Repository+" "+b.Branch], r.err
 }
 
+func (r *releases) OpenRequests(context.Context, string) ([]app.OpenRequest, error) {
+	return nil, app.ErrUnknown
+}
+
+func (r *releases) RequestComments(context.Context, string) ([]app.RequestComment, error) {
+	return nil, app.ErrUnknown
+}
+
 // stands sets a release request's state.
 func (r *releases) stands(q string, n app.NeededRequest) {
 	r.mu.Lock()

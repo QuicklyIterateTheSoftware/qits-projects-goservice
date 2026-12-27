@@ -240,11 +240,34 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 			OperationID: "getBranchDeliveries", Client: releaseClient,
 			Consumes: []string{"deliveries[].repository", "deliveries[].step", "deliveries[].qualifiedId"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				c := &releases.Client{BaseURL: base, HTTP: &http.Client{Transport: answering{"/release-requests/", `{"request":{}}`}}}
 				got, err := c.ReleaseVerified(ctx, app.VerifiedItem{WrapperRepositoryID: op.Params["repoId"], WrapperBranch: op.Params["branch"],
 					Repositories: map[string]string{op.Params["repoId"]: deliveredRepository}})
 				if err == nil && (got.Failed || got.NothingToRelease || !strings.Contains(got.Sentence, op.Params["qualifiedId"])) {
 					err = fmt.Errorf("the delivery reads %+v", got)
+				}
+				return err
+			}},
+		// Whether the delivery's request still carries the branch (qits-5549).
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.ReconcileVerified"), State: "a folded release request with two branches",
+			OperationID: "getProjectReleaseRequest", Client: releaseClient, Variant: "the branches of a request",
+			Consumes:  []string{"request.qualifiedId", "request.state", "request.sources[].name"},
+			AnyLength: []string{"request.sources"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: &http.Client{Transport: answering{"/branch-deliveries",
+					`{"deliveries":[{"repository":"r","step":"JOINED","qualifiedId":"` + op.Params["qualifiedId"] + `"}]}`}}}
+				// The pact's one source, as above. With another branch the request says it is not on its way.
+				item := app.VerifiedItem{ProjectID: op.Params["projectId"], WrapperRepositoryID: "r", WrapperBranch: "main", Again: true}
+				got, err := c.ReleaseVerified(ctx, item)
+				if err == nil && (got.Failed || got.NothingToRelease || len(got.Held) != 0) {
+					err = fmt.Errorf("the request that carries the branch reads %+v", got)
+				}
+				if err != nil {
+					return err
+				}
+				item.WrapperBranch = "ticket/other"
+				if got, err = c.ReleaseVerified(ctx, item); err == nil && (got.Failed || len(got.Held) != 1) {
+					err = fmt.Errorf("the request without the branch reads %+v", got)
 				}
 				return err
 			}},
@@ -337,18 +360,71 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 					err = fmt.Errorf("the needed branch reads %+v", b)
 				}
 				return err
+			}},
+		// Whether an external branch holds the item (qits-5515). The recorded branch stands for one.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("listOrphanedWork"), State: "a folded release request with two branches",
+			OperationID: "getBranchFamily", Client: releaseClient,
+			Consumes: []string{"deliveries[].projectId", "deliveries[].repoId", "deliveries[].branch", "deliveries[].step"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.ItemBranches(ctx, op.Params["branch"])
+				if err == nil && (len(got) != 1 || got[0].RepositoryID == "" || got[0].Row.Step != "JOINED") {
+					err = fmt.Errorf("the item's branches read %+v", got)
+				}
+				return err
+			}},
+		// What the desk's opening message reads (qits-5515), which the sweep sends and
+		// getDeskOpening answers: the project's open requests; who
+		// holds a deploy and why, by the request's qualified id alone; and the review comments.
+		// No recorded list has a held request, so the hold's other fields are bound by the
+		// single request only.
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a project with steps running, next and waiting",
+			OperationID: "listProjectReleaseRequests", Client: releaseClient, Variant: "the open requests",
+			Consumes:  []string{"requests[].qualifiedId", "requests[].state", "requests[].repoName", "requests[].deployHold"},
+			AnyLength: []string{"requests"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.OpenRequests(ctx, op.Params["projectId"])
+				if err == nil && (len(got) == 0 || got[0].Repository == "") {
+					err = fmt.Errorf("the open requests read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a released request whose deploy is held for a ticket",
+			OperationID: "getReleaseRequest", Client: releaseClient, Variant: "a held deploy",
+			Consumes: []string{"request.qualifiedId", "request.state", "request.deployHold", "request.deployHoldBy", "request.deployHoldAt",
+				"request.deployHoldReason"},
+			Exact: []string{"request.deployHold"},
+			Call: func(_ context.Context, base string, op contracts.Operation) error {
+				r, err := needed(base, op)
+				if err == nil && (r == nil || r.Hold == nil || r.Hold.By == "" || r.Hold.At == nil || r.Hold.Reason == "") {
+					err = fmt.Errorf("the held request reads %+v", r)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("desktriggers.Service.Keep"), State: "a release request with a review thread",
+			OperationID: "listReleaseRequestThreads", Client: releaseClient,
+			Consumes: []string{"threads[].id", "threads[].resolved", "threads[].comments[].id", "threads[].comments[].author",
+				"threads[].comments[].body", "threads[].comments[].createdAt"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
+				got, err := c.RequestComments(ctx, op.Params["requestId"])
+				if err == nil && (len(got) == 0 || got[0].Author == "" || got[0].Body == "") {
+					err = fmt.Errorf("the comments read %+v", got)
+				}
+				return err
 			}})
 }
 
-// anyRepository is the golden masters with the path a need is read by: "-" in
-// place of the repository, which the recordings name. The kit holds the sent
+// anyRepository is the golden masters with the path a request of any project and
+// its review threads are read by: "-" in place of the repository, which the recordings name. The kit holds the sent
 // path to the recorded one.
 type anyRepository struct{ fs.FS }
 
 func (f anyRepository) ReadFile(name string) ([]byte, error) {
 	raw, err := fs.ReadFile(f.FS, name)
-	return []byte(strings.ReplaceAll(string(raw), "/repositories/{repoId}/release-requests/{requestId}\"",
-		"/repositories/-/release-requests/{requestId}\"")), err
+	return []byte(strings.NewReplacer("/repositories/{repoId}/release-requests/{requestId}\"", "/repositories/-/release-requests/{requestId}\"",
+		"/repositories/{repoId}/release-requests/{requestId}/threads\"", "/repositories/-/release-requests/{requestId}/threads\"").Replace(string(raw))), err
 }
 
 // deliveredRepository is the name of the repository in the recorded delivery.
@@ -356,6 +432,16 @@ const deliveredRepository = "contract-suite-app"
 
 // askedBranch is the branch the pact asks a release for.
 const askedBranch = "ticket/qits-12"
+
+// answering answers the reads of paths that have part with body itself.
+type answering struct{ part, body string }
+
+func (a answering) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !strings.Contains(r.URL.Path, a.part) {
+		return http.DefaultTransport.RoundTrip(r)
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: r, Body: io.NopCloser(strings.NewReader(a.body))}, nil
+}
 
 // nothingYet answers the reads before an ask, that nothing carries the branch
 // yet, and sends the ask itself.

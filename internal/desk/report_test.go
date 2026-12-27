@@ -173,3 +173,85 @@ func TestDeskTriggerMessages(t *testing.T) {
 	own := f.env.Idp.MintClaims(t, map[string]any{"sub": "tok-own", "project": "p-qits"}, "qits:agent")
 	f.must(200, "GET", "/projects/p-qits/desk-triggers", own, nil)
 }
+
+// openings are the states of the desk's opening messages, oldest first.
+func (f *fixture) openings() string {
+	f.t.Helper()
+	var out string
+	if err := f.env.Deps.DB.QueryRow(bg, `select coalesce(string_agg(w.state, ' ' order by w.opened_at), '') from desk_trigger_window w
+		join desk_trigger_event e on e.window_id = w.id where e.source = 'desk-opening' and w.project_id = 'p-qits'`).Scan(&out); err != nil {
+		f.t.Fatal(err)
+	}
+	return out
+}
+
+// A new conversation of the desk is owed exactly one opening message, in the
+// transaction that records it (qits-5515).
+func TestANewConversationIsOwedAnOpening(t *testing.T) {
+	f := setup(t)
+	f.ensure()
+	says := func(session string) { f.svc.Report("p-qits", desk.Reported("front-desk", "RUNNING", "", session, "")) }
+	expect := func(want, why string) {
+		t.Helper()
+		if got := f.openings(); got != want {
+			t.Fatalf("%s: %q, not %q", why, got, want)
+		}
+	}
+	says("s-1")
+	expect("", "delivery is off")
+	f.sql("update project set delivery_enabled = true where id = 'p-qits'")
+	says("s-1")
+	expect("", "the same conversation, as in an installation that ran before")
+	f.svc.Report("p-qits", desk.Reported("front-desk", "STOPPED", "", "", ""))
+	expect("", "a desk without a conversation")
+	says("s-2")
+	says("s-2")
+	expect("OWED", "a new conversation")
+	says("s-3")
+	expect("OWED", "lost again before it was told: the owed one serves")
+	f.sql("update desk_trigger_window set state = 'DELIVERED'")
+	says("s-3")
+	expect("DELIVERED", "the conversation that was told")
+	says("s-4")
+	expect("DELIVERED OWED", "the next conversation")
+	f.sql("update desk_trigger_window set state = 'DELIVERED'")
+	f.sql("update front_desk set session_id = null")
+	says("s-5")
+	expect("DELIVERED DELIVERED OWED", "the first conversation of a desk")
+}
+
+// The report and the opening message are one transaction.
+func TestAnOpeningThatCannotBeOwedLeavesTheSession(t *testing.T) {
+	f := setup(t)
+	f.ensure()
+	f.sql("update project set delivery_enabled = true where id = 'p-qits'")
+	f.sql("alter table desk_trigger_window rename to away")
+	f.svc.Report("p-qits", desk.Reported("front-desk", "RUNNING", "", "s-1", ""))
+	f.sql("alter table away rename to desk_trigger_window")
+	if f.row().SessionID != nil || f.openings() != "" {
+		t.Fatal("the next report owes it")
+	}
+	f.svc.Report("p-qits", desk.Reported("front-desk", "RUNNING", "", "s-1", ""))
+	if f.openings() != "OWED" {
+		t.Fatal(f.openings())
+	}
+}
+
+// The read door answers what would be sent, and sends and writes nothing.
+func TestTheOpeningDoor(t *testing.T) {
+	f := setup(t)
+	f.ensure()
+	f.sql("insert into project (id, name, slug) values ('p-shop', 'shop', 'shop')")
+	got := f.must(200, "GET", "/projects/p-qits/desk-opening", f.admin, nil)
+	if m := fmt.Sprint(got["message"]); !strings.HasPrefix(m, "You are the delivery desk. ") ||
+		!strings.Contains(m, "Blocked items: none.") || strings.Contains(m, "desk trigger ") || got["composedAt"] == nil {
+		t.Fatal(got)
+	}
+	if got := f.must(200, "GET", "/projects/p-shop/desk-opening", f.admin, nil); got["message"] != "" {
+		t.Fatal("the platform has one desk", got)
+	}
+	f.must(404, "GET", "/projects/nope/desk-opening", f.admin, nil)
+	if f.openings() != "" {
+		t.Fatal("it was written")
+	}
+}

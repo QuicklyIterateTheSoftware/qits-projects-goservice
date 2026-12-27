@@ -17,12 +17,13 @@ import (
 // next start tries again.
 func (s Service) Boot(ctx context.Context) {
 	seeded := s.SeedSurfaces(ctx)
-	rolled := s.roll(ctx, append(agentdefaults.BriefRollouts(), agentdefaults.DeliveryDeskRollout()))
+	rolled := s.roll(ctx, append(agentdefaults.BriefRollouts(), agentdefaults.DeliveryDeskRollout()), s.ReplaceSystemPromptIfUnedited)
+	rolled += s.roll(ctx, agentdefaults.InitialPromptRollouts(), s.ReplaceInitialPromptIfUnedited)
 	guide := 0
 	for _, k := range agentdefaults.GuideKeys() {
 		guide += s.seed(ctx, k)
 	}
-	rolled += s.roll(ctx, agentdefaults.GuideRollouts())
+	rolled += s.roll(ctx, agentdefaults.GuideRollouts(), s.ReplaceSystemPromptIfUnedited)
 	rolled += s.FollowQueue(ctx)
 	s.log().Info("agent configuration is up to date with what ships", "surfaces_seeded", seeded, "guide_parts_seeded", guide,
 		"prompts_rolled_forward", rolled)
@@ -43,7 +44,7 @@ func (s Service) FollowQueue(ctx context.Context) int {
 		s.log().Warn("the texts stay as they are: the queue's setting could not be read", "error", err)
 		return 0
 	}
-	return s.roll(ctx, agentdefaults.QueueRollouts(on))
+	return s.roll(ctx, agentdefaults.QueueRollouts(on), s.ReplaceSystemPromptIfUnedited)
 }
 
 // SeedSurfaces writes each shipped surface the store holds no row for;
@@ -68,13 +69,14 @@ func (s Service) seed(ctx context.Context, key string) int {
 	return 0
 }
 
-// roll rewrites each surface still holding one of its previous texts; the
-// number rewritten.
-func (s Service) roll(ctx context.Context, rollouts []agentdefaults.Rollout) int {
+// roll rewrites, with replace, each surface still holding one of its previous
+// texts; the number rewritten.
+func (s Service) roll(ctx context.Context, rollouts []agentdefaults.Rollout,
+	replace func(ctx context.Context, key, expected, replacement string) (bool, error)) int {
 	n := 0
 	for _, r := range rollouts {
 		for _, previous := range r.Previous {
-			wrote, err := s.ReplaceSystemPromptIfUnedited(ctx, r.Surface, previous, r.Current)
+			wrote, err := replace(ctx, r.Surface, previous, r.Current)
 			if err != nil {
 				s.log().Warn("could not roll a shipped prompt forward; the next start tries again", "surface", r.Surface, "error", err)
 				break

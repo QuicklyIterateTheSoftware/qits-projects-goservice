@@ -53,7 +53,7 @@ func TestEveryTextIsUsed(t *testing.T) {
 		c := Shipped(s)
 		used[c.SystemPrompt], used[c.InitialPrompt] = true, true
 	}
-	for _, r := range append(append(BriefRollouts(), DeliveryDeskRollout()), GuideRollouts()...) {
+	for _, r := range slices.Concat(BriefRollouts(), []Rollout{DeliveryDeskRollout()}, InitialPromptRollouts(), GuideRollouts()) {
 		for _, p := range r.Previous {
 			used[p] = true
 		}
@@ -96,7 +96,7 @@ func TestShipped(t *testing.T) {
 		{WorkspaceAgent, false, false, agentDeskBrief, "", nil},
 		{EpicAutonomous, true, true, composedRunBrief, "Read the work item for this project with the qits MCP server's work_details tool, then implement what it describes.", nil},
 		{TicketDispatch, true, true, composedRunBrief, "Read the work item this workspace is for with the qits MCP server's work_details tool, then implement what it describes.", nil},
-		{ProjectDelivery, true, false, deliveryDesk, "Run one pass of the delivery loop.", nil},
+		{ProjectDelivery, true, false, deliveryDesk, "", nil},
 		{ProjectUIBuilder, true, false, uiBuilder, "", nil},
 		{ProjectAgent, true, false, projectAgentPrompt, projectAgentInitialPrompt, []string{
 			"gopls-lsp@claude-plugins-official",
@@ -191,7 +191,7 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 43 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 44 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
 	if desk.Previous[len(desk.Previous)-1] != surfaceText("QITS_5423_PRE_DELIVERY_DESK_PROMPT") {
@@ -201,6 +201,11 @@ func TestRollouts(t *testing.T) {
 		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {
 			t.Errorf("%s: the current text is not the shipped one, or a previous one", r.Surface)
 		}
+	}
+	first := InitialPromptRollouts()
+	if len(first) != 1 || first[0].Surface != ProjectDelivery || first[0].Current != "" ||
+		!slices.Equal(first[0].Previous, []string{"Run one pass of the delivery loop."}) {
+		t.Fatal(first)
 	}
 }
 
@@ -239,12 +244,12 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 	for key, say := range map[string][]string{
 		FlowKey: {"## When a person has to act", "qits work create --archetype issue", "File the issue before you set a need on the item",
 			"## Keep what you know on the item", "## VERIFIED releases what is left", "never for a person's\napproval"},
-		GuideKey("project-agent"): {"## When an item cannot go on",
+		GuideKey("project-agent"): {"## When an item cannot go on", "Other agents may work in the same container",
 			`{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}`},
 		GuideKey("agent"): {"Whoever verifies the work did not\nimplement it."},
 		GuideKey("adhoc"): {"does not tell how it was built", "The desk\n  closes an epic."},
 		ProjectDelivery: {"you close an epic", "An agent of its own for one item is the exception, by the owner's ruling",
-			"Never hold a deployment for the owner's\n   approval", "files its issues about it itself",
+			"Hold no deployment for the owner's approval", "files its issues about it itself",
 			"an agent that seems silent is most often healthy", "only when it does not answer, restart it"},
 		ProjectAgent: {"never let the one that built an item verify it", "keep its memory use in check"},
 	} {

@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -31,6 +32,7 @@ func TestAProjectNamedBySlugOrName(t *testing.T) {
 		"other desk":  env.Idp.MintClaims(t, claims("p-2"), api.Desk, api.DeskAdmin),
 		"slug claim":  env.Idp.MintClaims(t, claims("alpha"), api.Desk, api.DeskAdmin),
 	}
+	composedAt := regexp.MustCompile(`"composedAt":"[^"]*"`) // the time of the call
 	routes, refused := 0, 0
 	for _, route := range api.Routes {
 		rest, ok := strings.CutPrefix(route.Path, "/projects/api/projects/{")
@@ -42,7 +44,7 @@ func TestAProjectNamedBySlugOrName(t *testing.T) {
 		ask := func(named, bearer string) (int, string) {
 			code, raw := env.Call(t, route.Method, "/projects/api/projects/"+named+strings.Replace(rest, "{name}", "ui-builder", 1),
 				bearer, map[string]any{"text": "x"})
-			return code, string(raw)
+			return code, composedAt.ReplaceAllString(string(raw), "")
 		}
 		for who, bearer := range callers {
 			if route.Method != http.MethodGet && !strings.HasPrefix(who, "other") && who != "slug claim" {

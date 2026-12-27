@@ -650,6 +650,10 @@ type Workspaces struct {
 	repositoryOf func(id string) workspaces.Repository
 	// AgentsErr fails ReadAgents; AgentsFor then answers none, as the real client does.
 	AgentsErr error
+	// Live is what LiveAgents answers, those of the asked project, and Waits
+	// what DeskWaits does; AgentsErr fails both.
+	Live  []workspaces.LiveAgent
+	Waits []workspaces.DeskWait
 	// Works maps an agent id to its work item.
 	Works map[string]string
 	// Adhoc maps an agent id to the ad-hoc agent it is; AdhocErr fails the
@@ -801,6 +805,26 @@ func (w *Workspaces) AgentBranches(_ context.Context, since time.Time) (map[stri
 		}
 	}
 	return out, w.AgentsErr
+}
+
+// LiveAgents answers those of Live of the project, all for "", or AgentsErr.
+func (w *Workspaces) LiveAgents(_ context.Context, slug string) ([]workspaces.LiveAgent, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := []workspaces.LiveAgent{}
+	for _, a := range w.Live {
+		if slug == "" || a.Of(slug) {
+			out = append(out, a)
+		}
+	}
+	return out, w.AgentsErr
+}
+
+// DeskWaits answers Waits, or AgentsErr.
+func (w *Workspaces) DeskWaits(context.Context, string) ([]workspaces.DeskWait, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.Waits), w.AgentsErr
 }
 
 // AdhocAgent answers the agent from Adhoc, or AdhocErr.

@@ -20,6 +20,7 @@ import (
 type orphanage struct {
 	*fixture
 	h   *testkit.Holders
+	led *ledger
 	mu  sync.Mutex
 	now time.Time
 }
@@ -29,7 +30,8 @@ func orphans(t *testing.T) *orphanage {
 	o := &orphanage{fixture: setup(t), now: time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)}
 	o.env.Deps.Now = func() time.Time { o.mu.Lock(); defer o.mu.Unlock(); return o.now }
 	o.env.Deps.Config.Domain = "example.test"
-	o.h = o.holders()
+	o.h, o.led = o.holders(), &ledger{}
+	o.env.Deps.Releases = o.led
 	return o
 }
 
@@ -262,7 +264,7 @@ func TestOneIssueForAllOrphanedWork(t *testing.T) {
 	o.sweep(5 * time.Minute)
 	i = o.only("alpha")
 	want(t, i.status, "RESOLVED")
-	want(t, i.comments[2], "Nothing is left to answer: each item has a new holder, is unassigned, or is verified or closed.")
+	want(t, i.comments[2], "Nothing is left to answer: each item has a new holder or an open external branch, is unassigned, or is verified or closed.")
 	want(t, o.count("select count(*) from orphaned_work"), 0)
 	want(t, o.count("select count(*) from orphaned_work_issue"), 0)
 	if got := o.issues("beta"); len(got) != 0 {

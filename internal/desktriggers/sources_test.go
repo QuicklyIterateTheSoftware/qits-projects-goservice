@@ -323,6 +323,7 @@ func TestTheSections(t *testing.T) {
 		return store.DeskTriggerEvent{ItemRef: ref, Label: &label}
 	}
 	want := map[string]string{
+		"desk-opening":        "Your conversation is new:\n- r (A)\n- r (A)\n- s",
 		"wait":                "Waits you declared:\nA\n\nA",
 		"work-verified":       "Moved to VERIFIED:\n- r (A)\n- r (A)\n- s",
 		"issue-answered":      "Issues a person answered (read the thread, then continue the blocked work):\n- r (A)\n- s",

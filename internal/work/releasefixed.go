@@ -88,6 +88,9 @@ func (f fixedBranches) split(ctx context.Context, i *app.VerifiedItem) error {
 				return err
 			}
 		}
+		if r.CommitSha != nil {
+			i.Commits[b] = *r.CommitSha
+		}
 		// Without the commit, the ledger's time tells of a push since.
 		pushed := r.CommitSha == nil && f.again && slices.ContainsFunc(f.rows, func(l app.ListedBranch) bool {
 			return l.RepositoryID == b.RepositoryID && l.Branch == b.Branch && l.ChangedAt.After(r.DueAt)
@@ -97,9 +100,6 @@ func (f fixedBranches) split(ctx context.Context, i *app.VerifiedItem) error {
 			continue
 		}
 		i.Branches = append(i.Branches, b)
-		if r.CommitSha != nil {
-			i.Commits[b] = *r.CommitSha
-		}
 		if r.Reopens != nil {
 			i.Reopen[b] = *r.Reopens
 		}

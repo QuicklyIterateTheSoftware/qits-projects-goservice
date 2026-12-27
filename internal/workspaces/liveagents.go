@@ -10,11 +10,13 @@ import (
 	"time"
 )
 
-// LiveAgent is an agent as one a work item can be assigned to (qits-5034).
+// LiveAgent is an agent as one a work item can be assigned to (qits-5034), and
+// as the desk is told of it (qits-5515).
 type LiveAgent struct {
 	AgentID string `json:"agentId"`
 	State   string `json:"state"`
-	// Kind is WORK, STANDING, ADHOC, PROJECT or WORKER.
+	// Kind is WORK, STANDING, ADHOC, PROJECT or WORKER; "" for one that was
+	// dispatched onto a work item.
 	Kind string `json:"kind"`
 	// EntityID is the qualified id of the item the agent was dispatched onto;
 	// "" for an agent that works on no one item, or when it is not known.
@@ -23,6 +25,14 @@ type LiveAgent struct {
 	// agent; a dispatched one has none.
 	Name        string `json:"name"`
 	ProjectSlug string `json:"projectSlug"`
+	// RunState is QUEUED, RUNNING or STOPPED. Activity is BUSY while the agent
+	// has a turn, else WAITING, IDLE or ENDED; "" when it is not known.
+	RunState string `json:"runState"`
+	Activity string `json:"activity"`
+	// WaitingSince is since when it has no turn; nil while it has one, or when
+	// it is not known. WaitingOn is what it waits on, "" for nothing.
+	WaitingSince *time.Time `json:"waitingSince"`
+	WaitingOn    string     `json:"waitingOn"`
 }
 
 // DisplayName is what a person calls the agent: its name, else the qualified

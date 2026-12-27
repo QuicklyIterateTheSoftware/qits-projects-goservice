@@ -107,7 +107,7 @@ func TestAReadNever404s(t *testing.T) {
 		t.Fatal(out)
 	}
 	_, out = f.call("GET", "/agent-surfaces/%20project.delivery%20", f.admin, nil)
-	if out["surface"] != "project.delivery" || out["initialPrompt"] != "Run one pass of the delivery loop." {
+	if out["surface"] != "project.delivery" || out["initialPrompt"] != "" {
 		t.Fatal(out)
 	}
 	_, out = f.call("GET", "/agent-surfaces/guide.flow", f.admin, nil)
@@ -353,6 +353,29 @@ func TestBoot(t *testing.T) {
 		if c, err := f.s.Surface(bg, briefs[7].Surface); err != nil || c.SystemPrompt != briefs[7].Current {
 			t.Errorf("previous text %d stays: %v %q", i, err, c.SystemPrompt)
 		}
+	}
+}
+
+// The desk's first prompt goes at the boot, with all else kept, unless a
+// person edited it.
+func TestBootEmptiesTheDesksOldFirstPrompt(t *testing.T) {
+	f := setup(t)
+	f.s.Boot(bg)
+	set := func(first string) {
+		f.sql("update agent_surface_configuration set initial_prompt = $1, system_prompt = 'mine', model = 'opus' where surface_key = 'project.delivery'", first)
+	}
+	for first, want := range map[string]string{"Run one pass of the delivery loop.": "", "Run one pass of the delivery loop. Mine.": "Run one pass of the delivery loop. Mine."} {
+		set(first)
+		f.s.Boot(bg)
+		if c, err := f.s.Surface(bg, "project.delivery"); err != nil || c.InitialPrompt != want || c.SystemPrompt != "mine" || c.Model != "opus" {
+			t.Fatal(first, c, err)
+		}
+	}
+	// Only the desk's: another surface with that text keeps it.
+	f.sql("update agent_surface_configuration set initial_prompt = 'Run one pass of the delivery loop.' where surface_key = 'epic.chat'")
+	f.s.Boot(bg)
+	if c, err := f.s.Surface(bg, "epic.chat"); err != nil || c.InitialPrompt == "" {
+		t.Fatal(c, err)
 	}
 }
 
