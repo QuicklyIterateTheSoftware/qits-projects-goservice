@@ -163,12 +163,17 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"SaveDesign":         func() error { return one(q.SaveDesign(gone, store.SaveDesignParams{})) },
 		"DeleteDesign":       func() error { return one(q.DeleteDesign(gone, store.DeleteDesignParams{})) },
 
-		"GetFrontDesk":           func() error { return one(q.GetFrontDesk(gone, "p")) },
-		"InsertFrontDesk":        func() error { return one(q.InsertFrontDesk(gone, store.InsertFrontDeskParams{})) },
-		"DeleteFrontDesk":        func() error { return one(q.DeleteFrontDesk(gone, "p")) },
-		"SetFrontDeskDesired":    func() error { return one(q.SetFrontDeskDesired(gone, store.SetFrontDeskDesiredParams{})) },
-		"SetFrontDeskDemand":     func() error { return q.SetFrontDeskDemand(gone, store.SetFrontDeskDemandParams{}) },
-		"SetFrontDeskSessionID":  func() error { return one(q.SetFrontDeskSessionID(gone, store.SetFrontDeskSessionIDParams{})) },
+		"GetFrontDesk":          func() error { return one(q.GetFrontDesk(gone, "p")) },
+		"InsertFrontDesk":       func() error { return one(q.InsertFrontDesk(gone, store.InsertFrontDeskParams{})) },
+		"DeleteFrontDesk":       func() error { return one(q.DeleteFrontDesk(gone, "p")) },
+		"SetFrontDeskDesired":   func() error { return one(q.SetFrontDeskDesired(gone, store.SetFrontDeskDesiredParams{})) },
+		"SetFrontDeskDemand":    func() error { return q.SetFrontDeskDemand(gone, store.SetFrontDeskDemandParams{}) },
+		"SetFrontDeskSessionID": func() error { return one(q.SetFrontDeskSessionID(gone, store.SetFrontDeskSessionIDParams{})) },
+		"AskNewConversation":    func() error { return one(q.AskNewConversation(gone, store.AskNewConversationParams{})) },
+		"AskDueConversation":    func() error { return one(q.AskDueConversation(gone, store.AskDueConversationParams{})) },
+		"WithdrawNewConversation": func() error {
+			return one(q.WithdrawNewConversation(gone, store.WithdrawNewConversationParams{}))
+		},
 		"ListNamedAgents":        func() error { return one(q.ListNamedAgents(gone, "p")) },
 		"InsertNamedAgent":       func() error { return one(q.InsertNamedAgent(gone, store.InsertNamedAgentParams{})) },
 		"SetNamedAgentDemand":    func() error { return q.SetNamedAgentDemand(gone, store.SetNamedAgentDemandParams{}) },

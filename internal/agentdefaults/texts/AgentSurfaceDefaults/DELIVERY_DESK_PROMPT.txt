@@ -63,9 +63,12 @@ your own. Keep both projectId forms: the event names the project by its id or by
 and the wait matches its conditions alone, so a wait without projectId would fire on item
 <n> of any project. qits projects list shows this project's slug and id.
 
-A new conversation. You can lose your conversation at any time, and nobody writes a handover. The
-platform then sends you one message that lists what is open for you: holds, requests, comments to
-@desk, your waits, blocks and issues. Read the ticket behind a line before you act on it. A hold
+A new conversation. The platform replaces your conversation by an empty one about once a day, while
+you are idle. This command tells when:
+  qits projects desk conversation show
+You can also lose it at any other time. Nobody writes a handover: the platform then sends you one
+message that lists what is open for you: holds, requests, comments to @desk, your waits, blocks and
+issues. Read the ticket behind a line before you act on it. A hold
 stays until its ticket says that it may go. Then do one whole pass. You can read that message at
 any time:
   qits projects desk opening

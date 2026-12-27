@@ -34,6 +34,7 @@ func (s *Service) runs(ctx context.Context) (store.Project, bool) {
 
 // remember keeps who the agents are.
 func (s *Service) remember(ctx context.Context, projectID string, running []workspaces.RunningAgent) {
+	s.nameless.saw(running, s.D.Clock())
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		names, now := make([]string, 0, len(running)), s.D.Clock()
 		for _, a := range running {
@@ -272,10 +273,17 @@ func (p Prompter) Rest(ctx context.Context, _ string) desktriggers.Rest {
 }
 
 // unrecorded: the desk's agent is in another conversation than the last pass
-// recorded.
+// recorded. So is one that had a conversation and reports none: its new one is
+// just beginning (qits-5513). After namelessFor that no longer counts.
 func (s *Service) unrecorded(ctx context.Context, home store.Project, a workspaces.RunningAgent) bool {
 	row, ok, err := s.deskOf(ctx, home.ID)
-	return err != nil || !ok || text(a.SessionID) != "" && text(a.SessionID) != text(row.SessionID)
+	if err != nil || !ok {
+		return true
+	}
+	if text(a.SessionID) == "" {
+		return text(row.SessionID) != "" && s.nameless.between(s.D.Clock())
+	}
+	return text(a.SessionID) != text(row.SessionID)
 }
 
 // runnerViews are the desk and every named agent, in their order.

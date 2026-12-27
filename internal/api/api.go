@@ -264,6 +264,9 @@ var Routes = []Route{
 	// ProjectFrontDeskController.
 	op(apigen.OpPromptFrontDesk, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpGetFrontDeskLastAnswer, Admin, AdminAgent, DeskAdmin),
+	op(apigen.OpGetFrontDeskConversation, Admin, AdminAgent, DeskAdmin, System, Agent),
+	op(apigen.OpRequestNewFrontDeskConversation, Admin, AdminAgent, DeskAdmin),
+	op(apigen.OpCancelNewFrontDeskConversation, Admin, AdminAgent, DeskAdmin),
 	// WorkAgentWaitingController.
 	op(apigen.OpReportWorkAgentWaiting, System),
 	// WorkDispatchController.

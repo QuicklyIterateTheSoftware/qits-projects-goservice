@@ -11,7 +11,9 @@ import (
 
 // Keep runs the keeper until ctx ends: every interval it brings the agents in
 // line (Java FrontDeskSweep). Without a Runner it returns at once. The desk has
-// no timer of its own: the keeper never prompts it.
+// no timer of its own: the keeper never prompts it. That it has the desk's
+// conversation replaced when that is old and at rest is no notification
+// (askWhenDue).
 func (s *Service) Keep(ctx context.Context, interval time.Duration) {
 	if s.Runner == nil {
 		return
@@ -39,7 +41,8 @@ func (s *Service) Pass(ctx context.Context) {
 }
 
 // sweep lets go of what other projects have left, makes the desk when something
-// wants it and brings the agents in line (Java FrontDeskSweep).
+// wants it, asks for a new conversation of it when that is due and brings the
+// agents in line (Java FrontDeskSweep).
 func (s *Service) sweep(ctx context.Context) {
 	home, ok, err := s.home(ctx)
 	if err != nil {
@@ -64,6 +67,7 @@ func (s *Service) sweep(ctx context.Context) {
 	if err := s.ensureRow(ctx, home.ID); err != nil {
 		return
 	}
+	s.askWhenDue(ctx, home)
 	s.reconcileAndApply(ctx)
 }
 

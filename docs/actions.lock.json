@@ -304,6 +304,36 @@
         }
       ]
     },
+    "projects desk conversation cancel": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "projects desk conversation new": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "projects desk conversation show": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "projects desk opening": {
       "args": [
         {

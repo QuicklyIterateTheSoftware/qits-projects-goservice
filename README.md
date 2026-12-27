@@ -26,6 +26,7 @@ from `docs/openapi.yml`, see "The generated API".
 | refinement rooms, designs, prompt drafts and attachments, room events | 23 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
+| the desk's new conversation (no Java route) | 3 | qits-5513, served |
 | dispatch, agent waiting | 3 | qits-3396, served |
 | the image store (no Java route) | 4 | qits-5210, served |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
@@ -193,7 +194,8 @@ in it (403).
 agents again and reads their state. Hourly, and five minutes after a
 read that gave none, it reads the harness report of the workspace they run in
 (`GET /workspaces/container/{id}/agents/available`) into the harness catalogue (`internal/desk/catalogue.go`). The desk has no timer of its own (owner ruling):
-nothing prompts it on a schedule.
+nothing prompts it on a schedule. That its conversation is replaced at rest once it is old (below) is no
+notification, and so no exception to that.
 
 **What other projects have left.** Until qits-5404 each project could have a desk, a UI builder and rooms in a
 workspace of its own. The keeper lets go of them: it tells qits-workspaces an empty statement for such a project
@@ -281,6 +283,31 @@ the conversation changes again serves the new one. No other window goes out to a
 recorded yet. `GET .../desk-opening` (`qits projects desk opening`) answers the text and sends and writes
 nothing.
 
+**A new conversation** (`internal/desk/conversation.go`, qits-5513). The desk's conversation is replaced by
+an empty one when it is old, or when a person asks. This service keeps that it is wanted;
+qits-workspaces decides when it is safe and does it: no turn, background work, dialog, half-typed prompt or
+unheard message, and some quiet minutes.
+
+- **The setting** is `front_desk.new_conversation_every` in the project.yml of the project `qits`, a duration
+  such as `24h`, at least `1h`. Absent or `0` is off, the default. It holds from the keeper's next pass on. In
+  another project's file it is ignored with a warning.
+- **The request** stands on the desk's row (`end_session_id`, `_asked_at`, `_asked_by`; no name is the
+  schedule). The keeper makes it once the conversation is older than the setting, counted from when its session was
+  first recorded (`session_since`) or from the last cancel; one of an unknown age is due at once. It is one
+  statement in the database, so of two replicas one asks. A request for another session than the present one
+  counts for nothing.
+- **It is stated** as `endSession {sessionId, askedAt}` of the desk's entry each time the agents are told.
+  `endSessionWaitsFor` of the answer says why it goes on still; a qits-workspaces without the field says nothing.
+- **It ends** in the transaction that records another session, which also owes the opening message. A restart
+  that goes on with the same session ends and owes nothing.
+- **No trigger is lost.** The lines of the open window are not merged into the opening message: they follow it as
+  a message of their own. While the desk that had a session reports none, it is not idle, so nothing is typed before
+  the opening is owed. That holds for ten minutes at most after its harness is up: one that never reports a session gets
+  its triggers then, without an opening message.
+- **By hand:** `qits projects desk conversation new`, `show` and `cancel`. `new` with an open request changes
+  nothing, and is a 409 while the desk has no session. `cancel` restarts the count, but only when there was a
+  request. Whichever project they name, it is the one desk's conversation.
+
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
@@ -316,7 +343,8 @@ for a workspace, and the running items at VERIFIED with how long. Not ported:
   and login on a `target-connectivity` line (the events carry neither), the
   scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), the scans of
   `approval-needed` and `request-failed`, and the re-raise of unanswered lines every 2 hours: they
-  find triggers because time passed, which is a timer on the desk (owner ruling).
+  find triggers because time passed, which is a timer on the desk (owner ruling). Replacing the
+  conversation at rest (qits-5513) finds none.
 - The parts of `approval-needed` and `request-failed` that read qits-release's tables: the
   request's items' text before an approval line's label, the principal of a decline, and the
   ledger's per-attempt keying of a failed fold.
@@ -367,7 +395,8 @@ Dropped, with the reason:
   this service does creates such leftovers.
 
 The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps, but for those of the desks
-this service leased (`V0019`) and of their tokens (`V0023`). The import copies the rows
+this service leased (`V0019`) and of their tokens (`V0023`), and the request for a new
+conversation (`V0036`). The import copies the rows
 of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are;
 `front_desk.project_id` and `named_agent.project_id` must name a project the import brought.
 
@@ -1019,6 +1048,9 @@ also touch repositories.
 | ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-triggers` | listDeskTriggerMessages | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
 | ProjectEventsController | GET | `/projects/api/projects/{projectId}/events` | streamProjectEvents | admin, admin-agent, desk-admin, agent | here, qits-3390 |
 | ProjectFrontDeskController | POST | `/projects/api/projects/{projectId}/front-desk/prompt` | promptFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
+| (new) | GET | `/projects/api/projects/{projectId}/front-desk/conversation` | getFrontDeskConversation | admin, admin-agent, desk-admin, system, agent | here, qits-5513 |
+| (new) | POST | `/projects/api/projects/{projectId}/front-desk/conversation` | requestNewFrontDeskConversation | admin, admin-agent, desk-admin | here, qits-5513 |
+| (new) | DELETE | `/projects/api/projects/{projectId}/front-desk/conversation` | cancelNewFrontDeskConversation | admin, admin-agent, desk-admin | here, qits-5513 |
 | ProjectFrontDeskController | GET | `/projects/api/projects/{projectId}/front-desk/last-answer` | getFrontDeskLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectRefinementsController | GET | `/projects/api/projects/{projectId}/refinements` | listProjectRefinements | admin, admin-agent, desk-admin, agent | here, qits-3393 |
 | ProjectRefinementsController | GET | `/projects/api/refinements` (`?project=`) | listRefinements | admin, admin-agent, desk-admin, agent | here, qits-5418 |

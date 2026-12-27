@@ -23,6 +23,8 @@ var served = []string{
 	"startAgent", "getAgentLastAnswer", "listLaunchPins", "listDeskTriggerMessages",
 	// qits-5515: the message a desk without its conversation gets.
 	"getDeskOpening",
+	// qits-5513: the desk's conversation, and the request to replace it.
+	"getFrontDeskConversation", "requestNewFrontDeskConversation", "cancelNewFrontDeskConversation",
 	// qits-3390: projects, the reconcile, the guide.
 	"createProject", "getProject", "getProjectDelivery", "listProjects", "updateProject",
 	"reconcileProject", "deleteProject", "streamProjectEvents",

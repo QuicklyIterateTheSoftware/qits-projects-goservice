@@ -1136,6 +1136,52 @@ components:
       properties:
         project:
           $ref: "#/components/schemas/ProjectDto"
+    FrontDeskConversation:
+      description: "The conversation of the platform's front desk, and whether it is to be replaced by an empty one."
+      type: object
+      required: [sessionId, since, newConversationEvery, nextDueAt, request]
+      properties:
+        sessionId:
+          type: [string, "null"]
+          description: "The agent session the desk is in; null before the first, and when the platform has no desk"
+        since:
+          type: [string, "null"]
+          format: date-time
+          description: "When that session was first seen; null when that is not known"
+        newConversationEvery:
+          type: [string, "null"]
+          description: "How old a conversation gets before the platform asks for a new one, such as 24h: front_desk.new_conversation_every\
+            \ in the project.yml of qits. Null when that is off"
+        nextDueAt:
+          type: [string, "null"]
+          format: date-time
+          description: "When the platform asks for the next one by itself. Null when that is off, when one is\
+            \ asked for already, and without a conversation. It is the time of this answer when it is due now, as the age is not known"
+        request:
+          oneOf:
+          - $ref: "#/components/schemas/FrontDeskConversationRequest"
+          - type: "null"
+          description: "The open request for a new conversation; null when there is none"
+    FrontDeskConversationRequest:
+      description: "An open request to replace the desk's conversation."
+      type: object
+      required: [askedAt, askedBy, waitsFor, waitsForText]
+      properties:
+        askedAt:
+          type: string
+          format: date-time
+          description: "When it was asked for"
+        askedBy:
+          type: string
+          description: "Who asked, by name; the schedule when nobody did"
+        waitsFor:
+          type: [string, "null"]
+          description: "Why the conversation goes on still, as qits-workspaces says it: WORKING, BACKGROUND_WORK,\
+            \ DIALOG, DRAFT, UNHEARD_MESSAGE, NOT_QUIET_YET, STARTING, NOT_RUNNING, OTHER_SESSION, LINE_BUSY,\
+            \ DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. Null when it did not say"
+        waitsForText:
+          type: string
+          description: "The same in words, also when it is not known"
     FrontDeskLastAnswer:
       type: object
       required: [commandId, sessionId, state, text, at]
@@ -6380,6 +6426,189 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
+  /projects/api/projects/{projectId}/front-desk/conversation:
+    get:
+      summary: The front desk's conversation, and whether it is to be replaced
+      description: "The session the platform's front desk is in and since when, when the platform asks for a new one\
+        \ by itself, and the open request with what it waits for. There is one front desk for all projects, whichever\
+        \ the path names. This only reads."
+      operationId: getFrontDeskConversation
+      x-qits-action:
+        version: 1
+        command: projects desk conversation show
+        summary: "Show the conversation of the platform's front desk, when it is replaced by an empty one, and what an
+          open request for that waits for."
+        notes:
+        - "The project.yml of qits sets how old a conversation gets: front_desk.new_conversation_every, such as 24h.
+          Without it the platform asks for no new one by itself."
+        - "No since means that the age of the conversation is not known. It counts as due."
+        - "There is one front desk for all projects: every --project shows and changes the same one."
+        examples:
+        - "qits projects desk conversation show"
+        - "qits projects desk conversation show -o json"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+        output:
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontDeskConversation"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Front Desk Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
+    post:
+      summary: Ask for a new, empty conversation of the front desk
+      description: "The desk's conversation is replaced by an empty one as soon as nothing is interrupted: no turn,\
+        \ background work, open dialog, half-typed prompt or unheard message, and a few quiet minutes. qits-workspaces\
+        \ waits for that. The new conversation is first sent the message of getDeskOpening. While a request is open, a\
+        \ second one answers it unchanged."
+      operationId: requestNewFrontDeskConversation
+      x-qits-action:
+        version: 1
+        command: projects desk conversation new
+        summary: "Have the platform's front desk start a new, empty conversation, as soon as nothing is interrupted."
+        notes:
+        - "It waits until the desk runs no turn and no background work, has no open dialog, no half-typed prompt and no
+          unheard message, and was quiet for some minutes. `qits projects desk conversation show` says what it waits for."
+        - "The new conversation begins with the message that `qits projects desk opening` shows. The desk keeps its
+          waits, its memory and its token, and `qits agents sessions` still lists the old conversation."
+        - "When one is asked for already, the answer is that request, unchanged."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "There is one front desk for all projects: every --project shows and changes the same one."
+        examples:
+        - "qits projects desk conversation new"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+        output:
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontDeskConversation"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "The desk has no conversation yet, so there is none to replace, or the project's name is the name of several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Front Desk Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+    delete:
+      summary: Withdraw the request for a new conversation of the front desk
+      description: "The desk keeps its conversation, and the time to the next request by the schedule counts from now.\
+        \ Without an open request nothing changes."
+      operationId: cancelNewFrontDeskConversation
+      x-qits-action:
+        version: 1
+        command: projects desk conversation cancel
+        summary: "Withdraw the request for a new conversation: the platform's front desk keeps the one it has."
+        notes:
+        - "The time to the next request by the schedule counts from now. Without an open request nothing changes."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "There is one front desk for all projects: every --project shows and changes the same one."
+        examples:
+        - "qits projects desk conversation cancel"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+        output:
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontDeskConversation"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Front Desk Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
   /projects/api/projects/{projectId}/front-desk/last-answer:
     get:
       summary: The last answer the platform's front desk gave
