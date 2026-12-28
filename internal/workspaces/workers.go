@@ -36,7 +36,7 @@ const EndedWorkersMost = 200
 // looks for a node.
 const workerTimeout = 30 * time.Second
 
-// forceTimeout bounds an end by force, which may take half a minute.
+// forceTimeout bounds an end by force, which may take 40 seconds (qits-5553).
 const forceTimeout = 45 * time.Second
 
 // Worker is a worker as qits-workspaces lists it.

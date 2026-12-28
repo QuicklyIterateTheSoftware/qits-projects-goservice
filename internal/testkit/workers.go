@@ -39,6 +39,8 @@ type Workers struct {
 	EndErr error
 	// Reasons are those of the ends asked for.
 	Reasons []string
+	// Forced says of each whether it was by force.
+	Forced []bool
 }
 
 // Set changes the fake under its lock.
@@ -124,7 +126,8 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspa
 	return x, nil
 }
 
-// EndWorker makes the worker ENDING, and with force ENDED.
+// EndWorker makes the worker ENDING; qits-workspaces says ENDED a moment later,
+// also after an end by force.
 func (w *Workers) EndWorker(_ context.Context, id, reason string, force bool) (workspaces.Worker, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -135,11 +138,9 @@ func (w *Workers) EndWorker(_ context.Context, id, reason string, force bool) (w
 		if x := &w.list[i]; x.ID == id {
 			now := w.Now()
 			x.State, x.EndingAt = workspaces.WorkerEnding, &now
-			if force {
-				x.State = workspaces.WorkerEnded
-			}
 			w.ended = append(w.ended, x.Name)
 			w.Reasons = append(w.Reasons, reason)
+			w.Forced = append(w.Forced, force)
 			return *x, nil
 		}
 	}

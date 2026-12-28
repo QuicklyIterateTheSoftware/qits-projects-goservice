@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -92,5 +93,27 @@ func TestTheUsedTokens(t *testing.T) {
 		if _, err := c.UsedTokens(t.Context(), "a"); err == nil {
 			t.Fatal("no error")
 		}
+	}
+}
+
+type within func(time.Duration)
+
+func (w within) RoundTrip(r *http.Request) (*http.Response, error) {
+	at, _ := r.Context().Deadline()
+	w(time.Until(at))
+	return nil, errors.New("not sent")
+}
+
+// An end by force takes qits-workspaces up to 40 seconds (qits-5553).
+func TestAnEndByForceIsWaitedFor(t *testing.T) {
+	var got time.Duration
+	c := workspaces.New("http://workspaces.test", nil, nil)
+	if c.HTTP.Timeout < 45*time.Second {
+		t.Error(c.HTTP.Timeout)
+	}
+	c.HTTP.Transport = within(func(d time.Duration) { got = d })
+	_, _ = c.EndWorker(t.Context(), "a", "", true)
+	if got < 44*time.Second || got > 45*time.Second {
+		t.Error(got)
 	}
 }
