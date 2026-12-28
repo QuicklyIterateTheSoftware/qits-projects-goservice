@@ -125,14 +125,16 @@ func TestWorkOf(t *testing.T) {
 		"GET /workspaces/api/agents/a4":   answer(503, `down`),
 		"GET /workspaces/api/agents/gone": answer(404, ``),
 		"GET /workspaces/api/agents/fox":  answer(200, `{"agentId":"fox","kind":"ADHOC","workId":"","entityId":null}`),
+		"GET /workspaces/api/agents/w1":   answer(200, `{"agentId":"w1","kind":"WORKER","workId":null,"entityId":null}`),
+		"GET /workspaces/api/agents/work": answer(200, `{"agentId":"work","kind":"WORK","workId":null,"entityId":null}`),
 	})
 	ctx := context.Background()
-	for id, want := range map[string]string{"a1": "x-1", "a5": "", "a2": "", "a3": "", "a4": "", "gone": "", "": "", "fox": ""} {
+	for id, want := range map[string]string{"a1": "x-1", "a5": "", "a2": "", "a3": "", "a4": "", "gone": "", "": "", "fox": "", "w1": "", "work": ""} {
 		log := logged(c)
 		if got := c.WorkOf(ctx, id); got != want {
 			t.Fatalf("%s: %q", id, got)
 		}
-		if warned := strings.Contains(log.String(), "could not find"); warned != (id == "a2" || id == "a5" || id == "a3" || id == "a4") {
+		if warned := strings.Contains(log.String(), "could not find"); warned != (id == "a2" || id == "a5" || id == "a3" || id == "a4" || id == "work") {
 			t.Errorf("%s: %s", id, log)
 		}
 	}
