@@ -3,8 +3,10 @@ package desktriggers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -403,4 +405,13 @@ func (requestStalled) Render(events []store.DeskTriggerEvent) []string {
 	return each(events, func(e store.DeskTriggerEvent) string {
 		return "Stopped moving: " + e.ItemRef + bracketed(text(e.Label))
 	})
+}
+
+// human is a duration as "45m" or "2h 5m" (Java RequestStalledSource.human).
+func human(d time.Duration) string {
+	minutes := max(0, int64(d/time.Minute))
+	if minutes < 60 {
+		return strconv.FormatInt(minutes, 10) + "m"
+	}
+	return fmt.Sprintf("%dh %dm", minutes/60, minutes%60)
 }

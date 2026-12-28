@@ -132,17 +132,12 @@ func TestNeedsAReleaseRequest(t *testing.T) {
 	}
 }
 
-func TestAnOutsideNeedHoldsTheDispatch(t *testing.T) {
+func TestOutsideNeedsCount(t *testing.T) {
 	f, _, rel := dispatching(t)
 	rel.stands("a-rr-1", app.NeededRequest{State: "PENDING"})
 	q := f.waits(m{"releaseRequest": "a-rr-1"}, m{"at": "2999-01-02T04:04:05+01:00"})
 	f.ready(q)
 	f.set(f.idOf(f.must(200, "GET", "/work/"+q, f.admin, nil)), "status", "REFINED")
-	code, raw := f.env.Call(t, "POST", api+"/work/"+q+"/dispatch", f.admin, m{"mode": "FLOW"})
-	if code != 409 || !strings.Contains(string(raw), "release request a-rr-1 at FINALIZED (now PENDING)") ||
-		!strings.Contains(string(raw), "the date 2999-01-02 03:04:05 UTC") {
-		t.Fatal(code, string(raw))
-	}
 	for _, e := range f.must(200, "GET", "/projects/alpha/work", f.admin, nil)["entities"].([]any) {
 		if e := e.(m); e["qualifiedId"] == q && e["unmetNeeds"] != float64(2) {
 			t.Fatal(e)

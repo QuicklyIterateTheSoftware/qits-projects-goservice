@@ -189,7 +189,7 @@ func TestRequestsTakeEitherForm(t *testing.T) {
 	forms := func(q string) []string { return []string{q, ids[q]} }
 	ids["alpha-4"] = f.idOf(epic)
 
-	for _, path := range []string{"", "/audit", "/children", "/comments", "/dispatch", "/dossier", "/dossier-assets", "/workspaces"} {
+	for _, path := range []string{"", "/audit", "/children", "/comments", "/dossier", "/dossier-assets", "/workspaces"} {
 		for _, q := range forms("alpha-4") {
 			f.must(200, "GET", "/work/"+q+path, f.admin, nil)
 		}

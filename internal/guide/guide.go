@@ -19,7 +19,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // Variant is one kind of caller the guide is written for.
@@ -33,7 +32,6 @@ type Variant struct {
 // Variants in the Java order.
 var Variants = []Variant{
 	{Name: "workstation", Description: "A person on a workstation: sign-in, Git, registries, builds and releases."},
-	{Name: "agent", Description: "A workspace agent: its brief and the development flow.", holder: agentdefaults.TicketDispatch},
 	{Name: "desk", Description: "The delivery desk: its brief and the development flow.", holder: agentdefaults.ProjectDelivery},
 	{Name: "refinement", Description: "A refinement room: its brief and the development flow.", holder: agentdefaults.ProjectWork},
 	{Name: "project-agent", Description: "A worker or a long-running project agent: getting, holding and waiting on work, then the development flow."},
@@ -52,43 +50,18 @@ func find(name string) (Variant, bool) {
 }
 
 // Detect is the variant the caller is: the desk, a refinement room (an
-// entity claim), a project agent, a workspace agent, else a workstation.
+// entity claim), any other agent, else a workstation. No token tells a worker
+// (qits-5421) from another agent without a project.
 func Detect(c caller.Caller) string {
 	switch {
 	case c.Has(caller.Desk):
 		return "desk"
 	case c.Claim(caller.ClaimEntity) != "":
 		return "refinement"
-	case c.IsProjectAgent():
+	case c.IsProjectAgent(), c.HasAny(caller.Agent, caller.AdminAgent):
 		return "project-agent"
-	case c.HasAny(caller.Agent, caller.AdminAgent):
-		return "agent"
 	}
 	return "workstation"
-}
-
-// detect is Detect, but for a worker (qits-5421): its token is that of the agent of
-// one item, so qits-workspaces is asked. It reads what a project agent reads.
-func (s Service) detect(ctx context.Context, c caller.Caller) (string, error) {
-	name := Detect(c)
-	id := c.HolderID()
-	if name != "agent" || id == "" || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
-		return name, nil
-	}
-	a, err := s.D.Assignees.Agents.AgentByID(ctx, id)
-	if err != nil {
-		s.D.Log.Warn("the guide's variant is not known: qits-workspaces did not say what the agent is", "agent", id, "error", err)
-		// Without the queue there are no workers, unless a person made one.
-		if on, err := (agentconfig.Service{D: s.D}).QueueOn(ctx); !on || err != nil {
-			return name, err
-		}
-		return "", app.Errorf(http.StatusServiceUnavailable, "qits-workspaces did not say what kind of agent you are. Try again, or name the guide: "+
-			"`qits help guide --for project-agent` as a worker, `--for agent` as the agent of one item.")
-	}
-	if a != nil && a.Kind == workspaces.KindWorker {
-		return "project-agent", nil
-	}
-	return name, nil
 }
 
 // Render is a variant's Markdown: its part, the holder's brief where it has
@@ -195,10 +168,7 @@ func (s Service) getDevelopmentGuide(ctx context.Context, call apigen.GetDevelop
 	detected := strings.TrimSpace(wanted) == ""
 	name := strings.ToLower(strings.TrimSpace(wanted))
 	if detected {
-		var err error
-		if name, err = s.detect(ctx, caller.From(ctx)); err != nil {
-			return none, err
-		}
+		name = Detect(caller.From(ctx))
 	}
 	v, ok := find(name)
 	if !ok {

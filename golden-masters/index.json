@@ -2853,63 +2853,6 @@
       "dependsOn": [],
       "operations": [
         {
-          "operationId": "dispatchWork",
-          "method": "POST",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "body": {
-            "mode": "FLOW"
-          },
-          "status": 200,
-          "file": "a-ready-for-dev-epic/dispatchWork.json",
-          "frozen": {
-            "instants": [],
-            "strings": [
-              "$.dispatch.branch"
-            ],
-            "listFilteredTo": null
-          },
-          "publishes": [
-            "EntityAssigned",
-            "EntityTransitioned"
-          ],
-          "events": [
-            {
-              "name": "EntityAssigned",
-              "file": "a-ready-for-dev-epic/dispatchWork.EntityAssigned.json",
-              "frozen": {
-                "ids": [
-                  "$.assigneeId",
-                  "$.entityId"
-                ],
-                "instants": [
-                  "$.assignedAt"
-                ],
-                "strings": [
-                  "$.assignee",
-                  "$.projectId",
-                  "$.qualifiedId"
-                ]
-              }
-            },
-            {
-              "name": "EntityTransitioned",
-              "file": "a-ready-for-dev-epic/dispatchWork.EntityTransitioned.json",
-              "frozen": {
-                "ids": [
-                  "$.entities[*].entityId"
-                ],
-                "instants": [
-                  "$.transitionedAt"
-                ],
-                "strings": [
-                  "$.entities[*].projectId",
-                  "$.entities[*].qualifiedId"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "operationId": "getWork",
           "method": "GET",
           "path": "/projects/api/work/{qualifiedId}",
@@ -3041,63 +2984,6 @@
       },
       "dependsOn": [],
       "operations": [
-        {
-          "operationId": "dispatchWork",
-          "method": "POST",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "body": {
-            "mode": "FLOW"
-          },
-          "status": 200,
-          "file": "a-ready-for-dev-ticket/dispatchWork.json",
-          "frozen": {
-            "instants": [],
-            "strings": [
-              "$.dispatch.branch"
-            ],
-            "listFilteredTo": null
-          },
-          "publishes": [
-            "EntityAssigned",
-            "EntityTransitioned"
-          ],
-          "events": [
-            {
-              "name": "EntityAssigned",
-              "file": "a-ready-for-dev-ticket/dispatchWork.EntityAssigned.json",
-              "frozen": {
-                "ids": [
-                  "$.assigneeId",
-                  "$.entityId"
-                ],
-                "instants": [
-                  "$.assignedAt"
-                ],
-                "strings": [
-                  "$.assignee",
-                  "$.projectId",
-                  "$.qualifiedId"
-                ]
-              }
-            },
-            {
-              "name": "EntityTransitioned",
-              "file": "a-ready-for-dev-ticket/dispatchWork.EntityTransitioned.json",
-              "frozen": {
-                "ids": [
-                  "$.entities[*].entityId"
-                ],
-                "instants": [
-                  "$.transitionedAt"
-                ],
-                "strings": [
-                  "$.entities[*].projectId",
-                  "$.entities[*].qualifiedId"
-                ]
-              }
-            }
-          ]
-        },
         {
           "operationId": "getWork",
           "method": "GET",
@@ -3244,79 +3130,6 @@
       "dependsOn": [],
       "operations": [
         {
-          "operationId": "dispatchWork",
-          "method": "POST",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "body": {
-            "mode": "FLOW"
-          },
-          "status": 200,
-          "file": "a-refined-epic/dispatchWork.json",
-          "frozen": {
-            "instants": [],
-            "strings": [
-              "$.dispatch.branch"
-            ],
-            "listFilteredTo": null
-          },
-          "publishes": [
-            "EntityAssigned",
-            "EntityTransitioned"
-          ],
-          "events": [
-            {
-              "name": "EntityAssigned",
-              "file": "a-refined-epic/dispatchWork.EntityAssigned.json",
-              "frozen": {
-                "ids": [
-                  "$.assigneeId",
-                  "$.entityId"
-                ],
-                "instants": [
-                  "$.assignedAt"
-                ],
-                "strings": [
-                  "$.assignee",
-                  "$.projectId",
-                  "$.qualifiedId"
-                ]
-              }
-            },
-            {
-              "name": "EntityTransitioned",
-              "file": "a-refined-epic/dispatchWork.EntityTransitioned.json",
-              "frozen": {
-                "ids": [
-                  "$.entities[*].entityId"
-                ],
-                "instants": [
-                  "$.transitionedAt"
-                ],
-                "strings": [
-                  "$.entities[*].projectId",
-                  "$.entities[*].qualifiedId"
-                ]
-              }
-            },
-            {
-              "name": "EntityTransitioned",
-              "file": "a-refined-epic/dispatchWork.EntityTransitioned.2.json",
-              "frozen": {
-                "ids": [
-                  "$.entities[*].entityId"
-                ],
-                "instants": [
-                  "$.transitionedAt"
-                ],
-                "strings": [
-                  "$.entities[*].projectId",
-                  "$.entities[*].qualifiedId"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "operationId": "getWork",
           "method": "GET",
           "path": "/projects/api/work/{qualifiedId}",
@@ -3448,79 +3261,6 @@
       },
       "dependsOn": [],
       "operations": [
-        {
-          "operationId": "dispatchWork",
-          "method": "POST",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "body": {
-            "mode": "FLOW"
-          },
-          "status": 200,
-          "file": "a-refined-ticket/dispatchWork.json",
-          "frozen": {
-            "instants": [],
-            "strings": [
-              "$.dispatch.branch"
-            ],
-            "listFilteredTo": null
-          },
-          "publishes": [
-            "EntityAssigned",
-            "EntityTransitioned"
-          ],
-          "events": [
-            {
-              "name": "EntityAssigned",
-              "file": "a-refined-ticket/dispatchWork.EntityAssigned.json",
-              "frozen": {
-                "ids": [
-                  "$.assigneeId",
-                  "$.entityId"
-                ],
-                "instants": [
-                  "$.assignedAt"
-                ],
-                "strings": [
-                  "$.assignee",
-                  "$.projectId",
-                  "$.qualifiedId"
-                ]
-              }
-            },
-            {
-              "name": "EntityTransitioned",
-              "file": "a-refined-ticket/dispatchWork.EntityTransitioned.json",
-              "frozen": {
-                "ids": [
-                  "$.entities[*].entityId"
-                ],
-                "instants": [
-                  "$.transitionedAt"
-                ],
-                "strings": [
-                  "$.entities[*].projectId",
-                  "$.entities[*].qualifiedId"
-                ]
-              }
-            },
-            {
-              "name": "EntityTransitioned",
-              "file": "a-refined-ticket/dispatchWork.EntityTransitioned.2.json",
-              "frozen": {
-                "ids": [
-                  "$.entities[*].entityId"
-                ],
-                "instants": [
-                  "$.transitionedAt"
-                ],
-                "strings": [
-                  "$.entities[*].projectId",
-                  "$.entities[*].qualifiedId"
-                ]
-              }
-            }
-          ]
-        },
         {
           "operationId": "getWork",
           "method": "GET",
@@ -4205,46 +3945,6 @@
           ]
         },
         {
-          "operationId": "dispatchWork",
-          "method": "POST",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "body": {
-            "mode": "PHASE"
-          },
-          "status": 200,
-          "file": "a-reported-epic/dispatchWork.json",
-          "frozen": {
-            "instants": [],
-            "strings": [
-              "$.dispatch.branch"
-            ],
-            "listFilteredTo": null
-          },
-          "publishes": [
-            "EntityAssigned"
-          ],
-          "events": [
-            {
-              "name": "EntityAssigned",
-              "file": "a-reported-epic/dispatchWork.EntityAssigned.json",
-              "frozen": {
-                "ids": [
-                  "$.assigneeId",
-                  "$.entityId"
-                ],
-                "instants": [
-                  "$.assignedAt"
-                ],
-                "strings": [
-                  "$.assignee",
-                  "$.projectId",
-                  "$.qualifiedId"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "operationId": "getWork",
           "method": "GET",
           "path": "/projects/api/work/{qualifiedId}",
@@ -4426,21 +4126,6 @@
             "strings": [
               "$.entries[*].snapshot"
             ],
-            "listFilteredTo": null
-          }
-        },
-        {
-          "operationId": "getWorkDispatch",
-          "method": "GET",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "status": 200,
-          "file": "a-reported-ticket/getWorkDispatch.json",
-          "frozen": {
-            "ids": [
-              "$.state.entityId"
-            ],
-            "instants": [],
-            "strings": [],
             "listFilteredTo": null
           }
         },
@@ -4853,21 +4538,6 @@
             ],
             "listFilteredTo": null
           }
-        },
-        {
-          "operationId": "getWorkDispatch",
-          "method": "GET",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "status": 200,
-          "file": "a-ticket-its-agent-is-waiting-on/getWorkDispatch.json",
-          "frozen": {
-            "ids": [
-              "$.state.entityId"
-            ],
-            "instants": [],
-            "strings": [],
-            "listFilteredTo": null
-          }
         }
       ]
     },
@@ -4898,21 +4568,6 @@
             "strings": [
               "$.qualifiedId"
             ],
-            "listFilteredTo": null
-          }
-        },
-        {
-          "operationId": "getWorkDispatch",
-          "method": "GET",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "status": 200,
-          "file": "a-ticket-its-agent-waits-on-a-declared-wait/getWorkDispatch.json",
-          "frozen": {
-            "ids": [
-              "$.state.entityId"
-            ],
-            "instants": [],
-            "strings": [],
             "listFilteredTo": null
           }
         }
@@ -7042,63 +6697,6 @@
       },
       "dependsOn": [],
       "operations": [
-        {
-          "operationId": "dispatchWork",
-          "method": "POST",
-          "path": "/projects/api/work/{qualifiedId}/dispatch",
-          "body": {
-            "mode": "PHASE"
-          },
-          "status": 200,
-          "file": "an-implemented-ticket/dispatchWork.json",
-          "frozen": {
-            "instants": [],
-            "strings": [
-              "$.dispatch.branch"
-            ],
-            "listFilteredTo": null
-          },
-          "publishes": [
-            "EntityAssigned",
-            "EntityTransitioned"
-          ],
-          "events": [
-            {
-              "name": "EntityAssigned",
-              "file": "an-implemented-ticket/dispatchWork.EntityAssigned.json",
-              "frozen": {
-                "ids": [
-                  "$.assigneeId",
-                  "$.entityId"
-                ],
-                "instants": [
-                  "$.assignedAt"
-                ],
-                "strings": [
-                  "$.assignee",
-                  "$.projectId",
-                  "$.qualifiedId"
-                ]
-              }
-            },
-            {
-              "name": "EntityTransitioned",
-              "file": "an-implemented-ticket/dispatchWork.EntityTransitioned.json",
-              "frozen": {
-                "ids": [
-                  "$.entities[*].entityId"
-                ],
-                "instants": [
-                  "$.transitionedAt"
-                ],
-                "strings": [
-                  "$.entities[*].projectId",
-                  "$.entities[*].qualifiedId"
-                ]
-              }
-            }
-          ]
-        },
         {
           "operationId": "getWork",
           "method": "GET",

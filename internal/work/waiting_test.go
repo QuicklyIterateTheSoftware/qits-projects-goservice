@@ -44,11 +44,11 @@ func TestTheAgentsWaits(t *testing.T) {
 
 	signals := len(ws.Signals())
 	f.must(204, "POST", path, system, map[string]any{"waiting": true, "cause": " Notification ", "sessionId": "s1"})
-	if s := f.state(q); s["blocked"] != false || f.row(id, "agent_waiting_cause") != "Notification" {
+	if s := f.must(200, "GET", "/work/"+q, f.admin, nil); s["blocked"] != false || f.row(id, "agent_waiting_cause") != "Notification" {
 		t.Fatalf("within the debounce: %v", s)
 	}
 	clk.add(61 * time.Second)
-	if s := f.state(q); s["blocked"] != true || s["blockSource"] != "AGENT_WAITING" {
+	if s := f.must(200, "GET", "/work/"+q, f.admin, nil); s["blocked"] != true || s["blockSource"] != "AGENT_WAITING" {
 		t.Fatalf("past the debounce: %v", s)
 	}
 	// The sweep announces the wait that crossed the debounce.
@@ -63,12 +63,12 @@ func TestTheAgentsWaits(t *testing.T) {
 	// A frame older than the row's activity is ignored.
 	old := clk.Now().Add(-time.Hour).UnixMilli()
 	f.must(204, "POST", path, system, map[string]any{"waiting": false, "at": old})
-	if f.state(q)["blocked"] != true {
+	if f.must(200, "GET", "/work/"+q, f.admin, nil)["blocked"] != true {
 		t.Fatal("an old frame cleared the wait")
 	}
 	// A frame from the future counts as now; waiting=false clears it.
 	f.must(204, "POST", path, system, map[string]any{"waiting": false, "at": clk.Now().Add(time.Hour).UnixMilli()})
-	if s := f.state(q); s["blocked"] != false || f.row(id, "agent_waiting_since") != nil {
+	if s := f.must(200, "GET", "/work/"+q, f.admin, nil); s["blocked"] != false || f.row(id, "agent_waiting_since") != nil {
 		t.Fatalf("cleared: %v", s)
 	}
 	// A declared wait with no label reads "a declared wait".
@@ -78,7 +78,7 @@ func TestTheAgentsWaits(t *testing.T) {
 	}
 	f.must(204, "POST", path, system, map[string]any{"waiting": true, "cause": "Wait", "waitingOn": "release-request 42"})
 	clk.add(2 * time.Minute)
-	if s := f.state(q); s["blocked"] != false || s["waitingOn"] != "release-request 42" {
+	if s := f.must(200, "GET", "/work/"+q, f.admin, nil); s["blocked"] != false || s["waitingOn"] != "release-request 42" {
 		t.Fatalf("named: %v", s)
 	}
 	// At a status with no phase a named wait is only a label; an unnamed

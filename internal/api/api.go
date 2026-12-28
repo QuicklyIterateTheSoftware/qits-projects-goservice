@@ -273,9 +273,6 @@ var Routes = []Route{
 	op(apigen.OpCancelNewFrontDeskConversation, Admin, AdminAgent, DeskAdmin),
 	// WorkAgentWaitingController.
 	op(apigen.OpReportWorkAgentWaiting, System),
-	// WorkDispatchController.
-	op(apigen.OpDispatchWork, Admin, AdminAgent, DeskAdmin, Desk),
-	op(apigen.OpGetWorkDispatch, Admin, AdminAgent, DeskAdmin, Agent),
 	// WrapperClosingsController (qits-3873): where each VERIFIED ticket's wrapper
 	// closing stands, read off the close rules and qits-release's ledger.
 	op(apigen.OpListWrapperClosings, Admin, AdminAgent, DeskAdmin, System, Agent),

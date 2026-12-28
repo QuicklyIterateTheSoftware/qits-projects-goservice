@@ -62,7 +62,7 @@ func TestReadinessFollowsTheDatabase(t *testing.T) {
 // Every route checks its caller first, then answers.
 func TestRoutes(t *testing.T) {
 	env := testkit.Start(t)
-	item := "/projects/api/work/qits-1/dispatch"
+	item := "/projects/api/work/qits-1/workspaces"
 	if code, _ := env.Call(t, "GET", item, "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous: %d", code)
 	}
@@ -75,6 +75,13 @@ func TestRoutes(t *testing.T) {
 	code, body := env.Call(t, "GET", "/projects/api/projects", env.Idp.Mint(t, api.Admin), nil)
 	if code != http.StatusOK || strings.TrimSpace(string(body)) != `{"entries":[]}` {
 		t.Fatalf("an implemented route: %d %s", code, body)
+	}
+	// qits-5425: nobody puts an agent on an item any more.
+	for _, method := range []string{"GET", "POST"} {
+		if code, body := env.Call(t, method, "/projects/api/work/qits-1/dispatch", env.Idp.Mint(t, api.Admin), nil); code != http.StatusNotFound ||
+			strings.Contains(string(body), "Entity not found") {
+			t.Fatalf("%s of the dispatch: %d %s", method, code, body)
+		}
 	}
 	if code, _ := env.Call(t, "GET", "/projects/api/no-such-thing", env.Idp.Mint(t, api.Admin), nil); code != http.StatusNotFound {
 		t.Fatalf("an unknown route: %d", code)

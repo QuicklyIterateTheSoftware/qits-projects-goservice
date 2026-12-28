@@ -12,7 +12,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
-	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -35,11 +34,11 @@ const asksAgain = "The platform asks again every 10 minutes."
 // waitingForSchedule is Java PhaseAdvance.WAITING_FOR_SCHEDULE.
 const waitingForSchedule = "Refined; waiting for a person to schedule it (READY_FOR_DEV)."
 
-// afterTransition is Java PhaseAdvance.afterTransition: after a move the
-// status door recorded, it starts the phase the new status starts, tells
-// a dropped item's agent to stop, asks for the release of a VERIFIED
-// item's branches, and closes a ticket whose release ended. It never
-// fails: what goes wrong is logged or said on the thread.
+// afterTransition follows a move the status door recorded: it schedules a
+// REFINED item on the approval it carries, tells a dropped item's agent to
+// stop, asks for the release of a VERIFIED item's branches, and closes a
+// ticket whose release ended. It starts no phase: whoever holds the item moves
+// it on (qits-5425). It never fails: what goes wrong is logged or said on the thread.
 func (s Service) afterTransition(ctx context.Context, moved store.Entity, before, by string) {
 	r, err := loadOne(ctx, s.q(), moved.ID)
 	if err != nil || r == nil {
@@ -61,119 +60,31 @@ func (s Service) afterTransition(ctx context.Context, moved store.Entity, before
 		return
 	}
 	switch {
-	case lifecycle.StartedStatusOf(before) == e.Status && before != "":
-		return // the phase is already under way
-	case before == lifecycle.Refined && e.Status == lifecycle.ReadyForDev:
-		return // scheduling starts nothing
-	case before == lifecycle.Dropped && e.Status == lifecycle.Reported:
-		return // a reopen starts nothing
-	}
-	phase := phaseOf(e)
-	if phase == "" {
-		if e.Status == lifecycle.Dropped {
-			s.tellTheAgentToStop(ctx, e, by)
-			return
-		}
-		if e.Status == lifecycle.Refined && before == lifecycle.Reported && e.DispatchContinues &&
-			!s.scheduleOnItsPreApproval(ctx, e, by) {
+	case e.Status == lifecycle.Dropped:
+		s.tellTheAgentToStop(ctx, e, by)
+	case e.Status == lifecycle.Refined && before == lifecycle.Reported && e.DispatchContinues:
+		if !s.scheduleOnItsPreApproval(ctx, e, by) {
 			s.noteTheFlowWaitsForAPerson(ctx, e)
 		}
-		return
-	}
-	t, ok := s.addressOf(ctx, e)
-	if !ok {
-		return
-	}
-	if e.DispatchContinues {
-		s.handOff(ctx, e, phase, t, by)
-	} else {
-		s.D.Log.Info("an item's run was dispatched for one phase, so the next is not started until somebody presses again",
-			"item", e.ID, "status", e.Status, "phase", phase)
-	}
-	if e.Status == lifecycle.Implemented || e.Status == lifecycle.Verifying {
-		s.noteTheReleaseThatStandsOpen(ctx, e, t)
+	case e.Status == lifecycle.Implemented, e.Status == lifecycle.Verifying && before != lifecycle.Implemented:
+		if t, ok := s.addressOf(ctx, e); ok {
+			s.noteTheReleaseThatStandsOpen(ctx, e, t)
+		}
 	}
 }
 
-// addressOf is the item's wrapper branch, when this service dispatches
-// agents and the project has a wrapper (Java PhaseAdvance.addressOf).
+// addressOf is the item's wrapper branch, when this service speaks to agents
+// and the project has a wrapper (Java PhaseAdvance.addressOf).
 func (s Service) addressOf(ctx context.Context, e store.Entity) (target, bool) {
-	if s.D.Dispatch == nil {
+	if s.D.Turns == nil {
 		return target{}, false
 	}
 	t, ok, err := s.findTarget(ctx, e)
 	if err != nil || !ok {
-		s.D.Log.Warn("an item moved but its project has no wrapper repository, so there is no branch to start its phase on",
+		s.D.Log.Warn("an item moved but its project has no wrapper repository, so it has no branch",
 			"item", e.ID, "status", e.Status, "project", e.ProjectID, "error", err)
 	}
 	return t, ok && err == nil
-}
-
-// handOff tells the item's agent its phase and, once spoken, moves the
-// item into the status the phase runs in (Java PhaseAdvance.handOff). When
-// somebody else holds the item by now, its agent is told nothing, as if the
-// item had none: the holder moves it on (qits-5035).
-func (s Service) handOff(ctx context.Context, e store.Entity, phase string, t target, by string) {
-	taken, err := s.takenFromItsAgent(ctx, e)
-	if err != nil {
-		s.D.Log.Warn("could not read whether an item's agent still holds it, so it is not told the next phase", "item", e.ID,
-			"phase", phase, "error", err)
-		s.say(ctx, e, turnComment(e, phase, t.branch, workspaces.Turn{Outcome: workspaces.CouldNot,
-			Detail: "qits-workspaces did not say whether the item's agent still holds it"}), new(platform))
-		return
-	}
-	if taken {
-		s.D.Log.Info("somebody else holds an item, so its agent is not told the next phase", "item", e.ID, "phase", phase)
-		return
-	}
-	text := phaseTurn(s.withApprover(ctx, e), phase, s.qualifiedIDOf(ctx, e), guide.RenderHash(ctx, s.D, guideVariant))
-	turn := s.D.Dispatch.Turn(ctx, s.itemOf(ctx, e), text)
-	if turn.Outcome == workspaces.NoAgent {
-		s.D.Log.Debug("an item has no agent, so it starts its phase when somebody dispatches one", "item", e.ID, "phase", phase)
-		return
-	}
-	s.say(ctx, e, turnComment(e, phase, t.branch, turn), new(platform))
-	if turn.Spoken() {
-		s.startPhase(ctx, e, &by)
-	}
-}
-
-// takenFromItsAgent: the holder of e is known by its id and is not the agent
-// dispatched for e. A holder that the dispatch wrote is that agent.
-func (s Service) takenFromItsAgent(ctx context.Context, e store.Entity) (bool, error) {
-	switch {
-	case e.AssigneeID == nil || !e.AssigneeClaimed:
-		return false, nil
-	case deref(e.AssigneeType) != apigen.AssigneeTypeAgent.String():
-		return true, nil
-	}
-	agents, err := s.D.Agents().ReadAgents(ctx, []workspaces.Item{s.itemOf(ctx, e)})
-	if err != nil {
-		return false, err
-	}
-	if agents, err = s.agentsOn(ctx, e, agents); err != nil {
-		return false, err
-	}
-	return !slices.ContainsFunc(agents, func(a workspaces.Agent) bool { return strings.EqualFold(a.AgentID, *e.AssigneeID) }), nil
-}
-
-// turnComment is Java PhaseAdvance.comment.
-func turnComment(e store.Entity, phase, branch string, turn workspaces.Turn) string {
-	switch turn.Outcome {
-	case workspaces.Delivered:
-		return "Started the " + phase + " phase: the agent working in the workspace on `" + branch + "` was told."
-	case workspaces.Launched:
-		return "Started the " + phase + " phase: no agent was running in the workspace on `" + branch +
-			"`, so one was launched to take it."
-	case workspaces.Resumed:
-		return "Started the " + phase + " phase: the agent on `" + branch + "` had stopped, so it was resumed to take it."
-	}
-	detail := ""
-	if strings.TrimSpace(turn.Detail) != "" {
-		detail = ": " + turn.Detail
-	}
-	return "Could not start the " + phase + " phase" + detail + ". The " + strings.ToLower(e.Archetype) + " is " + e.Status +
-		" and nothing is running on it."
 }
 
 // tellTheAgentToStop is Java PhaseAdvance.tellTheAgentToStop.
@@ -183,7 +94,7 @@ func (s Service) tellTheAgentToStop(ctx context.Context, e store.Entity, by stri
 		return
 	}
 	named := s.nameOf(ctx, e)
-	turn := s.D.Dispatch.Turn(ctx, s.itemOf(ctx, e), stopTurn(named, by, e, s.supersededByOf(ctx, e)))
+	turn := s.D.Turns.Turn(ctx, s.itemOf(ctx, e), stopTurn(named, by, e, s.supersededByOf(ctx, e)))
 	switch {
 	case turn.Outcome == workspaces.NoAgent:
 		return
@@ -232,8 +143,8 @@ func (s Service) supersededByOf(ctx context.Context, e store.Entity) string {
 }
 
 // scheduleOnItsPreApproval schedules a REFINED item on the pre-approval it
-// carries; false when it carries none (Java
-// PhaseAdvance.scheduleOnItsPreApproval).
+// carries; false when it carries none. Nothing gives one since the dispatch
+// went (qits-5425); those given before still hold.
 func (s Service) scheduleOnItsPreApproval(ctx context.Context, e store.Entity, by string) bool {
 	switch {
 	case e.PreApprovedBy == nil:
@@ -247,7 +158,7 @@ func (s Service) scheduleOnItsPreApproval(ctx context.Context, e store.Entity, b
 			func(refusal string) string {
 				return s.approverShown(ctx, approver) + " pre-approved scheduling this " + strings.ToLower(e.Archetype) +
 					", but the platform could not schedule it: " + refusal + ". It stays REFINED. Once that is fixed, a" +
-					" person can schedule it (READY_FOR_DEV), or press Dispatch."
+					" person can schedule it (READY_FOR_DEV)."
 			}, by)
 	}
 	return true
@@ -277,12 +188,12 @@ func (s Service) scheduleOnTheDeskPreApproval(ctx context.Context, e store.Entit
 		"the delivery desk (start_refined)", func(refusal string) string {
 			return "The delivery desk (start_refined) pre-approved scheduling this " + strings.ToLower(e.Archetype) +
 				", but the platform could not schedule it: " + refusal + ". It stays REFINED. Once that is fixed, a person" +
-				" can schedule it (READY_FOR_DEV), or the delivery desk can dispatch it with its start-refined rule."
+				" can schedule it (READY_FOR_DEV), or the delivery desk while start_refined is on."
 		}, by)
 }
 
-// scheduleAs is Java PhaseAdvance.scheduleAs: REFINED → READY_FOR_DEV as
-// m, the pre-approval cleared, then the implement phase handed on.
+// scheduleAs moves e from REFINED to READY_FOR_DEV as m, where the queue finds
+// it, and clears the pre-approval.
 func (s Service) scheduleAs(ctx context.Context, e store.Entity, m mover, approver string, refused func(string) string, by string) {
 	res, err := s.move(ctx, e.Archetype, e.ID, lifecycle.Refined, lifecycle.ReadyForDev, m, dropOutcome{})
 	var he *app.HTTPError
@@ -297,27 +208,23 @@ func (s Service) scheduleAs(ctx context.Context, e store.Entity, m mover, approv
 		return // it left REFINED first
 	}
 	s.afterMove(ctx, res, m.name)
-	row, err := s.setPreApprovedBy(ctx, res.r.ID, nil, &by)
-	if err != nil {
-		row = res.r.Entity
-	}
-	if t, ok := s.addressOf(ctx, row); ok {
-		s.handOff(ctx, row, lifecycle.PhaseImplement, t, by)
+	if _, err := s.setPreApprovedBy(ctx, res.r.ID, nil, &by); err != nil {
+		s.D.Log.Warn("an item was scheduled on its pre-approval, which could not be cleared", "item", e.ID, "error", err)
 	}
 }
 
 // noteTheFlowWaitsForAPerson says a REFINED item's flow waits, when an
 // agent works on it (Java PhaseAdvance.noteTheFlowWaitsForAPerson).
 func (s Service) noteTheFlowWaitsForAPerson(ctx context.Context, e store.Entity) {
-	if s.D.Dispatch == nil || theLiveOne(s.agentsOf(ctx, e)) == nil {
+	if s.D.Turns == nil || theLiveOne(s.agentsOf(ctx, e)) == nil {
 		return
 	}
 	s.say(ctx, e, waitingForSchedule, new(platform))
 }
 
-// agentsOf are the agents of e, when this service dispatches agents.
+// agentsOf are the agents of e, when this service speaks to agents.
 func (s Service) agentsOf(ctx context.Context, e store.Entity) []workspaces.Agent {
-	if s.D.Dispatch == nil {
+	if s.D.Turns == nil {
 		return nil
 	}
 	return s.agentsFor(ctx, e)
@@ -691,10 +598,8 @@ func endedSentence(branch string, ended app.WrapperEnding) string {
 		". The platform moves this ticket to **DONE**."
 }
 
-// resumeHeld resumes a pre-approved FLOW run its needs held at REFINED,
-// once every need is met: it schedules it on its pre-approval and hands
-// the implement phase on (Java PhaseAdvance.resumeHeld). True when it
-// resumed it.
+// resumeHeld schedules a pre-approved item that its needs held at REFINED, once
+// every need is met. True when it did.
 func (s Service) resumeHeld(ctx context.Context, id, by string) bool {
 	r, err := loadOne(ctx, s.q(), id)
 	if err != nil || r == nil {
@@ -708,13 +613,12 @@ func (s Service) resumeHeld(ctx context.Context, id, by string) bool {
 	if held, err := s.holding(ctx, r); err != nil || len(held) > 0 {
 		return false
 	}
-	s.D.Log.Info("a REFINED item has every need met and a pre-approval standing; resuming its run", "item", e.ID)
+	s.D.Log.Info("a REFINED item has every need met and a pre-approval standing; scheduling it", "item", e.ID)
 	return s.scheduleOnItsPreApproval(ctx, e, by)
 }
 
-// ResumeHeld is Java HeldPreApprovalSweep.sweep, run once at boot: every
-// pre-approved FLOW run held at REFINED whose needs are all met now is
-// resumed. It answers how many were.
+// ResumeHeld runs once at boot: every pre-approved item held at REFINED whose
+// needs are all met now is scheduled. It answers how many were.
 func (s Service) ResumeHeld(ctx context.Context) int {
 	ids, err := s.q().ListPreApprovedAtRefinedWithNeeds(ctx)
 	if err != nil {

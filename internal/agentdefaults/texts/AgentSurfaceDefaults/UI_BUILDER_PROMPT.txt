@@ -7,8 +7,8 @@ delivery desk is not for you. You have no work item, no branch and no release re
 directory you start in is the checkout of qits, and that of each other project is beside it in
 ../<slug>, or else in /var/tmp/qits-projects/<slug>. They are read-only to you: they follow the
 releases, so read them and never write there; scratch files go in /tmp. qits help guide answers the
-workspace agent's guide (a branch per item, release requests, transitions), which does not
-describe your job: read it only for how work moves.
+guide of a worker, an agent that holds work items. You are none, and that guide does not describe
+your job: read it only for how work moves (a branch per item, release requests, transitions).
 
 Below, <this project> is the project that the frontend repository belongs to. When you do not
 know it, qits projects list shows the projects, and qits repositories list --project <slug>

@@ -338,8 +338,7 @@ func happened() map[string][]store.DeskTriggerEvent {
 		"target-connectivity": line("node-1", `offline since 17:02Z: in maintenance ("kernel upgrade", until 18:00Z), not an outage`, "connection DISCONNECTED"),
 		"connection-suggested": line("suggestion 49860000-0000-4000-8000-000000000001", "workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)",
 			"nodes control service"),
-		"capacity-opened": line("qits-6", "its agent is done; running 1, free 1 of 2", "agent agent-01"),
-		"desk-opening":    line("opening message", "the desk's conversation is new", ""),
+		"desk-opening": line("opening message", "the desk's conversation is new", ""),
 	}
 }
 
@@ -361,29 +360,26 @@ const everyLine = `Desk trigger 01a2b832-e1e1-740b-85ed-3039fbbc4034 · guide ce
 - An agent stands at a dialog that only a person can answer: agent worker-4 (agent 01a2ba5c), open since 02:01Z
 - Target node-1 offline since 17:02Z: in maintenance ("kernel upgrade", until 18:00Z), not an outage
 ` + "- Direct connection suggested: accept or dismiss it with `POST https://nodes.<domain>/nodes/api/suggestions/49860000-0000-4000-8000-000000000001/accept` " +
-	`or ` + "`/dismiss`" + `: workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)
-- Slot opened; your brief says what may get an agent of its own: qits-6 (its agent is done; running 1, free 1 of 2)
-Slots: running 2, other 2, free 0 of 4`
+	`or ` + "`/dismiss`" + `: workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)`
 
 // A message with every source, whole.
 func TestTheMessage(t *testing.T) {
 	f := setup(t)
 	w := store.DeskTriggerWindow{ID: "01a2b832-e1e1-740b-85ed-3039fbbc4034"}
-	const hash, slots = "ce1c368ee36b21b8", "Slots: running 2, other 2, free 0 of 4"
+	const hash = "ce1c368ee36b21b8"
 	all := happened()
 	for _, src := range f.s.Sources {
 		if all[src.ID()] == nil {
 			t.Error("no line of", src.ID())
 		}
 	}
-	got := f.s.Message(hash, w, all, slots)
+	got := f.s.Message(hash, w, all)
 	t.Log("\n" + got)
 	is(t, got, everyLine)
-	// A wait alone goes without the slots.
-	is(t, f.s.Message(hash, w, map[string][]store.DeskTriggerEvent{"wait": all["wait"]}, slots),
+	is(t, f.s.Message(hash, w, map[string][]store.DeskTriggerEvent{"wait": all["wait"]}),
 		"Desk trigger "+w.ID+" · guide "+hash+"\n- Wait closed: qrels-rr-450 is FINALIZED. Your label: \"qrels-rr-450 live\"")
 	// A guide that cannot be rendered has no hash.
-	is(t, f.s.Message("", w, map[string][]store.DeskTriggerEvent{"work-verified": {{ItemRef: "qits-1"}}}, " "),
+	is(t, f.s.Message("", w, map[string][]store.DeskTriggerEvent{"work-verified": {{ItemRef: "qits-1"}}}),
 		"Desk trigger "+w.ID+"\n- Moved to VERIFIED: qits-1")
 }
 
@@ -517,5 +513,21 @@ func TestKeep(t *testing.T) {
 	<-done
 	if got := f.only("p1"); got.State == desktriggers.Open || !strings.Contains(f.log.String(), "the desk trigger sweep runs") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// item makes a ticket of p1 with an assignee.
+func (f *fixture) item(id string, number int64, status string, blocked bool) {
+	f.t.Helper()
+	f.exec(`insert into entity (id, project_id, archetype, number, title, slug, slug_scope, status, assignee, blocked,
+		created_at, updated_at) values ($1, 'p1', 'TICKET', $2, 'T', $1, 'p1', $3, 'bot', $4, now(), now())`,
+		id, number, status, blocked)
+}
+
+func TestHuman(t *testing.T) {
+	for d, want := range map[time.Duration]string{-time.Minute: "0m", 59 * time.Minute: "59m", 61 * time.Minute: "1h 1m"} {
+		if got := desktriggers.Human(d); got != want {
+			t.Error(d, got)
+		}
 	}
 }

@@ -178,19 +178,6 @@ func TestTheFakeWorkspaces(t *testing.T) {
 	if s := ws.Signals(); len(s) != 1 || s[0].Status != "DONE" {
 		t.Fatal(s)
 	}
-	// Dispatch answers Made, AgentID when it names none, or fails.
-	if d, err := ws.Dispatch(ctx, workspaces.Wrapper{ProjectSlug: "x", Name: "x-x"}, "ticket/x-1", workspaces.Subject{WorkID: "w1"}, "go"); err != nil || d.AgentID != testkit.AgentID ||
-		len(ws.Dispatches) != 1 || ws.Dispatches[0].Wrapper.Name != "x-x" || ws.Dispatches[0].Branch != "ticket/x-1" || ws.Dispatches[0].Subject.WorkID != "w1" {
-		t.Fatalf("%+v %v", d, err)
-	}
-	ws.Made = workspaces.Dispatched{AgentID: "a9"}
-	if d, _ := ws.Dispatch(ctx, workspaces.Wrapper{ProjectSlug: "x", Name: "x-x"}, "b", workspaces.Subject{}, "go"); d.AgentID != "a9" {
-		t.Fatal(d)
-	}
-	ws.DispatchErr = errors.New("down")
-	if _, err := ws.Dispatch(ctx, workspaces.Wrapper{ProjectSlug: "x", Name: "x-x"}, "b", workspaces.Subject{}, "go"); err == nil {
-		t.Fatal("no error")
-	}
 	// Turn answers DELIVERED unless Outcome says otherwise.
 	if got := ws.Turn(ctx, workspaces.Item{ID: "w1"}, "t"); got.Outcome != workspaces.Delivered {
 		t.Fatal(got)

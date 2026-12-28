@@ -76,7 +76,6 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	apigen.RegisterWorkAuditController(ops, workAPI, gate, failed, wire)
 	apigen.RegisterWorkChildrenController(ops, workAPI, gate, failed, wire)
 	apigen.RegisterWorkCommentController(ops, workAPI, gate, failed, wire)
-	apigen.RegisterWorkDispatchController(ops, workAPI, gate, failed, wire)
 	apigen.RegisterWorkDossierController(ops, workAPI, gate, failed, wire)
 	apigen.RegisterWorkDossierAssetController(ops, workAPI, gate, failed, wire)
 	apigen.RegisterWorkWorkspacesController(ops, workAPI, gate, failed, wire)

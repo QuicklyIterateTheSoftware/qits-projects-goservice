@@ -156,7 +156,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	d.Assignees = &assignees.Directory{Users: assignees.NewIdpUsers(auth.IdpURL(), tokens),
 		Agents: workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("assignees"))}
 	d.Workers = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workers"))
-	d.Dispatch = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("dispatch"))
+	d.Turns = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("turns"))
 	listeners := work.Listeners(d)
 	triggers := desktriggers.New(d)
 	listeners = append(listeners, triggers.Listener())

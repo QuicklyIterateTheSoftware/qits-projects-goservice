@@ -36,7 +36,7 @@ func TestARefusedPreApprovalIsSaidOnTheThread(t *testing.T) {
 	id, q := held("By a person", "dana")
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{}})
 	if want := "dana pre-approved scheduling this ticket, but the platform could not schedule it: " + gate(id) +
-		". It stays REFINED. Once that is fixed, a person can schedule it (READY_FOR_DEV), or press Dispatch."; last(f.said(q)) != want || f.status(q) != "REFINED" {
+		". It stays REFINED. Once that is fixed, a person can schedule it (READY_FOR_DEV)."; last(f.said(q)) != want || f.status(q) != "REFINED" {
 		t.Fatalf("a person's: %s %q", f.status(q), f.said(q))
 	}
 
@@ -45,8 +45,8 @@ func TestARefusedPreApprovalIsSaidOnTheThread(t *testing.T) {
 	id, q = held("By the desk", "delivery desk (start-refined, .config/qits/project.yml)")
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{}})
 	if want := "The delivery desk (start_refined) pre-approved scheduling this ticket, but the platform could not schedule it: " + gate(id) +
-		". It stays REFINED. Once that is fixed, a person can schedule it (READY_FOR_DEV), or the delivery desk can dispatch it with its" +
-		" start-refined rule."; last(f.said(q)) != want || f.status(q) != "REFINED" {
+		". It stays REFINED. Once that is fixed, a person can schedule it (READY_FOR_DEV), or the delivery desk while start_refined is" +
+		" on."; last(f.said(q)) != want || f.status(q) != "REFINED" {
 		t.Fatalf("the desk's: %s %q", f.status(q), f.said(q))
 	}
 

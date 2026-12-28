@@ -125,7 +125,7 @@ func want[T comparable](t *testing.T, got, want T) {
 	}
 }
 
-const askFor = "Answer here for each: a new holder, unassign, dispatch an agent, or drop. To leave them all as they are, resolve this issue."
+const askFor = "Answer here for each: a new holder, unassign, or drop. To leave them all as they are, resolve this issue."
 const tab = "https://qits.example.test/projects/alpha/work/orphaned"
 
 // The API shows an item as soon as its holder is gone, the newest change

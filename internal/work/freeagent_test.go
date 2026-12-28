@@ -252,8 +252,6 @@ func TestFreeAgentCreatesAndComments(t *testing.T) {
 	f.must(200, "POST", "/work/"+q+"/comments", fox, m{"body": "Hello."})
 	f.give(id, "fox")
 	f.must(201, "POST", "/work", fox, below("c"))
-	f.must(200, "GET", "/work/"+q+"/dispatch", fox, nil)
-	f.must(403, "GET", "/work/"+q+"/dispatch", f.free("ci-run", nil), nil)
 }
 
 // A move writes both parents, a rank the items it passes.

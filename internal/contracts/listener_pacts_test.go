@@ -246,12 +246,6 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			// The desk holds no work item: its line has its name.
 			{name: "AgentAttentionChanged", scenario: "desk-dialog-open", triggers: []string{"dialog-open"}, exact: []string{"code"},
 				consumes: []string{"agentId", "agentName", "projectSlug", "projectId", "code", "since"}},
-			// Neither reason, discardedBy nor occurredAt is in an AgentObsolete.
-			// The item is not known here, so no slot is offered.
-			{name: "AgentObsolete", scenario: "agent-of-a-dropped-item", publisher: workspacesPublisher,
-				consumes: []string{"agentId", "workQualifiedId", "workId"}},
-			{name: "AgentRemoved", state: "an agent waiting for a workspace slot", operationID: "discardAgent", publisher: workspacesPublisher,
-				exact: []string{"reason"}, consumes: []string{"agentId", "workQualifiedId", "workId", "reason", "discardedBy"}},
 		}},
 		{contracts.MustReadGoldenMasters(t, releasegoldenmasters.FS, "qits-release-service"), []deskEvent{
 			// mentions is bound by value: the source acts on "desk" in it.

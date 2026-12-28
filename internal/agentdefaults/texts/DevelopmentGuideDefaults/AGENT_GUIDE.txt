@@ -1,9 +1,0 @@
-# Development guide: workspace agent
-
-You are an agent in a workspace container, working one epic or ticket. Your session's brief
-comes first, then how work moves from your branch to the running platform.
-
-Give each phase to a new subagent, with the goal to finish it. Whoever verifies the work did not
-implement it. A subagent that is blocked, or has to wait, reports to you and ends. All of you share
-one memory limit (`cat /sys/fs/cgroup/memory.max`), so have one build, test suite or browser run at a
-time, and say so in every brief.

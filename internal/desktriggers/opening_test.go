@@ -88,7 +88,6 @@ func opened(t *testing.T) (*fixture, *platform, *testkit.Workspaces) {
 		openErr: map[string]error{}, needed: map[string]*app.NeededRequest{}, comments: map[string][]app.RequestComment{}}
 	f.env.Deps.Releases, f.env.Deps.Deployments, f.env.Deps.Targets = p, p, p
 	ws := f.env.Deps.Workspaces.(*testkit.Workspaces)
-	f.env.Deps.Dispatch = ws
 	return f, p, ws
 }
 
@@ -174,7 +173,6 @@ Targets in maintenance: none.`
 // A section with nothing says so, so that the desk sees it was looked at.
 func TestTheOpeningWithNothingOpen(t *testing.T) {
 	f, _, _ := opened(t)
-	f.env.Deps.Dispatch = nil
 	f.exec("update project set delivery_enabled = false")
 	got := f.opening()
 	has(t, got, "What a new conversation of the delivery desk is told · guide "+guide.RenderHash(bg, f.env.Deps, "desk")+"\n"+openingIntro+"\n\n"+
@@ -332,7 +330,7 @@ func TestTheOpeningWithEverythingOpen(t *testing.T) {
 	f, _ := everything(t)
 	got := f.opening()
 	t.Log(got)
-	has(t, got, everythingOpen, "Targets in maintenance: 1 (node-7). List them with: qits targets list", "\n\nSlots", "Read the ticket behind a line")
+	has(t, got, everythingOpen, "Targets in maintenance: 1 (node-7). List them with: qits targets list", "Read the ticket behind a line")
 	if strings.Index(got, "\n\nSlots") > strings.Index(got, "Read the ticket behind") {
 		t.Error("the closing sentence is last")
 	}
@@ -635,11 +633,11 @@ func TestTheOpeningTellsWhoseItemsAreWithoutAHolder(t *testing.T) {
 	got := section(t, f.opening(), title)
 	t.Log(got)
 	is(t, got, title+": 2 (qits-3, qits-4)"+commands+"\n"+
-		title+" that others work on, on an external/ branch: 2 (qits-1, qits-2). Do not dispatch them and ask nobody to resume them.")
+		title+" that others work on, on an external/ branch: 2 (qits-1, qits-2). Start nothing on them and ask nobody to resume them.")
 	at("external/qits-3", "LIVE")
 	at("external/qits-4", "LIVE")
 	is(t, section(t, f.opening(), title), title+": none.\n"+
-		title+" that others work on, on an external/ branch: 4 (qits-1, qits-2, qits-3, qits-4). Do not dispatch them and ask nobody to resume them.")
+		title+" that others work on, on an external/ branch: 4 (qits-1, qits-2, qits-3, qits-4). Start nothing on them and ask nobody to resume them.")
 
 	p.ledgerErr = errBoom
 	got = section(t, f.opening(), title)

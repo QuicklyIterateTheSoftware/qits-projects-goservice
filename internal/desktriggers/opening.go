@@ -60,7 +60,6 @@ const (
 	cmdAgents    = "qits agents list --state ACTIVE"
 	cmdUnheld    = "qits work orphaned --project <slug> (their holder is gone), and qits work list --project <slug> --status IMPLEMENTING, also IMPLEMENTED and VERIFYING (epics and tickets that are not blocked and whose ASSIGNEE is -)"
 	cmdTargets   = "qits targets list"
-	cmdCapacity  = "qits workspaces capacity"
 	openingIntro = "Your conversation is new. Run qits help guide first: your brief is there. This is everything that is open for you."
 	openingClose = "Read the ticket behind a line before you act on it. A hold stays until its ticket says that it may go. Then do one whole pass of the delivery loop."
 )
@@ -162,7 +161,7 @@ func (s *Service) opening(ctx context.Context, home store.Project, head string) 
 	read := []func(context.Context) string{r.held, r.holds, r.told(approvalNeeded{}.ID(), "Needs your approval"),
 		r.told(requestFailed{}.ID(), "Release requests that failed, with no active agent told"),
 		r.told(requestStalled{}.ID(), "Release requests that stopped moving"),
-		r.mentions, r.reviews, r.waits, r.blocked, r.issues, r.agents, r.unheld, r.targets, r.slots}
+		r.mentions, r.reviews, r.waits, r.blocked, r.issues, r.agents, r.unheld, r.targets}
 	sections := make([]string, len(read))
 	var wg sync.WaitGroup
 	for i, section := range read {
@@ -700,7 +699,7 @@ func (r *openingReads) unheld(ctx context.Context) string {
 	out := count(title, cmdUnheld, len(found.Nobody), found.Nobody, r.unread("the items without a holder", err))
 	if n := len(found.Others); n > 0 {
 		out += "\n" + title + " that others work on, on an external/ branch: " + strconv.Itoa(n) + " (" + strings.Join(found.Others, ", ") +
-			"). Do not dispatch them and ask nobody to resume them."
+			"). Start nothing on them and ask nobody to resume them."
 	}
 	return out
 }
@@ -714,13 +713,4 @@ func (r *openingReads) targets(ctx context.Context) string {
 		}
 	}
 	return count("Targets in maintenance", cmdTargets, len(names), names, r.unread("the targets", err))
-}
-
-// slots is the Slots line of the other messages; "" while delivery is off.
-func (r *openingReads) slots(ctx context.Context) string {
-	out, err := r.s.slotsOf(ctx, r.home, r.now)
-	if r.unread("the slots", err) != nil {
-		return part{title: "Slots", all: cmdCapacity, unread: err}.text()
-	}
-	return out
 }

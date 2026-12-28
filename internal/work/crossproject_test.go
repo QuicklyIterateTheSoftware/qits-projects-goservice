@@ -256,16 +256,13 @@ func TestANeedOfAnotherProject(t *testing.T) {
 
 	f.ready(q)
 	f.set(id, "status", "REFINED")
-	if code, got := f.call("POST", "/work/"+q+"/dispatch", f.admin, m{"mode": "FLOW"}); code != 409 || !strings.Contains(str(got, "message"), "beta-1 at IMPLEMENTED (now REPORTED)") {
-		t.Fatal(got)
-	}
 
 	// The move of the needed item tells its waiters and resumes the held run.
 	f.set(id, "pre_approved_by", "dana")
 	f.set(fid, "status", "IMPLEMENTING")
 	f.env.Bus.Reset()
 	f.move(200, "beta-1", f.admin, target("IMPLEMENTED"))
-	if f.status(q) != "IMPLEMENTING" {
+	if f.status(q) != "READY_FOR_DEV" {
 		t.Error("the held run did not resume:", f.status(q))
 	}
 	met := f.metEvents()
@@ -300,7 +297,7 @@ func TestTheSweepResumesAcrossProjects(t *testing.T) {
 		t.Fatal("resumed with an unmet need", n)
 	}
 	f.set(fid, "status", "DONE")
-	if n := (work.Service{D: f.env.Deps}).ResumeHeld(t.Context()); n != 1 || f.status(q) != "IMPLEMENTING" {
+	if n := (work.Service{D: f.env.Deps}).ResumeHeld(t.Context()); n != 1 || f.status(q) != "READY_FOR_DEV" {
 		t.Fatal(n, f.status(q))
 	}
 }

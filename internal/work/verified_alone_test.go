@@ -46,7 +46,7 @@ func alone(t *testing.T, repos ...string) (f *fixture, e *estate, id, q string) 
 	t.Helper()
 	f, e, id, q = across(t, repos...)
 	f.workspaces().Agents = nil
-	f.env.Deps.Dispatch = nil
+	f.env.Deps.Turns = nil
 	f.env.Deps.Githost = oneHost{f.env.Deps.Githost.(*testkit.Githost), e}
 	return f, e, id, q
 }
@@ -818,6 +818,6 @@ func TestThePlatformSignsItsOwnSentences(t *testing.T) {
 	f.set(id, "status", "IMPLEMENTING")
 	f.set(id, "dispatch_continues", true)
 	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id}}
-	f.move(200, q, f.admin, target("IMPLEMENTED"))
-	signed(f, q, "Started the verify phase")
+	f.move(200, q, f.admin, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
+	signed(f, q, "Told the agent working on")
 }

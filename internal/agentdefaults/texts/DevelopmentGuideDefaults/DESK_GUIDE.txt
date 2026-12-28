@@ -19,8 +19,5 @@ work; withdraw a dependency bump of a repository that is retired. When it
 is unclear, file an issue: your brief says how.
 
 {{if .Queue}}You are told of a worker that does not start or seems silent. Of any other agent that went quiet
-nobody tells you: look for it in each pass. Most often it is healthy: your brief says what to do first.{{else}}When a workspace lease can be granted and no workspace waits for one, you are told a slot opened.
-Your brief says what may get an agent of its own.
-
-Nobody tells you of an agent that went quiet: look for it in each pass. Most often it is
-healthy: your brief says what to do first.{{end}}
+nobody tells you: look for it in each pass. Most often it is healthy: your brief says what to do first.{{else}}Nobody tells you of a worker or another agent that went quiet: look for it in each pass. Most often
+it is healthy: your brief says what to do first.{{end}}

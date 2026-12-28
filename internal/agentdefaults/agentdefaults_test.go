@@ -151,7 +151,7 @@ func TestGuide(t *testing.T) {
 		t.Fatal("guide keys")
 	}
 	keys := GuideKeys()
-	if len(keys) != 7 || keys[0] != "guide.workstation" || keys[6] != FlowKey {
+	if len(keys) != 6 || keys[0] != "guide.workstation" || keys[5] != FlowKey {
 		t.Fatal(keys)
 	}
 	for _, k := range keys {
@@ -165,15 +165,15 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 7 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 11 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 27 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 10 ||
-		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 7 || rolls[6].Surface != "guide.agent" {
+	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 13 || len(rolls[2].Previous) != 3 ||
+		len(rolls[3].Previous) != 28 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 12 ||
+		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 7 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
-	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5423_DESK_GUIDE",
-		"QITS_4018_PREVIOUS_REFINEMENT_GUIDE", "QITS_5552_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5559_PREVIOUS_PROJECT_AGENT_GUIDE",
-		"QITS_5552_PREVIOUS_ADHOC_GUIDE", "QITS_5423_PREVIOUS_AGENT_GUIDE"} {
+	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5425_DESK_GUIDE",
+		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_5425_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5425_PREVIOUS_PROJECT_AGENT_GUIDE",
+		"QITS_5552_PREVIOUS_ADHOC_GUIDE"} {
 		last, now := rolls[i].Previous, forms("DevelopmentGuideDefaults", name)
 		if last[len(last)-1] != now[len(now)-1] {
 			t.Errorf("%s does not roll forward", name)
@@ -188,18 +188,18 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 6 ||
-		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 3 {
+	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 7 ||
+		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 4 {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 50 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 52 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_5558_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5558 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_5425_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-5425 replaced does not roll forward")
 	}
-	for _, has := range []string{"never dispatch it and ask nobody to resume it", "Skip one with an external/ branch too, also when that branch is live",
+	for _, has := range []string{"give it to nobody and ask nobody to resume it", "an external/ branch, also when that branch is live already",
 		`message that starts "Desk trigger"`, "only when that hash is another one than the last you read",
 		"qits projects desk conversation show"} {
 		if strings.Count(desk.Current, has) != 1 {
@@ -256,9 +256,8 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 			"- It can: a fresh subagent checks that part again.", "changed and why it needs none.\n\nWhen in doubt, check."},
 		GuideKey("project-agent"): {"## When an item cannot go on", "Other agents may work in the same container",
 			`{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}`},
-		GuideKey("agent"): {"Whoever verifies the work did not\nimplement it."},
 		GuideKey("adhoc"): {"does not tell how it was built", "The desk\n  closes an epic."},
-		ProjectDelivery: {"you close an epic", "An agent of its own for one item is the exception, by the owner's ruling",
+		ProjectDelivery: {"you close an epic",
 			"Hold no deployment for the owner's approval", "files its issues about it itself",
 			"an agent that seems silent is most often healthy", "`curl -v` through it, as it can print your token",
 			"only if it did not answer, is not BUSY and",
@@ -279,20 +278,16 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 	}
 }
 
-// qits-5423: with the queue on, four texts describe its workers. Without it nothing of that is said.
+// qits-5423: with the queue on, two texts describe it. Without it nothing of that is said.
 func TestTheTextsForTheQueue(t *testing.T) {
 	on, off := QueueRollouts(true), QueueRollouts(false)
 	say := map[string][]string{
-		ProjectDelivery:           {"10. The queue.", "qits work queue -o json", "Never dispatch an agent for one item.", "qits agents discard --work <worker id> --force", "The\n     limits of the queue bind only the platform, not you"},
-		ProjectAgent:              {"You take no work yourself."},
-		GuideKey("desk"):          {"You are told of a worker that does not start or seems silent"},
-		GuideKey("project-agent"): {"# Development guide: worker\n", "## Where your work comes from", "You take none yourself"},
+		ProjectDelivery:  {"10. The queue.", "The\n     limits of the queue bind only the platform, not you"},
+		GuideKey("desk"): {"You are told of a worker that does not start or seems silent"},
 	}
 	gone := map[string][]string{
-		ProjectDelivery:           {"qits work dispatch", "Slots:", "resume-orphaned", "developer takes the backlog"},
-		ProjectAgent:              {"--unassigned", "about five"},
-		GuideKey("desk"):          {"slot opened"},
-		GuideKey("project-agent"): {"--unassigned", "## Picking work"},
+		ProjectDelivery:  {"10. The backlog. The queue is off", "qits workers create", "Nobody tells you of one that does not start"},
+		GuideKey("desk"): {"Nobody tells you of a worker or another agent that went quiet"},
 	}
 	if len(on) != len(say) {
 		t.Fatal(len(on))
@@ -346,5 +341,40 @@ func TestTheTextsAboutAdminAgents(t *testing.T) {
 				t.Errorf("%s does not say %q", name, want)
 			}
 		}
+	}
+}
+
+// qits-5425, qits-5679: no text sends anybody to the dispatch or the agent developer, whatever the mode
+// of the queue, and with the queue off the desk reads how to give items to workers by hand.
+func TestTheDispatchIsGoneFromTheTexts(t *testing.T) {
+	texts := map[string]string{"with the queue, " + ProjectDelivery: QueueRollouts(true)[0].Current}
+	for _, key := range append(GuideKeys(), Surfaces()...) {
+		texts[key] = Shipped(key).SystemPrompt
+	}
+	for _, r := range QueueRollouts(true) {
+		texts["with the queue, "+r.Surface] = r.Current
+	}
+	for key, text := range texts {
+		for _, not := range []string{"dispatch", "Dispatch", "Slots:", "slot opened", "resume-orphaned"} {
+			if strings.Contains(text, not) {
+				t.Errorf("%s says %q", key, not)
+			}
+		}
+		if strings.Contains(key, ProjectDelivery) && strings.Contains(text, "developer") {
+			t.Errorf("%s names the agent developer", key)
+		}
+	}
+	for _, has := range []string{"qits workers list -o json", `echo '{"assignee":"<worker>","expectedAssignee":null}' | qits work update --entity <id>`,
+		"qits work list --project <slug> --unassigned --by-priority", "qits workers create", "qits workers end --worker <worker id>", "Skip what is blocked, tagged reserved-for-human or condition, or has an unmet need"} {
+		if !strings.Contains(Shipped(ProjectDelivery).SystemPrompt, has) {
+			t.Errorf("with the queue off the desk does not read %q", has)
+		}
+	}
+	// With the queue off its answer lists nothing.
+	if strings.Contains(Shipped(ProjectDelivery).SystemPrompt, "qits work queue -o json") {
+		t.Error("with the queue off the desk is sent to the queue's empty answer")
+	}
+	if text := Shipped(ProjectUIBuilder).SystemPrompt; !strings.Contains(text, "guide of a worker, an agent that holds work items. You are none") {
+		t.Error("the UI builder is not told that the guide it gets is not about its job")
 	}
 }

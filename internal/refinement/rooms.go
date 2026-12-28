@@ -325,7 +325,7 @@ func (r Rooms) open(ctx context.Context, e store.Entity) (Room, error) {
 	}
 	for _, a := range agents {
 		if a.State != nil && *a.State == "ACTIVE" {
-			return Room{}, conflict("%s %s has a dispatched agent working it (%s, on %s), so a refinement room will"+
+			return Room{}, conflict("%s %s has an agent of its own working it (%s, on %s), so a refinement room will"+
 				" not be opened beside it — two authors on one draft would overwrite each other. Let that run finish, or"+
 				" discard the agent, then refine.", lifecycle.Noun(e.Archetype), r.nameOf(ctx, e), a.AgentID, text(a.WrapperBranch))
 		}

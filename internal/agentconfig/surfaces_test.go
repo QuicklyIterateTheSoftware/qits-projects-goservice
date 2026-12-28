@@ -301,7 +301,7 @@ func TestBoot(t *testing.T) {
 		}
 	}
 	var n int
-	if err := f.env.Deps.DB.QueryRow(bg, "select count(*) from agent_surface_configuration where surface_key like 'guide.%'").Scan(&n); err != nil || n != 7 {
+	if err := f.env.Deps.DB.QueryRow(bg, "select count(*) from agent_surface_configuration where surface_key like 'guide.%'").Scan(&n); err != nil || n != 6 {
 		t.Fatal(n, err)
 	}
 	// Unedited prompts roll forward, edited ones stay, and a second boot writes nothing. The
@@ -317,13 +317,16 @@ func TestBoot(t *testing.T) {
 	for _, r := range guides[4:] { // the project agent's and the ad-hoc agent's, as qits-5035 found them
 		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", r.Previous[len(r.Previous)-1], r.Surface)
 	}
+	// The guide part of the agents for one item stays stored (qits-5425), for an older version.
+	f.sql("insert into agent_surface_configuration select (jsonb_populate_record(c, '{\"surface_key\": \"guide.agent\", \"system_prompt\": \"kept\"}')).*" +
+		" from agent_surface_configuration c where surface_key = 'epic.chat'")
 	briefs := agentdefaults.BriefRollouts()
 	for _, r := range briefs[6:] { // the UI builder's and the project agent's, as qits-5400 found them
 		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", r.Previous[len(r.Previous)-1], r.Surface)
 	}
 	f.s.Boot(bg)
 	for key, want := range map[string]string{
-		briefs[6].Surface: briefs[6].Current, briefs[7].Surface: briefs[7].Current,
+		briefs[6].Surface: briefs[6].Current, briefs[7].Surface: briefs[7].Current, "guide.agent": "kept",
 		"guide.project-agent": guides[4].Current, "guide.adhoc": guides[5].Current,
 		"project.delivery": desk.Current, "epic.chat": agentdefaults.Shipped("epic.chat").SystemPrompt, "epic.agent": "mine",
 		"guide.flow": agentdefaults.Shipped("guide.flow").SystemPrompt, "guide.refinement": agentdefaults.Shipped("guide.refinement").SystemPrompt,
@@ -342,7 +345,7 @@ func TestBoot(t *testing.T) {
 	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "absent.surface", "", "x"); wrote || err != nil {
 		t.Fatal(wrote, err)
 	}
-	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=9") {
+	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=8") {
 		t.Fatal(f.logs.String())
 	}
 	// Each earlier text of the project agent's prompt rolls forward, not only the newest one.

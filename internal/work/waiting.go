@@ -156,10 +156,9 @@ func (s Service) KeepSweepingWaits(ctx context.Context, interval time.Duration) 
 }
 
 // signalTheAgent tells e's agent its new state (Java
-// WorkspaceAgentSignals), only when this service owns the dispatch: until
-// the cutover the Java service tells the agents.
+// WorkspaceAgentSignals), when it speaks to agents at all.
 func (s Service) signalTheAgent(ctx context.Context, e store.Entity, now time.Time) {
-	if s.D.Dispatch == nil {
+	if s.D.Turns == nil {
 		return
 	}
 	s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, e, blockOf(e, now)))

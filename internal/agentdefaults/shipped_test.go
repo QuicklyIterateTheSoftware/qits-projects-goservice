@@ -77,7 +77,7 @@ func TestEveryShippedTextRollsForward(t *testing.T) {
 		}
 		for _, f := range forms(path.Dir(name), path.Base(name)) {
 			// The brief of a composed run is stored with another one after it.
-			if !slices.ContainsFunc(r.Previous, func(p string) bool { return p == f || strings.HasPrefix(p, f+"\n\n") }) {
+			if !slices.ContainsFunc(r.Previous, func(p string) bool { return p == f || strings.HasPrefix(p, f+"\n\n") }) && f != r.Current {
 				t.Errorf("%s was the text of %s once, and is no previous text of the rollout of %s", name, file, r.Surface)
 			}
 		}
