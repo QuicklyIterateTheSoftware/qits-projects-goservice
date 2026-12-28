@@ -353,6 +353,17 @@ endpoint, look at the page, read the event, query the logs. A passing test suite
 is not the claim being made: the claim is that the behaviour is there in the
 environment, and only the environment can answer it.
 
+Whoever finds a defect in this check reports it and does not fix it: the fix goes
+to a fresh subagent. After any correction, a late one too, ask whether it can
+change how something running behaves:
+
+- It can: a fresh subagent checks that part again.
+- It cannot, such as words in a README or a comment, or a test that only got
+  stricter: it needs no new check. Write in your comment on the item what you
+  changed and why it needs none.
+
+When in doubt, check.
+
 A criterion or a verification never waits on passive background retention or
 GC (BuildKit keepDuration, a cache TTL). Trigger or prune it and check the
 outcome now, or leave the housekeeping to its daemon and keep it out of the
@@ -395,10 +406,8 @@ the issue. An agent whose guide says to give such an item back does that
 instead. It is temporary and scoped to the
 phase it blocks, so the next transition clears it. Moving a status back corrects
 a claim that turned out wrong; it is never how a phase reports that it failed.
-A verification that finds a defect it can fix is not stuck either: fix it on
-the same branch, release it and verify again, with the item left at
-VERIFYING. With subagents, the verifier reports the defect and does not fix it:
-the fix and the next verification each go to a fresh one. Block only for what
+A verification that finds a defect that can be fixed is not stuck either: have it
+fixed on the same branch and released, with the item left at VERIFYING. Block only for what
 you cannot resolve yourself — a decision only a person can make, an API your
 credential cannot use, or someone else's unreleased work. If the work is not stuck but has been decided against,
 **drop the ticket**: `DROPPED` is reachable from

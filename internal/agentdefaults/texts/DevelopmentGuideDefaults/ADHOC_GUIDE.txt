@@ -67,8 +67,7 @@ state, its branch, the decisions made so far, and its goal, which is to finish t
 - implement: the work is released and live everywhere.
 - verify: every acceptance criterion was checked on the running platform, and you have the findings.
   The brief names the item, the criteria and the branch, and does not tell how it was built.
-  A verifier reports a defect and does not fix it. The fix goes to another subagent, and so does the
-  next verification.
+  Who fixes a defect, and when a correction needs a new check, is in the flow below.
 
 You move the item. Move it to IMPLEMENTING or VERIFYING when you start its subagent, and on after its
 report. The subagent ends earlier only at a block, and anything it has to wait for is one. It then

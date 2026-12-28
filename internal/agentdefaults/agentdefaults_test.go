@@ -166,14 +166,14 @@ func TestGuide(t *testing.T) {
 	}
 	rolls := GuideRollouts()
 	if len(rolls) != 7 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 11 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 26 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 6 ||
-		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 6 || rolls[6].Surface != "guide.agent" {
+		len(rolls[3].Previous) != 27 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 7 ||
+		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 7 || rolls[6].Surface != "guide.agent" {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
 	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5423_DESK_GUIDE",
-		"QITS_4018_PREVIOUS_REFINEMENT_GUIDE", "QITS_5423_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5423_PREVIOUS_PROJECT_AGENT_GUIDE",
-		"QITS_5423_PREVIOUS_ADHOC_GUIDE", "QITS_5423_PREVIOUS_AGENT_GUIDE"} {
+		"QITS_4018_PREVIOUS_REFINEMENT_GUIDE", "QITS_5552_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5552_PREVIOUS_PROJECT_AGENT_GUIDE",
+		"QITS_5552_PREVIOUS_ADHOC_GUIDE", "QITS_5423_PREVIOUS_AGENT_GUIDE"} {
 		if last := rolls[i].Previous; last[len(last)-1] != guideText(name) {
 			t.Errorf("%s does not roll forward", name)
 		}
@@ -238,7 +238,7 @@ func TestTheGuidesSaySubagentsHaveAGoal(t *testing.T) {
 	for _, k := range []string{"project-agent", "adhoc"} {
 		text := Shipped(GuideKey(k)).SystemPrompt
 		for _, has := range []string{"fresh subagent of its own", "So no context carries all phases, and nobody\nchecks their own work",
-			"the work is released and live everywhere", "A verifier reports a defect and does not fix it.", "Move it to IMPLEMENTING or VERIFYING when you start its subagent, and on after its\nreport.",
+			"the work is released and live everywhere", "when a correction needs a new check, is in the flow below", "Move it to IMPLEMENTING or VERIFYING when you start its subagent, and on after its\nreport.",
 			"If you have to wait for a release or a person, end and\n    say for what.", "`anon` in `/sys/fs/cgroup/memory.stat`", "flock ", "in every brief"} {
 			if strings.Count(text, has) != 1 {
 				t.Errorf("%s has %q %d times", k, has, strings.Count(text, has))
@@ -251,7 +251,8 @@ func TestTheGuidesSaySubagentsHaveAGoal(t *testing.T) {
 func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 	for key, say := range map[string][]string{
 		FlowKey: {"## When a person has to act", "qits work create --archetype issue", "File the issue before you set a need on the item",
-			"## Keep what you know on the item", "## VERIFIED releases what is left", "never for a person's\napproval"},
+			"## Keep what you know on the item", "## VERIFIED releases what is left", "never for a person's\napproval",
+			"- It can: a fresh subagent checks that part again.", "changed and why it needs none.\n\nWhen in doubt, check."},
 		GuideKey("project-agent"): {"## When an item cannot go on", "Other agents may work in the same container",
 			`{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}`},
 		GuideKey("agent"): {"Whoever verifies the work did not\nimplement it."},
