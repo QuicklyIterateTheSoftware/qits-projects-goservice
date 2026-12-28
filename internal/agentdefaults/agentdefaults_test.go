@@ -188,7 +188,7 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 6 ||
+	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 7 ||
 		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 4 {
 		t.Fatal(briefs)
 	}
@@ -365,9 +365,16 @@ func TestTheDispatchIsGoneFromTheTexts(t *testing.T) {
 		}
 	}
 	for _, has := range []string{"qits workers list -o json", `echo '{"assignee":"<worker>","expectedAssignee":null}' | qits work update --entity <id>`,
-		"qits workers create", "qits workers end --worker <worker id>", "Skip what is blocked, tagged reserved-for-human or condition, or has an unmet need"} {
+		"qits work list --project <slug> --unassigned --by-priority", "qits workers create", "qits workers end --worker <worker id>", "Skip what is blocked, tagged reserved-for-human or condition, or has an unmet need"} {
 		if !strings.Contains(Shipped(ProjectDelivery).SystemPrompt, has) {
 			t.Errorf("with the queue off the desk does not read %q", has)
 		}
+	}
+	// With the queue off its answer lists nothing.
+	if strings.Contains(Shipped(ProjectDelivery).SystemPrompt, "qits work queue -o json") {
+		t.Error("with the queue off the desk is sent to the queue's empty answer")
+	}
+	if text := Shipped(ProjectUIBuilder).SystemPrompt; !strings.Contains(text, "guide of a worker, an agent that holds work items. You are none") {
+		t.Error("the UI builder is not told that the guide it gets is not about its job")
 	}
 }

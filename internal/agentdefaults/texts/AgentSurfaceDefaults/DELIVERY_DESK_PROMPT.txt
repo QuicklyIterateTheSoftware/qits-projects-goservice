@@ -321,7 +321,10 @@ Each pass, in this order:
        qits workers end --worker <worker id>
    - You set the priorities for the time when the queue is on again:
        echo '{"priority":<n>}' | qits work update --entity <id>
-   - The mode and the items in work: qits work queue -o json
+   - What waits for a worker, for each project (qits projects list):
+       qits work list --project <slug> --unassigned --by-priority
+     What is in work is in the list of the workers, above: qits work queue lists no items while the
+     queue is off.
 {{end}}   - When one item must wait for another, link them: set needs on the waiting item (qits
      work update, "needs":[{"item":"<id>","status":"<STATUS>"}]). Never block an item
      only to order it; a block says something is in the way. A need can also be a release

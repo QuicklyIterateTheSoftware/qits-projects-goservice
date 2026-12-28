@@ -266,11 +266,11 @@ func TestOpenRefusals(t *testing.T) {
 	f.open(busy) // an agent no longer active, or of another item, refuses nothing
 	f.must(200, "POST", "/refinements/1/discard", f.admin, nil)
 	f.agents.Agents = append(f.agents.Agents, workspaces.Agent{AgentID: "a-1", Item: workID, WrapperBranch: &branch, State: &active})
-	f.refused(409, "Ticket "+busy+" has a dispatched agent working it (a-1, on ticket/alpha-4), so a refinement room will not be"+
+	f.refused(409, "Ticket "+busy+" has an agent of its own working it (a-1, on ticket/alpha-4), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 	f.agents.Agents[2].WrapperBranch = nil
-	f.refused(409, "Ticket "+busy+" has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
+	f.refused(409, "Ticket "+busy+" has an agent of its own working it (a-1, on null), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 	f.agents.Nameless = true // whose agent it is, is not known: no room is opened
@@ -314,7 +314,7 @@ func TestOpenRefusedWhenTheAgentsCannotBeRead(t *testing.T) {
 
 	f.agents.AgentsErr = nil // back up: the same press now meets the running agent
 	f.agents.Agents = []workspaces.Agent{{AgentID: "a-1", Item: "busy", State: &active}}
-	f.refused(409, "Ticket "+busy+" has a dispatched agent working it (a-1, on null), so a refinement room will not be"+
+	f.refused(409, "Ticket "+busy+" has an agent of its own working it (a-1, on null), so a refinement room will not be"+
 		" opened beside it — two authors on one draft would overwrite each other. Let that run finish, or discard the agent,"+
 		" then refine.", "POST", "/work/"+busy+"/refinement", f.admin, nil)
 }

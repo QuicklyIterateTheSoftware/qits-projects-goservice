@@ -6,6 +6,7 @@ package agentdefaults
 
 // checksums are the SHA-256 of every shipped text, by file under texts/.
 var checksums = map[string]string{
+	"AgentSurfaceDefaults/QITS_5425_UI_BUILDER_PROMPT.txt":                "b6be57e75a30940c260498d71f78ca28533a9a371c1bacfc5a4614ad03ee3147",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_REFINEMENT_GUIDE.txt":    "e2fde66093d3bb745bfa5c0e56eb43118c5bd7d2a668c90c3fe83c681ce9dd00",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_DEVELOPMENT_FLOW.txt":    "9d491d17400ca56384f3088a75a83b50d6802239d7489e16a5f38563d6f912b1",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "2b6bf3624de1dd68b5b4cfce648b658b7339d41a2c29d5c4b413dff6ecf2023b",
@@ -14,7 +15,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/QITS_5425_PRE_DELIVERY_DESK_PROMPT.txt":         "6737f122f297f5b4a37094c70b95d56cf3e58bcbbb5bb9aeb77389c41a9d8fa1",
 	"AgentSurfaceDefaults/AGENT_DESK_BRIEF.txt":                           "6ebc6cb9367457161719a8bb3e7187d7585e4663a1a39c04e432ac7f7de0c392",
 	"AgentSurfaceDefaults/COMPOSED_RUN_PROMPT.txt":                        "86a42d0f183316a9e3a1e95f8aef277601908240bebbb8f1f240877f5e6b077e",
-	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "5c3d47997ae6b643737d6f18eab6b95b8bff844a92b511e2713555243df450ea",
+	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "2437f69e0c1ad76381221a6ebcf2d07407e9cad8fb973e7e0eb76a59e70bc194",
 	"AgentSurfaceDefaults/PREVIOUS_DELIVERY_DESK_PROMPT.txt":              "7ff87ae20db25c122aab8e3410c22eb52e43d4ef68e6480a820337b8e45f0a3c",
 	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":               "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
 	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":                       "4c0840c562bfaaec8569b37c7d7415dff97577d5fb8a6ff438ee136b436150ec",
@@ -72,7 +73,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/QITS_5400_PROJECT_AGENT_PROMPT.txt":             "0b1bdd7f3cc5d69207cc0e79e0856ab4c7de4324f44e9a9e30d4683a339e2f2b",
 	"AgentSurfaceDefaults/QITS_5400_UI_BUILDER_PROMPT.txt":                "171e505c5944a390019f1d4f0f3ecdb57792d5f78ca0df0cbf6273b2ea3de2eb",
 	"AgentSurfaceDefaults/QITS_634_DELIVERY_DESK_PROMPT.txt":              "4d8b459e8007df2b5ad91cba184901c906620ba67076a6c149adfd0fad9b1673",
-	"AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt":                          "b6be57e75a30940c260498d71f78ca28533a9a371c1bacfc5a4614ad03ee3147",
+	"AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt":                          "c1918e1034834df4d97edd813823c3a7578d61b6a6cf4ff5799b5c3992e1c768",
 	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
 	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "69b2ef8458c148e720c94870bb23c389aafbb225818bacd5ac1df80b8d96a934",
 	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                            "07d6dbed88ef920246e75bc96422564217e4c7943705573886df1639fa884fa2",

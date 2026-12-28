@@ -232,7 +232,7 @@ func BriefRollouts() []Rollout {
 	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
 		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
-		"QITS_5400_UI_BUILDER_PROMPT", "QITS_5423_UI_BUILDER_PROMPT")})
+		"QITS_5400_UI_BUILDER_PROMPT", "QITS_5423_UI_BUILDER_PROMPT", "QITS_5425_UI_BUILDER_PROMPT")})
 	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: slices.DeleteFunc(surfaceTexts(
 		"QITS_5415_PREVIOUS_PROJECT_AGENT_PROMPT", "QITS_5400_PROJECT_AGENT_PROMPT", "QITS_5423_PREVIOUS_PROJECT_AGENT_PROMPT",
 		// Its form for the queue is the one form there is now.
