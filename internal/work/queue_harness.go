@@ -199,7 +199,7 @@ func (p *queuePass) madeWith(w workspaces.Worker) string {
 func (p *queuePass) turn() harnessTurn {
 	failures := p.memory.failures(p.now)
 	for _, w := range p.workers {
-		if w.State == workspaces.WorkerWorking && w.StartRefusal != "" {
+		if (w.State == workspaces.WorkerStarted || w.State == workspaces.WorkerWorking) && w.StartRefusal != "" {
 			failures[harnessOf(w.Worker).String()] = failure{w.Name + " does not start: " + w.StartRefusal, doesNotStart(w), p.now.Add(refusedFor)}
 		}
 	}

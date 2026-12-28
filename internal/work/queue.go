@@ -854,7 +854,7 @@ func (p *queuePass) create(ctx context.Context) error {
 	turn := p.turn()
 	for _, w := range p.workers {
 		// One that cannot start would make a second one, and a third.
-		if w.State == workspaces.WorkerStarted {
+		if w.State == workspaces.WorkerStarted && (w.StartRefusal == "" || harnessOf(w.Worker).String() == turn.next) {
 			p.note = w.Name + " was created and has not run yet, so no further worker is created"
 			if w.StartRefusal != "" {
 				p.note += ". It does not start: " + w.StartRefusal

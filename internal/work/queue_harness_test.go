@@ -265,6 +265,26 @@ func TestARefusedWorkerHoldsBackItsHarnessAlone(t *testing.T) {
 	want(t, u.next(), "CLAUDE, 2 left, AGY: worker-1 does not start: no credentials")
 }
 
+// One that says before its first run that it does not start, as one that is signed out, is not waited for: another
+// harness has the next turn at once, and its own not before it ran (qits-5626).
+func TestAWorkerThatIsRefusedBeforeItsFirstRunHoldsBackItsHarnessAlone(t *testing.T) {
+	u := oneEach(t, "AGY", "CLAUDE")
+	q := u.tickets("alpha", 4)
+	u.sets(m{"perWorker": 2, "newWorkerAt": 1})
+	u.pass()
+	u.moved("VERIFIED", q[0])
+	want(t, u.harnesses(), "AGY")
+	u.pass()
+	want(t, u.harnesses(), "AGY") // it is young, so it is waited for
+	u.after(3 * time.Minute)
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "not signed in" })
+	u.pass()
+	want(t, u.harnesses(), "AGY CLAUDE")
+	u.runs()
+	u.pass()
+	want(t, strings.Contains(u.next(), "AGY: worker-1 does not start: not signed in"), true)
+}
+
 // While a living worker has items to come, it takes the next ones, and the page says so.
 func TestALivingWorkerTakesTheNextItemsFirst(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
