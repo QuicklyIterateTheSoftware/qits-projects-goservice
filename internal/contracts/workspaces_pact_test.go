@@ -309,7 +309,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 			OperationID: "createWorker", Client: workspacesClient, Consumes: []string{"id", "name", "state", "createdAt"},
 			Body: []byte(`{"prompt":"Run qits help guide first.","requestKey":"` + technicalID + `","workersPerWorkspace":1}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
-				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).CreateWorker(ctx, "Run qits help guide first.", technicalID, 1)
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).CreateWorker(ctx, "Run qits help guide first.", technicalID, 1, "CLAUDE")
 				if err == nil && (got.State != workspaces.WorkerStarted || got.Name == "") {
 					err = fmt.Errorf("read %+v", got)
 				}

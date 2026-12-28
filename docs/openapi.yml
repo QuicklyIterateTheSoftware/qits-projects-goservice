@@ -3295,7 +3295,7 @@ components:
       - WONT_DO
     WorkQueue:
       type: object
-      required: [mode, passedAt, open, settings, note, items, workers, next, waiting, heldUp, actions]
+      required: [mode, passedAt, open, settings, note, items, workers, nextWorker, next, waiting, heldUp, actions]
       description: "The queue as its last pass saw it (qits-5422). With mode OFF there is no pass, and all but the settings is empty: listWorkers tells what the workers hold then."
       properties:
         mode:
@@ -3324,6 +3324,8 @@ components:
           description: "The workers that have not ended, the oldest first."
           items:
             $ref: "#/components/schemas/WorkQueueWorker"
+        nextWorker:
+          $ref: "#/components/schemas/WorkQueueNextWorker"
         next:
           type: array
           description: "The items that can start, in the order they are given out, 50 at most."
@@ -3349,7 +3351,7 @@ components:
       enum: [OFF, DRY, ON]
     WorkQueueSettings:
       type: object
-      required: [workersPerWorkspace, changedBy, changedAt, perWorker, newWorkerAt, startAt]
+      required: [workersPerWorkspace, harnesses, changedBy, changedAt, perWorker, newWorkerAt, startAt]
       description: "The numbers of the queue. They and the mode are set with setWorkQueue, once for
         the platform, and count from the next pass on; startAt is in project.yml of the project qits."
       properties:
@@ -3357,6 +3359,11 @@ components:
           type: integer
           format: int32
           description: "How many workers may share one workspace (qits-5553)."
+        harnesses:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentHarness"
+          description: "The harnesses of new workers, used in turn in this order (qits-5618): the next one is the one after that of the worker that was created last."
         changedBy:
           type: [string, "null"]
           description: "Who last set the mode or a number; null while nobody has, so that they are the defaults."
@@ -3392,6 +3399,11 @@ components:
           type: integer
           format: int32
           description: "How many workers may share one workspace, 1 to 10."
+        harnesses:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/AgentHarness"
+          description: "The harnesses of new workers, in the order of their turns: at least one, none twice. Living workers keep theirs."
     PlatformWorkers:
       type: object
       required: [enabled, workers]
@@ -3406,7 +3418,7 @@ components:
             $ref: "#/components/schemas/PlatformWorker"
     PlatformWorker:
       type: object
-      required: [id, name, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
+      required: [id, name, harness, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
         leftOver, startRefusal, lastActivityAt, openItems]
       description: "A worker as qits-workspaces answers it now, with the items it holds here."
       properties:
@@ -3414,6 +3426,8 @@ components:
           type: string
         name:
           type: string
+        harness:
+          $ref: "#/components/schemas/AgentHarness"
         state:
           type: string
           description: "STARTED: it has not run yet. WORKING. ENDING: it is asked to end, gets nothing more and hands over; there is no way back. ENDED."
@@ -3494,14 +3508,46 @@ components:
           type: [string, "null"]
         note:
           type: [string, "null"]
+    WorkQueueNextWorker:
+      type: object
+      required: [harness, itemsLeft, passedOver, reason]
+      description: "The worker that is created next (qits-5618). With mode OFF the queue creates none."
+      properties:
+        harness:
+          anyOf:
+          - $ref: "#/components/schemas/AgentHarness"
+          - type: "null"
+          description: "What it runs; null when none of the chosen harnesses is usable, and with mode OFF."
+        itemsLeft:
+          type: integer
+          format: int32
+          description: "How many items in work have to be finished before it comes: those in work without newWorkerAt, 0 when that many or fewer are."
+        passedOver:
+          type: array
+          description: "The harnesses whose turn it was before that one, but that cannot be used."
+          items:
+            $ref: "#/components/schemas/WorkQueuePassedOver"
+        reason:
+          type: [string, "null"]
+          description: "Why it cannot come: no harness is usable, or it is due and something else holds it back, such as no room. Null when only itemsLeft or a lack of waiting items holds it back."
+    WorkQueuePassedOver:
+      type: object
+      required: [harness, reason]
+      properties:
+        harness:
+          $ref: "#/components/schemas/AgentHarness"
+        reason:
+          type: string
     WorkQueueWorker:
       type: object
-      required: [id, name, state, open, had, note, waitsFor, waitsSince]
+      required: [id, name, harness, state, open, had, note, waitsFor, waitsSince]
       properties:
         id:
           type: string
         name:
           type: string
+        harness:
+          $ref: "#/components/schemas/AgentHarness"
         state:
           type: string
           description: "STARTED, WORKING or ENDING, as qits-workspaces says."
@@ -9870,18 +9916,20 @@ paths:
       x-qits-action:
         version: 1
         command: work queue set
-        summary: "Turn the queue off, on or to the trial, and set how many items a worker gets and when the next worker comes."
+        summary: "Turn the queue off, on or to the trial, and set how many items a worker gets, when the next worker comes and which harnesses new workers run."
         notes:
         - "It counts from the next pass on, within half a minute. A lower number takes no item from anybody."
         - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
         examples:
         - "qits work queue set --mode DRY"
         - "qits work queue set --per-worker 10 --new-worker-at 5"
+        - "qits work queue set --harnesses CLAUDE,AGY"
         args:
           body.mode: {}
           body.perWorker: {}
           body.newWorkerAt: {}
           body.workersPerWorkspace: {}
+          body.harnesses: {}
       requestBody:
         content:
           application/json:
@@ -9896,7 +9944,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkQueue"
         "400":
-          description: "Nothing to set, a number out of its range, or newWorkerAt not lower than perWorker"
+          description: "Nothing to set, a number out of its range, newWorkerAt not lower than perWorker, or harnesses without one or with one twice"
           content:
             application/json:
               schema:
@@ -9939,7 +9987,7 @@ paths:
         - "qits workers list -o json"
         output:
           rows: workers
-          columns: [id, name, state, runState, activity, node, createdAt, heldBecause]
+          columns: [id, name, harness, state, runState, activity, node, createdAt, heldBecause]
       responses:
         "200":
           description: "The workers"
@@ -9979,7 +10027,7 @@ paths:
         summary: "Create a worker of the platform by hand."
         notes:
         - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
-        - "HTTP 409: WORKERS_OFF, NO_SPACE_AVAILABLE or WORKER_NOT_FILLED, with the reason."
+        - "HTTP 409: WORKERS_OFF, NO_SPACE_AVAILABLE, WORKER_NOT_FILLED or NO_HARNESS_USABLE, with the reason."
         examples:
         - "qits workers create"
         args:
@@ -10012,7 +10060,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "409":
-          description: "As error: WORKERS_OFF, no workers are created; NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node could fill its workspace"
+          description: "As error: WORKERS_OFF, no workers are created; NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node could fill its workspace; NO_HARNESS_USABLE, none of the chosen harnesses is signed in"
           content:
             application/json:
               schema:

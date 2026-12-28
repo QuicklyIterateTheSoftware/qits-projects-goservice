@@ -1,0 +1,185 @@
+package work_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
+)
+
+// signedIn is a container's report of the harnesses: true for one that is signed in.
+func (u *queued) signedIn(is map[string]bool) {
+	u.t.Helper()
+	var list []string
+	for h, in := range is {
+		list = append(list, fmt.Sprintf(`{"harness":%q,"harnessVersion":"1","models":[],"effortLevels":[],"authDetail":"","probeDetail":"","authenticated":%t}`, h, in))
+	}
+	var r workspaces.CapabilityReport
+	if err := json.Unmarshal([]byte(`{"reportedBy":"d","imageVersion":"1","capabilities":[`+strings.Join(list, ",")+`]}`), &r); err != nil {
+		u.t.Fatal(err)
+	}
+	if _, err := (agentconfig.Service{D: u.env.Deps}).Record(context.Background(), r); err != nil {
+		u.t.Fatal(err)
+	}
+}
+
+// next is the page's nextWorker in one line.
+func (u *queued) next() string {
+	u.t.Helper()
+	n := u.page()["nextWorker"].(map[string]any)
+	out := fmt.Sprintf("%v, %v left", n["harness"], n["itemsLeft"])
+	for _, x := range n["passedOver"].([]any) {
+		out += fmt.Sprintf(", %s: %s", str(x.(map[string]any), "harness"), str(x.(map[string]any), "reason"))
+	}
+	if why := str(n, "reason"); why != "" {
+		out += ". " + why
+	}
+	return out
+}
+
+// harnesses are those of the workers that have not ended, the oldest first.
+func (u *queued) harnesses() string {
+	u.t.Helper()
+	var out []string
+	for _, w := range u.must(200, "GET", "/workers", u.admin, nil)["workers"].([]any) {
+		out = append(out, str(w.(map[string]any), "harness"))
+	}
+	return strings.Join(out, " ")
+}
+
+// oneEach is a queue whose workers get one item each, one worker after the other.
+func oneEach(t *testing.T, harnesses ...string) *queued {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true, "KIMI": false})
+	u.sets(m{"perWorker": 1, "newWorkerAt": 0, "harnesses": harnesses})
+	return u
+}
+
+// worked is the life of the present worker: it runs, its item is done, and it ends.
+func (u *queued) worked(worker, item string) {
+	u.t.Helper()
+	u.runs()
+	u.moved("VERIFIED", item)
+	u.pass()
+	u.ends(worker, "")
+}
+
+// Without a change every worker is Claude Code, and nobody is asked for ended ones.
+func TestWithoutAChoiceEveryWorkerIsClaude(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	want(t, fmt.Sprint(u.page()["settings"].(map[string]any)["harnesses"]), "[CLAUDE]")
+	u.tickets("alpha", 11)
+	u.pass()
+	want(t, u.harnesses(), "CLAUDE")
+	want(t, u.next(), "CLAUDE, 5 left")
+	want(t, strings.Contains(fmt.Sprint(u.page()["actions"]), "Claude"), false)
+	// A setting without the field keeps it, and a list replaces it.
+	u.sets(m{"harnesses": []string{"AGY", "CLAUDE"}})
+	want(t, fmt.Sprint(u.sets(m{"perWorker": 12})["settings"].(map[string]any)["harnesses"]), "[AGY CLAUDE]")
+	want(t, fmt.Sprint(u.sets(m{"perWorker": 11, "harnesses": nil})["settings"].(map[string]any)["harnesses"]), "[AGY CLAUDE]")
+	for _, bad := range []any{[]string{}, []string{"AGY", "AGY"}, []string{"GEMINI"}, "AGY"} {
+		if code, got := u.call("PATCH", "/work/queue", u.admin, m{"harnesses": bad}); code != 400 {
+			t.Error(bad, code, got)
+		}
+	}
+	want(t, u.harnesses(), "CLAUDE") // a living one keeps its own
+}
+
+// The harnesses take turns by the worker that was created last, also when that one
+// has ended and an older one has not, and a worker made by hand takes its turn too.
+func TestTheHarnessesTakeTurns(t *testing.T) {
+	u := oneEach(t, "CLAUDE", "AGY")
+	q := u.tickets("alpha", 4)
+	want(t, u.next(), "CLAUDE, 0 left") // before the first pass
+	u.pass()
+	want(t, u.harnesses(), "CLAUDE")
+	want(t, u.next(), "AGY, 1 left")
+	u.worked("worker-1", q[0])
+	u.pass()
+	want(t, u.harnesses(), "AGY")
+	want(t, strings.Contains(fmt.Sprint(u.page()["actions"]), "worker-2 is created with Antigravity: 0 items are in work"), true)
+	u.runs()
+	u.after(time.Second)
+	u.made("by hand")
+	want(t, u.harnesses(), "AGY CLAUDE")
+	u.ends("worker-3", "") // made last, and gone before the older one
+	u.pass()
+	want(t, u.next(), "AGY, 1 left")
+
+	// The last one's harness is not chosen any more: the first is next. At once, not at the next pass.
+	u.sets(m{"harnesses": []string{"AGY", "KIMI"}})
+	want(t, u.next(), "AGY, 1 left")
+	u.sets(m{"harnesses": []string{"KIMI", "AGY"}})
+	want(t, u.next(), "AGY, 1 left, KIMI: it is not signed in")
+	u.sets(m{"mode": "OFF"})
+	want(t, u.next(), "<nil>, 0 left. The queue is off, so it creates no worker.")
+}
+
+// One that is not signed in is passed over; when none is, no worker comes, and
+// the page says so.
+func TestAHarnessThatIsNotSignedInIsPassedOver(t *testing.T) {
+	u := oneEach(t, "CLAUDE", "KIMI", "AGY")
+	q := u.tickets("alpha", 3)
+	u.pass()
+	want(t, u.next(), "AGY, 1 left, KIMI: it is not signed in")
+	u.signedIn(map[string]bool{"CLAUDE": false, "AGY": false})
+	u.worked("worker-1", q[0])
+	u.pass()
+	want(t, u.harnesses(), "")
+	none := "None of the harnesses chosen for workers is signed in: Kimi Code, Antigravity, Claude Code"
+	want(t, u.next(), "<nil>, 0 left, KIMI: it is not signed in, AGY: it is not signed in, CLAUDE: it is not signed in. "+none)
+	want(t, u.note(), none+". So no further worker is created")
+	code, got := u.call("POST", "/workers", u.admin, m{})
+	if code != 409 || str(got, "error") != "NO_HARNESS_USABLE" || str(got, "message") != none+"." {
+		t.Error(code, got)
+	}
+	creations, _, _ := u.w.Asked()
+	want(t, creations, 1)
+	u.signedIn(map[string]bool{"AGY": true})
+	u.pass()
+	want(t, u.harnesses(), "AGY")
+}
+
+// A worker that is due and cannot come has its reason beside its harness; one
+// that nothing waits for has none.
+func TestWhyTheNextWorkerDoesNotCome(t *testing.T) {
+	u := oneEach(t, "AGY")
+	u.pass()
+	want(t, u.next(), "AGY, 0 left")
+	u.w.Set(false, nil, noSpace, false)
+	u.tickets("alpha", 1)
+	u.pass()
+	want(t, u.next(), "AGY, 0 left. No node has a place for another worker: "+noSpace.Message)
+}
+
+// The answer to a creation is lost, and the setting changes before it is asked
+// again: the worker keeps its harness, and the turn goes on from it.
+func TestALostCreationKeepsItsHarness(t *testing.T) {
+	u := oneEach(t, "AGY", "CLAUDE")
+	u.tickets("alpha", 2)
+	u.w.Set(false, nil, fmt.Errorf("the answer was lost"), true)
+	u.pass()
+	u.w.Set(false, nil, nil, false)
+	u.sets(m{"harnesses": []string{"CLAUDE", "AGY"}})
+	u.runs() // it runs meanwhile, so the next pass creates again, with the stored key first
+	u.pass()
+	want(t, u.harnesses(), "AGY")
+	want(t, u.next(), "CLAUDE, 1 left")
+}
+
+// A qits-workspaces from before says no harness: each of its workers is Claude Code.
+func TestAnOlderWorkspacesHasClaudeAlone(t *testing.T) {
+	u := oneEach(t, "CLAUDE", "AGY")
+	u.tickets("alpha", 2)
+	u.pass()
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.Harness = "" })
+	u.pass()
+	want(t, u.harnesses(), "CLAUDE")
+	want(t, u.next(), "AGY, 1 left")
+}

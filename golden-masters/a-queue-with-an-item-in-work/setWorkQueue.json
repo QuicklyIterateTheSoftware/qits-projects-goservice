@@ -3,6 +3,9 @@
   "passedAt": null,
   "settings": {
     "workersPerWorkspace": 2,
+    "harnesses": [
+      "CLAUDE"
+    ],
     "changedBy": "dev",
     "changedAt": "2026-01-01T00:00:00Z",
     "perWorker": 12,
@@ -13,6 +16,12 @@
   "note": null,
   "items": [],
   "workers": [],
+  "nextWorker": {
+    "harness": "CLAUDE",
+    "itemsLeft": 0,
+    "passedOver": [],
+    "reason": null
+  },
   "next": [],
   "waiting": 0,
   "heldUp": [],

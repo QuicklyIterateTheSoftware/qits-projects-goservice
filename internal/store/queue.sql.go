@@ -11,8 +11,8 @@ import (
 )
 
 const addQueueSetting = `-- name: AddQueueSetting :exec
-insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at)
-values ($1, $2, $3, $4, $5, $6, $7)
+insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at, harnesses)
+values ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type AddQueueSettingParams struct {
@@ -23,6 +23,7 @@ type AddQueueSettingParams struct {
 	ChangedBy           string
 	ChangedByName       string
 	ChangedAt           time.Time
+	Harnesses           []string
 }
 
 func (q *Queries) AddQueueSetting(ctx context.Context, arg AddQueueSettingParams) error {
@@ -34,6 +35,7 @@ func (q *Queries) AddQueueSetting(ctx context.Context, arg AddQueueSettingParams
 		arg.ChangedBy,
 		arg.ChangedByName,
 		arg.ChangedAt,
+		arg.Harnesses,
 	)
 	return err
 }
@@ -211,7 +213,7 @@ func (q *Queries) EndStaleHolds(ctx context.Context, at *time.Time) error {
 }
 
 const getQueueSetting = `-- name: GetQueueSetting :one
-select id, mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at from work_queue_setting order by id desc limit 1
+select id, mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at, harnesses from work_queue_setting order by id desc limit 1
 `
 
 // The present settings; no row while nobody has set any.
@@ -227,6 +229,7 @@ func (q *Queries) GetQueueSetting(ctx context.Context) (WorkQueueSetting, error)
 		&i.ChangedBy,
 		&i.ChangedByName,
 		&i.ChangedAt,
+		&i.Harnesses,
 	)
 	return i, err
 }

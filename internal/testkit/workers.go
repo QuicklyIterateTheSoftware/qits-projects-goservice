@@ -96,7 +96,7 @@ func (w *Workers) Workers(_ context.Context, ended bool) (workspaces.WorkerList,
 }
 
 // CreateWorker makes the next one, or answers that of the key.
-func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspace int) (workspaces.Worker, error) {
+func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspace int, harness string) (workspaces.Worker, error) {
 	if w.OnCreate != nil {
 		w.OnCreate()
 	}
@@ -113,7 +113,7 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspa
 	}
 	w.prompts = append(w.prompts, prompt)
 	name := fmt.Sprintf("worker-%d", len(w.list)+1)
-	x := workspaces.Worker{ID: HolderID(name), Name: name, State: workspaces.WorkerStarted, RunState: "QUEUED", CreatedAt: w.Now()}
+	x := workspaces.Worker{ID: HolderID(name), Name: name, State: workspaces.WorkerStarted, RunState: "QUEUED", CreatedAt: w.Now(), Harness: harness}
 	w.list = append(w.list, x)
 	if w.byKey == nil {
 		w.byKey = map[string]string{}

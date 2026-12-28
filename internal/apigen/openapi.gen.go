@@ -2916,7 +2916,8 @@ type WorkQueue struct {
 	// The items in work.
 	Items []WorkQueueItem `json:"items"`
 	// The workers that have not ended, the oldest first.
-	Workers []WorkQueueWorker `json:"workers"`
+	Workers    []WorkQueueWorker   `json:"workers"`
+	NextWorker WorkQueueNextWorker `json:"nextWorker"`
 	// The items that can start, in the order they are given out, 50 at most.
 	Next []WorkQueueItem `json:"next"`
 	// How many items can start.
@@ -2979,6 +2980,9 @@ func (e *WorkQueueMode) UnmarshalText(text []byte) (err error) {
 type WorkQueueSettings struct {
 	// How many workers may share one workspace (qits-5553).
 	WorkersPerWorkspace int32 `json:"workersPerWorkspace"`
+	// The harnesses of new workers, used in turn in this order (qits-5618): the next one is the
+	// one after that of the worker that was created last.
+	Harnesses []AgentHarness `json:"harnesses"`
 	// Who last set the mode or a number; null while nobody has, so that they are the defaults.
 	ChangedBy *string    `json:"changedBy"`
 	ChangedAt *time.Time `json:"changedAt"`
@@ -3002,6 +3006,9 @@ type WorkQueueChange struct {
 	NewWorkerAt *int32 `json:"newWorkerAt,omitempty"`
 	// How many workers may share one workspace, 1 to 10.
 	WorkersPerWorkspace *int32 `json:"workersPerWorkspace,omitempty"`
+	// The harnesses of new workers, in the order of their turns: at least one, none twice. Living
+	// workers keep theirs.
+	Harnesses []AgentHarness `json:"harnesses"`
 }
 
 // PlatformWorkers is the document's schema.
@@ -3015,8 +3022,9 @@ type PlatformWorkers struct {
 
 // PlatformWorker: A worker as qits-workspaces answers it now, with the items it holds here.
 type PlatformWorker struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID      string       `json:"id"`
+	Name    string       `json:"name"`
+	Harness AgentHarness `json:"harness"`
 	// STARTED: it has not run yet. WORKING. ENDING: it is asked to end, gets nothing more and
 	// hands over; there is no way back. ENDED.
 	State string `json:"state"`
@@ -3074,10 +3082,32 @@ type WorkQueueItem struct {
 	Note     *string `json:"note"`
 }
 
+// WorkQueueNextWorker: The worker that is created next (qits-5618). With mode OFF the queue
+// creates none.
+type WorkQueueNextWorker struct {
+	// What it runs; null when none of the chosen harnesses is usable, and with mode OFF.
+	Harness *AgentHarness `json:"harness"`
+	// How many items in work have to be finished before it comes: those in work without
+	// newWorkerAt, 0 when that many or fewer are.
+	ItemsLeft int32 `json:"itemsLeft"`
+	// The harnesses whose turn it was before that one, but that cannot be used.
+	PassedOver []WorkQueuePassedOver `json:"passedOver"`
+	// Why it cannot come: no harness is usable, or it is due and something else holds it back,
+	// such as no room. Null when only itemsLeft or a lack of waiting items holds it back.
+	Reason *string `json:"reason"`
+}
+
+// WorkQueuePassedOver is the document's schema.
+type WorkQueuePassedOver struct {
+	Harness AgentHarness `json:"harness"`
+	Reason  string       `json:"reason"`
+}
+
 // WorkQueueWorker is the document's schema.
 type WorkQueueWorker struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID      string       `json:"id"`
+	Name    string       `json:"name"`
+	Harness AgentHarness `json:"harness"`
 	// STARTED, WORKING or ENDING, as qits-workspaces says.
 	State string `json:"state"`
 	// How many of the items in work it holds.
@@ -7647,8 +7677,8 @@ func SetWorkQueue200(body WorkQueue) SetWorkQueueAnswer {
 	return SetWorkQueueAnswer{apicall.JSON(200, body)}
 }
 
-// SetWorkQueue400 answers 400. Nothing to set, a number out of its range, or newWorkerAt not
-// lower than perWorker
+// SetWorkQueue400 answers 400. Nothing to set, a number out of its range, newWorkerAt not
+// lower than perWorker, or harnesses without one or with one twice
 func SetWorkQueue400(body Refusal) SetWorkQueueAnswer {
 	return SetWorkQueueAnswer{apicall.JSON(400, body)}
 }
@@ -7740,7 +7770,7 @@ func CreateWorker403(body Refusal) CreateWorkerAnswer {
 
 // CreateWorker409 answers 409. As error: WORKERS_OFF, no workers are created;
 // NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node
-// could fill its workspace
+// could fill its workspace; NO_HARNESS_USABLE, none of the chosen harnesses is signed in
 func CreateWorker409(body Refusal) CreateWorkerAnswer {
 	return CreateWorkerAnswer{apicall.JSON(409, body)}
 }

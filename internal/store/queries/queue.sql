@@ -133,8 +133,8 @@ where h.agent_id = @agent_id and h.until is null;
 select * from work_queue_setting order by id desc limit 1;
 
 -- name: AddQueueSetting :exec
-insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at)
-values ($1, $2, $3, $4, $5, $6, $7);
+insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at, harnesses)
+values ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: AddWorkerByHand :one
 insert into worker_by_hand (agent_id, action, by, by_name, reason, at) values ($1, $2, $3, $4, $5, $6) returning id;

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -47,17 +49,19 @@ type queueSet struct {
 	// perWorker is how many items the queue gives one worker in its life,
 	// newWorkerAt at how many in work the next one is created.
 	perWorker, newWorkerAt, perWorkspace int
-	by                                   *string
-	at                                   *time.Time
+	// harnesses are those of new workers, in the order of their turns.
+	harnesses []string
+	by        *string
+	at        *time.Time
 }
 
 func (w queueSet) shown() apigen.WorkQueueSettings {
-	return apigen.WorkQueueSettings{NewWorkerAt: int32(w.newWorkerAt), WorkersPerWorkspace: int32(w.perWorkspace), ChangedBy: w.by, ChangedAt: w.at,
+	return apigen.WorkQueueSettings{Harnesses: enum.All(apigen.ParseAgentHarness, w.harnesses), NewWorkerAt: int32(w.newWorkerAt), WorkersPerWorkspace: int32(w.perWorkspace), ChangedBy: w.by, ChangedAt: w.at,
 		PerWorker: int32(w.perWorker), StartAt: w.StartAt}
 }
 
 func (s Service) queueSettings(ctx context.Context, q *store.Queries) (queueSet, error) {
-	out := queueSet{Workers: config.DefaultWorkers, mode: apigen.WorkQueueModeOff, perWorker: perWorker, newWorkerAt: newWorkerAt, perWorkspace: perWorkspace}
+	out := queueSet{Workers: config.DefaultWorkers, mode: apigen.WorkQueueModeOff, perWorker: perWorker, newWorkerAt: newWorkerAt, perWorkspace: perWorkspace, harnesses: claudeAlone}
 	stored, err := q.GetWorkQueue(ctx)
 	if err != nil {
 		return out, err
@@ -77,6 +81,7 @@ func (s Service) queueSettings(ctx context.Context, q *store.Queries) (queueSet,
 	}
 	at := set.ChangedAt.UTC()
 	out.perWorker, out.newWorkerAt, out.perWorkspace = int(set.PerWorker), int(set.NewWorkerAt), int(set.WorkersPerWorkspace)
+	out.harnesses = set.Harnesses
 	out.by, out.at = &set.ChangedByName, &at
 	return out, nil
 }
@@ -95,8 +100,8 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 	if err := requireQueueKeeper(c); err != nil {
 		return err
 	}
-	if change.Mode == (apigen.WorkQueueMode{}) && change.PerWorker == nil && change.NewWorkerAt == nil && change.WorkersPerWorkspace == nil {
-		return badRequest("Nothing to set: name mode, perWorker, newWorkerAt or workersPerWorkspace.")
+	if change.Mode == (apigen.WorkQueueMode{}) && change.PerWorker == nil && change.NewWorkerAt == nil && change.WorkersPerWorkspace == nil && change.Harnesses == nil {
+		return badRequest("Nothing to set: name mode, perWorker, newWorkerAt, workersPerWorkspace or harnesses.")
 	}
 	for name, x := range map[string]struct {
 		n           *int32
@@ -106,6 +111,16 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 		if x.n != nil && (*x.n < x.least || *x.n > x.most) {
 			return badRequest(fmt.Sprintf("%s must be from %d to %d", name, x.least, x.most))
 		}
+	}
+	var harnesses []string
+	for _, h := range change.Harnesses {
+		if slices.Contains(harnesses, h.String()) {
+			return badRequest("harnesses names " + h.String() + " twice")
+		}
+		harnesses = append(harnesses, h.String())
+	}
+	if change.Harnesses != nil && len(harnesses) == 0 {
+		return badRequest("harnesses must name at least one harness")
 	}
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		// Changes wait for each other here; and a pass that runs now writes nothing
@@ -130,16 +145,20 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 		if change.WorkersPerWorkspace != nil {
 			to.perWorkspace = int(*change.WorkersPerWorkspace)
 		}
+		if harnesses != nil {
+			to.harnesses = harnesses
+		}
 		if to.newWorkerAt >= to.perWorker {
 			return badRequest(fmt.Sprintf("newWorkerAt (%d) must be lower than perWorker (%d): the next worker comes when that many items are left in work.",
 				to.newWorkerAt, to.perWorker))
 		}
-		if to == is {
+		if reflect.DeepEqual(to, is) {
 			return nil
 		}
-		s.D.Log.Info("the queue was set", "by", c.Name(), "mode", to.mode.String(), "perWorker", to.perWorker, "newWorkerAt", to.newWorkerAt, "workersPerWorkspace", to.perWorkspace)
+		s.D.Log.Info("the queue was set", "by", c.Name(), "mode", to.mode.String(), "perWorker", to.perWorker, "newWorkerAt", to.newWorkerAt, "workersPerWorkspace", to.perWorkspace,
+			"harnesses", to.harnesses)
 		return q.AddQueueSetting(ctx, store.AddQueueSettingParams{Mode: to.mode.String(), PerWorker: int32(to.perWorker), NewWorkerAt: int32(to.newWorkerAt),
-			WorkersPerWorkspace: int32(to.perWorkspace), ChangedBy: c.Name(), ChangedByName: displayName(c), ChangedAt: s.D.Clock()})
+			WorkersPerWorkspace: int32(to.perWorkspace), ChangedBy: c.Name(), ChangedByName: displayName(c), ChangedAt: s.D.Clock(), Harnesses: to.harnesses})
 	})
 	if err == nil {
 		// The texts that speak of the queue; it is set also when the caller has gone.
@@ -206,7 +225,7 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 	}
 	out := []apigen.PlatformWorker{}
 	for i, w := range workers {
-		x := apigen.PlatformWorker{ID: w.ID, Name: w.Name, State: w.State, RunState: w.RunState, Activity: blankToNil(&w.Activity), Node: blankToNil(&w.Node),
+		x := apigen.PlatformWorker{ID: w.ID, Name: w.Name, Harness: harnessOf(w), State: w.State, RunState: w.RunState, Activity: blankToNil(&w.Activity), Node: blankToNil(&w.Node),
 			CreatedAt: w.CreatedAt, CreatedBy: nil, EndingAt: w.EndingAt, EndingBy: nil, HeldBecause: blankToNil(&w.HeldBecause),
 			LeftOver: blankToNil(&w.LeftOver), StartRefusal: blankToNil(&w.StartRefusal), LastActivityAt: w.LastActivityAt, OpenItems: []apigen.WorkQueueItem{}}
 		for _, h := range byHand {
@@ -245,8 +264,15 @@ func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, key st
 	if err != nil {
 		return none, err
 	}
+	turn, err := s.askTurn(ctx, set.harnesses)
+	if err != nil {
+		return none, err
+	}
+	if why := turn.refusal(); why != "" {
+		return none, noHarness(why)
+	}
 	// Never a key of the queue's own.
-	w, err := s.D.Workers.CreateWorker(ctx, set.Prompt, "hand-"+cmp.Or(strings.TrimSpace(key), newID()), set.perWorkspace)
+	w, err := s.D.Workers.CreateWorker(ctx, set.Prompt, "hand-"+cmp.Or(strings.TrimSpace(key), newID()), set.perWorkspace, turn.next)
 	if err != nil {
 		return none, unanswered("Whether a worker was created is not known; the list of workers shows it", err)
 	}
@@ -259,7 +285,7 @@ func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, key st
 	if err != nil {
 		return none, err
 	}
-	s.D.Log.Info("a worker was created by hand", "worker", w.Name, "id", w.ID, "by", c.Name())
+	s.D.Log.Info("a worker was created by hand", "worker", w.Name, "id", w.ID, "harness", harnessOf(w), "by", c.Name())
 	shown, err := s.shownWorkers(ctx, w)
 	if err != nil {
 		return none, err

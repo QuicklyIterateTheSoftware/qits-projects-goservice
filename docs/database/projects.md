@@ -530,6 +530,7 @@ erDiagram
     timestamptz changed_at "not null"
     text changed_by "not null"
     text changed_by_name "not null"
+    text[] harnesses "not null"
     text mode "not null"
     integer new_worker_at "not null"
     integer per_worker "not null"

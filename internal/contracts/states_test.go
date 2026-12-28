@@ -580,7 +580,21 @@ var stateSetups = map[string]stateSetup{
 	"a-finished-ticket-with-a-stale-branch": staleBranches,
 	"a-queue-with-an-item-in-work":          queueAtWork,
 	"a-queue-that-is-off":                   projectOnly,
-	"a-queue-on-trial":                      func(t testing.TB, b *backend, state string) seeded { return queueIn(t, b, state, "DRY", 2) },
+	// Kimi Code's turn is next, but nobody signed in there.
+	"a-queue-with-several-harnesses": func(t testing.TB, b *backend, state string) seeded {
+		out := queueAtWork(t, b, state)
+		b.reportCapabilities(`{"reportedBy":"contract-daemon","imageVersion":"2026.101.0","capabilities":[` +
+			`{"harness":"CLAUDE","harnessVersion":"2.1.0","models":[],"effortLevels":[],"authenticated":true,"authDetail":"","probeDetail":""},` +
+			`{"harness":"KIMI","harnessVersion":"0.28.1","models":[],"effortLevels":[],"authenticated":false,"authDetail":"","probeDetail":""},` +
+			`{"harness":"AGY","harnessVersion":"1.6.4","models":[],"effortLevels":[],"authenticated":true,"authDetail":"","probeDetail":""}]}`)
+		b.sql(`update work_queue_setting set harnesses = '{CLAUDE,KIMI,AGY}'`)
+		if err := (work.Service{D: b.env.Deps}).PassQueue(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		b.env.Bus.Reset()
+		return out
+	},
+	"a-queue-on-trial": func(t testing.TB, b *backend, state string) seeded { return queueIn(t, b, state, "DRY", 2) },
 	"a-queue-with-a-worker-that-is-ending": func(t testing.TB, b *backend, state string) seeded {
 		out := queueIn(t, b, state, "ON", 1)
 		w := b.env.Deps.Workers.(*testkit.Workers)

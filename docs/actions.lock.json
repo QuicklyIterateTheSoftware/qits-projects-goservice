@@ -714,6 +714,12 @@
       "args": [
         {
           "names": [
+            "--harnesses"
+          ],
+          "type": "array"
+        },
+        {
+          "names": [
             "--mode"
           ],
           "type": "string"

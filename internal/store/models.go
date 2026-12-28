@@ -536,6 +536,7 @@ type WorkQueueSetting struct {
 	ChangedBy           string
 	ChangedByName       string
 	ChangedAt           time.Time
+	Harnesses           []string
 }
 
 type WorkerByHand struct {

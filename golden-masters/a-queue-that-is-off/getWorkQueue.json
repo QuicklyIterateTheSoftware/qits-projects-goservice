@@ -3,6 +3,9 @@
   "passedAt": null,
   "settings": {
     "workersPerWorkspace": 1,
+    "harnesses": [
+      "CLAUDE"
+    ],
     "changedBy": null,
     "changedAt": null,
     "perWorker": 10,
@@ -13,6 +16,12 @@
   "note": null,
   "items": [],
   "workers": [],
+  "nextWorker": {
+    "harness": null,
+    "itemsLeft": 0,
+    "passedOver": [],
+    "reason": "The queue is off, so it creates no worker."
+  },
   "next": [],
   "waiting": 0,
   "heldUp": [],

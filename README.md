@@ -600,6 +600,13 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   so and @desk hears of it once with the reason (the number in work, no room, workers switched off), on the thread of the oldest one that waits; again only after something moved or nothing waited any more.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
+- **The harness** (qits-5618, `internal/work/queue_harness.go`): `harnesses` of the settings (default `CLAUDE` alone) are those of new workers,
+  in the order of their turns. Next is the one after that of the worker created last, ended ones and those made by hand included; when that one is
+  not chosen any more, the first. Nothing else is stored. One whose newest report says that it is not signed in is passed over; one that nobody
+  reported yet is not. When none is left no worker is created, and by hand that is a 409 `NO_HARNESS_USABLE`. A creation that is asked again
+  with its key keeps its harness, and living workers keep theirs. `nextWorker` of the page says which is next, after how many items, who was
+  passed over, and why one that is due does not come. The model and effort of the surface `project.agent` are for the harness it names:
+  another harness runs with its own defaults (qits-workspace-godaemon).
 - **By hand** anybody who may assign can give a worker more; they count for when the next worker comes.
 - **Workers by hand**, in every mode: `GET` and `POST /projects/api/workers`, `POST /projects/api/workers/{id}/end`. They pass on to
   qits-workspaces, whose refusals and `heldBecause` are handed through, and `worker_by_hand` keeps who did it. The list names

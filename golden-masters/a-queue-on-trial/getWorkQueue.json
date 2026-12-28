@@ -3,6 +3,9 @@
   "passedAt": "2026-01-01T00:00:00Z",
   "settings": {
     "workersPerWorkspace": 1,
+    "harnesses": [
+      "CLAUDE"
+    ],
     "changedBy": "dana.weber",
     "changedAt": "2026-01-01T00:00:00Z",
     "perWorker": 2,
@@ -39,6 +42,7 @@
     {
       "id": "",
       "name": "the new worker",
+      "harness": "CLAUDE",
       "state": "STARTED",
       "open": 2,
       "had": 2,
@@ -47,6 +51,12 @@
       "waitsSince": null
     }
   ],
+  "nextWorker": {
+    "harness": "CLAUDE",
+    "itemsLeft": 2,
+    "passedOver": [],
+    "reason": null
+  },
   "next": [],
   "waiting": 0,
   "heldUp": [

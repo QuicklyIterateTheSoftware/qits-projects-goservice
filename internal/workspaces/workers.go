@@ -45,6 +45,9 @@ type Worker struct {
 	Name      string    `json:"name"`
 	State     string    `json:"state"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Harness is CLAUDE, KIMI or AGY; "" from a qits-workspaces from before
+	// qits-5618, where every worker is CLAUDE.
+	Harness string `json:"harness"`
 	// HeldBecause is why an ENDING one has not ended yet, LeftOver what an end
 	// by force left behind, StartRefusal why it does not start.
 	HeldBecause  string `json:"heldBecause"`
@@ -125,10 +128,15 @@ func (c *Client) Workers(ctx context.Context, ended bool) (WorkerList, error) {
 
 // CreateWorker makes a worker that is told prompt. The same requestKey answers
 // the worker it made, also an ended one. It may join a workspace with fewer than
-// perWorkspace workers; a qits-workspaces from before qits-5553 ignores that.
-func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int) (Worker, error) {
+// perWorkspace workers. It runs harness, but the worker that the key made before
+// keeps its own.
+func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int, harness string) (Worker, error) {
 	var out Worker
-	raw, err := json.Marshal(map[string]any{"prompt": prompt, "requestKey": requestKey, "workersPerWorkspace": perWorkspace})
+	ask := map[string]any{"prompt": prompt, "requestKey": requestKey, "workersPerWorkspace": perWorkspace}
+	if harness != "CLAUDE" { // the default, also of a qits-workspaces that knows no other
+		ask["harness"] = harness
+	}
+	raw, err := json.Marshal(ask)
 	if err != nil {
 		return out, err
 	}
