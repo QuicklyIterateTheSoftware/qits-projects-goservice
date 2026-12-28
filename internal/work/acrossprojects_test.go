@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -44,13 +45,17 @@ type estate struct {
 	// id, and onMain the commits that main has.
 	without map[string]string
 	onMain  []string
+	// names are what the ledger still calls a repository, by its id, and gone
+	// are rows of a repository that was deleted.
+	names map[string]string
+	gone  []map[string]any
 }
 
 func (e *estate) row(key string) map[string]any {
 	repoID, branch, _ := strings.Cut(key, " ")
 	for _, r := range e.repos() {
 		if r.ID == repoID {
-			row := map[string]any{"projectId": e.projects[r.ProjectSlug], "projectSlug": r.ProjectSlug, "repoId": r.ID, "repository": *r.Name,
+			row := map[string]any{"projectId": e.projects[r.ProjectSlug], "projectSlug": r.ProjectSlug, "repoId": r.ID, "repository": cmp.Or(e.names[r.ID], *r.Name),
 				"branch": branch, "step": e.steps[key], "qualifiedId": nil, "changedAt": e.changed[key]}
 			if e.steps[key] != "PUSHED" {
 				row["qualifiedId"] = repoID + "-rr-1"
@@ -74,6 +79,11 @@ func (e *estate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				out = append(out, row)
 			}
 		}
+		for _, row := range e.gone {
+			if fits(row) {
+				out = append(out, maps.Clone(row))
+			}
+		}
 		return out
 	}
 	asked := r.URL.Query().Get("branch")
@@ -84,7 +94,12 @@ func (e *estate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "branch-deliveries/family" && e.noFamily:
 		w.WriteHeader(http.StatusNotFound)
 	case path == "branch-deliveries/family": // all of them: the client is to tell whose they are
-		answer(map[string]any{"branch": asked, "deliveries": rows(func(row map[string]any) bool { return strings.HasPrefix(row["branch"].(string), asked) })})
+		family := rows(func(row map[string]any) bool { return strings.HasPrefix(row["branch"].(string), asked) })
+		for _, row := range family { // names alone say where the branch is (qits-4928)
+			delete(row, "projectId")
+			delete(row, "repoId")
+		}
+		answer(map[string]any{"branch": asked, "deliveries": family})
 	case path == "branch-deliveries":
 		answer(map[string]any{"deliveries": rows(func(row map[string]any) bool {
 			return row["branch"] == asked && row["projectId"] == r.URL.Query().Get("project")
@@ -308,6 +323,44 @@ func TestABranchInAnotherProjectThatNoAgentReports(t *testing.T) {
 	}
 }
 
+// The ledger may name a repository as it was called before: the branch is then
+// looked for in the whole project, and holds the ticket where one has it.
+func TestARepositoryThatTheLedgerCallsByItsOldName(t *testing.T) {
+	for id, shown := range map[string]string{"repo-a": "repo-a", "repo-b": "beta/repo-b"} {
+		t.Run(id, func(t *testing.T) {
+			f, e, _, q := across(t, "wrap-a")
+			f.move(200, q, f.admin, target("VERIFIED"))
+			e.step("LIVE", "wrap-a ticket/"+q)
+			e.names = map[string]string{id: "before"}
+			e.push(id + " ticket/" + q + "-x")
+			if n := f.pass(); n != 0 || f.status(q) != "VERIFIED" || !strings.Contains(last(f.said(q)), "`ticket/"+q+"-x` in repository `"+shown+"`") {
+				t.Fatalf("closed %d, %s, %q", n, f.status(q), f.said(q))
+			}
+			e.names = nil
+			e.step("LIVE", id+" ticket/"+q+"-x")
+			if n := f.pass(); n != 1 || f.status(q) != "DONE" {
+				t.Fatalf("live: closed %d, %s, %q", n, f.status(q), f.said(q))
+			}
+		})
+	}
+}
+
+// Rows of a deleted repository and of a deleted project hold nothing.
+func TestRowsOfWhatIsDeletedHoldNothing(t *testing.T) {
+	f, e, _, q := across(t, "wrap-a")
+	f.move(200, q, f.admin, target("VERIFIED"))
+	e.step("LIVE", "wrap-a ticket/"+q)
+	for project, id := range map[string]string{"alpha": f.alpha, "beta": f.beta, "deleted": "p-deleted"} {
+		for _, branch := range []string{"ticket/" + q, "ticket/" + q + "-x"} {
+			e.gone = append(e.gone, map[string]any{"projectId": id, "projectSlug": project, "repoId": "r-gone", "repository": "gone",
+				"branch": branch, "step": "PUSHED", "qualifiedId": nil})
+		}
+	}
+	if n := f.pass(); n != 1 || f.status(q) != "DONE" {
+		t.Fatalf("closed %d, %s, %q", n, f.status(q), f.said(q))
+	}
+}
+
 // What cannot be read of another project is not known: the ticket stays, its
 // own project is released all the same, and the thread hears it once.
 func TestAnotherProjectThatCannotBeRead(t *testing.T) {
@@ -381,7 +434,8 @@ func (g *oneDown) ProjectRepositories(ctx context.Context, slug string) ([]githo
 func TestTheBranchesOfADeletedProject(t *testing.T) {
 	f, e, id, q := across(t, "repo-a")
 	f.set(id, "status", "VERIFIED")
-	e.projects["beta"] = "p-gone"
+	f.env.Deps.Githost.(*testkit.Githost).Repos[1].ProjectSlug = "gone"
+	e.projects["gone"] = "p-gone"
 	e.push("repo-b ticket/" + q)
 	e.step("LIVE", "repo-a ticket/"+q)
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" {

@@ -364,11 +364,11 @@ func releasePact(t *testing.T) contracts.ConsumerPact {
 		// Whether an external branch holds the item (qits-5515). The recorded branch stands for one.
 		contracts.GoldenRow{Trigger: contracts.OnOperation("listOrphanedWork"), State: "a folded release request with two branches",
 			OperationID: "getBranchFamily", Client: releaseClient,
-			Consumes: []string{"deliveries[].projectId", "deliveries[].repoId", "deliveries[].branch", "deliveries[].step"},
+			Consumes: []string{"deliveries[].projectSlug", "deliveries[].repository", "deliveries[].branch", "deliveries[].step"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				c := &releases.Client{BaseURL: base, HTTP: http.DefaultClient}
 				got, err := c.ItemBranches(ctx, op.Params["branch"])
-				if err == nil && (len(got) != 1 || got[0].RepositoryID == "" || got[0].Row.Step != "JOINED") {
+				if err == nil && (len(got) != 1 || got[0].ProjectSlug == "" || got[0].Repository == "" || got[0].Row.Step != "JOINED") {
 					err = fmt.Errorf("the item's branches read %+v", got)
 				}
 				return err

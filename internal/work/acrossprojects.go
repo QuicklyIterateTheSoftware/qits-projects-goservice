@@ -227,6 +227,7 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, again, everyw
 		item.ledger = err
 		rows = append(rows, others...)
 	}
+	rows = projects.locate(ctx, e, rows, unread)
 	// The git host knows the ones whose push the ledger missed.
 	if due && everywhere {
 		limit := sweepAtMove
@@ -248,7 +249,8 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, again, everyw
 	for _, r := range rows {
 		branch := app.ItemBranch{RepositoryID: r.RepositoryID, Branch: r.Branch}
 		_, here := item.own.Repositories[r.RepositoryID]
-		exact := due && r.Branch == t.branch
+		lost := r.RepositoryID == "" // the release looks for the branch in the whole project
+		exact := due && r.Branch == t.branch && !lost
 		switch {
 		case r.ProjectID != e.ProjectID && exact:
 			pushed[r.ProjectID] = appendNew(pushed[r.ProjectID], branch)
@@ -257,7 +259,7 @@ func (s Service) verifiedItem(ctx context.Context, e store.Entity, again, everyw
 			listed[r.ProjectID] = appendNew(listed[r.ProjectID], branch)
 		case due && here && exact:
 			item.own.Branches = appendNew(item.own.Branches, branch)
-		case here && (due || app.IsExternal(r.Branch)):
+		case (here || lost) && (due || app.IsExternal(r.Branch)):
 			item.own.Listed = appendNew(item.own.Listed, branch)
 		}
 	}

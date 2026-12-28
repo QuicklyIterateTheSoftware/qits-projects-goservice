@@ -101,9 +101,15 @@ func (s Service) externalBranches(ctx context.Context, qualifiedID, id string) (
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(kept, func(b app.ListedBranch) bool {
-		return slices.ContainsFunc(given, func(g store.GivenUpBranch) bool {
-			return g.RepositoryID == b.RepositoryID && g.Branch == b.Branch
-		})
-	}), nil
+	var open []app.ListedBranch
+	for _, b := range kept {
+		isGivenUp, err := s.isGivenUp(ctx, given, b)
+		if err != nil {
+			return nil, err
+		}
+		if !isGivenUp {
+			open = append(open, b)
+		}
+	}
+	return open, nil
 }

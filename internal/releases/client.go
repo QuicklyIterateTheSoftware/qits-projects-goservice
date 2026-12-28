@@ -188,7 +188,7 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		}
 		return deliveryOf(rows, nameOf(t.repoID)), nil
 	}
-	renamed := false // the ledger names a repository the project has not, or no more by that name
+	var renamed []string // the branches the ledger has in a repository the project has not, or no more by that name
 	const unreadLedger = "qits-release could not say where %s stands, so its release was not asked for."
 	if item.WrapperBranch != "" {
 		if _, err := rowOf(wrapper); err != nil {
@@ -197,11 +197,16 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		}
 		for _, d := range ledger[item.WrapperBranch] {
 			repoID, known := idOf[d.Repository]
-			renamed = renamed || !known
+			if !known && !slices.Contains(renamed, item.WrapperBranch) {
+				renamed = append(renamed, item.WrapperBranch)
+			}
 			add(target{repoID, item.WrapperBranch}, false)
 		}
 	}
 	for _, l := range item.Listed {
+		if l.RepositoryID == "" && !slices.Contains(renamed, l.Branch) {
+			renamed = append(renamed, l.Branch)
+		}
 		add(target{l.RepositoryID, l.Branch}, false)
 	}
 	// The branches are read before anything is asked for: a repository whose
@@ -235,13 +240,15 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	// The ledger keeps the name a repository had at the branch's last step, and
 	// a rename or an archiving changes it. So the branch is looked for in all
 	// repositories of the project: where none has it, the repository is gone.
-	if renamed && c.Githost != nil {
+	if len(renamed) > 0 && c.Githost != nil {
 		for _, repoID := range slices.Sorted(maps.Keys(item.Repositories)) {
 			if !readBranches(repoID) {
 				return out, nil
 			}
-			if t := (target{repoID, item.WrapperBranch}); heads[t].Name != "" {
-				add(t, false)
+			for _, branch := range renamed {
+				if t := (target{repoID, branch}); heads[t].Name != "" {
+					add(t, false)
+				}
 			}
 		}
 	}
@@ -634,8 +641,9 @@ func (c *Client) ItemBranches(ctx context.Context, wrapperBranch string) ([]app.
 	var answer struct {
 		Deliveries *[]struct {
 			deliveryRow
+			ProjectSlug string `json:"projectSlug"`
+			// ProjectID is read only where the slug is not known, as in an old row.
 			ProjectID string `json:"projectId"`
-			RepoID    string `json:"repoId"`
 			Branch    string `json:"branch"`
 		} `json:"deliveries"`
 	}
@@ -647,11 +655,14 @@ func (c *Client) ItemBranches(ctx context.Context, wrapperBranch string) ([]app.
 	}
 	out := make([]app.ListedBranch, 0, len(*answer.Deliveries))
 	for _, d := range *answer.Deliveries {
-		if d.ProjectID == "" || d.RepoID == "" || d.Branch == "" {
+		if d.ProjectSlug != "" {
+			d.ProjectID = ""
+		}
+		if d.ProjectSlug == "" && d.ProjectID == "" || d.Repository == "" || d.Branch == "" {
 			return nil, errors.New("release: a delivery of a branch family names no project, repository or branch")
 		}
 		if app.BranchOfItem(wrapperBranch, d.Branch) {
-			out = append(out, app.ListedBranch{ProjectID: d.ProjectID, RepositoryID: d.RepoID, Repository: d.Repository, Branch: d.Branch, Row: d.wrapperRow(), ChangedAt: d.ChangedAt})
+			out = append(out, app.ListedBranch{ProjectSlug: d.ProjectSlug, ProjectID: d.ProjectID, Repository: d.Repository, Branch: d.Branch, Row: d.wrapperRow(), ChangedAt: d.ChangedAt})
 		}
 	}
 	return out, nil

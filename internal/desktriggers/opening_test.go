@@ -626,7 +626,7 @@ func TestTheOpeningTellsWhoseItemsAreWithoutAHolder(t *testing.T) {
 		f.work(fmt.Sprintf("e-%d", i+1), "p1", i+1, "TICKET", "IMPLEMENTING", "Unheld")
 	}
 	at := func(branch, step string) {
-		p.branches = append(p.branches, app.ListedBranch{ProjectID: "p1", RepositoryID: "r1", Repository: "r", Branch: branch, Row: app.WrapperRow{Step: step}})
+		p.branches = append(p.branches, app.ListedBranch{ProjectSlug: "p", Repository: "r", Branch: branch, Row: app.WrapperRow{Step: step}})
 	}
 	at("external/qits-3", "WITHDRAWN")
 	is(t, section(t, f.opening(), title), title+": 4 (qits-1, qits-2, qits-3, qits-4)"+commands)
