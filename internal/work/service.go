@@ -177,10 +177,10 @@ func (s Service) approverShown(ctx context.Context, principal string) string {
 	return "An admin agent" + inBrackets(name)
 }
 
-// adminAgentShown is how a text for the desk or another agent names the admin
-// agent c: "an admin agent (<name>)", with the start of its id when nobody
-// knows its name. Never a whole id: a reader is shown none.
-func (s Service) adminAgentShown(ctx context.Context, c caller.Caller) string {
+// adminAgentName is the bare name of the admin agent c, or the start of its id
+// when nobody knows its name; "" when neither is known. Never a whole id: a
+// reader is shown none.
+func (s Service) adminAgentName(ctx context.Context, c caller.Caller) string {
 	by := changedBy(c)
 	name := deref(s.assignerName(ctx, c, by))
 	if name == "" || isAgentToken(name) {
@@ -188,6 +188,12 @@ func (s Service) adminAgentShown(ctx context.Context, c caller.Caller) string {
 			name = agentIDStart.FindString(deref(by))
 		}
 	}
+	return name
+}
+
+// adminAgentLabel is how a text for the desk or another agent names an admin
+// agent: "an admin agent" or "an admin agent (<name>)".
+func adminAgentLabel(name string) string {
 	return "an admin agent" + inBrackets(name)
 }
 

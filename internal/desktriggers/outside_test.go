@@ -10,8 +10,10 @@ import (
 	"unicode"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -108,7 +110,7 @@ func TestSeveralCommentsAreOneLine(t *testing.T) {
 	on("c-3", "TICKET", 1, "T", "dana")
 	on("c-4", "TICKET", 2, "T", "erin")
 	on("c-5", "TICKET", 3, "T", "erin")
-	on("c-5", "TICKET", 3, "T", "erin") // edited
+	on("c-5", "TICKET", 3, "T2", "erin") // edited, title changed: both rows admitted, talks() must dedupe by commentId
 	review := func(id, thread, by string, edited bool) {
 		f.now = f.now.Add(time.Second)
 		f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "p1", "releaseRequestQualifiedId": "qits-rr-7",
@@ -357,3 +359,188 @@ func TestAReasonThatNamesAnotherRequirement(t *testing.T) {
 }
 
 func deskWait(label string) workspaces.DeskWait { return workspaces.DeskWait{Label: label, Event: "E"} }
+
+// User names literally equal to agent phrasings are quoted in every desk trigger
+// line and every opening message section (qits-5654).
+func TestUserNamesMatchingAgentPhrasingsStayQuoted(t *testing.T) {
+	impersonators := []string{
+		"an admin agent (x)",
+		"an admin agent (red-fox)",
+		"x's agent",
+		"qits-3's agent",
+		"an admin agent",
+	}
+	for _, name := range impersonators {
+		t.Run("triggers/"+name, func(t *testing.T) {
+			f := setup(t)
+			f.project("p1", "qits")
+
+			issue := entry("p1", "ISSUE", "RESOLVED", "OPEN", 2)
+			issue["title"], issue["changedByName"] = "Which?", name
+			f.on("EntityTransitioned", map[string]any{"entities": []any{issue}})
+
+			f.on("EntityCommented", map[string]any{"commentId": "c-1", "entityId": "e-3", "projectId": "p1", "archetype": "ISSUE",
+				"number": 3, "title": "Which?", "authorName": name})
+			f.on("EntityCommented", map[string]any{"commentId": "c-2", "entityId": "e-4", "projectId": "p1", "archetype": "TICKET",
+				"number": 4, "title": "T", "authorName": name, "mentions": []string{"desk"}})
+			f.on("ReleaseRequestThreadCommented", map[string]any{"projectId": "p1", "author": name, "releaseRequestQualifiedId": "qits-rr-6",
+				"threadId": "thread-a", "commentId": "c-3", "mentions": []string{"desk"}})
+			f.on("ReleaseRequestStateChanged", stateChanged("p1", "FAILED", "red", "main", name))
+
+			started := maintenanceStarted("upgrade", "2026-12-08T18:00:00Z", "2026-12-08T10:00:00Z")
+			started["startedBy"] = name
+			f.on("TargetMaintenanceStarted", started)
+
+			ended := maintenanceEnded(name, "2026-12-08T10:30:00Z")
+			ended["targetId"], ended["targetName"] = "0b5e0000-0000-4000-8000-000000000002", "ws-other"
+			f.on("TargetMaintenanceEnded", ended)
+
+			q := `"` + name + `"`
+			got := f.message()
+			for _, want := range []string{
+				`- Issue answered: qits-2 ("Which?"), resolved by ` + q,
+				`- Issue answered: qits-3 ("Which?"), comment from ` + q,
+				`- Comment to @desk: qits-4, from ` + q,
+				`- Review comment to @desk: qits-rr-6, thread thread-a, from ` + q,
+				`- Failed: qits-rr-9 (FAILED: "red"; no agent owns ` + q + `)`,
+				`- Target ws-proof entered maintenance until 18:00Z ("upgrade"; ad hoc by ` + q + `; running leases drain): being offline until then is not an outage`,
+				`- Target ws-other left maintenance (ended by ` + q + `)`,
+			} {
+				has(t, got, want)
+			}
+		})
+
+		t.Run("opening/"+name, func(t *testing.T) {
+			f, p, _ := opened(t)
+			p.held = []deployments.Held{{ID: "dep-1", Application: "qits-ci", Version: "1", Environment: "dev", Project: "qits", ReleaseRequest: "qits-ci-rr-1"}}
+			p.needed["qits-ci-rr-1"] = &app.NeededRequest{Hold: &app.DeployHold{By: name, Reason: "hold"}}
+			p.open["qits"] = []app.OpenRequest{
+				{QualifiedID: "qits-rr-7", State: "PENDING", Hold: &app.DeployHold{By: name, Reason: "wait"}},
+				{QualifiedID: "qits-rr-8", State: "PENDING"},
+			}
+			f.stored("w-1", "DELIVERED", "l-1", "review-mentioned", "qits-rr-8", "x", "", f.now.Add(-time.Hour), nil)
+			p.comments["qits-rr-8"] = []app.RequestComment{{ThreadID: "thread-a", Author: name, Body: "@desk?", CreatedAt: f.now.Add(-time.Hour)}}
+			f.work("e-1", "p1", 1, "TICKET", "IMPLEMENTING", "Asked")
+			f.comment("e-1", name, "@desk?", f.now.Add(-time.Hour))
+
+			q := `"` + name + `"`
+			got := f.opening()
+			for _, c := range []struct{ title, want string }{
+				{"Held deployments", `; held by ` + q + `;`},
+				{"Held release requests that are not released yet", `; held by ` + q},
+				{"Comments to @desk without an answer", `- qits-1 ("Asked"; from ` + q + `, `},
+				{"Review comments to @desk without an answer (read them with qits release-request comments --request <id> --include-read)", `- qits-rr-8 (review thread thread-a; from ` + q + `, `},
+			} {
+				has(t, section(t, got, c.title), c.want)
+			}
+		})
+	}
+}
+
+// Service-generated agent names stay unquoted when plain, while hostile
+// characters inside their inner identifier are quoted (qits-5654).
+func TestServiceGeneratedAgentNamesAndHostileInnerIdentifiers(t *testing.T) {
+	t.Run("triggers/plain and nameless", func(t *testing.T) {
+		f := setup(t)
+		f.project("p1", "qits")
+
+		resolvedNamed := entry("p1", "ISSUE", "RESOLVED", "OPEN", 1)
+		resolvedNamed["title"], resolvedNamed["changedBy"], resolvedNamed["changedByName"], resolvedNamed["changedByAdminAgent"] = "Q1", "tok-admin-1", "an admin agent (red-fox)", "red-fox"
+		resolvedNameless := entry("p1", "ISSUE", "RESOLVED", "OPEN", 2)
+		resolvedNameless["title"], resolvedNameless["changedBy"], resolvedNameless["changedByName"], resolvedNameless["changedByAdminAgent"] = "Q2", "tok-admin-2", "an admin agent", ""
+		f.on("EntityTransitioned", map[string]any{"entities": []any{resolvedNamed, resolvedNameless}})
+
+		f.on("EntityCommented", map[string]any{"commentId": "c-1", "entityId": "e-3", "projectId": "p1", "archetype": "ISSUE",
+			"number": 3, "title": "Q3", "author": "tok-admin-1", "authorName": "an admin agent (red-fox)", "authorAdminAgent": "red-fox"})
+		f.on("EntityCommented", map[string]any{"commentId": "c-2", "entityId": "e-4", "projectId": "p1", "archetype": "ISSUE",
+			"number": 4, "title": "Q4", "author": "tok-admin-2", "authorName": "an admin agent", "authorAdminAgent": ""})
+		f.on("EntityCommented", map[string]any{"commentId": "c-3", "entityId": "e-5", "projectId": "p1", "archetype": "TICKET",
+			"number": 5, "title": "T5", "author": "tok-agent-1", "authorAgentOf": "qits-3", "mentions": []string{"desk"}})
+		f.on("EntityCommented", map[string]any{"commentId": "c-4", "entityId": "e-6", "projectId": "p1", "archetype": "ISSUE",
+			"number": 6, "title": "Q6", "author": "tok-admin-1", "authorName": "an admin agent (red-fox)", "authorAdminAgent": "red-fox", "mentions": []string{"desk"}})
+		f.on("EntityCommented", map[string]any{"commentId": "c-5", "entityId": "e-7", "projectId": "p1", "archetype": "ISSUE",
+			"number": 7, "title": "Q7", "author": "tok-admin-2", "authorName": "an admin agent", "authorAdminAgent": "", "mentions": []string{"desk"}})
+
+		got := f.message()
+		for _, want := range []string{
+			`- Issue answered: qits-1 ("Q1"), resolved by an admin agent (red-fox)`,
+			`- Issue answered: qits-2 ("Q2"), resolved by an admin agent`,
+			`- Issue answered: qits-3 ("Q3"), comment from an admin agent (red-fox)`,
+			`- Issue answered: qits-4 ("Q4"), comment from an admin agent`,
+			`- Comment to @desk: qits-5, from qits-3's agent`,
+			`- Comment to @desk: qits-6, from an admin agent (red-fox)`,
+			`- Comment to @desk: qits-7, from an admin agent`,
+		} {
+			has(t, got, want)
+		}
+	})
+
+	t.Run("triggers/hostile inner identifiers", func(t *testing.T) {
+		for i, v := range hostile {
+			t.Run(fmt.Sprint(i), func(t *testing.T) {
+				f := setup(t)
+				f.project("p1", "qits")
+
+				resolved := entry("p1", "ISSUE", "RESOLVED", "OPEN", 1)
+				resolved["title"], resolved["changedBy"], resolved["changedByAdminAgent"] = "Q1", "tok-admin", v
+				f.on("EntityTransitioned", map[string]any{"entities": []any{resolved}})
+				f.on("EntityCommented", map[string]any{"commentId": "c-1", "entityId": "e-2", "projectId": "p1", "archetype": "ISSUE",
+					"number": 2, "title": "Q2", "author": "tok-admin", "authorAdminAgent": v})
+				f.on("EntityCommented", map[string]any{"commentId": "c-2", "entityId": "e-3", "projectId": "p1", "archetype": "TICKET",
+					"number": 3, "title": "T3", "author": "tok-agent", "authorAgentOf": v, "mentions": []string{"desk"}})
+				f.on("EntityCommented", map[string]any{"commentId": "c-3", "entityId": "e-4", "projectId": "p1", "archetype": "ISSUE",
+					"number": 4, "title": "Q4", "author": "tok-admin", "authorAdminAgent": v, "mentions": []string{"desk"}})
+
+				inner := clean(v, 100)
+				want := map[string][]string{
+					`Issue answered: qits-1 (@), resolved by an admin agent (@)`:  {"Q1", inner},
+					`Issue answered: qits-2 (@), comment from an admin agent (@)`: {"Q2", inner},
+					`Comment to @desk: qits-3, from @'s agent`:                    {inner},
+					`Comment to @desk: qits-4, from an admin agent (@)`:           {inner},
+				}
+				for _, line := range strings.Split(f.message(), "\n") {
+					if strings.HasPrefix(line, "Slots: ") || strings.HasPrefix(line, "- Issue answered: qits-4") {
+						continue
+					}
+					values, around := quotes(t, strings.TrimPrefix(line, "- "))
+					if !slices.Equal(values, want[around]) || len(values) == 0 {
+						t.Errorf("%q\naround %q, values %q", line, around, values)
+					}
+					delete(want, around)
+				}
+				if len(want) > 0 {
+					t.Errorf("not told: %q", want)
+				}
+			})
+		}
+	})
+
+	t.Run("opening/work-item agents stay unquoted", func(t *testing.T) {
+		f, p, ws := opened(t)
+		f.work("e-1", "p1", 1, "TICKET", "IMPLEMENTING", "Asked")
+		f.work("e-2", "p1", 2, "TICKET", "IMPLEMENTING", "Asks")
+		f.comment("e-1", "tok-workspace-agent-x", "@desk?", f.now.Add(-time.Hour))
+		f.exec("update entity_comment set author_work_id = 'e-2'")
+
+		agent := testkit.HolderID("item-agent")
+		ws.Works = map[string]string{agent: "e-2"}
+		p.held = []deployments.Held{{ID: "dep-1", Application: "qits-ci", Version: "1", Environment: "dev", Project: "qits", ReleaseRequest: "qits-ci-rr-1"}}
+		p.needed["qits-ci-rr-1"] = &app.NeededRequest{Hold: &app.DeployHold{By: "tok-x", ByAgentID: agent, Reason: "hold"}}
+		p.open["qits"] = []app.OpenRequest{
+			{QualifiedID: "qits-rr-7", State: "PENDING", Hold: &app.DeployHold{By: "tok-x", ByAgentID: agent, Reason: "wait"}},
+			{QualifiedID: "qits-rr-8", State: "PENDING"},
+		}
+		f.stored("w-1", "DELIVERED", "l-1", "review-mentioned", "qits-rr-8", "x", "", f.now.Add(-time.Hour), nil)
+		p.comments["qits-rr-8"] = []app.RequestComment{{ThreadID: "thread-a", Author: "tok-x", AuthorAgentID: agent, Body: "@desk?", CreatedAt: f.now.Add(-time.Hour)}}
+
+		got := f.opening()
+		for _, c := range []struct{ title, want string }{
+			{"Held deployments", `; held by qits-2's agent;`},
+			{"Held release requests that are not released yet", `; held by qits-2's agent`},
+			{"Comments to @desk without an answer", `- qits-1 ("Asked"; from qits-2's agent, `},
+			{"Review comments to @desk without an answer (read them with qits release-request comments --request <id> --include-read)", `- qits-rr-8 (review thread thread-a; from qits-2's agent, `},
+		} {
+			has(t, section(t, got, c.title), c.want)
+		}
+	})
+}

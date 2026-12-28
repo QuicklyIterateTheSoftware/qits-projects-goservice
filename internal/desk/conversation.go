@@ -134,7 +134,7 @@ func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConvers
 	}
 	by := theSchedule
 	if row.EndSessionAskedBy != nil {
-		by = cmp.Or(work.Service{D: s.D}.Who(ctx, home.ID, *row.EndSessionAskedBy, ""), "somebody")
+		by = cmp.Or(work.Service{D: s.D}.Who(ctx, home.ID, *row.EndSessionAskedBy, "").String(), "somebody")
 	}
 	code, why := s.waitsFor(ctx, home, asked.SessionID)
 	out.Request = &apigen.FrontDeskConversationRequest{AskedAt: *micros(&asked.AskedAt), AskedBy: by, WaitsFor: code, WaitsForText: why}

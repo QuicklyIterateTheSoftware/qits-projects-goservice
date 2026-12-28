@@ -19,14 +19,18 @@ func TestAnIssueResolvedByAnAdminAgentSaysSo(t *testing.T) {
 		return f.env.Idp.MintClaims(t, m{"agent": id, "context_kind": "workspace-admin", "sub": "tok-workspace-admin-agent-01a2a4d6-0000-7000-9XYZ"},
 			"qits:agent", "qits:admin-agent")
 	}
+	nameless := f.env.Idp.MintClaims(t, m{"context_kind": "workspace-admin", "sub": "tok-workspace-admin-agent-nameless"},
+		"qits:agent", "qits:admin-agent")
 	for _, c := range []struct {
-		name, bearer, who string
-		more              bool // the item waits for something else too
+		name, bearer, who, bare string
+		admin                   bool
+		more                    bool // the item waits for something else too
 	}{
-		{"by its name", as(fox), "an admin agent (grey-fox)", false},
-		{"by the start of its id", as(gone), "an admin agent (01a2a4d6-0000-7000)", false},
-		{"while another need is open", as(fox), "an admin agent (grey-fox)", true},
-		{"a person", f.admin, "", false},
+		{"by its name", as(fox), "an admin agent (grey-fox)", "grey-fox", true, false},
+		{"by the start of its id", as(gone), "an admin agent (01a2a4d6-0000-7000)", "01a2a4d6-0000-7000", true, false},
+		{"nameless", nameless, "an admin agent", "", true, false},
+		{"while another need is open", as(fox), "an admin agent (grey-fox)", "grey-fox", true, true},
+		{"a person", f.admin, "", "", false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			issue := str(f.must(201, "POST", "/work", desk, m{"archetype": "ISSUE", "title": "Which?", "description": "d", "project": "alpha"}), "qualifiedId")
@@ -41,15 +45,20 @@ func TestAnIssueResolvedByAnAdminAgentSaysSo(t *testing.T) {
 			f.move(200, issue, c.bearer, m{"target": "RESOLVED", "reason": "Take the first."})
 
 			var moved, commented any
+			var movedAdmin, commentedAdmin any
+			var hasMovedAdmin, hasCommentedAdmin bool
 			met := false
 			for i, e := range f.env.Bus.Snapshot() {
 				p := f.payload(i)
 				switch e.Name {
 				case "EntityTransitioned":
-					moved = p["entities"].([]any)[0].(map[string]any)["changedByName"]
+					ent := p["entities"].([]any)[0].(map[string]any)
+					moved = ent["changedByName"]
+					movedAdmin, hasMovedAdmin = ent["changedByAdminAgent"]
 				case "EntityCommented":
 					if p["qualifiedId"] == issue {
 						commented = p["authorName"]
+						commentedAdmin, hasCommentedAdmin = p["authorAdminAgent"]
 					}
 				case "WorkNeedMet":
 					met = p["qualifiedId"] == q
@@ -59,14 +68,20 @@ func TestAnIssueResolvedByAnAdminAgentSaysSo(t *testing.T) {
 				t.Error("the need is not met")
 			}
 			said := strings.Join(f.said(id), "\n")
-			if c.who == "" {
+			if !c.admin {
 				if strings.Contains(said, "admin agent") || strings.Contains(str(m{"n": moved}, "n"), "admin agent") {
 					t.Errorf("a person reads as an agent: %v %q", moved, said)
+				}
+				if hasMovedAdmin || hasCommentedAdmin {
+					t.Errorf("a person must not carry admin-agent fields: moved=%v (%v) commented=%v (%v)", movedAdmin, hasMovedAdmin, commentedAdmin, hasCommentedAdmin)
 				}
 				return
 			}
 			if moved != c.who || commented != c.who {
 				t.Errorf("the events name %v and %v, want %s", moved, commented, c.who)
+			}
+			if !hasMovedAdmin || movedAdmin != c.bare || !hasCommentedAdmin || commentedAdmin != c.bare {
+				t.Errorf("admin-agent fields: moved=%v (%v) commented=%v (%v), want %q", movedAdmin, hasMovedAdmin, commentedAdmin, hasCommentedAdmin, c.bare)
 			}
 			want := issue + " was resolved by " + c.who + ", not by a person. The reason is on its thread."
 			if !c.more {

@@ -251,6 +251,7 @@ type TransitionedEntity struct {
 	QualifiedID          *string  `json:"qualifiedId"`
 	ParentQualifiedID    *string  `json:"parentQualifiedId"`
 	ChangedByName        *string  `json:"changedByName"`
+	ChangedByAdminAgent  *string  `json:"changedByAdminAgent,omitempty"`
 	NeededBy             []string `json:"neededBy"`
 	NeededByQualifiedIDs []string `json:"neededByQualifiedIds"`
 }
@@ -316,6 +317,7 @@ type EntityCommented struct {
 	Author               *string  `json:"author"`
 	AuthorName           *string  `json:"authorName"`
 	AuthorAgentOf        *string  `json:"authorAgentOf"`
+	AuthorAdminAgent     *string  `json:"authorAdminAgent,omitempty"`
 	ChangedBy            *string  `json:"changedBy"`
 	QualifiedID          *string  `json:"qualifiedId"`
 	ChangedByName        *string  `json:"changedByName"`
