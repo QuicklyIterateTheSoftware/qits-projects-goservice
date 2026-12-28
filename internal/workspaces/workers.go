@@ -63,6 +63,8 @@ type Worker struct {
 	LastActivityAt *time.Time `json:"lastActivityAt"`
 	Activity       string     `json:"activity"`
 	Node           string     `json:"node"`
+	// WaitsForQuota is nil for one that is not at a usage limit, and from a qits-workspaces from before qits-5716.
+	WaitsForQuota *WaitsForQuota `json:"waitsForQuota"`
 }
 
 // Stopped: somebody stopped it, so it does nothing until it is started again.

@@ -227,7 +227,10 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 	for i, w := range workers {
 		x := apigen.PlatformWorker{ID: w.ID, Name: w.Name, Harness: harnessOf(w), State: w.State, RunState: w.RunState, Activity: blankToNil(&w.Activity), Node: blankToNil(&w.Node),
 			CreatedAt: w.CreatedAt, CreatedBy: nil, EndingAt: w.EndingAt, EndingBy: nil, HeldBecause: blankToNil(&w.HeldBecause),
-			LeftOver: blankToNil(&w.LeftOver), StartRefusal: blankToNil(&w.StartRefusal), LastActivityAt: w.LastActivityAt, OpenItems: []apigen.WorkQueueItem{}}
+			LeftOver: blankToNil(&w.LeftOver), StartRefusal: blankToNil(&w.StartRefusal), LastActivityAt: w.LastActivityAt, WaitsForQuota: nil, OpenItems: []apigen.WorkQueueItem{}}
+		if q := w.WaitsForQuota; q != nil {
+			x.WaitsForQuota = &apigen.WorkerQuotaWait{Since: q.Since, Until: q.Until, Window: blankToNil(&q.Window)}
+		}
 		for _, h := range byHand {
 			switch {
 			case h.AgentID != ids[i]:

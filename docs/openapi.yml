@@ -3293,7 +3293,7 @@ components:
       - WONT_DO
     WorkQueue:
       type: object
-      required: [mode, passedAt, open, settings, note, items, workers, nextWorker, next, waiting, heldUp, actions]
+      required: [mode, passedAt, open, settings, note, items, workers, nextWorker, quotas, next, waiting, heldUp, actions]
       description: "The queue as its last pass saw it (qits-5422). With mode OFF there is no pass, and all but the settings is empty: listWorkers tells what the workers hold then."
       properties:
         mode:
@@ -3324,6 +3324,11 @@ components:
             $ref: "#/components/schemas/WorkQueueWorker"
         nextWorker:
           $ref: "#/components/schemas/WorkQueueNextWorker"
+        quotas:
+          type: array
+          description: "How much of each usage limit of the harnesses' providers is used (qits-5720), with mode OFF too. Empty while it is not known."
+          items:
+            $ref: "#/components/schemas/WorkQueueQuota"
         next:
           type: array
           description: "The items that can start, in the order they are given out, 50 at most."
@@ -3417,7 +3422,7 @@ components:
     PlatformWorker:
       type: object
       required: [id, name, harness, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
-        leftOver, startRefusal, lastActivityAt, openItems]
+        leftOver, startRefusal, lastActivityAt, waitsForQuota, openItems]
       description: "A worker as qits-workspaces answers it now, with the items it holds here."
       properties:
         id:
@@ -3461,12 +3466,31 @@ components:
         lastActivityAt:
           type: [string, "null"]
           format: date-time
+        waitsForQuota:
+          description: "It stopped at a usage limit of its harness's provider and goes on after the reset. Null when it did not."
+          oneOf:
+          - $ref: "#/components/schemas/WorkerQuotaWait"
+          - type: "null"
         openItems:
           type: array
           description: "The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them to nobody, and
             they come first in the queue; after a request to end, they are those it had then."
           items:
             $ref: "#/components/schemas/WorkQueueItem"
+    WorkerQuotaWait:
+      type: object
+      required: [since, until, window]
+      properties:
+        since:
+          type: string
+          format: date-time
+        until:
+          type: [string, "null"]
+          format: date-time
+          description: "The reset. Null while it is not known."
+        window:
+          type: [string, "null"]
+          description: "FIVE_HOUR or WEEKLY. Null while it is not known."
     CreatePlatformWorker:
       type: object
       properties:
@@ -3528,6 +3552,43 @@ components:
         reason:
           type: [string, "null"]
           description: "Why it cannot come: no harness is usable, or it is due and something else holds it back, such as no room; also that a living worker has items to come, which takes the next ones first. Null when only itemsLeft or a lack of waiting items holds it back."
+    QuotaWindow:
+      type: string
+      description: "How long a usage limit counts until it begins anew."
+      enum: [FIVE_HOUR, WEEKLY]
+    WorkQueueQuota:
+      type: object
+      required: [harness, group, counts, window, usedPercent, resetsAt, reportedAt, heldUntil, heldBecause]
+      description: "One usage limit of a harness's provider, as the status lines of its agents said last."
+      properties:
+        harness:
+          $ref: "#/components/schemas/AgentHarness"
+        group:
+          type: [string, "null"]
+          description: "The group of models it is for: gemini or 3p for AGY. Null: all models."
+        counts:
+          type: boolean
+          description: "The workers use it. A limit of the other group of models holds nobody back."
+        window:
+          $ref: "#/components/schemas/QuotaWindow"
+        usedPercent:
+          type: number
+          format: double
+          description: "The used share when it was reported. Once resetsAt has passed, nothing was used since then."
+        resetsAt:
+          type: [string, "null"]
+          format: date-time
+          description: "Null while the provider does not say it, as for a limit that nobody uses."
+        reportedAt:
+          type: string
+          format: date-time
+        heldUntil:
+          type: [string, "null"]
+          format: date-time
+          description: "Until when this limit holds the harness back: no new worker runs it, and its workers get no new items. Null when it does not."
+        heldBecause:
+          type: [string, "null"]
+          description: "Why it does."
     WorkQueuePassedOver:
       type: object
       required: [harness, reason]

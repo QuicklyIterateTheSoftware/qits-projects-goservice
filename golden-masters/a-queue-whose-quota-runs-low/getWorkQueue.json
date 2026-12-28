@@ -1,0 +1,142 @@
+{
+  "mode": "ON",
+  "passedAt": "2026-01-01T00:00:00Z",
+  "settings": {
+    "workersPerWorkspace": 1,
+    "harnesses": [
+      "CLAUDE",
+      "AGY"
+    ],
+    "changedBy": "dana.weber",
+    "changedAt": "2026-01-01T00:00:00Z",
+    "perWorker": 1,
+    "newWorkerAt": 0,
+    "startAt": "REPORTED"
+  },
+  "open": 1,
+  "note": "None of the harnesses chosen for workers can be used. Antigravity: it has used 95% of its 5-hour limit, so it gets no new work until 2026-01-01T00:00:00Z; Claude Code: it has used 100% of its weekly limit, so it gets no new work until 2026-01-01T00:00:00Z. So no further worker is created",
+  "items": [
+    {
+      "qualifiedId": "contract-00000001-1",
+      "archetype": "TICKET",
+      "title": "Export the invoices as CSV",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": "worker-1",
+      "holderId": "00000000-0000-4000-8000-000000000002",
+      "note": null
+    }
+  ],
+  "workers": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "worker-1",
+      "harness": "CLAUDE",
+      "state": "WORKING",
+      "open": 1,
+      "had": 1,
+      "note": "it has had its 1 item",
+      "waitsFor": "the reset of the weekly limit at 2099-01-03 20:00 UTC",
+      "waitsSince": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "nextWorker": {
+    "harness": null,
+    "itemsLeft": 0,
+    "passedOver": [
+      {
+        "harness": "AGY",
+        "reason": "it has used 95% of its 5-hour limit, so it gets no new work until 2026-01-01T00:00:00Z"
+      },
+      {
+        "harness": "CLAUDE",
+        "reason": "it has used 100% of its weekly limit, so it gets no new work until 2026-01-01T00:00:00Z"
+      }
+    ],
+    "reason": "None of the harnesses chosen for workers can be used. Antigravity: it has used 95% of its 5-hour limit, so it gets no new work until 2026-01-01T00:00:00Z; Claude Code: it has used 100% of its weekly limit, so it gets no new work until 2026-01-01T00:00:00Z"
+  },
+  "quotas": [
+    {
+      "harness": "AGY",
+      "group": "3p",
+      "counts": false,
+      "window": "WEEKLY",
+      "usedPercent": 40,
+      "resetsAt": null,
+      "reportedAt": "2026-01-01T00:00:00Z",
+      "heldUntil": null,
+      "heldBecause": null
+    },
+    {
+      "harness": "AGY",
+      "group": "gemini",
+      "counts": true,
+      "window": "FIVE_HOUR",
+      "usedPercent": 95,
+      "resetsAt": "2026-01-01T00:00:00Z",
+      "reportedAt": "2026-01-01T00:00:00Z",
+      "heldUntil": "2026-01-01T00:00:00Z",
+      "heldBecause": "it has used 95% of its 5-hour limit, so it gets no new work until 2026-01-01T00:00:00Z"
+    },
+    {
+      "harness": "CLAUDE",
+      "group": null,
+      "counts": true,
+      "window": "FIVE_HOUR",
+      "usedPercent": 31.5,
+      "resetsAt": "2026-01-01T00:00:00Z",
+      "reportedAt": "2026-01-01T00:00:00Z",
+      "heldUntil": null,
+      "heldBecause": null
+    },
+    {
+      "harness": "CLAUDE",
+      "group": null,
+      "counts": true,
+      "window": "WEEKLY",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-01T00:00:00Z",
+      "reportedAt": "2026-01-01T00:00:00Z",
+      "heldUntil": "2026-01-01T00:00:00Z",
+      "heldBecause": "it has used 100% of its weekly limit, so it gets no new work until 2026-01-01T00:00:00Z"
+    }
+  ],
+  "next": [
+    {
+      "qualifiedId": "contract-00000001-2",
+      "archetype": "TICKET",
+      "title": "Round the totals",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": null,
+      "holderId": null,
+      "note": null
+    }
+  ],
+  "waiting": 1,
+  "heldUp": [
+    {
+      "qualifiedId": "contract-00000001-3",
+      "archetype": "TICKET",
+      "title": "Sort the invoices",
+      "status": "REPORTED",
+      "priority": 0,
+      "returned": false,
+      "holder": null,
+      "holderId": null,
+      "note": "it has a refinement room"
+    }
+  ],
+  "actions": [
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "text": "contract-00000001-1 (Export the invoices as CSV) is assigned to worker-1."
+    },
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "text": "worker-1 is created: 0 items are in work, and no worker has a free place."
+    }
+  ]
+}

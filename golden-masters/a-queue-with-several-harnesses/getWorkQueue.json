@@ -53,6 +53,7 @@
     ],
     "reason": null
   },
+  "quotas": [],
   "next": [
     {
       "qualifiedId": "contract-00000001-2",

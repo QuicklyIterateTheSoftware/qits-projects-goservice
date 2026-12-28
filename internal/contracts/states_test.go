@@ -594,6 +594,32 @@ var stateSetups = map[string]stateSetup{
 		b.env.Bus.Reset()
 		return out
 	},
+	// The worker stopped at the weekly limit of its harness, and the other harness has used most of its 5 hours.
+	"a-queue-whose-quota-runs-low": func(t testing.TB, b *backend, state string) seeded {
+		out := queueAtWork(t, b, state)
+		w, now := b.env.Deps.Workers.(*testkit.Workers), b.env.Deps.Clock()
+		hour, days := now.Add(time.Hour), now.Add(48*time.Hour)
+		w.Quota.Quotas = []workspaces.ProviderQuota{
+			{Harness: "AGY", Group: "3p", Window: "WEEKLY", UsedPercent: 40, ReportedAt: now},
+			{Harness: "AGY", Group: "gemini", Window: "FIVE_HOUR", UsedPercent: 95, ResetsAt: &hour, ReportedAt: now},
+			{Harness: "CLAUDE", Window: "FIVE_HOUR", UsedPercent: 31.5, ResetsAt: &hour, ReportedAt: now},
+			{Harness: "CLAUDE", Window: "WEEKLY", UsedPercent: 100, ResetsAt: &days, ReportedAt: now}}
+		gemini := "gemini"
+		w.Quota.Harnesses = append(w.Quota.Harnesses, struct {
+			Harness string  `json:"harness"`
+			Group   *string `json:"group"`
+		}{"AGY", &gemini})
+		until := time.Date(2099, 1, 3, 20, 0, 0, 0, time.UTC) // it is in a text
+		w.Change("worker-1", func(x *workspaces.Worker) {
+			x.WaitsForQuota = &workspaces.WaitsForQuota{Since: now, Until: &until, Window: "WEEKLY"}
+		})
+		b.sql(`update work_queue_setting set harnesses = '{CLAUDE,AGY}'`)
+		if err := (work.Service{D: b.env.Deps}).PassQueue(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		b.env.Bus.Reset()
+		return out
+	},
 	"a-queue-on-trial": func(t testing.TB, b *backend, state string) seeded { return queueIn(t, b, state, "DRY", 2) },
 	"a-queue-with-a-worker-that-is-ending": func(t testing.TB, b *backend, state string) seeded {
 		out := queueIn(t, b, state, "ON", 1)

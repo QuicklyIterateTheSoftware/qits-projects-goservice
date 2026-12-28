@@ -69,6 +69,8 @@ type queueMemory struct {
 	Still *still `json:"still,omitempty"`
 	// Others are the items that were asked about at qits-release.
 	Others map[string]others `json:"others,omitempty"`
+	// Parked is how many items in work a worker holds that waits for the reset of a usage limit.
+	Parked int `json:"parked,omitempty"`
 }
 
 // used is what a worker had used when that was first read or last seen to change.
@@ -173,6 +175,11 @@ func instant(t time.Time) string { return events.Instant(t.Truncate(time.Second)
 // trouble is what is wrong with w, since when, and after what time that counts;
 // no kind for nothing. since is zero when only the queue can remember it.
 func (p *queuePass) trouble(ctx context.Context, w *queueWorker) (kind string, since time.Time, after time.Duration, why string, err error) {
+	defer func() {
+		if atLimit(w, p.now) { // only now: its use of tokens is noted meanwhile, for when the reset is an hour ago
+			kind, after, why = "", 0, ""
+		}
+	}()
 	switch {
 	case w.State == workspaces.WorkerStarted:
 		why = "it has not run since it was created at " + instant(w.CreatedAt)
@@ -353,7 +360,7 @@ func (p *queuePass) still(ctx context.Context) error {
 	}
 	hint := ""
 	why := p.note
-	if len(p.inWork) > p.set.newWorkerAt {
+	if p.busy() > p.set.newWorkerAt {
 		hint = ": a worker made by hand gets up to " + itemCount(p.set.perWorker) + " at once"
 		why = p.nextWorker() + " Look what holds them up: `qits work queue -o json`. " +
 			"A worker made by hand (`qits workers create`) gets up to " + itemCount(p.set.perWorker) + " at once"
@@ -366,7 +373,7 @@ func (p *queuePass) still(ctx context.Context) error {
 	p.did("@desk is told that %d items wait and none was given out or finished since %s.", len(p.next), instant(x.Since))
 	x.Told = &p.now
 	return p.tellDesk(ctx, oldest, strings.TrimSpace(fmt.Sprintf("Items that can start wait (%d), this one the longest, and the queue has given out and finished nothing since %s. "+
-		"%s. %s", len(p.next), instant(x.Since), inWorkCount(len(p.inWork)), why)))
+		"%s. %s", len(p.next), instant(x.Since), inWorkCount(p.busy()), why)))
 }
 
 // tell writes the trouble of w to the desk, on the thread of the first open item

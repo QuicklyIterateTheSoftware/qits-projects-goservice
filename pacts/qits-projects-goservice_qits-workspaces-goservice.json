@@ -4195,6 +4195,196 @@
         "references": {
           "qits-call": {
             "app": "qits-workspaces-goservice",
+            "operationId": "listQuotas"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "work.Service.PassQueue"
+          }
+        }
+      },
+      "description": "work.Service.PassQueue: listQuotas",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a platform that knows its quotas"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/workspaces/api/quotas"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "harnesses": [
+              {
+                "harness": "AGY"
+              },
+              {
+                "harness": "AGY"
+              }
+            ],
+            "quotas": [
+              {
+                "harness": "AGY",
+                "reportedAt": "2026-01-01T00:00:00Z",
+                "usedPercent": 100,
+                "window": "WEEKLY"
+              },
+              {
+                "harness": "AGY",
+                "reportedAt": "2026-01-01T00:00:00Z",
+                "usedPercent": 100,
+                "window": "WEEKLY"
+              },
+              {
+                "harness": "AGY",
+                "reportedAt": "2026-01-01T00:00:00Z",
+                "usedPercent": 100,
+                "window": "WEEKLY"
+              },
+              {
+                "harness": "AGY",
+                "reportedAt": "2026-01-01T00:00:00Z",
+                "usedPercent": 100,
+                "window": "WEEKLY"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.harnesses": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 2,
+                  "min": 2
+                }
+              ]
+            },
+            "$.harnesses[*].harness": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quotas": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 4,
+                  "min": 4
+                }
+              ]
+            },
+            "$.quotas[*].harness": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quotas[*].reportedAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quotas[*].usedPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                },
+                {
+                  "match": "number"
+                },
+                {
+                  "match": "number"
+                },
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.quotas[*].window": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
             "operationId": "listWorkers"
           },
           "qits-trigger": {
@@ -4312,6 +4502,127 @@
               ]
             },
             "$.workers[*].workingAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "listWorkers"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "work.Service.PassQueue"
+          }
+        }
+      },
+      "description": "work.Service.PassQueue: listWorkers at a usage limit",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a worker that waits for quota",
+          "params": {
+            "workerId": "00000000-0000-4000-8000-0000000000a7"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/workspaces/api/workers"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "workers": [
+              {
+                "id": "00000000-0000-4000-8000-0000000000a7",
+                "state": "WORKING",
+                "waitsForQuota": {
+                  "since": "2026-01-01T00:00:00Z",
+                  "until": "2026-01-01T00:00:00Z",
+                  "window": "WEEKLY"
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.workers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.workers[*].id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].waitsForQuota.since": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].waitsForQuota.until": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].waitsForQuota.window": {
               "combine": "AND",
               "matchers": [
                 {

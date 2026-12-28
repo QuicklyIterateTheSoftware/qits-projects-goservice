@@ -2917,6 +2917,9 @@ type WorkQueue struct {
 	// The workers that have not ended, the oldest first.
 	Workers    []WorkQueueWorker   `json:"workers"`
 	NextWorker WorkQueueNextWorker `json:"nextWorker"`
+	// How much of each usage limit of the harnesses' providers is used (qits-5720), with mode OFF
+	// too. Empty while it is not known.
+	Quotas []WorkQueueQuota `json:"quotas"`
 	// The items that can start, in the order they are given out, 50 at most.
 	Next []WorkQueueItem `json:"next"`
 	// How many items can start.
@@ -3045,10 +3048,22 @@ type PlatformWorker struct {
 	// Why it does not start.
 	StartRefusal   *string    `json:"startRefusal"`
 	LastActivityAt *time.Time `json:"lastActivityAt"`
+	// It stopped at a usage limit of its harness's provider and goes on after the reset. Null
+	// when it did not.
+	WaitsForQuota *WorkerQuotaWait `json:"waitsForQuota"`
 	// The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them
 	// to nobody, and they come first in the queue; after a request to end, they are those it had
 	// then.
 	OpenItems []WorkQueueItem `json:"openItems"`
+}
+
+// WorkerQuotaWait is the document's schema.
+type WorkerQuotaWait struct {
+	Since time.Time `json:"since"`
+	// The reset. Null while it is not known.
+	Until *time.Time `json:"until"`
+	// FIVE_HOUR or WEEKLY. Null while it is not known.
+	Window *string `json:"window"`
 }
 
 // CreatePlatformWorker is the document's schema.
@@ -3095,6 +3110,67 @@ type WorkQueueNextWorker struct {
 	// such as no room; also that a living worker has items to come, which takes the next ones
 	// first. Null when only itemsLeft or a lack of waiting items holds it back.
 	Reason *string `json:"reason"`
+}
+
+// QuotaWindow: How long a usage limit counts until it begins anew.
+type QuotaWindow struct{ isQuotaWindow string }
+
+// The values of QuotaWindow. There are no others: the zero QuotaWindow is no value, and is not written.
+var (
+	QuotaWindowFiveHour = QuotaWindow{"FIVE_HOUR"}
+	QuotaWindowWeekly   = QuotaWindow{"WEEKLY"}
+)
+
+// ParseQuotaWindow is the QuotaWindow that s names, or an *apicall.EnumError.
+func ParseQuotaWindow(s string) (QuotaWindow, error) {
+	switch s {
+	case "FIVE_HOUR":
+		return QuotaWindowFiveHour, nil
+	case "WEEKLY":
+		return QuotaWindowWeekly, nil
+	}
+	return QuotaWindow{}, &apicall.EnumError{Enum: "QuotaWindow", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero QuotaWindow.
+func (e QuotaWindow) String() string { return e.isQuotaWindow }
+
+// IsZero reports whether e is no value.
+func (e QuotaWindow) IsZero() bool { return e == QuotaWindow{} }
+
+// MarshalText refuses the zero QuotaWindow.
+func (e QuotaWindow) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "QuotaWindow"}
+	}
+	return []byte(e.isQuotaWindow), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *QuotaWindow) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseQuotaWindow(string(text))
+	return err
+}
+
+// WorkQueueQuota: One usage limit of a harness's provider, as the status lines of its agents
+// said last.
+type WorkQueueQuota struct {
+	Harness AgentHarness `json:"harness"`
+	// The group of models it is for: gemini or 3p for AGY. Null: all models.
+	Group *string `json:"group"`
+	// The workers use it. A limit of the other group of models holds nobody back.
+	Counts bool        `json:"counts"`
+	Window QuotaWindow `json:"window"`
+	// The used share when it was reported. Once resetsAt has passed, nothing was used since then.
+	UsedPercent float64 `json:"usedPercent"`
+	// Null while the provider does not say it, as for a limit that nobody uses.
+	ResetsAt   *time.Time `json:"resetsAt"`
+	ReportedAt time.Time  `json:"reportedAt"`
+	// Until when this limit holds the harness back: no new worker runs it, and its workers get no
+	// new items. Null when it does not.
+	HeldUntil *time.Time `json:"heldUntil"`
+	// Why it does.
+	HeldBecause *string `json:"heldBecause"`
 }
 
 // WorkQueuePassedOver is the document's schema.

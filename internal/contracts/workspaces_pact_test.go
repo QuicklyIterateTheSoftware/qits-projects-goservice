@@ -305,6 +305,27 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return err
 			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker that waits for quota",
+			OperationID: "listWorkers", Client: workspacesClient, Variant: "at a usage limit",
+			Consumes: []string{"workers[].id", "workers[].state", "workers[].waitsForQuota.since", "workers[].waitsForQuota.until", "workers[].waitsForQuota.window"},
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).Workers(ctx, false)
+				if err == nil && (len(got.Workers) != 1 || got.Workers[0].WaitsForQuota == nil || got.Workers[0].WaitsForQuota.Since.IsZero() ||
+					got.Workers[0].WaitsForQuota.Until == nil || got.Workers[0].WaitsForQuota.Window == "") {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a platform that knows its quotas",
+			OperationID: "listQuotas", Client: workspacesClient,
+			Consumes: []string{"quotas[].harness", "quotas[].window", "quotas[].usedPercent", "quotas[].reportedAt", "harnesses[].harness"},
+			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).Quotas(ctx)
+				if err == nil && (len(got.Quotas) == 0 || got.Quotas[0].Harness == "" || got.Quotas[0].Window == "" || got.Quotas[0].ReportedAt.IsZero() || len(got.Harnesses) == 0) {
+					err = fmt.Errorf("read %+v", got)
+				}
+				return err
+			}},
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a platform with room for a worker",
 			OperationID: "createWorker", Client: workspacesClient, Consumes: []string{"id", "name", "state", "createdAt"},
 			Body: []byte(`{"prompt":"Run qits help guide first.","requestKey":"` + technicalID + `","workersPerWorkspace":1}`), BodyType: "application/json",

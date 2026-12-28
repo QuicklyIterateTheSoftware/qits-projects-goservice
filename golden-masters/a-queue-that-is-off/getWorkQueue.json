@@ -22,6 +22,7 @@
     "passedOver": [],
     "reason": "The queue is off, so it creates no worker."
   },
+  "quotas": [],
   "next": [],
   "waiting": 0,
   "heldUp": [],

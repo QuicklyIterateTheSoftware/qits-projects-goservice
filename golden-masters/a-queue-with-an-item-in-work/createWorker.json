@@ -14,5 +14,6 @@
   "leftOver": null,
   "startRefusal": null,
   "lastActivityAt": null,
+  "waitsForQuota": null,
   "openItems": []
 }

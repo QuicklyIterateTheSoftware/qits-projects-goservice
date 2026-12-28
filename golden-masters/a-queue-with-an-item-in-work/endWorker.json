@@ -14,6 +14,7 @@
   "leftOver": null,
   "startRefusal": null,
   "lastActivityAt": "2026-01-01T00:00:00Z",
+  "waitsForQuota": null,
   "openItems": [
     {
       "qualifiedId": "contract-00000001-1",

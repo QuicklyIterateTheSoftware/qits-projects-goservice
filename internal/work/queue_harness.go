@@ -89,14 +89,19 @@ func turnOf(chosen []string, workers []workspaces.Worker, unusable map[string]st
 	return out
 }
 
+const notSignedIn = "it is not signed in"
+
 // unusable is why no worker can run a harness, by harness. One that no container
 // has reported yet is not known to be signed out: the first worker has to start.
-func (s Service) unusable(ctx context.Context) (map[string]string, error) {
+func (s Service) unusable(ctx context.Context, quota quotaState) (map[string]string, error) {
 	list, err := agentconfig.Service{D: s.D}.Capabilities(ctx)
 	out := map[string]string{}
+	for h, held := range quota.held {
+		out[h] = held.why
+	}
 	for _, c := range list {
 		if !c.Shipped && !c.Authenticated {
-			out[c.Harness] = "it is not signed in"
+			out[c.Harness] = notSignedIn
 		}
 	}
 	return out, err
@@ -127,7 +132,8 @@ func (s Service) workersForTurn(ctx context.Context, chosen []string) (workspace
 
 // askTurn is turnOf outside of a pass.
 func (s Service) askTurn(ctx context.Context, chosen []string) (harnessTurn, error) {
-	unusable, err := s.unusable(ctx)
+	now := s.D.Clock().UTC()
+	unusable, err := s.unusable(ctx, s.quotas(ctx, now))
 	if err != nil {
 		return harnessTurn{}, err
 	}
@@ -143,7 +149,6 @@ func (s Service) askTurn(ctx context.Context, chosen []string) (harnessTurn, err
 	if err != nil {
 		return harnessTurn{}, err
 	}
-	now := s.D.Clock()
 	return turnOf(chosen, workers, unusable, memoryOf(stored.Report, now).failures(now)), nil
 }
 
@@ -152,12 +157,19 @@ func (t harnessTurn) refusal() string {
 	if t.next != "" {
 		return ""
 	}
-	names := make([]string, len(t.passed))
+	names, reasons, signedIn := make([]string, len(t.passed)), make([]string, len(t.passed)), false
 	for i, x := range t.passed {
 		names[i] = agentdefaults.HarnessDisplayName(x.Harness.String())
+		reasons[i] = names[i] + ": " + x.Reason
+		signedIn = signedIn || x.Reason != notSignedIn
 	}
-	if len(names) == 1 {
+	switch {
+	case len(names) == 1 && signedIn:
+		return names[0] + ", the only harness chosen for workers, cannot be used: " + t.passed[0].Reason
+	case len(names) == 1:
 		return names[0] + ", the only harness chosen for workers, is not signed in"
+	case signedIn:
+		return "None of the harnesses chosen for workers can be used. " + strings.Join(reasons, "; ")
 	}
 	return "None of the harnesses chosen for workers is signed in: " + strings.Join(names, ", ")
 }
@@ -183,7 +195,8 @@ func (t harnessTurn) shown(open int, set queueSet, why string) apigen.WorkQueueN
 
 // askHarnesses reads which harnesses can be used.
 func (p *queuePass) askHarnesses(ctx context.Context) (err error) {
-	p.unusable, err = p.s.unusable(ctx)
+	p.quota = p.s.quotas(ctx, p.now)
+	p.unusable, err = p.s.unusable(ctx, p.quota)
 	return err
 }
 
@@ -216,10 +229,10 @@ func doesNotStart(w *queueWorker) string {
 
 // comesNext is the page's nextWorker: why says what held back a worker that was due.
 func (p *queuePass) comesNext(why string) apigen.WorkQueueNextWorker {
-	if len(p.next) == 0 || len(p.inWork) > p.set.newWorkerAt {
+	if len(p.next) == 0 || p.busy() > p.set.newWorkerAt {
 		why = ""
 	}
-	if why == "" && len(p.inWork) <= p.set.newWorkerAt {
+	if why == "" && p.busy() <= p.set.newWorkerAt {
 		for _, w := range p.workers {
 			if free := p.set.perWorker - w.had; free > 0 && p.takes(w) {
 				why = fmt.Sprintf("%s has %d of its %d items to come, so it takes the next ones first.", w.Name, free, p.set.perWorker)
@@ -227,7 +240,7 @@ func (p *queuePass) comesNext(why string) apigen.WorkQueueNextWorker {
 			}
 		}
 	}
-	return p.turn().shown(len(p.inWork), p.set, why)
+	return p.turn().shown(p.busy(), p.set, why)
 }
 
 // nextSince is what the page says after the settings changed, until the next pass.

@@ -43,6 +43,9 @@ type Workers struct {
 	Reasons []string
 	// Forced says of each whether it was by force.
 	Forced []bool
+	// Quota is what Quotas answers; QuotasErr fails it.
+	Quota     workspaces.Quotas
+	QuotasErr error
 }
 
 // Set changes the fake under its lock.
@@ -150,6 +153,13 @@ func (w *Workers) EndWorker(_ context.Context, id, reason string, force bool) (w
 		}
 	}
 	return workspaces.Worker{}, &workspaces.WorkerRefused{Status: 404, Message: "Worker not found: " + id}
+}
+
+// Quotas is Quota.
+func (w *Workers) Quotas(context.Context) (workspaces.Quotas, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.Quota, w.QuotasErr
 }
 
 // UsedTokens is of Tokens.

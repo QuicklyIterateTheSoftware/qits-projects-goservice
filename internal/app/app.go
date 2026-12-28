@@ -109,6 +109,8 @@ type Deps struct {
 		// UsedTokens is how many tokens the agent used so far. It rises within a
 		// turn too.
 		UsedTokens(ctx context.Context, id string) (int64, error)
+		// Quotas is how much of the harnesses' usage limits is used.
+		Quotas(ctx context.Context) (workspaces.Quotas, error)
 	}
 	// Assignees finds the users and the agents a work item can be assigned
 	// to; nil finds nobody and says so: every new assignee is a 503.

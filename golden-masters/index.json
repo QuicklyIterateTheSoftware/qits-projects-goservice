@@ -8825,6 +8825,71 @@
       ]
     },
     {
+      "name": "a queue whose quota runs low",
+      "slug": "a-queue-whose-quota-runs-low",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-whose-quota-runs-low/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at",
+              "$.settings.changedAt",
+              "$.workers[*].waitsSince",
+              "$.quotas[*].resetsAt",
+              "$.quotas[*].reportedAt",
+              "$.quotas[*].heldUntil"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text",
+              "$.note",
+              "$.nextWorker.reason",
+              "$.nextWorker.passedOver[*].reason",
+              "$.quotas[*].heldBecause"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "status": 200,
+          "file": "a-queue-whose-quota-runs-low/listWorkers.json",
+          "frozen": {
+            "ids": [
+              "$.workers[*].id",
+              "$.workers[*].openItems[*].holderId"
+            ],
+            "instants": [
+              "$.workers[*].createdAt",
+              "$.workers[*].endingAt",
+              "$.workers[*].lastActivityAt",
+              "$.workers[*].waitsForQuota.since",
+              "$.workers[*].waitsForQuota.until"
+            ],
+            "strings": [
+              "$.workers[*].openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a queue with several harnesses",
       "slug": "a-queue-with-several-harnesses",
       "params": {

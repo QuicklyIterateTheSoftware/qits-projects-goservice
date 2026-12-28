@@ -613,6 +613,13 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   gets none from the queue, only by hand; its free places and its first start keep no other worker back, and it is ended when none of its items is open. `nextWorker` of the page says which is next, after how many items, who was
   passed over, and why one that is due does not come. The model and effort of the surface `project.agent` are for the harness it names:
   another harness runs with its own defaults (qits-workspace-godaemon).
+- **The quota** (qits-5720, `internal/work/queue_quota.go`): each pass reads `GET /workspaces/api/quotas`, how much of each usage limit of a
+  harness's provider is used. A harness is held back by any limit from 90% on until its reset, and by the 5-hour one from 10% on while the used share is
+  not below the elapsed share of its time. It is then passed over with the reason, its workers get no new items from the queue and finish what they have, and
+  one of them without an open item ends when the hold lasts more than an hour. Of Antigravity only the group of models counts that its workers use: of the model
+  of `project.agent`, else of what they reported. `quotas` of the page shows all, also with the queue off. Without an answer nobody is held back.
+- **A worker at a usage limit** (qits-5721; `waitsForQuota` of qits-workspaces, which starts it again after the reset) keeps its items and gets no more. They do not
+  count for the next worker, so that another harness goes on. It is called silent an hour after the reset, or twelve after its stop when the reset is not known.
 - **By hand** anybody who may assign can give a worker more; they count for when the next worker comes.
 - **Workers by hand**, in every mode: `GET` and `POST /projects/api/workers`, `POST /projects/api/workers/{id}/end`. They pass on to
   qits-workspaces, whose refusals and `heldBecause` are handed through, and `worker_by_hand` keeps who did it. The list names
