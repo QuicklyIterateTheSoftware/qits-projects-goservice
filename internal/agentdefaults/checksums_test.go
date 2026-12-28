@@ -68,7 +68,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/QITS_634_DELIVERY_DESK_PROMPT.txt":              "4d8b459e8007df2b5ad91cba184901c906620ba67076a6c149adfd0fad9b1673",
 	"AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt":                          "b6be57e75a30940c260498d71f78ca28533a9a371c1bacfc5a4614ad03ee3147",
 	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
-	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "6766bcf04dcd8d6b8d6020b7ea35bc8a1712ca3c3f68c97a0ab0ff347d85f5ae",
+	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "69b2ef8458c148e720c94870bb23c389aafbb225818bacd5ac1df80b8d96a934",
 	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                            "07d6dbed88ef920246e75bc96422564217e4c7943705573886df1639fa884fa2",
 	"DevelopmentGuideDefaults/AGENT_GUIDE.txt":                            "fabe0c41499e878e31c87ad3bda56e3b2f15ab2312c4463515d6f5d6a0427d74",
 	"DevelopmentGuideDefaults/DESK_GUIDE.txt":                             "eb8b5a7dd18d73e94a75f6de32536335e3c6df2cecdd60a234b7a7b672aa6a4b",
