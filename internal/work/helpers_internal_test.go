@@ -118,7 +118,7 @@ func (u users) Users(context.Context) ([]assignees.Person, error) { return u, ni
 // A reader sees a name, never an id (qits-5075).
 func TestAuthorName(t *testing.T) {
 	const person, agent = "ab9c11c9-0000-4000-8000-000000000001", "01a2a4d6-0000-7000-8000-000000000001"
-	s := Service{D: &app.Deps{Workspaces: adhocOnly{id: agent}, Assignees: &assignees.Directory{Users: users{{Subject: person, Username: "dana"}}}}}
+	s := Service{D: &app.Deps{Assignees: &assignees.Directory{Users: users{{Subject: person, Username: "dana"}}, Agents: foxOnly{id: agent}}}}
 	for author, want := range map[string]string{
 		person: "dana", "dana": "dana", agent: "adhoc-fox", "qits-projects": "qits-projects",
 		"tok-desk-delivery-8273c743-e0bb-4d93-90d4-Z5u0": "desk", "01a2a4d6-0000-7000-8000-000000000002": "",
@@ -131,16 +131,17 @@ func TestAuthorName(t *testing.T) {
 	}
 }
 
-type adhocOnly struct {
-	app.NoWorkspaces
+// foxOnly knows one agent by a name, and every other as the agent of an item.
+type foxOnly struct {
+	assignees.Agents
 	id string
 }
 
-func (a adhocOnly) AdhocAgent(_ context.Context, id string) (*workspaces.AdhocAgent, error) {
+func (a foxOnly) AgentByID(_ context.Context, id string) (*workspaces.LiveAgent, error) {
 	if id != a.id {
-		return nil, nil
+		return &workspaces.LiveAgent{AgentID: id, EntityID: "alpha-7"}, nil
 	}
-	return &workspaces.AdhocAgent{Name: "adhoc-fox"}, nil
+	return &workspaces.LiveAgent{AgentID: id, Name: "adhoc-fox"}, nil
 }
 
 // A refusal names a needed item by its qualified id, or by its id while the

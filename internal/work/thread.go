@@ -140,23 +140,28 @@ func (s Service) authorName(ctx context.Context, projectID, author string) *stri
 		return &name
 	}
 	if uuidShape.MatchString(author) {
-		return s.adhocName(ctx, author)
+		return s.agentName(ctx, author)
 	}
 	return readable(&author)
 }
 
-// adhocName is the name of the ad-hoc agent; nil for another one, and when
-// qits-workspaces does not say.
-func (s Service) adhocName(ctx context.Context, agentID string) *string {
-	if a, err := s.D.Agents().AdhocAgent(ctx, agentID); err == nil && a != nil && a.Name != "" {
-		return &a.Name
+// agentName is the name of a worker, an ad-hoc or another named agent, which it
+// keeps when it has ended; nil for the agent of an item, which has none, and
+// when qits-workspaces does not say.
+func (s Service) agentName(ctx context.Context, agentID string) *string {
+	if s.D.Assignees == nil || s.D.Assignees.Agents == nil {
+		return nil
 	}
-	return nil
+	a, err := s.D.Assignees.Agents.AgentByID(ctx, agentID)
+	if err != nil || a == nil {
+		return nil
+	}
+	return blankToNil(&a.Name)
 }
 
 // creatorName is how people know who created e, whose CreatedBy is set: the
 // item its agent worked on, else authorName. Where that knows only the token of
-// an agent, the ad-hoc agent's name or "an agent": a token says nothing to a
+// an agent, the agent's own name or "an agent": a token says nothing to a
 // reader (qits-5164).
 func (s Service) creatorName(ctx context.Context, e store.Entity) *string {
 	if w := e.CreatedByWorkID; w != nil {
@@ -170,7 +175,7 @@ func (s Service) creatorName(ctx context.Context, e store.Entity) *string {
 		return name
 	}
 	if e.CreatedByAgentID != nil {
-		if n := s.adhocName(ctx, *e.CreatedByAgentID); n != nil {
+		if n := s.agentName(ctx, *e.CreatedByAgentID); n != nil {
 			return n
 		}
 	}

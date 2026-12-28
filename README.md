@@ -489,7 +489,7 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 - **Names, not ids** (qits-5035, `internal/assignees/username.go`): an event's `changedByName` and
   `authorName`, and every text a person or an agent reads, name a person by the username. It comes from
   qits-idp's users, kept for five minutes. A write waits at most 300 ms for it; without an answer the
-  name is null, never an id.
+  name is null, never an id. A worker and another agent with a name go by it, also when they have ended.
 - **Orphaned work** (qits-5036, `internal/assignees/gone.go`, `internal/work/orphans.go`): an item that is
   assigned, is not VERIFIED, DONE or DROPPED, and whose holder is gone: the user is deleted, the agent is
   not ACTIVE any more, or a name without an id is nobody's. `GET /projects/{project}/work/orphaned` lists
