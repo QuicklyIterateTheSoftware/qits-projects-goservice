@@ -12,12 +12,12 @@ require (
 	qits.wohlben.eu/qits-events-golden-masters v0.20261226.133632
 	qits.wohlben.eu/qits-eventstream-golib v0.20261228.41308
 	qits.wohlben.eu/qits-githost-golden-masters v0.20261228.94355
-	qits.wohlben.eu/qits-idp-golden-masters v0.20261228.53330
+	qits.wohlben.eu/qits-idp-golden-masters v0.20261228.175516
 	qits.wohlben.eu/qits-integrations-golib v0.20261228.123716
 	qits.wohlben.eu/qits-observability-golden-masters v0.20261225.61424
 	qits.wohlben.eu/qits-release-golden-masters v0.20261228.103207
-	qits.wohlben.eu/qits-system-golden-masters v0.20261228.155538
-	qits.wohlben.eu/qits-workspaces-golden-masters v0.20261228.91514
+	qits.wohlben.eu/qits-system-golden-masters v0.20261228.175620
+	qits.wohlben.eu/qits-workspaces-golden-masters v0.20261228.184608
 )
 
 require (
