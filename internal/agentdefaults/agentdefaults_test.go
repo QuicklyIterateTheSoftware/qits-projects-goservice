@@ -192,11 +192,11 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 48 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 50 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_5513_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5513 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_5558_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-5558 replaced does not roll forward")
 	}
 	for _, has := range []string{"never dispatch it and ask nobody to resume it", "Skip one with an external/ branch too, also when that branch is live",
 		`message that starts "Desk trigger"`, "only when that hash is another one than the last you read",
@@ -322,6 +322,26 @@ func TestNoTextGivesEachProjectItsOwnDesk(t *testing.T) {
 		for _, not := range []string{"project's delivery desk", "Each project has a delivery desk", "UI builder of this project"} {
 			if strings.Contains(Shipped(key).SystemPrompt, not) {
 				t.Errorf("%s says %q", key, not)
+			}
+		}
+	}
+}
+
+// What an admin agent may, and that its answer is not a person's, is said to
+// both sides (qits-5558).
+func TestTheTextsAboutAdminAgents(t *testing.T) {
+	for name, c := range map[string]struct {
+		text string
+		says []string
+	}{
+		"the admin agent's guide": {AdhocAdmin, []string{"almost wherever", "only when the person asked you to", "a 403", "starting ad-hoc agents, and qits-onboarding",
+			"Never ask for the token of a forge"}},
+		"the desk's brief": {deliveryDesk, []string{"a person resolved one or commented on", `"an admin agent (<name>)"`, "not the owner's word"}},
+	} {
+		said := strings.Join(strings.Fields(c.text), " ")
+		for _, want := range c.says {
+			if !strings.Contains(said, want) {
+				t.Errorf("%s does not say %q", name, want)
 			}
 		}
 	}

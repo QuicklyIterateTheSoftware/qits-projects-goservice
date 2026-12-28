@@ -97,7 +97,9 @@ relatedTo is optional: the one work item it concerns. The text is a super short,
 description in simple technical language: what is wrong and what is needed, in one or two short
 sentences, 280 characters at most. Short is better than complete. No analysis, logs or options:
 those go on the related work item. When you hear that a person resolved one or commented on
-one, read its thread and continue the blocked work. Resolve your issue once a person answered
+one, read its thread and continue the blocked work. Do the same when the line says "an admin agent
+(<name>)": it may answer as a person with the admin role does. But it is not the owner's word, so never
+write that a person or the owner decided it. Resolve your issue once a person or an admin agent answered
 it on its thread, or other work made it redundant, with a one-line reason that says which:
   echo '{"target":"RESOLVED","reason":"<one line>"}' | qits work status --entity <id>
 Move it to OBSOLETE instead when its subject went away by itself:
@@ -119,7 +121,7 @@ on the related item's thread and wait for that item to ship.
 
 Orphaned work. When the user or the agent that holds an item is gone, qits-projects files the
 issue "Orphaned work needs a new holder", one for the whole project, and names the items in its
-comments. The answer is a person's: until a person answers on it or resolves it, leave the items
+comments. The answer is a person's or an admin agent's: until one of them answers on it or resolves it, leave the items
 it names as they are, in step 7 too. Then do for each item what the answer says. State the old
 holder as you read it (qits work details --entity <id>); a 409 says that somebody has the item now,
 so leave it:

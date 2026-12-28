@@ -122,16 +122,16 @@ type staleBranch struct {
 // errStopped ends a sweep that has still an answer.
 var errStopped = errors.New("the sweep ends here")
 
-func (s Service) sweepStale(caller context.Context, dryRun bool, limit int) (staleReport, error) {
-	ctx, stop := context.WithTimeout(caller, sweepTime)
+func (s Service) sweepStale(outer context.Context, dryRun bool, limit int) (staleReport, error) {
+	ctx, stop := context.WithTimeout(outer, sweepTime)
 	defer stop()
 	w := &staleSweep{Service: s, dryRun: dryRun, limit: limit, kept: map[keptReason]int{}, projects: map[string]store.Project{},
 		repos: map[string]staleRepository{}, report: staleReport{DryRun: dryRun, RepositoriesExamined: 0, BranchesExamined: 0,
 			Removed: []apigen.StaleBranch{}, Kept: []apigen.KeptBranchCount{}, Errors: []apigen.StaleBranchError{}, More: false}}
 	err := w.run(ctx)
 	switch {
-	case caller.Err() != nil:
-		return staleReport{}, caller.Err()
+	case outer.Err() != nil:
+		return staleReport{}, outer.Err()
 	case errors.Is(err, errStopped) || err != nil && ctx.Err() != nil:
 		w.report.More = true
 	case err != nil:
@@ -142,7 +142,7 @@ func (s Service) sweepStale(caller context.Context, dryRun bool, limit int) (sta
 			w.report.Kept = append(w.report.Kept, apigen.KeptBranchCount{Reason: reason, Count: int32(n)})
 		}
 	}
-	s.D.Log.Info("looked for stale branches of finished items", "dryRun", dryRun, "examined", w.report.BranchesExamined,
+	s.D.Log.Info("looked for stale branches of finished items", "by", caller.From(ctx).Author(), "dryRun", dryRun, "examined", w.report.BranchesExamined,
 		"removed", len(w.report.Removed), "errors", len(w.report.Errors), "more", w.report.More)
 	return w.report, nil
 }

@@ -8,7 +8,7 @@ package agentdefaults
 var checksums = map[string]string{
 	"AgentSurfaceDefaults/AGENT_DESK_BRIEF.txt":                           "6ebc6cb9367457161719a8bb3e7187d7585e4663a1a39c04e432ac7f7de0c392",
 	"AgentSurfaceDefaults/COMPOSED_RUN_PROMPT.txt":                        "86a42d0f183316a9e3a1e95f8aef277601908240bebbb8f1f240877f5e6b077e",
-	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "0da7f3ffc61cc68cebc9b68b8287113b07523d620940c8954ab43de4f578f96a",
+	"AgentSurfaceDefaults/DELIVERY_DESK_PROMPT.txt":                       "6737f122f297f5b4a37094c70b95d56cf3e58bcbbb5bb9aeb77389c41a9d8fa1",
 	"AgentSurfaceDefaults/PREVIOUS_DELIVERY_DESK_PROMPT.txt":              "7ff87ae20db25c122aab8e3410c22eb52e43d4ef68e6480a820337b8e45f0a3c",
 	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":               "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
 	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":                       "b0336f5e5cb52d0a58fd7cef89586085ac91e656c7478b950e21c9a07e6a5730",
@@ -68,7 +68,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/QITS_634_DELIVERY_DESK_PROMPT.txt":              "4d8b459e8007df2b5ad91cba184901c906620ba67076a6c149adfd0fad9b1673",
 	"AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt":                          "b6be57e75a30940c260498d71f78ca28533a9a371c1bacfc5a4614ad03ee3147",
 	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
-	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "51886c308f4bc8168a232354b13a8cebfaccb7bed5e27e33fc3d637f9751c5a0",
+	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "f88a9a8d7fabb9d30e08ba7f90b85e3218c7392c1e354730567433512d1da4a5",
 	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                            "e23ad0504f431419a41b7c3514020435f60baaf2a107168e29e87260cf07c2cb",
 	"DevelopmentGuideDefaults/AGENT_GUIDE.txt":                            "fabe0c41499e878e31c87ad3bda56e3b2f15ab2312c4463515d6f5d6a0427d74",
 	"DevelopmentGuideDefaults/DESK_GUIDE.txt":                             "eb8b5a7dd18d73e94a75f6de32536335e3c6df2cecdd60a234b7a7b672aa6a4b",
@@ -146,4 +146,5 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/QITS_5423_PREVIOUS_WORKSTATION_GUIDE.txt":   "c4377104701f3a4c375e2dafc1e3681d2fc6825a02ebb2370176a555fa142c78",
 	"AgentSurfaceDefaults/QITS_5423_UI_BUILDER_PROMPT.txt":                "78e166d945ef08c9103dfa24aa202f95a5babc18eb1eaba85426c02647cd4705",
 	"AgentSurfaceDefaults/QITS_5423_COMPOSED_RUN_PROMPT.txt":              "40f97d142bec8a55e9f9d5def29cc81d0f366a24d5a0b5792abc4a3209be7601",
+	"AgentSurfaceDefaults/QITS_5558_PRE_DELIVERY_DESK_PROMPT.txt":         "0da7f3ffc61cc68cebc9b68b8287113b07523d620940c8954ab43de4f578f96a",
 }

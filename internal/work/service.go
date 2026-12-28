@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -156,13 +157,48 @@ func isAgentToken(principal string) bool {
 	return strings.HasPrefix(principal, "tok-") || strings.HasPrefix(principal, "dyn-")
 }
 
+// isAdminAgent: the caller is an agent with qits:admin-agent, no person.
+func isAdminAgent(c caller.Caller) bool { return c.Has(caller.AdminAgent) && !c.IsPerson() }
+
 // approverShown is how a text names who pre-approved an item, of whom only the
-// principal is stored: a person as personShown, an admin agent as one.
+// principal is stored: a person as personShown, an admin agent as one, with its
+// name while it lives, else with the start of its id that its token has.
 func (s Service) approverShown(ctx context.Context, principal string) string {
-	if isAgentToken(principal) {
-		return "An admin agent"
+	if !isAgentToken(principal) {
+		return s.personShown(ctx, principal)
 	}
-	return s.personShown(ctx, principal)
+	name := deref(s.authorName(ctx, "", principal))
+	if name == "" || isAgentToken(name) {
+		start := agentIDStart.FindString(principal)
+		if name = s.D.Assignees.AgentStarting(ctx, start); name == "" {
+			name = start
+		}
+	}
+	return "An admin agent" + inBrackets(name)
+}
+
+// adminAgentShown is how a text for the desk or another agent names the admin
+// agent c: "an admin agent (<name>)", with the start of its id when nobody
+// knows its name. Never a whole id: a reader is shown none.
+func (s Service) adminAgentShown(ctx context.Context, c caller.Caller) string {
+	by := changedBy(c)
+	name := deref(s.assignerName(ctx, c, by))
+	if name == "" || isAgentToken(name) {
+		if name = agentIDStart.FindString(c.Claim(caller.ClaimAgent)); name == "" {
+			name = agentIDStart.FindString(deref(by))
+		}
+	}
+	return "an admin agent" + inBrackets(name)
+}
+
+// agentIDStart is the start of an agent's id, as its token's subject has it.
+var agentIDStart = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}`)
+
+func inBrackets(name string) string {
+	if name == "" {
+		return ""
+	}
+	return " (" + name + ")"
 }
 
 // auditRoot is the id the audit keys a row by: the row itself for a root,

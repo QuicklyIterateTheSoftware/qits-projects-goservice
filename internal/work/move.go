@@ -742,9 +742,9 @@ func (s Service) write(ctx context.Context, q *store.Queries, r *row, to, target
 	if err := auditRow(ctx, q, now, r, r.ID, "UPDATE", by); err != nil {
 		return nil, err
 	}
-	batch := []moved{{r, before}}
+	batch := []moved{{r: r, before: before}}
 	if successor != nil {
-		batch = append(batch, moved{successor, ""})
+		batch = append(batch, moved{r: successor, before: ""})
 	}
 	batch = append(batch, carried...)
 	named := make([]*string, len(batch))
@@ -835,7 +835,7 @@ func (s Service) carry(ctx context.Context, q *store.Queries, r *row, from, to s
 		if err := auditRow(ctx, q, now, n, rootID, "UPDATE", by); err != nil {
 			return nil, err
 		}
-		out = append(out, moved{n, cur})
+		out = append(out, moved{r: n, before: cur})
 	}
 	for id := range dirty {
 		if err := save(ctx, q, t.rows[id].Entity); err != nil {
@@ -1015,23 +1015,29 @@ func oneLine(reason *string) bool {
 }
 
 // requireIssueMove: who resolves an issue or makes it obsolete. An admin agent
-// may what a person may (qits-5558).
+// may what a person may (qits-5558), but always says why: who waits for the
+// answer must not take it for a person's.
 func requireIssueMove(c caller.Caller, target string, reason *string) error {
-	admin := c.IsPerson() || c.Has(caller.AdminAgent)
+	person, adminAgent := c.IsPerson(), isAdminAgent(c)
+	admin := person || adminAgent
+	how := ""
+	if adminAgent {
+		how = ` State it as "reason": {"target":"` + target + `","reason":"<one line>"}.`
+	}
 	switch target {
 	case lifecycle.Resolved:
 		if !admin && !isDeskCaller(c) && !c.Has(caller.System) {
 			return forbidden("Only the delivery desk, a platform service, a person or an admin agent resolves an issue.")
 		}
-		if !admin && !oneLine(reason) {
-			return badRequest("Moving an issue to RESOLVED needs a one-line reason.")
+		if !person && !oneLine(reason) {
+			return badRequest("Moving an issue to RESOLVED needs a one-line reason." + how)
 		}
 	case lifecycle.Obsolete:
 		if !admin && !isDeskCaller(c) {
 			return forbidden("Only the delivery desk, a person or an admin agent makes an issue obsolete.")
 		}
 		if !oneLine(reason) {
-			return badRequest("Moving an issue to OBSOLETE needs a one-line reason.")
+			return badRequest("Moving an issue to OBSOLETE needs a one-line reason." + how)
 		}
 	}
 	return nil
@@ -1100,6 +1106,12 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	res, err := s.move(ctx, archetype, e.ID, "", target, m, d)
 	if err != nil {
 		return Item{}, err
+	}
+	if archetype == apigen.ArchetypeIssue.String() && isAdminAgent(c) {
+		who := s.adminAgentShown(ctx, c)
+		for i := range res.batch {
+			res.batch[i].adminAgent = who
+		}
 	}
 	s.afterMove(ctx, res, m.name)
 	s.hint(e.ProjectID, hints.TopicOf(archetype))

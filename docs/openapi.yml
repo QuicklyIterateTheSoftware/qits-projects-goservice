@@ -3739,8 +3739,8 @@ components:
         reason:
           type: [string, "null"]
           description: "An issue's move only, written on its thread: required and\
-            \ one line with OBSOLETE, and with RESOLVED from the desk or a platform\
-            \ service (qits:system); optional with RESOLVED from a person or an admin agent (the answer).\
+            \ one line with OBSOLETE, and with RESOLVED from the desk, a platform\
+            \ service (qits:system) or an admin agent; optional with RESOLVED from a person (the answer).\
             \ Refused on every other archetype."
     WorkTag:
       type: string

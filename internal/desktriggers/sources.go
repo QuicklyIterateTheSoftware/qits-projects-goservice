@@ -183,8 +183,9 @@ func (workVerified) Render(events []store.DeskTriggerEvent) []string {
 	})
 }
 
-// issueAnswered: a person resolved an issue or commented on it (Java
-// IssueAnsweredSource). An agent's comment does not count, nor does what this
+// issueAnswered: a person or an admin agent resolved an issue or commented on
+// it (Java IssueAnsweredSource). The event's name says when it was an admin
+// agent, so that the desk does not take it for a person (qits-5558). An agent's comment does not count, nor does what this
 // service writes itself, such as the items it names in an issue: a person has
 // yet to answer that.
 type issueAnswered struct{ news }

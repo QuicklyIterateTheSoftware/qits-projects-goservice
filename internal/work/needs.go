@@ -759,11 +759,12 @@ func inVainText(e store.Entity, parts ...string) string {
 		". It does not count as met, so the " + noun + " stays held until its needs are changed."
 }
 
-// tellAllMetByItem tells the holder of an item whose last open need was a work
+// tellMetByItem tells the holder of an item whose last open need was a work
 // item that all is met. An agent hears of each needed item's moves already, so
 // it is told only when the item also waits for something else; a person always.
 // An item that was given back has no holder who would hear of it: the desk does.
-func (s Service) tellAllMetByItem(ctx context.Context, id string) {
+// A note is always told, also while other needs are open.
+func (s Service) tellMetByItem(ctx context.Context, id, note string) {
 	var said *toldComment
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		e, err := q.GetEntityForUpdate(ctx, id)
@@ -771,7 +772,13 @@ func (s Service) tellAllMetByItem(ctx context.Context, id string) {
 			return err
 		}
 		needs, err := needsOf(ctx, q, []string{id})
-		if err != nil || unmet(needs[id]) > 0 {
+		if err != nil {
+			return err
+		}
+		if unmet(needs[id]) > 0 {
+			if note != "" {
+				said, err = s.writeToHolder(ctx, q, e, false, note)
+			}
 			return err
 		}
 		rows, err := q.ListOutsideNeedsOf(ctx, []string{id})
@@ -781,14 +788,18 @@ func (s Service) tellAllMetByItem(ctx context.Context, id string) {
 		untold := slices.ContainsFunc(rows, func(r store.WorkNeedOutside) bool { return r.ToldAt == nil })
 		person := deref(e.AssigneeType) == apigen.AssigneeTypeUser.String() && strings.TrimSpace(deref(e.Assignee)) != ""
 		returned := e.ReturnedAt != nil && blank(e.Assignee)
-		if !returned && (len(rows) > 0 && !untold || len(rows) == 0 && !person) {
+		if note == "" && !returned && (len(rows) > 0 && !untold || len(rows) == 0 && !person) {
 			return nil
 		}
 		now := s.D.Clock()
 		if err := q.SetOutsideNeedsTold(ctx, store.SetOutsideNeedsToldParams{Ids: []string{id}, ToldAt: &now}); err != nil {
 			return err
 		}
-		said, err = s.writeToHolder(ctx, q, e, false, "All that this "+strings.ToLower(e.Archetype)+" waits for is met now.")
+		text := "All that this " + strings.ToLower(e.Archetype) + " waits for is met now."
+		if note != "" {
+			text += " " + note
+		}
+		said, err = s.writeToHolder(ctx, q, e, false, text)
 		return err
 	})
 	if err != nil {

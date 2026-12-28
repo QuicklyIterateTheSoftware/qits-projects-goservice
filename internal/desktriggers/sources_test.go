@@ -72,6 +72,27 @@ func TestIssueAnswered(t *testing.T) {
 	}
 }
 
+// The desk reads that an admin agent answered an issue, not a person (qits-5558).
+func TestAnIssueAnsweredByAnAdminAgent(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "qits")
+	issue := entry("p1", "ISSUE", "RESOLVED", "OPEN", 3)
+	issue["changedBy"], issue["changedByName"] = "tok-workspace-admin-agent-x", "an admin agent (red-fox)"
+	f.on("EntityTransitioned", map[string]any{"entities": []map[string]any{issue}})
+	f.on("EntityCommented", map[string]any{"commentId": "", "entityId": "e-3", "projectId": "p1", "archetype": "ISSUE", "number": 3, "title": "T",
+		"author": "tok-workspace-admin-agent-x", "authorName": "an admin agent (red-fox)", "changedBy": "tok-workspace-admin-agent-x"})
+	got := strings.Join(f.said("p1"), "\n")
+	for _, want := range []string{"issue-answered qits-3 (T; resolved by an admin agent (red-fox))", "issue-answered qits-3 (T; comment from an admin agent (red-fox))"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+	line := f.source("issue-answered").Render([]store.DeskTriggerEvent{{ItemRef: "qits-3", Label: new("T; resolved by an admin agent (red-fox)")}})
+	if len(line) != 1 || line[0] != "Issue answered: qits-3 (T), resolved by an admin agent (red-fox)" {
+		t.Error(line)
+	}
+}
+
 // desk-mentioned: a comment that mentions @desk, from a person or an agent.
 func TestDeskMentioned(t *testing.T) {
 	f := setup(t)

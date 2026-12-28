@@ -253,10 +253,16 @@ func (s Service) announceComment(ctx context.Context, c caller.Caller, e store.E
 	slug := s.slugOf(ctx, e.ProjectID)
 	s.tellTheAgent(ctx, c, e, slug, root, written, authorWork)
 	needers := neededBy(ctx, s.q(), e.ID)
+	authorName := s.assignerName(ctx, c, by)
+	if e.Archetype == apigen.ArchetypeIssue.String() && isAdminAgent(c) {
+		// The desk takes a comment on an issue for a person's answer.
+		who := s.adminAgentShown(ctx, c)
+		authorName = &who
+	}
 	s.D.Publisher().Publish(ctx, events.NameEntityCommented, cm.CreatedAt, events.EntityCommented{
 		CommentID: cm.ID, EntityID: e.ID, RootEntityID: &root, RootQualifiedID: s.rootQualified(ctx, slug, e, root), ProjectID: s.slugOrID(ctx, e.ProjectID),
 		Archetype: e.Archetype, Number: e.Number, Title: e.Title, Author: author,
-		AuthorName: s.assignerName(ctx, c, by), AuthorAgentOf: written.AuthorAgentOf, ChangedBy: by,
+		AuthorName: authorName, AuthorAgentOf: written.AuthorAgentOf, ChangedBy: by,
 		QualifiedID: qualify(slug, e.Number), ChangedByName: s.userName(ctx, by), Mentions: refs.Mentions(body),
 		CommentedAt: events.Instant(cm.CreatedAt), NeededBy: needers, NeededByQualifiedIDs: s.neededByQualified(ctx, needers),
 	})

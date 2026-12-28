@@ -314,6 +314,10 @@ func TestStatusDeskSchedules(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.refused(403, "The delivery desk may write only the entities of its own project.", "POST", "/work/alpha-1/status", other, target("READY_FOR_DEV"))
+	// The desk as it runs has qits:desk-admin too, which is no admin's role (qits-5558).
+	real := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "desk-delivery"}, "qits:agent", "qits:desk", "qits:desk-admin")
+	f.refused(409, no+criteria+"; PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; test-subject is a machine credential —"+
+		" the delivery desk schedules only under front_desk.delivery.start_refined", "POST", "/work/alpha-1/status", real, target("READY_FOR_DEV"))
 	f.refused(409, no+criteria+"; PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; test-subject is a machine credential —"+
 		" the delivery desk schedules only under front_desk.delivery.start_refined", "POST", "/work/alpha-1/status", desk, target("READY_FOR_DEV"))
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.alpha); err != nil {
@@ -344,7 +348,9 @@ func TestStatusDeskSchedules(t *testing.T) {
 // answers, and it is written down as itself.
 func TestStatusAdminAgentIsAPersonsEqual(t *testing.T) {
 	f, ws, _ := dispatching(t)
-	const fox, token = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e", "tok-workspace-admin-agent-x"
+	const fox, token = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e", "tok-workspace-admin-agent-01a2a244-8fc2-7585-9XYZ"
+	h := f.holders()
+	h.AddAgent(workspaces.LiveAgent{AgentID: fox, Name: "red-fox", Kind: "ADHOC", ProjectSlug: "alpha"})
 	ws.AdhocErr = errors.New("down")
 	as := func(roles ...string) string {
 		return f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": fox, "context_kind": "workspace-admin",
@@ -404,7 +410,7 @@ func TestStatusAdminAgentIsAPersonsEqual(t *testing.T) {
 	if by := f.row(id, "pre_approved_by"); by != token {
 		t.Fatalf("pre-approved by %v", by)
 	}
-	if turn := fmt.Sprintf("%+v", ws.Dispatches[1]); !strings.Contains(turn, "An admin agent pre-approved it") || strings.Contains(turn, "A person pre-approved") {
+	if turn := fmt.Sprintf("%+v", ws.Dispatches[1]); !strings.Contains(turn, "An admin agent (red-fox) pre-approved it") || strings.Contains(turn, "A person pre-approved") {
 		t.Fatal(turn)
 	}
 	f.move(200, reported, f.admin, target("REFINED"))
@@ -526,8 +532,11 @@ func TestStatusIssuesBlocksAndNeeds(t *testing.T) {
 	if p := f.payload(1); p["author"] != "tok-admin-agent" {
 		t.Fatalf("resolved by: %v", p)
 	}
-	f.move(200, newIssue(), adminAgent, target("RESOLVED"))
-	f.refused(400, "Moving an issue to OBSOLETE needs a one-line reason.", "POST", "/work/"+iq+"/status", adminAgent, target("OBSOLETE"))
+	// Other than a person it always gives its reason, and is told how.
+	for _, to := range []string{"RESOLVED", "OBSOLETE"} {
+		f.refused(400, "Moving an issue to "+to+` needs a one-line reason. State it as "reason": {"target":"`+to+`","reason":"<one line>"}.`,
+			"POST", "/work/"+newIssue()+"/status", adminAgent, target(to))
+	}
 	f.move(200, newIssue(), adminAgent, map[string]any{"target": "OBSOLETE", "reason": "Gone."})
 
 	// A move clears an explicit block and says so; a met need is announced.

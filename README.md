@@ -897,7 +897,10 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
 - **An admin agent** (`qits:admin-agent`) is the equal of a person with `qits:admin` (owner, 2026-12-27, qits-5558;
   `mover.adminAgent`): it schedules any item, its own too, closes a parent or a condition to DONE, settles and edits
   issues, gives up branches and deletes images, in every project. Every record names it by its token's subject, as it
-  names any agent, and a pre-approval it gave is shown as "An admin agent".
+  names any agent, and a pre-approval it gave is shown as "An admin agent (<name>)", with the start of its id when the
+  name is not known. An issue it resolves meets the needs on it, and the desk and the holder of each waiting item are told
+  "resolved by an admin agent (<name>)": `changedByName` of that `EntityTransitioned` and `authorName` of its comments on
+  an issue say so. It must give the one-line reason that a person may leave out.
 - **The platform's UI builder** (qits-5404) works on the screens of every project with a token whose `project` claim
   is the id of `qits` (`caller.IsPlatformNamedAgent`): `qits:agent` without a wider role and without
   `qits:desk` and `qits:desk-admin`, of the `context_kind` `named-agent`. In every project it reads, comments, adds
