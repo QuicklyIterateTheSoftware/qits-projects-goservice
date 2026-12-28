@@ -156,9 +156,9 @@ func tagsSchema() *ojson.Map {
 	return ojson.New().Set("type", "array").
 		Set("items", ojson.New().Set("type", "string").Set("enum", lifecycle.Tags)).
 		Set("description", "The work's tags, the whole set: RESERVED_FOR_HUMAN — the work cannot be completed by an"+
-			" agent and a person has to do it (say why in the description); no agent is"+
-			" dispatched onto it. CONDITION — a condition other work waits for, not work of its"+
-			" own (say what closes it in the description); no agent is dispatched onto it, and a"+
+			" agent and a person has to do it (say why in the description); no agent"+
+			" works on it. CONDITION — a condition other work waits for, not work of its"+
+			" own (say what closes it in the description); no agent works on it, and a"+
 			" person or an agent moves its status. Editable at every status, outside every scope"+
 			" freeze; an empty array or null clears them.")
 }
@@ -194,7 +194,7 @@ func needsSchema() *ojson.Map {
 		Set("description",
 			"What this work waits for, the whole list, each entry of one kind: a work item of any project and"+
 				" the status it must reach (item, status), a release request (releaseRequest), a branch (repository,"+
-				" branch, project) or a date (at). The desk and the dispatch hold the item at"+
+				" branch, project) or a date (at). The desk and the queue hold the item at"+
 				" REFINED and READY_FOR_DEV while a need is unmet, and its holder is told when the last one is"+
 				" met. A need that can no longer be met still counts as unmet. Editable at every status, outside"+
 				" every scope freeze; an empty array or null clears them. A need may not name the"+

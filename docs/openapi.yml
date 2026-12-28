@@ -474,9 +474,9 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/DispatchPhases"
-          description: "What a dispatch press (dispatchWork) runs from each status,\
-            \ keyed by every status in lifecycle order. Empty for a kind a dispatch\
-            \ runs no phases on: a feature, a task and an issue."
+          description: "The phases an agent runs from each status, keyed by every\
+            \ status in lifecycle order. Empty for a kind without phases: a feature,\
+            \ a task and an issue."
     DesignAsStored:
       type: object
       required: [id, title, sourceRoute, htmlBytes, truncated, version, createdBy, createdAt,
@@ -543,7 +543,7 @@ components:
           type: string
           description: "The source that admitted it: wait, work-verified, approval-needed,\
             \ desk-mentioned, issue-answered, request-failed, target-oom-killed, request-stalled,\
-            \ agent-idle, verified-unshipped, wait-broken, dialog-open or capacity-opened"
+            \ agent-idle, verified-unshipped, wait-broken or dialog-open"
         itemRef:
           type: string
           description: "The item as the desk is shown it, e.g. qits-1580. For wait: what the wait was about,\
@@ -703,25 +703,19 @@ components:
       properties:
         success:
           type: boolean
-    DispatchMode:
-      type: string
-      enum:
-      - FLOW
-      - PHASE
     DispatchPhase:
       type: object
       required: [phase, from, enters, endsIn]
       properties:
         phase:
           type: string
-          description: "The phase's word: refine, implement or verify — the word dispatchWork\
-            \ answers in phase."
+          description: "The phase's word: refine, implement or verify."
         from:
           type: string
           description: The status the phase runs from.
         enters:
           type: [string, "null"]
-          description: "The status the platform moves the entity into when the phase\
+          description: "The status the entity is moved into when the phase\
             \ starts (READY_FOR_DEV to IMPLEMENTING, IMPLEMENTED to VERIFYING). Null\
             \ where it moves nothing."
         endsIn:
@@ -736,15 +730,14 @@ components:
           oneOf:
           - $ref: "#/components/schemas/DispatchPhase"
           - type: "null"
-          description: "The one phase a PHASE press runs, which is also the first\
-            \ phase of a FLOW press. Null where a press starts nothing (VERIFIED,\
-            \ DONE, DROPPED)."
+          description: "The phase that is due at this status. Null where none is\
+            \ (REFINED, VERIFIED, DONE, DROPPED)."
         flow:
           type: array
           items:
             $ref: "#/components/schemas/DispatchPhase"
-          description: "The phases a FLOW press runs, in order, until a status starts\
-            \ no phase. Empty where a press starts nothing. A block stops a flow early."
+          description: "Every phase from this status on, in order. Empty where none\
+            \ is left."
     DnsSpec:
       type: object
       required: [domain, type, value]
@@ -847,68 +840,6 @@ components:
         blockedBy:
           type: string
           description: Who set the explicit block; absent otherwise
-    EntityDispatchDto:
-      type: object
-      required: [qualifiedId, archetype, phase, mode, agentId, workspaceRowId,
-        repositoryName, branch, fresh, agentLaunch, assignee]
-      properties:
-        qualifiedId:
-          type: string
-          description: "The qualified id of the dispatched work item (qits-100)."
-        archetype:
-          type: string
-        phase:
-          type: string
-        mode:
-          $ref: "#/components/schemas/DispatchMode"
-        agentId:
-          type: string
-        workspaceRowId:
-          type: [integer, "null"]
-          format: int64
-        repositoryName:
-          type: string
-          description: "The repository's name."
-        branch:
-          type: string
-        fresh:
-          type: boolean
-        agentLaunch:
-          type: [string, "null"]
-        assignee:
-          type: [string, "null"]
-    EntityDispatchStateDto:
-      type: object
-      required: [qualifiedId, archetype, status, nextPhase, blocked, dispatchable, mode,
-        preApprovedBy]
-      properties:
-        qualifiedId:
-          type: [string, "null"]
-          description: "The item's qualified id, <projectSlug>-<n>."
-        archetype:
-          type: string
-        status:
-          type: string
-        nextPhase:
-          type: [string, "null"]
-        blocked:
-          type: boolean
-        dispatchable:
-          type: boolean
-        mode:
-          oneOf:
-          - $ref: "#/components/schemas/DispatchMode"
-          - type: "null"
-        preApprovedBy:
-          type: [string, "null"]
-        blockSource:
-          type: string
-        blockReason:
-          type: string
-        blockedBy:
-          type: string
-        waitingOn:
-          type: string
     EntityProperty:
       type: string
       enum:
@@ -1249,7 +1180,7 @@ components:
       properties:
         variant:
           type: string
-          description: "workstation, agent, desk, refinement, project-agent or adhoc"
+          description: "workstation, desk, refinement, project-agent or adhoc"
         detected:
           type: boolean
           description: True when the variant was chosen from the caller's credential.
@@ -2181,7 +2112,7 @@ components:
         surface:
           type: string
     ProjectWorkWorkspaces:
-      description: "The workspaces a dispatch stood on each of a project's tickets\
+      description: "The workspaces of the agents on each of a project's tickets\
         \ and epics: one entry per entity that has any, in the project listing's tree\
         \ order."
       type: object
@@ -3032,9 +2963,9 @@ components:
           items:
             $ref: "#/components/schemas/WorkTag"
           description: "The work's tags, on every archetype: RESERVED_FOR_HUMAN marks\
-            \ work an agent cannot complete — a person does it, and no agent is dispatched\
-            \ onto it. CONDITION marks a condition other work waits for, not work\
-            \ of its own; no agent is dispatched onto it."
+            \ work an agent cannot complete — a person does it, and no agent works\
+            \ on it. CONDITION marks a condition other work waits for, not work\
+            \ of its own; no agent works on it."
         relatedTo:
           type: string
           description: "An issue's one related work item, of any project, by qualified\
@@ -3059,36 +2990,6 @@ components:
       properties:
         success:
           type: boolean
-    WorkDispatchAnswer:
-      description: The dispatch a press made.
-      type: object
-      required: [dispatch]
-      properties:
-        dispatch:
-          $ref: "#/components/schemas/EntityDispatchDto"
-    WorkDispatchRequest:
-      description: Which of the two dispatch actions to press.
-      type: object
-      required: [mode]
-      properties:
-        mode:
-          # Taken in any case, and refused in the service's own words.
-          x-qits-raw: true
-          type: string
-          enum: [FLOW, PHASE]
-          description: "FLOW (every phase from here on) or PHASE (the next one only), in any case."
-        rule:
-          type: string
-          description: "The delivery desk's rule the press is made under (backlog-order, start-refined,
-            resume-orphaned; the older backlog-newest-first is still accepted). Required for the
-            desk; the service ignores it for anyone else."
-    WorkDispatchState:
-      description: What a press would start now.
-      type: object
-      required: [state]
-      properties:
-        state:
-          $ref: "#/components/schemas/EntityDispatchStateDto"
     WorkDossier:
       description: "A work entity's dossier pages, in position order."
       type: object
@@ -3228,7 +3129,7 @@ components:
       - version
     WorkEntityWorkspaces:
       type: object
-      description: The workspaces a dispatch stood on one ticket's or epic's branch.
+      description: The workspaces of the agents on one ticket's or epic's branch.
       required: [qualifiedId, workspaces]
       properties:
         qualifiedId:
@@ -3681,9 +3582,9 @@ components:
             $ref: "#/components/schemas/WorkTag"
           description: "The work's tags, on every archetype, the whole set: RESERVED_FOR_HUMAN\
             \ marks work an agent cannot complete — a person does it and moves its\
-            \ status by hand, and no agent is dispatched onto it (say why in the description).\
+            \ status by hand, and no agent works on it (say why in the description).\
             \ CONDITION marks a condition other work waits for, not work of its own\
-            \ (say what closes it in the description); no agent is dispatched onto\
+            \ (say what closes it in the description); no agent works on\
             \ it. Editable at every status, outside every scope freeze; an empty array\
             \ or null clears them. An unknown tag is a 400 naming the legal ones.\
             \ A transition never changes them."
@@ -3792,7 +3693,7 @@ components:
       - RESERVED_FOR_HUMAN
       - CONDITION
     WorkWorkspaces:
-      description: The workspaces a dispatch stood on a work entity's branch.
+      description: The workspaces of the agents on a work entity's branch.
       type: object
       required: [workspaces]
       properties:
@@ -7394,7 +7295,7 @@ paths:
       description: "The project's orphaned work, the newest change first: every item that is assigned,
         is not VERIFIED, DONE or DROPPED, and whose holder is gone. A user is gone once deleted, an
         agent once removed; a stopped agent still holds its work. A name without an id is nobody's,
-        unless it is one user's or one live agent's name, or the token of an agent dispatched onto the
+        unless it is one user's or one live agent's name, or the token of an agent started for the
         item that still lives. An item with an open branch external/<id> or external/<id>-... is held by
         whoever works there, so it is left out; a branch is open until it is live, withdrawn or given up.
         Each item is as the work list shows it, with holderGoneSince: when the platform first saw that
@@ -7477,7 +7378,7 @@ paths:
     get:
       summary: The workspaces naming every ticket and epic of a project
       description: "For each of the project's tickets and epics, in every status,\
-        \ every workspace a dispatch stood on its branch, live and resolved alike,\
+        \ every workspace of an agent on its branch, live and resolved alike,\
         \ each with its status: one entry per entity that has any, naming it by id\
         \ and qualified id, in the project listing's tree order. An entity with no\
         \ workspaces has no entry; the list is empty when qits-workspaces cannot be\
@@ -9070,12 +8971,11 @@ paths:
         - qits:desk
   /projects/api/work/archetypes:
     get:
-      summary: "The archetype registry: properties, lifecycles, legal moves and dispatch\
-        \ phases"
+      summary: "The archetype registry: properties, lifecycles, legal moves and phases"
       description: "Every archetype's declaration, read off the registry and the state\
         \ machine the doors enforce: what it requires and permits, its lifecycle,\
         \ the legal moves out of each status (transitions, each naming the quality\
-        \ gates it has to pass) and what a dispatch press runs from each status (phases)."
+        \ gates it has to pass) and the phases an agent runs from each status (phases)."
       operationId: listWorkArchetypes
       responses:
         "200":
@@ -9654,7 +9554,7 @@ paths:
         \ block; waiting=false clears it. A frame naming waitingOn (a declared wait's\
         \ label) derives no block: the entity reads waitingOn instead. Ignored for\
         \ a status that starts no phase, a feature or a task, and a frame older than\
-        \ the entity's last activity. Never refuses a dispatch."
+        \ the entity's last activity. "
       operationId: reportWorkAgentWaiting
       parameters:
       - name: qualifiedId
@@ -10759,161 +10659,6 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:desk
-  /projects/api/work/{qualifiedId}/dispatch:
-    get:
-      summary: What a dispatch press would start now
-      description: "The entity's status, the phase a press would start (or null),\
-        \ whether it is blocked and dispatchable, and the mode the last press recorded.\
-        \ The path names the entity by qualified id or UUID."
-      operationId: getWorkDispatch
-      parameters:
-      - name: qualifiedId
-        description: "The work item: its qualified id (qits-100) or its id."
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: The dispatch state
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkDispatchState"
-        "403":
-          description: An agent or desk reading another project's item
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "404":
-          description: "NO_SUCH_ENTITY: no entity with this id"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "401":
-          description: Not Authorized
-      tags:
-      - Work Dispatch Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:agent
-    post:
-      summary: Put an agent on an epic or a ticket
-      description: mode PHASE runs the one phase the entity's status starts; mode
-        FLOW runs that phase and the ones after it until a status starts none. The
-        path names the entity by qualified id (<projectSlug>-<n>) or UUID.
-      operationId: dispatchWork
-      x-qits-action:
-        version: 1
-        command: work dispatch
-        summary: "Put an agent on an epic or a ticket: the Dispatch and Run the next phase buttons of the
-          item's page."
-        notes:
-        - "--mode FLOW runs the phase the item's status starts and every phase after it, until a
-          status starts none. --mode PHASE runs that one phase, then stops. A machine at REFINED
-          waits for a person or an admin agent to move it to READY_FOR_DEV, unless it is the platform's delivery desk and
-          the project qits lets it start refined items, which holds for the items of every project
-          (`qits projects delivery --project qits` shows whether it may)."
-        - "It prints the item, the mode, the phase started, the agent's branch and the assignee."
-        - "Pressing takes qits:admin, qits:admin-agent, or the platform's delivery desk, which names the rule it
-          presses under; a plain agent is answered HTTP 403."
-        - "The service refuses a status that starts no phase, a feature or a task, a blocked item,
-          an item at REFINED or READY_FOR_DEV whose needs are not all met, or a project with no
-          wrapper (HTTP 409), and says why."
-        - "Refusals: 400 a mode it does not know, 403 your roles, 404 an item it does not know, 409
-          an item no phase can start from."
-        examples:
-        - "qits work --entity qits-100 dispatch --mode flow"
-        - "qits work dispatch --entity qits-100 --mode PHASE -o json"
-        - "qits work --entity qits-100 dispatch --mode FLOW --rule backlog-order"
-        args:
-          qualifiedId: { option: --entity }
-          body.mode: {}
-          body.rule: {}
-        output:
-          columns: [dispatch.qualifiedId, dispatch.mode, dispatch.phase, dispatch.branch, dispatch.assignee]
-      parameters:
-      - name: qualifiedId
-        description: "The work item: its qualified id (qits-100) or its id."
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/WorkDispatchRequest"
-        required: true
-      responses:
-        "200":
-          description: The dispatch made
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkDispatchAnswer"
-        "400":
-          description: "A missing or unknown mode, or a delivery desk naming no rule"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "403":
-          description: "A desk that is not the platform's reaching for another project's item, or a\
-            \ qits:desk-admin token without qits:desk"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "404":
-          description: "NO_SUCH_ENTITY: no entity with this id"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "409":
-          description: "A status that starts no phase, a feature or a task, a blocked\
-            \ entity, a refine press on an item with an open refinement room, a project\
-            \ with no wrapper; for the delivery desk also its loop off, an item of\
-            \ its project waiting for a workspace, or no target able to grant a workspace\
-            \ lease"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "401":
-          description: Not Authorized
-        "413":
-          description: "The body is larger than 64 MiB"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "502":
-          description: "A service this one needs failed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "503":
-          description: "A service this one needs is not there"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      tags:
-      - Work Dispatch Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:desk
   /projects/api/work/{qualifiedId}/dossier:
     get:
       summary: Read a work entity's dossier
@@ -11922,7 +11667,7 @@ paths:
   /projects/api/work/{qualifiedId}/workspaces:
     get:
       summary: The workspaces naming a work entity
-      description: "Every workspace a dispatch stood on the entity's branch, live\
+      description: "Every workspace of an agent on the entity's branch, live\
         \ and resolved alike, each with its status; empty when qits-workspaces cannot\
         \ be asked. The path names the entity by qualified id (<projectSlug>-<n>)\
         \ or UUID."
@@ -12027,16 +11772,16 @@ x-qits-action-groups:
     - "list shows a project's items, details shows one with its comments and children, create files
       one, update edits its fields, replace writes its whole state, transition reshapes it into
       another archetype, status moves it along its lifecycle, block and unblock flag that its phase
-      cannot go on, rank moves it above or below a sibling, delete removes it, dispatch puts an
-      agent on it, and comment writes to its thread."
+      cannot go on, rank moves it above or below a sibling, delete removes it, and comment
+      writes to its thread."
     - "An epic's or a ticket's dossier (dossier), its refinement room itself (refinement: open,
       show, discard) and the HTML designs of a refinement (design) are here too."
     - "An item can need other items: \"needs\" names each one and the status it must reach, such as
       qits-1897 at VERIFIED. It can also need a release request ({\"releaseRequest\":\"qits-ci-service-rr-12\"},
       met at FINALIZED), a branch ({\"repository\":\"qits-ci-service\",\"branch\":\"ticket/qits-12\"}, met when it
       is live) and a date ({\"at\":\"2026-12-25T11:34:00Z\"}, with its zone, met when it has passed). An
-      item, a request or a branch may be of another project; name a branch's with \"project\". An item whose needs are
-      not all met is not dispatched from REFINED or READY_FOR_DEV. Its holder is told when the last one is
+      item, a request or a branch may be of another project; name a branch's with \"project\". The queue gives out no item
+      at REFINED or READY_FOR_DEV whose needs are not all met. Its holder is told when the last one is
       met. A need whose request was withdrawn or whose branch was dropped can no longer be met: it is shown
       so, the holder and the desk are told, and it still holds the item. create and update write the whole
       list, like tags."

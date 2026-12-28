@@ -33,23 +33,6 @@ func TestAnAgentIsItsItemsByItsQualifiedID(t *testing.T) {
 		t.Errorf("the project's: %v", got)
 	}
 
-	// Pressed again, the running agent is found: the dispatch names the
-	// item, and the phase is handed to it.
-	f.set(id, "status", "READY_FOR_DEV")
-	ws.Made = workspaces.Dispatched{AgentID: testkit.AgentID, AgentLaunch: text("SKIPPED_RUNNING")}
-	f.press(200, q, "FLOW", f.admin)
-	if len(ws.Dispatches) != 1 || ws.Dispatches[0].Subject.WorkID != id || ws.Dispatches[0].Subject.QualifiedID != q {
-		t.Errorf("dispatched %+v", ws.Dispatches)
-	}
-	if turns := ws.Turns(); len(turns) != 1 || turns[0].WorkID != id || turns[0].QualifiedID != q {
-		t.Errorf("handed on: %+v", turns)
-	}
-	// It holds the project's slot.
-	r, err := work.Service{D: f.env.Deps}.Slots(context.Background(), f.alpha, "")
-	if err != nil || len(r.Running) != 1 || r.Running[0].ID != id || r.RunningAgentIDs[0] != testkit.AgentID {
-		t.Errorf("running: %+v %v", r, err)
-	}
-
 	for _, items := range ws.Asked {
 		for _, i := range items {
 			if i.ID == "" || i.QualifiedID == "" {

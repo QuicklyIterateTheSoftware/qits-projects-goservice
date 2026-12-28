@@ -269,7 +269,8 @@ func TestWaitBroken(t *testing.T) {
 // dialog-open: one line for each dialog that an agent stands at, under its work item when known, else
 // under its name (qits-5596).
 func TestDialogOpen(t *testing.T) {
-	f, _, _ := slotted(t)
+	f := setup(t)
+	f.project("p1", "qits")
 	f.item("e-1", 4, "IMPLEMENTING", false)
 	attention := func(fields map[string]any) {
 		event := map[string]any{"agentId": "agent-0123456789", "projectSlug": "qits", "projectId": "qits", "code": "DIALOG_OPEN",
@@ -317,7 +318,8 @@ func TestTheWorkspacesEventsNameThingsReadably(t *testing.T) {
 		"unknown":   {"workQualifiedId": "qits-99", "projectSlug": "qits"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f, _, _ := slotted(t)
+			f := setup(t)
+			f.project("p1", "qits")
 			f.item("e-1", 4, "IMPLEMENTING", false)
 			event := func(fields map[string]any) map[string]any {
 				for k, v := range ids {
@@ -327,14 +329,13 @@ func TestTheWorkspacesEventsNameThingsReadably(t *testing.T) {
 			}
 			f.on("DeskWaitClosed", event(map[string]any{"waitId": "w-1", "label": "ci", "state": "MATCHED"}))
 			f.on("AgentWaitClosed", event(map[string]any{"agentId": "agent-1", "waitId": "w-2", "state": "BROKEN", "label": "ci"}))
-			f.on("AgentObsolete", event(map[string]any{"agentId": "agent-2"}))
 			got := strings.Join(f.said("p1"), "\n")
-			for _, line := range []string{"w-1", "wait-broken qits-4 ", "capacity-opened qits-4 "} {
+			for _, line := range []string{"w-1", "wait-broken qits-4 "} {
 				if want := name != "unknown" || line == "w-1"; strings.Contains(got, line) != want {
 					t.Errorf("%q is said: %v\n%s", line, !want, got)
 				}
 			}
-			if name == "unknown" && (!strings.Contains(got, "wait-broken agent agent-1 ") || !strings.Contains(f.log.String(), "does not know")) {
+			if name == "unknown" && !strings.Contains(got, "wait-broken agent agent-1 ") {
 				t.Errorf("an unknown item: %s", got)
 			}
 		})
@@ -419,7 +420,6 @@ func TestTheLines(t *testing.T) {
 		"target-connectivity": {"r", "online since 10:00Z", twice("Target r online since 10:00Z", "Target s")},
 		"connection-suggested": {"suggestion r", "A", twice("Direct connection suggested: accept or dismiss it with `POST "+nodes+"r/accept` or `/dismiss`: A",
 			"Direct connection suggested: accept or dismiss it with `POST "+nodes+"s/accept` or `/dismiss`: ")},
-		"capacity-opened": {"r", "A", twice("Slot opened; your brief says what may get an agent of its own: r (A)", "Slot opened; your brief says what may get an agent of its own: s")},
 		"approval-needed": {"r", "waits on A: b", twice("Needs your approval: r (A: b)", "Needs your approval: s")},
 		"request-failed":  {"r", "FAILED: A", twice("Failed: r (FAILED: A)", "Failed: s")},
 		"request-stalled": {"r", "READY for 1h 0m", twice("Stopped moving: r (READY for 1h 0m)", "Stopped moving: s")},

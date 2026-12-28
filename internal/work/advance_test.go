@@ -21,71 +21,21 @@ func last(said []string) string {
 	return said[len(said)-1]
 }
 
-// A FLOW run moved on hands its agent the next phase, and once spoken
-// starts it (Java PhaseAdvance.handOff); a PHASE run, an item with no
-// agent, or a project with no wrapper starts nothing.
-func TestTheNextPhaseIsHandedOn(t *testing.T) {
+// A moved item is handed to nobody and starts no phase, also with an agent of
+// its own on it: whoever holds it moves it on (qits-5425).
+func TestAMovedItemIsHandedToNobody(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	tk := f.ticket("alpha", "Fix it")
 	id, q := f.idOf(tk), str(tk, "qualifiedId")
-	branch := "`ticket/" + q + "`"
-	for _, c := range []struct {
-		outcome, detail, said, status string
-	}{
-		{workspaces.Delivered, "", "Started the verify phase: the agent working in the workspace on " + branch + " was told.", "VERIFYING"},
-		{workspaces.Launched, "", "Started the verify phase: no agent was running in the workspace on " + branch + ", so one was launched to take it.", "VERIFYING"},
-		{workspaces.Resumed, "", "Started the verify phase: the agent on " + branch + " had stopped, so it was resumed to take it.", "VERIFYING"},
-		{workspaces.CouldNot, "socket closed", "Could not start the verify phase: socket closed. The ticket is IMPLEMENTED and nothing is running on it.", "IMPLEMENTED"},
-		{workspaces.CouldNot, "", "Could not start the verify phase. The ticket is IMPLEMENTED and nothing is running on it.", "IMPLEMENTED"},
-	} {
-		f.set(id, "status", "IMPLEMENTING")
-		ws.Outcome, ws.Detail = c.outcome, c.detail
-		f.move(200, q, f.admin, target("IMPLEMENTED"))
-		if got := last(f.said(q)); got != c.said || f.status(q) != c.status {
-			t.Fatalf("%s: %q %s", c.outcome, got, f.status(q))
-		}
-		if turn := ws.Turns()[len(ws.Turns())-1]; turn.WorkID != id || !strings.Contains(turn.Text, "Verify ticket") {
-			t.Fatalf("turn %+v", turn)
-		}
-	}
-	before := len(f.said(q))
-	turns := len(ws.Turns())
-	f.set(id, "status", "IMPLEMENTING")
-	ws.Outcome = workspaces.NoAgent
-	f.move(200, q, f.admin, target("IMPLEMENTED"))
-	if len(f.said(q)) != before || f.status(q) != "IMPLEMENTED" || len(ws.Turns()) != turns+1 {
-		t.Fatalf("no agent: %q", f.said(q))
-	}
-	// One phase only: nobody is told.
-	f.set(id, "status", "IMPLEMENTING")
-	f.set(id, "dispatch_continues", false)
-	ws.Outcome = workspaces.Delivered
-	f.move(200, q, f.admin, target("IMPLEMENTED"))
-	if len(ws.Turns()) != turns+1 || f.status(q) != "IMPLEMENTED" {
-		t.Fatalf("a PHASE run was handed on: %v", ws.Turns())
-	}
-	// Reserved for a person: nobody is told either.
+	f.ready(q)
 	f.set(id, "dispatch_continues", true)
-	f.set(id, "status", "IMPLEMENTING")
-	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{"RESERVED_FOR_HUMAN"}})
-	f.move(200, q, f.admin, target("IMPLEMENTED"))
-	if len(ws.Turns()) != turns+1 {
-		t.Fatal("a reserved item was handed on")
-	}
-	// A project with no wrapper has no branch to start a phase on.
-	beta := f.ticket("beta", "Elsewhere")
-	f.set(f.idOf(beta), "status", "IMPLEMENTING")
-	f.move(200, str(beta, "qualifiedId"), f.admin, target("IMPLEMENTED"))
-	if len(ws.Turns()) != turns+1 {
-		t.Fatal("a project with no wrapper was handed on")
-	}
-	// No dispatch wired: nobody is told.
-	f.env.Deps.Dispatch = nil
-	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{}})
-	f.set(id, "status", "IMPLEMENTING")
-	f.move(200, q, f.admin, target("IMPLEMENTED"))
-	if len(ws.Turns()) != turns+1 {
-		t.Fatal("handed on with no dispatch wired")
+	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id}}
+	f.set(id, "status", "REFINED")
+	for _, to := range []string{"READY_FOR_DEV", "IMPLEMENTING", "IMPLEMENTED", "VERIFYING", "IMPLEMENTED"} {
+		f.move(200, q, f.admin, target(to))
+		if turns := ws.Turns(); len(turns) != 0 || f.status(q) != to || len(f.said(q)) != 0 {
+			t.Fatalf("%s: %s, told %v, said %q", to, f.status(q), turns, f.said(q))
+		}
 	}
 }
 
@@ -137,9 +87,8 @@ func TestADroppedItemsAgentIsToldToStop(t *testing.T) {
 	}
 }
 
-// A FLOW run that has just refined is scheduled on its pre-approval and
-// carries on into implement; with none it waits for a person (Java
-// PhaseAdvance's REFINED arm).
+// A REFINED item is scheduled on the pre-approval it carries, for the queue to
+// give out; with none it waits for a person (Java PhaseAdvance's REFINED arm).
 func TestARefinedFlowRun(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	f.platformProject()
@@ -148,8 +97,7 @@ func TestARefinedFlowRun(t *testing.T) {
 	f.ready(q)
 	f.set(id, "pre_approved_by", "dana")
 	f.move(200, q, f.admin, target("REFINED"))
-	if f.status(q) != "IMPLEMENTING" || f.row(id, "pre_approved_by") != nil ||
-		last(f.said(q)) != "Started the implement phase: the agent working in the workspace on `ticket/"+q+"` was told." {
+	if f.status(q) != "READY_FOR_DEV" || f.row(id, "pre_approved_by") != nil || len(f.said(q)) != 0 || len(ws.Turns()) != 0 {
 		t.Fatalf("scheduled: %s %v %q", f.status(q), f.row(id, "pre_approved_by"), f.said(q))
 	}
 	// No pre-approval and a live agent: the thread says the run waits.
@@ -174,12 +122,12 @@ func TestARefinedFlowRun(t *testing.T) {
 	f.set(id, "status", "REPORTED")
 	f.set(id, "pre_approved_by", "delivery desk (start-refined, .config/qits/project.yml)")
 	f.move(200, q, f.admin, target("REFINED"))
-	if f.status(q) != "IMPLEMENTING" {
+	if f.status(q) != "READY_FOR_DEV" {
 		t.Fatalf("the desk's: %s", f.status(q))
 	}
 }
 
-// A run held at REFINED by its needs resumes once they are met, on the
+// An item held at REFINED by its needs, with a pre-approval, is scheduled once they are met, on the
 // needs write, the met need's move, or the boot sweep (Java
 // PhaseAdvance.resumeHeld).
 func TestAHeldRunResumes(t *testing.T) {
@@ -199,7 +147,7 @@ func TestAHeldRunResumes(t *testing.T) {
 	// The need is met by the move of the item it names.
 	f.set(fid, "status", "IMPLEMENTING")
 	f.move(200, fq, f.admin, target("IMPLEMENTED"))
-	if f.status(q1) != "IMPLEMENTING" {
+	if f.status(q1) != "READY_FOR_DEV" {
 		t.Fatalf("on the met need: %s", f.status(q1))
 	}
 	// A needs write that leaves none unmet resumes it.
@@ -207,13 +155,13 @@ func TestAHeldRunResumes(t *testing.T) {
 	f.set(fid, "status", "REPORTED")
 	f.set(id2, "status", "REFINED")
 	f.must(200, "PATCH", "/work/"+q2, f.admin, map[string]any{"needs": []map[string]any{}})
-	if f.status(q2) != "IMPLEMENTING" {
+	if f.status(q2) != "READY_FOR_DEV" {
 		t.Fatalf("on the needs write: %s", f.status(q2))
 	}
 	// The boot sweep resumes a run whose need was met while nobody listened.
 	id3, q3 := held("Fourth")
 	f.set(fid, "status", "DONE")
-	if n := (work.Service{D: f.env.Deps}).ResumeHeld(context.Background()); n != 1 || f.status(q3) != "IMPLEMENTING" {
+	if n := (work.Service{D: f.env.Deps}).ResumeHeld(context.Background()); n != 1 || f.status(q3) != "READY_FOR_DEV" {
 		t.Fatalf("the sweep: %d %s", n, f.status(q3))
 	}
 	if n := (work.Service{D: f.env.Deps}).ResumeHeld(context.Background()); n != 0 {

@@ -566,30 +566,6 @@
         }
       ]
     },
-    "work dispatch": {
-      "args": [
-        {
-          "names": [
-            "--entity"
-          ],
-          "type": "string",
-          "required": true
-        },
-        {
-          "names": [
-            "--mode"
-          ],
-          "type": "string",
-          "required": true
-        },
-        {
-          "names": [
-            "--rule"
-          ],
-          "type": "string"
-        }
-      ]
-    },
     "work dossier assets": {
       "args": [
         {

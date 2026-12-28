@@ -25,7 +25,6 @@ func TestEveryWorkDoorCapsItsBody(t *testing.T) {
 		{"POST", "/work/alpha-1/status"},
 		{"POST", "/work/transition"},
 		{"POST", "/work/alpha-1/comments"},
-		{"POST", "/work/alpha-1/dispatch"},
 	} {
 		if code, _ := f.env.Call(t, d.method, api+d.path, f.admin, over); code != http.StatusRequestEntityTooLarge {
 			t.Errorf("%s %s over the cap: %d", d.method, d.path, code)

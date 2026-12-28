@@ -515,9 +515,8 @@ type DeclaredArchetype struct {
 	Transitions json.RawMessage `json:"transitions"`
 	// The statuses in lifecycle order. Empty for a kind with no lifecycle.
 	Lifecycle []string `json:"lifecycle"`
-	// What a dispatch press (dispatchWork) runs from each status, keyed by every status in
-	// lifecycle order. Empty for a kind a dispatch runs no phases on: a feature, a task and an
-	// issue.
+	// The phases an agent runs from each status, keyed by every status in lifecycle order. Empty
+	// for a kind without phases: a feature, a task and an issue.
 	Phases json.RawMessage `json:"phases"`
 }
 
@@ -554,7 +553,7 @@ type DesignDto struct {
 type DeskTriggerEvent struct {
 	// The source that admitted it: wait, work-verified, approval-needed, desk-mentioned,
 	// issue-answered, request-failed, target-oom-killed, request-stalled, agent-idle,
-	// verified-unshipped, wait-broken, dialog-open or capacity-opened
+	// verified-unshipped, wait-broken or dialog-open
 	Source string `json:"source"`
 	// The item as the desk is shown it, e.g. qits-1580. For wait: what the wait was about, e.g.
 	// qits-1580 or qprgs-rr-277, never the wait's id. A word before it, as in work item <id>,
@@ -648,54 +647,14 @@ type DiscardResponse struct {
 	Success bool `json:"success"`
 }
 
-// DispatchMode is the document's schema.
-type DispatchMode struct{ isDispatchMode string }
-
-// The values of DispatchMode. There are no others: the zero DispatchMode is no value, and is not written.
-var (
-	DispatchModeFlow  = DispatchMode{"FLOW"}
-	DispatchModePhase = DispatchMode{"PHASE"}
-)
-
-// ParseDispatchMode is the DispatchMode that s names, or an *apicall.EnumError.
-func ParseDispatchMode(s string) (DispatchMode, error) {
-	switch s {
-	case "FLOW":
-		return DispatchModeFlow, nil
-	case "PHASE":
-		return DispatchModePhase, nil
-	}
-	return DispatchMode{}, &apicall.EnumError{Enum: "DispatchMode", Value: s}
-}
-
-// String is the value as the document writes it, "" for the zero DispatchMode.
-func (e DispatchMode) String() string { return e.isDispatchMode }
-
-// IsZero reports whether e is no value.
-func (e DispatchMode) IsZero() bool { return e == DispatchMode{} }
-
-// MarshalText refuses the zero DispatchMode.
-func (e DispatchMode) MarshalText() ([]byte, error) {
-	if e.IsZero() {
-		return nil, &apicall.EnumError{Enum: "DispatchMode"}
-	}
-	return []byte(e.isDispatchMode), nil
-}
-
-// UnmarshalText refuses a value the document lacks.
-func (e *DispatchMode) UnmarshalText(text []byte) (err error) {
-	*e, err = ParseDispatchMode(string(text))
-	return err
-}
-
 // DispatchPhase is the document's schema.
 type DispatchPhase struct {
-	// The phase's word: refine, implement or verify — the word dispatchWork answers in phase.
+	// The phase's word: refine, implement or verify.
 	Phase string `json:"phase"`
 	// The status the phase runs from.
 	From string `json:"from"`
-	// The status the platform moves the entity into when the phase starts (READY_FOR_DEV to
-	// IMPLEMENTING, IMPLEMENTED to VERIFYING). Null where it moves nothing.
+	// The status the entity is moved into when the phase starts (READY_FOR_DEV to IMPLEMENTING,
+	// IMPLEMENTED to VERIFYING). Null where it moves nothing.
 	Enters *string `json:"enters"`
 	// The status the phase's agent moves the entity to when the phase is done.
 	EndsIn string `json:"endsIn"`
@@ -703,11 +662,10 @@ type DispatchPhase struct {
 
 // DispatchPhases is the document's schema.
 type DispatchPhases struct {
-	// The one phase a PHASE press runs, which is also the first phase of a FLOW press. Null where
-	// a press starts nothing (VERIFIED, DONE, DROPPED).
+	// The phase that is due at this status. Null where none is (REFINED, VERIFIED, DONE,
+	// DROPPED).
 	Next *DispatchPhase `json:"next"`
-	// The phases a FLOW press runs, in order, until a status starts no phase. Empty where a press
-	// starts nothing. A block stops a flow early.
+	// Every phase from this status on, in order. Empty where none is left.
 	Flow []DispatchPhase `json:"flow"`
 }
 
@@ -808,40 +766,6 @@ type EntityBlock struct {
 	BlockReason string `json:"blockReason,omitempty"`
 	// Who set the explicit block; absent otherwise
 	BlockedBy string `json:"blockedBy,omitempty"`
-}
-
-// EntityDispatchDto is the document's schema.
-type EntityDispatchDto struct {
-	// The qualified id of the dispatched work item (qits-100).
-	QualifiedID    string       `json:"qualifiedId"`
-	Archetype      string       `json:"archetype"`
-	Phase          string       `json:"phase"`
-	Mode           DispatchMode `json:"mode"`
-	AgentID        string       `json:"agentId"`
-	WorkspaceRowID *int64       `json:"workspaceRowId"`
-	// The repository's name.
-	RepositoryName string  `json:"repositoryName"`
-	Branch         string  `json:"branch"`
-	Fresh          bool    `json:"fresh"`
-	AgentLaunch    *string `json:"agentLaunch"`
-	Assignee       *string `json:"assignee"`
-}
-
-// EntityDispatchStateDto is the document's schema.
-type EntityDispatchStateDto struct {
-	// The item's qualified id, <projectSlug>-<n>.
-	QualifiedID   *string       `json:"qualifiedId"`
-	Archetype     string        `json:"archetype"`
-	Status        string        `json:"status"`
-	NextPhase     *string       `json:"nextPhase"`
-	Blocked       bool          `json:"blocked"`
-	Dispatchable  bool          `json:"dispatchable"`
-	Mode          *DispatchMode `json:"mode"`
-	PreApprovedBy *string       `json:"preApprovedBy"`
-	BlockSource   string        `json:"blockSource,omitempty"`
-	BlockReason   string        `json:"blockReason,omitempty"`
-	BlockedBy     string        `json:"blockedBy,omitempty"`
-	WaitingOn     string        `json:"waitingOn,omitempty"`
 }
 
 // EntityProperty is the document's schema.
@@ -1189,7 +1113,7 @@ type FrontDeskRefusal struct {
 
 // GuideResponse is the document's schema.
 type GuideResponse struct {
-	// workstation, agent, desk, refinement, project-agent or adhoc
+	// workstation, desk, refinement, project-agent or adhoc
 	Variant string `json:"variant"`
 	// True when the variant was chosen from the caller's credential.
 	Detected bool `json:"detected"`
@@ -2027,7 +1951,7 @@ type StandingAgentDto struct {
 	Surface     string `json:"surface"`
 }
 
-// ProjectWorkWorkspaces: The workspaces a dispatch stood on each of a project's tickets and
+// ProjectWorkWorkspaces: The workspaces of the agents on each of a project's tickets and
 // epics: one entry per entity that has any, in the project listing's tree order.
 type ProjectWorkWorkspaces struct {
 	Workspaces []WorkEntityWorkspaces `json:"workspaces"`
@@ -2729,26 +2653,6 @@ type WorkDeleted struct {
 	Success bool `json:"success"`
 }
 
-// WorkDispatchAnswer: The dispatch a press made.
-type WorkDispatchAnswer struct {
-	Dispatch EntityDispatchDto `json:"dispatch"`
-}
-
-// WorkDispatchRequest: Which of the two dispatch actions to press.
-type WorkDispatchRequest struct {
-	// FLOW (every phase from here on) or PHASE (the next one only), in any case.
-	Mode json.RawMessage `json:"mode"`
-	// The delivery desk's rule the press is made under (backlog-order, start-refined,
-	// resume-orphaned; the older backlog-newest-first is still accepted). Required for the desk;
-	// the service ignores it for anyone else.
-	Rule string `json:"rule,omitempty"`
-}
-
-// WorkDispatchState: What a press would start now.
-type WorkDispatchState struct {
-	State EntityDispatchStateDto `json:"state"`
-}
-
 // WorkDossier: A work entity's dossier pages, in position order.
 type WorkDossier struct {
 	Pages []DossierPageDto `json:"pages"`
@@ -2807,7 +2711,7 @@ type WorkDossierPageMove = json.RawMessage
 // WorkDossierPageWrite: A retitle, a rewrite, or both — with the version the writer read.
 type WorkDossierPageWrite = json.RawMessage
 
-// WorkEntityWorkspaces: The workspaces a dispatch stood on one ticket's or epic's branch.
+// WorkEntityWorkspaces: The workspaces of the agents on one ticket's or epic's branch.
 type WorkEntityWorkspaces struct {
 	// The work entity's qualified id, <projectSlug>-<n>.
 	QualifiedID *string `json:"qualifiedId"`
@@ -3211,7 +3115,7 @@ func (e *WorkTag) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// WorkWorkspaces: The workspaces a dispatch stood on a work entity's branch.
+// WorkWorkspaces: The workspaces of the agents on a work entity's branch.
 type WorkWorkspaces struct {
 	Workspaces []WorkspaceReferenceDto `json:"workspaces"`
 }
@@ -8309,119 +8213,6 @@ func DeleteWorkComment409(body Refusal) DeleteWorkCommentAnswer {
 	return DeleteWorkCommentAnswer{apicall.JSON(409, body)}
 }
 
-// OpGetWorkDispatch is the operation getWorkDispatch.
-var OpGetWorkDispatch = apicall.Operation{ID: "getWorkDispatch", Pattern: "GET /projects/api/work/{qualifiedId}/dispatch"}
-
-// GetWorkDispatchCall is a call of getWorkDispatch.
-type GetWorkDispatchCall struct{ isGetWorkDispatchCall apicall.Call }
-
-// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
-// or its id.
-func (c GetWorkDispatchCall) QualifiedID() string {
-	return c.isGetWorkDispatchCall.Text("path", "qualifiedId")
-}
-
-// GetWorkDispatchAnswer is an answer of getWorkDispatch. Only the functions below make one.
-type GetWorkDispatchAnswer struct{ isGetWorkDispatchAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a GetWorkDispatchAnswer) With(name, value string) GetWorkDispatchAnswer {
-	return GetWorkDispatchAnswer{a.isGetWorkDispatchAnswer.With(name, value)}
-}
-
-// GetWorkDispatch200 answers 200. The dispatch state
-func GetWorkDispatch200(body WorkDispatchState) GetWorkDispatchAnswer {
-	return GetWorkDispatchAnswer{apicall.JSON(200, body)}
-}
-
-// GetWorkDispatch403 answers 403. An agent or desk reading another project's item
-func GetWorkDispatch403(body Refusal) GetWorkDispatchAnswer {
-	return GetWorkDispatchAnswer{apicall.JSON(403, body)}
-}
-
-// GetWorkDispatch404 answers 404. NO_SUCH_ENTITY: no entity with this id
-func GetWorkDispatch404(body Refusal) GetWorkDispatchAnswer {
-	return GetWorkDispatchAnswer{apicall.JSON(404, body)}
-}
-
-// GetWorkDispatch401 answers 401. Not Authorized
-func GetWorkDispatch401() GetWorkDispatchAnswer { return GetWorkDispatchAnswer{apicall.Empty(401)} }
-
-// OpDispatchWork is the operation dispatchWork.
-var OpDispatchWork = apicall.Operation{ID: "dispatchWork", Pattern: "POST /projects/api/work/{qualifiedId}/dispatch"}
-
-// DispatchWorkCall is a call of dispatchWork.
-type DispatchWorkCall struct{ isDispatchWorkCall apicall.Call }
-
-// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
-// or its id.
-func (c DispatchWorkCall) QualifiedID() string {
-	return c.isDispatchWorkCall.Text("path", "qualifiedId")
-}
-
-// Body is the call's body, of at most limit bytes.
-func (c DispatchWorkCall) Body(limit int64) (WorkDispatchRequest, error) {
-	return apicall.Body[WorkDispatchRequest](c.isDispatchWorkCall, limit)
-}
-
-// ContentType is the header of that name.
-func (c DispatchWorkCall) ContentType() string { return c.isDispatchWorkCall.ContentType() }
-
-// DispatchWorkAnswer is an answer of dispatchWork. Only the functions below make one.
-type DispatchWorkAnswer struct{ isDispatchWorkAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a DispatchWorkAnswer) With(name, value string) DispatchWorkAnswer {
-	return DispatchWorkAnswer{a.isDispatchWorkAnswer.With(name, value)}
-}
-
-// DispatchWork200 answers 200. The dispatch made
-func DispatchWork200(body WorkDispatchAnswer) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(200, body)}
-}
-
-// DispatchWork400 answers 400. A missing or unknown mode, or a delivery desk naming no rule
-func DispatchWork400(body Refusal) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(400, body)}
-}
-
-// DispatchWork403 answers 403. A desk that is not the platform's reaching for another
-// project's item, or a qits:desk-admin token without qits:desk
-func DispatchWork403(body Refusal) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(403, body)}
-}
-
-// DispatchWork404 answers 404. NO_SUCH_ENTITY: no entity with this id
-func DispatchWork404(body Refusal) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(404, body)}
-}
-
-// DispatchWork409 answers 409. A status that starts no phase, a feature or a task, a blocked
-// entity, a refine press on an item with an open refinement room, a project with no wrapper;
-// for the delivery desk also its loop off, an item of its project waiting for a workspace, or
-// no target able to grant a workspace lease
-func DispatchWork409(body Refusal) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(409, body)}
-}
-
-// DispatchWork401 answers 401. Not Authorized
-func DispatchWork401() DispatchWorkAnswer { return DispatchWorkAnswer{apicall.Empty(401)} }
-
-// DispatchWork413 answers 413. The body is larger than 64 MiB
-func DispatchWork413(body Refusal) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(413, body)}
-}
-
-// DispatchWork502 answers 502. A service this one needs failed
-func DispatchWork502(body Refusal) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(502, body)}
-}
-
-// DispatchWork503 answers 503. A service this one needs is not there
-func DispatchWork503(body Refusal) DispatchWorkAnswer {
-	return DispatchWorkAnswer{apicall.JSON(503, body)}
-}
-
 // OpListWorkDossier is the operation listWorkDossier.
 var OpListWorkDossier = apicall.Operation{ID: "listWorkDossier", Pattern: "GET /projects/api/work/{qualifiedId}/dossier"}
 
@@ -10091,7 +9882,7 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 // WorkArchetypesControllerEndpoints are the operations of the tag Work Archetypes Controller.
 type WorkArchetypesControllerEndpoints interface {
 	// ListWorkArchetypes answers GET /projects/api/work/archetypes.
-	// The archetype registry: properties, lifecycles, legal moves and dispatch phases
+	// The archetype registry: properties, lifecycles, legal moves and phases
 	ListWorkArchetypes(ctx context.Context, call ListWorkArchetypesCall) (ListWorkArchetypesAnswer, error)
 	// GetWorkArchetypeSchema answers GET /projects/api/work/archetypes/{archetype}/schemas/{door}.
 	// The JSON Schema of a work write door's payload, per archetype
@@ -10200,29 +9991,6 @@ func RegisterWorkCommentController(mux apicall.Mux, h WorkCommentControllerEndpo
 	mux.Handle(OpDeleteWorkComment.Pattern, gate(OpDeleteWorkComment, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.DeleteWorkComment(ctx, DeleteWorkCommentCall{c})
 		return a.isDeleteWorkCommentAnswer, err
-	}, options...)))
-}
-
-// WorkDispatchControllerEndpoints are the operations of the tag Work Dispatch Controller.
-type WorkDispatchControllerEndpoints interface {
-	// GetWorkDispatch answers GET /projects/api/work/{qualifiedId}/dispatch.
-	// What a dispatch press would start now
-	GetWorkDispatch(ctx context.Context, call GetWorkDispatchCall) (GetWorkDispatchAnswer, error)
-	// DispatchWork answers POST /projects/api/work/{qualifiedId}/dispatch.
-	// Put an agent on an epic or a ticket
-	DispatchWork(ctx context.Context, call DispatchWorkCall) (DispatchWorkAnswer, error)
-}
-
-// RegisterWorkDispatchController registers them on mux, each behind gate. fail is the body of a 500.
-// options, one at most, say how calls are read and answers written.
-func RegisterWorkDispatchController(mux apicall.Mux, h WorkDispatchControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
-	mux.Handle(OpGetWorkDispatch.Pattern, gate(OpGetWorkDispatch, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.GetWorkDispatch(ctx, GetWorkDispatchCall{c})
-		return a.isGetWorkDispatchAnswer, err
-	}, options...)))
-	mux.Handle(OpDispatchWork.Pattern, gate(OpDispatchWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.DispatchWork(ctx, DispatchWorkCall{c})
-		return a.isDispatchWorkAnswer, err
 	}, options...)))
 }
 

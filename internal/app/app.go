@@ -69,10 +69,9 @@ type Deps struct {
 	Now func() time.Time
 	// Hints tells browsers watching a project what to read again.
 	Hints *hints.Hub
-	// Dispatch puts agents on work items and hands them their phases'
-	// turns. nil is none: a dispatch press answers 503 and a phase advance
-	// tells no agent.
-	Dispatch Dispatcher
+	// Turns hands an item's agent a turn. nil is none: then nothing is said to
+	// an agent, nor asked about one.
+	Turns Turner
 	// Capacity reads the targets' workspace capacity (qits-workspaces, which
 	// counts qits-system's leases and the nodes' memory, qits-5341); nil is
 	// unknown.
@@ -401,12 +400,8 @@ func (NoWorkspaces) Deliver(context.Context, workspaces.Item, string) {}
 // EntityChanged does nothing.
 func (NoWorkspaces) EntityChanged(context.Context, workspaces.Signal) {}
 
-// Dispatcher is qits-workspaces' dispatch: it puts an agent on a work item
-// and hands an agent its turn. *workspaces.Client is one.
-type Dispatcher interface {
-	// Dispatch makes or adopts the item's agent on wrapperBranch of the
-	// wrapper repository; a failed exchange is a *workspaces.DispatchError.
-	Dispatch(ctx context.Context, wrapper workspaces.Wrapper, wrapperBranch string, s workspaces.Subject, instruction string) (workspaces.Dispatched, error)
+// Turner speaks to the agent of a work item. *workspaces.Client is one.
+type Turner interface {
 	// Turn hands the item's agent one turn and says what became of it. It
 	// never fails.
 	Turn(ctx context.Context, item workspaces.Item, text string) workspaces.Turn

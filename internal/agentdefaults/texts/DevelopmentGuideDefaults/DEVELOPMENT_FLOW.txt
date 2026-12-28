@@ -88,8 +88,8 @@ Every commit subject names the ticket, epic or task it belongs to, by
 qualified id: `term(<project>-<n>): message`, for example
 `feat(qits-1337): refuse malformed commit subjects`. The term is free (feat,
 fix, docs, chore...), and a commit for several items lists them
-comma-separated: `fix(qits-1, qits-2): ...`. The id is the one the dispatch
-prompt names, and the one `qits work` shows.
+comma-separated: `fix(qits-1, qits-2): ...`. The id is the one
+`qits work` shows.
 
 qits-githost refuses, on every repository, any new commit whose first line
 fits none of these variants:
@@ -392,10 +392,8 @@ network.
 ## Transition when the phase is done
 
 When a phase is finished, transition the ticket or epic with the transition
-tool. If the platform dispatched you onto the item, that normally hands you the
-next phase's instruction in the same session, so it is not bookkeeping you do
-afterwards — it is how you are given your next task. If you lead the item
-yourself, nothing is handed to you: your guide says what each status asks for.
+tool, right then. Nothing is handed to you for the next phase: your guide says
+what each status asks for.
 
 A phase that does not finish has two other words, and neither of them is a
 status you fake. If the phase cannot go on — waiting on somebody, on a

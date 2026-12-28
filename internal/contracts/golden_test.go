@@ -16,8 +16,8 @@ import (
 // replayed, the consumers' pacts verified. The consumers' pacts for the Java service name more
 // operations; their interactions are left out by design and counted.
 var served = []string{
-	// qits-3396: dispatch and the agent's waits.
-	"dispatchWork", "getWorkDispatch", "reportWorkAgentWaiting",
+	// qits-3396: the agent's waits.
+	"reportWorkAgentWaiting",
 	// qits-3395: the desk, its triggers and the named agents.
 	"promptFrontDesk", "getFrontDeskLastAnswer", "listAgents", "promptAgent",
 	"startAgent", "getAgentLastAnswer", "listLaunchPins", "listDeskTriggerMessages",
@@ -156,10 +156,9 @@ func TestRoles(t *testing.T) {
 // document's 403s state them. The golden masters record the callers these operations accept.
 var finerRules = func() map[string]string {
 	out := map[string]string{
-		"createProject qits:desk":      "of the desks only the platform's creates projects; the recorded state has no platform project",
-		"deleteWork qits:agent":        "an agent deletes only a feature or a task; the recorded item is a ticket",
-		"dispatchWork qits:desk-admin": "qits:desk-admin dispatches only beside qits:desk",
-		"setWorkStatus qits:system":    "a platform service moves no epic; the recorded item is one",
+		"createProject qits:desk":   "of the desks only the platform's creates projects; the recorded state has no platform project",
+		"deleteWork qits:agent":     "an agent deletes only a feature or a task; the recorded item is a ticket",
+		"setWorkStatus qits:system": "a platform service moves no epic; the recorded item is one",
 	}
 	for _, rule := range []struct {
 		operation, why string

@@ -388,10 +388,10 @@ func projectOf(l store.DeskTriggerEvent, w window) string {
 
 // render is the window's message from its live lines (Java
 // DeskTriggerSweep.render); "" when no live line of a known source is
-// left, which the Slots line alone does not change. A line about another
+// left. A line about another
 // project than the desk's own names it after its item: the desk passes it as
 // --project.
-func (s *Service) render(ctx context.Context, q *store.Queries, w window, slots string) (string, int, error) {
+func (s *Service) render(ctx context.Context, q *store.Queries, w window) (string, int, error) {
 	live, err := q.ListLiveDeskTriggerLines(ctx, w.ID)
 	if err != nil {
 		return "", 0, err
@@ -413,25 +413,19 @@ func (s *Service) render(ctx context.Context, q *store.Queries, w window, slots 
 	if n == 0 {
 		return "", 0, nil
 	}
-	return s.message(guide.RenderHash(ctx, s.D, "desk"), w, grouped, slots), n, nil
+	return s.message(guide.RenderHash(ctx, s.D, "desk"), w, grouped), n, nil
 }
 
 // message is a window's message: its head, one line for each thing that
-// happened, by source, then the Slots line. A window holding only what the
-// desk asked for goes without the Slots line.
-func (s *Service) message(hash string, w window, grouped map[string][]store.DeskTriggerEvent, slots string) string {
+// happened, by source.
+func (s *Service) message(hash string, w window, grouped map[string][]store.DeskTriggerEvent) string {
 	out := []string{head(w.ID, hash)}
-	waitsOnly := true
 	for _, src := range s.Sources {
 		if l := grouped[src.ID()]; len(l) > 0 {
-			waitsOnly = waitsOnly && src.RequestedByDesk()
 			for _, happened := range src.Render(l) {
 				out = append(out, "- "+happened)
 			}
 		}
-	}
-	if !waitsOnly && !blank(slots) {
-		out = append(out, slots)
 	}
 	return strings.Join(out, "\n")
 }
@@ -474,10 +468,6 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 	if err != nil {
 		return err
 	}
-	slots := ""
-	if !isOpening {
-		slots = s.slots(ctx, id, now)
-	}
 	var out *Outcome
 	err = s.inTx(ctx, func(q *store.Queries) error {
 		if err := q.LimitDeskTriggerClaim(ctx); err != nil {
@@ -494,7 +484,7 @@ func (s *Service) deliver(ctx context.Context, id, projectID string, now time.Ti
 		w := row
 		m, n := opening, 1
 		if !isOpening {
-			if m, n, err = s.render(ctx, q, w, slots); err != nil {
+			if m, n, err = s.render(ctx, q, w); err != nil {
 				return err
 			}
 		}

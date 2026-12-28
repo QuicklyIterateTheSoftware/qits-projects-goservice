@@ -662,36 +662,8 @@ type Workspaces struct {
 	Asked   [][]workspaces.Item
 	turns   []Turn
 	signals []workspaces.Signal
-	// Made is what Dispatch answers, with its agent's id AgentID when
-	// it names none; DispatchErr fails it instead.
-	Made        workspaces.Dispatched
-	DispatchErr error
-	// Dispatches are the dispatches asked so far.
-	Dispatches []Dispatched
 	// Outcome is what Turn answers (DELIVERED when empty), with Detail.
 	Outcome, Detail string
-}
-
-// Dispatched is one dispatch the fake was asked for.
-type Dispatched struct {
-	Wrapper             workspaces.Wrapper
-	Branch, Instruction string
-	Subject             workspaces.Subject
-}
-
-// Dispatch records the dispatch and answers Made.
-func (w *Workspaces) Dispatch(_ context.Context, wrapper workspaces.Wrapper, branch string, s workspaces.Subject, instruction string) (workspaces.Dispatched, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.Dispatches = append(w.Dispatches, Dispatched{wrapper, branch, instruction, s})
-	if w.DispatchErr != nil {
-		return workspaces.Dispatched{}, w.DispatchErr
-	}
-	made := w.Made
-	if made.AgentID == "" {
-		made.AgentID = AgentID
-	}
-	return made, nil
 }
 
 // Turn records the turn and answers Outcome.

@@ -12,12 +12,12 @@ import (
 // capacityClient is the call site of the capacity read.
 const capacityClient = "internal/systemleases.Client.get"
 
-// capacityRow is the desk's capacity read (qits-3455), which qits-workspaces
+// capacityRow is the queue's capacity read (qits-3455), which qits-workspaces
 // answers since qits-5341 in the shape of qits-system's WORKSPACE capacity:
 // the sums, and each target's name, held, grantable and why it grants none,
-// which the press and the Slots section show.
+// which the queue reads before it makes a worker.
 func capacityRow() contracts.GoldenRow {
-	return contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "workspace capacity on a placement node and lease targets",
+	return contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "workspace capacity on a placement node and lease targets",
 		OperationID: "getWorkspaceCapacity", Client: capacityClient,
 		Consumes: []string{"grantable", "held", "queued", "$.targets[*].name", "$.targets[*].held",
 			"$.targets[*].grantable", "$.targets[*].detail"},

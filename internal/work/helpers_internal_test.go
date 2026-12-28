@@ -55,7 +55,7 @@ func TestTheNamesOfACaller(t *testing.T) {
 		}
 	}
 	for principal, want := range map[string]string{id: "dana", dana: "dana", stranger: "A person", ghost: "ghost"} {
-		if got := deref(s.withApprover(ctx, store.Entity{PreApprovedBy: &principal}).PreApprovedBy); got != want {
+		if got := s.approverShown(ctx, principal); got != want {
 			t.Errorf("the approver %q reads %q", principal, got)
 		}
 	}
@@ -74,9 +74,6 @@ func TestTheNamesOfACaller(t *testing.T) {
 		if got := s.approverShown(ctx, c.principal); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
-	}
-	if s.withApprover(ctx, store.Entity{}).PreApprovedBy != nil {
-		t.Error("nobody approved it")
 	}
 	var nobody caller.Caller
 	if displayName(nobody) != "someone" || changedBy(nobody) != nil {

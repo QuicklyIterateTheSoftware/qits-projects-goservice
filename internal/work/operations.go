@@ -171,16 +171,6 @@ func (a API) GetWorkArchetypeSchema(ctx context.Context, call apigen.GetWorkArch
 	return app.Refusals[apigen.GetWorkArchetypeSchemaAnswer]{404: apigen.GetWorkArchetypeSchema404}.Of(a.getWorkArchetypeSchema(ctx, call))
 }
 
-// DispatchWork answers POST /projects/api/work/{qualifiedId}/dispatch.
-func (a API) DispatchWork(ctx context.Context, call apigen.DispatchWorkCall) (apigen.DispatchWorkAnswer, error) {
-	return app.Refusals[apigen.DispatchWorkAnswer]{400: apigen.DispatchWork400, 403: apigen.DispatchWork403, 404: apigen.DispatchWork404, 409: apigen.DispatchWork409, 413: apigen.DispatchWork413, 502: apigen.DispatchWork502, 503: apigen.DispatchWork503}.Of(a.dispatchWork(ctx, call))
-}
-
-// GetWorkDispatch answers GET /projects/api/work/{qualifiedId}/dispatch.
-func (a API) GetWorkDispatch(ctx context.Context, call apigen.GetWorkDispatchCall) (apigen.GetWorkDispatchAnswer, error) {
-	return app.Refusals[apigen.GetWorkDispatchAnswer]{403: apigen.GetWorkDispatch403, 404: apigen.GetWorkDispatch404}.Of(a.getWorkDispatch(ctx, call))
-}
-
 // ReportWorkAgentWaiting answers POST /projects/api/work/{qualifiedId}/agent-waiting.
 func (a API) ReportWorkAgentWaiting(ctx context.Context, call apigen.ReportWorkAgentWaitingCall) (apigen.ReportWorkAgentWaitingAnswer, error) {
 	return app.Refusals[apigen.ReportWorkAgentWaitingAnswer]{400: apigen.ReportWorkAgentWaiting400, 404: apigen.ReportWorkAgentWaiting404, 409: apigen.ReportWorkAgentWaiting409, 413: apigen.ReportWorkAgentWaiting413}.Of(a.reportWorkAgentWaiting(ctx, call))

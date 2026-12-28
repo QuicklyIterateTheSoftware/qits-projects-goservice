@@ -16,14 +16,9 @@ var (
 	RequirementOf = requirementOf
 )
 
-// Slots is slots now.
-func (s *Service) Slots(windowID string) string {
-	return s.slots(context.Background(), windowID, time.Now())
-}
-
-// Message is message, with a hash and a Slots line of the test's.
-func (s *Service) Message(hash string, w window, grouped map[string][]store.DeskTriggerEvent, slots string) string {
-	return s.message(hash, w, grouped, slots)
+// Message is message, with a hash of the test's.
+func (s *Service) Message(hash string, w window, grouped map[string][]store.DeskTriggerEvent) string {
+	return s.message(hash, w, grouped)
 }
 
 // Woken is whether a pass was asked for since the last call.

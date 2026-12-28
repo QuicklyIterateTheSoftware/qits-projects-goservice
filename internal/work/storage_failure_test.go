@@ -302,7 +302,6 @@ func TestAReadThatFailsAnswersNoPartialItem(t *testing.T) {
 		{"PUT", "/work/alpha-3/priority", map[string]any{"above": "alpha-1"}},
 		{"DELETE", "/work/alpha-3", nil},
 		{"PUT", "/work/alpha-3", ticketState("REPORTED", nil)},
-		{"GET", "/work/alpha-3/dispatch", nil},
 	}
 	for _, table := range []string{"entity_tag", "entity_membership"} {
 		func() {

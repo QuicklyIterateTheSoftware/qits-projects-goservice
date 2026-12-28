@@ -27,8 +27,6 @@ func TestEveryItemDoorRefusesAnUnknownItem(t *testing.T) {
 		{"DELETE", "/work/alpha-9/comments/c", nil},
 		{"POST", "/work/alpha-9/blocked", map[string]any{"blocked": true}},
 		{"GET", "/work/alpha-9/workspaces", nil},
-		{"GET", "/work/alpha-9/dispatch", nil},
-		{"POST", "/work/alpha-9/dispatch", map[string]any{"mode": "FLOW"}},
 		{"GET", "/work/no-such-id", nil},
 	} {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {

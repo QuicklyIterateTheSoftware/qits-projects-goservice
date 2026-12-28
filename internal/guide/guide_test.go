@@ -3,7 +3,6 @@ package guide_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -51,7 +49,7 @@ func TestRender(t *testing.T) {
 			t.Errorf("%s: no flow", v.Name)
 		}
 		// The room's holder, project.work, ships both prompts blank, so it carries no brief.
-		if brief := strings.Contains(md, "## Your brief"); brief != (v.Name == "agent" || v.Name == "desk") {
+		if brief := strings.Contains(md, "## Your brief"); brief != (v.Name == "desk") {
 			t.Errorf("%s: brief %v", v.Name, brief)
 		}
 	}
@@ -121,8 +119,8 @@ func TestHandlers(t *testing.T) {
 		{"desk", idp.Mint(t, "qits:desk"), "", "desk", true},
 		{"room", idp.MintClaims(t, map[string]any{"entity": "qits-1"}, "qits:agent"), "", "refinement", true},
 		{"project agent", idp.MintClaims(t, map[string]any{"context_kind": "project-agent"}, "qits:agent"), "", "project-agent", true},
-		{"agent", idp.Mint(t, "qits:agent"), "", "agent", true},
-		{"admin agent", idp.Mint(t, "qits:admin-agent"), "", "agent", true},
+		{"agent", idp.Mint(t, "qits:agent"), "", "project-agent", true},
+		{"admin agent", idp.Mint(t, "qits:admin-agent"), "", "project-agent", true},
 		{"ad-hoc agent", idp.Mint(t, "qits:agent"), "?for=adhoc", "adhoc", false},
 		{"named", idp.Mint(t, "qits:agent"), "?for=%20Desk%20", "desk", false},
 	} {
@@ -132,11 +130,11 @@ func TestHandlers(t *testing.T) {
 		}
 	}
 	code, out := get("/projects/api/guide?for=robot", idp.Mint(t, auth.RoleSystem))
-	if code != 400 || out["message"] != "Unknown guide variant: robot (known: workstation, agent, desk, refinement, project-agent, adhoc)" {
+	if code != 400 || out["message"] != "Unknown guide variant: robot (known: workstation, desk, refinement, project-agent, adhoc)" {
 		t.Fatalf("unknown: %d %v", code, out)
 	}
 	code, out = get("/projects/api/guide/variants", idp.Mint(t, "qits:agent"))
-	if vs, _ := out["variants"].([]any); code != 200 || len(vs) != 6 {
+	if vs, _ := out["variants"].([]any); code != 200 || len(vs) != 5 {
 		t.Fatalf("variants: %d %v", code, out)
 	}
 }
@@ -165,14 +163,14 @@ func TestTheAdminRole(t *testing.T) {
 	if person, _ := get("adhoc", "qits:admin"); person != plain {
 		t.Error("a person reads it as their own role")
 	}
-	if md, _ := get("agent", "qits:agent", "qits:admin-agent"); strings.Contains(md, title) {
+	if md, _ := get("project-agent", "qits:agent", "qits:admin-agent"); strings.Contains(md, title) {
 		t.Error("it is in another guide")
 	}
 }
 
 func TestRenderHash(t *testing.T) {
 	env := testkit.Start(t)
-	md, err := guide.Render(bg, agentconfig.Service{D: env.Deps}, guide.Variants[2], "", false)
+	md, err := guide.Render(bg, agentconfig.Service{D: env.Deps}, guide.Variants[1], "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,35 +192,6 @@ func TestThePointer(t *testing.T) {
 		if got != want {
 			t.Errorf("%q, not %q", got, want)
 		}
-	}
-}
-
-// qits-5423: a worker's token is that of the agent of one item, so qits-workspaces says which it is.
-func TestAWorkerReadsTheGuideOfAgentsWithManyItems(t *testing.T) {
-	env := testkit.Start(t)
-	h := env.Deps.Assignees.Agents.(*testkit.Holders)
-	h.AddAgent(workspaces.LiveAgent{Name: "worker-1", Kind: workspaces.KindWorker})
-	guideOf := func(agent string) (int, any) {
-		token := env.Idp.MintClaims(t, map[string]any{"context_kind": "workspace", "agent": testkit.HolderID(agent)}, "qits:agent")
-		code, raw := env.Call(t, "GET", "/projects/api/guide", token, nil)
-		var out map[string]any
-		_ = json.Unmarshal(raw, &out)
-		return code, out["variant"]
-	}
-	for agent, want := range map[string]string{"worker-1": "project-agent", "ada": "agent", "unknown": "agent"} {
-		if code, v := guideOf(agent); code != 200 || v != want {
-			t.Errorf("%s: %d %v", agent, code, v)
-		}
-	}
-	h.Fail(nil, errors.New("down"))
-	if code, v := guideOf("ada"); code != 200 || v != "agent" {
-		t.Errorf("without the queue: %d %v", code, v)
-	}
-	if _, err := env.Deps.DB.Exec(bg, "insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 5, 1, 'x', 'x', now())"); err != nil {
-		t.Fatal(err)
-	}
-	if code, _ := guideOf("worker-1"); code != 503 {
-		t.Errorf("the kind is not known: %d", code)
 	}
 }
 

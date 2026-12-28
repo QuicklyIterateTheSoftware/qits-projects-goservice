@@ -67,7 +67,7 @@ func namesRepository(t *testing.T, gm *contracts.GoldenMasters, state, operation
 // the workspaceRowId of a new one.
 func workspacesPact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice")
-	const dispatched, stated = "a wrapper repository and a ticket to dispatch by its qualified id", "a project with no agents of its own named by its slug"
+	const stated = "a project with no agents of its own named by its slug"
 	const ending = "a project with a running desk whose session shall end"
 	// What an agent and its branch say of their repository in a state: the
 	// fields of both, and what this service reads of them.
@@ -141,25 +141,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return nil
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: dispatched,
-			OperationID: "dispatchAgent", Client: workspacesClient,
-			Body: namesRepository(t, gm, dispatched, "dispatchAgent", "contract-qits"), BodyType: "application/json",
-			Consumes: []string{"agent.agentId", "fresh", "agentLaunch"},
-			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				var ask struct{ EntityTitle, EntityStatus, Instruction string }
-				if err := json.Unmarshal(op.Body, &ask); err != nil {
-					return err
-				}
-				c := &workspaces.Client{BaseURL: base, HTTP: http.DefaultClient, Log: slog.New(slog.DiscardHandler)}
-				got, err := c.Dispatch(ctx, workspaces.Wrapper{ProjectSlug: contractProject, Name: "contract-qits"}, op.Params["wrapperBranch"], workspaces.Subject{
-					WorkID: technicalID, QualifiedID: op.Params["ticketQualifiedId"], Title: ask.EntityTitle,
-					Status: ask.EntityStatus, Archetype: "TICKET"}, ask.Instruction)
-				if err == nil && (got.AgentID == "" || got.AgentLaunch == nil) {
-					err = fmt.Errorf("the dispatch reads %+v", got)
-				}
-				return err
-			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "an agent working on a ticket asked for by its qualified id",
+		contracts.GoldenRow{Trigger: contracts.OnOperation("setWorkStatus"), State: "an agent working on a ticket asked for by its qualified id",
 			OperationID: "deliverAgentTurn", Client: workspacesClient,
 			Consumes: []string{"agentId", "delivered", "launched", "resumed", "detail"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
@@ -173,8 +155,8 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 				}
 				return nil
 			}},
-		// Whose agent runs already, as each press and each release asks it.
-		contracts.GoldenRow{Trigger: contracts.OnOperation("dispatchWork"), State: "an agent working on a ticket asked for by its qualified id",
+		// Whose agent runs already, as each release asks it.
+		contracts.GoldenRow{Trigger: contracts.OnOperation("setWorkStatus"), State: "an agent working on a ticket asked for by its qualified id",
 			OperationID: "listAgentDispatchReferences", Client: workspacesClient,
 			Consumes: []string{"entries[].agent.agentId", "entries[].agent.entityId", "entries[].agent.repositoryName",
 				"entries[].agent.repositoryProjectSlug", "entries[].agent.state",

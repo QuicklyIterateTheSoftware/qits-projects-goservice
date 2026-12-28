@@ -27,7 +27,7 @@ from `docs/openapi.yml`, see "The generated API".
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
 | the desk's new conversation (no Java route) | 3 | qits-5513, served |
-| dispatch, agent waiting | 3 | qits-3396, served |
+| agent waiting | 1 | qits-3396, served |
 | the image store (no Java route) | 4 | qits-5210, served |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
 
@@ -227,14 +227,12 @@ role, whose `project` claim is the id of the project with the slug `qits`, cover
 So does such a token with no `project` claim (absent, null or blank) whose `context_kind` is
 `desk-delivery` (qits-5426); it acts from the project `qits`. `internal/server` reads the id of
 `qits` for a desk's request. When it cannot be read, a desk with the claim covers its own project
-only; the desk without it still covers every project, but `start_refined` does not hold and its
-dispatch is a 503. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
+only; the desk without it still covers every project, but `start_refined` does not hold. `front_desk.delivery` in another project's project.yml is ignored: the reconcile logs a
 warning and stores it as off, so it starts no desk, mints no desk token and gives nobody a right. No
 other desk, and no agent whose token names a project, covers more than its own project; for the UI builder and
 an agent whose token names none see "Who may do what". `start_refined` of
 `qits` holds for the items of every project (qits-5340): while it is on, the desk moves a REFINED item
-to READY_FOR_DEV or dispatches it, and its FLOW press at REPORTED goes on past REFINED. While it is
-off, a REFINED item of any project waits for a person.
+to READY_FOR_DEV. While it is off, a REFINED item of any project waits for a person.
 
 **Desk triggers** (`internal/desktriggers`, Java `desktriggers`, qits-3455). The listener
 `projects-goservice-desk-triggers` reads the platform's events from the head of the log; each
@@ -247,7 +245,7 @@ project that declared it. What `/desk` shows of such a line (`shown_ref`, `shown
 qits-release. One that is not known or cannot be read is shown without a link, and the desk gets its
 turn all the same. `item_ref`, `label` and `cause` keep the wait's id, the turn and the matched event.
 A message (qits-5559) starts with `Desk trigger <window id> · guide <guide hash>`; then each thing that
-happened is one line that says by itself what it is, then the Slots line. What the hash is for stands in the
+happened is one line that says by itself what it is. What the hash is for stands in the
 desk's brief. A title is cut at 80 characters, and text from elsewhere cannot start a line: the further
 lines of a wait's turn that has many are set in. Titles and reasons from outside stand in quotes, as a JSON string
 that is cleaned and cut before it is quoted, and so does a name that is not one plain word (`outside.go`,
@@ -324,10 +322,8 @@ is an outage; what it knows of a target survives a restart in its own lines' cau
 newest line about a target holds in a window), `connection-suggested` (the nodes control service's
 NodeDirectConnectionSuggested, qits-4986: a node could call another one without a gateway; its line
 drops once the suggestion is decided or gone, and stays when that cannot be read within 2 s,
-`internal/nodescontrol`) and
-`capacity-opened` (AgentObsolete, and AgentRemoved for DISCARDED or UNKNOWN_TO_DAEMON, when the
-project then has a free workspace slot and nothing waits; its lines drop once the slots are known
-and closed), `approval-needed` (qits-release's ApprovalRequirementChanged: a requirement OPEN that
+`internal/nodescontrol`),
+`approval-needed` (qits-release's ApprovalRequirementChanged: a requirement OPEN that
 admits `desk`; its line drops once qits-release's read of the request shows it gone, out of
 PENDING and FOLDED, on another fold, or the requirement no longer open), `request-failed`
 (qits-release's ReleaseRequestStateChanged into REJECTED, CONFLICTED, SOURCE_MISSING or FAILED, unless an ACTIVE
@@ -338,16 +334,12 @@ be read; its line drops once the request is gone, has left that state or is on a
 request has sat in PENDING or FOLDED for 2 hours, or in READY or RELEASED for 1 hour; the line names
 the state, how long and the detail, and drops once the request is gone, has left that state or is
 on another fold). A
-request that qits-release cannot read keeps its lines. A window of a project with delivery on
-ends with its Slots line: the targets' WORKSPACE leases broken down as
-`running R, yielded Y, other O, free F of T` (a bucket at 0 left out, running and free always said;
-other is every held lease that is not the project's running or yielded agents, T the held plus
-grantable leases; the dispatch's no-slot 409 says the same), the items waiting
-for a workspace, and the running items at VERIFIED with how long. Not ported:
+request that qits-release cannot read keeps its lines. A line of a source that is gone, such as `capacity-opened`
+(qits-5425), is left out with a warning. Not ported:
 
-- The scan sources (`agent-idle`, `ship-missing`), the target listing's slots
-  and login on a `target-connectivity` line (the events carry neither), the
-  scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), the scans of
+- The scan sources (`agent-idle`, `ship-missing`), the target listing's
+  login on a `target-connectivity` line (the events carry neither), the
+  scans of
   `approval-needed` and `request-failed`, and the re-raise of unanswered lines every 2 hours: they
   find triggers because time passed, which is a timer on the desk (owner ruling). Replacing the
   conversation at rest (qits-5513) finds none.
@@ -357,18 +349,15 @@ for a workspace, and the running items at VERIFIED with how long. Not ported:
 - A `wait-broken` or `dialog-open` line is not dropped once its agent is gone: qits-workspaces' agent read answers
   no agents when it fails, so a drop would rest on no evidence.
 - A prompt that got no answer records only that, never the transport's error text.
-- The Slots line does not name the open release requests of each VERIFIED item: they are
-  qits-release's.
 
 Where it is stricter than Java, on purpose:
 
-- A `DeskWaitClosed`, an `AgentObsolete` and an `AgentRemoved` are read only under a qits-workspaces
+- A `DeskWaitClosed` is read only under a qits-workspaces
   publisher (`WaitPublishers`): its turn
   goes into the desk's prompt and skips the drops. qits-events takes the publisher as the event
   says it, so this narrows and does not prove. Java reads any publisher. Nothing in this service
   records which waits a desk declared, so a wait id is not checked against one. Like Java
   (`DeskTriggerListener.java:169`), a wait is admitted with delivery off.
-- The Slots line covers the items of the desk's own project only (qits-5058).
 - A wait wakes a desk once per project; Java counts every project's lines
   (`WaitClosedSource.java:88`), so one project's wait id suppressed another's.
 - What an event says is cleaned before it is stored: the item, the cause and the label on one line
@@ -536,7 +525,7 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
   holder changed. No other write touches the assignee.
 - **The names** come from qits-idp (`GET /idp/api/user-subjects`) and qits-workspaces (`GET
   /workspaces/api/agents?state=ACTIVE`, with `projectId` for the agents of one project). An answer is
-  used for 3 seconds; a name it does not have is asked for again. An agent dispatched onto an item is called by the item's qualified id.
+  used for 3 seconds; a name it does not have is asked for again. The agent of one item is called by the item's qualified id.
 - **Names from before the ids** get their id once after each start, on every item not DONE or DROPPED,
   with no event and no new `updatedAt`. A name that fits nobody, or a user and an agent, stays as it is.
 
@@ -617,41 +606,31 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
 - **Workers by hand**, in every mode: `GET` and `POST /projects/api/workers`, `POST /projects/api/workers/{id}/end`. They pass on to
   qits-workspaces, whose refusals and `heldBecause` are handed through, and `worker_by_hand` keeps who did it. The list names
   the open items an end would release.
-- **The texts follow the setting** (qits-5423): the desk's brief and guide and those of a project agent have parts
+- **The texts follow the setting** (qits-5423): the desk's brief and guide have parts
   for the queue, `{{if .Queue}}...{{else}}...{{end}}` in `internal/agentdefaults/texts`. `agentconfig.FollowQueue`
   stores the form for `ON`, or the other one for `OFF` and `DRY`, after each change, at each start and before each pass; an edited text stays.
-  With `ON` the desk gets no `Slots:` line and is not told of a free slot. What a worker is told at its start is `internal/config/worker_prompt.txt`.
+  The other form tells the desk how to give items to workers by hand (qits-5679); the texts of the workers are the same in every mode. What a worker is told at its start is `internal/config/worker_prompt.txt`.
 - **Way back:** `OFF`. The workers and their items stay as they are.
 
 A worker schedules a REFINED item it holds while the project `qits` sets `front_desk.delivery.start_refined`.
 
-## Dispatch and phase advance
+## After a move
 
-`internal/work` (Java `EntityDispatch`, `PhaseAdvance`, `PhasePrompts`, `AgentWaiting`,
+Nothing here starts an agent for one item any more, nor hands one its next phase (qits-5425): the queue or a person
+gives the item to a worker, and whoever holds it moves it on. The columns stay, so that an older version can run
+again: `entity.dispatch_continues` is written `true` for a new item, as before, and `entity.pre_approved_by` still
+schedules an item that carries one, but nothing gives one any more. A stored surface `ticket.dispatch` and guide part
+`guide.agent` stay in `agent_surface_configuration`, and no version from here on seeds or rewrites them.
+
+`internal/work` (Java `PhaseAdvance`, `AgentWaiting`,
 `TicketWrapperDone` and `HeldPreApprovalSweep`).
 
-- **The press** (`POST /work/{qualifiedId}/dispatch`, `{"mode": "FLOW"|"PHASE", "rule": …}`). The
-  mode is read first (400), then the item (404). Then Java's refusals in Java's order: the desk's
-  own (other project 403, no rule 400, loop off 409, an item of the project waiting for a workspace
-  409, no target able to take a workspace by the capacity read 409 (a capacity that cannot be read
-  passes, with a warning; the capacity is qits-workspaces' `GET /workspaces/api/capacity` since
-  qits-5341: qits-system's WORKSPACE leases on the targets no placement node names, and on each
-  placement node as many containers as its free memory holds, so a target is never counted twice), REFINED with `start_refined` of `qits` off 409, whichever
-  project the item is in), an issue, a feature or task, REFINED, a block, the
-  `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
-  press of a person or an admin agent (or of the desk under that `start_refined`) at REFINED schedules the item first. The
-  press records FLOW or PHASE and the pre-approval, moves the item into the status its phase runs
-  in, asks qits-workspaces for the agent, assigns the item to it (by the agent's id; its name is the
-  item's qualified id) and says so on the thread.
-- **The state** (`GET …/dispatch`): the phase a press would start, whether it may, and the block.
 - **The agent's waits** (`POST …/agent-waiting`, `qits:system`): a wait longer than 60 s reads as a
   block (`AGENT_WAITING`); a named one as `waitingOn`. A sweep every 10 s tells the agent and the
   board of each wait that crossed the 60 s.
-- **The phase advance** runs after every status move through this service: a FLOW run's agent is
-  handed its next phase, and the item moves on once it was told. When another user or agent holds the
-  item, known by its id, the agent is told nothing and the holder moves the item on (qits-5035); a dropped item's agent is told to
-  stop; a FLOW run that has just refined is scheduled on its pre-approval; a run its needs held at
-  REFINED resumes when they are met (on the needs write, the met need's move, and once at start);
+- **After every status move** through this service a dropped item's agent is told to
+  stop; an item that is refined is scheduled on the pre-approval it carries; one its needs held at
+  REFINED is scheduled when they are met (on the needs write, the met need's move, and once at start);
   a VERIFIED item asks for its release, and a VERIFIED ticket with nothing left to release moves to
   DONE (qits-4666). A failure to ask keeps it VERIFIED and is named on its thread once; the
   wrapper-done reconcile (30 seconds after a start, then every 10 minutes) asks again, for an epic only until it was asked for. A
@@ -815,8 +794,8 @@ minutes, is the floor under all of it: it closes what an event or a restart lost
 
 **Seams.**
 
-- `app.Dispatcher` (`Dispatch`, `Turn`): qits-workspaces' `POST /workspaces/api/agent-dispatches`
-  and `…/delivery`.
+- `app.Turner` (`Turn`): qits-workspaces' `POST /workspaces/api/agent-dispatches/delivery`, to tell the agent of a dropped
+  item to stop.
 - **The answers of qits-workspaces are read by readable ids** (qits-4913, `internal/workspaces/readable.go`):
   an agent's item by its qualified id, a repository by its name within the item's project, a project by
   its slug. An answer without the readable one is read by
@@ -825,8 +804,8 @@ minutes, is the floor under all of it: it closes what an event or a restart lost
   for is a warning, and keeps a ticket from DONE.
 - **qits-workspaces is asked and told by readable ids** (qits-4936): an item by its qualified id
   (`workspaces.Item`), a project by its slug, also in the statement of a project's agents. An item goes
-  by its technical id only while its project's slug cannot be read. The wrapper repository of a dispatch
-  and of that statement goes by its project's slug and its name. Still technical: an agent's id, and a
+  by its technical id only while its project's slug cannot be read. The wrapper repository
+  of that statement goes by its project's slug and its name. Still technical: an agent's id, and a
   refinement room's number as its token's context. A refusal (400, 404), a 503 and an answer without its list are "not known", never "no agent": a ticket stays open and its slot taken.
 - `app.ReleaseRequests`: what Java read from its own release tables. Unset, the VERIFIED path says
   nothing (as Java with no agent lookup) and the other reads answer `app.ErrUnknown`, which says
@@ -880,14 +859,6 @@ minutes, is the floor under all of it: it closes what an event or a restart lost
 - Everything release-side Java did in this service: the approval and withdrawal comments, the
   unattended-gate tickets, the branch listing on the githost, the released-branch workspace
   cleanup. qits-release does them through the work APIs.
-
-**Java's gaps, kept on purpose and pinned by tests** (each listed for a ticket): a press does not
-ask whether the item has an open refinement room (`EntityDispatch.java`, `dispatch` lines 345 to
-412 and `located` line 603); any `qits:agent` reads any project's dispatch state
-(`WorkDispatchController.java` line 116); a `qits:desk-admin` without `qits:desk` presses any
-project's item (line 79).
-
-No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy as they are.
 
 ## Who may do what
 
@@ -1182,8 +1153,6 @@ also touch repositories.
 | RepositoryController | POST | `/projects/api/repositories/{repoId}/unarchive` | unarchiveRepository | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
 | TechnicalProcessEventsController | GET | `/projects/api/technical-processes/{id}/events` | streamTechnicalProcessEvents | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
 | WorkAgentWaitingController | POST | `/projects/api/work/{qualifiedId}/agent-waiting` | reportWorkAgentWaiting | system | here, qits-3396 |
-| WorkDispatchController | POST | `/projects/api/work/{qualifiedId}/dispatch` | dispatchWork | admin, admin-agent, desk-admin, desk | here, qits-3396 |
-| WorkDispatchController | GET | `/projects/api/work/{qualifiedId}/dispatch` | getWorkDispatch | admin, admin-agent, desk-admin, agent | here, qits-3396 |
 | WorkRefinementController | POST | `/projects/api/work/{qualifiedId}/refinement` | startWorkRefinement | admin, admin-agent, desk-admin, desk | here, qits-3393 |
 | WorkRefinementController | GET | `/projects/api/work/{qualifiedId}/refinement` | getWorkRefinement | admin, admin-agent, desk-admin, agent | here, qits-3393 |
 | WorkWorkspacesController | GET | `/projects/api/work/{qualifiedId}/workspaces` | listWorkWorkspaces | admin, admin-agent, desk-admin, agent | here, qits-3391 |

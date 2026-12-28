@@ -288,25 +288,6 @@ func TestEntityAssignedCarriesTheIds(t *testing.T) {
 	expect(nil, nil, nil, "both", "AGENT", agent)
 }
 
-// A dispatch over a holder of the same name but another id is a change.
-func TestDispatchToANewAgentIsAnnounced(t *testing.T) {
-	f, ws, _ := dispatching(t)
-	tk := f.ticket("alpha", "Fix it")
-	id, q := f.idOf(tk), str(tk, "qualifiedId")
-	f.set(id, "status", "IMPLEMENTING")
-	f.press(200, q, "PHASE", f.admin)
-	second := testkit.HolderID("second")
-	ws.Made = workspaces.Dispatched{AgentID: second}
-	f.env.Bus.Reset()
-	f.press(200, q, "PHASE", f.admin)
-	got := f.assigned()
-	if len(got) != 1 || got[0]["assigneeId"] != second || got[0]["previousAssigneeId"] != testkit.AgentID ||
-		got[0]["assignee"] != q || got[0]["previousAssignee"] != q || got[0]["assigneeType"] != "AGENT" {
-		t.Fatalf("announced %v", got)
-	}
-	f.holds(f.must(200, "GET", "/work/"+q, f.admin, nil), q, "AGENT", second)
-}
-
 // The list finds an item by its holder's name and by the id.
 func TestListByAssigneeID(t *testing.T) {
 	f := setup(t)

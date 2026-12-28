@@ -427,7 +427,7 @@ func (s Service) orphanIssueText(slug string, items int) string {
 		link = "https://qits." + d + link
 	}
 	head := what + " assigned to a user or an agent that is gone: " + link
-	ask := " Answer here for each: a new holder, unassign, dispatch an agent, or drop."
+	ask := " Answer here for each: a new holder, unassign, or drop."
 	for _, text := range []string{head + ask + " To leave them all as they are, resolve this issue.", head + ask, head} {
 		if utf8.RuneCountInString(text) <= lifecycle.IssueDescriptionLimit {
 			return text

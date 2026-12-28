@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -295,8 +294,7 @@ func TestStatusProjectAgentSchedules(t *testing.T) {
 }
 
 // The desk schedules an item of its own project under start_refined, and the
-// move starts nothing: not on an item somebody holds, not on one with a
-// running FLOW (qits-4864).
+// move starts nothing (qits-4864).
 func TestStatusDeskSchedules(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "Held", "project": "alpha",
@@ -326,20 +324,11 @@ func TestStatusDeskSchedules(t *testing.T) {
 	f.refused(409, no+criteria, "POST", "/work/alpha-1/status", desk, target("READY_FOR_DEV"))
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 	f.move(200, "alpha-1", desk, target("READY_FOR_DEV"))
-	if len(ws.Dispatches) != 0 || len(ws.Turns()) != 0 {
-		t.Fatalf("the move started an agent: %v %v", ws.Dispatches, ws.Turns())
+	if len(ws.Turns()) != 0 {
+		t.Fatalf("the move started an agent: %v", ws.Turns())
 	}
 	if got := f.must(200, "GET", "/work/alpha-1", f.admin, nil); str(got, "assignee") != "bob" || str(got, "status") != "READY_FOR_DEV" {
 		t.Fatalf("the item: %v", got)
-	}
-	// A later press of the desk leaves the held item alone too.
-	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_enabled = true where id = $1", f.alpha); err != nil {
-		t.Fatal(err)
-	}
-	f.refused(409, "Ticket "+f.name(tid)+" is assigned to `bob`, so no agent is dispatched onto it. Ask the holder, clear the assignee ({\"assignee\":null} with `qits work update --overwrite-assignee`), then dispatch.",
-		"POST", "/work/alpha-1/dispatch", desk, map[string]any{"mode": "FLOW", "rule": "ready-tickets"})
-	if len(ws.Dispatches) != 0 {
-		t.Fatalf("dispatched: %v", ws.Dispatches)
 	}
 }
 
@@ -394,31 +383,12 @@ func TestStatusAdminAgentIsAPersonsEqual(t *testing.T) {
 	f.move(200, task, adminAgent, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
 	byItself(feature, f.move(200, feature, adminAgent, target("DONE")))
 
-	if len(ws.Dispatches) != 0 {
-		t.Fatalf("a move started an agent: %v", ws.Dispatches)
-	}
-
-	// A FLOW press schedules a refined item, and pre-approves a reported one.
-	refined, reported := ticket("alpha", "To run", "REFINED"), ticket("alpha", "To refine")
-	flow := map[string]any{"mode": "FLOW"}
-	f.must(200, "POST", "/work/"+refined+"/dispatch", adminAgent, flow)
-	f.must(200, "POST", "/work/"+reported+"/dispatch", adminAgent, flow)
-	if f.status(refined) != "IMPLEMENTING" || len(ws.Dispatches) != 2 {
-		t.Fatalf("%s, %v", f.status(refined), ws.Dispatches)
-	}
-	id := f.idOf(f.must(200, "GET", "/work/"+reported, f.admin, nil))
-	if by := f.row(id, "pre_approved_by"); by != token {
-		t.Fatalf("pre-approved by %v", by)
-	}
-	if turn := fmt.Sprintf("%+v", ws.Dispatches[1]); !strings.Contains(turn, "An admin agent (red-fox) pre-approved it") || strings.Contains(turn, "A person pre-approved") {
-		t.Fatal(turn)
-	}
+	// Its pre-approval, given before qits-5425, schedules a refined item.
+	reported := ticket("alpha", "To refine")
+	f.set(f.idOf(f.must(200, "GET", "/work/"+reported, f.admin, nil)), "pre_approved_by", token)
 	f.move(200, reported, f.admin, target("REFINED"))
-	if f.status(reported) != "IMPLEMENTING" {
+	if f.status(reported) != "READY_FOR_DEV" {
 		t.Fatalf("not scheduled on its pre-approval: %s %q", f.status(reported), f.said(reported))
-	}
-	if code, _ := f.call("POST", "/work/"+reported+"/dispatch", as(), flow); code != 403 {
-		t.Errorf("an ordinary agent dispatches: %d", code)
 	}
 }
 
@@ -479,8 +449,8 @@ func TestStatusAdhocAgentSchedules(t *testing.T) {
 	hold(fox)
 	f.set(tid, "assignee", "renamed")
 	f.move(200, "alpha-1", as(fox, f.alpha), target("READY_FOR_DEV"))
-	if len(ws.Dispatches) != 0 || len(ws.Turns()) != 0 {
-		t.Fatalf("the move started an agent: %v %v", ws.Dispatches, ws.Turns())
+	if len(ws.Turns()) != 0 {
+		t.Fatalf("the move started an agent: %v", ws.Turns())
 	}
 }
 

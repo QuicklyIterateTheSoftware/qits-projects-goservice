@@ -62,7 +62,7 @@ func TestReadinessFollowsTheDatabase(t *testing.T) {
 // Every route checks its caller first, then answers.
 func TestRoutes(t *testing.T) {
 	env := testkit.Start(t)
-	item := "/projects/api/work/qits-1/dispatch"
+	item := "/projects/api/work/qits-1/workspaces"
 	if code, _ := env.Call(t, "GET", item, "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous: %d", code)
 	}
