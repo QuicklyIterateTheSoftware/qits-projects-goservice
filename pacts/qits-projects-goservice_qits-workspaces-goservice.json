@@ -71,6 +71,49 @@
           "qits-event": {
             "app": "qits-workspaces-goservice",
             "event": "AgentActivityChanged",
+            "listener": "projects-goservice-finished-agents",
+            "scenario": "agent-idle"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "activity": "IDLE",
+          "workQualifiedId": "contract-00000001-9"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "AgentActivityChanged published by agent-idle to projects-goservice-finished-agents",
+      "matchingRules": {
+        "body": {
+          "$.workQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario agent-idle"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-workspaces-goservice",
+            "event": "AgentActivityChanged",
             "listener": "projects-goservice-desk-triggers",
             "scenario": "desk-idle"
           }

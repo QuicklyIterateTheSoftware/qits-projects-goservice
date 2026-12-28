@@ -1,8 +1,10 @@
 package work
 
-import "time"
-
-import "sync/atomic"
+import (
+	"context"
+	"sync/atomic"
+	"time"
+)
 
 // Excerpts counts the excerpts list rows compute, for the tests of
 // package work_test.
@@ -38,3 +40,13 @@ func SetSweepAtMove(d time.Duration) func() {
 	sweepAtMove = d
 	return func() { sweepAtMove = was }
 }
+
+// RunDueChecks runs the loop of KeepClosingVerified until nothing is due.
+func (s Service) RunDueChecks(ctx context.Context) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	s.keepClosingVerified(ctx, stop)
+}
+
+// CloseAfter and HeldAgain are the times of the checks of VERIFIED tickets.
+const CloseAfter, HeldAgain, HeldTries = closeAfter, heldAgain, heldTries

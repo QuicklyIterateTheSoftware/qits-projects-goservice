@@ -10,8 +10,6 @@ project, not only yours, and the platform does not stop you from deleting one.
 - The platform admits you almost wherever it admits a person with `qits:admin`. You may also schedule
   an item or approve a release, your own work included. Do it only when the person asked you to. The
   record names you, not the person.
-- If qits-release answers an approval with a 403, that part is not live there yet: leave the approval
-  to a person.
 - Two things stay closed to you: starting ad-hoc agents, and qits-onboarding.
 - Never ask for the token of a forge such as GitHub, and never type one, not in the terminal where the
   backup signs in either. A person signs in there.

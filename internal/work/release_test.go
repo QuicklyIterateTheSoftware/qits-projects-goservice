@@ -158,17 +158,15 @@ func TestAWrapperGoingLiveWaitsForTheOtherBranches(t *testing.T) {
 	f, ws, rel := dispatching(t)
 	id, q, _ := verifiedTicket(f, &ws.Agents)
 	f.set(id, "status", "VERIFIED")
-	live := frame(t, map[string]any{"projectId": "alpha", "repository": "alpha-alpha", "branch": "ticket/" + q, "qualifiedId": "w-rr-7", "step": "LIVE"})
-	handle := work.Listeners(f.env.Deps)[0].Handle
 	rel.released = app.Released{Held: []string{"One waits."}}
-	if err := handle(context.Background(), nil, live); err != nil || f.status(q) != "VERIFIED" || len(f.said(q)) != 0 ||
-		len(rel.verified) != 1 || !rel.verified[0].ReadOnly {
-		t.Fatalf("%v %s %q %+v", err, f.status(q), f.said(q), rel.verified)
+	f.wrapperLive(t, "alpha", "ticket/"+q)
+	if said := f.said(q); f.status(q) != "VERIFIED" || len(said) != 1 || said[0] != "One waits." || len(rel.verified) != 1 || !rel.verified[0].Again {
+		t.Fatalf("%s %q %+v", f.status(q), said, rel.verified)
 	}
 	rel.released = app.Released{NothingToRelease: true}
-	if err := handle(context.Background(), nil, live); err != nil || f.status(q) != "DONE" {
-		t.Fatalf("%v %s", err, f.status(q))
-	}
+	rel.ending = app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "w-rr-7"}
+	f.wrapperLive(t, "alpha", "ticket/"+q)
+	f.is(q, "DONE", "nothing is left")
 }
 
 // An item moved back while the pass was at another one is not asked for.
@@ -238,10 +236,8 @@ func TestAWrapperGoingLiveWaitsForTheAgent(t *testing.T) {
 	rel.released = app.Released{NothingToRelease: true}
 	rel.ending = app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "w-rr-7"}
 	ws.Agents[0].Activity = new("BUSY")
-	live := frame(t, map[string]any{"projectId": "alpha", "repository": "alpha-alpha", "branch": "ticket/" + q, "qualifiedId": "w-rr-7", "step": "LIVE"})
-	if err := work.Listeners(f.env.Deps)[0].Handle(context.Background(), nil, live); err != nil || f.status(q) != "VERIFIED" {
-		t.Fatalf("%v %s", err, f.status(q))
-	}
+	f.wrapperLive(t, "alpha", "ticket/"+q)
+	f.is(q, "VERIFIED", "its agent works")
 	ws.Agents[0].Activity = new("IDLE")
 	if n := (work.Service{D: f.env.Deps}).ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("closed %d, %s", n, f.status(q))

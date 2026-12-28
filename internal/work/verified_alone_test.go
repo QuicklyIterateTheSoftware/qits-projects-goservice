@@ -516,7 +516,7 @@ func TestUnreadableAgentsDoNotHoldTheRelease(t *testing.T) {
 func TestATicketWithoutABranchIsDoneByThePass(t *testing.T) {
 	f, _, _, q := alone(t)
 	f.verify(q)
-	if f.status(q) != "VERIFIED" || last(f.said(q)) != "Nothing was left to release for this ticket. The platform moves this ticket to DONE within the next 10 minutes." {
+	if f.status(q) != "VERIFIED" || last(f.said(q)) != "Nothing was left to release for this ticket. The platform moves this ticket to DONE shortly." {
 		t.Fatalf("%s %q", f.status(q), f.said(q))
 	}
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" {

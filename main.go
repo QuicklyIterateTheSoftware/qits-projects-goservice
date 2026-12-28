@@ -222,8 +222,10 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// The given-up branches: the calls that broke off, and what was pushed
 	// again without its event being heard, now and every 5 minutes.
 	go work.Service{D: d}.KeepGivenUp(ctx, work.GivenUpInterval)
-	// The floor under the wrapper-endings listener: VERIFIED tickets
-	// whose wrapper release ended, soon after the start and every 10 minutes.
+	// The VERIFIED tickets that may have nothing left to release now.
+	go work.Service{D: d}.KeepClosingVerified(ctx)
+	// The floor under it and its listeners: every VERIFIED ticket, soon after
+	// the start and every 10 minutes.
 	go work.Service{D: d}.KeepReconcilingVerified(ctx, work.WrapperDoneAfterStart, work.WrapperDoneInterval)
 
 	var probes health.Registry

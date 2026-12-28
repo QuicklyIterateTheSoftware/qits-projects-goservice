@@ -232,12 +232,13 @@ func (f *fixture) pass() int {
 	return work.Service{D: f.env.Deps}.ReconcileVerified(context.Background())
 }
 
+// wrapperLive says that the branch is LIVE in the project's wrapper, and runs
+// the check of its ticket, which is due by now.
 func (f *fixture) wrapperLive(t *testing.T, slug, branch string) {
 	t.Helper()
-	live := frame(t, map[string]any{"projectSlug": slug, "repository": slug + "-" + slug, "branch": branch, "qualifiedId": "w-rr-7", "step": "LIVE"})
-	if err := work.Listeners(f.env.Deps)[0].Handle(context.Background(), nil, live); err != nil {
-		t.Fatal(err)
-	}
+	f.clock().add(work.CloseAfter)
+	f.live(slug, slug+"-"+slug, branch)
+	f.checks()
 }
 
 // A ticket with branches in two projects is DONE once, when all of them are
