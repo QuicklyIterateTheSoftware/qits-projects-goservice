@@ -524,10 +524,14 @@ func IsExternal(branch string) bool { return strings.HasPrefix(branch, externalP
 // ListedBranch is a row of qits-release's delivery ledger: a branch of a work
 // item in a repository of any project, and where it stands.
 type ListedBranch struct {
-	ProjectID, RepositoryID, Branch string
-	// Repository is the repository's name, or its id.
-	Repository string
-	Row        WrapperRow
+	// ProjectSlug and Repository, a name or the id of a repository without one,
+	// say in which repository it is.
+	ProjectSlug, Repository, Branch string
+	// ProjectID and RepositoryID are this platform's ids of the two. The ledger's
+	// rows have none, but for the ProjectID of one without a slug: internal/work
+	// looks them up.
+	ProjectID, RepositoryID string
+	Row                     WrapperRow
 	// ChangedAt is when the ledger wrote the row; Commit is the branch's, when the
 	// git host was asked. The other one is not known.
 	ChangedAt time.Time

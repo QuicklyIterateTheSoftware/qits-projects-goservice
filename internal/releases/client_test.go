@@ -300,3 +300,38 @@ func TestReleaseVerifiedOrdersWrapperLast(t *testing.T) {
 		t.Fatalf("order = %v; want %v", order, want)
 	}
 }
+
+// The delivery ledger's rows say where a branch is by the project's slug and the
+// repository's name; the ids beside them are not needed (qits-4928).
+func TestItemBranches(t *testing.T) {
+	const rest = `"branch":"ticket/p-1","step":"PUSHED","qualifiedId":null}`
+	by := app.ListedBranch{ProjectSlug: "p", Repository: "app", Branch: "ticket/p-1", Row: app.WrapperRow{Step: "PUSHED"}}
+	old := by
+	old.ProjectSlug, old.ProjectID = "", "p1"
+	for name, c := range map[string]struct {
+		row  string
+		want *app.ListedBranch
+	}{
+		"names alone":      {`{"projectSlug":"p","repository":"app",` + rest, &by},
+		"ids beside them":  {`{"projectId":"p1","projectSlug":"p","repoId":"r1","repository":"app",` + rest, &by},
+		"no slug":          {`{"projectId":"p1","projectSlug":null,"repository":"app",` + rest, &old},
+		"no project":       {`{"projectSlug":null,"repository":"app",` + rest, nil},
+		"no name":          {`{"projectSlug":"p","repoId":"r1",` + rest, nil},
+		"another's branch": {`{"projectSlug":"p","repository":"app","branch":"ticket/p-11","step":"PUSHED"}`, &app.ListedBranch{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`{"deliveries":[` + c.row + `]}`))
+			}))
+			defer srv.Close()
+			got, err := (&Client{BaseURL: srv.URL, HTTP: srv.Client()}).ItemBranches(context.Background(), "ticket/p-1")
+			switch {
+			case (err == nil) != (c.want != nil):
+				t.Fatalf("%+v, %v", got, err)
+			case err == nil && *c.want == (app.ListedBranch{}) && len(got) != 0,
+				err == nil && *c.want != (app.ListedBranch{}) && (len(got) != 1 || got[0] != *c.want):
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}
