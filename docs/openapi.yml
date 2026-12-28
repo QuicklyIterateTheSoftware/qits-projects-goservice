@@ -9987,7 +9987,7 @@ paths:
         - "qits workers list -o json"
         output:
           rows: workers
-          columns: [id, name, harness, state, runState, activity, node, createdAt, heldBecause]
+          columns: [id, name, harness, state, runState, activity, node, heldBecause, createdAt]
       responses:
         "200":
           description: "The workers"
