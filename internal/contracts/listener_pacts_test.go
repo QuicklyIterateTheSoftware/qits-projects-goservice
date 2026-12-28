@@ -52,7 +52,7 @@ func frame(name, publisher string, payload []byte) eventstream.Frame {
 
 // workListener is the listener of work.Listeners with consumerID: the
 // wrapper endings, the wrapper's configuration (projects.Service.Listener) and
-// the outside needs, the ended agents and the returned branches.
+// the outside needs, the ended agents, the returned branches and the finished agents.
 func (l *listenerDeps) workListener(consumerID string) (eventstream.Listener, error) {
 	for _, li := range work.Listeners(l.deps()) {
 		if li.ConsumerID == consumerID {
@@ -80,7 +80,7 @@ func (l *listenerDeps) handleWork(consumerID, name string, selected bool) func(c
 }
 
 // workListenerPacts are the wrapper endings, the wrapper configuration, the
-// outside needs, the ended agents and the returned branches: AgentRemoved of qits-workspaces, BranchDeliveryChanged and ReleaseRequestStateChanged of
+// outside needs, the ended agents, the returned branches and the finished agents: AgentRemoved and AgentActivityChanged of qits-workspaces, BranchDeliveryChanged and ReleaseRequestStateChanged of
 // qits-release, SCMPublishCommit and RepositoryRenamed of the githost. No
 // technical id of qits-release's is in them (qits-4928).
 func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
@@ -92,12 +92,16 @@ func workListenerPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 		agents.EventPact(t, "qits-projects-goservice",
 			contracts.GoldenEvent{Event: "AgentRemoved", State: "an agent waiting for a workspace slot", OperationID: "discardAgent",
 				Listener: work.EndedAgentsConsumer, Consumes: []string{"agentId", "reason", "discardedBy"}, Exact: []string{"reason"},
-				Handle: l.handleWork(work.EndedAgentsConsumer, "AgentRemoved", true)}),
+				Handle: l.handleWork(work.EndedAgentsConsumer, "AgentRemoved", true)},
+			// The agent of an item that is not busy any more: the activity is bound by value.
+			contracts.GoldenEvent{Event: "AgentActivityChanged", Scenario: "agent-idle", Listener: work.FinishedAgentsConsumer,
+				Consumes: []string{"activity", "workQualifiedId"}, Exact: []string{"activity"},
+				Handle: l.handleWork(work.FinishedAgentsConsumer, "AgentActivityChanged", true)}),
 		release.EventPact(t, "qits-projects-goservice",
 			// The wrapper endings select a LIVE ticket branch: the second
 			// BranchDeliveryChanged of the release.
 			contracts.GoldenEvent{Event: "BranchDeliveryChanged", Scenario: "release", Occurrence: 2, Listener: work.WrapperEndingsConsumer,
-				Consumes: []string{"projectSlug", "repository", "branch", "qualifiedId", "step", "version"}, Exact: []string{"step"},
+				Consumes: []string{"branch", "step"}, Exact: []string{"step"},
 				Handle: l.handleWork(work.WrapperEndingsConsumer, "BranchDeliveryChanged", true)},
 			// The needs read a branch by its repository's name and project, a
 			// request by its qualified id.

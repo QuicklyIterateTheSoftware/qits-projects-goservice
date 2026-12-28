@@ -164,7 +164,11 @@ func (s Service) giveUp(ctx context.Context, c caller.Caller, e store.Entity, re
 	if author != nil {
 		want.GivenUpByName = s.authorName(ctx, e.ProjectID, *author)
 	}
-	return s.giveUpBranch(ctx, g, c, e, place{slug, want.Repository}, want, "")
+	row, err := s.giveUpBranch(ctx, g, c, e, place{slug, want.Repository}, want, "")
+	if err == nil {
+		s.checkSoon(e) // it may have been the last one that held the DONE
+	}
+	return row, err
 }
 
 // giveUpBranch gives up the branch want of e, which the git host has at at. The

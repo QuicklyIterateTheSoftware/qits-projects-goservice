@@ -399,19 +399,19 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 // of it is left to release (qits-4666). It needs no agent of the item
 // (qits-5420). again is the periodic pass: it asks for what no request carries
 // yet, and says only what the thread does not say. It answers whether the item
-// was closed.
+// was closed, or elsewhere: another one looks at it now, so nothing was done here.
 //
 // One replica at a time does it for an item. qits-release puts a branch that is
 // asked for twice on the one open request; the hold is for the rest: a request
 // that ends between the read and the asking, and what the thread is told. It is
 // a row with an end, so that no connection waits for the other services.
-func (s Service) deliver(ctx context.Context, listed store.Entity, by string, again bool) bool {
+func (s Service) deliver(ctx context.Context, listed store.Entity, by string, again bool) (closed, elsewhere bool) {
 	if s.D.Releases == nil {
-		return false
+		return false, false
 	}
-	failed := func(err error) bool {
+	failed := func(err error) (closed, elsewhere bool) {
 		s.D.Log.Warn("the release of a VERIFIED item could not be looked at; the next interval asks again", "item", listed.ID, "error", err)
-		return false
+		return false, false
 	}
 	holder := newID()
 	held, err := s.q().HoldItemRelease(ctx, store.HoldItemReleaseParams{EntityID: listed.ID, Holder: holder, Seconds: int32(releaseHeldFor / time.Second)})
@@ -420,7 +420,7 @@ func (s Service) deliver(ctx context.Context, listed store.Entity, by string, ag
 	}
 	if held == 0 {
 		s.D.Log.Info("the release of an item is asked for by another one now", "item", listed.ID)
-		return false
+		return false, true
 	}
 	defer func() {
 		if err := s.q().LetGoOfItemRelease(context.WithoutCancel(ctx), store.LetGoOfItemReleaseParams{EntityID: listed.ID, Holder: holder}); err != nil {
@@ -434,7 +434,7 @@ func (s Service) deliver(ctx context.Context, listed store.Entity, by string, ag
 		return failed(err)
 	}
 	// Else it was moved on, or closed by the one before.
-	return e.Status == lifecycle.Verified && s.askForRelease(ctx, e, by, again)
+	return e.Status == lifecycle.Verified && s.askForRelease(ctx, e, by, again), false
 }
 
 // How long one replica asks for an item's release at most, and when its hold
@@ -513,12 +513,16 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 		s.D.Log.Warn("the release of a VERIFIED item could not be asked for; the next interval asks again", "item", e.ID,
 			"held", answer.Held, "error", answer.Cause)
 	}
-	// Whoever verified an item that has no agent may still be at it.
+	// Whoever verified an item that has no agent may still be at it: a check a
+	// few seconds later reads the branches anew (closesoon.go).
 	wait := item.alone && !again && answer.NothingToRelease && !epic
 	if wait {
-		answer.Sentence = strings.TrimSpace(answer.Sentence + " The platform moves this ticket to DONE within the next 10 minutes.")
+		answer.Sentence = strings.TrimSpace(answer.Sentence + " The platform moves this ticket to DONE shortly.")
 	}
 	s.sayReleased(ctx, e, answer, again, item.alone && due)
+	if wait {
+		s.checkSoon(e)
+	}
 	if epic {
 		if due && !answer.Failed && !answer.Waiting {
 			if err := s.q().ReleaseAsked(ctx, store.ReleaseAskedParams{ID: e.ID, ReleaseDueAt: e.ReleaseDueAt}); err != nil {
@@ -616,8 +620,8 @@ func (s Service) closeDelivered(ctx context.Context, e store.Entity, others []ap
 
 // done moves a VERIFIED ticket to DONE as the platform and says why (Java
 // TicketWrapperDone.done), and answers whether it did; a ticket elsewhere is
-// left alone. A ticket whose agent is not finished waits for the next interval
-// (qits-4802): the agent that has just set VERIFIED always is busy still. The
+// left alone. A ticket whose agent is not finished waits until it is
+// (qits-4802, finishedAgentsListener): the agent that has just set VERIFIED always is busy still. The
 // agents are read here, as the last thing, since reading the releases takes
 // its time.
 func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool {
@@ -631,7 +635,7 @@ func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool
 	}
 	for _, a := range agents {
 		if why := a.Unfinished(); why != "" {
-			s.D.Log.Info("a ticket has nothing left to release, but its agent is not finished; the next interval asks again",
+			s.D.Log.Info("a ticket has nothing left to release, but its agent is not finished",
 				"ticket", e.ID, "agent", a.AgentID, "why", why)
 			return false
 		}
@@ -748,7 +752,7 @@ func (s Service) ReconcileVerified(ctx context.Context) int {
 		if err != nil || e.Status != lifecycle.Verified {
 			continue
 		}
-		if s.deliver(ctx, e, "", true) {
+		if done, _ := s.deliver(ctx, e, "", true); done {
 			closed++
 		}
 	}

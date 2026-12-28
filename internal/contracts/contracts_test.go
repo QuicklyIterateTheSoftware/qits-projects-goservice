@@ -427,6 +427,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 				{ConsumerID: work.NeedRenamesConsumer, Names: []string{"RepositoryRenamed"}},
 				{ConsumerID: work.EndedAgentsConsumer, Names: []string{"AgentRemoved"}},
 				{ConsumerID: work.ReturnedBranchesConsumer, Names: []string{"SCMPublishCommit"}},
+				{ConsumerID: work.FinishedAgentsConsumer, Names: []string{"AgentActivityChanged"}},
 				{ConsumerID: desktriggers.ConsumerID, Names: desktriggers.New(&app.Deps{}).Listener().Names},
 				{ConsumerID: internalcert.ListenerID, Names: internalcert.Events}}}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
