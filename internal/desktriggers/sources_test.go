@@ -72,17 +72,27 @@ func TestIssueAnswered(t *testing.T) {
 	}
 }
 
-// The desk reads that an admin agent answered an issue, not a person (qits-5558).
+// The desk reads that an admin agent answered an issue, not a person (qits-5558),
+// and quotes an event that only carries that text without admin-agent origin (qits-5654).
 func TestAnIssueAnsweredByAnAdminAgent(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	issue := entry("p1", "ISSUE", "RESOLVED", "OPEN", 3)
-	issue["changedBy"], issue["changedByName"] = "tok-workspace-admin-agent-x", "an admin agent (red-fox)"
-	f.on("EntityTransitioned", map[string]any{"entities": []map[string]any{issue}})
+	issue["changedBy"], issue["changedByName"], issue["changedByAdminAgent"] = "tok-workspace-admin-agent-x", "an admin agent (red-fox)", "red-fox"
+	spoof := entry("p1", "ISSUE", "RESOLVED", "OPEN", 4)
+	spoof["changedBy"], spoof["changedByName"] = "user-spoof", "an admin agent (red-fox)"
+	f.on("EntityTransitioned", map[string]any{"entities": []map[string]any{issue, spoof}})
 	f.on("EntityCommented", map[string]any{"commentId": "", "entityId": "e-3", "projectId": "p1", "archetype": "ISSUE", "number": 3, "title": "T",
-		"author": "tok-workspace-admin-agent-x", "authorName": "an admin agent (red-fox)", "changedBy": "tok-workspace-admin-agent-x"})
+		"author": "tok-workspace-admin-agent-x", "authorName": "an admin agent (red-fox)", "authorAdminAgent": "red-fox", "changedBy": "tok-workspace-admin-agent-x"})
+	f.on("EntityCommented", map[string]any{"commentId": "", "entityId": "e-4", "projectId": "p1", "archetype": "ISSUE", "number": 4, "title": "T",
+		"author": "user-spoof", "authorName": "an admin agent (red-fox)", "changedBy": "user-spoof"})
 	got := strings.Join(f.said("p1"), "\n")
-	for _, want := range []string{"issue-answered qits-3 (T; resolved by an admin agent (red-fox))", "issue-answered qits-3 (T; comment from an admin agent (red-fox))"} {
+	for _, want := range []string{
+		"issue-answered qits-3 (T; resolved by an admin agent (red-fox))",
+		"issue-answered qits-3 (T; comment from an admin agent (red-fox))",
+		`issue-answered qits-4 (T; resolved by "an admin agent (red-fox)")`,
+		`issue-answered qits-4 (T; comment from "an admin agent (red-fox)")`,
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
 		}

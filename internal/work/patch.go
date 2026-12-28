@@ -387,9 +387,9 @@ func (s Service) replaceNeeds(ctx context.Context, right access.Right, cur *row,
 type moved struct {
 	r      *row
 	before string
-	// adminAgent is how a text names the admin agent that moved an issue; ""
-	// for any other mover and item.
-	adminAgent string
+	// adminAgent is the bare name of the admin agent that moved an issue (""
+	// when unnamed); nil for any other mover and item.
+	adminAgent *string
 }
 
 // edit is Java WorkEntityService.edit, then the needs and the task's
@@ -712,8 +712,10 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 			Title: r.Title, Status: r.Status, ChangedBy: by, Number: r.Number,
 			QualifiedID: qualify(slug, r.Number), ChangedByName: name, NeededBy: []string{}, NeededByQualifiedIDs: []string{},
 		}
-		if m.adminAgent != "" {
-			e.ChangedByName = &m.adminAgent
+		if m.adminAgent != nil {
+			label := adminAgentLabel(*m.adminAgent)
+			e.ChangedByName = &label
+			e.ChangedByAdminAgent = m.adminAgent
 		}
 		if m.before != "" {
 			b := m.before
@@ -793,8 +795,8 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 			NeededStatus: m.r.Status, AllMet: unmet(all[w.EntityID]) == 0, MetAt: events.Instant(now),
 			Kind: apigen.NeedKindItem.String(),
 		})
-		if m.adminAgent != "" {
-			notes[w.EntityID] = append(notes[w.EntityID], renderQualified(s.slugOf(ctx, m.r.ProjectID), m.r.Number)+" was resolved by "+m.adminAgent+
+		if m.adminAgent != nil {
+			notes[w.EntityID] = append(notes[w.EntityID], renderQualified(s.slugOf(ctx, m.r.ProjectID), m.r.Number)+" was resolved by "+adminAgentLabel(*m.adminAgent)+
 				", not by a person. The reason is on its thread.")
 		}
 		if unmet(all[w.EntityID]) == 0 && !slices.Contains(released, w.EntityID) {

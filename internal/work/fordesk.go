@@ -57,21 +57,36 @@ func Unanswered[C any](thread []C, body func(C) string, byDesk func(C) bool) (as
 	return asked, ok
 }
 
-// Who is how the desk reads who did something: a name, or "<item>'s agent".
-// principal is a username or the subject of a token, agentID the agent's id
-// when it is known. "" when no name can be found.
-func (s Service) Who(ctx context.Context, projectID, principal, agentID string) string {
+// Actor is who did something: either the agent working on an item (AgentOf)
+// or a named person or agent (Name). Both are empty when nobody is known.
+type Actor struct {
+	Name    string
+	AgentOf string
+}
+
+// String is how prose names the actor: "<item>'s agent", or Name.
+func (a Actor) String() string {
+	if a.AgentOf != "" {
+		return agentOn(a.AgentOf)
+	}
+	return a.Name
+}
+
+// Who is how the desk reads who did something: a name, or the item an agent
+// works on. principal is a username or the subject of a token, agentID the
+// agent's id when it is known. Zero Actor when no name can be found.
+func (s Service) Who(ctx context.Context, projectID, principal, agentID string) Actor {
 	if principal != "" {
 		// A token whose agent nobody knows has only its own name, which says nothing.
 		if n := deref(s.authorName(ctx, projectID, principal)); n != "" && !strings.HasPrefix(n, "tok-") {
-			return n
+			return Actor{Name: n}
 		}
 	}
 	if agentID == "" && uuidShape.MatchString(principal) {
 		agentID = principal
 	}
 	if agentID == "" {
-		return ""
+		return Actor{}
 	}
 	name := ""
 	if h, err := s.D.Assignees.Agent(ctx, agentID, false); err == nil && h != nil {
@@ -79,9 +94,9 @@ func (s Service) Who(ctx context.Context, projectID, principal, agentID string) 
 	}
 	name = cmp.Or(name, deref(readable(ptrTo(s.D.Agents().WorkOf(ctx, agentID)))))
 	if _, _, item := resolve.ParseQualified(name); item {
-		return name + "'s agent"
+		return Actor{AgentOf: name}
 	}
-	return name
+	return Actor{Name: name}
 }
 
 func ptrTo(s string) *string { return &s }
@@ -89,8 +104,8 @@ func ptrTo(s string) *string { return &s }
 // ToDesk is a work item with something for the desk to handle.
 type ToDesk struct {
 	ProjectID, QualifiedID, Title string
-	// By is who asked, "" when no name is known, and At when.
-	By string
+	// By is who asked, zero when no name is known, and At when.
+	By Actor
 	At time.Time
 	// Reason is why the item is blocked; "" for none.
 	Reason string
@@ -134,9 +149,9 @@ func (s Service) MentionsToDesk(ctx context.Context, since time.Time, named int)
 	agents := s.qualifiedWorks(ctx, works)
 	out := make([]ToDesk, len(asked))
 	for i, c := range asked {
-		by := ""
+		var by Actor
 		if of := agents[deref(c.AuthorWorkID)]; of != "" {
-			by = of + "'s agent"
+			by = Actor{AgentOf: of}
 		} else if i < named {
 			by = s.Who(ctx, c.ProjectID, deref(c.Author), "")
 		}

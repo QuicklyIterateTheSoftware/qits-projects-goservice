@@ -272,9 +272,18 @@ func (r *openingReads) tag(slug string) string {
 	return " [project " + slug + "]"
 }
 
+// actor is how the opening message names who did something: "<item>'s agent"
+// when known to be an item's agent, else a name checked via nameOf.
+func actor(a work.Actor) string {
+	if a.AgentOf != "" {
+		return somebody(agentOf(a.AgentOf))
+	}
+	return somebody(nameOf(a.Name))
+}
+
 // who is who did something, for the desk to read.
 func (r *openingReads) who(ctx context.Context, projectID, principal, agentID string) string {
-	return somebody(nameOf(r.work().Who(ctx, projectID, principal, agentID)))
+	return actor(r.work().Who(ctx, projectID, principal, agentID))
 }
 
 // sideBySide runs do for each of n, readsAtOnce at a time.
@@ -517,7 +526,7 @@ func (r *openingReads) mentions(ctx context.Context) string {
 	list, older, err := r.work().MentionsToDesk(ctx, r.now.Add(-mentionsFor), OpeningCap)
 	p.older, p.unread = older, r.unread("the comments to @desk", err)
 	for _, m := range list {
-		p.lines = append(p.lines, "- "+m.QualifiedID+r.itemTag(m)+" ("+quoted(m.Title, itemTitleMax)+asked(somebody(nameOf(m.By)), m.At))
+		p.lines = append(p.lines, "- "+m.QualifiedID+r.itemTag(m)+" ("+quoted(m.Title, itemTitleMax)+asked(actor(m.By), m.At))
 	}
 	return p.text()
 }

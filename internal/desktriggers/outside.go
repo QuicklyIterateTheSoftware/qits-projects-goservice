@@ -32,9 +32,8 @@ func quoted(s string, max int) string {
 }
 
 // plainName is a name that cannot read as more than that: one word, as qits-workspaces
-// has it (internal/waits/text.go), or this service's own words around one: "qits-3's
-// agent" and "an admin agent (red-fox)", which the desk's brief names.
-var plainName = regexp.MustCompile(strings.ReplaceAll(`^(?:WORD|WORD's agent|an admin agent \(WORD\))$`, "WORD", `[^\s\pC\pZ"\\(),:;<>]+`))
+// has it (internal/waits/text.go).
+var plainName = regexp.MustCompile(`^[^\s\pC\pZ"\\(),:;<>]+$`)
 
 // nameOf is a name from outside: bare when it is a plain one, else quoted.
 func nameOf(s string) string {
@@ -42,6 +41,25 @@ func nameOf(s string) string {
 		return s
 	}
 	return quoted(s, nameMax)
+}
+
+// agentOf is how a message names the agent working on an item: "<item>'s agent",
+// with item checked via nameOf so hostile characters stay quoted; "" for no item.
+func agentOf(item string) string {
+	if item = nameOf(item); item == "" {
+		return ""
+	}
+	return item + "'s agent"
+}
+
+// adminAgent is how a message names an admin agent: "an admin agent" or
+// "an admin agent (<name>)", with name checked via nameOf so hostile characters
+// stay quoted.
+func adminAgent(name string) string {
+	if name = nameOf(name); name == "" {
+		return "an admin agent"
+	}
+	return "an admin agent (" + name + ")"
 }
 
 // listed is the names, and how many more there are than fit in listMax.

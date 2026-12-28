@@ -70,14 +70,21 @@ func parted(label string, begins ...string) (title, what string) {
 	return label, ""
 }
 
-// lastQuoted is where the quoted text begins that ends s; the end of s when none
-// does.
+// lastQuoted is where the quoted text begins that ends s (including inside
+// "'s agent" or " (...)"); the end of s when none does.
 func lastQuoted(s string) int {
-	if !strings.HasSuffix(s, `"`) {
+	end := s
+	for _, tail := range []string{"'s agent", ")"} {
+		if trimmed, ok := strings.CutSuffix(end, tail); ok {
+			end = trimmed
+			break
+		}
+	}
+	if !strings.HasSuffix(end, `"`) {
 		return len(s)
 	}
-	for at := len(s) - 2; at >= 0; at-- {
-		if s[at] == '"' && (at == 0 || s[at-1] != '\\') {
+	for at := len(end) - 2; at >= 0; at-- {
+		if end[at] == '"' && (at == 0 || end[at-1] != '\\') {
 			return at
 		}
 	}
@@ -222,8 +229,13 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 				continue
 			}
 			by := shown(e.ChangedByName, e.ChangedBy)
-			out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: by,
-				Label: join(e.Title, "resolved by "+somebody(nameOf(by))), EventID: id, OccurredAt: at, Principal: text(e.ChangedBy)})
+			cause, who := by, somebody(nameOf(by))
+			if e.ChangedByAdminAgent != nil {
+				who = adminAgent(*e.ChangedByAdminAgent)
+				cause = cmp.Or(by, who)
+			}
+			out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: cause,
+				Label: join(e.Title, "resolved by "+who), EventID: id, OccurredAt: at, Principal: text(e.ChangedBy)})
 		}
 		return out, nil
 	}
@@ -235,8 +247,12 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 	if err != nil || ref == "" {
 		return nil, err
 	}
+	who := somebody(nameOf(shown(c.AuthorName, c.Author)))
+	if c.AuthorAdminAgent != nil {
+		who = adminAgent(*c.AuthorAdminAgent)
+	}
 	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID),
-		Label: join(c.Title, "comment from "+somebody(nameOf(shown(c.AuthorName, c.Author)))), EventID: id, OccurredAt: occurred(c.CommentedAt, f),
+		Label: join(c.Title, "comment from "+who), EventID: id, OccurredAt: occurred(c.CommentedAt, f),
 		CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
 }
 
@@ -275,11 +291,16 @@ func (deskMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f 
 		return nil, err
 	}
 	// Always said, so that a title cannot say it (parted).
-	from := "from " + somebody(nameOf(shown(c.AuthorName, c.Author)))
-	if c.AuthorAgentOf != nil {
-		from = "from " + nameOf(*c.AuthorAgentOf+"'s agent")
+	var who string
+	switch {
+	case c.AuthorAgentOf != nil:
+		who = somebody(agentOf(*c.AuthorAgentOf))
+	case c.AuthorAdminAgent != nil:
+		who = adminAgent(*c.AuthorAdminAgent)
+	default:
+		who = somebody(nameOf(shown(c.AuthorName, c.Author)))
 	}
-	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID), Label: join(c.Title, from),
+	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID), Label: join(c.Title, "from "+who),
 		EventID: id, OccurredAt: occurred(c.CommentedAt, f), CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
 }
 

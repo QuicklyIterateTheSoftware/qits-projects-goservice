@@ -1114,9 +1114,9 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 		return Item{}, err
 	}
 	if archetype == apigen.ArchetypeIssue.String() && isAdminAgent(c) {
-		who := s.adminAgentShown(ctx, c)
+		who := s.adminAgentName(ctx, c)
 		for i := range res.batch {
-			res.batch[i].adminAgent = who
+			res.batch[i].adminAgent = &who
 		}
 	}
 	s.afterMove(ctx, res, m.name)
