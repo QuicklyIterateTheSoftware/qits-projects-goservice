@@ -129,7 +129,7 @@ func TestEveryTypeRoundTrips(t *testing.T) {
 			id := added["id"].(string)
 			path := "/projects/api/images/" + id + "/content"
 			url := testkit.PublicURL + path
-			if added["mimeType"] != c.mime || added["size"] != float64(len(c.data)) || added["projectId"] != "p-alpha" ||
+			if added["mimeType"] != c.mime || added["size"] != float64(len(c.data)) ||
 				added["projectSlug"] != "alpha" || added["label"] != "Login page "+c.mime || added["path"] != path || added["url"] != url ||
 				added["markdown"] != "![Login page "+c.mime+"]("+url+")" || added["createdAt"] == nil {
 				t.Fatal(added)
@@ -213,7 +213,7 @@ func TestLabels(t *testing.T) {
 	f.must(201, "POST", "/projects/alpha/images", f.alphaA, map[string]any{"dataBase64": unpadded})
 	// The project is named by its slug, its name or its id.
 	for _, named := range []string{"alpha", "p-alpha"} {
-		if added := f.upload(named, f.admin, pngBytes, nil); added["projectId"] != "p-alpha" {
+		if added := f.upload(named, f.admin, pngBytes, nil); added["projectSlug"] != "alpha" {
 			t.Fatal(named, added)
 		}
 	}

@@ -54,7 +54,7 @@ type meta = store.GetImageMetaRow
 func (s Service) imageOf(m meta, slug string) Image {
 	path := ContentPath(m.ID)
 	url := s.D.Config.PublicURL + path
-	return Image{ID: m.ID, ProjectID: m.ProjectID, ProjectSlug: slug, Label: m.Label, MimeType: m.MimeType, Size: m.Size,
+	return Image{ID: m.ID, ProjectSlug: slug, Label: m.Label, MimeType: m.MimeType, Size: m.Size,
 		CreatedAt: events.Raw(m.CreatedAt), Path: path, URL: url, Markdown: Markdown(m.Label, url)}
 }
 

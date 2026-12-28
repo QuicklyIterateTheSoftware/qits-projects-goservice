@@ -1365,9 +1365,8 @@ type IdeaReprioritize = json.RawMessage
 
 // ImageDto: An image of the image store, without its bytes.
 type ImageDto struct {
-	ID        string `json:"id"`
-	ProjectID string `json:"projectId"`
-	// The project's slug, beside its id.
+	ID string `json:"id"`
+	// The project's slug.
 	ProjectSlug string  `json:"projectSlug"`
 	Label       *string `json:"label"`
 	// image/png, image/jpeg, image/gif or image/webp, read from the bytes.
