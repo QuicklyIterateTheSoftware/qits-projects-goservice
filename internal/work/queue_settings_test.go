@@ -2,6 +2,7 @@ package work_test
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -182,7 +183,7 @@ func TestAWorkerEndedByHand(t *testing.T) {
 		want(t, u.holderOf(q[2]) == "worker-1", false)
 
 		got = u.must(200, "POST", workers+"/"+id+"/end", u.admin, m{"force": true})
-		want(t, str(got, "state"), "ENDED")
+		want(t, str(got, "state")+fmt.Sprint(u.w.Forced), "ENDING[false true]") // ENDED comes with a later look
 		want(t, names(got), q[0])
 		u.ends("worker-1", "2 commits")
 		want(t, u.holderOf(q[0]), "")

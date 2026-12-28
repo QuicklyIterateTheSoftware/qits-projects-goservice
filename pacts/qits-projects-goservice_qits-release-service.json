@@ -1371,8 +1371,8 @@
             "deliveries": [
               {
                 "branch": "ticket/qits-12",
-                "projectId": "00000000-0000-4000-8000-000000000001",
-                "repoId": "00000000-0000-4000-8000-000000000002",
+                "projectSlug": "contract",
+                "repository": "contract-suite-app",
                 "step": "JOINED"
               }
             ]
@@ -1405,21 +1405,19 @@
                 }
               ]
             },
-            "$.deliveries[*].projectId": {
+            "$.deliveries[*].projectSlug": {
               "combine": "AND",
               "matchers": [
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 }
               ]
             },
-            "$.deliveries[*].repoId": {
+            "$.deliveries[*].repository": {
               "combine": "AND",
               "matchers": [
                 {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  "match": "type"
                 }
               ]
             },

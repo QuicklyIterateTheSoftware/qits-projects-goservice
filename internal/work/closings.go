@@ -69,17 +69,17 @@ func (s Service) waitsElsewhere(ctx context.Context, e store.Entity, c WrapperCl
 		return c, err
 	}
 	for _, l := range listed {
-		if l.ProjectID == e.ProjectID || l.Branch != c.Branch || verdictOf(&l.Row) != apigen.WrapperClosingVerdictInFlight {
+		if l.Branch != c.Branch || verdictOf(&l.Row) != apigen.WrapperClosingVerdictInFlight {
 			continue
 		}
-		p, err := s.q().GetProject(ctx, l.ProjectID)
+		p, err := s.projectOf(ctx, l)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return c, err
 		}
-		if l.Repository != githost.WrapperName(p.Slug) {
+		if p.ID == e.ProjectID || l.Repository != githost.WrapperName(p.Slug) {
 			continue
 		}
 		row, err := s.D.ReleasesOf().WrapperRow(ctx, p.ID, p.Slug, c.Branch)

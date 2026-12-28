@@ -10047,6 +10047,8 @@ paths:
       x-qits-action:
         version: 1
         command: workers end
+        # qits-workspaces takes up to 40 s for an end by force, and this service waits 45 s for it.
+        timeout: 60s
         summary: "End a worker of the platform; its open items go back to the queue."
         notes:
         - "It hands its items over first. --force ends one that does not answer at once, and what it has not pushed is lost."

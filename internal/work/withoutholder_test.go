@@ -10,6 +10,8 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
@@ -51,7 +53,7 @@ func (l *ledger) at(branch, step string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.branches = slices.DeleteFunc(l.branches, func(b app.ListedBranch) bool { return b.Branch == branch })
-	l.branches = append(l.branches, app.ListedBranch{ProjectID: "p-beta", RepositoryID: "repo-b", Repository: "beta-b", Branch: branch,
+	l.branches = append(l.branches, app.ListedBranch{ProjectSlug: "beta", Repository: "beta-b", Branch: branch,
 		Row: app.WrapperRow{Step: step}})
 }
 
@@ -238,4 +240,37 @@ func TestAnOrphanWithALiveExternalBranch(t *testing.T) {
 	o.led.at("external/alpha-1-more", "PUSHED")
 	want(t, o.listed("alpha"), "")
 	want(t, o.withoutHolder(), " | alpha-1")
+}
+
+// A given-up branch is known in the ledger by the name its repository has now,
+// or had when it was deleted.
+func TestAGivenUpBranchInARepositoryOfAnotherName(t *testing.T) {
+	o := orphans(t)
+	o.item("alpha", "One", "")
+	id := o.idOf(o.must(200, "GET", "/work/alpha-1", o.admin, nil))
+	o.set(id, "status", "IMPLEMENTING")
+	o.giveUp(id)
+	gh := o.env.Deps.Githost.(*testkit.Githost)
+	at := func(project, repository string) {
+		o.led.at("external/alpha-1", "PUSHED")
+		o.led.branches[0].ProjectSlug, o.led.branches[0].Repository = project, repository
+	}
+	name := "beta-b"
+	i := slices.IndexFunc(gh.Repos, func(r githost.Repository) bool { return r.ProjectSlug == "beta" })
+	gh.Repos[i].ID, gh.Repos[i].Name = "repo-b", &name
+	at("beta", "beta-b")
+	want(t, o.withoutHolder(), "alpha-1 | ")
+	at("alpha", "beta-b") // another project's
+	want(t, o.withoutHolder(), " | alpha-1")
+	at("beta", "before") // renamed a moment ago
+	want(t, o.withoutHolder(), " | alpha-1")
+	at("beta", "beta-b")
+	gh.Repos = slices.Delete(gh.Repos, i, i+1) // deleted
+	want(t, o.withoutHolder(), "alpha-1 | ")
+	at("beta", "another")
+	want(t, o.withoutHolder(), " | alpha-1")
+	gh.Err = errors.New("githost answered 502")
+	if _, err := (work.Service{D: o.env.Deps}).WithoutHolder(context.Background()); err == nil {
+		t.Fatal("the git host did not answer, and yet it is known")
+	}
 }

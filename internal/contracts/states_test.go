@@ -596,6 +596,19 @@ var stateSetups = map[string]stateSetup{
 		b.env.Bus.Reset()
 		return out
 	},
+	// Its harness was stopped and what it leaves is known, but the removal failed
+	// ("The worker could not be removed. Try again."): somebody ends it once more.
+	"a-queue-with-a-worker-that-is-ended-by-force": func(t testing.TB, b *backend, state string) seeded {
+		out := queueAtWork(t, b, state)
+		b.env.Deps.Workers.(*testkit.Workers).Change("worker-1", func(x *workspaces.Worker) {
+			now := b.env.Deps.Clock()
+			x.State, x.RunState, x.Activity, x.Node, x.EndingAt = workspaces.WorkerEnding, "STOPPED", "", "worker-node", &now
+			// In the words of qits-workspaces.
+			x.LeftOver = "uncommitted changes in /workspace/base/invoices; 2 unpushed commit(s) in /workspace/base/ci on ticket/contract-7." +
+				" The workspace's directory stays on the node worker-node for a week."
+		})
+		return out
+	},
 	"a-ticket-with-a-given-up-branch": func(t testing.TB, b *backend, state string) seeded {
 		out := branchToGiveUp(t, b, state)
 		b.call(personName, "POST", "/work/"+out.params["qualifiedId"]+"/given-up-branches",

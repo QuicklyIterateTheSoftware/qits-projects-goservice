@@ -8949,6 +8949,65 @@
       ]
     },
     {
+      "name": "a queue with a worker that is ended by force",
+      "slug": "a-queue-with-a-worker-that-is-ended-by-force",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "status": 200,
+          "file": "a-queue-with-a-worker-that-is-ended-by-force/listWorkers.json",
+          "frozen": {
+            "ids": [
+              "$.workers[*].id",
+              "$.workers[*].openItems[*].holderId"
+            ],
+            "instants": [
+              "$.workers[*].createdAt",
+              "$.workers[*].endingAt",
+              "$.workers[*].lastActivityAt"
+            ],
+            "strings": [
+              "$.workers[*].openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "endWorker",
+          "method": "POST",
+          "path": "/projects/api/workers/{workerId}/end",
+          "body": {
+            "reason": "It does not answer.",
+            "force": true
+          },
+          "status": 200,
+          "file": "a-queue-with-a-worker-that-is-ended-by-force/endWorker.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.openItems[*].holderId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.endingAt",
+              "$.lastActivityAt"
+            ],
+            "strings": [
+              "$.openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a ticket with a given-up branch",
       "slug": "a-ticket-with-a-given-up-branch",
       "params": {
