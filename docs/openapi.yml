@@ -1528,15 +1528,13 @@ components:
     ImageDto:
       type: object
       description: "An image of the image store, without its bytes."
-      required: [id, projectId, projectSlug, label, mimeType, size, createdAt, path, url, markdown]
+      required: [id, projectSlug, label, mimeType, size, createdAt, path, url, markdown]
       properties:
         id:
           type: string
-        projectId:
-          type: string
         projectSlug:
           type: string
-          description: "The project's slug, beside its id."
+          description: "The project's slug."
         label:
           type: [string, "null"]
         mimeType:
