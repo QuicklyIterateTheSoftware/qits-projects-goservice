@@ -265,6 +265,65 @@ func TestARefusedWorkerHoldsBackItsHarnessAlone(t *testing.T) {
 	want(t, u.next(), "CLAUDE, 2 left, AGY: worker-1 does not start: no credentials")
 }
 
+// One that says before its first run that it does not start, as one that is signed out, is not waited for: another
+// harness has the next turn at once, and its own not before it ran (qits-5626).
+func TestAWorkerThatIsRefusedBeforeItsFirstRunHoldsBackItsHarnessAlone(t *testing.T) {
+	u := oneEach(t, "AGY", "CLAUDE")
+	q := u.tickets("alpha", 4)
+	u.sets(m{"perWorker": 2, "newWorkerAt": 1})
+	u.pass()
+	u.moved("VERIFIED", q[0])
+	want(t, u.harnesses(), "AGY")
+	u.pass()
+	want(t, u.harnesses(), "AGY") // it is young, so it is waited for
+	u.after(3 * time.Minute)
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "not signed in" })
+	u.pass()
+	want(t, u.harnesses(), "AGY CLAUDE")
+	u.runs()
+	u.pass()
+	want(t, strings.Contains(u.next(), "AGY: worker-1 does not start: not signed in"), true)
+}
+
+// A worker whose harness is not chosen any more keeps what it has and gets nothing more but by hand, and its free
+// places keep no other worker from being created (qits-5626).
+func TestAWorkerWhoseHarnessIsNotChosenAnyMoreGetsNothingFromTheQueue(t *testing.T) {
+	u := oneEach(t, "AGY")
+	u.sets(m{"perWorker": 5, "newWorkerAt": 2})
+	q := u.tickets("alpha", 1)
+	u.pass()
+	u.runs()
+	want(t, u.held(), "worker-1:1")
+	u.sets(m{"harnesses": []string{"CLAUDE"}})
+	more := u.tickets("alpha", 7)
+	u.pass()
+	want(t, u.harnesses(), "AGY CLAUDE")
+	want(t, u.held(), "worker-1:1 worker-2:5")
+	u.pass()
+	want(t, u.held(), "worker-1:1 worker-2:5") // no filling up either
+	u.hand(more[6], "worker-1")
+	u.pass()
+	want(t, u.held(), "worker-1:2 worker-2:5")
+	u.moved("VERIFIED", q[0], more[6])
+	u.after(11 * time.Minute)
+	u.pass()
+	want(t, u.held(), "worker-2:5") // no replacement, and it is not kept for one
+	want(t, str(u.page()["workers"].([]any)[0].(map[string]any), "state"), "ENDING")
+}
+
+// One that has not run yet is not waited for either.
+func TestAYoungWorkerWhoseHarnessIsNotChosenHoldsNobodyBack(t *testing.T) {
+	u := oneEach(t, "AGY")
+	u.tickets("alpha", 1)
+	u.sets(m{"perWorker": 3, "newWorkerAt": 1})
+	u.pass()
+	u.sets(m{"harnesses": []string{"CLAUDE"}})
+	u.tickets("alpha", 1)
+	u.pass()
+	want(t, u.harnesses(), "AGY CLAUDE")
+	want(t, u.held(), "worker-1:1 worker-2:1")
+}
+
 // While a living worker has items to come, it takes the next ones, and the page says so.
 func TestALivingWorkerTakesTheNextItemsFirst(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)

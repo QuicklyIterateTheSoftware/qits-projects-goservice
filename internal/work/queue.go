@@ -176,6 +176,14 @@ func (w *queueWorker) takes() bool {
 	return (w.State == workspaces.WorkerStarted || w.State == workspaces.WorkerWorking) && !w.Stopped() && w.StartRefusal == "" && w.trouble == ""
 }
 
+// takes is w.takes for the queue itself: a worker with a harness that is not chosen
+// any more goes on with what it has, and gets more by hand alone.
+func (p *queuePass) takes(w *queueWorker) bool { return w.takes() && p.chosen(w) }
+
+func (p *queuePass) chosen(w *queueWorker) bool {
+	return slices.Contains(p.set.harnesses, harnessOf(w.Worker).String())
+}
+
 type queuePass struct {
 	s      Service
 	mode   apigen.WorkQueueMode
@@ -688,6 +696,8 @@ func (p *queuePass) end(ctx context.Context) error {
 			reason = "It has had its " + itemCount(p.set.perWorker) + ", and none is open."
 		case len(p.next) == 0 && p.unanswered == 0 && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
 			reason = "It has no open item, and nothing in the queue can start."
+		case !p.chosen(w) && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
+			reason = "It has no open item and gets none, as " + p.notChosen(w) + "."
 		default:
 			continue
 		}
@@ -756,7 +766,7 @@ func (p *queuePass) pick(room func(w *queueWorker) bool) (int, *queueWorker) {
 	}
 	var free *queueWorker
 	for _, w := range p.workers {
-		if w.takes() && room(w) {
+		if p.takes(w) && room(w) {
 			free = w
 			break
 		}
@@ -766,7 +776,7 @@ func (p *queuePass) pick(room func(w *queueWorker) bool) (int, *queueWorker) {
 	}
 	for i, r := range p.next {
 		for _, w := range p.workers {
-			if w.takes() && room(w) && !slices.ContainsFunc(p.gaveBack[r.ID], func(h store.ItemHold) bool { return strings.EqualFold(h.AgentID, w.ID) }) {
+			if p.takes(w) && room(w) && !slices.ContainsFunc(p.gaveBack[r.ID], func(h store.ItemHold) bool { return strings.EqualFold(h.AgentID, w.ID) }) {
 				return i, w
 			}
 		}
@@ -854,7 +864,7 @@ func (p *queuePass) create(ctx context.Context) error {
 	turn := p.turn()
 	for _, w := range p.workers {
 		// One that cannot start would make a second one, and a third.
-		if w.State == workspaces.WorkerStarted {
+		if w.State == workspaces.WorkerStarted && p.chosen(w) && (w.StartRefusal == "" || harnessOf(w.Worker).String() == turn.next) {
 			p.note = w.Name + " was created and has not run yet, so no further worker is created"
 			if w.StartRefusal != "" {
 				p.note += ". It does not start: " + w.StartRefusal
@@ -1034,6 +1044,8 @@ func (p *queuePass) noWork(w *queueWorker) *string {
 		why = w.trouble
 	case w.had >= p.set.perWorker:
 		why = "it has had its " + itemCount(p.set.perWorker)
+	case !p.chosen(w):
+		why = p.notChosen(w)
 	}
 	return blankToNil(&why)
 }
