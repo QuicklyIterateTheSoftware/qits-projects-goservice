@@ -61,13 +61,27 @@ type quotaHold struct {
 	why   string
 }
 
+// quotaReset is when the use of a limit is over: at its reset, or where that is not known a whole window after the
+// report, as it has reset by then.
+func quotaReset(l workspaces.ProviderQuota) time.Time {
+	if l.ResetsAt != nil {
+		return *l.ResetsAt
+	}
+	return l.ReportedAt.Add(quotaLength(l.Window))
+}
+
+// shownReset is the reset to show: one that is not known is said once it is over, so that every reader takes the limit
+// as unused from then on, as the queue does.
+func shownReset(l workspaces.ProviderQuota, now time.Time) *time.Time {
+	if end := quotaReset(l); l.ResetsAt == nil && !now.Before(end) {
+		return &end
+	}
+	return l.ResetsAt
+}
+
 // holdOf is the rule for one limit; nil when it holds nobody back.
 func holdOf(l workspaces.ProviderQuota, now time.Time) *quotaHold {
-	length := quotaLength(l.Window)
-	reset := l.ReportedAt.Add(length)
-	if l.ResetsAt != nil {
-		reset = *l.ResetsAt
-	}
+	length, reset := quotaLength(l.Window), quotaReset(l)
 	if length == 0 || !now.Before(reset) {
 		return nil // unknown, or not used since the reset
 	}
@@ -131,7 +145,7 @@ func (s Service) quotas(ctx context.Context, now time.Time) quotaState {
 		}
 		counts := harness != apigen.AgentHarnessAgy || agy != nil && l.Group == *agy
 		x := apigen.WorkQueueQuota{Harness: harness, Group: blankToNil(&l.Group), Counts: counts, Window: window, UsedPercent: l.UsedPercent,
-			ResetsAt: l.ResetsAt, ReportedAt: l.ReportedAt, HeldUntil: nil, HeldBecause: nil}
+			ResetsAt: shownReset(l, now), ReportedAt: l.ReportedAt, HeldUntil: nil, HeldBecause: nil}
 		if counts {
 			counting[l.Harness] = append(counting[l.Harness], l)
 			if h := holdOf(l, now); h != nil {

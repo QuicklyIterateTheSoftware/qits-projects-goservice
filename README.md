@@ -608,6 +608,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   not below the elapsed share of its time. It is then passed over with the reason, its workers get no new items from the queue and finish what they have, and
   one of them without an open item ends when the hold lasts more than an hour. Of Antigravity only the group of models counts that its workers use: of the model
   of `project.agent`, else of what they reported. `quotas` of the page shows all, also with the queue off. Without an answer nobody is held back.
+  A value without a reset time counts for one window length after its report; from then on `quotas` has that end as its `resetsAt`, so the page and the CLI
+  show the limit as not used, as the queue takes it.
 - **A worker at a usage limit** (qits-5721; `waitsForQuota` of qits-workspaces, which starts it again after the reset) keeps its items and gets no more. They do not
   count for the next worker, so that another harness goes on. It is called silent an hour after the reset, or twelve after its stop when the reset is not known.
 - **By hand** anybody who may assign can give a worker more; they count for when the next worker comes.

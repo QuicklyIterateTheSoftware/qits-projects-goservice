@@ -3067,7 +3067,9 @@ type WorkQueueQuota struct {
 	Window QuotaWindow `json:"window"`
 	// The used share when it was reported. Once resetsAt has passed, nothing was used since then.
 	UsedPercent float64 `json:"usedPercent"`
-	// Null while the provider does not say it, as for a limit that nobody uses.
+	// Null while the provider does not say it, as for a limit that nobody uses. Such a limit has
+	// reset at the latest one window length after reportedAt: once that has passed, it is that
+	// time.
 	ResetsAt   *time.Time `json:"resetsAt"`
 	ReportedAt time.Time  `json:"reportedAt"`
 	// Until when this limit holds the harness back: no new worker runs it, and its workers get no

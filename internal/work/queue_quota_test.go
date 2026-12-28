@@ -176,6 +176,29 @@ func TestTheQuotaWithoutAPassAndWithoutAnAnswer(t *testing.T) {
 	want(t, len(u.page()["quotas"].([]any)), 0)
 }
 
+// A value without a reset time is over one window length after its report, and the answer says so too.
+func TestAValueWithoutAResetIsOverForTheReadersToo(t *testing.T) {
+	for name, c := range map[string]struct {
+		window    string
+		ago, over time.Duration
+	}{
+		"5 hours, not yet":  {"FIVE_HOUR", 5*time.Hour - time.Minute, 0},
+		"5 hours, over":     {"FIVE_HOUR", 5*time.Hour + time.Minute, 5 * time.Hour},
+		"the week, not yet": {"WEEKLY", 6 * 24 * time.Hour, 0},
+		"the week, over":    {"WEEKLY", 8 * 24 * time.Hour, 7 * 24 * time.Hour},
+	} {
+		u := queue(t, apigen.WorkQueueModeOff)
+		reported := u.env.Deps.Now().Add(-c.ago)
+		u.w.Quota.Quotas = []workspaces.ProviderQuota{{Harness: "CLAUDE", Window: c.window, UsedPercent: 95, ReportedAt: reported}}
+		x := u.page()["quotas"].([]any)[0].(map[string]any)
+		if over := c.over > 0; (x["resetsAt"] != nil) != over || (x["heldUntil"] == nil) != over {
+			t.Errorf("%s: %v", name, x)
+		} else if at, err := time.Parse(time.RFC3339, str(x, "resetsAt")); over && (err != nil || at.Sub(reported.Add(c.over)).Abs() > time.Second) {
+			t.Errorf("%s: %v %v", name, x, err)
+		}
+	}
+}
+
 // One worker waits for the reset with ten items: the other harness gets the next worker at once, nobody calls the
 // waiting one silent, and it goes on with what it has (criteria of qits-5721).
 func TestAWorkerThatWaitsForQuotaDoesNotStopTheQueue(t *testing.T) {
