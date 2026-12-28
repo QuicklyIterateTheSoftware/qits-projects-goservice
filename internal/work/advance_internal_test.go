@@ -36,6 +36,11 @@ func TestThePhaseTurns(t *testing.T) {
 		if c.q == "" && strings.Contains(got, "Each commit subject") {
 			t.Fatalf("no qualified id, but commit subjects: %s", got)
 		}
+		// qits-5552: whoever verifies does not fix it.
+		if fixed := strings.Contains(got, "have it fixed on this branch and released, and checked again as the guide says;"); fixed != (c.phase == lifecycle.PhaseVerify) ||
+			strings.Contains(got, "fix it on this branch") {
+			t.Fatalf("%s %s on a defect: %s", c.e.Archetype, c.phase, got)
+		}
 	}
 	// A ticket with no type reads Java's null; a pre-approval schedules.
 	dana := "dana"

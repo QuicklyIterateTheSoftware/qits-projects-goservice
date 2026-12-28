@@ -8,8 +8,8 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// The texts below are Java PhasePrompts', word for word, but for the guide's
-// pointer before them (guide.Pointer).
+// The texts below are Java PhasePrompts', but for the guide's pointer before them
+// (guide.Pointer) and what the verify turns say of a defect (qits-5552).
 
 // verifyLeavesDone closes the verify turn of a ticket (Java
 // PhasePrompts.TICKET_DONE_IS_THE_PLATFORMS).
@@ -137,10 +137,10 @@ func verifyTicket(e store.Entity, q string) string {
 	return ticketHead("Verify", e, q) +
 		" Read it with work_details, then check on the live platform that what it reported no" +
 		" longer occurs and that each acceptance criterion holds. Fall back to reading the" +
-		" change only if the situation cannot be reproduced on demand. If something fails, fix" +
-		" it on this branch, release it and verify again live; leave the status where it is" +
+		" change only if the situation cannot be reproduced on demand. If something fails, have" +
+		" it fixed on this branch and released, and checked again as the guide says; leave the status where it is" +
 		" meanwhile. Say on the thread with work_comment_create which of the two you did, what" +
-		" you found and what you fixed. If it holds, move it to " + lifecycle.EndOf(lifecycle.PhaseVerify) +
+		" you found and what was fixed. If it holds, move it to " + lifecycle.EndOf(lifecycle.PhaseVerify) +
 		" with work_status. " + verifyLeavesDone + " Call work_block only for what" +
 		" you cannot resolve yourself: a person's decision, a door your credential cannot open, or" +
 		" a defect in someone else's unreleased work."
@@ -183,10 +183,10 @@ func verifyEpic(e store.Entity, q string) string {
 	return epicHead("Verify", e, q) +
 		" Read it with work_details, then check on the live platform, feature by feature, that" +
 		" what it promised holds and that each acceptance criterion holds. Fall back to reading" +
-		" the change only if a behaviour cannot be reproduced on demand. If something fails, fix" +
-		" it on this branch, release it and verify again live; leave the status where it is" +
+		" the change only if a behaviour cannot be reproduced on demand. If something fails, have" +
+		" it fixed on this branch and released, and checked again as the guide says; leave the status where it is" +
 		" meanwhile. Record on its thread with work_comment_create what you confirmed and how," +
-		" what you found and what you fixed. Move each task to VERIFIED (work_status) once" +
+		" what you found and what was fixed. Move each task to VERIFIED (work_status) once" +
 		" you confirm it live, then each feature once its tasks are, then the epic to " +
 		lifecycle.EndOf(lifecycle.PhaseVerify) +
 		" with work_status; the desk closes it. The epic's move is refused while any" +
