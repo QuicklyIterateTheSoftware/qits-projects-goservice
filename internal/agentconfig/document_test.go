@@ -19,7 +19,7 @@ func TestTheDocumentCarriesTheCredentials(t *testing.T) {
 	b["externalMcpServers"] = []any{"maps", "weather"}
 	f.call("PUT", "/agent-surfaces/epic.chat", f.admin, b)
 	doc, err := f.s.Document(bg)
-	if err != nil || doc.Version != 2 || doc.GeneratedAt == "" || len(doc.Surfaces) != 10 {
+	if err != nil || doc.Version != 2 || doc.GeneratedAt == "" || len(doc.Surfaces) != 9 {
 		t.Fatal(doc, err)
 	}
 	chat := doc.Surfaces[1]
@@ -34,7 +34,7 @@ func TestTheDocumentCarriesTheCredentials(t *testing.T) {
 		f.sql(gone)
 		f.logs.Reset()
 		doc, err = f.s.Document(bg)
-		if err != nil || doc.Version != 2 || len(doc.Surfaces) != 10 {
+		if err != nil || doc.Version != 2 || len(doc.Surfaces) != 9 {
 			t.Fatal(gone, doc, err)
 		}
 		servers = doc.Surfaces[1].ExternalMcpServers
@@ -76,7 +76,7 @@ func TestTheDoorAnswersNoCredential(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	list := out["surfaces"].([]any)
-	if len(list) != 10 {
+	if len(list) != 9 {
 		t.Fatal(len(list))
 	}
 	chat := list[1].(map[string]any)
@@ -180,14 +180,14 @@ func TestTheDocumentDoorIsSystemOnly(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	list := out["surfaces"].([]any)
-	if len(list) != 10 {
+	if len(list) != 9 {
 		t.Fatal(len(list))
 	}
 	pwCfg := list[0].(map[string]any)["configuration"].(map[string]any)
 	if got := strings.Join(asStrings(pwCfg["disabledPlugins"]), ","); got != "a-plugin,z-plugin" {
 		t.Fatalf("project.work disabledPlugins: %q", got)
 	}
-	paCfg := list[9].(map[string]any)["configuration"].(map[string]any)
+	paCfg := list[8].(map[string]any)["configuration"].(map[string]any)
 	if paCfg["surface"] != "project.agent" ||
 		strings.Join(asStrings(paCfg["disabledPlugins"]), ",") != "gopls-lsp@claude-plugins-official,typescript-lsp@claude-plugins-official" {
 		t.Fatalf("project.agent: %+v", paCfg)
