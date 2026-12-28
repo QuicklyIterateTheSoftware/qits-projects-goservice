@@ -47,3 +47,9 @@ memory: 768m
 # The service's own database (empty until the features add tables), the eventstream outbox's
 # database, and its own idp service client.
 resources: postgresql:db, postgresql:eventstream:qits_projects_goservice_eventstream, idp:client
+
+# To lower below 2026.1228.13927, first put qits-release back to 2026.1228.25948. Below
+# 2026.1227.154115 (V0031, qits-5410), run "update entity set release_due_at = null" for moved items
+# before redeploying V0031.
+rollback_floor: 2026.1228.13927
+rollback_floor_reason: qits-release no longer sends technical ids (qits-4928); also never below 2026.1225.180003 or qits-5391 (2026.1226.140110)
