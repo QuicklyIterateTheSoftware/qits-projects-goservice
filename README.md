@@ -26,6 +26,7 @@ from `docs/openapi.yml`, see "The generated API".
 | refinement rooms, designs, prompt drafts and attachments, room events | 23 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
+| the desk's new conversation (no Java route) | 3 | qits-5513, served |
 | dispatch, agent waiting | 3 | qits-3396, served |
 | the image store (no Java route) | 4 | qits-5210, served |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
@@ -151,6 +152,9 @@ extracted from the Java classes `AgentSurfaceDefaults` and `DevelopmentGuideDefa
 each text's checksum and their count). At every start the service writes each shipped surface and
 guide part it lacks and rolls an unedited shipped prompt forward to the current text, as Java does.
 The guide reads its parts and each holder's brief from these surfaces.
+A worker reads the variant `project-agent`; its token does not tell it from the agent of one item, so
+`internal/guide` asks qits-workspaces. When that does not answer, it is a 503 with the queue on, else the
+variant `agent`. The desk's guide leaves out the sections of the flow about writing code (`notForTheDesk`).
 The ad-hoc guide has one more part, fixed in the code, for a caller with `qits:admin-agent` (qits-5065);
 the hash is that of the text the caller gets.
 
@@ -193,7 +197,8 @@ in it (403).
 agents again and reads their state. Hourly, and five minutes after a
 read that gave none, it reads the harness report of the workspace they run in
 (`GET /workspaces/container/{id}/agents/available`) into the harness catalogue (`internal/desk/catalogue.go`). The desk has no timer of its own (owner ruling):
-nothing prompts it on a schedule.
+nothing prompts it on a schedule. That its conversation is replaced at rest once it is old (below) is no
+notification, and so no exception to that.
 
 **What other projects have left.** Until qits-5404 each project could have a desk, a UI builder and rooms in a
 workspace of its own. The keeper lets go of them: it tells qits-workspaces an empty statement for such a project
@@ -281,6 +286,31 @@ the conversation changes again serves the new one. No other window goes out to a
 recorded yet. `GET .../desk-opening` (`qits projects desk opening`) answers the text and sends and writes
 nothing.
 
+**A new conversation** (`internal/desk/conversation.go`, qits-5513). The desk's conversation is replaced by
+an empty one when it is old, or when a person asks. This service keeps that it is wanted;
+qits-workspaces decides when it is safe and does it: no turn, background work, dialog, half-typed prompt or
+unheard message, and some quiet minutes.
+
+- **The setting** is `front_desk.new_conversation_every` in the project.yml of the project `qits`, a duration
+  such as `24h`, at least `1h`. Absent or `0` is off, the default. It holds from the keeper's next pass on. In
+  another project's file it is ignored with a warning.
+- **The request** stands on the desk's row (`end_session_id`, `_asked_at`, `_asked_by`; no name is the
+  schedule). The keeper makes it once the conversation is older than the setting, counted from when its session was
+  first recorded (`session_since`) or from the last cancel; one of an unknown age is due at once. It is one
+  statement in the database, so of two replicas one asks. A request for another session than the present one
+  counts for nothing.
+- **It is stated** as `endSession {sessionId, askedAt}` of the desk's entry each time the agents are told.
+  `endSessionWaitsFor` of the answer says why it goes on still; a qits-workspaces without the field says nothing.
+- **It ends** in the transaction that records another session, which also owes the opening message. A restart
+  that goes on with the same session ends and owes nothing.
+- **No trigger is lost.** The lines of the open window are not merged into the opening message: they follow it as
+  a message of their own. While the desk that had a session reports none, it is not idle, so nothing is typed before
+  the opening is owed. That holds for ten minutes at most after its harness is up: one that never reports a session gets
+  its triggers then, without an opening message.
+- **By hand:** `qits projects desk conversation new`, `show` and `cancel`. `new` with an open request changes
+  nothing, and is a 409 while the desk has no session. `cancel` restarts the count, but only when there was a
+  request. Whichever project they name, it is the one desk's conversation.
+
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
@@ -316,7 +346,8 @@ for a workspace, and the running items at VERIFIED with how long. Not ported:
   and login on a `target-connectivity` line (the events carry neither), the
   scan half of `capacity-opened` (the targets' capacity grew with no agent leaving), the scans of
   `approval-needed` and `request-failed`, and the re-raise of unanswered lines every 2 hours: they
-  find triggers because time passed, which is a timer on the desk (owner ruling).
+  find triggers because time passed, which is a timer on the desk (owner ruling). Replacing the
+  conversation at rest (qits-5513) finds none.
 - The parts of `approval-needed` and `request-failed` that read qits-release's tables: the
   request's items' text before an approval line's label, the principal of a decline, and the
   ledger's per-attempt keying of a failed fold.
@@ -367,7 +398,8 @@ Dropped, with the reason:
   this service does creates such leftovers.
 
 The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps, but for those of the desks
-this service leased (`V0019`) and of their tokens (`V0023`). The import copies the rows
+this service leased (`V0019`) and of their tokens (`V0023`), and the request for a new
+conversation (`V0036`). The import copies the rows
 of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are;
 `front_desk.project_id` and `named_agent.project_id` must name a project the import brought.
 
@@ -507,15 +539,21 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 
 ## The queue (qits-5422)
 
-The platform keeps a number of work items in work by itself: it assigns them to its workers, the agents
+The platform gives out the work items by itself: it assigns them in batches to its workers, the agents
 of qits-workspaces that are bound to no project, and creates and ends workers for that (`internal/work/queue.go`).
-**`QITS_PROJECTS_QUEUE` turns it on:** `off` (the default) makes no pass; `dry` makes them and only says on
-`GET /projects/api/work/queue` (`qits work queue`) and in the log what it would do; `on` does it. Off, only
-who held an item is written (`item_hold`).
+**It is set by hand** (qits-5552), with `PATCH /projects/api/work/queue` (`qits work queue set`): the mode, how many items
+a worker gets (`perWorker`, 1 to 50, default 10), at how many in work the next worker comes (`newWorkerAt`, lower than that, default 5) and how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1;
+sent to qits-workspaces with each creation, qits-5553). `OFF`, the default, makes no pass; `DRY` makes them and only says on `GET /projects/api/work/queue`
+(`qits work queue`) and in the log what it would do; `ON` does it. A change counts from the next pass on, and OFF at once. Each one
+is a row of `work_queue_setting` with who and when. Off, only who held an item is written (`item_hold`). People with
+`qits:admin`, admin agents and the platform's desk change it.
 
 - **In work** are the epics and tickets that a worker holds and that are not VERIFIED, DONE or DROPPED; what
   a standing agent (`developer`) or the agent of one ticket holds counts too. What people, the desk, the
   refinement rooms and the ad-hoc agents hold does not. Features and tasks never count.
+- **In batches:** a worker gets its `perWorker` items at once, and whatever the number in work another one for each
+  it gave back. Finished ones count for its life, those it gave back not. The next worker is created only when no
+  more than `newWorkerAt` items are in work, so with the defaults at most 15 are; until then `note` says how many are.
 - **The order**, over all projects: items with the mark of a returned one, then bugs, then priority, then the
   oldest. An item comes when nobody holds it and it is not blocked, reserved, a condition or in unmet need.
   The page names in `heldUp`, with the reason, what the queue leaves alone although it could start:
@@ -523,36 +561,53 @@ who held an item is written (`item_hold`).
   - a REPORTED item until five minutes after its author last wrote it, or with a refinement room;
   - an item an agent of its own stands on;
   - one that was left to nobody three times within 24 hours, until the third is a day old: @desk hears it once.
-    Returns from before a need of the item was met do not count, nor those by a worker that never ran;
+    Returns from before a need of the item was met do not count, nor those by a worker that did not run. With
+    needs that were met in between, six times are the most;
   - a REFINED item that an agent left, while `start_refined` (below) is off. On, a worker gets it. Any other
     REFINED item waits for whoever schedules it, and is not named.
-- **The numbers** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional. Another
-  project's are ignored with a warning.
+- **The first status and the prompt** are the `workers` of `.config/qits/project.yml` of the project `qits`, each optional.
+  Another project's are ignored with a warning. `open` and `per_worker` there count for nothing.
 
   ```yaml
   workers:
-    open: 10             # items in work (1 to 50)
-    per_worker: 10       # items a worker gets by itself, finished ones too, those it gave back not
     start_at: REPORTED   # or READY_FOR_DEV
     prompt: ...          # what a new worker is told
   ```
 
 - **A pass**, every 30 seconds, by one replica at a time: it takes the items of ended workers back, ends
-  workers, assigns to the oldest worker with a place, and creates a worker when none has one. Every write
-  checks that no later pass has begun, and an assignment judges the item and counts again under its lock.
+  workers, assigns to the oldest worker with a place (an item goes back to who gave it back only when there is no
+  other item and no other worker), and creates a worker when none has one. Every write
+  checks that no later pass has begun, and an assignment judges the item again under its lock.
   What cannot be read ends the pass. The request key of a new worker is stored before it is used.
-- **A worker ends** when none of its items is open and it has had its ten, or nothing can start (not within
-  ten minutes after it was made). Always the orderly end; the desk may force one.
+- **A worker ends** when none of its items is open and it has had its `perWorker`, or nothing can start (not within
+  ten minutes after it was made, an hour when somebody made it by hand). Always the orderly end; people may force one.
 - **A worker that does not work** (`queue_watch.go`) gets nothing more, is named in the page's `note`, and @desk
   hears of it once, on the thread of an item it holds. The queue ends only one that has not run ten minutes after its
-  creation: nothing can be lost there. The next one is then made an hour later, or once another one has run. The desk
+  creation: nothing can be lost there. The next one is then made an hour later, or once another one has run; so too
+  when the desk ended one that was refused. The desk
   decides about the others: stopped or refused for five minutes, or open items and no sign of life for 30 minutes,
   an hour while its harness reports a turn or background work. Signs are the begin and end of a turn, a push, a
-  comment or change by it on its items, and a new item. No worker is created while one is refused or has not run.
+  comment or change by it on its items, a new item, and a rise of the tokens it used, which happens within a turn too.
+  That sum is read of qits-workspaces only while the other signs are too old, and is remembered from pass to pass: the first reading counts as a
+  sign, and one that fails is no silence. A worker with an open wait of its own is not silent;
+  the page shows the wait (`waitsFor`, `waitsSince`). Silent is said once two passes in a row saw it. No worker is created while one is refused or has not run.
+- **Work of others:** an item with a branch `external/<id>` or `external/<id>-…`, in whatever status and repository and a
+  live branch too, is never given out; `heldUp` names the branch. One that was withdrawn or given up does not count.
+  qits-release is asked for each item every ten minutes, and again before it is given out. An item
+  without an answer within ten seconds is held up alone; after three of them in a pass nothing more is given out in it, and `note` names the last one and the error.
+- **Nothing moves:** when items that can start wait for twelve hours and none was given out or finished meanwhile, `note` says
+  so and @desk hears of it once with the reason (the number in work, no room, workers switched off), on the thread of the oldest one that waits; again only after something moved or nothing waited any more.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
   after an hour. Meanwhile workers with one to four open items get up to five.
-- **By hand** anybody who may assign can give a worker more; the queue waits until fewer are open.
-- **Way back:** `off` and a restart. The workers and their items stay as they are.
+- **By hand** anybody who may assign can give a worker more; they count for when the next worker comes.
+- **Workers by hand**, in every mode: `GET` and `POST /projects/api/workers`, `POST /projects/api/workers/{id}/end`. They pass on to
+  qits-workspaces, whose refusals and `heldBecause` are handed through, and `worker_by_hand` keeps who did it. The list names
+  the open items an end would release.
+- **The texts follow the setting** (qits-5423): the desk's brief and guide and those of a project agent have parts
+  for the queue, `{{if .Queue}}...{{else}}...{{end}}` in `internal/agentdefaults/texts`. `agentconfig.FollowQueue`
+  stores the form for `ON`, or the other one for `OFF` and `DRY`, after each change, at each start and before each pass; an edited text stays.
+  With `ON` the desk gets no `Slots:` line and is not told of a free slot. What a worker is told at its start is `internal/config/worker_prompt.txt`.
+- **Way back:** `OFF`. The workers and their items stay as they are.
 
 A worker schedules a REFINED item it holds while the project `qits` sets `front_desk.delivery.start_refined`.
 
@@ -891,7 +946,6 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
-| `QITS_PROJECTS_QUEUE` | `off`, `dry` or `on`: whether the platform assigns items to its workers by itself; see "The queue". Default `off`; anything else stops the start. |
 | `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN`, `_IDLE_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a desk that shows no turn after a message holds the next one up, how long an idle desk may leave a message untaken before an issue is filed. Defaults `30s`, `4h`, `60s`, `3m`. |
 | `QITS_PROJECTS_AGENT_IMAGE_REPO`, `_VERSION` | The desk image, reported by `/pins`. |
 | `QITS_PROJECTS_REFINEMENT_IMAGE_REPO`, `_VERSION` | The refinement image, reported by `/pins`. |
@@ -1019,6 +1073,9 @@ also touch repositories.
 | ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-triggers` | listDeskTriggerMessages | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
 | ProjectEventsController | GET | `/projects/api/projects/{projectId}/events` | streamProjectEvents | admin, admin-agent, desk-admin, agent | here, qits-3390 |
 | ProjectFrontDeskController | POST | `/projects/api/projects/{projectId}/front-desk/prompt` | promptFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
+| (new) | GET | `/projects/api/projects/{projectId}/front-desk/conversation` | getFrontDeskConversation | admin, admin-agent, desk-admin, system, agent | here, qits-5513 |
+| (new) | POST | `/projects/api/projects/{projectId}/front-desk/conversation` | requestNewFrontDeskConversation | admin, admin-agent, desk-admin | here, qits-5513 |
+| (new) | DELETE | `/projects/api/projects/{projectId}/front-desk/conversation` | cancelNewFrontDeskConversation | admin, admin-agent, desk-admin | here, qits-5513 |
 | ProjectFrontDeskController | GET | `/projects/api/projects/{projectId}/front-desk/last-answer` | getFrontDeskLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectRefinementsController | GET | `/projects/api/projects/{projectId}/refinements` | listProjectRefinements | admin, admin-agent, desk-admin, agent | here, qits-3393 |
 | ProjectRefinementsController | GET | `/projects/api/refinements` (`?project=`) | listRefinements | admin, admin-agent, desk-admin, agent | here, qits-5418 |

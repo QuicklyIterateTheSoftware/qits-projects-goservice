@@ -1,0 +1,12 @@
+{
+  "sessionId": "desk-session-1",
+  "since": "2026-01-01T00:00:00Z",
+  "newConversationEvery": "24h",
+  "nextDueAt": null,
+  "request": {
+    "askedAt": "2026-01-01T00:00:00Z",
+    "askedBy": "dev",
+    "waitsFor": null,
+    "waitsForText": "qits-workspaces has not said yet what it waits for"
+  }
+}

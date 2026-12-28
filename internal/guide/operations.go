@@ -16,7 +16,8 @@ type Service struct{ D *app.Deps }
 
 // GetDevelopmentGuide answers GET /projects/api/guide.
 func (a API) GetDevelopmentGuide(ctx context.Context, call apigen.GetDevelopmentGuideCall) (apigen.GetDevelopmentGuideAnswer, error) {
-	return app.Refusals[apigen.GetDevelopmentGuideAnswer]{400: apigen.GetDevelopmentGuide400}.Of(a.getDevelopmentGuide(ctx, call))
+	return app.Refusals[apigen.GetDevelopmentGuideAnswer]{400: apigen.GetDevelopmentGuide400,
+		503: apigen.GetDevelopmentGuide503}.Of(a.getDevelopmentGuide(ctx, call))
 }
 
 // ListDevelopmentGuideVariants answers GET /projects/api/guide/variants.

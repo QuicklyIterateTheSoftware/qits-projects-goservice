@@ -341,16 +341,13 @@ func TestLoadPublicURL(t *testing.T) {
 	}
 }
 
-func TestTheQueueIsOffUnlessItIsTurnedOn(t *testing.T) {
-	set(t)
-	for v, want := range map[string]QueueMode{"": QueueOff, "off": QueueOff, "DRY": QueueDry, "on": QueueOn} {
-		t.Setenv("QITS_PROJECTS_QUEUE", v)
-		if c, err := Load(); err != nil || c.Queue != want {
-			t.Fatalf("%q: %q %v", v, c.Queue, err)
+// qits-5423: the rules of a worker's work, whole in its first turn.
+func TestTheWorkersPromptSaysItsRules(t *testing.T) {
+	for _, has := range []string{"You take none yourself", "goes to a new subagent", "Whoever verifies an item did not implement it.",
+		"A subagent that is blocked, or has to wait, reports to you and ends.", "keep its memory use in check", "give it back",
+		"file an issue about the item first, and need that issue at RESOLVED", "write on each item you still hold where it stands."} {
+		if !strings.Contains(DefaultWorkers.Prompt, has) {
+			t.Errorf("the prompt does not say %q", has)
 		}
-	}
-	t.Setenv("QITS_PROJECTS_QUEUE", "true")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_PROJECTS_QUEUE") {
-		t.Fatal(err)
 	}
 }

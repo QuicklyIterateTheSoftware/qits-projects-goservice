@@ -1,0 +1,20 @@
+{
+  "mode": "OFF",
+  "passedAt": null,
+  "settings": {
+    "workersPerWorkspace": 1,
+    "changedBy": null,
+    "changedAt": null,
+    "perWorker": 10,
+    "newWorkerAt": 5,
+    "startAt": "REPORTED"
+  },
+  "open": 0,
+  "note": null,
+  "items": [],
+  "workers": [],
+  "next": [],
+  "waiting": 0,
+  "heldUp": [],
+  "actions": []
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -39,32 +40,57 @@ func TestTheWorkers(t *testing.T) {
 	}
 
 	reply = answer(200, `{"id":"b","name":"worker-2","state":"STARTED"}`)
-	made, err := c.CreateWorker(ctx, "Work.", "key")
+	made, err := c.CreateWorker(ctx, "Work.", "key", 2)
 	_, sent := last()
-	var body map[string]string
+	var body map[string]any
 	_ = json.Unmarshal([]byte(sent), &body)
-	if err != nil || made.Name != "worker-2" || body["prompt"] != "Work." || body["requestKey"] != "key" {
+	if err != nil || made.Name != "worker-2" || body["prompt"] != "Work." || body["requestKey"] != "key" || body["workersPerWorkspace"] != 2.0 {
 		t.Fatal(made, err, sent)
 	}
 	for code, want := range map[string]bool{workspaces.NoSpace: true, workspaces.WorkerNotFilled: true, workspaces.WorkersOff: false} {
 		reply = answer(409, `{"message":"m","code":"`+code+`"}`)
-		_, err := c.CreateWorker(ctx, "Work.", "key")
+		_, err := c.CreateWorker(ctx, "Work.", "key", 2)
 		var refused *workspaces.WorkerRefused
 		if !errors.As(err, &refused) || refused.ForWant() != want || refused.Message != "m" {
 			t.Fatal(code, err)
 		}
 	}
 	reply = answer(200, `{}`)
-	if _, err := c.CreateWorker(ctx, "Work.", "key"); err == nil {
+	if _, err := c.CreateWorker(ctx, "Work.", "key", 2); err == nil {
 		t.Fatal("a worker without an id")
 	}
 
-	err = c.EndWorker(ctx, "b", "Done.")
-	if asked, sent = last(); err != nil || asked != "/workspaces/api/workers/b/end" || !strings.Contains(sent, `"force":false`) {
-		t.Fatal(err, asked, sent)
+	for _, force := range []bool{false, true} {
+		reply = answer(200, `{"id":"b","name":"worker-2","state":"ENDING","heldBecause":"It is at work."}`)
+		w, err := c.EndWorker(ctx, "b", "Done.", force)
+		if asked, sent = last(); err != nil || w.HeldBecause != "It is at work." || asked != "/workspaces/api/workers/b/end" ||
+			!strings.Contains(sent, fmt.Sprintf(`"force":%v`, force)) {
+			t.Fatal(w, err, asked, sent)
+		}
 	}
 	reply = answer(404, `{"message":"No such worker"}`)
-	if err := c.EndWorker(ctx, "b", "Done."); err == nil || !strings.Contains(err.Error(), "404") {
+	if _, err := c.EndWorker(ctx, "b", "Done.", false); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Fatal(err)
+	}
+}
+
+func TestTheUsedTokens(t *testing.T) {
+	var reply func(http.ResponseWriter, *http.Request)
+	f := &fake{}
+	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /workspaces/api/agents/{id}/usage": func(w http.ResponseWriter, r *http.Request) { reply(w, r) }})
+	reply = answer(200, `{"countedSince":null,"models":[{"model":null,"messages":9,"inputTokens":1,"outputTokens":2,"cacheCreationTokens":3,"cacheReadTokens":4},{"model":"m","messages":9,"inputTokens":10,"outputTokens":20,"cacheCreationTokens":30,"cacheReadTokens":40}]}`)
+	if got, err := c.UsedTokens(t.Context(), "a"); err != nil || got != 110 || !strings.HasPrefix(f.seen[0], "/workspaces/api/agents/a/usage") {
+		t.Fatal(got, err, f.seen)
+	}
+	reply = answer(200, `{"countedSince":null,"models":[]}`) // none yet
+	if got, err := c.UsedTokens(t.Context(), "a"); err != nil || got != 0 {
+		t.Fatal(got, err)
+	}
+	for _, r := range []func(http.ResponseWriter, *http.Request){answer(200, `{}`), answer(200, `nope`), answer(403, `no`), answer(404, `404 page not found`)} {
+		reply = r
+		if _, err := c.UsedTokens(t.Context(), "a"); err == nil {
+			t.Fatal("no error")
+		}
 	}
 }

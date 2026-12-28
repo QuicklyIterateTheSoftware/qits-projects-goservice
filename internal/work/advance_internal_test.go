@@ -26,7 +26,7 @@ func TestThePhaseTurns(t *testing.T) {
 		{ticket, lifecycle.PhaseVerify, "qits-1", `Verify ticket "Fix it" (BUG, qits-1, slug fix-it, id t1).`, "unreleased work."},
 		{epic, lifecycle.PhaseRefine, "qits-2", `Refine epic "Billing" (qits-2, slug billing, id e1).`, "and ends this run: a person schedules it next."},
 		{epic, lifecycle.PhaseImplement, "qits-2", `Implement epic "Billing" (qits-2, slug billing, id e1).`, "feat(qits-2): add the export."},
-		{epic, lifecycle.PhaseVerify, "", `Verify epic "Billing" (slug billing, id e1).`, "closing is a person's move."},
+		{epic, lifecycle.PhaseVerify, "", `Verify epic "Billing" (slug billing, id e1).`, "the desk closes it."},
 	} {
 		got := phaseTurn(c.e, c.phase, c.q, "abc")
 		if !strings.HasPrefix(got, "Run qits help guide first (guide-hash abc; read it again only when the hash is new). "+c.head) ||

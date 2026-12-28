@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
@@ -49,8 +50,20 @@ func (s Service) endedAgentsListener() eventstream.Listener {
 			if ev.Reason != RemovedDiscarded || strings.TrimSpace(ev.AgentID) == "" {
 				return nil
 			}
-			// With the queue off, taking the items back hangs on no other service.
-			worker := s.queueMode() != apigen.WorkQueueModeOff && ev.WorkID == "" && ev.WorkQualifiedID == ""
+			worker := false
+			if ev.WorkID == "" && ev.WorkQualifiedID == "" && uuidShape.MatchString(ev.AgentID) {
+				// With the queue off, taking the items of today's agents back hangs on no
+				// other service; a worker that somebody ended by hand is known.
+				set, err := s.queueSettings(ctx, s.q())
+				if err != nil {
+					return err
+				}
+				ended, err := s.byHand(ctx, s.q(), []string{strings.ToLower(ev.AgentID)}, time.Time{}, handEnd, handForce)
+				if err != nil {
+					return err
+				}
+				worker = set.mode != apigen.WorkQueueModeOff || len(ended) > 0
+			}
 			return s.unassignEnded(ctx, ev.AgentID, blankToNil(&ev.DiscardedBy), worker)
 		},
 	}

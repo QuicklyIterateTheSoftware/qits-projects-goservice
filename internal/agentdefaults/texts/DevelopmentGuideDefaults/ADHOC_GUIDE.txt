@@ -50,7 +50,8 @@ status says what comes next:
 - IMPLEMENTING: build and release it. Once it is live everywhere, move it to IMPLEMENTED.
 - IMPLEMENTED: move it to VERIFYING and check every acceptance criterion on the running platform.
   Say on the item what you found, then move it to VERIFIED.
-- VERIFIED: nothing is left for you. The platform closes a ticket, a person closes an epic.
+- VERIFIED: nothing is left for you. The platform releases what is left and closes a ticket. The desk
+  closes an epic.
 
 ## Subagents
 
@@ -65,6 +66,7 @@ state, its branch, the decisions made so far, and its goal, which is to finish t
 - refine: the cause or the case, the description and the `acceptanceCriteria` are on the item.
 - implement: the work is released and live everywhere.
 - verify: every acceptance criterion was checked on the running platform, and you have the findings.
+  The brief names the item, the criteria and the branch, and does not tell how it was built.
   A verifier reports a defect and does not fix it. The fix goes to another subagent, and so does the
   next verification.
 

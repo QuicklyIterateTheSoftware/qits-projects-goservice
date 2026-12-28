@@ -1136,6 +1136,52 @@ components:
       properties:
         project:
           $ref: "#/components/schemas/ProjectDto"
+    FrontDeskConversation:
+      description: "The conversation of the platform's front desk, and whether it is to be replaced by an empty one."
+      type: object
+      required: [sessionId, since, newConversationEvery, nextDueAt, request]
+      properties:
+        sessionId:
+          type: [string, "null"]
+          description: "The agent session the desk is in; null before the first, and when the platform has no desk"
+        since:
+          type: [string, "null"]
+          format: date-time
+          description: "When that session was first seen; null when that is not known"
+        newConversationEvery:
+          type: [string, "null"]
+          description: "How old a conversation gets before the platform asks for a new one, such as 24h: front_desk.new_conversation_every\
+            \ in the project.yml of qits. Null when that is off"
+        nextDueAt:
+          type: [string, "null"]
+          format: date-time
+          description: "When the platform asks for the next one by itself. Null when that is off, when one is\
+            \ asked for already, and without a conversation. It is the time of this answer when it is due now, as the age is not known"
+        request:
+          oneOf:
+          - $ref: "#/components/schemas/FrontDeskConversationRequest"
+          - type: "null"
+          description: "The open request for a new conversation; null when there is none"
+    FrontDeskConversationRequest:
+      description: "An open request to replace the desk's conversation."
+      type: object
+      required: [askedAt, askedBy, waitsFor, waitsForText]
+      properties:
+        askedAt:
+          type: string
+          format: date-time
+          description: "When it was asked for"
+        askedBy:
+          type: string
+          description: "Who asked, by name; the schedule when nobody did"
+        waitsFor:
+          type: [string, "null"]
+          description: "Why the conversation goes on still, as qits-workspaces says it: WORKING, BACKGROUND_WORK,\
+            \ DIALOG, DRAFT, UNHEARD_MESSAGE, NOT_QUIET_YET, STARTING, NOT_RUNNING, OTHER_SESSION, LINE_BUSY,\
+            \ DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. Null when it did not say"
+        waitsForText:
+          type: string
+          description: "The same in words, also when it is not known"
     FrontDeskLastAnswer:
       type: object
       required: [commandId, sessionId, state, text, at]
@@ -3250,7 +3296,7 @@ components:
     WorkQueue:
       type: object
       required: [mode, passedAt, open, settings, note, items, workers, next, waiting, heldUp, actions]
-      description: "The queue as its last pass saw it (qits-5422). With mode OFF there is no pass, and all but the settings is empty."
+      description: "The queue as its last pass saw it (qits-5422). With mode OFF there is no pass, and all but the settings is empty: listWorkers tells what the workers hold then."
       properties:
         mode:
           $ref: "#/components/schemas/WorkQueueMode"
@@ -3303,20 +3349,127 @@ components:
       enum: [OFF, DRY, ON]
     WorkQueueSettings:
       type: object
-      required: [open, perWorker, startAt]
-      description: "The workers of project.yml of the project qits."
+      required: [workersPerWorkspace, changedBy, changedAt, perWorker, newWorkerAt, startAt]
+      description: "The numbers of the queue. They and the mode are set with setWorkQueue, once for
+        the platform, and count from the next pass on; startAt is in project.yml of the project qits."
       properties:
-        open:
+        workersPerWorkspace:
           type: integer
           format: int32
-          description: "How many items the queue keeps in work."
+          description: "How many workers may share one workspace (qits-5553)."
+        changedBy:
+          type: [string, "null"]
+          description: "Who last set the mode or a number; null while nobody has, so that they are the defaults."
+        changedAt:
+          type: [string, "null"]
+          format: date-time
         perWorker:
           type: integer
           format: int32
-          description: "How many items a worker gets by itself, finished ones too."
+          description: "How many items the queue gives one worker in its life, finished ones too, those it gave back not. It gets them at once, as far as there are any."
+        newWorkerAt:
+          type: integer
+          format: int32
+          description: "A new worker is created when at most this many items are in work, over all workers and projects. It is lower than perWorker."
         startAt:
           type: string
           description: "The first status at which an item is given out: REPORTED or READY_FOR_DEV."
+    WorkQueueChange:
+      type: object
+      description: "What to set; what is left out stays. At least one is needed."
+      properties:
+        mode:
+          $ref: "#/components/schemas/WorkQueueMode"
+        perWorker:
+          type: integer
+          format: int32
+          description: "How many items the queue gives one worker, 1 to 50. A lower number takes nothing from anybody."
+        newWorkerAt:
+          type: integer
+          format: int32
+          description: "At how many items in work the next worker is created, 0 to 49, and lower than perWorker."
+        workersPerWorkspace:
+          type: integer
+          format: int32
+          description: "How many workers may share one workspace, 1 to 10."
+    PlatformWorkers:
+      type: object
+      required: [enabled, workers]
+      properties:
+        enabled:
+          type: boolean
+          description: "Workers can be created: qits-workspaces has them turned on (QITS_WORKSPACES_WORKERS_ENABLED)."
+        workers:
+          type: array
+          description: "The workers that have not ended, the oldest first."
+          items:
+            $ref: "#/components/schemas/PlatformWorker"
+    PlatformWorker:
+      type: object
+      required: [id, name, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
+        leftOver, startRefusal, lastActivityAt, openItems]
+      description: "A worker as qits-workspaces answers it now, with the items it holds here."
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+          description: "STARTED: it has not run yet. WORKING. ENDING: it is asked to end, gets nothing more and hands over; there is no way back. ENDED."
+        runState:
+          type: string
+          description: "QUEUED, RUNNING or STOPPED"
+        activity:
+          type: [string, "null"]
+          description: "IDLE, BUSY, WAITING or ENDED: what its harness does; null while that is not known."
+        node:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: [string, "null"]
+          description: "Who made it by hand; null when the queue did."
+        endingAt:
+          type: [string, "null"]
+          format: date-time
+        endingBy:
+          type: [string, "null"]
+          description: "Who asked for its end by hand; null when nobody has."
+        heldBecause:
+          type: [string, "null"]
+          description: "Why an ENDING worker has not ended yet, such as work that never reached the git host."
+        leftOver:
+          type: [string, "null"]
+          description: "What an end by force left behind, as far as its workspace could still say."
+        startRefusal:
+          type: [string, "null"]
+          description: "Why it does not start."
+        lastActivityAt:
+          type: [string, "null"]
+          format: date-time
+        openItems:
+          type: array
+          description: "The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them to nobody, and
+            they come first in the queue; after a request to end, they are those it had then."
+          items:
+            $ref: "#/components/schemas/WorkQueueItem"
+    CreatePlatformWorker:
+      type: object
+      properties:
+        requestKey:
+          type: string
+          description: "Names this request, 100 characters at most: sent again, it is answered with the worker it made."
+    EndPlatformWorker:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: "Why, 500 characters at most."
+        force:
+          type: boolean
+          description: "true: it goes at once, without a handover, and what it has not pushed is lost. Only for one that does not answer. Without it, the end is orderly."
     WorkQueueItem:
       type: object
       required: [qualifiedId, archetype, title, status, priority, returned, holder, holderId, note]
@@ -3343,7 +3496,7 @@ components:
           type: [string, "null"]
     WorkQueueWorker:
       type: object
-      required: [id, name, state, open, had, note]
+      required: [id, name, state, open, had, note, waitsFor, waitsSince]
       properties:
         id:
           type: string
@@ -3363,6 +3516,13 @@ components:
         note:
           type: [string, "null"]
           description: "Why it gets no more items."
+        waitsFor:
+          type: [string, "null"]
+          description: "What it declared to wait for, the oldest open wait; null for none. While it has one it is not called silent."
+        waitsSince:
+          type: [string, "null"]
+          format: date-time
+          description: "Since when it waits for that."
     WorkQueueAction:
       type: object
       required: [at, text]
@@ -4209,6 +4369,12 @@ paths:
           description: Not Allowed
         "400":
           description: "A malformed request"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces did not say what kind of agent the caller is"
           content:
             application/json:
               schema:
@@ -6126,7 +6292,7 @@ paths:
         - qits:desk-admin
   /projects/api/projects/{projectId}/delivery:
     get:
-      summary: "What a project's delivery desk may do"
+      summary: "What the delivery desk may do"
       description: "The settings of front_desk.delivery in the wrapper's project.yml, each with its default
         when the wrapper declares none. The platform has one delivery desk, that of the project qits, and
         it serves every project: startRefined of qits holds for the items of every project. In any other
@@ -6135,7 +6301,7 @@ paths:
       x-qits-action:
         version: 1
         command: projects delivery
-        summary: "A project's delivery desk: whether its front desk holds the delivery rights, whether it may
+        summary: "The delivery desk: whether the front desk holds the delivery rights, whether it may
           move a REFINED item to READY_FOR_DEV itself, and the approvals it may give. The desk runs only
           when a person prompts it."
         notes:
@@ -6256,7 +6422,7 @@ paths:
         - qits:agent
   /projects/api/projects/{projectId}/desk-triggers:
     get:
-      summary: The messages the project's delivery desk was sent by its desk triggers
+      summary: The messages the delivery desk was sent by its desk triggers
       description: "Newest first by openedAt, every state: OPEN (collecting), OWED\
         \ (closed, not yet taken — attempts, lastStatus and lastDetail say why), QUEUED\
         \ (told, with acceptedAt, and not taken yet; SENT is the same of an older window),\
@@ -6270,7 +6436,7 @@ paths:
       x-qits-action:
         version: 1
         command: projects desk triggers
-        summary: "The messages the project's desk triggers sent its front desk: one row per window, newest
+        summary: "The messages the desk triggers sent the front desk: one row per window, newest
           first by when it opened."
         notes:
         - "A window is OPEN (still collecting), OWED (closed, not yet delivered), QUEUED (the desk
@@ -6380,6 +6546,189 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
+  /projects/api/projects/{projectId}/front-desk/conversation:
+    get:
+      summary: The front desk's conversation, and whether it is to be replaced
+      description: "The session the platform's front desk is in and since when, when the platform asks for a new one\
+        \ by itself, and the open request with what it waits for. There is one front desk for all projects, whichever\
+        \ the path names. This only reads."
+      operationId: getFrontDeskConversation
+      x-qits-action:
+        version: 1
+        command: projects desk conversation show
+        summary: "Show the conversation of the platform's front desk, when it is replaced by an empty one, and what an
+          open request for that waits for."
+        notes:
+        - "The project.yml of qits sets how old a conversation gets: front_desk.new_conversation_every, such as 24h.
+          Without it the platform asks for no new one by itself."
+        - "No since means that the age of the conversation is not known. It counts as due."
+        - "There is one front desk for all projects: every --project shows and changes the same one."
+        examples:
+        - "qits projects desk conversation show"
+        - "qits projects desk conversation show -o json"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+        output:
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontDeskConversation"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Front Desk Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
+    post:
+      summary: Ask for a new, empty conversation of the front desk
+      description: "The desk's conversation is replaced by an empty one as soon as nothing is interrupted: no turn,\
+        \ background work, open dialog, half-typed prompt or unheard message, and a few quiet minutes. qits-workspaces\
+        \ waits for that. The new conversation is first sent the message of getDeskOpening. While a request is open, a\
+        \ second one answers it unchanged."
+      operationId: requestNewFrontDeskConversation
+      x-qits-action:
+        version: 1
+        command: projects desk conversation new
+        summary: "Have the platform's front desk start a new, empty conversation, as soon as nothing is interrupted."
+        notes:
+        - "It waits until the desk runs no turn and no background work, has no open dialog, no half-typed prompt and no
+          unheard message, and was quiet for some minutes. `qits projects desk conversation show` says what it waits for."
+        - "The new conversation begins with the message that `qits projects desk opening` shows. The desk keeps its
+          waits, its memory and its token, and `qits agents sessions` still lists the old conversation."
+        - "When one is asked for already, the answer is that request, unchanged."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "There is one front desk for all projects: every --project shows and changes the same one."
+        examples:
+        - "qits projects desk conversation new"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+        output:
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontDeskConversation"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "The desk has no conversation yet, so there is none to replace, or the project's name is the name of several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Front Desk Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+    delete:
+      summary: Withdraw the request for a new conversation of the front desk
+      description: "The desk keeps its conversation, and the time to the next request by the schedule counts from now.\
+        \ Without an open request nothing changes."
+      operationId: cancelNewFrontDeskConversation
+      x-qits-action:
+        version: 1
+        command: projects desk conversation cancel
+        summary: "Withdraw the request for a new conversation: the platform's front desk keeps the one it has."
+        notes:
+        - "The time to the next request by the schedule counts from now. Without an open request nothing changes."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
+          refused (HTTP 403)."
+        - "There is one front desk for all projects: every --project shows and changes the same one."
+        examples:
+        - "qits projects desk conversation cancel"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+        output:
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontDeskConversation"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Front Desk Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
   /projects/api/projects/{projectId}/front-desk/last-answer:
     get:
       summary: The last answer the platform's front desk gave
@@ -9186,7 +9535,7 @@ paths:
         - "An agent may delete a feature or a task of its own project, or one it holds when its
           token names no project, while the epic is REPORTED;
           deleting an epic or a ticket takes qits:admin, qits:admin-agent, qits:desk-admin or the
-          project's delivery desk."
+          delivery desk."
         - "Refusals: 403 an epic or a ticket for an agent, or another project, 404 an item it does
           not know, 409 a feature or a task of an epic past REPORTED, or an issue (move it to
           OBSOLETE instead)."
@@ -9470,10 +9819,11 @@ paths:
   /projects/api/work/queue:
     get:
       summary: The queue that gives work to the workers
-      description: "What the last pass of the queue saw and did, or would do (qits-5422). The queue keeps a number of
-        epics and tickets of all projects in work: it gives what can start to the platform's workers, returned
-        items first, then bugs, then by priority, then the oldest, and creates and ends workers for that. It is off
-        unless QITS_PROJECTS_QUEUE says dry or on."
+      description: "What the last pass of the queue saw and did, or would do (qits-5422). The queue gives the
+        epics and tickets of all projects that can start to the platform's workers, returned items first, then bugs,
+        then by priority, then the oldest. Each worker gets up to perWorker items at once; the next worker is created
+        when at most newWorkerAt items are in work. A worker that is done is ended. It is off
+        until somebody sets another mode."
       operationId: getWorkQueue
       x-qits-action:
         version: 1
@@ -9482,8 +9832,9 @@ paths:
           what its last pass did or, in the dry mode, would do."
         notes:
         - "mode OFF: the platform assigns nothing by itself. DRY: it only says what it would do. ON: it does it."
-        - "note says why the queue gives out no more although items wait, for example that no node has room for
-          another worker."
+        - "note says why the queue gives out no more although items wait, for example how many are in work and at
+          how many the next worker comes, or that no node has room for another worker."
+        - "The table lists only what comes next. Mode, settings, items in work and reasons: -o json."
         examples:
         - "qits work queue"
         - "qits work queue -o json"
@@ -9511,6 +9862,261 @@ paths:
         - qits:system
         - qits:agent
         - qits:desk
+    patch:
+      summary: Set the mode and the numbers of the queue
+      description: "Sets what the body names, once for the platform (qits-5552). It counts from the next pass on, within half
+        a minute and without a deployment. Who changed what and when is kept. A lower number takes no item from anybody."
+      operationId: setWorkQueue
+      x-qits-action:
+        version: 1
+        command: work queue set
+        summary: "Turn the queue off, on or to the trial, and set how many items a worker gets and when the next worker comes."
+        notes:
+        - "It counts from the next pass on, within half a minute. A lower number takes no item from anybody."
+        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        examples:
+        - "qits work queue set --mode DRY"
+        - "qits work queue set --per-worker 10 --new-worker-at 5"
+        args:
+          body.mode: {}
+          body.perWorker: {}
+          body.newWorkerAt: {}
+          body.workersPerWorkspace: {}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkQueueChange"
+        required: true
+      responses:
+        "200":
+          description: "The queue, with the settings as they are now"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkQueue"
+        "400":
+          description: "Nothing to set, a number out of its range, or newWorkerAt not lower than perWorker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Not Allowed; or the desk of one project, which serves only that one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+  /projects/api/workers:
+    get:
+      summary: The platform's workers
+      description: "The workers that have not ended, as qits-workspaces answers now, each with the open items it holds:
+        those its end would leave to nobody. It works with every mode of the queue."
+      operationId: listWorkers
+      x-qits-action:
+        version: 1
+        command: workers list
+        summary: "List the platform's workers with the open items each one holds."
+        notes:
+        - "The table lists only the workers. The open items each one holds: -o json."
+        examples:
+        - "qits workers list"
+        - "qits workers list -o json"
+        output:
+          rows: workers
+          columns: [id, name, state, runState, activity, node, createdAt, heldBecause]
+      responses:
+        "200":
+          description: "The workers"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformWorkers"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "503":
+          description: "qits-workspaces did not say which workers there are"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
+        - qits:desk
+    post:
+      summary: Create a worker by hand
+      description: "Creates a worker, also while the queue is off or others have not run yet. With the queue on it gets
+        items as any other one; without one it stays for an hour at least. It answers at once, and the
+        worker starts after that."
+      operationId: createWorker
+      x-qits-action:
+        version: 1
+        command: workers create
+        summary: "Create a worker of the platform by hand."
+        notes:
+        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        - "HTTP 409: WORKERS_OFF, NO_SPACE_AVAILABLE or WORKER_NOT_FILLED, with the reason."
+        examples:
+        - "qits workers create"
+        args:
+          body.requestKey: {}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePlatformWorker"
+        required: true
+      responses:
+        "200":
+          description: "The worker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformWorker"
+        "400":
+          description: "The key is too long"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Not Allowed; or the desk of one project, which serves only that one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "As error: WORKERS_OFF, no workers are created; NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node could fill its workspace"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "CAPACITY_UNKNOWN, or qits-workspaces did not answer. With the same requestKey, sending it again makes no second worker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+  /projects/api/workers/{workerId}/end:
+    post:
+      summary: End a worker by hand
+      description: "Asks for the end of a worker, and answers at once. It gets nothing more, pushes, and writes on each of its
+        items where that stands; then it is discarded, and its open items are nobody's and come first in the queue.
+        Until then heldBecause says what it waits for. With force it goes now, and leftOver says what it left. An
+        ENDING worker can still be ended by force. openItems are the items that the end leaves to nobody."
+      operationId: endWorker
+      x-qits-action:
+        version: 1
+        command: workers end
+        summary: "End a worker of the platform; its open items go back to the queue."
+        notes:
+        - "It hands its items over first. --force ends one that does not answer at once, and what it has not pushed is lost."
+        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        examples:
+        - "qits workers end --worker <id>"
+        - "qits workers end --worker <id> --force --reason 'It does not answer.'"
+        args:
+          workerId: { option: --worker, completes: workers list }
+          body.reason: {}
+          body.force: {}
+      parameters:
+      - name: workerId
+        description: "The worker's id, as `qits workers list` shows it."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndPlatformWorker"
+        required: true
+      responses:
+        "200":
+          description: "The worker, and the items its end leaves to nobody"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformWorker"
+        "400":
+          description: "The reason is too long"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Not Allowed; or the desk of one project, which serves only that one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such worker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces did not answer. Sending it again is safe"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
   /projects/api/work/stale-branches/sweep:
     post:
       summary: Remove the stale branches of finished work items
@@ -10037,15 +10643,14 @@ paths:
     delete:
       summary: Delete a comment
       description: "Removes a comment from a work entity's thread; audited. qits:admin,\
-        \ qits:admin-agent, or the project's delivery desk (qits:desk) on an entity\
-        \ of its own project; never a plain agent."
+        \ qits:admin-agent, or the delivery desk (qits:desk); never a plain agent."
       operationId: deleteWorkComment
       x-qits-action:
         version: 1
         command: work comment delete
         summary: "Delete a comment from a work entity's thread, as the comment's Delete button does."
         notes:
-        - "Takes qits:admin, qits:admin-agent, qits:desk-admin or the project's delivery desk; a
+        - "Takes qits:admin, qits:admin-agent, qits:desk-admin or the delivery desk; a
           plain agent gets HTTP 403."
         - "Refusals: 403 your roles, 404 an entity it does not know or a comment that is not on its
           thread."
@@ -11364,6 +11969,9 @@ x-qits-action-groups:
     notes:
     - "list takes the catalog's read roles: qits:admin, qits:admin-agent, qits:desk-admin or
       qits:agent. set and delete take qits:admin or qits:admin-agent."
+  workers:
+    summary: "The platform's workers, the agents that the queue gives work to: list them with what each one
+      holds, create one by hand, and end one."
   work:
     summary: "Work items of every archetype - epics, tickets, features, tasks and issues - and their
       comment threads."
@@ -11452,7 +12060,7 @@ x-qits-action-groups:
       until it is discarded or the item reaches a final status."
     - "--entity is the epic or the ticket, not the room."
     - "show takes qits:admin, qits:admin-agent, qits:desk-admin or qits:agent. open and discard take
-      qits:admin, qits:admin-agent, qits:desk-admin or the project's delivery desk; an agent with
+      qits:admin, qits:admin-agent, qits:desk-admin or the delivery desk; an agent with
       qits:agent alone is refused (HTTP 403)."
   projects desk:
     summary: "The platform's front desk: prompt types a turn into its kept front desk session, answer shows that

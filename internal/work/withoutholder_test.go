@@ -19,12 +19,21 @@ type ledger struct {
 	releases
 	branches []app.ListedBranch
 	families []string // the ones it was asked for
+	// failing are the families that cannot be read, hanging those without an answer.
+	failing, hanging map[string]bool
 }
 
-func (l *ledger) ItemBranches(_ context.Context, branch string) ([]app.ListedBranch, error) {
+func (l *ledger) ItemBranches(ctx context.Context, branch string) ([]app.ListedBranch, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.families = append(l.families, branch)
+	if l.hanging[branch] {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if l.failing[branch] {
+		return nil, errors.New("a row names no branch")
+	}
 	if l.err != nil {
 		return nil, l.err
 	}

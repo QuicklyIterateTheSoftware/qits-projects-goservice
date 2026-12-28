@@ -12,10 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -23,9 +23,9 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// The queue (qits-5422): while fewer than a number of items are in work, the
-// platform gives the next ones to its workers, and creates and ends workers for
-// that. One pass at a time decides from what is stored and from what
+// The queue (qits-5422): the platform gives its workers the items that can start,
+// each worker up to a number of them at once, and creates the next worker when few
+// are left in work, so that they come in batches. It ends those that are done. One pass at a time decides from what is stored and from what
 // qits-workspaces answers; nothing is kept in memory between two.
 
 const (
@@ -37,13 +37,23 @@ const (
 	// idleGrace is how long a new worker without an item stays although nothing
 	// can start: somebody may have made it to assign something by hand.
 	idleGrace = 10 * time.Minute
+	// handGrace is that of a worker somebody made by hand.
+	handGrace = time.Hour
 	// refusedFor is after what time a worker that no node had room for is tried
 	// again although the capacity reads as it did.
 	refusedFor = time.Hour
 	// An item that was left to nobody returnsMost times within returnsWithin
-	// waits: it would go round for ever.
+	// waits: it would go round for ever. One whose needs were met in between has
+	// returnsCap times.
 	returnsMost   = 3
+	returnsCap    = 6
 	returnsWithin = 24 * time.Hour
+	// othersFor is how long it counts that nobody else works on an item, or who
+	// does: one question for each item in each pass would be too many.
+	othersFor = 10 * time.Minute
+	// unansweredMost is how many unanswered questions of that kind end the asking,
+	// and the giving out, for a pass.
+	unansweredMost = 3
 	// queueListMost bounds each list of the page.
 	queueListMost = 50
 )
@@ -52,15 +62,14 @@ const (
 // it, so that they can state its needs or take it.
 var newFor = 5 * time.Minute
 
+// othersWithin bounds one question whether others work on an item.
+var othersWithin = 10 * time.Second
+
 // errQueueLost: another pass began, so this one writes nothing more.
 var errQueueLost = errors.New("another pass of the queue has begun")
 
-// KeepQueue makes a pass now and every interval until ctx ends, unless the
-// queue is off.
+// KeepQueue makes a pass now and every interval until ctx ends.
 func (s Service) KeepQueue(ctx context.Context, interval time.Duration) {
-	if s.queueMode() == apigen.WorkQueueModeOff {
-		return
-	}
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for {
@@ -75,22 +84,16 @@ func (s Service) KeepQueue(ctx context.Context, interval time.Duration) {
 	}
 }
 
-func (s Service) queueMode() apigen.WorkQueueMode {
-	switch s.D.Config.Queue {
-	case config.QueueOn:
-		return apigen.WorkQueueModeOn
-	case config.QueueDry:
-		return apigen.WorkQueueModeDry
-	}
-	return apigen.WorkQueueModeOff
-}
-
 // PassQueue is one pass. It does nothing while the queue is off or another
 // replica makes one.
 func (s Service) PassQueue(ctx context.Context) error {
-	mode := s.queueMode()
-	if mode == apigen.WorkQueueModeOff || s.D.Workers == nil || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
+	// What a change of the setting could not write any more.
+	agentconfig.Service{D: s.D}.FollowQueue(ctx)
+	if s.D.Workers == nil || s.D.Assignees == nil || s.D.Assignees.Agents == nil {
 		return nil
+	}
+	if set, err := s.queueSettings(ctx, s.q()); err != nil || set.mode == apigen.WorkQueueModeOff {
+		return err
 	}
 	return s.inTx(ctx, func(q *store.Queries) error {
 		// This transaction holds the lock alone; every write has its own.
@@ -101,8 +104,13 @@ func (s Service) PassQueue(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		p := &queuePass{s: s, mode: mode, stored: stored, now: s.D.Clock().UTC(), set: queueSettings(stored.Settings),
-			before: reportOf(stored.Report, mode), memory: memoryOf(stored.Report, s.D.Clock()), counted: map[string]bool{}, alive: map[string]bool{}}
+		// After the pass has begun: a later change takes the turn from it (setQueue).
+		set, err := s.queueSettings(ctx, s.q())
+		if err != nil || set.mode == apigen.WorkQueueModeOff {
+			return err
+		}
+		p := &queuePass{s: s, mode: set.mode, stored: stored, now: s.D.Clock().UTC(), set: set,
+			before: reportOf(stored.Report, set.mode), memory: memoryOf(stored.Report, s.D.Clock()), counted: map[string]bool{}, alive: map[string]bool{}}
 		if err := p.run(ctx); !errors.Is(err, errQueueLost) {
 			return err
 		}
@@ -110,27 +118,14 @@ func (s Service) PassQueue(ctx context.Context) error {
 	})
 }
 
-// queueSettings are the stored workers of project.yml, else the defaults.
-func queueSettings(raw []byte) config.Workers {
-	w := config.DefaultWorkers
-	if len(raw) > 0 && json.Unmarshal(raw, &w) != nil {
-		return config.DefaultWorkers
-	}
-	return w
-}
-
 // reportOf is the stored report; an empty one when there is none of this mode.
 func reportOf(raw []byte, mode apigen.WorkQueueMode) apigen.WorkQueue {
 	var out apigen.WorkQueue
 	if len(raw) == 0 || json.Unmarshal(raw, &out) != nil || out.Mode != mode {
-		return apigen.WorkQueue{Mode: mode, PassedAt: nil, Settings: settingsOf(config.DefaultWorkers), Open: 0, Note: nil, Waiting: 0, Items: []apigen.WorkQueueItem{}, Workers: []apigen.WorkQueueWorker{},
+		return apigen.WorkQueue{Mode: mode, PassedAt: nil, Settings: queueSet{}.shown(), Open: 0, Note: nil, Waiting: 0, Items: []apigen.WorkQueueItem{}, Workers: []apigen.WorkQueueWorker{},
 			Next: []apigen.WorkQueueItem{}, HeldUp: []apigen.WorkQueueItem{}, Actions: []apigen.WorkQueueAction{}}
 	}
 	return out
-}
-
-func settingsOf(w config.Workers) apigen.WorkQueueSettings {
-	return apigen.WorkQueueSettings{Open: int32(w.Open), PerWorker: int32(w.PerWorker), StartAt: w.StartAt}
 }
 
 // queue is GET /work/queue.
@@ -139,8 +134,12 @@ func (s Service) queue(ctx context.Context) (apigen.WorkQueue, error) {
 	if err != nil {
 		return apigen.WorkQueue{}, err
 	}
-	out := reportOf(stored.Report, s.queueMode())
-	out.Settings = settingsOf(queueSettings(stored.Settings))
+	set, err := s.queueSettings(ctx, s.q())
+	if err != nil {
+		return apigen.WorkQueue{}, err
+	}
+	out := reportOf(stored.Report, set.mode)
+	out.Settings = set.shown()
 	return out, nil
 }
 
@@ -151,6 +150,8 @@ type queueWorker struct {
 	open, had int
 	// trouble is why it does not work though it should (queue_watch.go).
 	trouble string
+	// wouldEnd is the state of a worker that the dry mode would end; State is ENDING then.
+	wouldEnd string
 }
 
 // takes: the worker can be given an item. An ending one would hand it back, and
@@ -164,9 +165,11 @@ type queuePass struct {
 	mode   apigen.WorkQueueMode
 	stored store.WorkQueue
 	now    time.Time
-	set    config.Workers
+	set    queueSet
 	before apigen.WorkQueue
 	memory queueMemory
+	// usedBefore are the tokens that the workers had used in earlier passes.
+	usedBefore map[string]used
 
 	enabled bool
 	// workers are those that have not ended, the oldest first.
@@ -177,6 +180,8 @@ type queuePass struct {
 	standing map[string]bool
 	// pushes are when the agents pushed.
 	pushes map[string][]*time.Time
+	// waits are the open waits that the agents declared.
+	waits map[string]*workspaces.AgentWait
 	// startRefined: a worker schedules a REFINED item it holds.
 	startRefined bool
 
@@ -190,8 +195,11 @@ type queuePass struct {
 	// order, and left alone.
 	inWork, next []*row
 	heldUp       []apigen.WorkQueueItem
-	// full: enough are in work by now, though not when they were read.
-	full bool
+
+	// unanswered are the items of which qits-release did not say whether others work
+	// on them. halted: they were too many, so none is given out.
+	unanswered int
+	halted     bool
 
 	note     string
 	troubles []string
@@ -208,13 +216,13 @@ func (p *queuePass) run(ctx context.Context) error {
 		// Unknown is never none: without the workers nothing is decided.
 		report := p.before
 		p.note = "qits-workspaces did not say which workers and agents there are, so nothing was done: " + err.Error()
-		report.PassedAt, report.Settings, report.Note = &p.now, settingsOf(p.set), &p.note
+		report.PassedAt, report.Settings, report.Note = &p.now, p.set.shown(), &p.note
 		if p.before.Note == nil || !strings.HasPrefix(*p.before.Note, p.note[:40]) {
 			p.s.D.Log.Warn("the queue does nothing: the workers or the agents could not be read", "error", err)
 		}
 		return p.keep(ctx, report)
 	}
-	for _, step := range []func(context.Context) error{p.load, p.watch, p.end, p.assign, p.create} {
+	for _, step := range []func(context.Context) error{p.gone, p.load, p.watch, p.end, p.assign, p.create, p.still} {
 		if err := step(ctx); err != nil {
 			return err
 		}
@@ -259,10 +267,10 @@ func (p *queuePass) askWorkspaces(ctx context.Context) error {
 	slices.SortStableFunc(p.workers, func(a, b *queueWorker) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.Name, b.Name))
 	})
-	p.standing, p.pushes = map[string]bool{}, map[string][]*time.Time{}
+	p.standing, p.pushes, p.waits = map[string]bool{}, map[string][]*time.Time{}, map[string]*workspaces.AgentWait{}
 	for _, a := range agents {
 		id := strings.ToLower(a.AgentID)
-		p.alive[id] = true
+		p.alive[id], p.waits[id] = true, a.OpenWait()
 		for _, b := range a.Branches {
 			p.pushes[id] = append(p.pushes[id], b.PushedAt)
 		}
@@ -477,9 +485,14 @@ func (p *queuePass) sort(ctx context.Context, free []*row) error {
 		}
 		return 1
 	})
+	asked := p.memory.Others
+	p.memory.Others = map[string]others{}
 	for _, r := range free {
 		if !p.startable(r, p.needs[r.ID]) {
 			continue
+		}
+		if x, ok := asked[r.ID]; ok {
+			p.memory.Others[r.ID] = x
 		}
 		why, err := p.why(ctx, r, apart[r.ID])
 		if err != nil {
@@ -489,12 +502,59 @@ func (p *queuePass) sort(ctx context.Context, free []*row) error {
 			p.next = append(p.next, r)
 			continue
 		}
-		it := p.item(r)
-		it.Note = &why
-		p.heldUp = append(p.heldUp, it)
+		p.holdUp(r, why)
 	}
 	return nil
 }
+
+func (p *queuePass) holdUp(r *row, why string) {
+	it := p.item(r)
+	it.Note = &why
+	p.heldUp = append(p.heldUp, it)
+}
+
+// ofOthers is the reason to leave r to whoever works on it on a branch
+// external/<id> or external/<id>-…, in any project's repository and a live one
+// too, but none that was withdrawn or given up; "" for none. An answer of
+// qits-release counts for so long. Without one only r is left alone, until there
+// are too many of them in a pass.
+func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) string {
+	if x, ok := p.memory.Others[r.ID]; ok && p.now.Sub(x.At) < counts {
+		return x.Why
+	}
+	if p.halted { // one that does not answer is not asked for each item
+		return ""
+	}
+	asked, cancel := context.WithTimeout(ctx, othersWithin)
+	defer cancel()
+	branches, err := p.s.externalBranches(asked, p.name(r), r.ID)
+	if err != nil {
+		var u *assignees.Unavailable
+		if errors.As(err, &u) { // its own text is about an assignee
+			err = fmt.Errorf("%s: %w", u.System, u.Err)
+		}
+		if p.unanswered++; p.unanswered >= unansweredMost {
+			p.halted = true
+			p.note = fmt.Sprintf("It is not known which items others work on, so nothing is given out. That could not be read %d times, last for %s: %s",
+				p.unanswered, p.name(r), err)
+		}
+		if !slices.ContainsFunc(p.before.HeldUp, func(x apigen.WorkQueueItem) bool {
+			return x.QualifiedID == p.name(r) && deref(x.Note) == othersUnknown
+		}) {
+			p.s.D.Log.Warn("the queue leaves an item alone: whether others work on it could not be read", "item", p.name(r), "error", err)
+		}
+		return othersUnknown
+	}
+	why := ""
+	if len(branches) > 0 {
+		b := branches[0]
+		why = fmt.Sprintf("others work on it, on the branch %s in %s, so it is left to them", b.Branch, b.Repository)
+	}
+	p.memory.Others[r.ID] = others{At: p.now, Why: why}
+	return why
+}
+
+const othersUnknown = "it is not known whether others work on it"
 
 // apart are the reasons to leave items to people, by the item's id: past
 // READY_FOR_DEV one that no agent held last, and one that was only just written.
@@ -509,7 +569,7 @@ func (p *queuePass) apart(ctx context.Context, q *store.Queries, rows ...*row) (
 	for _, e := range past {
 		switch until := e.WrittenAt.Add(newFor); {
 		case status[e.ID] != lifecycle.Reported && !e.OfAgent:
-			out[e.ID] = "it is past READY_FOR_DEV and no agent held it last, so it is left to whoever works on it"
+			out[e.ID] = "work on it has begun and no agent held it last, so it is left to whoever works on it"
 		case status[e.ID] == lifecycle.Reported && until.After(p.now):
 			out[e.ID] = "it is new: until " + instant(until) + " its author can state its needs or take it"
 		}
@@ -526,16 +586,26 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 	case p.standing[strings.ToLower(p.name(r))]:
 		return "an agent of its own stands on it", nil
 	case r.Status == lifecycle.Refined && !p.startRefined:
-		return "it is REFINED, and no worker schedules it while start_refined of the project qits is off: the desk or a person does", nil
+		return "it is refined, and the workers may not schedule it: the desk or a person does", nil
 	case apart != "":
 		return apart, nil
 	}
-	ends := p.returns(r)
-	if len(ends) < returnsMost || !ends[returnsMost-1].Until.After(p.now.Add(-returnsWithin)) {
-		return "", nil
+	if why := p.ofOthers(ctx, r, othersFor); why != "" {
+		return why, nil
 	}
-	why := fmt.Sprintf("it was left to nobody %d times within a day and none of its needs was met since, so the queue leaves it alone until %s",
-		returnsMost, instant(ends[returnsMost-1].Until.Add(returnsWithin)))
+	often := func(ends []store.ItemHold, most int) bool {
+		return len(ends) >= most && ends[most-1].Until.After(p.now.Add(-returnsWithin))
+	}
+	all, ends := p.returns(r)
+	most, met := returnsMost, " and none of its needs was met since"
+	if !often(ends, most) {
+		ends, most, met = all, returnsCap, ", though a need of it was met in between"
+		if !often(ends, most) {
+			return "", nil
+		}
+	}
+	why := fmt.Sprintf("it was left to nobody %d times within a day%s, so the queue leaves it alone until %s",
+		most, met, instant(ends[most-1].Until.Add(returnsWithin)))
 	if p.dry() || ends[0].ToldAt != nil {
 		return why, nil
 	}
@@ -559,6 +629,14 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 // there is nothing, or that do not run, and those that never ran, with their
 // items. It is always the orderly end.
 func (p *queuePass) end(ctx context.Context) error {
+	ids := make([]string, len(p.workers))
+	for i, w := range p.workers {
+		ids[i] = w.ID
+	}
+	made, err := p.s.byHand(ctx, p.s.q(), ids, p.now.Add(-handGrace), handCreate)
+	if err != nil {
+		return err
+	}
 	for _, w := range p.workers {
 		unrun := w.State == workspaces.WorkerStarted && w.trouble != ""
 		if w.State == workspaces.WorkerEnding || w.open > 0 && !unrun {
@@ -568,9 +646,9 @@ func (p *queuePass) end(ctx context.Context) error {
 		switch {
 		case w.trouble != "":
 			reason = strings.ToUpper(w.trouble[:1]) + w.trouble[1:] + "."
-		case w.had >= p.set.PerWorker:
-			reason = fmt.Sprintf("It has had its %d items, and none of them is open.", p.set.PerWorker)
-		case len(p.next) == 0 && p.now.Sub(w.CreatedAt) >= idleGrace:
+		case w.had >= p.set.perWorker:
+			reason = "It has had its " + itemCount(p.set.perWorker) + ", and none is open."
+		case len(p.next) == 0 && p.unanswered == 0 && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
 			reason = "It has no open item, and nothing in the queue can start."
 		default:
 			continue
@@ -583,10 +661,13 @@ func (p *queuePass) end(ctx context.Context) error {
 				w.open = int(n)
 				continue
 			}
-			if err := p.s.D.Workers.EndWorker(ctx, w.ID, reason); err != nil {
+			if _, err := p.s.D.Workers.EndWorker(ctx, w.ID, reason, false); err != nil {
 				p.s.D.Log.Warn("a worker could not be ended; the next pass tries again", "worker", w.Name, "error", err)
 				continue
 			}
+		}
+		if p.dry() {
+			w.wouldEnd = w.State
 		}
 		w.State = workspaces.WorkerEnding
 		if unrun && !p.dry() {
@@ -599,43 +680,25 @@ func (p *queuePass) end(ctx context.Context) error {
 	return nil
 }
 
-// wants: fewer items are in work than there should be, and one can start.
-func (p *queuePass) wants() bool { return !p.full && len(p.inWork) < p.set.Open && len(p.next) > 0 }
-
-// assign gives the next items to the workers that have a place.
+// assign gives the next items to the workers that have a place, whatever the
+// number in work: that only holds back a new worker.
 func (p *queuePass) assign(ctx context.Context) error {
-	return p.giveTo(ctx, func(w *queueWorker) bool { return w.had < p.set.PerWorker })
+	return p.giveTo(ctx, func(w *queueWorker) bool { return w.had < p.set.perWorker })
 }
 
 // giveTo gives the next items to the oldest workers with room, as long as there
-// are any. An item goes to a worker that gave it back only for want of another.
+// are any.
 func (p *queuePass) giveTo(ctx context.Context, room func(w *queueWorker) bool) error {
-	for p.wants() {
-		r := p.next[0]
-		var to *queueWorker
-		for _, w := range p.workers {
-			if !w.takes() || !room(w) {
-				continue
-			}
-			if !slices.ContainsFunc(p.gaveBack[r.ID], func(h store.ItemHold) bool { return strings.EqualFold(h.AgentID, w.ID) }) {
-				to = w
-				break
-			}
-			if to == nil {
-				to = w
-			}
-		}
+	for {
+		i, to := p.pick(room)
 		if to == nil {
 			return nil
 		}
-		p.next = p.next[1:]
-		given, full, err := p.give(ctx, r, to)
+		r := p.next[i]
+		p.next = slices.Delete(p.next, i, i+1)
+		given, err := p.give(ctx, r, to)
 		if err != nil {
 			return err
-		}
-		if full {
-			p.full, p.next = true, append([]*row{r}, p.next...)
-			return nil
 		}
 		if given {
 			to.open++
@@ -644,33 +707,57 @@ func (p *queuePass) giveTo(ctx context.Context, room func(w *queueWorker) bool) 
 			p.did("%s (%s) is assigned to %s.", p.name(r), quietLine(r.Title), to.Name)
 		}
 	}
-	return nil
+}
+
+// pick is the first of the next items that a worker with room did not give back,
+// and that worker. An item goes back to who gave it back only for want of another
+// worker and of another item: what replaces it is something else.
+func (p *queuePass) pick(room func(w *queueWorker) bool) (int, *queueWorker) {
+	if p.halted {
+		return 0, nil
+	}
+	var free *queueWorker
+	for _, w := range p.workers {
+		if w.takes() && room(w) {
+			free = w
+			break
+		}
+	}
+	if free == nil {
+		return 0, nil
+	}
+	for i, r := range p.next {
+		for _, w := range p.workers {
+			if w.takes() && room(w) && !slices.ContainsFunc(p.gaveBack[r.ID], func(h store.ItemHold) bool { return strings.EqualFold(h.AgentID, w.ID) }) {
+				return i, w
+			}
+		}
+	}
+	if len(p.next) == 0 {
+		return 0, nil
+	}
+	return 0, free
 }
 
 // give assigns r to w, unless something changed since it was read: r is judged
-// again under its lock, and the items in work are counted again. full: there are
-// enough by now.
-func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given, full bool, err error) {
+// again under its lock.
+func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given bool, err error) {
 	to := holderChange{setHolder, assignees.Holder{Type: apigen.AssigneeTypeAgent.String(), ID: w.ID, Name: w.Name}}
 	if p.dry() {
 		to.apply(&r.Entity, p.now)
-		return true, false, nil
+		return true, nil
 	}
-	agents := make([]string, 0, len(p.counted))
-	for id := range p.counted {
-		agents = append(agents, id)
+	// Asked again, as the branch may be new. Not in the transaction: it is a call.
+	if why := p.ofOthers(ctx, r, 0); why != "" || p.halted {
+		if why != "" {
+			p.holdUp(r, why)
+		}
+		return false, nil
 	}
 	var before held
 	err = p.write(ctx, func(q *store.Queries) error {
 		if _, err := q.LockEntities(ctx, []string{r.ID}); err != nil {
 			return err
-		}
-		n, err := q.CountOpenHeld(ctx, agents)
-		if err != nil {
-			return err
-		}
-		if full = n >= int64(p.set.Open); full {
-			return nil
 		}
 		cur, err := loadOne(ctx, q, r.ID)
 		if err != nil || cur == nil {
@@ -681,6 +768,11 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given, fu
 			return err
 		}
 		if apart, err := p.apart(ctx, q, cur); err != nil || apart[r.ID] != "" {
+			return err
+		}
+		// Its end may have been asked for by hand since the workers were read; later
+		// they say so themselves.
+		if ending, err := p.s.byHand(ctx, q, []string{w.ID}, p.now.Add(-time.Minute), handEnd, handForce); err != nil || ending[w.ID] {
 			return err
 		}
 		if room, err := p.s.roomRefining(ctx, cur); err != nil || room != nil {
@@ -704,18 +796,21 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given, fu
 		return nil
 	})
 	if err != nil || !given {
-		return false, full, err
+		return false, err
 	}
 	by := platform
 	p.s.announceAssigned(ctx, r.Entity, before, &by, func() *string { return &by })
 	p.s.hint(r.ProjectID, hints.TopicOf(r.Archetype))
-	return true, false, nil
+	return true, nil
 }
 
-// create makes a worker when items wait and none has a place, and gives it its
-// first items. While no node has room for one, the others get more.
+// create makes a worker when items wait, none has a place and few are in work, and
+// gives it its first items. While no node has room for one, the others get more.
 func (p *queuePass) create(ctx context.Context) error {
-	if !p.wants() {
+	if len(p.next) == 0 || p.halted {
+		return nil
+	}
+	if len(p.inWork) > p.set.newWorkerAt {
 		return nil
 	}
 	for _, w := range p.workers {
@@ -733,11 +828,11 @@ func (p *queuePass) create(ctx context.Context) error {
 		}
 	}
 	if at := p.memory.NeverRanAt; at != nil && p.now.Before(at.Add(refusedFor)) {
-		p.note = "The last new worker never ran and was ended, so the next one is created at " + instant(at.Add(refusedFor)) + ", or once another one runs"
+		p.note = "The last worker that did not run is gone, so the next one is created at " + instant(at.Add(refusedFor)) + ", or once another one runs"
 		return p.refill(ctx)
 	}
 	if !p.enabled {
-		p.note = "qits-workspaces creates no workers now (QITS_WORKSPACES_WORKERS_ENABLED)"
+		p.note = "Creating workers is switched off in qits-workspaces"
 		if !p.dry() {
 			return nil
 		}
@@ -759,7 +854,7 @@ func (p *queuePass) refill(ctx context.Context) error {
 	if err := p.giveTo(ctx, func(w *queueWorker) bool { return w.open > 0 && w.open < refillTo }); err != nil {
 		return err
 	}
-	if !p.wants() {
+	if len(p.next) == 0 {
 		p.note = ""
 	}
 	return nil
@@ -788,12 +883,16 @@ const noRoom = "No node has a place for another worker: "
 // that was last asked and nothing changed since.
 func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool, err error) {
 	room, grantable := p.room(ctx)
+	if room != "" && p.set.perWorkspace > 1 {
+		// A place beside other workers comes and goes without the capacity.
+		room += fmt.Sprintf("; %d workers, %d share", len(p.workers), p.set.perWorkspace)
+	}
 	if p.dry() {
-		if grantable == 0 {
+		if grantable == 0 && p.set.perWorkspace == 1 { // else it may join another one
 			p.note = noRoom + "the capacity is used up"
 			return nil, true, nil
 		}
-		p.did("A new worker is created: %d items are in work, and no worker has a free place.", len(p.inWork))
+		p.did("A new worker is created: %s, and no worker has a free place.", inWorkCount(len(p.inWork)))
 		return p.join(workspaces.Worker{Name: "the new worker", State: workspaces.WorkerStarted, CreatedAt: p.now}), false, nil
 	}
 	if at := p.stored.RefusedAt; at != nil && p.now.Before(at.Add(refusedFor)) && (room == "" || room == deref(p.stored.RefusedRoom)) {
@@ -810,7 +909,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 				return nil, false, err
 			}
 		}
-		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key)
+		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key, p.set.perWorkspace)
 		var refused *workspaces.WorkerRefused
 		switch {
 		case ctx.Err() != nil:
@@ -839,7 +938,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 		}); err != nil {
 			return nil, false, err
 		}
-		p.did("%s is created: %d items are in work, and no worker has a free place.", w.Name, len(p.inWork))
+		p.did("%s is created: %s, and no worker has a free place.", w.Name, inWorkCount(len(p.inWork)))
 		return p.join(w), false, nil
 	}
 	p.note = "No further worker was created: qits-workspaces answered a new request with an old worker"
@@ -863,6 +962,8 @@ func (p *queuePass) items(rows []*row, most int) []apigen.WorkQueueItem {
 func (p *queuePass) noWork(w *queueWorker) *string {
 	why := ""
 	switch {
+	case w.wouldEnd != "":
+		why = "the queue would end it"
 	case w.State == workspaces.WorkerEnding:
 		why = cmp.Or(w.HeldBecause, "it is finishing")
 	case w.StartRefusal != "":
@@ -871,8 +972,8 @@ func (p *queuePass) noWork(w *queueWorker) *string {
 		why = "it is stopped"
 	case w.trouble != "":
 		why = w.trouble
-	case w.had >= p.set.PerWorker:
-		why = fmt.Sprintf("it has had its %d items", p.set.PerWorker)
+	case w.had >= p.set.perWorker:
+		why = "it has had its " + itemCount(p.set.perWorker)
 	}
 	return blankToNil(&why)
 }
@@ -886,26 +987,64 @@ func (p *queuePass) noteRefined() {
 		}
 	}
 	if n > 0 && !p.startRefined && p.note == "" && len(p.next) > 0 {
-		p.note = fmt.Sprintf("%d of the %d items in work are REFINED, and no worker schedules them while start_refined of the project qits is off: the desk or a person does",
+		p.note = fmt.Sprintf("%d of the %d items in work are refined, and the workers may not schedule them: the desk or a person does",
 			n, len(p.inWork))
+	}
+}
+
+func itemCount(n int) string {
+	if n == 1 {
+		return "1 item"
+	}
+	return fmt.Sprintf("%d items", n)
+}
+
+func inWorkCount(n int) string {
+	if n == 1 {
+		return "1 item is in work"
+	}
+	return itemCount(n) + " are in work"
+}
+
+// nextWorker says at how many items in work the next worker is created.
+func (p *queuePass) nextWorker() string {
+	switch n := p.set.newWorkerAt; n {
+	case 0:
+		return "The next worker comes when none is."
+	case 1:
+		return "The next worker comes when 1 or none is."
+	default:
+		return fmt.Sprintf("The next worker comes when %d or fewer are.", n)
 	}
 }
 
 // report stores what the pass saw and did for the page, and logs what is new.
 func (p *queuePass) report(ctx context.Context) error {
 	p.noteRefined()
-	said := p.note != "" && !strings.Contains(deref(p.before.Note), p.note)
+	said := p.note != "" && !strings.Contains(deref(p.before.Note), strings.TrimSuffix(p.note, "."))
+	if p.note == "" && len(p.next) > 0 && len(p.inWork) > p.set.newWorkerAt {
+		p.note = inWorkCount(len(p.inWork)) + ". " + p.nextWorker()
+	}
 	notes := p.troubles
 	if p.note != "" {
 		notes = append([]string{p.note}, notes...)
 	}
+	for i := range len(notes) - 1 {
+		notes[i] = strings.TrimSuffix(notes[i], ".")
+	}
 	note := strings.Join(notes, ". ")
-	out := apigen.WorkQueue{Mode: p.mode, PassedAt: &p.now, Settings: settingsOf(p.set), Open: int32(len(p.inWork)), Note: blankToNil(&note),
+	out := apigen.WorkQueue{Mode: p.mode, PassedAt: &p.now, Settings: p.set.shown(), Open: int32(len(p.inWork)), Note: blankToNil(&note),
 		Items: p.items(p.inWork, len(p.inWork)), Workers: []apigen.WorkQueueWorker{}, Next: p.items(p.next, queueListMost),
 		Waiting: int32(len(p.next)), HeldUp: append([]apigen.WorkQueueItem{}, p.heldUp[:min(queueListMost, len(p.heldUp))]...),
 		Actions: []apigen.WorkQueueAction{}}
 	for _, w := range p.workers {
-		out.Workers = append(out.Workers, apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, State: w.State, Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w)})
+		row := apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, State: cmp.Or(w.wouldEnd, w.State), Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w),
+			WaitsFor: nil, WaitsSince: nil}
+		if wait := p.waits[w.ID]; wait != nil {
+			since := wait.CreatedAt.UTC()
+			row.WaitsFor, row.WaitsSince = &wait.Label, &since
+		}
+		out.Workers = append(out.Workers, row)
 	}
 	texts := func(actions []apigen.WorkQueueAction) string {
 		var b strings.Builder

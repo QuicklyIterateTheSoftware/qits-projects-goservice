@@ -342,7 +342,7 @@ func TestBoot(t *testing.T) {
 	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "absent.surface", "", "x"); wrote || err != nil {
 		t.Fatal(wrote, err)
 	}
-	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=8") {
+	if !strings.Contains(f.logs.String(), "prompts_rolled_forward=9") {
 		t.Fatal(f.logs.String())
 	}
 	// Each earlier text of the project agent's prompt rolls forward, not only the newest one.
@@ -424,3 +424,28 @@ func TestADatabaseThatFailsIsAnError(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// qits-5423: the texts follow the queue's setting at each start and at once after a change, there and back.
+// An edited one stays.
+func TestBootFollowsTheQueue(t *testing.T) {
+	f := setup(t)
+	f.s.Boot(bg)
+	f.sql("update agent_surface_configuration set system_prompt = 'mine' where surface_key = 'guide.desk'")
+	for i, mode := range []string{"ON", "ON", "DRY", "ON", "OFF"} {
+		f.sql("insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('" + mode + "', 10, 5, 1, 'x', 'x', now())")
+		if i%2 == 0 {
+			f.s.FollowQueue(bg)
+		} else {
+			f.s.Boot(bg)
+		}
+		for _, r := range agentdefaults.QueueRollouts(mode == "ON") {
+			want := r.Current
+			if r.Surface == "guide.desk" {
+				want = "mine"
+			}
+			if c, err := f.s.Surface(bg, r.Surface); err != nil || c.SystemPrompt != want {
+				t.Errorf("%s: %s: %v %q", mode, r.Surface, err, c.SystemPrompt)
+			}
+		}
+	}
+}

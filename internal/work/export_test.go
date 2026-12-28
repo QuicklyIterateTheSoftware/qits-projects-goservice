@@ -24,6 +24,14 @@ func SetNewFor(d time.Duration) func() {
 	return func() { newFor = was }
 }
 
+// SetOthersWithin sets how long one question whether others work on an item may
+// take; the answer sets it back.
+func SetOthersWithin(d time.Duration) func() {
+	was := othersWithin
+	othersWithin = d
+	return func() { othersWithin = was }
+}
+
 // SetSweepAtMove sets how long a move reads repositories; the answer sets it back.
 func SetSweepAtMove(d time.Duration) func() {
 	was := sweepAtMove

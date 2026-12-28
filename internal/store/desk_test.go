@@ -69,11 +69,11 @@ func TestFrontDesks(t *testing.T) {
 	}
 
 	for i, want := range []int64{1, 0} { // the second time it is no new conversation
-		if n, err := q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{ProjectID: "q", SessionID: ptr("sess")}); n != want || err != nil {
+		if n, err := q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(5 + i))}); n != want || err != nil {
 			t.Fatal(i, n, err)
 		}
 	}
-	if got, _ := q.GetFrontDesk(bg, "q"); *got.SessionID != "sess" {
+	if got, _ := q.GetFrontDesk(bg, "q"); *got.SessionID != "sess" || !got.SessionSince.Equal(at(5)) {
 		t.Fatal(got.SessionID)
 	}
 

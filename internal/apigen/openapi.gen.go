@@ -1073,6 +1073,39 @@ type Entry2 struct {
 	Project ProjectDto `json:"project"`
 }
 
+// FrontDeskConversation: The conversation of the platform's front desk, and whether it is to
+// be replaced by an empty one.
+type FrontDeskConversation struct {
+	// The agent session the desk is in; null before the first, and when the platform has no desk
+	SessionID *string `json:"sessionId"`
+	// When that session was first seen; null when that is not known
+	Since *time.Time `json:"since"`
+	// How old a conversation gets before the platform asks for a new one, such as 24h:
+	// front_desk.new_conversation_every in the project.yml of qits. Null when that is off
+	NewConversationEvery *string `json:"newConversationEvery"`
+	// When the platform asks for the next one by itself. Null when that is off, when one is asked
+	// for already, and without a conversation. It is the time of this answer when it is due now,
+	// as the age is not known
+	NextDueAt *time.Time `json:"nextDueAt"`
+	// The open request for a new conversation; null when there is none
+	Request *FrontDeskConversationRequest `json:"request"`
+}
+
+// FrontDeskConversationRequest: An open request to replace the desk's conversation.
+type FrontDeskConversationRequest struct {
+	// When it was asked for
+	AskedAt time.Time `json:"askedAt"`
+	// Who asked, by name; the schedule when nobody did
+	AskedBy string `json:"askedBy"`
+	// Why the conversation goes on still, as qits-workspaces says it: WORKING, BACKGROUND_WORK,
+	// DIALOG, DRAFT, UNHEARD_MESSAGE, NOT_QUIET_YET, STARTING, NOT_RUNNING, OTHER_SESSION,
+	// LINE_BUSY, DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. Null when it did not
+	// say
+	WaitsFor *string `json:"waitsFor"`
+	// The same in words, also when it is not known
+	WaitsForText string `json:"waitsForText"`
+}
+
 // FrontDeskLastAnswer is the document's schema.
 type FrontDeskLastAnswer struct {
 	// The command that runs the desk's session now
@@ -2866,7 +2899,7 @@ func (e *WorkOutcome) UnmarshalText(text []byte) (err error) {
 }
 
 // WorkQueue: The queue as its last pass saw it (qits-5422). With mode OFF there is no pass,
-// and all but the settings is empty.
+// and all but the settings is empty: listWorkers tells what the workers hold then.
 type WorkQueue struct {
 	Mode WorkQueueMode `json:"mode"`
 	// When the last pass in this mode was; null for none.
@@ -2939,14 +2972,91 @@ func (e *WorkQueueMode) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
-// WorkQueueSettings: The workers of project.yml of the project qits.
+// WorkQueueSettings: The numbers of the queue. They and the mode are set with setWorkQueue,
+// once for the platform, and count from the next pass on; startAt is in project.yml of the
+// project qits.
 type WorkQueueSettings struct {
-	// How many items the queue keeps in work.
-	Open int32 `json:"open"`
-	// How many items a worker gets by itself, finished ones too.
+	// How many workers may share one workspace (qits-5553).
+	WorkersPerWorkspace int32 `json:"workersPerWorkspace"`
+	// Who last set the mode or a number; null while nobody has, so that they are the defaults.
+	ChangedBy *string    `json:"changedBy"`
+	ChangedAt *time.Time `json:"changedAt"`
+	// How many items the queue gives one worker in its life, finished ones too, those it gave
+	// back not. It gets them at once, as far as there are any.
 	PerWorker int32 `json:"perWorker"`
+	// A new worker is created when at most this many items are in work, over all workers and
+	// projects. It is lower than perWorker.
+	NewWorkerAt int32 `json:"newWorkerAt"`
 	// The first status at which an item is given out: REPORTED or READY_FOR_DEV.
 	StartAt string `json:"startAt"`
+}
+
+// WorkQueueChange: What to set; what is left out stays. At least one is needed.
+type WorkQueueChange struct {
+	Mode WorkQueueMode `json:"mode,omitzero"`
+	// How many items the queue gives one worker, 1 to 50. A lower number takes nothing from
+	// anybody.
+	PerWorker *int32 `json:"perWorker,omitempty"`
+	// At how many items in work the next worker is created, 0 to 49, and lower than perWorker.
+	NewWorkerAt *int32 `json:"newWorkerAt,omitempty"`
+	// How many workers may share one workspace, 1 to 10.
+	WorkersPerWorkspace *int32 `json:"workersPerWorkspace,omitempty"`
+}
+
+// PlatformWorkers is the document's schema.
+type PlatformWorkers struct {
+	// Workers can be created: qits-workspaces has them turned on
+	// (QITS_WORKSPACES_WORKERS_ENABLED).
+	Enabled bool `json:"enabled"`
+	// The workers that have not ended, the oldest first.
+	Workers []PlatformWorker `json:"workers"`
+}
+
+// PlatformWorker: A worker as qits-workspaces answers it now, with the items it holds here.
+type PlatformWorker struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// STARTED: it has not run yet. WORKING. ENDING: it is asked to end, gets nothing more and
+	// hands over; there is no way back. ENDED.
+	State string `json:"state"`
+	// QUEUED, RUNNING or STOPPED
+	RunState string `json:"runState"`
+	// IDLE, BUSY, WAITING or ENDED: what its harness does; null while that is not known.
+	Activity  *string   `json:"activity"`
+	Node      *string   `json:"node"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Who made it by hand; null when the queue did.
+	CreatedBy *string    `json:"createdBy"`
+	EndingAt  *time.Time `json:"endingAt"`
+	// Who asked for its end by hand; null when nobody has.
+	EndingBy *string `json:"endingBy"`
+	// Why an ENDING worker has not ended yet, such as work that never reached the git host.
+	HeldBecause *string `json:"heldBecause"`
+	// What an end by force left behind, as far as its workspace could still say.
+	LeftOver *string `json:"leftOver"`
+	// Why it does not start.
+	StartRefusal   *string    `json:"startRefusal"`
+	LastActivityAt *time.Time `json:"lastActivityAt"`
+	// The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them
+	// to nobody, and they come first in the queue; after a request to end, they are those it had
+	// then.
+	OpenItems []WorkQueueItem `json:"openItems"`
+}
+
+// CreatePlatformWorker is the document's schema.
+type CreatePlatformWorker struct {
+	// Names this request, 100 characters at most: sent again, it is answered with the worker it
+	// made.
+	RequestKey string `json:"requestKey,omitempty"`
+}
+
+// EndPlatformWorker is the document's schema.
+type EndPlatformWorker struct {
+	// Why, 500 characters at most.
+	Reason string `json:"reason,omitempty"`
+	// true: it goes at once, without a handover, and what it has not pushed is lost. Only for one
+	// that does not answer. Without it, the end is orderly.
+	Force *bool `json:"force,omitempty"`
 }
 
 // WorkQueueItem is the document's schema.
@@ -2975,6 +3085,11 @@ type WorkQueueWorker struct {
 	Had int32 `json:"had"`
 	// Why it gets no more items.
 	Note *string `json:"note"`
+	// What it declared to wait for, the oldest open wait; null for none. While it has one it is
+	// not called silent.
+	WaitsFor *string `json:"waitsFor"`
+	// Since when it waits for that.
+	WaitsSince *time.Time `json:"waitsSince"`
 }
 
 // WorkQueueAction is the document's schema.
@@ -3751,6 +3866,12 @@ func GetDevelopmentGuide403() GetDevelopmentGuideAnswer {
 // GetDevelopmentGuide400 answers 400. A malformed request
 func GetDevelopmentGuide400(body Refusal) GetDevelopmentGuideAnswer {
 	return GetDevelopmentGuideAnswer{apicall.JSON(400, body)}
+}
+
+// GetDevelopmentGuide503 answers 503. qits-workspaces did not say what kind of agent the
+// caller is
+func GetDevelopmentGuide503(body Refusal) GetDevelopmentGuideAnswer {
+	return GetDevelopmentGuideAnswer{apicall.JSON(503, body)}
 }
 
 // OpListDevelopmentGuideVariants is the operation listDevelopmentGuideVariants.
@@ -5075,6 +5196,132 @@ func ListDeskTriggerMessages404(body Refusal) ListDeskTriggerMessagesAnswer {
 
 // OpStreamProjectEvents is the operation streamProjectEvents.
 var OpStreamProjectEvents = apicall.Operation{ID: "streamProjectEvents", Pattern: "GET /projects/api/projects/{projectId}/events"}
+
+// OpGetFrontDeskConversation is the operation getFrontDeskConversation.
+var OpGetFrontDeskConversation = apicall.Operation{ID: "getFrontDeskConversation", Pattern: "GET /projects/api/projects/{projectId}/front-desk/conversation"}
+
+// GetFrontDeskConversationCall is a call of getFrontDeskConversation.
+type GetFrontDeskConversationCall struct{ isGetFrontDeskConversationCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c GetFrontDeskConversationCall) ProjectID() string {
+	return c.isGetFrontDeskConversationCall.Text("path", "projectId")
+}
+
+// GetFrontDeskConversationAnswer is an answer of getFrontDeskConversation. Only the functions below make one.
+type GetFrontDeskConversationAnswer struct{ isGetFrontDeskConversationAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GetFrontDeskConversationAnswer) With(name, value string) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{a.isGetFrontDeskConversationAnswer.With(name, value)}
+}
+
+// GetFrontDeskConversation200 answers 200. OK
+func GetFrontDeskConversation200(body FrontDeskConversation) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.JSON(200, body)}
+}
+
+// GetFrontDeskConversation401 answers 401. Not Authorized
+func GetFrontDeskConversation401() GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.Empty(401)}
+}
+
+// GetFrontDeskConversation403 answers 403. A token without qits:admin, qits:admin-agent or
+// qits:system, outside its own project
+func GetFrontDeskConversation403(body Refusal) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.JSON(403, body)}
+}
+
+// GetFrontDeskConversation404 answers 404. No such project
+func GetFrontDeskConversation404(body Refusal) GetFrontDeskConversationAnswer {
+	return GetFrontDeskConversationAnswer{apicall.JSON(404, body)}
+}
+
+// OpRequestNewFrontDeskConversation is the operation requestNewFrontDeskConversation.
+var OpRequestNewFrontDeskConversation = apicall.Operation{ID: "requestNewFrontDeskConversation", Pattern: "POST /projects/api/projects/{projectId}/front-desk/conversation"}
+
+// RequestNewFrontDeskConversationCall is a call of requestNewFrontDeskConversation.
+type RequestNewFrontDeskConversationCall struct{ isRequestNewFrontDeskConversationCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c RequestNewFrontDeskConversationCall) ProjectID() string {
+	return c.isRequestNewFrontDeskConversationCall.Text("path", "projectId")
+}
+
+// RequestNewFrontDeskConversationAnswer is an answer of requestNewFrontDeskConversation. Only the functions below make one.
+type RequestNewFrontDeskConversationAnswer struct{ isRequestNewFrontDeskConversationAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a RequestNewFrontDeskConversationAnswer) With(name, value string) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{a.isRequestNewFrontDeskConversationAnswer.With(name, value)}
+}
+
+// RequestNewFrontDeskConversation200 answers 200. OK
+func RequestNewFrontDeskConversation200(body FrontDeskConversation) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(200, body)}
+}
+
+// RequestNewFrontDeskConversation401 answers 401. Not Authorized
+func RequestNewFrontDeskConversation401() RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.Empty(401)}
+}
+
+// RequestNewFrontDeskConversation403 answers 403. A token without qits:admin,
+// qits:admin-agent or qits:system, outside its own project
+func RequestNewFrontDeskConversation403(body Refusal) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(403, body)}
+}
+
+// RequestNewFrontDeskConversation404 answers 404. No such project
+func RequestNewFrontDeskConversation404(body Refusal) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(404, body)}
+}
+
+// RequestNewFrontDeskConversation409 answers 409. The desk has no conversation yet, so there
+// is none to replace, or the project's name is the name of several
+func RequestNewFrontDeskConversation409(body Refusal) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(409, body)}
+}
+
+// OpCancelNewFrontDeskConversation is the operation cancelNewFrontDeskConversation.
+var OpCancelNewFrontDeskConversation = apicall.Operation{ID: "cancelNewFrontDeskConversation", Pattern: "DELETE /projects/api/projects/{projectId}/front-desk/conversation"}
+
+// CancelNewFrontDeskConversationCall is a call of cancelNewFrontDeskConversation.
+type CancelNewFrontDeskConversationCall struct{ isCancelNewFrontDeskConversationCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c CancelNewFrontDeskConversationCall) ProjectID() string {
+	return c.isCancelNewFrontDeskConversationCall.Text("path", "projectId")
+}
+
+// CancelNewFrontDeskConversationAnswer is an answer of cancelNewFrontDeskConversation. Only the functions below make one.
+type CancelNewFrontDeskConversationAnswer struct{ isCancelNewFrontDeskConversationAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a CancelNewFrontDeskConversationAnswer) With(name, value string) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{a.isCancelNewFrontDeskConversationAnswer.With(name, value)}
+}
+
+// CancelNewFrontDeskConversation200 answers 200. OK
+func CancelNewFrontDeskConversation200(body FrontDeskConversation) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.JSON(200, body)}
+}
+
+// CancelNewFrontDeskConversation401 answers 401. Not Authorized
+func CancelNewFrontDeskConversation401() CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.Empty(401)}
+}
+
+// CancelNewFrontDeskConversation403 answers 403. A token without qits:admin, qits:admin-agent
+// or qits:system, outside its own project
+func CancelNewFrontDeskConversation403(body Refusal) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.JSON(403, body)}
+}
+
+// CancelNewFrontDeskConversation404 answers 404. No such project
+func CancelNewFrontDeskConversation404(body Refusal) CancelNewFrontDeskConversationAnswer {
+	return CancelNewFrontDeskConversationAnswer{apicall.JSON(404, body)}
+}
 
 // OpGetFrontDeskLastAnswer is the operation getFrontDeskLastAnswer.
 var OpGetFrontDeskLastAnswer = apicall.Operation{ID: "getFrontDeskLastAnswer", Pattern: "GET /projects/api/projects/{projectId}/front-desk/last-answer"}
@@ -7372,6 +7619,191 @@ func GetWorkQueue401() GetWorkQueueAnswer { return GetWorkQueueAnswer{apicall.Em
 // GetWorkQueue403 answers 403. Not Allowed
 func GetWorkQueue403() GetWorkQueueAnswer { return GetWorkQueueAnswer{apicall.Empty(403)} }
 
+// OpSetWorkQueue is the operation setWorkQueue.
+var OpSetWorkQueue = apicall.Operation{ID: "setWorkQueue", Pattern: "PATCH /projects/api/work/queue"}
+
+// SetWorkQueueCall is a call of setWorkQueue.
+type SetWorkQueueCall struct{ isSetWorkQueueCall apicall.Call }
+
+// Body is the call's body, of at most limit bytes.
+func (c SetWorkQueueCall) Body(limit int64) (WorkQueueChange, error) {
+	return apicall.Body[WorkQueueChange](c.isSetWorkQueueCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c SetWorkQueueCall) ContentType() string { return c.isSetWorkQueueCall.ContentType() }
+
+// SetWorkQueueAnswer is an answer of setWorkQueue. Only the functions below make one.
+type SetWorkQueueAnswer struct{ isSetWorkQueueAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a SetWorkQueueAnswer) With(name, value string) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{a.isSetWorkQueueAnswer.With(name, value)}
+}
+
+// SetWorkQueue200 answers 200. The queue, with the settings as they are now
+func SetWorkQueue200(body WorkQueue) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(200, body)}
+}
+
+// SetWorkQueue400 answers 400. Nothing to set, a number out of its range, or newWorkerAt not
+// lower than perWorker
+func SetWorkQueue400(body Refusal) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(400, body)}
+}
+
+// SetWorkQueue401 answers 401. Not Authorized
+func SetWorkQueue401() SetWorkQueueAnswer { return SetWorkQueueAnswer{apicall.Empty(401)} }
+
+// SetWorkQueue403 answers 403. Not Allowed; or the desk of one project, which serves only
+// that one
+func SetWorkQueue403(body Refusal) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(403, body)}
+}
+
+// SetWorkQueue413 answers 413. The body is larger than 64 MiB
+func SetWorkQueue413(body Refusal) SetWorkQueueAnswer {
+	return SetWorkQueueAnswer{apicall.JSON(413, body)}
+}
+
+// OpListWorkers is the operation listWorkers.
+var OpListWorkers = apicall.Operation{ID: "listWorkers", Pattern: "GET /projects/api/workers"}
+
+// ListWorkersCall is a call of listWorkers.
+type ListWorkersCall struct{ isListWorkersCall apicall.Call }
+
+// ListWorkersAnswer is an answer of listWorkers. Only the functions below make one.
+type ListWorkersAnswer struct{ isListWorkersAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListWorkersAnswer) With(name, value string) ListWorkersAnswer {
+	return ListWorkersAnswer{a.isListWorkersAnswer.With(name, value)}
+}
+
+// ListWorkers200 answers 200. The workers
+func ListWorkers200(body PlatformWorkers) ListWorkersAnswer {
+	return ListWorkersAnswer{apicall.JSON(200, body)}
+}
+
+// ListWorkers401 answers 401. Not Authorized
+func ListWorkers401() ListWorkersAnswer { return ListWorkersAnswer{apicall.Empty(401)} }
+
+// ListWorkers403 answers 403. Not Allowed
+func ListWorkers403() ListWorkersAnswer { return ListWorkersAnswer{apicall.Empty(403)} }
+
+// ListWorkers503 answers 503. qits-workspaces did not say which workers there are
+func ListWorkers503(body Refusal) ListWorkersAnswer {
+	return ListWorkersAnswer{apicall.JSON(503, body)}
+}
+
+// OpCreateWorker is the operation createWorker.
+var OpCreateWorker = apicall.Operation{ID: "createWorker", Pattern: "POST /projects/api/workers"}
+
+// CreateWorkerCall is a call of createWorker.
+type CreateWorkerCall struct{ isCreateWorkerCall apicall.Call }
+
+// Body is the call's body, of at most limit bytes.
+func (c CreateWorkerCall) Body(limit int64) (CreatePlatformWorker, error) {
+	return apicall.Body[CreatePlatformWorker](c.isCreateWorkerCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c CreateWorkerCall) ContentType() string { return c.isCreateWorkerCall.ContentType() }
+
+// CreateWorkerAnswer is an answer of createWorker. Only the functions below make one.
+type CreateWorkerAnswer struct{ isCreateWorkerAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a CreateWorkerAnswer) With(name, value string) CreateWorkerAnswer {
+	return CreateWorkerAnswer{a.isCreateWorkerAnswer.With(name, value)}
+}
+
+// CreateWorker200 answers 200. The worker
+func CreateWorker200(body PlatformWorker) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(200, body)}
+}
+
+// CreateWorker400 answers 400. The key is too long
+func CreateWorker400(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(400, body)}
+}
+
+// CreateWorker401 answers 401. Not Authorized
+func CreateWorker401() CreateWorkerAnswer { return CreateWorkerAnswer{apicall.Empty(401)} }
+
+// CreateWorker403 answers 403. Not Allowed; or the desk of one project, which serves only
+// that one
+func CreateWorker403(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(403, body)}
+}
+
+// CreateWorker409 answers 409. As error: WORKERS_OFF, no workers are created;
+// NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node
+// could fill its workspace
+func CreateWorker409(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(409, body)}
+}
+
+// CreateWorker413 answers 413. The body is larger than 64 MiB
+func CreateWorker413(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(413, body)}
+}
+
+// CreateWorker503 answers 503. CAPACITY_UNKNOWN, or qits-workspaces did not answer. With the
+// same requestKey, sending it again makes no second worker
+func CreateWorker503(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(503, body)}
+}
+
+// OpEndWorker is the operation endWorker.
+var OpEndWorker = apicall.Operation{ID: "endWorker", Pattern: "POST /projects/api/workers/{workerId}/end"}
+
+// EndWorkerCall is a call of endWorker.
+type EndWorkerCall struct{ isEndWorkerCall apicall.Call }
+
+// WorkerID is the path parameter workerId. The worker's id, as `qits workers list` shows it.
+func (c EndWorkerCall) WorkerID() string { return c.isEndWorkerCall.Text("path", "workerId") }
+
+// Body is the call's body, of at most limit bytes.
+func (c EndWorkerCall) Body(limit int64) (EndPlatformWorker, error) {
+	return apicall.Body[EndPlatformWorker](c.isEndWorkerCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c EndWorkerCall) ContentType() string { return c.isEndWorkerCall.ContentType() }
+
+// EndWorkerAnswer is an answer of endWorker. Only the functions below make one.
+type EndWorkerAnswer struct{ isEndWorkerAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a EndWorkerAnswer) With(name, value string) EndWorkerAnswer {
+	return EndWorkerAnswer{a.isEndWorkerAnswer.With(name, value)}
+}
+
+// EndWorker200 answers 200. The worker, and the items its end leaves to nobody
+func EndWorker200(body PlatformWorker) EndWorkerAnswer {
+	return EndWorkerAnswer{apicall.JSON(200, body)}
+}
+
+// EndWorker400 answers 400. The reason is too long
+func EndWorker400(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(400, body)} }
+
+// EndWorker401 answers 401. Not Authorized
+func EndWorker401() EndWorkerAnswer { return EndWorkerAnswer{apicall.Empty(401)} }
+
+// EndWorker403 answers 403. Not Allowed; or the desk of one project, which serves only that
+// one
+func EndWorker403(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(403, body)} }
+
+// EndWorker404 answers 404. No such worker
+func EndWorker404(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(404, body)} }
+
+// EndWorker413 answers 413. The body is larger than 64 MiB
+func EndWorker413(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(413, body)} }
+
+// EndWorker503 answers 503. qits-workspaces did not answer. Sending it again is safe
+func EndWorker503(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(503, body)} }
+
 // OpSweepStaleBranches is the operation sweepStaleBranches.
 var OpSweepStaleBranches = apicall.Operation{ID: "sweepStaleBranches", Pattern: "POST /projects/api/work/stale-branches/sweep"}
 
@@ -9084,7 +9516,7 @@ type ProjectControllerEndpoints interface {
 	// Create the project's qits-agent-config, or answer the one it has
 	EnsureAgentConfigRepository(ctx context.Context, call EnsureAgentConfigRepositoryCall) (EnsureAgentConfigRepositoryAnswer, error)
 	// GetProjectDelivery answers GET /projects/api/projects/{projectId}/delivery.
-	// What a project's delivery desk may do
+	// What the delivery desk may do
 	GetProjectDelivery(ctx context.Context, call GetProjectDeliveryCall) (GetProjectDeliveryAnswer, error)
 	// ReconcileProject answers POST /projects/api/projects/{projectId}/reconcile.
 	// Re-assert a project's domain through the dns registrar
@@ -9167,7 +9599,7 @@ type ProjectDeskTriggersControllerEndpoints interface {
 	// The message that a delivery desk without its conversation gets
 	GetDeskOpening(ctx context.Context, call GetDeskOpeningCall) (GetDeskOpeningAnswer, error)
 	// ListDeskTriggerMessages answers GET /projects/api/projects/{projectId}/desk-triggers.
-	// The messages the project's delivery desk was sent by its desk triggers
+	// The messages the delivery desk was sent by its desk triggers
 	ListDeskTriggerMessages(ctx context.Context, call ListDeskTriggerMessagesCall) (ListDeskTriggerMessagesAnswer, error)
 }
 
@@ -9200,6 +9632,15 @@ func RegisterProjectEventsController(mux apicall.Mux, h ProjectEventsControllerE
 
 // ProjectFrontDeskControllerEndpoints are the operations of the tag Project Front Desk Controller.
 type ProjectFrontDeskControllerEndpoints interface {
+	// GetFrontDeskConversation answers GET /projects/api/projects/{projectId}/front-desk/conversation.
+	// The front desk's conversation, and whether it is to be replaced
+	GetFrontDeskConversation(ctx context.Context, call GetFrontDeskConversationCall) (GetFrontDeskConversationAnswer, error)
+	// RequestNewFrontDeskConversation answers POST /projects/api/projects/{projectId}/front-desk/conversation.
+	// Ask for a new, empty conversation of the front desk
+	RequestNewFrontDeskConversation(ctx context.Context, call RequestNewFrontDeskConversationCall) (RequestNewFrontDeskConversationAnswer, error)
+	// CancelNewFrontDeskConversation answers DELETE /projects/api/projects/{projectId}/front-desk/conversation.
+	// Withdraw the request for a new conversation of the front desk
+	CancelNewFrontDeskConversation(ctx context.Context, call CancelNewFrontDeskConversationCall) (CancelNewFrontDeskConversationAnswer, error)
 	// GetFrontDeskLastAnswer answers GET /projects/api/projects/{projectId}/front-desk/last-answer.
 	// The last answer the platform's front desk gave
 	// It is raw: qits-workspaces' answer goes on as it came
@@ -9213,6 +9654,18 @@ type ProjectFrontDeskControllerEndpoints interface {
 // RegisterProjectFrontDeskController registers them on mux, each behind gate. fail is the body of a 500.
 // options, one at most, say how calls are read and answers written.
 func RegisterProjectFrontDeskController(mux apicall.Mux, h ProjectFrontDeskControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpGetFrontDeskConversation.Pattern, gate(OpGetFrontDeskConversation, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GetFrontDeskConversation(ctx, GetFrontDeskConversationCall{c})
+		return a.isGetFrontDeskConversationAnswer, err
+	}, options...)))
+	mux.Handle(OpRequestNewFrontDeskConversation.Pattern, gate(OpRequestNewFrontDeskConversation, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.RequestNewFrontDeskConversation(ctx, RequestNewFrontDeskConversationCall{c})
+		return a.isRequestNewFrontDeskConversationAnswer, err
+	}, options...)))
+	mux.Handle(OpCancelNewFrontDeskConversation.Pattern, gate(OpCancelNewFrontDeskConversation, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.CancelNewFrontDeskConversation(ctx, CancelNewFrontDeskConversationCall{c})
+		return a.isCancelNewFrontDeskConversationAnswer, err
+	}, options...)))
 	mux.Handle(OpGetFrontDeskLastAnswer.Pattern, gate(OpGetFrontDeskLastAnswer, http.HandlerFunc(h.GetFrontDeskLastAnswer)))
 	mux.Handle(OpPromptFrontDesk.Pattern, gate(OpPromptFrontDesk, http.HandlerFunc(h.PromptFrontDesk)))
 }
@@ -9505,6 +9958,18 @@ type WorkControllerEndpoints interface {
 	// GetWorkQueue answers GET /projects/api/work/queue.
 	// The queue that gives work to the workers
 	GetWorkQueue(ctx context.Context, call GetWorkQueueCall) (GetWorkQueueAnswer, error)
+	// SetWorkQueue answers PATCH /projects/api/work/queue.
+	// Set the mode and the numbers of the queue
+	SetWorkQueue(ctx context.Context, call SetWorkQueueCall) (SetWorkQueueAnswer, error)
+	// ListWorkers answers GET /projects/api/workers.
+	// The platform's workers
+	ListWorkers(ctx context.Context, call ListWorkersCall) (ListWorkersAnswer, error)
+	// CreateWorker answers POST /projects/api/workers.
+	// Create a worker by hand
+	CreateWorker(ctx context.Context, call CreateWorkerCall) (CreateWorkerAnswer, error)
+	// EndWorker answers POST /projects/api/workers/{workerId}/end.
+	// End a worker by hand
+	EndWorker(ctx context.Context, call EndWorkerCall) (EndWorkerAnswer, error)
 	// SweepStaleBranches answers POST /projects/api/work/stale-branches/sweep.
 	// Remove the stale branches of finished work items
 	SweepStaleBranches(ctx context.Context, call SweepStaleBranchesCall) (SweepStaleBranchesAnswer, error)
@@ -9557,6 +10022,22 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpGetWorkQueue.Pattern, gate(OpGetWorkQueue, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetWorkQueue(ctx, GetWorkQueueCall{c})
 		return a.isGetWorkQueueAnswer, err
+	}, options...)))
+	mux.Handle(OpSetWorkQueue.Pattern, gate(OpSetWorkQueue, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.SetWorkQueue(ctx, SetWorkQueueCall{c})
+		return a.isSetWorkQueueAnswer, err
+	}, options...)))
+	mux.Handle(OpListWorkers.Pattern, gate(OpListWorkers, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListWorkers(ctx, ListWorkersCall{c})
+		return a.isListWorkersAnswer, err
+	}, options...)))
+	mux.Handle(OpCreateWorker.Pattern, gate(OpCreateWorker, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.CreateWorker(ctx, CreateWorkerCall{c})
+		return a.isCreateWorkerAnswer, err
+	}, options...)))
+	mux.Handle(OpEndWorker.Pattern, gate(OpEndWorker, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.EndWorker(ctx, EndWorkerCall{c})
+		return a.isEndWorkerAnswer, err
 	}, options...)))
 	mux.Handle(OpSweepStaleBranches.Pattern, gate(OpSweepStaleBranches, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SweepStaleBranches(ctx, SweepStaleBranchesCall{c})

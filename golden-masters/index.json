@@ -255,6 +255,138 @@
       ]
     },
     {
+      "name": "a desk in a conversation",
+      "slug": "a-desk-in-a-conversation",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-in-a-conversation/getFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-in-a-conversation/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "cancelNewFrontDeskConversation",
+          "method": "DELETE",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-in-a-conversation/cancelNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a desk whose conversation is to be replaced",
+      "slug": "a-desk-whose-conversation-is-to-be-replaced",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-be-replaced/getFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-be-replaced/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "cancelNewFrontDeskConversation",
+          "method": "DELETE",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-be-replaced/cancelNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a desk without a conversation",
+      "slug": "a-desk-without-a-conversation",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 409,
+          "file": "a-desk-without-a-conversation/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a done epic with every task implemented",
       "slug": "a-done-epic-with-every-task-implemented",
       "params": {
@@ -8570,7 +8702,8 @@
       "name": "a queue with an item in work",
       "slug": "a-queue-with-an-item-in-work",
       "params": {
-        "projectId": "00000000-0000-4000-8000-000000000001"
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
       },
       "dependsOn": [],
       "operations": [
@@ -8584,13 +8717,231 @@
             "ids": [],
             "instants": [
               "$.passedAt",
-              "$.actions[*].at"
+              "$.actions[*].at",
+              "$.settings.changedAt",
+              "$.workers[*].waitsSince"
             ],
             "strings": [
               "$.items[*].qualifiedId",
               "$.next[*].qualifiedId",
               "$.heldUp[*].qualifiedId",
               "$.actions[*].text"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "setWorkQueue",
+          "method": "PATCH",
+          "path": "/projects/api/work/queue",
+          "body": {
+            "mode": "DRY",
+            "perWorker": 12,
+            "newWorkerAt": 6,
+            "workersPerWorkspace": 2
+          },
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/setWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.settings.changedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/listWorkers.json",
+          "frozen": {
+            "ids": [
+              "$.workers[*].id",
+              "$.workers[*].openItems[*].holderId"
+            ],
+            "instants": [
+              "$.workers[*].createdAt",
+              "$.workers[*].endingAt",
+              "$.workers[*].lastActivityAt"
+            ],
+            "strings": [
+              "$.workers[*].openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "createWorker",
+          "method": "POST",
+          "path": "/projects/api/workers",
+          "body": {
+            "requestKey": "page-1"
+          },
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/createWorker.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.openItems[*].holderId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.endingAt"
+            ],
+            "strings": [
+              "$.openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "endWorker",
+          "method": "POST",
+          "path": "/projects/api/workers/{workerId}/end",
+          "body": {
+            "reason": "It is not needed.",
+            "force": false
+          },
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/endWorker.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.openItems[*].holderId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.endingAt"
+            ],
+            "strings": [
+              "$.openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a queue that is off",
+      "slug": "a-queue-that-is-off",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-that-is-off/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at",
+              "$.settings.changedAt",
+              "$.workers[*].waitsSince"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a queue on trial",
+      "slug": "a-queue-on-trial",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-on-trial/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at",
+              "$.settings.changedAt",
+              "$.workers[*].waitsSince"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a queue with a worker that is ending",
+      "slug": "a-queue-with-a-worker-that-is-ending",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "status": 200,
+          "file": "a-queue-with-a-worker-that-is-ending/getWorkQueue.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.passedAt",
+              "$.actions[*].at",
+              "$.settings.changedAt",
+              "$.workers[*].waitsSince"
+            ],
+            "strings": [
+              "$.items[*].qualifiedId",
+              "$.next[*].qualifiedId",
+              "$.heldUp[*].qualifiedId",
+              "$.actions[*].text",
+              "$.note"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "status": 200,
+          "file": "a-queue-with-a-worker-that-is-ending/listWorkers.json",
+          "frozen": {
+            "ids": [
+              "$.workers[*].id",
+              "$.workers[*].openItems[*].holderId"
+            ],
+            "instants": [
+              "$.workers[*].createdAt",
+              "$.workers[*].endingAt",
+              "$.workers[*].lastActivityAt"
+            ],
+            "strings": [
+              "$.workers[*].openItems[*].qualifiedId"
             ],
             "listFilteredTo": null
           }

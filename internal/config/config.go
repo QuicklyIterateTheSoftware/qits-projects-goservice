@@ -2,6 +2,7 @@
 package config
 
 import (
+	_ "embed"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -77,39 +78,25 @@ type Config struct {
 	// OrphanSweepInterval is how often the sweep looks for work whose holder
 	// is gone (QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL, default 5m).
 	OrphanSweepInterval time.Duration
-	// Queue: the platform keeps work items in work with its workers (qits-5422)
-	// (QITS_PROJECTS_QUEUE: off, dry or on; default off).
-	Queue QueueMode
 }
-
-// QueueMode is what the queue does: nothing (QueueOff, and ""), say what it
-// would do (QueueDry), or do it (QueueOn).
-type QueueMode string
-
-// The queue modes.
-const (
-	QueueOff QueueMode = "off"
-	QueueDry QueueMode = "dry"
-	QueueOn  QueueMode = "on"
-)
 
 // Workers are the platform's workers as project.yml of the project qits sets
 // them. A value it leaves out is that of DefaultWorkers.
 type Workers struct {
-	// Open is how many items are kept in work, PerWorker how many one worker
-	// gets by itself.
-	Open      int `json:"open"`
-	PerWorker int `json:"perWorker"`
 	// StartAt is the first status at which an item is given out.
 	StartAt string `json:"startAt"`
 	// Prompt is what a new worker is told at its start.
 	Prompt string `json:"prompt"`
 }
 
-// DefaultWorkers are the owner's numbers (qits-5410).
-var DefaultWorkers = Workers{Open: 10, PerWorker: 10, StartAt: "REPORTED",
-	Prompt: "You are a worker of the platform. Work on the items that are assigned to you, in any project, one phase after the other. " +
-		"Read `qits help guide` first. When an item cannot go on, state in its needs what it waits for, write on it where the work stands, and give it back."}
+// workerPrompt is what a worker is told at its start: the rules of its work. How
+// each thing is done is in the guide.
+//
+//go:embed worker_prompt.txt
+var workerPrompt string
+
+// DefaultWorkers are what holds without a word in project.yml (qits-5410).
+var DefaultWorkers = Workers{StartAt: "REPORTED", Prompt: strings.TrimSpace(workerPrompt)}
 
 // Ingress are the switches of direct ingress (qits-3260). They act only
 // when the deployer sets QITS_TLS_CERT_FILE and QITS_TLS_KEY_FILE
@@ -223,11 +210,6 @@ func Load() (Config, error) {
 	}
 	if c.OrphanSweepInterval, err = duration("QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL", 5*time.Minute); err != nil {
 		return Config{}, err
-	}
-	switch c.Queue = QueueMode(strings.ToLower(get("QITS_PROJECTS_QUEUE", string(QueueOff)))); c.Queue {
-	case QueueOff, QueueDry, QueueOn:
-	default:
-		return Config{}, fmt.Errorf("QITS_PROJECTS_QUEUE: %q is none of off, dry and on", c.Queue)
 	}
 	if c.Desk, err = loadDesk(c.Domain); err != nil {
 		return Config{}, err

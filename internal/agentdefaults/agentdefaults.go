@@ -11,8 +11,10 @@
 package agentdefaults
 
 import (
+	"bytes"
 	"embed"
 	"strings"
+	"text/template"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 )
@@ -21,12 +23,39 @@ import (
 var texts embed.FS
 
 // text is the shipped text texts/<class>/<name>.txt.
-func text(class, name string) string {
+//
+// A text may say one thing while the platform's queue gives out the work and
+// another while it does not (qits-5423): {{if .Queue}}...{{else}}...{{end}}.
+// text is the one without the queue; queued is the other.
+func text(class, name string) string { return form(class, name, false) }
+
+func queued(class, name string) string { return form(class, name, true) }
+
+func form(class, name string, queue bool) string {
 	b, err := texts.ReadFile("texts/" + class + "/" + name + ".txt")
 	if err != nil {
 		panic(err) // embedded at build time; the checksum test reads every name
 	}
-	return string(b)
+	if !bytes.Contains(b, []byte("{{")) {
+		return string(b)
+	}
+	var out strings.Builder
+	if err := template.Must(template.New(name).Parse(string(b))).Execute(&out, struct{ Queue bool }{queue}); err != nil {
+		panic(err)
+	}
+	return out.String()
+}
+
+// forms are the forms of the texts named, one for a text without a part for the queue.
+func forms(class string, names ...string) []string {
+	var out []string
+	for _, n := range names {
+		off, on := text(class, n), queued(class, n)
+		if out = append(out, off); on != off {
+			out = append(out, on)
+		}
+	}
+	return out
 }
 
 func surfaceText(name string) string { return text("AgentSurfaceDefaults", name) }
@@ -193,15 +222,16 @@ func BriefRollouts() []Rollout {
 	for _, s := range []string{EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent} {
 		out = append(out, Rollout{Surface: s, Previous: []string{"", surfaceText("QITS_1724_AGENT_DESK_BRIEF")}, Current: agentDeskBrief})
 	}
-	before1724 := composedRunPrompt + "\n\n" + surfaceText("QITS_1724_AGENT_DESK_BRIEF")
+	before5423 := surfaceText("QITS_5423_COMPOSED_RUN_PROMPT")
+	before1724 := before5423 + "\n\n" + surfaceText("QITS_1724_AGENT_DESK_BRIEF")
 	for _, s := range []string{EpicAutonomous, TicketDispatch} {
-		out = append(out, Rollout{Surface: s, Previous: []string{composedRunPrompt, before1724}, Current: composedRunBrief})
+		out = append(out, Rollout{Surface: s, Previous: []string{before5423, before1724, before5423 + "\n\n" + agentDeskBrief}, Current: composedRunBrief})
 	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
 		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
-		"QITS_5400_UI_BUILDER_PROMPT")})
+		"QITS_5400_UI_BUILDER_PROMPT", "QITS_5423_UI_BUILDER_PROMPT")})
 	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: surfaceTexts(
-		"QITS_5415_PREVIOUS_PROJECT_AGENT_PROMPT", "QITS_5400_PROJECT_AGENT_PROMPT")})
+		"QITS_5415_PREVIOUS_PROJECT_AGENT_PROMPT", "QITS_5400_PROJECT_AGENT_PROMPT", "QITS_5423_PREVIOUS_PROJECT_AGENT_PROMPT")})
 	return out
 }
 
@@ -226,7 +256,8 @@ func DeliveryDeskRollout() Rollout {
 		"QITS_5340_PRE_DELIVERY_DESK_PROMPT", "QITS_5400_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_5417_PRE_DELIVERY_DESK_PROMPT",
 		"QITS_5535_PRE_DELIVERY_DESK_PROMPT", "QITS_5515_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5515_2_PRE_DELIVERY_DESK_PROMPT", "QITS_5559_PRE_DELIVERY_DESK_PROMPT")}
+		"QITS_5515_2_PRE_DELIVERY_DESK_PROMPT", "QITS_5559_PRE_DELIVERY_DESK_PROMPT",
+		"QITS_5423_PRE_DELIVERY_DESK_PROMPT", "QITS_5513_PRE_DELIVERY_DESK_PROMPT")}
 }
 
 // InitialPromptRollouts are the surfaces' previous shipped first prompts. The
@@ -237,11 +268,25 @@ func InitialPromptRollouts() []Rollout {
 		Current: Shipped(ProjectDelivery).InitialPrompt}}
 }
 
-// surfaceTexts are the surface texts named.
-func surfaceTexts(names ...string) []string {
-	out := make([]string, len(names))
-	for i, n := range names {
-		out[i] = surfaceText(n)
+// surfaceTexts are the surface texts named, in each of their forms.
+func surfaceTexts(names ...string) []string { return forms("AgentSurfaceDefaults", names...) }
+
+// QueueRollouts are the texts that depend on the queue. agentconfig.FollowQueue
+// rolls each to its form for the queue as it is set now, at the boot after the other rollouts, which leave
+// the form without it. So turning the queue on or off changes the texts with it.
+func QueueRollouts(on bool) []Rollout {
+	var out []Rollout
+	for _, t := range []struct{ surface, class, name string }{
+		{ProjectDelivery, "AgentSurfaceDefaults", "DELIVERY_DESK_PROMPT"},
+		{ProjectAgent, "AgentSurfaceDefaults", "PROJECT_AGENT_PROMPT"},
+		{GuideKey("desk"), "DevelopmentGuideDefaults", "DESK_GUIDE"},
+		{GuideKey("project-agent"), "DevelopmentGuideDefaults", "PROJECT_AGENT_GUIDE"},
+	} {
+		from, to := text(t.class, t.name), queued(t.class, t.name)
+		if !on {
+			from, to = to, from
+		}
+		out = append(out, Rollout{Surface: t.surface, Previous: []string{from}, Current: to})
 	}
 	return out
 }
@@ -292,21 +337,17 @@ func GuideSurface(key string) Configuration {
 // DevelopmentGuideDefaults.PREVIOUS).
 func GuideRollouts() []Rollout {
 	g := func(key string, names ...string) Rollout {
-		prev := make([]string, len(names))
-		for i, n := range names {
-			prev[i] = guideText(n)
-		}
-		return Rollout{Surface: key, Previous: prev, Current: guideShipped[key]}
+		return Rollout{Surface: key, Previous: forms("DevelopmentGuideDefaults", names...), Current: guideShipped[key]}
 	}
 	return []Rollout{
 		g(GuideKey("workstation"), "QITS_1679_WORKSTATION_GUIDE", "QITS_1724_PREVIOUS_WORKSTATION_GUIDE",
 			"QITS_2082_PREVIOUS_WORKSTATION_GUIDE", "QITS_3131_PREVIOUS_WORKSTATION_GUIDE", "QITS_3118_PREVIOUS_WORKSTATION_GUIDE",
 			"QITS_3177_PREVIOUS_WORKSTATION_GUIDE", "QITS_3298_PREVIOUS_WORKSTATION_GUIDE", "QITS_3462_PREVIOUS_WORKSTATION_GUIDE",
 			"QITS_3428_PREVIOUS_WORKSTATION_GUIDE", "QITS_3967_PREVIOUS_WORKSTATION_GUIDE", "QITS_4042_PREVIOUS_WORKSTATION_GUIDE",
-			"QITS_5418_PREVIOUS_WORKSTATION_GUIDE"),
+			"QITS_5418_PREVIOUS_WORKSTATION_GUIDE", "QITS_5423_PREVIOUS_WORKSTATION_GUIDE"),
 		g(GuideKey("desk"), "QITS_1679_DESK_GUIDE", "QITS_1689_DESK_GUIDE", "QITS_1725_DESK_GUIDE", "QITS_1751_DESK_GUIDE",
 			"QITS_1756_DESK_GUIDE", "QITS_1755_DESK_GUIDE", "QITS_1819_DESK_GUIDE", "QITS_1899_DESK_GUIDE", "QITS_2573_DESK_GUIDE",
-			"QITS_3967_DESK_GUIDE"),
+			"QITS_3967_DESK_GUIDE", "QITS_5423_DESK_GUIDE"),
 		g(GuideKey("refinement"), "QITS_1679_REFINEMENT_GUIDE", "QITS_4018_PREVIOUS_REFINEMENT_GUIDE"),
 		g(FlowKey, "QITS_1679_DEVELOPMENT_FLOW", "QITS_1724_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1665_PREVIOUS_DEVELOPMENT_FLOW",
 			"QITS_1774_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1790_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1816_PREVIOUS_DEVELOPMENT_FLOW",
@@ -315,10 +356,13 @@ func GuideRollouts() []Rollout {
 			"QITS_3298_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3462_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3967_PREVIOUS_DEVELOPMENT_FLOW",
 			"QITS_4018_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5054_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5120_PREVIOUS_DEVELOPMENT_FLOW",
 			"QITS_5150_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5126_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5194_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5250_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_5379_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5415_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5025_PREVIOUS_DEVELOPMENT_FLOW"),
+			"QITS_5379_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5415_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5025_PREVIOUS_DEVELOPMENT_FLOW",
+			"QITS_5423_PREVIOUS_DEVELOPMENT_FLOW"),
 		g(GuideKey("project-agent"), "QITS_3428_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_3967_PREVIOUS_PROJECT_AGENT_GUIDE",
-			"QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5415_PREVIOUS_PROJECT_AGENT_GUIDE"),
+			"QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5415_PREVIOUS_PROJECT_AGENT_GUIDE",
+			"QITS_5423_PREVIOUS_PROJECT_AGENT_GUIDE"),
 		g(GuideKey("adhoc"), "QITS_5035_PREVIOUS_ADHOC_GUIDE", "QITS_5035_RELEASED_ADHOC_GUIDE",
-			"QITS_5054_PREVIOUS_ADHOC_GUIDE", "QITS_5133_PREVIOUS_ADHOC_GUIDE", "QITS_5415_PREVIOUS_ADHOC_GUIDE"),
+			"QITS_5054_PREVIOUS_ADHOC_GUIDE", "QITS_5133_PREVIOUS_ADHOC_GUIDE", "QITS_5415_PREVIOUS_ADHOC_GUIDE", "QITS_5423_PREVIOUS_ADHOC_GUIDE"),
+		g(GuideKey("agent"), "QITS_5423_PREVIOUS_AGENT_GUIDE"),
 	}
 }

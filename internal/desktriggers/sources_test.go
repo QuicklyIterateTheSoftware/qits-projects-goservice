@@ -345,7 +345,7 @@ func TestTheLines(t *testing.T) {
 		"target-connectivity": {"r", "online since 10:00Z", twice("Target r online since 10:00Z", "Target s")},
 		"connection-suggested": {"suggestion r", "A", twice("Direct connection suggested: accept or dismiss it with `POST "+nodes+"r/accept` or `/dismiss`: A",
 			"Direct connection suggested: accept or dismiss it with `POST "+nodes+"s/accept` or `/dismiss`: ")},
-		"capacity-opened": {"r", "A", twice("Slot opened, dispatch the next item: r (A)", "Slot opened, dispatch the next item: s")},
+		"capacity-opened": {"r", "A", twice("Slot opened; your brief says what may get an agent of its own: r (A)", "Slot opened; your brief says what may get an agent of its own: s")},
 		"approval-needed": {"r", "waits on A: b", twice("Needs your approval: r (A: b)", "Needs your approval: s")},
 		"request-failed":  {"r", "FAILED: A", twice("Failed: r (FAILED: A)", "Failed: s")},
 		"request-stalled": {"r", "READY for 1h 0m", twice("Stopped moving: r (READY for 1h 0m)", "Stopped moving: s")},

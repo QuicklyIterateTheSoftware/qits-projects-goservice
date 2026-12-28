@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -38,10 +39,14 @@ func (s *Service) slots(ctx context.Context, windowID string, now time.Time) str
 	return out
 }
 
-// slotsOf is the Slots line of the project; "" while its delivery is off.
+// slotsOf is the Slots line of the project; "" while its delivery is off,
+// and while the queue gives out the work, not the desk (qits-5423).
 func (s *Service) slotsOf(ctx context.Context, p store.Project, now time.Time) (string, error) {
 	if !p.DeliveryEnabled {
 		return "", nil
+	}
+	if on, err := (agentconfig.Service{D: s.D}).QueueOn(ctx); on || err != nil {
+		return "", err
 	}
 	if s.D.Dispatch == nil {
 		return "", errors.New("there is no dispatch to read the running agents from")
@@ -175,6 +180,9 @@ type agentLeft struct {
 }
 
 func (c capacityOpened) Qualify(ctx context.Context, q *store.Queries, name string, f eventstream.Frame) ([]Trigger, error) {
+	if on, err := (agentconfig.Service{D: c.d}).QueueOn(ctx); on || err != nil {
+		return nil, err // with the queue on, it sees the place itself
+	}
 	if !slices.Contains(WaitPublishers, f.Publisher) {
 		return nil, fmt.Errorf("an %s published by %q, not by qits-workspaces, is not read", name, f.Publisher)
 	}
@@ -270,6 +278,6 @@ func (c capacityOpened) Resolved(ctx context.Context, projectID string, lines []
 
 func (capacityOpened) Render(events []store.DeskTriggerEvent) []string {
 	return each(events, func(e store.DeskTriggerEvent) string {
-		return "Slot opened, dispatch the next item: " + e.ItemRef + bracketed(text(e.Label))
+		return "Slot opened; your brief says what may get an agent of its own: " + e.ItemRef + bracketed(text(e.Label))
 	})
 }
