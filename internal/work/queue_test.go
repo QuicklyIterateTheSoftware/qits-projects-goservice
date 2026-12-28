@@ -471,9 +471,9 @@ func TestTheQueueLeavesOrphansAlone(t *testing.T) {
 	want(t, u.holderOf(q), "bot")
 }
 
-// Without room there is one try; then the workers are filled up to five, also
-// beyond their ten, and the next try comes with another capacity or after an
-// hour (criterion 12).
+// Without room there is one try; then the worker created last is filled up to
+// five, also beyond its ten, and the next try comes with another capacity or
+// after an hour (criterion 12).
 func TestNoRoomForAnotherWorker(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 20)
@@ -509,6 +509,188 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 	want(t, u.held(), "worker-2:6")
 	_, _, ended := u.w.Asked()
 	want(t, strings.Join(ended, " "), "worker-1")
+}
+
+// With no room for a new worker, only the newest eligible worker gets refilled
+// up to five and stops; older workers get nothing and note names the newest (qits-5783).
+func TestOnlyTheNewestWorkerIsRefilledWithoutRoom(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 45)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0:9]...)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[10:18]...)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[20:28]...)
+	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:2")
+
+	u.w.Set(false, nil, noSpace, false)
+	u.capacity(0)
+	beforeActions := len(u.page()["actions"].([]any))
+	u.pass()
+
+	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:5")
+	wantNote := "No node has a place for another worker: " + strings.TrimSuffix(noSpace.Message, ".") + ". Only worker-3 gets more, so that the older ones can end"
+	want(t, u.note(), wantNote)
+
+	actions := u.page()["actions"].([]any)
+	added := len(actions) - beforeActions
+	want(t, added, 3)
+	for _, a := range actions[:added] {
+		text := str(a.(map[string]any), "text")
+		if !strings.Contains(text, "worker-3") || strings.Contains(text, "worker-1") || strings.Contains(text, "worker-2") {
+			t.Fatalf("unexpected refill action: %q", text)
+		}
+	}
+
+	// Once the newest worker already has 5 open items, another pass still gives nothing to older workers.
+	u.sets(m{"newWorkerAt": 9})
+	u.pass()
+	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:5")
+	want(t, u.note(), wantNote)
+}
+
+// Older workers receive no refills while draining, end at 0 open items, and once
+// capacity returns a newly created worker becomes the newest for future refills (qits-5783).
+func TestOlderWorkersDrainAndEndWithoutRoom(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 60)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0:8]...)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[10:18]...)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[20:29]...)
+	want(t, u.held(), "worker-1:2 worker-2:2 worker-3:1")
+
+	u.w.Set(false, nil, noSpace, false)
+	u.capacity(0)
+	u.pass()
+	want(t, u.held(), "worker-1:2 worker-2:2 worker-3:5")
+
+	// Older worker-1 finishes one item, worker-3 finishes three; only worker-3 refills.
+	u.moved("VERIFIED", q[8], q[29], q[30], q[31])
+	u.pass()
+	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:5")
+
+	// worker-1 finishes its last item and ends.
+	u.moved("VERIFIED", q[9])
+	u.pass()
+	_, _, ended := u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1")
+	u.ends("worker-1", "")
+
+	// worker-2 finishes its items and ends too.
+	u.moved("VERIFIED", q[18], q[19])
+	u.pass()
+	_, _, ended = u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1 worker-2")
+	u.ends("worker-2", "")
+
+	// Capacity returns and worker-3 drops to 4 open: worker-4 is created.
+	u.capacity(1)
+	u.w.Set(false, nil, nil, false)
+	u.moved("VERIFIED", q[32])
+	u.pass()
+	u.runs()
+	want(t, u.held(), "worker-3:4 worker-4:10")
+
+	// Room runs out again: now worker-4 is the newest and gets refills while worker-3 drains.
+	u.w.Set(false, nil, noSpace, false)
+	u.capacity(0)
+	u.moved("VERIFIED", q[33], q[34])
+	u.moved("VERIFIED", q[37:45]...)
+	want(t, u.held(), "worker-3:2 worker-4:2")
+	u.pass()
+	want(t, u.held(), "worker-3:2 worker-4:5")
+	want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". Only worker-4 gets more, so that the older ones can end")
+}
+
+// When the newest worker cannot take items, refill falls back to the next newest
+// eligible worker and gives nothing to older workers before it (qits-5783).
+func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
+	for name, disable := range map[string]func(u *queued){
+		"ending": func(u *queued) {
+			u.w.Change("worker-3", func(x *workspaces.Worker) { x.State = workspaces.WorkerEnding })
+		},
+		"stopped": func(u *queued) {
+			u.w.Change("worker-3", func(x *workspaces.Worker) { x.RunState = "STOPPED" })
+		},
+		"quota-waiting": func(u *queued) {
+			u.atLimit("worker-3", 20*time.Hour)
+		},
+		"held harness": func(u *queued) {
+			u.uses("AGY", "gemini", "WEEKLY", 95, 20*time.Hour)
+			u.agyUses("gemini")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := queue(t, apigen.WorkQueueModeOn)
+			u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
+			q := u.tickets("alpha", 45)
+			u.pass()
+			u.runs()
+			u.moved("VERIFIED", q[0:9]...)
+			u.pass()
+			u.runs()
+			u.moved("VERIFIED", q[10:19]...)
+			if name == "held harness" {
+				u.sets(m{"harnesses": []string{"CLAUDE", "AGY"}})
+			}
+			u.pass()
+			u.runs()
+			u.moved("VERIFIED", q[20:29]...)
+			want(t, u.held(), "worker-1:1 worker-2:1 worker-3:1")
+
+			disable(u)
+			u.w.Set(false, nil, noSpace, false)
+			u.capacity(0)
+			beforeActions := len(u.page()["actions"].([]any))
+			u.pass()
+
+			want(t, u.held(), "worker-1:1 worker-2:5 worker-3:1")
+			want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". Only worker-2 gets more, so that the older ones can end")
+			actions := u.page()["actions"].([]any)
+			added := len(actions) - beforeActions
+			want(t, added, 4)
+			for _, a := range actions[:added] {
+				text := str(a.(map[string]any), "text")
+				if !strings.Contains(text, "worker-2") || strings.Contains(text, "worker-1") || strings.Contains(text, "worker-3") {
+					t.Fatalf("unexpected refill action: %q", text)
+				}
+			}
+		})
+	}
+}
+
+// An older worker that is still below perWorker keeps receiving items via assign,
+// while refill still gives extra items only to the newest worker (qits-5783).
+func TestOlderWorkerBelowPerWorkerStillAssigns(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 25)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0:6]...)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[10:19]...)
+	// worker-1 gives back 2 items so its had drops to 8 (< 10) with 2 open; worker-2 has had=10 with 1 open.
+	u.give(q[6], nil)
+	u.give(q[7], nil)
+	want(t, u.held(), "worker-1:2 worker-2:1")
+
+	u.w.Set(false, nil, noSpace, false)
+	u.capacity(0)
+	u.pass()
+	// assign fills worker-1's 2 free places (up to had=10, open=4); refill then fills only worker-2 to 5.
+	want(t, u.held(), "worker-1:4 worker-2:5")
+	want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". Only worker-2 gets more, so that the older ones can end")
 }
 
 // A lost answer, or a restart before it, makes no second worker.

@@ -591,7 +591,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
 - **Nothing moves:** when items that can start wait for twelve hours and none was given out or finished meanwhile, `note` says
   so and @desk hears of it once with the reason (the number in work, no room, workers switched off), on the thread of the oldest one that waits; again only after something moved or nothing waited any more.
 - **No node has room:** one try, then none until `GET /workspaces/api/capacity` reads differently, at the latest
-  after an hour. Meanwhile workers with one to four open items get up to five.
+  after an hour. Meanwhile only the worker created last that takes items and holds at least one gets up to five
+  open items, so that the older ones finish what they hold and end (qits-5783).
 - **The harness** (qits-5618, `internal/work/queue_harness.go`): `harnesses` of the settings (default `CLAUDE` alone) are those of new workers,
   in the order of their turns. Next is the one after that of the worker created last, ended ones and those made by hand included; when that one is
   not chosen any more, the first. Nothing else is stored. One whose newest report says that it is not signed in is passed over; one that nobody

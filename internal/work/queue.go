@@ -31,8 +31,8 @@ import (
 const (
 	// QueueInterval is how often a pass is made.
 	QueueInterval = 30 * time.Second
-	// refillTo is up to how many open items a worker gets, beyond its number too,
-	// while no node has room for another worker.
+	// refillTo is up to how many open items the worker created last gets, beyond
+	// its number too, while no node has room for another worker.
 	refillTo = 5
 	// idleGrace is how long a new worker without an item stays although nothing
 	// can start: somebody may have made it to assign something by hand.
@@ -867,7 +867,8 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given boo
 }
 
 // create makes a worker when items wait, none has a place and few are in work, and
-// gives it its first items. While no node has room for one, the others get more.
+// gives it its first items. While no node has room for one, the worker created last
+// gets more.
 func (p *queuePass) create(ctx context.Context) error {
 	if len(p.next) == 0 || p.halted {
 		return nil
@@ -916,13 +917,28 @@ func (p *queuePass) create(ctx context.Context) error {
 	return p.refill(ctx)
 }
 
-// refill gives the workers more than their number, while there is no other one.
+// refill gives the newest worker that takes items more than its number, while
+// there is no new one, so that the older workers can finish their items and end.
 func (p *queuePass) refill(ctx context.Context) error {
-	if err := p.giveTo(ctx, func(w *queueWorker) bool { return w.open > 0 && w.open < refillTo }); err != nil {
-		return err
+	var newest *queueWorker
+	older := false
+	for _, w := range p.workers {
+		if p.takes(w) && w.open > 0 {
+			if newest != nil {
+				older = true
+			}
+			newest = w
+		}
+	}
+	if newest != nil {
+		if err := p.giveTo(ctx, func(w *queueWorker) bool { return w == newest && w.open < refillTo }); err != nil {
+			return err
+		}
 	}
 	if len(p.next) == 0 {
 		p.note = ""
+	} else if older && !p.halted {
+		p.note = strings.TrimSuffix(p.note, ".") + ". Only " + newest.Name + " gets more, so that the older ones can end"
 	}
 	return nil
 }
