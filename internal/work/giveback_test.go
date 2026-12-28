@@ -161,6 +161,9 @@ func TestEveryWriteThatGivesBackIsAsked(t *testing.T) {
 	o.refused(409, q+waitsForNothing, "POST", "/work/transition"+overwrite, bot, m{q: nobody})
 	bound := o.env.Idp.MintClaims(t, m{"project": o.alpha, "context_kind": "workspace", "agent": testkit.HolderID("bot")}, "qits:agent")
 	o.refused(409, q+waitsForNothing, "PATCH", "/work/"+q+overwrite, bound, toNobody)
+	// An admin agent gives back at any time, as a person does (qits-5558).
+	held := o.item("alpha", "Two", "bot")
+	o.must(200, "PATCH", "/work/"+held+overwrite, o.free("workspace-admin", m{"agent": testkit.HolderID("bot")}, "qits:admin-agent"), toNobody)
 	want(t, o.holderOf(q), "bot")
 	// Handing it to somebody is not giving it back.
 	o.must(200, "PATCH", "/work/"+q+overwrite, bot, m{"assignee": "other"})

@@ -258,8 +258,8 @@ func TestProjectBoundCallers(t *testing.T) {
 	}
 }
 
-// Its uploader deletes an image, and qits:admin; another agent of the same
-// project may not.
+// Its uploader deletes an image, and qits:admin and qits:admin-agent; another
+// agent of the same project may not, nor a platform service.
 func TestDelete(t *testing.T) {
 	f := setup(t)
 	mine := f.upload("alpha", f.alphaA, pngBytes, nil)["id"].(string)
@@ -274,6 +274,14 @@ func TestDelete(t *testing.T) {
 
 	theirs := f.upload("alpha", f.alphaB, gifBytes, nil)["id"].(string)
 	f.must(204, "DELETE", "/images/"+theirs, f.admin, nil)
+	f.refused(404, "No such image", "GET", "/images/"+theirs, f.admin, nil)
+
+	theirs = f.upload("alpha", f.alphaB, gifBytes, nil)["id"].(string)
+	if code, _ := f.call("DELETE", "/images/"+theirs, f.env.Idp.Mint(t, "qits:system"), nil); code != 403 {
+		t.Fatal("a service deletes an image", code)
+	}
+	adminAgent := f.env.Idp.MintClaims(t, map[string]any{"project": "p-beta", "agent": agentA}, "qits:agent", "qits:admin-agent")
+	f.must(204, "DELETE", "/images/"+theirs, adminAgent, nil)
 	f.refused(404, "No such image", "GET", "/images/"+theirs, f.admin, nil)
 }
 

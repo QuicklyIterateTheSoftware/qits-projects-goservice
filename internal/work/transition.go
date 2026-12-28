@@ -317,7 +317,7 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 	var batch []moved
 	projects := []string{}
 	for _, w := range done.written {
-		batch = append(batch, moved{w.r, w.before})
+		batch = append(batch, moved{r: w.r, before: w.before})
 		if !slices.Contains(projects, w.r.ProjectID) {
 			projects = append(projects, w.r.ProjectID)
 		}

@@ -27,7 +27,7 @@ import (
 // The dispatch refusals Java names as constants (EntityDispatch).
 const (
 	issueNotDispatched  = "An issue is never dispatched: "
-	refinedWaits        = "REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched."
+	refinedWaits        = "REFINED waits for a person or an admin agent to schedule it (READY_FOR_DEV) before it can be dispatched."
 	deskPreApproval     = "delivery desk (start-refined, .config/qits/project.yml)"
 	deskOtherProject    = "The delivery desk may dispatch only the items of its own project."
 	deskNoRule          = "The delivery desk names the rule it dispatches under."
@@ -339,7 +339,7 @@ func (s Service) press(ctx context.Context, c caller.Caller, e store.Entity, mod
 			return Dispatch{}, err
 		}
 	}
-	schedules := mode == apigen.DispatchModeFlow && (m.person || (m.desk && m.declared != "")) &&
+	schedules := mode == apigen.DispatchModeFlow && (m.admin() || (m.desk && m.declared != "")) &&
 		lifecycle.RunsPhases(r.Archetype) && r.Status == lifecycle.Refined
 	var phase string
 	if r.Archetype == apigen.ArchetypeIssue.String() {
@@ -689,7 +689,7 @@ func (s Service) recordPreApproval(ctx context.Context, e store.Entity, mode api
 			v := deskPreApproval
 			wanted = &v
 		}
-	case m.person:
+	case m.admin():
 		wanted = now
 		if mode == apigen.DispatchModePhase || scheduled {
 			wanted = nil

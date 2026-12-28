@@ -139,7 +139,7 @@ a dossier page or a prompt. No Java controller has it; the roles are in `interna
   figures' sandbox `Content-Security-Policy`, `Content-Disposition: inline` and `Cache-Control:
   private, max-age=300`, never compressed.
 - **Delete**: the uploader (the name a comment's author is: the agent id, else the principal) and
-  qits:admin; anyone else is a 403. The row and its bytes go; a link to it shows as missing, and a
+  qits:admin and qits:admin-agent (qits-5558); anyone else is a 403. The row and its bytes go; a link to it shows as missing, and a
   browser may keep a copy for the five minutes of its cache.
 - **Retention**: an image is kept until it is deleted or its project is (`on delete cascade`). The
   table is `V0022__images.sql`, the bytes in Postgres beside their sha256.
@@ -625,7 +625,7 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
   placement node as many containers as its free memory holds, so a target is never counted twice), REFINED with `start_refined` of `qits` off 409, whichever
   project the item is in), an issue, a feature or task, REFINED, a block, the
   `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
-  press of a person (or of the desk under that `start_refined`) at REFINED schedules the item first. The
+  press of a person or an admin agent (or of the desk under that `start_refined`) at REFINED schedules the item first. The
   press records FLOW or PHASE and the pre-approval, moves the item into the status its phase runs
   in, asks qits-workspaces for the agent, assigns the item to it (by the agent's id; its name is the
   item's qualified id) and says so on the thread.
@@ -704,8 +704,8 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
 commit under `refs/qits/given-up/<branch>/<commit>`; the thread gets the reason and the two git commands
 that take the branch back.
 
-- **Who**: a person with `qits:admin`, the agent that holds the item itself (not one above it), the desk
-  that serves its project. It works in every status, DONE and DROPPED too.
+- **Who**: a person with `qits:admin`, an admin agent (`qits:admin-agent`, qits-5558), the agent that holds
+  the item itself (not one above it), the desk that serves its project. It works in every status, DONE and DROPPED too.
 - **The order**: no open release request carries the branch (a state this service does not know counts as
   open); the row is written, not confirmed (`kept_at` null); the git host deletes the branch at the commit
   that was read; it is asked whether it keeps the commit, since a git host from before qits-5025 answers
@@ -729,7 +729,7 @@ that take the branch back.
   cannot see a branch that came back and went again. A read of an item never asks the githost.
 
 **Stale branches** (qits-5441, `internal/work/stalebranches.go`). `POST /work/stale-branches/sweep` with
-`{"dryRun": true|false, "limit": 1..200}` (50 when left out) is for the platform's clean-up run: it gives
+`{"dryRun": true|false, "limit": 1..200}` (50 when left out) is for the platform's clean-up run; an admin and an admin agent may call it too. It gives
 up, in the platform's name, every branch that belongs by its name to a ticket or epic (`ticket/<id>`,
 `epic/<id>`, either with `-<suffix>`), in a repository of any project, when the item is DONE or DROPPED,
 main lacks commits of the branch, and the newest of these is more than 14 days old.
@@ -894,6 +894,13 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
   - It **schedules** an item it holds as an agent of the item's project does: an ad-hoc agent always, a
     project agent while the item's project sets `start_refined`.
   - A `named-agent` is known by its token's subject in every project and pitches in every project.
+- **An admin agent** (`qits:admin-agent`) is the equal of a person with `qits:admin` (owner, 2026-12-27, qits-5558;
+  `mover.adminAgent`): it schedules any item, its own too, closes a parent or a condition to DONE, settles and edits
+  issues, gives up branches and deletes images, in every project. Every record names it by its token's subject, as it
+  names any agent, and a pre-approval it gave is shown as "An admin agent (<name>)", with the start of its id when the
+  name is not known. An issue it resolves meets the needs on it, and the desk and the holder of each waiting item are told
+  "resolved by an admin agent (<name>)": `changedByName` of that `EntityTransitioned` and `authorName` of its comments on
+  an issue say so. It must give the one-line reason that a person may leave out.
 - **The platform's UI builder** (qits-5404) works on the screens of every project with a token whose `project` claim
   is the id of `qits` (`caller.IsPlatformNamedAgent`): `qits:agent` without a wider role and without
   `qits:desk` and `qits:desk-admin`, of the `context_kind` `named-agent`. In every project it reads, comments, adds
@@ -1183,7 +1190,7 @@ also touch repositories.
 | WorkController | POST | `/projects/api/work/{qualifiedId}/status` | setWorkStatus | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
 | WorkController | POST | `/projects/api/work/{qualifiedId}/blocked` | setWorkBlocked | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
 | WorkController | POST | `/projects/api/work/{qualifiedId}/given-up-branches` | giveUpWorkBranch | admin, admin-agent, desk, agent | here, qits-5025 |
-| WorkController | POST | `/projects/api/work/stale-branches/sweep` | sweepStaleBranches | admin, system | here, qits-5441 |
+| WorkController | POST | `/projects/api/work/stale-branches/sweep` | sweepStaleBranches | admin, admin-agent, system | here, qits-5441 |
 | WorkController | DELETE | `/projects/api/work/{qualifiedId}` | deleteWork | admin, admin-agent, desk-admin, agent, desk | here, qits-3391 |
 | WorkDossierAssetController | POST | `/projects/api/work/{qualifiedId}/dossier-assets` | inlineWorkDossierAsset | admin, admin-agent, desk-admin, agent | here, qits-3392 |
 | WorkDossierAssetController | GET | `/projects/api/work/{qualifiedId}/dossier-assets` | listWorkDossierAssets | admin, admin-agent, desk-admin, agent | here, qits-3392 |

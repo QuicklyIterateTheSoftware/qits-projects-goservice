@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,6 +57,64 @@ func (s *stale) commits(tip string, ages ...time.Duration) {
 		}
 		s.gh.Commits[tip] = append(s.gh.Commits[tip], githost.Commit{Hash: hash, Date: s.now.Add(-age)})
 	}
+}
+
+// The platform's clean-up and an admin sweep, an admin agent as a person.
+func TestWhoSweeps(t *testing.T) {
+	s := withStale(t)
+	idp := s.env.Idp
+	for name, c := range map[string]struct {
+		bearer string
+		want   int
+	}{
+		"a person":         {s.admin, 200},
+		"an admin agent":   {idp.Mint(t, "qits:agent", "qits:admin-agent"), 200},
+		"the platform":     {s.system, 200},
+		"an agent":         {idp.Mint(t, "qits:agent"), 403},
+		"the desk":         {idp.Mint(t, "qits:agent", "qits:desk", "qits:desk-admin"), 403},
+		"the desk's admin": {idp.Mint(t, "qits:desk-admin"), 403},
+	} {
+		if code, answer := s.call("POST", "/work/stale-branches/sweep", c.bearer, m{"dryRun": true}); code != c.want {
+			t.Errorf("%s: %d %v, want %d", name, code, answer, c.want)
+		}
+	}
+}
+
+// The log of a sweep says who asked for it: an admin agent by its id.
+func TestASweepLogsItsCaller(t *testing.T) {
+	s := withStale(t)
+	var said lockedText
+	s.env.Deps.Log = slog.New(slog.NewTextHandler(&said, nil))
+	const fox = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e"
+	for by, bearer := range map[string]string{
+		fox:   s.env.Idp.MintClaims(t, m{"agent": fox, "sub": "tok-workspace-admin-agent-x"}, "qits:agent", "qits:admin-agent"),
+		"dev": s.admin,
+	} {
+		if code, answer := s.call("POST", "/work/stale-branches/sweep", bearer, m{"dryRun": true}); code != 200 {
+			t.Fatal(code, answer)
+		}
+		if got := said.String(); !strings.Contains(got, `msg="looked for stale branches of finished items" by=`+by+" ") {
+			t.Errorf("no %s in %s", by, got)
+		}
+	}
+}
+
+// lockedText is a log that the service writes while the test reads it.
+type lockedText struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *lockedText) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *lockedText) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
 }
 
 func (s *stale) sweep(body m) (int, map[string]any) {

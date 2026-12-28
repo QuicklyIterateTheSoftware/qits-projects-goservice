@@ -246,7 +246,7 @@ func TestDispatchRefusals(t *testing.T) {
 	f.refused(409, "An issue is never dispatched: "+f.name(f.idOf(issue)), "POST", "/work/"+str(issue, "qualifiedId")+"/dispatch", f.admin, flow)
 
 	f.set(id, "status", "REFINED")
-	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
+	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person or an admin agent to schedule it (READY_FOR_DEV) before it can be dispatched.",
 		"POST", path, f.admin, map[string]any{"mode": "PHASE"})
 	f.set(id, "status", "READY_FOR_DEV")
 	f.set(id, "blocked", true)
@@ -503,13 +503,13 @@ func TestTheDesksPress(t *testing.T) {
 	f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"tags": []string{}})
 
 	f.set(id, "status", "REFINED")
-	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be"+
+	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person or an admin agent to schedule it (READY_FOR_DEV) before it can be"+
 		" dispatched. start_refined is off.", "POST", path, desk(f.alpha), rule)
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.alpha); err != nil {
 		t.Fatal(err)
 	}
 	// PHASE at REFINED is still refused as REFINED.
-	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched.",
+	f.refused(409, "Ticket "+f.name(id)+" is REFINED. REFINED waits for a person or an admin agent to schedule it (READY_FOR_DEV) before it can be dispatched.",
 		"POST", path, desk(f.alpha), map[string]any{"mode": "PHASE", "rule": "r"})
 	got := f.must(200, "POST", path, desk(f.alpha), rule)["dispatch"].(map[string]any)
 	if got["phase"] != "implement" || f.status(q) != "IMPLEMENTING" ||
@@ -774,8 +774,8 @@ func servesEveryProject(t *testing.T, deskOf func(*fixture) string) {
 	f.set(id, "status", "REFINED")
 	f.delivery("p-qits", true, false)
 	f.delivery(f.alpha, true, true)
-	waits := "Ticket " + f.name(id) + " is REFINED. REFINED waits for a person to schedule it (READY_FOR_DEV) before it can be dispatched."
-	unscheduled := "Ticket " + f.name(id) + " cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; "
+	waits := "Ticket " + f.name(id) + " is REFINED. REFINED waits for a person or an admin agent to schedule it (READY_FOR_DEV) before it can be dispatched."
+	unscheduled := "Ticket " + f.name(id) + " cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; "
 	f.refused(409, waits+" start_refined is off.", "POST", path+"/dispatch", desk, rule)
 	f.refused(409, unscheduled+"test-subject is a machine credential — the delivery desk schedules only under front_desk.delivery.start_refined",
 		"POST", path+"/status", desk, target("READY_FOR_DEV"))
@@ -839,7 +839,7 @@ func TestTheDeskWithoutAClaimWhileThePlatformsProjectIsUnread(t *testing.T) {
 	f.refused(503, "The delivery settings of the platform's project could not be read, so nothing was dispatched. Try again.",
 		"POST", "/work/"+q+"/dispatch", desk, map[string]any{"mode": "FLOW", "rule": "ready-tickets"})
 	f.set(id, "status", "REFINED")
-	f.refused(409, "Ticket "+q+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; "+
+	f.refused(409, "Ticket "+q+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; "+
 		"test-subject is a machine credential — the delivery desk schedules only under front_desk.delivery.start_refined",
 		"POST", "/work/"+q+"/status", desk, target("READY_FOR_DEV"))
 	if len(ws.Dispatches) != 0 {

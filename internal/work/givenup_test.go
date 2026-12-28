@@ -175,7 +175,8 @@ func TestWhoGivesUpABranch(t *testing.T) {
 		"another agent of the project":            {agentOf("p-alpha", other), 403},
 		"another agent without the project claim": {func(b *branches) string { return b.freeWorker("hen") }, 403},
 		"the assignee's id in another project":    {agentOf("p-beta", holder), 403},
-		"another agent with qits:admin-agent":     {agentOf("p-alpha", other, "qits:admin-agent"), 403},
+		"an admin agent that does not hold it":    {agentOf("p-alpha", other, "qits:admin-agent"), 200},
+		"an admin agent of another project":       {agentOf("p-beta", other, "qits:admin-agent"), 200},
 		"the desk of another project":             {deskOf("p-beta"), 403},
 		"a desk admin without the desk":           {func(b *branches) string { return b.env.Idp.MintClaims(b.t, m{"project": "p-alpha"}, deskAdmin, agent) }, 403},
 		"a refinement room of the item": {func(b *branches) string {
@@ -189,7 +190,7 @@ func TestWhoGivesUpABranch(t *testing.T) {
 			b.platformProject()
 			b.freeHolders()
 			b.give(b.id, "fox")
-			code, _, _, msg := b.giveUp(c.bearer(b))
+			code, row, _, msg := b.giveUp(c.bearer(b))
 			if code != c.want {
 				t.Fatalf("%d %s, want %d", code, msg, c.want)
 			}
@@ -197,6 +198,8 @@ func TestWhoGivesUpABranch(t *testing.T) {
 				b.untouched(name)
 			} else if len(b.shown()) != 1 {
 				t.Fatal("no row")
+			} else if by := row["by"]; strings.HasPrefix(name, "an admin agent") && by == "dev" {
+				t.Fatal("an admin agent is written down as a person", by)
 			}
 		})
 	}

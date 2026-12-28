@@ -182,6 +182,28 @@ func (d *Directory) live(ctx context.Context, slug string, fresh bool) ([]worksp
 	return rows, nil
 }
 
+// AgentStarting is the name of the one live agent whose id starts with start;
+// "" for none, for more than one, and when qits-workspaces does not say.
+func (d *Directory) AgentStarting(ctx context.Context, start string) string {
+	if start == "" {
+		return ""
+	}
+	rows, err := d.live(ctx, "", false)
+	if err != nil {
+		return ""
+	}
+	name, found := "", 0
+	for _, a := range rows {
+		if len(a.AgentID) >= len(start) && strings.EqualFold(a.AgentID[:len(start)], start) {
+			name, found = a.Name, found+1
+		}
+	}
+	if found != 1 {
+		return ""
+	}
+	return name
+}
+
 // machines are the project's live agents as holders. An agent without a name
 // is none.
 func (d *Directory) machines(ctx context.Context, slug string, fresh bool) ([]Holder, error) {

@@ -33,11 +33,15 @@ const supersede = "SUPERSEDED"
 // carries deskPreApproval then, as on its dispatch.
 const startRefined = "start-refined"
 
-// mover is who moves a work item (Java Mover): a person, the delivery
-// desk, a project agent, an ad-hoc agent or another machine.
+// mover is who moves a work item (Java Mover): a person, an admin agent, the
+// delivery desk, a project agent, an ad-hoc agent or another machine.
 type mover struct {
-	name         *string
-	person       bool
+	name   *string
+	person bool
+	// adminAgent holds qits:admin-agent: at every gate it is the equal of a
+	// person with qits:admin (owner, 2026-12-27, qits-5558). It stays an agent
+	// in every record.
+	adminAgent   bool
 	desk         bool
 	projectAgent bool
 	// adhoc is an agent a person leads from a terminal; unknown, that
@@ -87,6 +91,8 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, itemProject strin
 	switch {
 	case c.IsPerson():
 		m.person = true
+	case c.Has(caller.AdminAgent):
+		m.adminAgent = true
 	case c.IsDeskMover():
 		m.desk, m.project, m.everywhere = true, c.HomeProject(), c.IsPlatformDesk()
 		if forMove && s.startsRefined(ctx, m.project) {
@@ -110,13 +116,13 @@ func (s Service) moverOf(ctx context.Context, c caller.Caller, itemProject strin
 // asAdhoc is m as the ad-hoc agent the caller is, if it is one (qits-4863).
 // No claim says so: qits-workspaces is asked about the agent whose id
 // qits-idp signed into the token. When it does not answer, m stays a machine.
-// An admin agent (qits-5065) schedules what any ad-hoc agent does, no more.
+// An admin agent needs no such answer: it schedules every item (qits-5558).
 func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
 	id, everywhere := agentOf(c), c.NamesNoProject()
 	if everywhere {
 		id = c.HolderID()
 	}
-	if id == "" || m.person || m.desk || m.projectAgent || !c.IsBoundAgent(caller.Admin, caller.System) {
+	if id == "" || m.admin() || m.desk || m.projectAgent || !c.IsBoundAgent(caller.Admin, caller.System) {
 		return m
 	}
 	a, err := s.D.Agents().AdhocAgent(ctx, id)
@@ -150,7 +156,7 @@ func (s Service) asAdhoc(ctx context.Context, c caller.Caller, m mover) mover {
 // (qits-5410): it schedules the items it holds while the project qits sets
 // front_desk.delivery.start_refined, whatever the item's own project says.
 func (s Service) asWorker(ctx context.Context, c caller.Caller, m mover) mover {
-	if m.person || m.desk || m.projectAgent || m.adhoc || m.unknown || !c.IsFreeAgent() || c.HolderID() == "" ||
+	if m.admin() || m.desk || m.projectAgent || m.adhoc || m.unknown || !c.IsFreeAgent() || c.HolderID() == "" ||
 		s.D.Assignees == nil || s.D.Assignees.Agents == nil {
 		return m
 	}
@@ -181,9 +187,12 @@ func (s Service) startsRefined(ctx context.Context, projectID string) bool {
 	return err == nil && p.DeliveryStartRefined
 }
 
-// mayClose: a person, or a desk that serves the row's project.
+// admin: a person or an admin agent, who decide in every project.
+func (m mover) admin() bool { return m.person || m.adminAgent }
+
+// mayClose: a person, an admin agent, or a desk that serves the row's project.
 func (m mover) mayClose(projectID string) bool {
-	return m.person || m.deskServes(projectID)
+	return m.admin() || m.deskServes(projectID)
 }
 
 // deskServes: the desk of the project, or the platform's.
@@ -386,8 +395,8 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 				" carrying its branch is finalized")
 		}
 		if !m.mayClose(r.ProjectID) {
-			refused = append(refused, "closing a condition to DONE needs a person or the delivery desk; "+m.described()+
-				" is neither — ask the desk with an @desk comment")
+			refused = append(refused, "closing a condition to DONE needs a person, an admin agent or the delivery desk; "+m.described()+
+				" is none of them — ask the desk with an @desk comment")
 		}
 		return strings.Join(refused, "; "), nil
 	case lifecycle.GatePersonApproval:
@@ -407,10 +416,10 @@ func personApproval(r *row, m mover) string {
 	// decision: it needs no start_refined.
 	ownAdhoc := m.adhoc && covers && m.holds(r.Entity)
 	ownWorker := m.worker && m.declared != "" && m.holds(r.Entity)
-	if m.person || servingDesk || ownAgent || ownAdhoc || ownWorker {
+	if m.admin() || servingDesk || ownAgent || ownAdhoc || ownWorker {
 		return ""
 	}
-	head := "scheduling (REFINED → READY_FOR_DEV) needs a person; " + m.described() + " is a machine credential — "
+	head := "scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; " + m.described() + " is a machine credential — "
 	if m.projectAgent {
 		if m.declared == "" {
 			return head + "a project agent schedules only under front_desk.delivery.start_refined"
@@ -444,8 +453,8 @@ func personApproval(r *row, m mover) string {
 func (s Service) childrenClosed(ctx context.Context, q *store.Queries, r *row, m mover) (string, error) {
 	var refused []string
 	if !m.mayClose(r.ProjectID) {
-		refused = append(refused, "closing to DONE needs a person or the delivery desk; "+m.described()+
-			" is neither — a person closes it from the board or their own qits CLI, or the delivery desk does")
+		refused = append(refused, "closing to DONE needs a person, an admin agent or the delivery desk; "+m.described()+
+			" is none of them — a person closes it from the board or their own qits CLI, or an admin agent or the delivery desk does")
 	}
 	edges, err := q.ListChildren(ctx, r.ID)
 	if err != nil {
@@ -733,9 +742,9 @@ func (s Service) write(ctx context.Context, q *store.Queries, r *row, to, target
 	if err := auditRow(ctx, q, now, r, r.ID, "UPDATE", by); err != nil {
 		return nil, err
 	}
-	batch := []moved{{r, before}}
+	batch := []moved{{r: r, before: before}}
 	if successor != nil {
-		batch = append(batch, moved{successor, ""})
+		batch = append(batch, moved{r: successor, before: ""})
 	}
 	batch = append(batch, carried...)
 	named := make([]*string, len(batch))
@@ -826,7 +835,7 @@ func (s Service) carry(ctx context.Context, q *store.Queries, r *row, from, to s
 		if err := auditRow(ctx, q, now, n, rootID, "UPDATE", by); err != nil {
 			return nil, err
 		}
-		out = append(out, moved{n, cur})
+		out = append(out, moved{r: n, before: cur})
 	}
 	for id := range dirty {
 		if err := save(ctx, q, t.rows[id].Entity); err != nil {
@@ -1005,23 +1014,30 @@ func oneLine(reason *string) bool {
 	return reason != nil && strings.TrimSpace(*reason) != "" && lineCount(*reason) <= 1
 }
 
-// requireIssueMove: who resolves an issue or makes it obsolete.
+// requireIssueMove: who resolves an issue or makes it obsolete. An admin agent
+// may what a person may (qits-5558), but always says why: who waits for the
+// answer must not take it for a person's.
 func requireIssueMove(c caller.Caller, target string, reason *string) error {
-	person := c.IsPerson()
+	person, adminAgent := c.IsPerson(), isAdminAgent(c)
+	admin := person || adminAgent
+	how := ""
+	if adminAgent {
+		how = ` State it as "reason": {"target":"` + target + `","reason":"<one line>"}.`
+	}
 	switch target {
 	case lifecycle.Resolved:
-		if !person && !isDeskCaller(c) && !c.Has(caller.System) {
-			return forbidden("Only the delivery desk, a platform service or a person resolves an issue.")
+		if !admin && !isDeskCaller(c) && !c.Has(caller.System) {
+			return forbidden("Only the delivery desk, a platform service, a person or an admin agent resolves an issue.")
 		}
 		if !person && !oneLine(reason) {
-			return badRequest("Moving an issue to RESOLVED needs a one-line reason.")
+			return badRequest("Moving an issue to RESOLVED needs a one-line reason." + how)
 		}
 	case lifecycle.Obsolete:
-		if !person && !isDeskCaller(c) {
-			return forbidden("Only the delivery desk or a person makes an issue obsolete.")
+		if !admin && !isDeskCaller(c) {
+			return forbidden("Only the delivery desk, a person or an admin agent makes an issue obsolete.")
 		}
 		if !oneLine(reason) {
-			return badRequest("Moving an issue to OBSOLETE needs a one-line reason.")
+			return badRequest("Moving an issue to OBSOLETE needs a one-line reason." + how)
 		}
 	}
 	return nil
@@ -1090,6 +1106,12 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	res, err := s.move(ctx, archetype, e.ID, "", target, m, d)
 	if err != nil {
 		return Item{}, err
+	}
+	if archetype == apigen.ArchetypeIssue.String() && isAdminAgent(c) {
+		who := s.adminAgentShown(ctx, c)
+		for i := range res.batch {
+			res.batch[i].adminAgent = who
+		}
 	}
 	s.afterMove(ctx, res, m.name)
 	s.hint(e.ProjectID, hints.TopicOf(archetype))

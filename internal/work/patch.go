@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -220,8 +221,8 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	if err != nil {
 		return Item{}, err
 	}
-	if cur.Archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.Has(caller.Admin) {
-		return Item{}, forbidden("Only the delivery desk or a person edits an issue.")
+	if cur.Archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.HasAny(caller.Admin, caller.AdminAgent) {
+		return Item{}, forbidden("Only the delivery desk, a person or an admin agent edits an issue.")
 	}
 	if perr == nil && body.Has(wireInspiredBy) {
 		if err := access.RequireIdeaWriter(c); err != nil {
@@ -386,6 +387,9 @@ func (s Service) replaceNeeds(ctx context.Context, right access.Right, cur *row,
 type moved struct {
 	r      *row
 	before string
+	// adminAgent is how a text names the admin agent that moved an issue; ""
+	// for any other mover and item.
+	adminAgent string
 }
 
 // edit is Java WorkEntityService.edit, then the needs and the task's
@@ -590,7 +594,7 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	ideas.Announce(ctx, s.D, ideaChanges)
 	var movedRows []moved
 	if statusBefore != r.Status {
-		movedRows = append(movedRows, moved{r, statusBefore})
+		movedRows = append(movedRows, moved{r: r, before: statusBefore})
 	}
 	if r.Archetype == apigen.ArchetypeTask.String() && w.implementingAt != nil {
 		more, err := s.markImplementing(ctx, r, owner, *w.implementingAt, by)
@@ -657,7 +661,7 @@ func (s Service) markImplementing(ctx context.Context, task *row, epic *store.En
 			return err
 		}
 		if before != f.Status {
-			out = append(out, moved{f, before})
+			out = append(out, moved{r: f, before: before})
 		}
 		return auditRow(ctx, q, now, f, epic.ID, "UPDATE", by)
 	})
@@ -708,6 +712,9 @@ func (s Service) announceMoves(ctx context.Context, rows []moved, by *string) {
 			Title: r.Title, Status: r.Status, ChangedBy: by, Number: r.Number,
 			QualifiedID: qualify(slug, r.Number), ChangedByName: name, NeededBy: []string{}, NeededByQualifiedIDs: []string{},
 		}
+		if m.adminAgent != "" {
+			e.ChangedByName = &m.adminAgent
+		}
 		if m.before != "" {
 			b := m.before
 			e.StatusBefore = &b
@@ -757,6 +764,7 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 	}
 	now := s.D.Clock()
 	var released []string
+	notes := map[string][]string{} // what the holder of a waiting item is told besides
 	hinted := map[string]bool{}
 	for _, w := range waiting {
 		m := byID[w.NeededEntityID]
@@ -785,13 +793,22 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 			NeededStatus: m.r.Status, AllMet: unmet(all[w.EntityID]) == 0, MetAt: events.Instant(now),
 			Kind: apigen.NeedKindItem.String(),
 		})
+		if m.adminAgent != "" {
+			notes[w.EntityID] = append(notes[w.EntityID], renderQualified(s.slugOf(ctx, m.r.ProjectID), m.r.Number)+" was resolved by "+m.adminAgent+
+				", not by a person. The reason is on its thread.")
+		}
 		if unmet(all[w.EntityID]) == 0 && !slices.Contains(released, w.EntityID) {
 			released = append(released, w.EntityID)
 		}
 	}
 	// The runs the met needs held resume (Java NeedsMetResume).
+	for _, id := range slices.Sorted(maps.Keys(notes)) {
+		if !slices.Contains(released, id) {
+			s.tellMetByItem(ctx, id, strings.Join(notes[id], " "))
+		}
+	}
 	for _, id := range released {
-		s.tellAllMetByItem(ctx, id)
+		s.tellMetByItem(ctx, id, strings.Join(notes[id], " "))
 		s.resumeHeld(ctx, id, platform)
 	}
 }

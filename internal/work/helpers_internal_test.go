@@ -59,6 +59,22 @@ func TestTheNamesOfACaller(t *testing.T) {
 			t.Errorf("the approver %q reads %q", principal, got)
 		}
 	}
+	const start, whole = "01a2a4d6-0000-7000", "01a2a4d6-0000-7000-8000-000000000001"
+	for name, c := range map[string]struct {
+		agents    agents
+		principal string
+		want      string
+	}{
+		"live":            {agents{{AgentID: whole, Name: "fox"}, {AgentID: stranger, Name: "hen"}}, "tok-workspace-admin-agent-" + start + "-9XYZ", "An admin agent (fox)"},
+		"gone":            {nil, "tok-workspace-admin-agent-" + start + "-9XYZ", "An admin agent (" + start + ")"},
+		"two of that id":  {agents{{AgentID: whole, Name: "fox"}, {AgentID: start + "-8000-000000000002", Name: "hen"}}, "tok-workspace-admin-agent-" + start + "-9XYZ", "An admin agent (" + start + ")"},
+		"no id in record": {agents{{AgentID: whole, Name: "fox"}}, "tok-workspace-admin-agent-x", "An admin agent"},
+	} {
+		s := Service{D: &app.Deps{Assignees: &assignees.Directory{Agents: c.agents}}}
+		if got := s.approverShown(ctx, c.principal); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
 	if s.withApprover(ctx, store.Entity{}).PreApprovedBy != nil {
 		t.Error("nobody approved it")
 	}
@@ -114,6 +130,13 @@ func TestSmallWireRules(t *testing.T) {
 type users []assignees.Person
 
 func (u users) Users(context.Context) ([]assignees.Person, error) { return u, nil }
+
+// agents are the live agents of qits-workspaces.
+type agents []workspaces.LiveAgent
+
+func (a agents) LiveAgents(context.Context, string) ([]workspaces.LiveAgent, error) { return a, nil }
+
+func (a agents) AgentByID(context.Context, string) (*workspaces.LiveAgent, error) { return nil, nil }
 
 // A reader sees a name, never an id (qits-5075).
 func TestAuthorName(t *testing.T) {
