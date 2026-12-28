@@ -66,12 +66,15 @@ func guideText(name string) string { return text("DevelopmentGuideDefaults", nam
 // The surfaces sessions launch with (Java AgentSurfaceDefaults). Each key is
 // a wire contract with the daemons.
 const (
-	ProjectWork      = "project.work"
-	EpicChat         = "epic.chat"
-	EpicAgent        = "epic.agent"
-	WorkspaceChat    = "workspace.chat"
-	WorkspaceAgent   = "workspace.agent"
-	EpicAutonomous   = "epic.autonomous"
+	ProjectWork    = "project.work"
+	EpicChat       = "epic.chat"
+	EpicAgent      = "epic.agent"
+	WorkspaceChat  = "workspace.chat"
+	WorkspaceAgent = "workspace.agent"
+	EpicAutonomous = "epic.autonomous"
+	// TicketDispatch: nothing here starts an agent on it any more (qits-5425), but it is what
+	// qits-workspace-godaemon runs a session with when its start names no surface.
+	TicketDispatch   = "ticket.dispatch"
 	ProjectDelivery  = "project.delivery"
 	ProjectUIBuilder = "project.ui-builder"
 	ProjectAgent     = "project.agent"
@@ -80,7 +83,7 @@ const (
 // Surfaces are the shipped surfaces in the editor's order: what the boot
 // seeds and what the listing leads with.
 func Surfaces() []string {
-	return []string{ProjectWork, EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent, EpicAutonomous,
+	return []string{ProjectWork, EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent, EpicAutonomous, TicketDispatch,
 		ProjectDelivery, ProjectUIBuilder, ProjectAgent}
 }
 
@@ -131,7 +134,7 @@ type (
 var (
 	composedRunPrompt = surfaceText("COMPOSED_RUN_PROMPT")
 	agentDeskBrief    = surfaceText("AGENT_DESK_BRIEF")
-	// ComposedRunBrief is what the composed run ships since qits-1679:
+	// ComposedRunBrief is what the two composed runs ship since qits-1679:
 	// the orchestration prompt, then the brief on asking the desk.
 	composedRunBrief          = composedRunPrompt + "\n\n" + agentDeskBrief
 	deliveryDesk              = surfaceText("DELIVERY_DESK_PROMPT")
@@ -167,6 +170,8 @@ func shipped(key string) (Configuration, bool) {
 		return surface(key, false, agentDeskBrief, "", qits(false)), true
 	case EpicAutonomous:
 		return surface(key, true, composedRunBrief, surfaceText("PROJECT_TASK_PROMPT_BOOTSTRAP"), qits(true)), true
+	case TicketDispatch:
+		return surface(key, true, composedRunBrief, surfaceText("WORKSPACE_TASK_PROMPT_BOOTSTRAP"), qits(true)), true
 	case ProjectDelivery:
 		return surface(key, true, deliveryDesk, "", qits(false)), true
 	case ProjectUIBuilder:
@@ -222,7 +227,9 @@ func BriefRollouts() []Rollout {
 	}
 	before5423 := surfaceText("QITS_5423_COMPOSED_RUN_PROMPT")
 	before1724 := before5423 + "\n\n" + surfaceText("QITS_1724_AGENT_DESK_BRIEF")
-	out = append(out, Rollout{Surface: EpicAutonomous, Previous: []string{before5423, before1724, before5423 + "\n\n" + agentDeskBrief}, Current: composedRunBrief})
+	for _, s := range []string{EpicAutonomous, TicketDispatch} {
+		out = append(out, Rollout{Surface: s, Previous: []string{before5423, before1724, before5423 + "\n\n" + agentDeskBrief}, Current: composedRunBrief})
+	}
 	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
 		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
 		"QITS_5400_UI_BUILDER_PROMPT", "QITS_5423_UI_BUILDER_PROMPT")})

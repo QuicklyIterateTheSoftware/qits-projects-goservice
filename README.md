@@ -619,8 +619,9 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
 Nothing here starts an agent for one item any more, nor hands one its next phase (qits-5425): the queue or a person
 gives the item to a worker, and whoever holds it moves it on. The columns stay, so that an older version can run
 again: `entity.dispatch_continues` is written `true` for a new item, as before, and `entity.pre_approved_by` still
-schedules an item that carries one, but nothing gives one any more. A stored surface `ticket.dispatch` and guide part
-`guide.agent` stay in `agent_surface_configuration`, and no version from here on seeds or rewrites them.
+schedules an item that carries one, but nothing gives one any more. A stored guide part `guide.agent` stays
+in `agent_surface_configuration`, and no version from here on seeds or rewrites it. The surface `ticket.dispatch` still
+ships: qits-workspace-godaemon falls back to it, and the pact of qits-workspaces binds the whole list of the surfaces.
 
 `internal/work` (Java `PhaseAdvance`, `AgentWaiting`,
 `TicketWrapperDone` and `HeldPreApprovalSweep`).

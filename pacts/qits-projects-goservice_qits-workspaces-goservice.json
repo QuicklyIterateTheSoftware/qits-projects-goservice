@@ -328,144 +328,6 @@
         "references": {
           "qits-event": {
             "app": "qits-workspaces-goservice",
-            "event": "AgentObsolete",
-            "listener": "projects-goservice-desk-triggers",
-            "scenario": "agent-of-a-dropped-item"
-          }
-        }
-      },
-      "contents": {
-        "content": {
-          "agentId": "00000000-0000-4000-8000-000000000001",
-          "workId": "00000000-0000-4000-8000-000000000003",
-          "workQualifiedId": "contract-00000001-9"
-        },
-        "contentType": "application/json",
-        "encoded": false
-      },
-      "description": "AgentObsolete published by agent-of-a-dropped-item to projects-goservice-desk-triggers",
-      "matchingRules": {
-        "body": {
-          "$.agentId": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "regex",
-                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-              }
-            ]
-          },
-          "$.workId": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "regex",
-                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-              }
-            ]
-          },
-          "$.workQualifiedId": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          }
-        }
-      },
-      "metadata": {
-        "contentType": "application/json"
-      },
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "scenario agent-of-a-dropped-item"
-        }
-      ],
-      "type": "Asynchronous/Messages"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-event": {
-            "app": "qits-workspaces-goservice",
-            "event": "AgentRemoved",
-            "listener": "projects-goservice-desk-triggers",
-            "operationId": "discardAgent"
-          }
-        }
-      },
-      "contents": {
-        "content": {
-          "agentId": "00000000-0000-4000-8000-0000000000a5",
-          "discardedBy": "dev",
-          "reason": "DISCARDED",
-          "workId": "00000000-0000-4000-8000-00000000000a",
-          "workQualifiedId": "contract-00000001-10"
-        },
-        "contentType": "application/json",
-        "encoded": false
-      },
-      "description": "AgentRemoved published by discardAgent to projects-goservice-desk-triggers",
-      "matchingRules": {
-        "body": {
-          "$.agentId": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "regex",
-                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-              }
-            ]
-          },
-          "$.discardedBy": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          },
-          "$.workId": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "regex",
-                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-              }
-            ]
-          },
-          "$.workQualifiedId": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          }
-        }
-      },
-      "metadata": {
-        "contentType": "application/json"
-      },
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "an agent waiting for a workspace slot",
-          "params": {
-            "agentId": "00000000-0000-4000-8000-0000000000a5",
-            "improvementTicketId": "00000000-0000-4000-8000-00000000000a"
-          }
-        }
-      ],
-      "type": "Asynchronous/Messages"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-event": {
-            "app": "qits-workspaces-goservice",
             "event": "AgentRemoved",
             "listener": "projects-goservice-ended-agents",
             "operationId": "discardAgent"
@@ -2134,594 +1996,6 @@
         "references": {
           "qits-call": {
             "app": "qits-workspaces-goservice",
-            "operationId": "deliverAgentTurn"
-          },
-          "qits-trigger": {
-            "app": "qits-projects-goservice",
-            "kind": "operation",
-            "operationId": "dispatchWork"
-          }
-        }
-      },
-      "description": "dispatchWork: deliverAgentTurn",
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "an agent working on a ticket asked for by its qualified id",
-          "params": {
-            "ticketQualifiedId": "contract-00000001-9"
-          }
-        }
-      ],
-      "request": {
-        "body": {
-          "content": {
-            "compactFirst": false,
-            "text": "The ticket moved to REVIEW.",
-            "workId": "contract-00000001-9"
-          },
-          "contentType": "application/json",
-          "encoded": false
-        },
-        "generators": {
-          "body": {
-            "$.workId": {
-              "expression": "${ticketQualifiedId}",
-              "type": "ProviderState"
-            }
-          }
-        },
-        "headers": {
-          "Content-Type": [
-            "application/json"
-          ]
-        },
-        "matchingRules": {
-          "body": {
-            "$.workId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          }
-        },
-        "method": "POST",
-        "path": "/workspaces/api/agent-dispatches/delivery"
-      },
-      "response": {
-        "body": {
-          "content": {
-            "agentId": "00000000-0000-4000-8000-0000000000a1",
-            "delivered": false,
-            "detail": "The agent starts with this as its turn once its workspace's daemon answers.",
-            "launched": true,
-            "resumed": false
-          },
-          "contentType": "application/json",
-          "encoded": false
-        },
-        "headers": {
-          "Content-Type": [
-            "application/json"
-          ]
-        },
-        "matchingRules": {
-          "body": {
-            "$.agentId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                }
-              ]
-            },
-            "$.delivered": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.detail": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.launched": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.resumed": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          },
-          "header": {
-            "Content-Type": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "application/json.*"
-                }
-              ]
-            }
-          }
-        },
-        "status": 200
-      },
-      "transport": "http",
-      "type": "Synchronous/HTTP"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-call": {
-            "app": "qits-workspaces-goservice",
-            "operationId": "dispatchAgent"
-          },
-          "qits-trigger": {
-            "app": "qits-projects-goservice",
-            "kind": "operation",
-            "operationId": "dispatchWork"
-          }
-        }
-      },
-      "description": "dispatchWork: dispatchAgent",
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "a wrapper repository and a ticket to dispatch by its qualified id",
-          "params": {
-            "repositoryId": "00000000-0000-4000-8000-000000000014",
-            "ticketQualifiedId": "contract-00000001-9",
-            "wrapperBranch": "ticket/contract-00000001-9"
-          }
-        }
-      ],
-      "request": {
-        "body": {
-          "content": {
-            "entityBlocked": false,
-            "entityId": "contract-00000001-9",
-            "entityStatus": "REFINED",
-            "entityTitle": "Fix it",
-            "instruction": "Fix contract-00000001-9.",
-            "projectSlug": "contract-qits",
-            "repositoryName": "contract-qits",
-            "ticketId": "contract-00000001-9",
-            "workId": "contract-00000001-9",
-            "wrapperBranch": "ticket/contract-00000001-9"
-          },
-          "contentType": "application/json",
-          "encoded": false
-        },
-        "headers": {
-          "Content-Type": [
-            "application/json"
-          ]
-        },
-        "method": "POST",
-        "path": "/workspaces/api/agent-dispatches"
-      },
-      "response": {
-        "body": {
-          "content": {
-            "agent": {
-              "agentId": "00000000-0000-4000-8000-000000000100"
-            },
-            "agentLaunch": "QUEUED",
-            "fresh": true
-          },
-          "contentType": "application/json",
-          "encoded": false
-        },
-        "headers": {
-          "Content-Type": [
-            "application/json"
-          ]
-        },
-        "matchingRules": {
-          "body": {
-            "$.agent.agentId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                }
-              ]
-            },
-            "$.agentLaunch": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.fresh": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          },
-          "header": {
-            "Content-Type": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "application/json.*"
-                }
-              ]
-            }
-          }
-        },
-        "status": 200
-      },
-      "transport": "http",
-      "type": "Synchronous/HTTP"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-call": {
-            "app": "qits-workspaces-goservice",
-            "operationId": "getWorkspaceCapacity"
-          },
-          "qits-trigger": {
-            "app": "qits-projects-goservice",
-            "kind": "operation",
-            "operationId": "dispatchWork"
-          }
-        }
-      },
-      "description": "dispatchWork: getWorkspaceCapacity",
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "workspace capacity on a placement node and lease targets"
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "path": "/workspaces/api/capacity"
-      },
-      "response": {
-        "body": {
-          "content": {
-            "grantable": 1,
-            "held": 4,
-            "queued": 0,
-            "targets": [
-              {
-                "detail": "not used for new workspaces while placement nodes are listed",
-                "grantable": 2,
-                "held": 1,
-                "name": "lab"
-              },
-              {
-                "detail": "not used for new workspaces while placement nodes are listed",
-                "grantable": 2,
-                "held": 1,
-                "name": "lab"
-              },
-              {
-                "detail": "not used for new workspaces while placement nodes are listed",
-                "grantable": 2,
-                "held": 1,
-                "name": "lab"
-              }
-            ]
-          },
-          "contentType": "application/json",
-          "encoded": false
-        },
-        "headers": {
-          "Content-Type": [
-            "application/json"
-          ]
-        },
-        "matchingRules": {
-          "body": {
-            "$.grantable": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "number"
-                }
-              ]
-            },
-            "$.held": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "number"
-                }
-              ]
-            },
-            "$.queued": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "number"
-                }
-              ]
-            },
-            "$.targets": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type",
-                  "max": 3,
-                  "min": 3
-                }
-              ]
-            },
-            "$.targets[*].detail": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                },
-                {
-                  "match": "type"
-                },
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.targets[*].grantable": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "number"
-                },
-                {
-                  "match": "number"
-                },
-                {
-                  "match": "number"
-                }
-              ]
-            },
-            "$.targets[*].held": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "number"
-                },
-                {
-                  "match": "number"
-                },
-                {
-                  "match": "number"
-                }
-              ]
-            },
-            "$.targets[*].name": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                },
-                {
-                  "match": "type"
-                },
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          },
-          "header": {
-            "Content-Type": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "application/json.*"
-                }
-              ]
-            }
-          }
-        },
-        "status": 200
-      },
-      "transport": "http",
-      "type": "Synchronous/HTTP"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-call": {
-            "app": "qits-workspaces-goservice",
-            "operationId": "listAgentDispatchReferences"
-          },
-          "qits-trigger": {
-            "app": "qits-projects-goservice",
-            "kind": "operation",
-            "operationId": "dispatchWork"
-          }
-        }
-      },
-      "description": "dispatchWork: listAgentDispatchReferences",
-      "pending": false,
-      "providerStates": [
-        {
-          "name": "an agent working on a ticket asked for by its qualified id",
-          "params": {
-            "ticketQualifiedId": "contract-00000001-9"
-          }
-        }
-      ],
-      "request": {
-        "generators": {
-          "query": {
-            "workId": {
-              "expression": "${ticketQualifiedId}",
-              "type": "ProviderState"
-            }
-          }
-        },
-        "matchingRules": {
-          "query": {
-            "workId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          }
-        },
-        "method": "GET",
-        "path": "/workspaces/api/agent-dispatches/references",
-        "query": {
-          "workId": [
-            "contract-00000001-9"
-          ]
-        }
-      },
-      "response": {
-        "body": {
-          "content": {
-            "entries": [
-              {
-                "agent": {
-                  "agentId": "00000000-0000-4000-8000-0000000000a1",
-                  "entityId": "contract-00000001-9",
-                  "repositoryName": "invoices",
-                  "repositoryProjectSlug": "contract-qits",
-                  "runState": "RUNNING",
-                  "slot": "QUEUED",
-                  "state": "ACTIVE"
-                }
-              }
-            ]
-          },
-          "contentType": "application/json",
-          "encoded": false
-        },
-        "headers": {
-          "Content-Type": [
-            "application/json"
-          ]
-        },
-        "matchingRules": {
-          "body": {
-            "$.entries": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type",
-                  "max": 1,
-                  "min": 1
-                }
-              ]
-            },
-            "$.entries[*].agent.agentId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                }
-              ]
-            },
-            "$.entries[*].agent.entityId": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.entries[*].agent.repositoryName": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.entries[*].agent.repositoryProjectSlug": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.entries[*].agent.runState": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.entries[*].agent.slot": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.entries[*].agent.state": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            }
-          },
-          "header": {
-            "Content-Type": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "application/json.*"
-                }
-              ]
-            }
-          }
-        },
-        "status": 200
-      },
-      "transport": "http",
-      "type": "Synchronous/HTTP"
-    },
-    {
-      "comments": {
-        "references": {
-          "qits-call": {
-            "app": "qits-workspaces-goservice",
             "operationId": "endWorker"
           },
           "qits-trigger": {
@@ -3529,6 +2803,146 @@
         "references": {
           "qits-call": {
             "app": "qits-workspaces-goservice",
+            "operationId": "deliverAgentTurn"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "operation",
+            "operationId": "setWorkStatus"
+          }
+        }
+      },
+      "description": "setWorkStatus: deliverAgentTurn",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent working on a ticket asked for by its qualified id",
+          "params": {
+            "ticketQualifiedId": "contract-00000001-9"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "compactFirst": false,
+            "text": "The ticket moved to REVIEW.",
+            "workId": "contract-00000001-9"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "body": {
+            "$.workId": {
+              "expression": "${ticketQualifiedId}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.workId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/workspaces/api/agent-dispatches/delivery"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "agentId": "00000000-0000-4000-8000-0000000000a1",
+            "delivered": false,
+            "detail": "The agent starts with this as its turn once its workspace's daemon answers.",
+            "launched": true,
+            "resumed": false
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.agentId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.delivered": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.detail": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.launched": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.resumed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
             "operationId": "getAgent"
           },
           "qits-trigger": {
@@ -3605,6 +3019,171 @@
               ]
             },
             "$.projectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "listAgentDispatchReferences"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "operation",
+            "operationId": "setWorkStatus"
+          }
+        }
+      },
+      "description": "setWorkStatus: listAgentDispatchReferences",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "an agent working on a ticket asked for by its qualified id",
+          "params": {
+            "ticketQualifiedId": "contract-00000001-9"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "query": {
+            "workId": {
+              "expression": "${ticketQualifiedId}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "matchingRules": {
+          "query": {
+            "workId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/workspaces/api/agent-dispatches/references",
+        "query": {
+          "workId": [
+            "contract-00000001-9"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "entries": [
+              {
+                "agent": {
+                  "agentId": "00000000-0000-4000-8000-0000000000a1",
+                  "entityId": "contract-00000001-9",
+                  "repositoryName": "invoices",
+                  "repositoryProjectSlug": "contract-qits",
+                  "runState": "RUNNING",
+                  "slot": "QUEUED",
+                  "state": "ACTIVE"
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.entries": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 1,
+                  "min": 1
+                }
+              ]
+            },
+            "$.entries[*].agent.agentId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              ]
+            },
+            "$.entries[*].agent.entityId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.repositoryProjectSlug": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.runState": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.slot": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.entries[*].agent.state": {
               "combine": "AND",
               "matchers": [
                 {
@@ -4169,6 +3748,176 @@
                 },
                 {
                   "match": "number"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-workspaces-goservice",
+            "operationId": "getWorkspaceCapacity"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "work.Service.PassQueue"
+          }
+        }
+      },
+      "description": "work.Service.PassQueue: getWorkspaceCapacity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "workspace capacity on a placement node and lease targets"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/workspaces/api/capacity"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "grantable": 1,
+            "held": 4,
+            "queued": 0,
+            "targets": [
+              {
+                "detail": "not used for new workspaces while placement nodes are listed",
+                "grantable": 2,
+                "held": 1,
+                "name": "lab"
+              },
+              {
+                "detail": "not used for new workspaces while placement nodes are listed",
+                "grantable": 2,
+                "held": 1,
+                "name": "lab"
+              },
+              {
+                "detail": "not used for new workspaces while placement nodes are listed",
+                "grantable": 2,
+                "held": 1,
+                "name": "lab"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.grantable": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.held": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.queued": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.targets": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 3,
+                  "min": 3
+                }
+              ]
+            },
+            "$.targets[*].detail": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.targets[*].grantable": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                },
+                {
+                  "match": "number"
+                },
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.targets[*].held": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                },
+                {
+                  "match": "number"
+                },
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.targets[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
                 }
               ]
             }

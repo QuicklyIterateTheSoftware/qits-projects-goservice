@@ -22,7 +22,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (18 names)",
+      "description": "eventstream.Bus.CatchUp(projects-goservice-desk-triggers): listEvents (16 names)",
       "pending": false,
       "providerStates": [
         {
@@ -37,7 +37,7 @@
             "200"
           ],
           "name": [
-            "AgentActivityChanged,AgentAttentionChanged,AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,NodeDirectConnectionSuggested,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled"
+            "AgentActivityChanged,AgentAttentionChanged,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,NodeDirectConnectionSuggested,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled"
           ],
           "order": [
             "stored"
@@ -822,7 +822,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (18 names)",
+      "description": "eventstream.Bus.initialize(projects-goservice-desk-triggers): listEvents (16 names)",
       "pending": false,
       "providerStates": [
         {
@@ -837,7 +837,7 @@
             "1"
           ],
           "name": [
-            "AgentActivityChanged,AgentAttentionChanged,AgentObsolete,AgentRemoved,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,NodeDirectConnectionSuggested,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled"
+            "AgentActivityChanged,AgentAttentionChanged,AgentWaitClosed,ApprovalRequirementChanged,DeskWaitClosed,EntityCommented,EntityTransitioned,ErrorIssueOpened,NodeDirectConnectionSuggested,ReleaseRequestStalled,ReleaseRequestStateChanged,ReleaseRequestThreadCommented,TargetConnectionChanged,TargetMaintenanceEnded,TargetMaintenanceStarted,TargetOomKilled"
           ]
         }
       },

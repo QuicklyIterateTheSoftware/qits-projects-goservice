@@ -6,6 +6,7 @@ package agentdefaults
 
 // checksums are the SHA-256 of every shipped text, by file under texts/.
 var checksums = map[string]string{
+	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_REFINEMENT_GUIDE.txt":    "e2fde66093d3bb745bfa5c0e56eb43118c5bd7d2a668c90c3fe83c681ce9dd00",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_DEVELOPMENT_FLOW.txt":    "9d491d17400ca56384f3088a75a83b50d6802239d7489e16a5f38563d6f912b1",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "2b6bf3624de1dd68b5b4cfce648b658b7339d41a2c29d5c4b413dff6ecf2023b",

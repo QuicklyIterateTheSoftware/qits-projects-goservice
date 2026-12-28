@@ -23,7 +23,7 @@ func TestEveryShippedTextRollsForward(t *testing.T) {
 		switch r.Surface {
 		case EpicChat:
 			rollouts["AgentSurfaceDefaults/AGENT_DESK_BRIEF.txt"] = r
-		case EpicAutonomous:
+		case TicketDispatch:
 			rollouts["AgentSurfaceDefaults/COMPOSED_RUN_PROMPT.txt"] = r
 		case ProjectUIBuilder:
 			rollouts["AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt"] = r

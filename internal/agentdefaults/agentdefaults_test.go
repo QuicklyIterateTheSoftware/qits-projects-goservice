@@ -96,6 +96,7 @@ func TestShipped(t *testing.T) {
 		{WorkspaceChat, true, false, agentDeskBrief, "", nil},
 		{WorkspaceAgent, false, false, agentDeskBrief, "", nil},
 		{EpicAutonomous, true, true, composedRunBrief, "Read the work item for this project with the qits MCP server's work_details tool, then implement what it describes.", nil},
+		{TicketDispatch, true, true, composedRunBrief, "Read the work item this workspace is for with the qits MCP server's work_details tool, then implement what it describes.", nil},
 		{ProjectDelivery, true, false, deliveryDesk, "", nil},
 		{ProjectUIBuilder, true, false, uiBuilder, "", nil},
 		{ProjectAgent, true, false, projectAgentPrompt, projectAgentInitialPrompt, []string{
@@ -187,8 +188,8 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 7 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[5].Surface != ProjectUIBuilder || len(briefs[5].Previous) != 6 ||
-		briefs[6].Surface != ProjectAgent || len(briefs[6].Previous) != 4 {
+	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 6 ||
+		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 4 {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()

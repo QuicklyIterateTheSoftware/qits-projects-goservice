@@ -76,8 +76,8 @@ func TestTheListLeadsWithTheShippedSurfaces(t *testing.T) {
 	f := setup(t)
 	code, out := f.call("GET", "/agent-surfaces", f.admin, nil)
 	list := surfaces(t, out)
-	if code != 200 || len(list) != 9 || list[0]["surface"] != "project.work" || list[0]["shipped"] != true ||
-		list[8]["surface"] != "project.agent" || list[8]["shipped"] != true ||
+	if code != 200 || len(list) != 10 || list[0]["surface"] != "project.work" || list[0]["shipped"] != true ||
+		list[9]["surface"] != "project.agent" || list[9]["shipped"] != true ||
 		out["builtInServers"].([]any)[0] != "qits" {
 		t.Fatal(code, out)
 	}
@@ -93,7 +93,7 @@ func TestTheListLeadsWithTheShippedSurfaces(t *testing.T) {
 	}
 	_, out = f.call("GET", "/agent-surfaces", f.env.Idp.Mint(t, "qits:agent"), nil)
 	list = surfaces(t, out)
-	if len(list) != 10 || list[9]["surface"] != "zz.new" || list[9]["shipped"] != false || list[1]["systemPrompt"] != "chat" ||
+	if len(list) != 11 || list[10]["surface"] != "zz.new" || list[10]["shipped"] != false || list[1]["systemPrompt"] != "chat" ||
 		list[1]["shipped"] != false || list[0]["shipped"] != true {
 		t.Fatal(list)
 	}
@@ -317,18 +317,16 @@ func TestBoot(t *testing.T) {
 	for _, r := range guides[4:] { // the project agent's and the ad-hoc agent's, as qits-5035 found them
 		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", r.Previous[len(r.Previous)-1], r.Surface)
 	}
-	// What stands stored of the agents for one item stays (qits-5425), for an older version.
-	for _, key := range []string{"ticket.dispatch", "guide.agent"} {
-		f.sql("insert into agent_surface_configuration select (jsonb_populate_record(c, jsonb_build_object('surface_key', $1::text, 'system_prompt', 'kept'))).*"+
-			" from agent_surface_configuration c where surface_key = 'epic.chat'", key)
-	}
+	// The guide part of the agents for one item stays stored (qits-5425), for an older version.
+	f.sql("insert into agent_surface_configuration select (jsonb_populate_record(c, '{\"surface_key\": \"guide.agent\", \"system_prompt\": \"kept\"}')).*" +
+		" from agent_surface_configuration c where surface_key = 'epic.chat'")
 	briefs := agentdefaults.BriefRollouts()
-	for _, r := range briefs[5:] { // the UI builder's and the project agent's, as qits-5400 found them
+	for _, r := range briefs[6:] { // the UI builder's and the project agent's, as qits-5400 found them
 		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", r.Previous[len(r.Previous)-1], r.Surface)
 	}
 	f.s.Boot(bg)
 	for key, want := range map[string]string{
-		briefs[5].Surface: briefs[5].Current, briefs[6].Surface: briefs[6].Current, "ticket.dispatch": "kept", "guide.agent": "kept",
+		briefs[6].Surface: briefs[6].Current, briefs[7].Surface: briefs[7].Current, "guide.agent": "kept",
 		"guide.project-agent": guides[4].Current, "guide.adhoc": guides[5].Current,
 		"project.delivery": desk.Current, "epic.chat": agentdefaults.Shipped("epic.chat").SystemPrompt, "epic.agent": "mine",
 		"guide.flow": agentdefaults.Shipped("guide.flow").SystemPrompt, "guide.refinement": agentdefaults.Shipped("guide.refinement").SystemPrompt,
@@ -351,10 +349,10 @@ func TestBoot(t *testing.T) {
 		t.Fatal(f.logs.String())
 	}
 	// Each earlier text of the project agent's prompt rolls forward, not only the newest one.
-	for i, previous := range briefs[6].Previous {
-		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", previous, briefs[6].Surface)
+	for i, previous := range briefs[7].Previous {
+		f.sql("update agent_surface_configuration set system_prompt = $1 where surface_key = $2", previous, briefs[7].Surface)
 		f.s.Boot(bg)
-		if c, err := f.s.Surface(bg, briefs[6].Surface); err != nil || c.SystemPrompt != briefs[6].Current {
+		if c, err := f.s.Surface(bg, briefs[7].Surface); err != nil || c.SystemPrompt != briefs[7].Current {
 			t.Errorf("previous text %d stays: %v %q", i, err, c.SystemPrompt)
 		}
 	}
