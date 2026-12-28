@@ -3,6 +3,7 @@ package work_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -156,6 +157,16 @@ func TestWhyTheNextWorkerDoesNotCome(t *testing.T) {
 	u.tickets("alpha", 1)
 	u.pass()
 	want(t, u.next(), "AGY, 0 left. No node has a place for another worker: "+noSpace.Message)
+	// What else is said of the pass is no reason while enough is in work.
+	u = queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"perWorker": 14})
+	u.tickets("alpha", 10)
+	u.pass()
+	u.led.fail(errors.New("down"))
+	u.tickets("alpha", 4)
+	u.pass()
+	want(t, strings.HasPrefix(u.note(), "It is not known which items others work on"), true)
+	want(t, u.next(), "CLAUDE, 5 left")
 }
 
 // The answer to a creation is lost, and the setting changes before it is asked
