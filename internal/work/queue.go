@@ -862,12 +862,12 @@ func (p *queuePass) create(ctx context.Context) error {
 			return nil
 		}
 		if w.State == workspaces.WorkerWorking && w.StartRefusal != "" && harnessOf(w.Worker).String() == turn.next {
-			p.note = w.Name + " does not start, so no further worker is created: " + w.StartRefusal
+			p.note = doesNotStart(w)
 			return nil
 		}
 	}
 	if turn.failed != nil {
-		p.note = "The last worker that did not run is gone, so the next one is created at " + instant(turn.failed.until) + ", or once another one runs"
+		p.note = turn.failed.note
 		return p.refill(ctx)
 	}
 	if !p.enabled {
@@ -945,7 +945,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 	}
 	// The key is stored before it is used, so that a lost answer or a restart
 	// asks for the same worker again.
-	key := deref(p.stored.RequestKey)
+	key, harness := deref(p.stored.RequestKey), p.turn().next
 	for range 2 {
 		if key == "" {
 			key = newID()
@@ -953,7 +953,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 				return nil, false, err
 			}
 		}
-		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key, p.set.perWorkspace, p.turn().next)
+		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key, p.set.perWorkspace, harness)
 		var refused *workspaces.WorkerRefused
 		switch {
 		case ctx.Err() != nil:
@@ -981,6 +981,10 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 			return q.SetQueueRefusal(ctx, store.SetQueueRefusalParams{})
 		}); err != nil {
 			return nil, false, err
+		}
+		if made := harnessOf(w).String(); made != harness {
+			// An older qits-workspaces knows Claude Code alone: asking on would make one after the other.
+			p.memory.NeverRanBy[harness] = failedRun{At: p.now, Told: p.memory.NeverRanBy[harness].Told, Instead: made}
 		}
 		p.did("%s is created%s: %s, and no worker has a free place.", w.Name, p.madeWith(w), inWorkCount(len(p.inWork)))
 		return p.joinNew(w), false, nil

@@ -244,7 +244,7 @@ func TestAPersonNeedNotWaitForAHarnessThatFailed(t *testing.T) {
 	u.pass()
 	want(t, u.harnesses(), "")
 	u.sets(m{"newWorkerAt": 0, "perWorker": 2})
-	want(t, strings.Split(u.next(), " at ")[0], "AGY, 0 left. The next worker is created")
+	want(t, strings.Split(u.next(), " at ")[0], "AGY, 0 left. The last worker that did not run is gone, so the next one is created")
 	u.made("by hand")
 	want(t, u.harnesses(), "AGY")
 }
@@ -274,4 +274,50 @@ func TestALivingWorkerTakesTheNextItemsFirst(t *testing.T) {
 	u.tickets("alpha", 7)
 	u.pass()
 	want(t, u.next(), "CLAUDE, 5 left")
+}
+
+// A qits-workspaces that knows no harness makes Claude Code of each: the one that
+// was asked for counts as failed, or one worker would follow the other without end.
+func TestAWorkerWithAnotherHarnessThanAskedFor(t *testing.T) {
+	u := oneEach(t, "AGY")
+	u.w.OnlyClaude = true
+	u.tickets("alpha", 2)
+	u.pass()
+	instead := "qits-workspaces created a worker with Claude Code instead"
+	want(t, u.harnesses(), "CLAUDE")
+	u.after(neverRan)
+	u.pass()
+	u.ends("worker-1", "")
+	for range 4 {
+		u.pass()
+		u.after(neverRan)
+	}
+	n, _, _ := u.w.Asked()
+	want(t, n, 1)
+	want(t, strings.HasPrefix(u.note(), instead+" of Antigravity, so the next one is created at "), true)
+	want(t, strings.HasPrefix(u.next(), "AGY, 0 left. "+instead), true)
+	u.after(10 * time.Minute)
+	u.pass()
+	n, _, _ = u.w.Asked()
+	want(t, n, 2)
+
+	// Beside another harness it is passed over.
+	u.sets(m{"harnesses": []string{"AGY", "CLAUDE"}})
+	u.pass()
+	want(t, strings.HasPrefix(u.next(), "CLAUDE, 1 left, AGY: "+instead+", so it is tried again at "), true)
+}
+
+// While nothing waits, the page names the worker that does not start, and no hour
+// that moves with each pass.
+func TestTheReasonNamesTheRefusedWorker(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.tickets("alpha", 1)
+	u.pass()
+	u.runs()
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
+	for range 2 {
+		u.pass()
+		want(t, u.next(), "CLAUDE, 0 left. worker-1 does not start, so no further worker is created: no credentials")
+		u.after(time.Minute)
+	}
 }

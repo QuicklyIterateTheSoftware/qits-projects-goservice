@@ -99,10 +99,12 @@ type notRunning struct {
 	Harness string    `json:"harness,omitempty"`
 }
 
-// failedRun is when a worker was ended without a turn. Told: the desk knows.
+// failedRun is when a worker was ended without a turn, or was created with the
+// harness Instead. Told: the desk knows.
 type failedRun struct {
-	At   time.Time `json:"at"`
-	Told bool      `json:"told,omitempty"`
+	At      time.Time `json:"at"`
+	Told    bool      `json:"told,omitempty"`
+	Instead string    `json:"instead,omitempty"`
 }
 
 type trouble struct {
@@ -394,7 +396,7 @@ func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error
 	if kind == neverRan {
 		text += "The queue ends it, so its items go back to the queue, and creates the next worker" + p.madeWith(w.Worker) +
 			" an hour later, or once another one has run. Look why it did not run."
-		p.memory.NeverRanBy[harness] = failedRun{At: p.memory.NeverRanBy[harness].At, Told: true}
+		p.memory.NeverRanBy[harness] = failedRun{At: p.memory.NeverRanBy[harness].At, Told: true, Instead: p.memory.NeverRanBy[harness].Instead}
 	} else {
 		text += "Take the steps of your brief for an agent that does not go on."
 	}

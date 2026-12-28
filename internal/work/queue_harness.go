@@ -40,9 +40,10 @@ type harnessTurn struct {
 }
 
 // failure is why a harness gets no worker for a while: its last one did not run.
+// note says it when that holds back every worker.
 type failure struct {
-	why   string
-	until time.Time
+	why, note string
+	until     time.Time
 }
 
 // turnOf: the one after that of the worker created last, or the first when that
@@ -106,7 +107,14 @@ func (m queueMemory) failures(now time.Time) map[string]failure {
 	out := map[string]failure{}
 	for h, last := range m.NeverRanBy {
 		if until := last.At.Add(refusedFor); now.Before(until) {
-			out[h] = failure{"its last worker did not run, so it is tried again at " + instant(until), until}
+			x := failure{"its last worker did not run, so it is tried again at " + instant(until),
+				"The last worker that did not run is gone, so the next one is created at " + instant(until) + ", or once another one runs", until}
+			if last.Instead != "" {
+				made := "qits-workspaces created a worker with " + agentdefaults.HarnessDisplayName(last.Instead) + " instead"
+				x.why = made + ", so it is tried again at " + instant(until)
+				x.note = made + " of " + agentdefaults.HarnessDisplayName(h) + ", so the next one is created at " + instant(until)
+			}
+			out[h] = x
 		}
 	}
 	return out
@@ -167,7 +175,7 @@ func (t harnessTurn) shown(open int, set queueSet, why string) apigen.WorkQueueN
 	case t.next == "":
 		why = t.refusal()
 	case why == "" && t.failed != nil && left == 0:
-		why = "The next worker is created at " + instant(t.failed.until) + ": the last one did not run."
+		why = t.failed.note
 	}
 	return apigen.WorkQueueNextWorker{Harness: enum.Ptr(apigen.ParseAgentHarness, blankToNil(&t.next)), ItemsLeft: int32(left),
 		PassedOver: t.passed, Reason: blankToNil(&why)}
@@ -192,10 +200,14 @@ func (p *queuePass) turn() harnessTurn {
 	failures := p.memory.failures(p.now)
 	for _, w := range p.workers {
 		if w.State == workspaces.WorkerWorking && w.StartRefusal != "" {
-			failures[harnessOf(w.Worker).String()] = failure{w.Name + " does not start: " + w.StartRefusal, p.now.Add(refusedFor)}
+			failures[harnessOf(w.Worker).String()] = failure{w.Name + " does not start: " + w.StartRefusal, doesNotStart(w), p.now.Add(refusedFor)}
 		}
 	}
 	return turnOf(p.set.harnesses, p.listed, p.unusable, failures)
+}
+
+func doesNotStart(w *queueWorker) string {
+	return w.Name + " does not start, so no further worker is created: " + w.StartRefusal
 }
 
 // comesNext is the page's nextWorker: why says what held back a worker that was due.

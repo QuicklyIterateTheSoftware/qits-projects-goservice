@@ -28,6 +28,8 @@ type Workers struct {
 	keys               []string
 	// PerWorkspace is what each creation said of sharing.
 	PerWorkspace []int
+	// OnlyClaude is a qits-workspaces from before qits-5618: it ignores the harness.
+	OnlyClaude bool
 	// OnCreate and OnList run before the answer.
 	OnCreate, OnList func()
 	// Tokens are what the workers used, by name; TokensErr fails the read, and
@@ -110,6 +112,9 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspa
 	}
 	if w.createErr != nil && !w.lost {
 		return workspaces.Worker{}, w.createErr
+	}
+	if w.OnlyClaude {
+		harness = ""
 	}
 	w.prompts = append(w.prompts, prompt)
 	name := fmt.Sprintf("worker-%d", len(w.list)+1)
