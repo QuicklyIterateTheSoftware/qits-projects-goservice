@@ -557,7 +557,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
 - **The order**, over all projects: items with the mark of a returned one, then bugs, then priority, then the
   oldest. An item comes when nobody holds it and it is not blocked, reserved, a condition or in unmet need.
   The page names in `heldUp`, with the reason, what the queue leaves alone although it could start:
-  - past READY_FOR_DEV an item that no agent held last, by its history: somebody works on it;
+  - past READY_FOR_DEV an item that no agent held last, by its history: somebody may work on it. The way out is to
+    assign it to a worker by hand, as no status leads back. One that an agent held last is in `next`, with a note;
   - a REPORTED item until five minutes after its author last wrote it, or with a refinement room;
   - an item an agent of its own stands on;
   - one that was left to nobody three times within 24 hours, until the third is a day old: @desk hears it once.
@@ -676,7 +677,7 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
 - **What holds the release**: the tag `reserved for human`, a block, and a need that is not met, also for
   what an agent reported; but not the need that a branch is LIVE which this release asks for. The thread says so once, and the pass asks when it is over. For an item without an
   agent, what else is in the way goes to its holder and `@desk`, and a ticket with nothing to release is
-  DONE by the next pass, not in the move.
+  DONE some seconds later, not in the move: see "Closed soon".
 - **An item that was VERIFIED before this** has no `release_due_at`: only what its agents reported is asked for,
   as before.
 - **Branches in several projects** (qits-5428, `internal/work/acrossprojects.go`). A branch named
@@ -684,8 +685,8 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
   agents reported and, for those that no agent reports any more, the ones in qits-release's delivery
   ledger (`GET /release/api/branch-deliveries/family`, one read for all projects). `ReleaseVerified`
   is asked once for each project that has one: the item's own first, each project's wrapper last. No project
-  waits for another. The ticket is DONE when nothing is left in any of them; the LIVE of a wrapper, of
-  whichever project, only has that looked at. A project, repository or ledger that cannot be read is
+  waits for another. The ticket is DONE when nothing is left in any of them; the LIVE of a branch, in
+  whichever repository, only has that looked at. A project, repository or ledger that cannot be read is
   "not known": the other projects are released, the ticket stays VERIFIED, and its thread names the
   project. Of an item whose release is not due, a ledger branch of another project that no agent reported is
   looked at, held and named, not asked for, as in the own project. An item whose branches are all in its own project costs that one
@@ -695,8 +696,8 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
   `ticket/<id>` or `ticket/<id>-…`; and an agent of it, ACTIVE or OBSOLETE, that qits-workspaces reads as
   BUSY, as not having heard the platform's message, or as being started. An agent that idles, with or
   without a wait, that is stopped or removed, or whose activity is not known holds nothing. The
-  wrapper-done reconcile moves the ticket once that is over; an agent that sets VERIFIED itself is
-  busy at that moment, so the move is always the reconcile's then.
+  ticket is looked at again when its agent has finished ("Closed soon"); an agent that sets VERIFIED itself is
+  busy at that moment, so the ticket is never DONE in that move.
 
 **Giving up a branch** (qits-5025, `internal/work/givenup.go`, table `given_up_branch`). `POST
 /work/{qualifiedId}/given-up-branches` says that the work of one branch, `ticket/<id>` or
@@ -780,11 +781,23 @@ issue that is OBSOLETE is IMPOSSIBLE: the move to it writes a comment to the hol
 open item that needs it, in the transaction of the move. An OBSOLETE issue cannot be needed anew. An issue
 itself needs nothing. When the last need of a returned item is met, `@desk` hears of it, as nobody holds it.
 
-**The listener.** Consumer `projects-goservice-wrapper-endings` on `BranchDeliveryChanged`
-(qits-release's event, epic qits-3367): step `LIVE` of a `ticket/<qualified id>` branch on the
-wrapper repository (`<slug>-<slug>`) of any project moves that VERIFIED ticket to DONE, unless another
-branch of it is left to release, in any project, or its agent is not finished (the reconcile closes
-it then). It starts at the head of the log; the wrapper-done reconcile (30 seconds after a start, then every 10 minutes) is the floor under it.
+**Closed soon** (qits-5572, `internal/work/closesoon.go`). A VERIFIED ticket is DONE some seconds after the
+last thing that held it. What may have ended a hold asks for a check of the ticket
+(`Deps.CheckVerifiedSoon`, in memory, one time per ticket), and a loop of its own runs what is due, four at
+once. A check is the regular pass's look at one ticket, so the rules are the same and in one place, and the
+hold on the item's release has only one of them close it; a check that finds it held comes again every 5
+seconds, 12 times at most. No check comes earlier than 10 seconds after the move to VERIFIED, as a commit
+made just before it reaches the git host some seconds later. These ask for one:
+
+- the move to VERIFIED of a ticket without an agent that has nothing left to release;
+- a branch `ticket/<id>`, `external/<id>`, or one of them with `-…`, that is `LIVE` in any repository of any
+  project: consumer `projects-goservice-wrapper-endings` on qits-release's `BranchDeliveryChanged`;
+- the ticket's agent that is not busy any more: consumer `projects-goservice-finished-agents` on
+  qits-workspaces' `AgentActivityChanged`;
+- the giving up of a branch of it.
+
+The listeners start at the head of the log. The regular pass, 30 seconds after a start and then every 10
+minutes, is the floor under all of it: it closes what an event or a restart lost.
 
 **Seams.**
 

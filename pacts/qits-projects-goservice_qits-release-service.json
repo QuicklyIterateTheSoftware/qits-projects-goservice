@@ -172,11 +172,7 @@
       "contents": {
         "content": {
           "branch": "ticket/qits-12",
-          "projectSlug": "contract",
-          "qualifiedId": "csa-rr-1",
-          "repository": "contract-suite-app",
-          "step": "LIVE",
-          "version": "2026.1208.170000"
+          "step": "LIVE"
         },
         "contentType": "application/json",
         "encoded": false
@@ -185,38 +181,6 @@
       "matchingRules": {
         "body": {
           "$.branch": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          },
-          "$.projectSlug": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          },
-          "$.qualifiedId": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          },
-          "$.repository": {
-            "combine": "AND",
-            "matchers": [
-              {
-                "match": "type"
-              }
-            ]
-          },
-          "$.version": {
             "combine": "AND",
             "matchers": [
               {

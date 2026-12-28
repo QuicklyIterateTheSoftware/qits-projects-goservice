@@ -137,6 +137,8 @@ type Deps struct {
 	needsOnce   sync.Once
 	needs       chan struct{}
 	needsUnread atomic.Bool
+
+	verified verifiedChecks
 }
 
 // Publisher is d.Events, built on first use when not set.
