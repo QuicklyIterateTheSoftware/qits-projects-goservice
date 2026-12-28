@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -203,40 +204,41 @@ func (i *Idp) sign(extra map[string]any, roles ...string) (string, error) {
 	return tok.SignedString(i.key)
 }
 
-// Database returns a pool on a database of its own in the package's embedded
-// Postgres, with the service's migrations applied: they run once per test
-// process, and each test gets a copy (qits-5641). A test without its database
-// fails; it never skips.
+// Database returns a pool on a fresh schema of the package's embedded
+// Postgres with the service's migrations applied. A test without its
+// database fails; it never skips.
 func Database(t testing.TB) *db.Pool {
 	t.Helper()
-	return open(t, pgtest.Copy(t, func(ctx context.Context, dsn string) error {
-		pool, err := db.Open(ctx, dsnConfig(t, dsn))
-		if err != nil {
-			return err
-		}
-		defer pool.Close()
-		_, err = db.Migrate(ctx, pool, migrations.FS, db.MigrateOptions{})
-		return err
-	}))
-}
-
-func open(t testing.TB, dsn string) *db.Pool {
-	t.Helper()
-	pool, err := db.Open(context.Background(), dsnConfig(t, dsn))
+	url := pgtest.DSN(t)
+	ctx := context.Background()
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	schema := "t_" + hex.EncodeToString(b)
+	admin, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, "create schema "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec(context.Background(), "drop schema "+schema+" cascade")
+		admin.Close()
+	})
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := db.Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return pool
-}
-
-func dsnConfig(t testing.TB, dsn string) *pgxpool.Config {
-	t.Helper()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
+	if _, err := db.Migrate(ctx, pool, migrations.FS, db.MigrateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	return cfg
+	return pool
 }
 
 // Bus records the events the service publishes.
