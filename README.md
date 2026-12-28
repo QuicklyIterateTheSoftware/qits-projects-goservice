@@ -609,7 +609,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   reported yet is not. One whose last worker did not run, or does not start, also before its first run, is passed over too, the former for an hour, as is one for which an older
   qits-workspaces made a worker with Claude Code; when all that
   are signed in failed, the queue waits for the first of them; by hand it can be made at once. When none is left no worker is created, and by hand that is a 409 `NO_HARNESS_USABLE`. A creation that is asked again
-  with its key keeps its harness, and living workers keep theirs. `nextWorker` of the page says which is next, after how many items, who was
+  with its key keeps its harness, and living workers keep theirs. A worker whose harness is not chosen any more goes on with its items but
+  gets none from the queue, only by hand; its free places and its first start keep no other worker back, and it is ended when none of its items is open. `nextWorker` of the page says which is next, after how many items, who was
   passed over, and why one that is due does not come. The model and effort of the surface `project.agent` are for the harness it names:
   another harness runs with its own defaults (qits-workspace-godaemon).
 - **By hand** anybody who may assign can give a worker more; they count for when the next worker comes.

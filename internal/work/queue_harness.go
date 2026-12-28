@@ -195,6 +195,10 @@ func (p *queuePass) madeWith(w workspaces.Worker) string {
 	return " with " + agentdefaults.HarnessDisplayName(harnessOf(w).String())
 }
 
+func (p *queuePass) notChosen(w *queueWorker) string {
+	return agentdefaults.HarnessDisplayName(harnessOf(w.Worker).String()) + " is not among the harnesses chosen for workers"
+}
+
 // turn is whose turn it is as this pass knows the workers.
 func (p *queuePass) turn() harnessTurn {
 	failures := p.memory.failures(p.now)
@@ -217,7 +221,7 @@ func (p *queuePass) comesNext(why string) apigen.WorkQueueNextWorker {
 	}
 	if why == "" && len(p.inWork) <= p.set.newWorkerAt {
 		for _, w := range p.workers {
-			if free := p.set.perWorker - w.had; free > 0 && w.takes() {
+			if free := p.set.perWorker - w.had; free > 0 && p.takes(w) {
 				why = fmt.Sprintf("%s has %d of its %d items to come, so it takes the next ones first.", w.Name, free, p.set.perWorker)
 				break
 			}
