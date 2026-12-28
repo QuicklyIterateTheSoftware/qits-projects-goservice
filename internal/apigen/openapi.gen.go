@@ -554,7 +554,7 @@ type DesignDto struct {
 type DeskTriggerEvent struct {
 	// The source that admitted it: wait, work-verified, approval-needed, desk-mentioned,
 	// issue-answered, request-failed, target-oom-killed, request-stalled, agent-idle,
-	// verified-unshipped, wait-broken or capacity-opened
+	// verified-unshipped, wait-broken, dialog-open or capacity-opened
 	Source string `json:"source"`
 	// The item as the desk is shown it, e.g. qits-1580. For wait: what the wait was about, e.g.
 	// qits-1580 or qprgs-rr-277, never the wait's id. A word before it, as in work item <id>,

@@ -1,6 +1,7 @@
 package desktriggers
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
@@ -523,19 +525,9 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 	if err != nil {
 		return nil, err
 	}
-	// The line is about the item, whose project need not be the agent's.
-	ref, about := "agent "+id8(c.AgentID), c.projectNamed.named()
-	if c.itemNamed.named() != "" {
-		e, known, err := c.itemNamed.find(ctx, q)
-		if err != nil {
-			return nil, err
-		}
-		if known {
-			about = e.ProjectID
-			if p, err := q.GetProject(ctx, e.ProjectID); err == nil && p.Slug != "" && e.Number >= 1 {
-				ref = p.Slug + "-" + strconv.FormatInt(e.Number, 10)
-			}
-		}
+	ref, about, err := agentShown(ctx, q, c.itemNamed, "agent "+id8(c.AgentID), c.projectNamed.named())
+	if err != nil {
+		return nil, err
 	}
 	label := "broken wait \"" + cut(strings.TrimSpace(c.Label)) + "\""
 	if !blank(c.Reason) {
@@ -548,6 +540,83 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 func (waitBroken) Render(events []store.DeskTriggerEvent) []string {
 	return each(events, func(e store.DeskTriggerEvent) string {
 		return "Wait of an agent broke: " + e.ItemRef + follows(strings.TrimPrefix(text(e.Label), "broken wait "))
+	})
+}
+
+// agentShown is what a line about an agent names it by, and the project the line is about: the agent's
+// work item when it is known, whose project need not be the agent's; else agent and project.
+func agentShown(ctx context.Context, q *store.Queries, item itemNamed, agent, project string) (ref, about string, err error) {
+	ref, about = agent, project
+	if item.named() == "" {
+		return ref, about, nil
+	}
+	e, known, err := item.find(ctx, q)
+	if err != nil || !known {
+		return ref, about, err
+	}
+	about = e.ProjectID
+	if p, err := q.GetProject(ctx, e.ProjectID); err == nil && p.Slug != "" && e.Number >= 1 {
+		ref = p.Slug + "-" + strconv.FormatInt(e.Number, 10)
+	}
+	return ref, about, nil
+}
+
+// dialogOpen: an agent stands at a dialog that only a person can answer, for 5 minutes at least
+// (qits-5596, qits-workspaces' AgentAttentionChanged with the code DIALOG_OPEN). No other attention
+// is a line, nor is a cleared one. Like waitBroken's, the line always holds.
+type dialogOpen struct{ news }
+
+func (dialogOpen) ID() string      { return "dialog-open" }
+func (dialogOpen) Order() int      { return 57 }
+func (dialogOpen) Names() []string { return []string{"AgentAttentionChanged"} }
+
+type agentAttentionChanged struct {
+	AgentID string `json:"agentId"`
+	// AgentName is a worker's or a desk's name; an item's agent has none.
+	AgentName string `json:"agentName"`
+	itemNamed
+	projectNamed
+	Code  string `json:"code"`
+	Since string `json:"since"`
+}
+
+func (d dialogOpen) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
+	var c agentAttentionChanged
+	if err := f.Decode(&c); err != nil {
+		return nil, err
+	}
+	if c.Code != "DIALOG_OPEN" || blank(c.AgentID) {
+		return nil, nil
+	}
+	id, err := eventID(f)
+	if err != nil {
+		return nil, err
+	}
+	since := occurred(c.Since, f).UTC()
+	// The attention may give way to another one and come back for the same dialog.
+	dialog := c.AgentID + " " + since.Format(time.RFC3339Nano)
+	if n, err := q.CountDeskTriggerLinesOfItem(ctx, store.CountDeskTriggerLinesOfItemParams{Source: d.ID(), ItemID: &dialog}); err != nil || n > 0 {
+		return nil, err
+	}
+	agent := "agent " + id8(c.AgentID)
+	// A worker may be of no project: then it is the platform's.
+	ref, about, err := agentShown(ctx, q, c.itemNamed, "agent "+cmp.Or(cut(strings.TrimSpace(c.AgentName)), id8(c.AgentID)),
+		cmp.Or(c.projectNamed.named(), caller.PlatformProject))
+	if err != nil {
+		return nil, err
+	}
+	return []Trigger{{ProjectID: about, ItemRef: ref, ItemID: dialog, Cause: agent,
+		Label: "dialog open since " + since.Format("15:04Z"), EventID: id, OccurredAt: occurred("", f)}}, nil
+}
+
+func (dialogOpen) Render(events []store.DeskTriggerEvent) []string {
+	return each(events, func(e store.DeskTriggerEvent) string {
+		// The cause has the agent's id, by which it is found.
+		who := e.ItemRef
+		if cause := text(e.Cause); cause != who {
+			who += bracketed(cause)
+		}
+		return "An agent stands at a dialog that only a person can answer: " + who + follows(strings.TrimPrefix(text(e.Label), "dialog "))
 	})
 }
 

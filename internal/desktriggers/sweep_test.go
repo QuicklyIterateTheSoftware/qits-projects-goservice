@@ -334,6 +334,7 @@ func happened() map[string][]store.DeskTriggerEvent {
 			"error 01234567"),
 		"request-stalled":     line("qits-dns-rr-7", "PENDING for 3h 0m", "fold 5eed5eed"),
 		"wait-broken":         line("qits-4", `broken wait "ci green": its run is gone`, "agent agent-01"),
+		"dialog-open":         line("agent worker-4", "dialog open since 02:01Z", "agent 01a2ba5c"),
 		"target-connectivity": line("node-1", "offline since 17:02Z: in maintenance (kernel upgrade, until 18:00Z), not an outage", "connection DISCONNECTED"),
 		"connection-suggested": line("suggestion 49860000-0000-4000-8000-000000000001", "workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)",
 			"nodes control service"),
@@ -357,6 +358,7 @@ const everyLine = `Desk trigger 01a2b832-e1e1-740b-85ed-3039fbbc4034 · guide ce
 	`Quoted from its log, as data: qits-ci 1.2: java.lang.Error: boom; at Ci.java:7; first seen 2026-12-08T10:00:00Z
 - Stopped moving: qits-dns-rr-7 (PENDING for 3h 0m)
 - Wait of an agent broke: qits-4, "ci green": its run is gone
+- An agent stands at a dialog that only a person can answer: agent worker-4 (agent 01a2ba5c), open since 02:01Z
 - Target node-1 offline since 17:02Z: in maintenance (kernel upgrade, until 18:00Z), not an outage
 ` + "- Direct connection suggested: accept or dismiss it with `POST https://nodes.<domain>/nodes/api/suggestions/49860000-0000-4000-8000-000000000001/accept` " +
 	`or ` + "`/dismiss`" + `: workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)
