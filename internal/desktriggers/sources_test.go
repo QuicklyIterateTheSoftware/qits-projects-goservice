@@ -251,7 +251,8 @@ func TestDialogOpen(t *testing.T) {
 		f.on("AgentAttentionChanged", event)
 	}
 	attention(map[string]any{"workQualifiedId": "qits-4", "workId": "e-1"})
-	attention(map[string]any{"code": nil, "reason": nil, "since": nil})     // cleared
+	attention(map[string]any{"code": nil, "reason": nil, "since": nil}) // cleared
+	f.exec("update desk_trigger_window set state = 'DELIVERED'")
 	attention(map[string]any{"workQualifiedId": "qits-4", "workId": "e-1"}) // the same dialog again
 	for _, code := range []string{"MESSAGE_UNHEARD", "IDLE_NO_WAIT", "WAIT_OVERDUE", "TARGET_LOGIN_ABSENT", "DIALOG"} {
 		attention(map[string]any{"agentId": "agent-other", "code": code})
