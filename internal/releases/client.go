@@ -284,16 +284,20 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 		if err == nil {
 			where, qid, detail, err = c.standingOf(ctx, item.ProjectID, t, row, head, exists)
 		}
-		external := app.IsExternal(t.branch)
-		if err == nil && where == lost && !external {
-			var merged bool
-			if merged, err = c.onMain(ctx, item, t); merged {
-				where = settled
-			}
-		}
 		if err != nil {
 			fail(err, unreadLedger, at(t.branch))
 			continue
+		}
+		external := app.IsExternal(t.branch)
+		if where == lost && !external || where == withdrawn && !exists && t == wrapper && !moved {
+			merged, err := c.onMain(ctx, item, t, row)
+			if err != nil {
+				fail(err, "The git host could not say whether `%s` in repository `%s` reached main, so no release was asked for.", t.branch, shown(t.repoID))
+				continue
+			}
+			if merged {
+				where = settled
+			}
 		}
 		// This move asks anew for what the one who makes it withdrew, and, when
 		// it is not the first one, for any other. A withdrawal with a reason does
@@ -511,21 +515,41 @@ func (c *Client) standingOf(ctx context.Context, projectID string, t target, row
 	return unasked, qid, "", nil
 }
 
-// onMain tells whether main has the commit that the deleted branch t was at when
-// the item was moved to VERIFIED; false when that is not known.
-func (c *Client) onMain(ctx context.Context, item app.VerifiedItem, t target) (bool, error) {
-	commit := item.Commits[app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch}]
+// onMain tells whether main has the deleted branch t's last commit: the commit
+// qits-release recorded when the branch was deleted, or else the commit the
+// branch stood at when the item was moved to VERIFIED; false when neither is
+// known.
+func (c *Client) onMain(ctx context.Context, item app.VerifiedItem, t target, row *deliveryRow) (bool, error) {
+	var commit string
+	if row != nil && row.DeletedCommit != nil {
+		commit = strings.TrimSpace(*row.DeletedCommit)
+	}
+	if commit == "" {
+		commit = strings.TrimSpace(item.Commits[app.ItemBranch{RepositoryID: t.repoID, Branch: t.branch}])
+	}
 	if commit == "" || c.Githost == nil {
 		return false, nil
 	}
-	repo, err := c.Githost.Repository(ctx, t.repoID)
+	var repo githost.Repository
+	err := githost.Insist(ctx, func() (err error) {
+		repo, err = c.Githost.Repository(ctx, t.repoID)
+		return err
+	})
 	if errors.Is(err, githost.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return c.Githost.Contains(ctx, item.ProjectSlug, cmp.Or(item.Repositories[t.repoID], t.repoID), commit, repo.Main())
+	var contains bool
+	err = githost.Insist(ctx, func() (err error) {
+		contains, err = c.Githost.Contains(ctx, item.ProjectSlug, cmp.Or(item.Repositories[t.repoID], t.repoID), commit, repo.Main())
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	return contains, nil
 }
 
 // WrapperEnded checks whether the wrapper release request carrying branch has
@@ -618,6 +642,9 @@ type deliveryRow struct {
 	// QualifiedID names the request that carries the branch; nil on PUSHED.
 	QualifiedID *string `json:"qualifiedId"`
 	Version     *string `json:"version"`
+	// DeletedCommit is the commit the branch stood at when qits-githost last
+	// deleted it; nil when not deleted since last pushed or not recorded.
+	DeletedCommit *string `json:"deletedCommit"`
 	// ChangedAt is when the step was written.
 	ChangedAt time.Time `json:"changedAt"`
 }

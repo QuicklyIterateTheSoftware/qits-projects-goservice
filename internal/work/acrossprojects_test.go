@@ -41,6 +41,7 @@ type estate struct {
 	detail  string
 	ended   map[string]string
 	commits map[string]string
+	deleted map[string]string // deletedCommit on the ledger row, by "<repository id> <branch>"
 	// without is the state of the requests that carry main alone, by qualified
 	// id, and onMain the commits that main has.
 	without map[string]string
@@ -59,6 +60,9 @@ func (e *estate) row(key string) map[string]any {
 				"branch": branch, "step": e.steps[key], "qualifiedId": nil, "changedAt": e.changed[key]}
 			if e.steps[key] != "PUSHED" {
 				row["qualifiedId"] = repoID + "-rr-1"
+			}
+			if sha := e.deleted[key]; sha != "" {
+				row["deletedCommit"] = sha
 			}
 			return row
 		}
@@ -157,6 +161,11 @@ func (e *estate) ListBranches(_ context.Context, slug, name string) ([]githost.B
 }
 
 func (e *estate) Repository(_ context.Context, id string) (githost.Repository, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if slices.Contains(e.down, "repository") {
+		return githost.Repository{}, errors.New("githost answered 502")
+	}
 	for _, r := range e.repos() {
 		if r.ID == id {
 			return r, nil
@@ -166,6 +175,11 @@ func (e *estate) Repository(_ context.Context, id string) (githost.Repository, e
 }
 
 func (e *estate) Contains(_ context.Context, _, _, commit, in string) (bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if slices.Contains(e.down, "contains") {
+		return false, errors.New("githost answered 502")
+	}
 	return in == "main" && slices.Contains(e.onMain, commit), nil
 }
 
@@ -184,6 +198,7 @@ func (e *estate) push(keys ...string) {
 	defer e.mu.Unlock()
 	for _, key := range keys {
 		e.heads[key], e.steps[key], e.changed[key] = true, "PUSHED", time.Now()
+		delete(e.deleted, key)
 	}
 }
 
@@ -212,7 +227,7 @@ func across(t *testing.T, repos ...string) (f *fixture, e *estate, id, q string)
 	gh.Repos[1].ID = "repo-b"
 	e = &estate{repos: func() []githost.Repository { return gh.Repos }, projects: map[string]string{"alpha": f.alpha, "beta": f.beta},
 		steps: map[string]string{}, heads: map[string]bool{},
-		changed: map[string]time.Time{}, ended: map[string]string{}, commits: map[string]string{}}
+		changed: map[string]time.Time{}, ended: map[string]string{}, commits: map[string]string{}, deleted: map[string]string{}}
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
 	f.env.Deps.Releases = &releaseclient.Client{BaseURL: srv.URL, HTTP: srv.Client(), Githost: e}

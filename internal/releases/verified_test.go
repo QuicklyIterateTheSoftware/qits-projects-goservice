@@ -3,12 +3,14 @@ package releases
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -26,6 +28,7 @@ type platform struct {
 	posts    []string
 	names    map[string]string // the repositories' names in the ledger, by id
 	at       map[string]string // the row's request, when the list has another one
+	deleted  map[string]string // deletedCommit on the ledger row, by "<repository> <branch>"
 }
 
 func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +47,11 @@ func (p *platform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if step != "PUSHED" {
 				qid = `"` + repo + `-rr-1"`
 			}
-			rows = append(rows, `{"repository":"`+p.names[repo]+`","step":"`+step+`","qualifiedId":`+qid+`}`)
+			del := "null"
+			if sha := p.deleted[key]; sha != "" {
+				del = `"` + sha + `"`
+			}
+			rows = append(rows, `{"repository":"`+p.names[repo]+`","step":"`+step+`","qualifiedId":`+qid+`,"deletedCommit":`+del+`}`)
 		}
 		_, _ = w.Write([]byte(`{"deliveries":[` + strings.Join(rows, ",") + `]}`))
 	case path == "projects/p1/release-requests" && p.project == "":
@@ -439,5 +446,163 @@ func TestABranchThatItsRequestCarriesNoMore(t *testing.T) {
 		if tc.held && (len(got.Withdrawn) != 1 || !strings.Contains(strings.Join(got.Held, ""), "`"+b1+"` in repository `sub` was deleted while release request `sub-rr-1`")) {
 			t.Errorf("%s: said %q", name, got.Held)
 		}
+	}
+}
+
+type ancestryHost struct {
+	fakeBranches
+	repos       map[string]githost.Repository
+	onMain      map[string]bool
+	repoErr     error
+	containsErr error
+}
+
+func (h ancestryHost) Repository(_ context.Context, id string) (githost.Repository, error) {
+	if h.repoErr != nil {
+		return githost.Repository{}, h.repoErr
+	}
+	r, ok := h.repos[id]
+	if !ok {
+		return githost.Repository{}, githost.ErrNotFound
+	}
+	return r, nil
+}
+
+func (h ancestryHost) Contains(_ context.Context, _, _, commit, in string) (bool, error) {
+	if h.containsErr != nil {
+		return false, h.containsErr
+	}
+	return in == "main" && h.onMain[commit], nil
+}
+
+// A deleted branch whose deletedCommit reached main through another branch is
+// settled even when it was deleted before VERIFIED (so item.Commits is empty).
+// When deletedCommit is not on main or unknown, the question is still raised.
+// A newer unmerged deletedCommit overrides an older merged item.Commits entry.
+// An unreachable git host fails/holds so the pass retries without a false alarm
+// or closing (qits-5789).
+func TestDeletedBranchMainAncestry(t *testing.T) {
+	pause := githost.InsistPause
+	githost.InsistPause = time.Millisecond
+	t.Cleanup(func() { githost.InsistPause = pause })
+
+	without := func(qid, state string) string {
+		return `{"qualifiedId":"` + qid + `","state":"` + state + `","sources":[{"name":"main","headSha":"m"},{"name":"ticket/qits-2","headSha":"c9"}]}`
+	}
+	subRepo := map[string]githost.Repository{"sub": {ID: "sub"}, "wrap": {ID: "wrap"}}
+
+	for name, tc := range map[string]struct {
+		repo          string
+		step, at, req string
+		deletedCommit string
+		itemCommit    string
+		onMain        map[string]bool
+		repoErr       error
+		containsErr   error
+		again         bool
+		wantNothing   bool
+		wantHeld      bool
+		wantWithdrawn bool
+		wantFailed    bool
+		wantSubstr    string
+	}{
+		"deleted before VERIFIED, single-source withdrawn, on main": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "WITHDRAWN"),
+			deletedCommit: "fe7dba6", onMain: map[string]bool{"fe7dba6": true},
+			wantNothing: true,
+		},
+		"deleted before VERIFIED, multi-source finalized, on main": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "FINALIZED"),
+			deletedCommit: "fe7dba6", onMain: map[string]bool{"fe7dba6": true},
+			wantNothing: true,
+		},
+		"withdrawn wrapper deleted before VERIFIED, on main": {
+			repo: "wrap", step: "WITHDRAWN", req: request("WITHDRAWN", "by dana", "fe7dba6"),
+			deletedCommit: "fe7dba6", onMain: map[string]bool{"fe7dba6": true}, again: true,
+			wantNothing: true,
+		},
+		"deletedCommit not on main still raises question": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "WITHDRAWN"),
+			deletedCommit: "unmerged1", onMain: map[string]bool{"fe7dba6": true},
+			wantHeld: true, wantWithdrawn: true, wantSubstr: "was deleted while release request `sub-rr-1`",
+		},
+		"unknown commit (neither deletedCommit nor item.Commits) still raises question": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "WITHDRAWN"),
+			onMain:   map[string]bool{"fe7dba6": true},
+			wantHeld: true, wantWithdrawn: true, wantSubstr: "was deleted while release request `sub-rr-1`",
+		},
+		"withdrawn wrapper deleted, commit not on main still raises question": {
+			repo: "wrap", step: "WITHDRAWN", req: request("WITHDRAWN", "by dana", "unmerged1"),
+			deletedCommit: "unmerged1", onMain: map[string]bool{"fe7dba6": true}, again: true,
+			wantHeld: true, wantWithdrawn: true, wantSubstr: "Release request `wrap-rr-1`",
+		},
+		"newer unmerged deletedCommit overrides merged item.Commits": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "FINALIZED"),
+			deletedCommit: "c2-unmerged", itemCommit: "c1-merged",
+			onMain:   map[string]bool{"c1-merged": true},
+			wantHeld: true, wantWithdrawn: true, wantSubstr: "was deleted while release request `sub-rr-1`",
+		},
+		"fallback to item.Commits when deletedCommit is null": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "FINALIZED"),
+			itemCommit: "c1-merged", onMain: map[string]bool{"c1-merged": true},
+			wantNothing: true,
+		},
+		"unreachable git host on Contains holds and fails without false alarm": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "WITHDRAWN"),
+			deletedCommit: "fe7dba6", containsErr: errors.New("githost answered 502"),
+			wantHeld: true, wantFailed: true, wantSubstr: "The git host could not say whether `" + b1 + "` in repository `sub` reached main",
+		},
+		"unreachable git host on Repository holds and fails without false alarm": {
+			repo: "sub", step: "JOINED", at: without("sub-rr-1", "WITHDRAWN"),
+			deletedCommit: "fe7dba6", repoErr: errors.New("githost answered 503"),
+			wantHeld: true, wantFailed: true, wantSubstr: "The git host could not say whether `" + b1 + "` in repository `sub` reached main",
+		},
+		"unreachable git host on withdrawn wrapper holds and fails": {
+			repo: "wrap", step: "WITHDRAWN", req: request("WITHDRAWN", "by dana", "fe7dba6"),
+			deletedCommit: "fe7dba6", containsErr: errors.New("githost answered 502"), again: true,
+			wantHeld: true, wantFailed: true, wantSubstr: "The git host could not say whether `" + b1 + "` in repository `wrap` reached main",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var repos []string
+			if tc.repo != "wrap" {
+				repos = []string{tc.repo}
+			}
+			p, c, item := verified(t, repos...)
+			key := tc.repo + " " + b1
+			p.steps[key] = tc.step
+			if tc.at != "" {
+				p.at = map[string]string{key: tc.at}
+			}
+			if tc.req != "" {
+				p.requests[key] = tc.req
+			}
+			if tc.deletedCommit != "" {
+				p.deleted = map[string]string{key: tc.deletedCommit}
+			}
+			if tc.itemCommit != "" {
+				item.Commits = map[app.ItemBranch]string{{RepositoryID: tc.repo, Branch: b1}: tc.itemCommit}
+			}
+			item.Again = tc.again
+			c.Githost = ancestryHost{
+				fakeBranches: fakeBranches{tc.repo: {{Name: "main", Sha: "m"}}},
+				repos:        subRepo,
+				onMain:       tc.onMain,
+				repoErr:      tc.repoErr,
+				containsErr:  tc.containsErr,
+			}
+			got, err := c.ReleaseVerified(context.Background(), item)
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if got.NothingToRelease != tc.wantNothing || (len(got.Held) == 1) != tc.wantHeld ||
+				(len(got.Withdrawn) == 1) != tc.wantWithdrawn || got.Failed != tc.wantFailed {
+				t.Fatalf("got %+v (want nothing=%v held=%v withdrawn=%v failed=%v)",
+					got, tc.wantNothing, tc.wantHeld, tc.wantWithdrawn, tc.wantFailed)
+			}
+			if tc.wantSubstr != "" && !strings.Contains(strings.Join(got.Held, "\n"), tc.wantSubstr) {
+				t.Fatalf("held = %q, want substring %q", got.Held, tc.wantSubstr)
+			}
+		})
 	}
 }

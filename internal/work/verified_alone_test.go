@@ -703,6 +703,107 @@ func TestABranchDeletedAfterItsWorkCameToMainIsSettled(t *testing.T) {
 	}
 }
 
+// A branch deleted before the item reaches VERIFIED (so no commit was captured
+// at VERIFIED) is still settled when its deletedCommit reached main through
+// another branch; when deletedCommit is not on main, the question is raised;
+// and when the git host is unreachable, the item stays VERIFIED without a
+// false alarm and closes once the git host answers (qits-5789).
+func TestABranchDeletedBeforeVerifiedUsesDeletedCommit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		repo, step, dropState string
+		deletedCommit         string
+		onMain                []string
+		wantDone              bool
+		wantSubstr            string
+	}{
+		"single-source withdrawn, on main": {
+			repo: "repo-a", step: "JOINED", dropState: "WITHDRAWN",
+			deletedCommit: "fe7dba6", onMain: []string{"fe7dba6"},
+			wantDone: true,
+		},
+		"multi-source finalized, on main": {
+			repo: "repo-a", step: "JOINED", dropState: "FINALIZED",
+			deletedCommit: "fe7dba6", onMain: []string{"fe7dba6"},
+			wantDone: true,
+		},
+		"withdrawn wrapper, on main": {
+			repo: "wrap-a", step: "WITHDRAWN",
+			deletedCommit: "fe7dba6", onMain: []string{"fe7dba6"},
+			wantDone: true,
+		},
+		"single-source withdrawn, not on main": {
+			repo: "repo-a", step: "JOINED", dropState: "WITHDRAWN",
+			deletedCommit: "unmerged", onMain: []string{"fe7dba6"},
+			wantSubstr: "was deleted while release request `repo-a-rr-1`",
+		},
+		"single-source withdrawn, unknown deletedCommit": {
+			repo: "repo-a", step: "JOINED", dropState: "WITHDRAWN",
+			onMain:     []string{"fe7dba6"},
+			wantSubstr: "was deleted while release request `repo-a-rr-1`",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, e, _, q := alone(t, tc.repo)
+			key := tc.repo + " ticket/" + q
+			e.step(tc.step, key)
+			if tc.dropState != "" {
+				e.drop(key, tc.dropState)
+			} else {
+				delete(e.heads, key)
+			}
+			if tc.deletedCommit != "" {
+				e.deleted[key] = tc.deletedCommit
+			}
+			e.onMain = tc.onMain
+			// Move to VERIFIED after the branch was already deleted.
+			f.verify(q)
+			f.waited()
+			n := f.pass()
+			if tc.wantDone {
+				if n != 1 || f.status(q) != "DONE" || strings.Contains(strings.Join(f.said(q), "\n"), "was deleted while") ||
+					strings.Contains(strings.Join(f.said(q), "\n"), "was withdrawn and the branch is gone") {
+					t.Fatalf("closed %d, %s, said %q", n, f.status(q), f.said(q))
+				}
+				return
+			}
+			if n != 0 || f.status(q) != "VERIFIED" || !strings.Contains(strings.Join(f.said(q), "\n"), tc.wantSubstr) {
+				t.Fatalf("closed %d, %s, said %q", n, f.status(q), f.said(q))
+			}
+		})
+	}
+
+	t.Run("newer unmerged deletedCommit overrides merged item.Commits", func(t *testing.T) {
+		f, e, _, q := alone(t, "repo-a")
+		key := "repo-a ticket/" + q
+		e.commits[key], e.onMain = "c1-merged", []string{"c1-merged"}
+		f.verify(q)
+		e.drop(key, "FINALIZED")
+		e.deleted[key] = "c2-unmerged"
+		f.waited()
+		if n := f.pass(); n != 0 || f.status(q) != "VERIFIED" || !strings.Contains(strings.Join(f.said(q), "\n"), "was deleted while release request `repo-a-rr-1`") {
+			t.Fatalf("closed %d, %s, said %q", n, f.status(q), f.said(q))
+		}
+	})
+
+	t.Run("unreachable git host holds without false alarm and closes on retry", func(t *testing.T) {
+		f, e, _, q := alone(t, "repo-a")
+		key := "repo-a ticket/" + q
+		e.step("JOINED", key)
+		e.drop(key, "WITHDRAWN")
+		e.deleted[key], e.onMain = "fe7dba6", []string{"fe7dba6"}
+		e.down = []string{"contains"}
+		f.verify(q)
+		f.waited()
+		if n := f.pass(); n != 0 || f.status(q) != "VERIFIED" || strings.Contains(strings.Join(f.said(q), "\n"), "was deleted while") {
+			t.Fatalf("down: closed %d, %s, said %q", n, f.status(q), f.said(q))
+		}
+		e.down = nil
+		if n := f.pass(); n != 1 || f.status(q) != "DONE" || strings.Contains(strings.Join(f.said(q), "\n"), "was deleted while") {
+			t.Fatalf("recovered: closed %d, %s, said %q", n, f.status(q), f.said(q))
+		}
+	})
+}
+
 // The order of qits-5132: VERIFIED before qits-5420, its agent gone, its branch
 // joined another request and was deleted.
 func TestAnOldTicketWhoseBranchIsLostSaysWhyItStays(t *testing.T) {

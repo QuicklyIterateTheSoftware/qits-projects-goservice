@@ -203,7 +203,7 @@ func (n noRows) RoundTrip(r *http.Request) (*http.Response, error) {
 // The client also names the project of the branch deliveries it asks for. The
 // kit cannot send a state's param the recording does not, so the row asks without
 // one. Not bound, as the recordings hold none: a request's detail,
-// approvalState and approvalRequirements, and a delivery's version.
+// approvalState and approvalRequirements, and a delivery's version and deletedCommit.
 func releasePact(t *testing.T) contracts.ConsumerPact {
 	gm := contracts.MustReadGoldenMasters(t, anyRepository{releasegoldenmasters.FS}, "qits-release-service")
 	needed := func(base string, op contracts.Operation) (*app.NeededRequest, error) {
