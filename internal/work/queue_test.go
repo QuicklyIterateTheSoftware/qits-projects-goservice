@@ -733,13 +733,47 @@ func TestTheQueueLeavesPeoplesWorkAlone(t *testing.T) {
 		u.moved(status, nobody, person, verified, back, after)
 		u.pass()
 		want(t, u.holderOf(nobody)+u.holderOf(person)+u.holderOf(after), "")
-		want(t, u.heldUp(nobody), "work on it has begun and no agent held it last, so it is left to whoever works on it")
+		want(t, u.heldUp(nobody), "work on it has begun, but no agent held it last. The queue leaves it alone, in case somebody is still on it. "+
+			"To give it to a worker, assign it to that worker by hand")
 		want(t, u.holderOf(back)+u.holderOf(verified), "worker-1worker-1")
 	}
 	// Before that status nobody has begun.
 	u.moved("READY_FOR_DEV", nobody, person)
 	u.pass()
 	want(t, u.holderOf(nobody)+u.holderOf(person), "worker-1worker-1")
+}
+
+// What the page says of begun items: one that no agent held is left alone until
+// somebody assigns it to a worker, also to a full one, and then it is the queue's.
+func TestTheWayOutForABegunItem(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+	busy := u.item("alpha", "In work", "")
+	u.pass()
+	want(t, u.holderOf(busy), "worker-1")
+	begun := u.item("alpha", "Begun", "")
+	fresh := u.item("alpha", "Not begun", "")
+	u.moved("IMPLEMENTING", begun)
+	u.moved("READY_FOR_DEV", fresh)
+	u.pass()
+	want(t, u.heldUp(begun), "work on it has begun, but no agent held it last. The queue leaves it alone, in case somebody is still on it. "+
+		"To give it to a worker, assign it to that worker by hand")
+
+	u.hand(begun, "worker-1")
+	u.pass()
+	want(t, u.holderOf(begun)+u.heldUp(begun), "worker-1")
+
+	u.give(begun, nil)
+	u.set(u.idOf(m{"qualifiedId": begun}), "returned_at", nil) // as from before returns were marked
+	u.pass()
+	want(t, u.heldUp(begun), "")
+	notes := map[string]any{}
+	for _, e := range u.page()["next"].([]any) {
+		notes[str(e.(map[string]any), "qualifiedId")] = e.(map[string]any)["note"]
+	}
+	if len(notes) != 2 || notes[fresh] != nil || notes[begun] != "work on it has begun, and an agent held it last, so a worker goes on with it" {
+		t.Errorf("next: %v", notes)
+	}
 }
 
 // A new worker that never runs is ended by the queue, its items come back and

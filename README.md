@@ -557,7 +557,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
 - **The order**, over all projects: items with the mark of a returned one, then bugs, then priority, then the
   oldest. An item comes when nobody holds it and it is not blocked, reserved, a condition or in unmet need.
   The page names in `heldUp`, with the reason, what the queue leaves alone although it could start:
-  - past READY_FOR_DEV an item that no agent held last, by its history: somebody works on it;
+  - past READY_FOR_DEV an item that no agent held last, by its history: somebody may work on it. The way out is to
+    assign it to a worker by hand, as no status leads back. One that an agent held last is in `next`, with a note;
   - a REPORTED item until five minutes after its author last wrote it, or with a refinement room;
   - an item an agent of its own stands on;
   - one that was left to nobody three times within 24 hours, until the third is a day old: @desk hears it once.
