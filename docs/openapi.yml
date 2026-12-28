@@ -10774,7 +10774,7 @@ paths:
           the project qits lets it start refined items, which holds for the items of every project
           (`qits projects delivery --project qits` shows whether it may)."
         - "It prints the item, the mode, the phase started, the agent's branch and the assignee."
-        - "Pressing takes qits:admin, or the platform's delivery desk, which names the rule it
+        - "Pressing takes qits:admin, qits:admin-agent, or the platform's delivery desk, which names the rule it
           presses under; a plain agent is answered HTTP 403."
         - "The service refuses a status that starts no phase, a feature or a task, a blocked item,
           an item at REFINED or READY_FOR_DEV whose needs are not all met, or a project with no

@@ -334,7 +334,7 @@ func TestTheTextsAboutAdminAgents(t *testing.T) {
 		text string
 		says []string
 	}{
-		"the admin agent's guide": {AdhocAdmin, []string{"almost wherever", "only when the person asked you to", "a 403", "starting ad-hoc agents, and qits-onboarding",
+		"the admin agent's guide": {AdhocAdmin, []string{"almost wherever", "only when the person asked you to", "starting ad-hoc agents, and qits-onboarding",
 			"Never ask for the token of a forge"}},
 		"the desk's brief": {deliveryDesk, []string{"a person resolved one or commented on", `"an admin agent (<name>)"`, "not the owner's word"}},
 	} {
