@@ -85,6 +85,7 @@ func TestAVerifiedTicketIsReleasedWithoutAnAgent(t *testing.T) {
 		t.Fatalf("again: asked for %v, %s, said %q", e.posts, f.status(q), f.said(q))
 	}
 	e.step("LIVE", asked...)
+	f.waited()
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" || !slices.Equal(e.posts, asked) {
 		t.Fatalf("live: closed %d, %s, asked for %v", n, f.status(q), e.posts)
 	}
@@ -369,6 +370,7 @@ func TestAnUnreadableRepositoryHoldsTheDone(t *testing.T) {
 		t.Fatalf("said %q", all)
 	}
 	e.down = nil
+	f.waited()
 	if n := f.pass(); n != 1 {
 		t.Fatalf("readable: %q", f.said(q))
 	}
@@ -506,6 +508,7 @@ func TestUnreadableAgentsDoNotHoldTheRelease(t *testing.T) {
 		t.Fatalf("closed %d, asked for %v", n, e.posts)
 	}
 	f.workspaces().AgentsErr = nil
+	f.waited()
 	if n := f.pass(); n != 1 {
 		t.Fatalf("%s %q", f.status(q), f.said(q))
 	}
@@ -519,6 +522,7 @@ func TestATicketWithoutABranchIsDoneByThePass(t *testing.T) {
 	if f.status(q) != "VERIFIED" || last(f.said(q)) != "Nothing was left to release for this ticket. The platform moves this ticket to DONE shortly." {
 		t.Fatalf("%s %q", f.status(q), f.said(q))
 	}
+	f.waited()
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("closed %d, %s", n, f.status(q))
 	}
@@ -609,6 +613,7 @@ func TestABranchThatAddsNothingHoldsNoDone(t *testing.T) {
 		e.push("repo-a ticket/"+q+"-part", "repo-b ticket/"+q+"-part")
 		f.verify(q)
 		e.step("LIVE", "repo-a ticket/"+q)
+		f.waited()
 		f.pass()
 		if f.status(q) != want || ahead == 0 && strings.Contains(strings.Join(f.said(q), "\n"), "-part") {
 			t.Fatalf("%d ahead: %s, said %q", ahead, f.status(q), f.said(q))
@@ -674,6 +679,7 @@ func TestABranchLostOnItsRequestIsNamedOnce(t *testing.T) {
 		// As the sentence says: main's commit is pushed as that branch.
 		e.heads[key], e.commits[key] = true, "m"
 		f.env.Deps.Releases.(*releaseclient.Client).Githost = aheadHost{f.env.Deps.Githost.(oneHost), map[string]int{"ticket/" + q: 0}}
+		f.waited()
 		if n := f.pass(); n != 1 || f.status(q) != "DONE" {
 			t.Fatalf("%s, pushed again: closed %d, said %q", state, n, f.said(q))
 		}
@@ -687,6 +693,7 @@ func TestABranchDeletedAfterItsWorkCameToMainIsSettled(t *testing.T) {
 	e.commits[key], e.onMain = "c1", []string{"c1"}
 	f.verify(q)
 	e.drop(key, "FINALIZED")
+	f.waited()
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" || strings.Contains(strings.Join(f.said(q), "\n"), "was deleted while") {
 		t.Fatalf("closed %d, %s, said %q", n, f.status(q), f.said(q))
 	}
@@ -739,6 +746,7 @@ func TestAnExternalBranchHoldsTheTicket(t *testing.T) {
 				}
 				e.step("PUSHED", key)
 				over(e, key)
+				f.waited()
 				if n := f.pass(); n != 1 || f.status(q) != "DONE" || len(e.posts) != 0 {
 					t.Fatalf("%s in %s, old %v: closed %d, said %q", name, repo, old, n, f.said(q))
 				}
@@ -767,6 +775,7 @@ func TestThePassRunsSoonAfterAStart(t *testing.T) {
 	}
 	f, _, _, q := alone(t)
 	f.verify(q)
+	f.waited()
 	ctx, stop := context.WithCancel(context.Background())
 	var pass sync.WaitGroup
 	pass.Go(func() { work.Service{D: f.env.Deps}.KeepReconcilingVerified(ctx, time.Millisecond, time.Hour) })

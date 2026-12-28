@@ -48,5 +48,9 @@ func (s Service) RunDueChecks(ctx context.Context) {
 	s.keepClosingVerified(ctx, stop)
 }
 
+// RunChecks runs the loop of KeepClosingVerified until ctx ends, and calls idle
+// each time nothing runs and nothing is due.
+func (s Service) RunChecks(ctx context.Context, idle func()) { s.keepClosingVerified(ctx, idle) }
+
 // CloseAfter and HeldAgain are the times of the checks of VERIFIED tickets.
 const CloseAfter, HeldAgain, HeldTries = closeAfter, heldAgain, heldTries

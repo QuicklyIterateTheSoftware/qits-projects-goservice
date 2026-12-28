@@ -76,6 +76,7 @@ func TestAFailedReleaseKeepsTheTicketVerified(t *testing.T) {
 	svc.ReconcileVerified(context.Background())
 	stays("asked", 9, 3)
 	rel.released = app.Released{NothingToRelease: true}
+	f.waited()
 	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" || !strings.Contains(last(f.said(q)), "`wrap-rr-1`") {
 		t.Fatalf("released: closed %d, %s, %q", n, f.status(q), last(f.said(q)))
 	}
@@ -109,6 +110,7 @@ func TestUnreadableAgentsKeepTheTicketVerified(t *testing.T) {
 		t.Fatalf("%s, asked %v, said %q", f.status(q), rel.verified, said)
 	}
 	ws.AgentsErr = nil
+	f.waited()
 	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("readable: %d %v %s", n, rel.verified, f.status(q))
 	}
@@ -128,6 +130,7 @@ func TestATicketWithoutAnAgentWaitsForItsBranches(t *testing.T) {
 		t.Fatalf("%s %+v %q", f.status(q), rel.verified, f.said(q))
 	}
 	rel.released = app.Released{NothingToRelease: true}
+	f.waited()
 	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("%d %s", n, f.status(q))
 	}
@@ -147,6 +150,7 @@ func TestThePassAsksAgainForAnEpicItSaidSoOf(t *testing.T) {
 	f.set(id, "status", "VERIFYING")
 	f.move(200, q, f.admin, target("VERIFIED"))
 	rel.released = app.Released{NothingToRelease: true}
+	f.waited()
 	if n := svc.ReconcileVerified(context.Background()); n != 0 || len(rel.verified) != 2 || rel.verified[1].ItemID != id ||
 		f.status(q) != "VERIFIED" || len(f.said(q)) != 1 {
 		t.Fatalf("%d %+v %s %q", n, rel.verified, f.status(q), f.said(q))
@@ -222,6 +226,7 @@ func TestATicketWaitsForItsWorkingAgent(t *testing.T) {
 	}
 	ws.AgentsErr = nil
 	agent("OBSOLETE", "IDLE", "") // 00:56:41
+	f.waited()
 	if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("finished: closed %d, %s", n, f.status(q))
 	}
