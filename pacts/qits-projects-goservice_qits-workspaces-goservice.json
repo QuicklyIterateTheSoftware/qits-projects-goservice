@@ -113,6 +113,178 @@
         "references": {
           "qits-event": {
             "app": "qits-workspaces-goservice",
+            "event": "AgentAttentionChanged",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "agent-dialog-open"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "agentId": "00000000-0000-4000-8000-000000000001",
+          "code": "DIALOG_OPEN",
+          "projectId": "contract-qits",
+          "projectSlug": "contract-qits",
+          "since": "2026-01-01T00:00:00Z",
+          "workId": "00000000-0000-4000-8000-000000000003",
+          "workQualifiedId": "contract-00000001-9"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "AgentAttentionChanged published by agent-dialog-open to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.agentId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectSlug": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.since": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.workId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.workQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario agent-dialog-open"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-workspaces-goservice",
+            "event": "AgentAttentionChanged",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "desk-dialog-open"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "agentId": "00000000-0000-4000-8000-000000000001",
+          "agentName": "desk",
+          "code": "DIALOG_OPEN",
+          "projectId": "contract-qits",
+          "projectSlug": "contract-qits",
+          "since": "2026-01-01T00:00:00Z"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "AgentAttentionChanged published by desk-dialog-open to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.agentId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.agentName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.projectSlug": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.since": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario desk-dialog-open"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-workspaces-goservice",
             "event": "AgentObsolete",
             "listener": "projects-goservice-desk-triggers",
             "scenario": "agent-of-a-dropped-item"

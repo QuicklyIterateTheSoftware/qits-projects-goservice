@@ -236,6 +236,12 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			// occurredAt is not in the payload: the frame's time stands in.
 			{name: "AgentWaitClosed", scenario: "agent-wait-broken", triggers: []string{"wait-broken"}, exact: []string{"state"},
 				consumes: []string{"agentId", "workQualifiedId", "workId", "projectSlug", "projectId", "waitId", "state", "label", "reason"}},
+			// code is bound by value: the source acts on DIALOG_OPEN alone.
+			{name: "AgentAttentionChanged", scenario: "agent-dialog-open", triggers: []string{"dialog-open"}, exact: []string{"code"},
+				consumes: []string{"agentId", "workQualifiedId", "workId", "projectSlug", "projectId", "code", "since"}},
+			// The desk holds no work item: its line has its name.
+			{name: "AgentAttentionChanged", scenario: "desk-dialog-open", triggers: []string{"dialog-open"}, exact: []string{"code"},
+				consumes: []string{"agentId", "agentName", "projectSlug", "projectId", "code", "since"}},
 			// Neither reason, discardedBy nor occurredAt is in an AgentObsolete.
 			// The item is not known here, so no slot is offered.
 			{name: "AgentObsolete", scenario: "agent-of-a-dropped-item", publisher: workspacesPublisher,

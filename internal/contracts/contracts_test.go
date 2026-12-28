@@ -454,9 +454,5 @@ func TestOwnPacts(t *testing.T) {
 // answers a decision hangs on and those an id is read of; the other calls of those clients (a
 // file's content, the removal of a project's repositories, a work item's new state) have no row yet.
 func TestEveryCallHasAPact(t *testing.T) {
-	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t), Excluded: map[string]string{
-		// Until the golden masters of qits-workspaces in go.mod have the scenarios agent-dialog-open and
-		// desk-dialog-open: then deskPacts gets a deskEvent of each, and this goes.
-		"listener:" + desktriggers.ConsumerID + "/AgentAttentionChanged": "qits-workspaces records it from its release with qits-5596 on",
-	}})
+	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t)})
 }
