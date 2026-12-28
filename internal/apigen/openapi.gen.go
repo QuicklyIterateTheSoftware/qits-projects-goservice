@@ -4203,7 +4203,8 @@ func DeleteImage204() DeleteImageAnswer { return DeleteImageAnswer{apicall.Empty
 // DeleteImage401 answers 401. Not Authorized
 func DeleteImage401() DeleteImageAnswer { return DeleteImageAnswer{apicall.Empty(401)} }
 
-// DeleteImage403 answers 403. Neither the image's uploader nor qits:admin
+// DeleteImage403 answers 403. Neither the image's uploader nor qits:admin nor
+// qits:admin-agent
 func DeleteImage403(body Refusal) DeleteImageAnswer {
 	return DeleteImageAnswer{apicall.JSON(403, body)}
 }

@@ -163,9 +163,9 @@ func (s Service) content(ctx context.Context, id string) (store.Image, error) {
 }
 
 // mayDelete: the image's uploader, by the name a comment's author is, and
-// qits:admin delete an image.
+// qits:admin and qits:admin-agent delete an image.
 func mayDelete(c caller.Caller, m meta) bool {
-	if c.Has(caller.Admin) {
+	if c.HasAny(caller.Admin, caller.AdminAgent) {
 		return true
 	}
 	me := c.Author()
@@ -178,7 +178,7 @@ func (s Service) delete(ctx context.Context, id string) error {
 		return err
 	}
 	if !mayDelete(caller.From(ctx), m) {
-		return app.Errorf(http.StatusForbidden, "Only the image's uploader or qits:admin may delete it.")
+		return app.Errorf(http.StatusForbidden, "Only the image's uploader, qits:admin or qits:admin-agent may delete it.")
 	}
 	n, err := s.q().DeleteImage(ctx, id)
 	if err == nil && n == 0 {

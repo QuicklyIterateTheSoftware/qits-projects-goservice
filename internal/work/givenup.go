@@ -65,8 +65,8 @@ func givenUpWire(r store.GivenUpBranch, repository string) GivenUpBranch {
 		Reason: r.Reason, By: r.GivenUpByName, At: events.Raw(r.GivenUpAt)}
 }
 
-// giver is who gives up a branch: a person with qits:admin, the desk that
-// serves the item's project, the agent that holds the item itself, or the
+// giver is who gives up a branch: a person with qits:admin or an admin agent
+// (qits-5558), the desk that serves the item's project, the agent that holds the item itself, or the
 // platform's clean-up (stalebranches.go).
 type giver struct {
 	right     access.Right
@@ -81,14 +81,14 @@ type giver struct {
 func (s Service) giverOf(ctx context.Context, c caller.Caller, e store.Entity) (giver, error) {
 	var g giver
 	switch {
-	case c.Has(caller.Admin):
+	case c.HasAny(caller.Admin, caller.AdminAgent):
 		return g, nil
 	case c.IsDeskMover():
 		if !s.moverOf(ctx, c, e.ProjectID, false).deskServes(e.ProjectID) {
 			return g, errNoGiver
 		}
 		return g, nil
-	case !c.HasAny(caller.Agent, caller.AdminAgent):
+	case !c.Has(caller.Agent):
 		return g, errNoGiver
 	}
 	g.mustHold = true
@@ -111,7 +111,7 @@ func (s Service) giverOf(ctx context.Context, c caller.Caller, e store.Entity) (
 }
 
 var errNoGiver = app.Errorf(http.StatusForbidden,
-	"Only the agent that holds this item, the delivery desk of its project or a person with the admin role gives up a branch of it. Nothing was changed.")
+	"Only the agent that holds this item, the delivery desk of its project, a person with the admin role or an admin agent gives up a branch of it. Nothing was changed.")
 
 func (g giver) holds(e store.Entity) error {
 	if g.mustHold && !heldBy(e).isAgent(g.id, g.agent) {

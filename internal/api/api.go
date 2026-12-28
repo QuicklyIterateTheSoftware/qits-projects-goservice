@@ -167,7 +167,7 @@ var Routes = []Route{
 	op(apigen.OpSetWorkStatus, Admin, AdminAgent, DeskAdmin, Agent, System, Desk),
 	op(apigen.OpSetWorkBlocked, Admin, AdminAgent, DeskAdmin, Agent, System),
 	op(apigen.OpGiveUpWorkBranch, Admin, AdminAgent, Desk, Agent),
-	op(apigen.OpSweepStaleBranches, Admin, System),
+	op(apigen.OpSweepStaleBranches, Admin, AdminAgent, System),
 	op(apigen.OpGetWorkQueue, Admin, AdminAgent, DeskAdmin, System, Agent, Desk),
 	op(apigen.OpDeleteWork, Admin, AdminAgent, DeskAdmin, Agent, Desk),
 	// PitchController.
@@ -186,7 +186,7 @@ var Routes = []Route{
 	op(apigen.OpArchiveIdea, Admin, AdminAgent, DeskAdmin, Desk),
 	op(apigen.OpUnarchiveIdea, Admin, AdminAgent, DeskAdmin, Desk),
 	// ImageController (qits-5210): the image store, no Java controller. A caller bound to another
-	// project reads none of its images (404), and only the uploader and qits:admin delete one (403).
+	// project reads none of its images (404), and only the uploader, qits:admin and qits:admin-agent delete one (403).
 	op(apigen.OpAddImage, Admin, AdminAgent, DeskAdmin, Desk, Agent),
 	op(apigen.OpGetImage, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
 	op(apigen.OpGetImageContent, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),

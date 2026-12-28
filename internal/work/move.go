@@ -1005,20 +1005,21 @@ func oneLine(reason *string) bool {
 	return reason != nil && strings.TrimSpace(*reason) != "" && lineCount(*reason) <= 1
 }
 
-// requireIssueMove: who resolves an issue or makes it obsolete.
+// requireIssueMove: who resolves an issue or makes it obsolete. An admin agent
+// may what a person may (qits-5558); it is no person anywhere else.
 func requireIssueMove(c caller.Caller, target string, reason *string) error {
-	person := c.IsPerson()
+	admin := c.IsPerson() || c.Has(caller.AdminAgent)
 	switch target {
 	case lifecycle.Resolved:
-		if !person && !isDeskCaller(c) && !c.Has(caller.System) {
-			return forbidden("Only the delivery desk, a platform service or a person resolves an issue.")
+		if !admin && !isDeskCaller(c) && !c.Has(caller.System) {
+			return forbidden("Only the delivery desk, a platform service, a person or an admin agent resolves an issue.")
 		}
-		if !person && !oneLine(reason) {
+		if !admin && !oneLine(reason) {
 			return badRequest("Moving an issue to RESOLVED needs a one-line reason.")
 		}
 	case lifecycle.Obsolete:
-		if !person && !isDeskCaller(c) {
-			return forbidden("Only the delivery desk or a person makes an issue obsolete.")
+		if !admin && !isDeskCaller(c) {
+			return forbidden("Only the delivery desk, a person or an admin agent makes an issue obsolete.")
 		}
 		if !oneLine(reason) {
 			return badRequest("Moving an issue to OBSOLETE needs a one-line reason.")

@@ -445,10 +445,11 @@ func TestStatusIssuesBlocksAndNeeds(t *testing.T) {
 		return str(f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"}), "qualifiedId")
 	}
 	iq := newIssue()
-	f.refused(403, "Only the delivery desk, a platform service or a person resolves an issue.", "POST", "/work/"+iq+"/status", agent, target("RESOLVED"))
+	f.refused(403, "Only the delivery desk, a platform service, a person or an admin agent resolves an issue.", "POST", "/work/"+iq+"/status", agent, target("RESOLVED"))
 	f.refused(400, "Moving an issue to RESOLVED needs a one-line reason.", "POST", "/work/"+iq+"/status", system, target("RESOLVED"))
 	f.refused(400, "Moving an issue to RESOLVED needs a one-line reason.", "POST", "/work/"+iq+"/status", desk, map[string]any{"target": "RESOLVED", "reason": "a\nb"})
-	f.refused(403, "Only the delivery desk or a person makes an issue obsolete.", "POST", "/work/"+iq+"/status", system, target("OBSOLETE"))
+	f.refused(403, "Only the delivery desk, a person or an admin agent makes an issue obsolete.", "POST", "/work/"+iq+"/status", system, target("OBSOLETE"))
+	f.refused(403, "Only the delivery desk, a person or an admin agent makes an issue obsolete.", "POST", "/work/"+iq+"/status", agent, target("OBSOLETE"))
 	f.refused(400, "Moving an issue to OBSOLETE needs a one-line reason.", "POST", "/work/"+iq+"/status", f.admin, map[string]any{"target": "OBSOLETE", "reason": " "})
 	f.refused(409, "A issue cannot move from OPEN to DONE", "POST", "/work/"+iq+"/status", f.admin, target("DONE"))
 
@@ -474,6 +475,18 @@ func TestStatusIssuesBlocksAndNeeds(t *testing.T) {
 	f.move(200, newIssue(), system, map[string]any{"target": "RESOLVED", "reason": "Deployed."})
 	f.move(200, newIssue(), desk, map[string]any{"target": "OBSOLETE", "reason": "Gone."})
 	f.move(200, newIssue(), f.admin, target("RESOLVED"))
+
+	// An admin agent does what an admin does, and is written down as itself (qits-5558).
+	adminAgent := f.env.Idp.MintClaims(t, map[string]any{"project": f.beta, "sub": "tok-admin-agent"}, "qits:agent", "qits:admin-agent")
+	resolved := newIssue()
+	f.env.Bus.Reset()
+	f.move(200, resolved, adminAgent, map[string]any{"target": "RESOLVED", "reason": "Done."})
+	if p := f.payload(1); p["author"] != "tok-admin-agent" {
+		t.Fatalf("resolved by: %v", p)
+	}
+	f.move(200, newIssue(), adminAgent, target("RESOLVED"))
+	f.refused(400, "Moving an issue to OBSOLETE needs a one-line reason.", "POST", "/work/"+iq+"/status", adminAgent, target("OBSOLETE"))
+	f.move(200, newIssue(), adminAgent, map[string]any{"target": "OBSOLETE", "reason": "Gone."})
 
 	// A move clears an explicit block and says so; a met need is announced.
 	a := str(f.ticket("alpha", "Waits"), "qualifiedId")

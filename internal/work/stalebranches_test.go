@@ -57,6 +57,27 @@ func (s *stale) commits(tip string, ages ...time.Duration) {
 	}
 }
 
+// The platform's clean-up and an admin sweep, an admin agent as a person.
+func TestWhoSweeps(t *testing.T) {
+	s := withStale(t)
+	idp := s.env.Idp
+	for name, c := range map[string]struct {
+		bearer string
+		want   int
+	}{
+		"a person":         {s.admin, 200},
+		"an admin agent":   {idp.Mint(t, "qits:agent", "qits:admin-agent"), 200},
+		"the platform":     {s.system, 200},
+		"an agent":         {idp.Mint(t, "qits:agent"), 403},
+		"the desk":         {idp.Mint(t, "qits:agent", "qits:desk", "qits:desk-admin"), 403},
+		"the desk's admin": {idp.Mint(t, "qits:desk-admin"), 403},
+	} {
+		if code, answer := s.call("POST", "/work/stale-branches/sweep", c.bearer, m{"dryRun": true}); code != c.want {
+			t.Errorf("%s: %d %v, want %d", name, code, answer, c.want)
+		}
+	}
+}
+
 func (s *stale) sweep(body m) (int, map[string]any) {
 	s.t.Helper()
 	return s.call("POST", "/work/stale-branches/sweep", s.system, body)

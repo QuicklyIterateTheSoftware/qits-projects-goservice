@@ -456,11 +456,14 @@ func TestPatch(t *testing.T) {
 	f.refused(409, "Task "+f.name(f.idOf(task))+" is DROPPED: it was decided against, so it takes no marker. Reopen it first if the work is to be done after all.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementedAt": "2026-12-02T10:00:00Z"})
 
-	// Issues: the desk or a person edits them.
+	// Issues: the desk, a person or an admin agent edits them.
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
 	iq := str(issue, "qualifiedId")
-	f.refused(403, "Only the delivery desk or a person edits an issue.", "PATCH", "/work/"+iq, agent, map[string]any{"title": "x"})
+	const editors = "Only the delivery desk, a person or an admin agent edits an issue."
+	f.refused(403, editors, "PATCH", "/work/"+iq, agent, map[string]any{"title": "x"})
+	f.refused(403, editors, "PATCH", "/work/"+iq, f.env.Idp.Mint(t, "qits:system"), map[string]any{"title": "x"})
+	f.must(200, "PATCH", "/work/"+iq, f.env.Idp.Mint(t, "qits:agent", "qits:admin-agent"), map[string]any{"title": "Odder"})
 	desk = f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk", "qits:agent")
 	f.refused(400, "priority is not a property of an issue", "PATCH", "/work/"+iq, desk, map[string]any{"priority": 1})
 	f.refused(400, "a ISSUE requires description, and none was given", "PATCH", "/work/"+iq, desk, map[string]any{"description": nil})

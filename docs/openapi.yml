@@ -3580,7 +3580,7 @@ components:
           type: [string, "null"]
           description: "An issue's move only, written on its thread: required and\
             \ one line with OBSOLETE, and with RESOLVED from the desk or a platform\
-            \ service (qits:system); optional with RESOLVED from a person (the answer).\
+            \ service (qits:system); optional with RESOLVED from a person or an admin agent (the answer).\
             \ Refused on every other archetype."
     WorkTag:
       type: string
@@ -4876,7 +4876,7 @@ paths:
         - qits:system
     delete:
       summary: Delete one image of the image store
-      description: "Deletes the row and its bytes. Its uploader may, and qits:admin; any other caller\
+      description: "Deletes the row and its bytes. Its uploader may, and qits:admin and qits:admin-agent; any other caller\
         \ is refused with a 403. A caller bound to another project gets the 404 of an unknown id."
       operationId: deleteImage
       x-qits-action:
@@ -4884,7 +4884,7 @@ paths:
         command: images delete
         summary: "Delete an image you uploaded to the image store, bytes and all."
         notes:
-        - "Only its uploader and qits:admin delete an image."
+        - "Only its uploader, qits:admin and qits:admin-agent delete an image."
         - "A comment, dossier page or prompt that links the image shows it as missing from then on:
           nothing rewrites the links."
         - "A browser that already fetched the image may keep its copy for up to five minutes, the time
@@ -4907,7 +4907,7 @@ paths:
         "401":
           description: Not Authorized
         "403":
-          description: "Neither the image's uploader nor qits:admin"
+          description: "Neither the image's uploader nor qits:admin nor qits:admin-agent"
           content:
             application/json:
               schema:
@@ -9575,6 +9575,7 @@ paths:
       security:
       - SecurityScheme:
         - qits:admin
+        - qits:admin-agent
         - qits:system
   /projects/api/work/{qualifiedId}/given-up-branches:
     post:
@@ -9593,7 +9594,7 @@ paths:
           is kept."
         notes:
         - "Use it for a branch that holds commits nobody wants on main, so that the item can be DONE. Who may: the agent that
-          holds the item, the delivery desk of its project, a person with the admin role."
+          holds the item, the delivery desk of its project, a person with the admin role, an admin agent."
         - "--branch is the item's own branch (ticket/<item>) unless you say another one: that name with a suffix. One call gives up
           the branch in one repository."
         - "The comment on the item's thread names the kept commit and the two git commands that take the branch back. A branch
@@ -11411,7 +11412,7 @@ x-qits-action-groups:
       project, on one of any project. Any other agent credential is
       refused (HTTP 409)."
     - "An issue is one thing that a person has to do or decide. The desk creates one, and an agent
-      about an item that it holds (relatedTo); a person resolves it (see create and status). Open ones, of all projects: `qits work list
+      about an item that it holds (relatedTo); a person or an admin agent resolves it (see create and status). Open ones, of all projects: `qits work list
       --archetype ISSUE --status OPEN`. Comment with `qits work comment create`."
   work comment:
     summary: "The comment thread of a work entity: create adds a comment, update edits one, delete removes

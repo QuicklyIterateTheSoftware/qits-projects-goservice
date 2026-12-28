@@ -167,10 +167,10 @@ var finerRules = func() map[string]string {
 		{"addPitchVersion", "only the pitch's agent adds a version", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent, caller.System}},
 		{"archivePitch", "only the pitch's agent archives it without an admin's role", []string{caller.Desk, caller.Agent, caller.System}},
 		{"editWorkComment", "only the comment's author edits it", []string{caller.Admin, caller.AdminAgent, caller.DeskAdmin, caller.Agent}},
-		{"giveUpWorkBranch", "only a person with qits:admin, the item's agent and its project's desk give up a branch; nobody holds the recorded item",
-			[]string{caller.AdminAgent, caller.Agent}},
-		{"deleteImage", "only the image's uploader and qits:admin delete it; the recorded image is the seeder's",
-			[]string{caller.AdminAgent, caller.DeskAdmin, caller.Desk, caller.Agent}},
+		{"giveUpWorkBranch", "only an admin, the item's agent and its project's desk give up a branch; nobody holds the recorded item",
+			[]string{caller.Agent}},
+		{"deleteImage", "only the image's uploader and an admin delete it; the recorded image is the seeder's",
+			[]string{caller.DeskAdmin, caller.Desk, caller.Agent}},
 	} {
 		for _, role := range rule.callers {
 			out[rule.operation+" "+role] = rule.why

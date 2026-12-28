@@ -220,8 +220,8 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	if err != nil {
 		return Item{}, err
 	}
-	if cur.Archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.Has(caller.Admin) {
-		return Item{}, forbidden("Only the delivery desk or a person edits an issue.")
+	if cur.Archetype == apigen.ArchetypeIssue.String() && !isDeskCaller(c) && !c.HasAny(caller.Admin, caller.AdminAgent) {
+		return Item{}, forbidden("Only the delivery desk, a person or an admin agent edits an issue.")
 	}
 	if perr == nil && body.Has(wireInspiredBy) {
 		if err := access.RequireIdeaWriter(c); err != nil {
