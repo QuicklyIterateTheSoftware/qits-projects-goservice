@@ -69,7 +69,7 @@ func TestRender(t *testing.T) {
 	if _, err := s.Save(bg, agentdefaults.GuideKey("desk"), part, nil); err != nil {
 		t.Fatal(err)
 	}
-	if md := render(guide.Variants[2], ""); md != "# Desk\n\n## Your brief\n\nDeliver.\n" {
+	if md := render(guide.Variants[1], ""); md != "# Desk\n\n## Your brief\n\nDeliver.\n" {
 		t.Fatalf("%q", md)
 	}
 	// A blank system prompt falls back to the initial prompt; both blank is no brief.
@@ -77,7 +77,7 @@ func TestRender(t *testing.T) {
 	if _, err := s.Save(bg, agentdefaults.ProjectDelivery, desk, nil); err != nil {
 		t.Fatal(err)
 	}
-	if md := render(guide.Variants[2], ""); md != "# Desk\n" {
+	if md := render(guide.Variants[1], ""); md != "# Desk\n" {
 		t.Fatalf("%q", md)
 	}
 }
