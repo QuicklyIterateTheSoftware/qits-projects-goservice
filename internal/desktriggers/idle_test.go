@@ -87,7 +87,7 @@ func TestABusyDeskHearsAtTheEndOfItsTurn(t *testing.T) {
 	f.taking()
 	f.ends(time.Minute)
 	f.woken()
-	if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "\n- Go on.\n- Moved to VERIFIED: qits-7 (Fix)\n- Moved to VERIFIED: qits-8 (Fix)") {
+	if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "\n- Go on.\n- Moved to VERIFIED: qits-7 (\"Fix\")\n- Moved to VERIFIED: qits-8 (\"Fix\")") {
 		t.Fatal(f.p.prompts)
 	}
 }

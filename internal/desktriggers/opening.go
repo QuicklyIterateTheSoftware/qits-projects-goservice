@@ -274,7 +274,7 @@ func (r *openingReads) tag(slug string) string {
 
 // who is who did something, for the desk to read.
 func (r *openingReads) who(ctx context.Context, projectID, principal, agentID string) string {
-	return oneLine(somebody(r.work().Who(ctx, projectID, principal, agentID)), nameMax)
+	return somebody(nameOf(r.work().Who(ctx, projectID, principal, agentID)))
 }
 
 // sideBySide runs do for each of n, readsAtOnce at a time.
@@ -383,7 +383,7 @@ func (r *openingReads) held(ctx context.Context) string {
 
 // hold is why a deploy is held, and who holds it.
 func (r *openingReads) hold(ctx context.Context, h app.DeployHold) string {
-	return cmp.Or(strings.TrimSuffix(oneLine(h.Reason, detailMax), "."), "no reason given") + "; held by " + r.who(ctx, r.home.ID, h.By, h.ByAgentID)
+	return cmp.Or(quoted(h.Reason, detailMax), "no reason given") + "; held by " + r.who(ctx, r.home.ID, h.By, h.ByAgentID)
 }
 
 // startsWhen is what a held deployment waits for to start by itself.
@@ -495,7 +495,7 @@ func (r *openingReads) told(source, title string) func(context.Context) string {
 		}
 		slices.SortStableFunc(events, func(a, b store.DeskTriggerEvent) int { return b.OccurredAt.Compare(a.OccurredAt) })
 		for _, e := range events {
-			line := "- " + e.ItemRef + bracketed(oneLine(text(e.Label), detailMax))
+			line := "- " + e.ItemRef + bracketed(oneLine(text(e.Label), lineMax)) // its reason is cut already
 			if source == (approvalNeeded{}).ID() {
 				line += follows(oneLine(text(e.Cause), nameMax)) // its fold
 			}
@@ -517,7 +517,7 @@ func (r *openingReads) mentions(ctx context.Context) string {
 	list, older, err := r.work().MentionsToDesk(ctx, r.now.Add(-mentionsFor), OpeningCap)
 	p.older, p.unread = older, r.unread("the comments to @desk", err)
 	for _, m := range list {
-		p.lines = append(p.lines, "- "+m.QualifiedID+r.itemTag(m)+" ("+oneLine(m.Title, itemTitleMax)+asked(oneLine(somebody(m.By), nameMax), m.At))
+		p.lines = append(p.lines, "- "+m.QualifiedID+r.itemTag(m)+" ("+quoted(m.Title, itemTitleMax)+asked(somebody(nameOf(m.By)), m.At))
 	}
 	return p.text()
 }
@@ -611,7 +611,7 @@ func (r *openingReads) waits(ctx context.Context) string {
 		if w.ExpiresAt != nil {
 			until = "until " + events.Instant(w.ExpiresAt.Truncate(time.Second))
 		}
-		p.lines = append(p.lines, "- "+cmp.Or(oneLine(w.Label, titleMax), "a wait without a label")+" (waits on "+waitsOn(w)+", "+until+")")
+		p.lines = append(p.lines, "- "+cmp.Or(quoted(w.Label, titleMax), "a wait without a label")+" (waits on "+waitsOn(w)+", "+until+")")
 	}
 	return p.text()
 }
@@ -635,7 +635,7 @@ func (r *openingReads) blocked(ctx context.Context) string {
 	list, err := r.work().BlockedWork(ctx)
 	p.unread = r.unread("the blocked items", err)
 	for _, b := range list {
-		p.lines = append(p.lines, "- "+b.QualifiedID+r.itemTag(b)+" ("+oneLine(b.Title, itemTitleMax)+"): "+cmp.Or(oneLine(b.Reason, detailMax), "no reason given"))
+		p.lines = append(p.lines, "- "+b.QualifiedID+r.itemTag(b)+" ("+quoted(b.Title, itemTitleMax)+"): "+cmp.Or(quoted(b.Reason, detailMax), "no reason given"))
 	}
 	return p.text()
 }
@@ -645,7 +645,7 @@ func (r *openingReads) issues(ctx context.Context) string {
 	list, err := r.work().IssuesOfDesk(ctx)
 	p.unread = r.unread("the desk's issues", err)
 	for _, i := range list {
-		p.lines = append(p.lines, "- "+i.QualifiedID+r.itemTag(i)+" ("+oneLine(i.Title, itemTitleMax)+"; since "+events.Instant(i.At.Truncate(time.Second))+")")
+		p.lines = append(p.lines, "- "+i.QualifiedID+r.itemTag(i)+" ("+quoted(i.Title, itemTitleMax)+"; since "+events.Instant(i.At.Truncate(time.Second))+")")
 	}
 	return p.text()
 }

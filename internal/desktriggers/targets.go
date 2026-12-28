@@ -54,7 +54,7 @@ const (
 //     back is no line; a target that comes back UPGRADING reads "online
 //     (upgrading from X to Y)".
 //   - A disconnect while the target is in maintenance reads "offline since
-//     17:02Z: in maintenance (kernel upgrade, until 18:00Z), not an outage".
+//     17:02Z: in maintenance ("kernel upgrade", until 18:00Z), not an outage".
 //     One after the window's until, or after its end, is an outage like any
 //     other: "offline since 18:20Z".
 //   - A maintenance start or end is a line of its own; an end while the
@@ -94,6 +94,7 @@ type targetState struct {
 
 // maintenance is a target's active maintenance.
 type maintenance struct {
+	// reason is as it was given; only a label quotes it.
 	reason string
 	// until is nil when only a person ends it.
 	until *time.Time
@@ -301,11 +302,11 @@ func (c *targetConnectivity) started(frame, targetID string, e targetMaintenance
 	}
 	var detail []string
 	if m.reason != "" {
-		detail = append(detail, m.reason)
+		detail = append(detail, quoted(m.reason, detailMax))
 	}
 	who := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(e.Kind), "_", " "))
 	if by := strings.TrimSpace(e.StartedBy); by != "" {
-		who = strings.TrimSpace(who + " by " + by)
+		who = strings.TrimSpace(who + " by " + nameOf(by))
 	}
 	if who != "" {
 		detail = append(detail, who)
@@ -349,7 +350,7 @@ func (c *targetConnectivity) ended(ctx context.Context, q *store.Queries, frame,
 	}
 	how := "time ran out"
 	if by := strings.TrimSpace(e.EndedBy); by != "" {
-		how = "ended by " + by
+		how = "ended by " + nameOf(by)
 	}
 	label := "left maintenance (" + how + ")"
 	if state == stateDisconnected {
@@ -417,11 +418,11 @@ func (c *targetConnectivity) lastLine(ctx context.Context, q *store.Queries, tar
 	return text(l.Cause), l.OccurredAt, nil
 }
 
-// inMaintenance is "in maintenance (kernel upgrade, until 18:00Z)".
+// inMaintenance is `in maintenance ("kernel upgrade", until 18:00Z)`.
 func inMaintenance(m *maintenance, ref time.Time) string {
 	var parts []string
 	if m.reason != "" {
-		parts = append(parts, m.reason)
+		parts = append(parts, quoted(m.reason, detailMax))
 	}
 	if m.until != nil {
 		parts = append(parts, "until "+clock(*m.until, ref))

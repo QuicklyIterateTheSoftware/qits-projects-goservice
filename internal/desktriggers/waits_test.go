@@ -80,7 +80,7 @@ func TestALineAndTheWaitThatMatchedItsEventAreOneMessage(t *testing.T) {
 		}
 		f.reads(9*time.Second, f.matched("w-1", x))
 		f.woken()
-		f.typed(1, "\n- Turn of w-1.\n- Moved to VERIFIED: qits-7 (Fix)")
+		f.typed(1, "\n- Turn of w-1.\n- Moved to VERIFIED: qits-7 (\"Fix\")")
 		f.taking()
 		f.ends(time.Minute)
 		f.pass(time.Hour)

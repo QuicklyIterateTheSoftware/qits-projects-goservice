@@ -88,7 +88,7 @@ func TestAnIssueAnsweredByAnAdminAgent(t *testing.T) {
 		}
 	}
 	line := f.source("issue-answered").Render([]store.DeskTriggerEvent{{ItemRef: "qits-3", Label: new("T; resolved by an admin agent (red-fox)")}})
-	if len(line) != 1 || line[0] != "Issue answered: qits-3 (T), resolved by an admin agent (red-fox)" {
+	if len(line) != 1 || line[0] != "Issue answered: qits-3 (\"T\"), resolved by an admin agent (red-fox)" {
 		t.Error(line)
 	}
 }
@@ -396,8 +396,8 @@ func TestTheLines(t *testing.T) {
 	}{
 		"desk-opening":     {"r", "A", twice("Your conversation is new", "Your conversation is new")},
 		"wait":             {"w", "Timer up: 10:00Z", twice("Timer up: 10:00Z", "")},
-		"work-verified":    {"r", "A", twice("Moved to VERIFIED: r (A)", "Moved to VERIFIED: s")},
-		"issue-answered":   {"r", "A; comment from dana", []string{"Issue answered: r (A), comment from dana", "Issue answered: s"}},
+		"work-verified":    {"r", "A", twice(`Moved to VERIFIED: r ("A")`, "Moved to VERIFIED: s")},
+		"issue-answered":   {"r", "A; comment from dana", []string{`Issue answered: r ("A"), comment from dana`, "Issue answered: s"}},
 		"review-mentioned": {"r", "review thread t; edited comment from dana", []string{"Edited review comment to @desk: r, thread t, from dana", "Review comment to @desk: s"}},
 		"desk-mentioned":   {"r", "from qits-3's agent", []string{"Comment to @desk: r, from qits-3's agent", "Comment to @desk: s"}},
 		"target-oom-killed": {"target r", "the out-of-memory killer killed 1 process",
@@ -485,7 +485,7 @@ func TestApprovalNeeded(t *testing.T) {
 	f.on("ApprovalRequirementChanged", noRef)
 	got := strings.Join(f.said("p1"), "\n")
 	want := "approval-needed qits-rr-7 (waits on agent-review) fold unknown <nil>\n" +
-		"approval-needed qits-rr-7 (waits on manual-review: a person approves) fold 5eed5eed <nil>"
+		"approval-needed qits-rr-7 (waits on manual-review: \"a person approves\") fold 5eed5eed <nil>"
 	if got != want {
 		t.Fatal(got)
 	}
@@ -627,8 +627,8 @@ func TestRequestFailed(t *testing.T) {
 	got := f.said("p1")
 	want := []string{
 		"request-failed qits-rr-9 (CONFLICTED; no agent owns maintenance/bump-1) fold c0ffee00 <nil>",
-		"request-failed qits-rr-9 (FAILED: " + strings.Repeat("y", 299) + "…; its agent is gone) fold c0ffee00 <nil>",
-		"request-failed qits-rr-9 (REJECTED: build red; no agent owns it) fold c0ffee00 <nil>",
+		"request-failed qits-rr-9 (FAILED: \"" + strings.Repeat("y", 299) + "…\"; its agent is gone) fold c0ffee00 <nil>",
+		"request-failed qits-rr-9 (REJECTED: \"build red\"; no agent owns it) fold c0ffee00 <nil>",
 		"request-failed qits-rr-9 (REJECTED; no agent owns ticket/qits-5, epic/beta-1) fold c0ffee00 <nil>",
 	}
 	if !slices.Equal(got, want) {
@@ -687,7 +687,7 @@ func TestRequestFailedOfAnItemAnAgentHolds(t *testing.T) {
 		t.Helper()
 		f.on("ReleaseRequestStateChanged", stateChanged("p1", "CONFLICTED", detail, "main", branch))
 		for _, line := range f.said("p1") {
-			if strings.Contains(line, "CONFLICTED: "+detail+";") {
+			if strings.Contains(line, `CONFLICTED: "`+detail+`";`) {
 				return line
 			}
 		}
@@ -767,10 +767,10 @@ func TestRequestStalled(t *testing.T) {
 	f.on("ReleaseRequestStalled", stalled("nope", "PENDING", nil))
 	got := f.said("p1")
 	want := []string{
-		"request-stalled qits-rr-11 (FOLDED: waits) fold unknown <nil>",
+		"request-stalled qits-rr-11 (FOLDED: \"waits\") fold unknown <nil>",
 		"request-stalled qits-rr-11 (PENDING for 2h 5m) fold facade00 <nil>",
-		"request-stalled qits-rr-11 (READY for 2h 5m: " + strings.Repeat("z", 299) + "…) fold facade00 <nil>",
-		"request-stalled qits-rr-11 (RELEASED for 2h 5m: publish failed) fold facade00 <nil>",
+		"request-stalled qits-rr-11 (READY for 2h 5m: \"" + strings.Repeat("z", 299) + "…\") fold facade00 <nil>",
+		"request-stalled qits-rr-11 (RELEASED for 2h 5m: \"publish failed\") fold facade00 <nil>",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatal(strings.Join(got, "\n"))

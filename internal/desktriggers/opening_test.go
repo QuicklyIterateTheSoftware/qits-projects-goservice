@@ -224,13 +224,13 @@ func everything(t *testing.T) (*fixture, *platform) {
 	p.known["qits-dns-rr-6"] = &app.RequestState{State: "FAILED", MergedSha: "5eed5eedabc"}
 	p.known["qits-dns-rr-7"] = &app.RequestState{State: "PENDING", MergedSha: "5eed5eedabc"}
 
-	f.stored("w-told", "DELIVERED", "l1", "approval-needed", "shop-app-rr-3", "waits on manual-review: a person approves", "fold 5eed5eed", ago(5*time.Hour), nil)
+	f.stored("w-told", "DELIVERED", "l1", "approval-needed", "shop-app-rr-3", `waits on manual-review: "a person approves"`, "fold 5eed5eed", ago(5*time.Hour), nil)
 	f.stored("w-new", "OPEN", "l9", "approval-needed", "shop-app-rr-3", "waits on manual-review: found over", "fold 5eed5eed", ago(time.Hour), "resolved")
 	f.stored("w-told", "DELIVERED", "l2", "approval-needed", "shop-app-rr-3", "waits on agent-review", "fold 5eed5eed", ago(5*time.Hour), nil)
 	f.stored("w-told", "DELIVERED", "l3", "approval-needed", "qits-dns-rr-5", "waits on manual-review: moved on", "fold 5eed5eed", ago(5*time.Hour), nil)
 	f.stored("w-told", "DELIVERED", "l4", "approval-needed", "qits-gone-rr-1", "waits on manual-review: closed", "fold 5eed5eed", ago(5*time.Hour), nil)
 	f.stored("w-told", "DELIVERED", "l5", "request-failed", "qits-dns-rr-6", "FAILED: the older failure", "fold 5eed5eed", ago(6*time.Hour), nil)
-	f.stored("w-new", "OPEN", "l6", "request-failed", "qits-dns-rr-6", "FAILED: the build failed", "fold 5eed5eed", ago(time.Hour), nil)
+	f.stored("w-new", "OPEN", "l6", "request-failed", "qits-dns-rr-6", `FAILED: "the build failed"`, "fold 5eed5eed", ago(time.Hour), nil)
 	f.stored("w-told", "DELIVERED", "l7", "request-stalled", "qits-dns-rr-7", "PENDING for 3 h", "fold 5eed5eed", ago(3*time.Hour), nil)
 	f.stored("w-told", "DELIVERED", "l8", "review-mentioned", "qits-dns-rr-7", "x", "", ago(3*time.Hour), nil)
 
@@ -291,39 +291,39 @@ func everything(t *testing.T) (*fixture, *platform) {
 }
 
 const everythingOpen = `Held deployments:
-- qits-ci 2026.1208.1 (qits-ci-rr-1): the idp must be live first; held by dana; starts by itself when qits-idp-rr-3 is FINALIZED; start it with qits deployments requests approve --request dep-1
-- qits-ci (variant runner) 2026.1208.1 (qits-ci-rr-1): the idp must be live first; held by dana; starts by itself when qits-idp-rr-4, which took the place of qits-idp-rr-3, is FINALIZED; start it with qits deployments requests approve --request dep-2
-- shop-app 7 (shop-app-rr-2) [project shop]: no reason given; held by Release runner; starts by itself when toggle shop.new-cart = true; start it with qits deployments requests approve --request dep-3
+- qits-ci 2026.1208.1 (qits-ci-rr-1): "the idp must be live first."; held by dana; starts by itself when qits-idp-rr-3 is FINALIZED; start it with qits deployments requests approve --request dep-1
+- qits-ci (variant runner) 2026.1208.1 (qits-ci-rr-1): "the idp must be live first."; held by dana; starts by itself when qits-idp-rr-4, which took the place of qits-idp-rr-3, is FINALIZED; start it with qits deployments requests approve --request dep-2
+- shop-app 7 (shop-app-rr-2) [project shop]: no reason given; held by "Release runner"; starts by itself when toggle shop.new-cart = true; start it with qits deployments requests approve --request dep-3
 - qits-dns 8 (qits-ci-rr-9): its release request could not be read, so why and by whom is not known: boom; does not start by itself any more, as it waits for what cannot be met (qits-x-rr-1 is FINALIZED): it was withdrawn; start it with qits deployments requests approve --request dep-4
 - qits-old 9: its release request is not known; does not start by itself; start it with qits deployments requests approve --request dep-5
 
 Held release requests that are not released yet:
-- qits-dns-rr-5 (PENDING, not released yet): wait for the window; held by dana
+- qits-dns-rr-5 (PENDING, not released yet): "wait for the window"; held by dana
 
 Needs your approval:
-- shop-app-rr-3 [project shop] (waits on manual-review: a person approves), fold 5eed5eed
+- shop-app-rr-3 [project shop] (waits on manual-review: "a person approves"), fold 5eed5eed
 
 Release requests that failed, with no active agent told:
-- qits-dns-rr-6 (FAILED: the build failed)
+- qits-dns-rr-6 (FAILED: "the build failed")
 
 Release requests that stopped moving:
 - qits-dns-rr-7 (PENDING for 3 h)
 
 Comments to @desk without an answer:
-- shop-4 [project shop] (Sell more; from dana, 2026-12-08T08:00:00Z)
+- shop-4 [project shop] ("Sell more"; from dana, 2026-12-08T08:00:00Z)
 
 Review comments to @desk without an answer (read them with qits release-request comments --request <id> --include-read):
 - qits-dns-rr-7 (review thread thread-a; from dana, 2026-12-08T07:00:00Z)
 
 Your open waits:
-- the idp release (waits on release request qits-idp-rr-3 for FINALIZED or FAILED, until 2026-12-09T10:00:00Z)
+- "the idp release" (waits on release request qits-idp-rr-3 for FINALIZED or FAILED, until 2026-12-09T10:00:00Z)
 - a wait without a label (waits on event SCMRelease, without an end)
 
 Blocked items:
-- shop-10 [project shop] (Stuck): needs a decision
+- shop-10 [project shop] ("Stuck"): "needs a decision"
 
 Open issues you filed:
-- qits-12 (Found by the desk; since 2026-12-08T09:00:00Z)
+- qits-12 ("Found by the desk"; since 2026-12-08T09:00:00Z)
 
 Agents without a turn for 30 minutes or more: 1. List them with: qits agents list --state ACTIVE
 `
@@ -354,7 +354,7 @@ func TestTheOpeningWithNothingReadable(t *testing.T) {
 
 	// One project's requests: the other's lines stay.
 	delete(p.openErr, "shop")
-	has(t, f.opening(), "- shop-app-rr-3 [project shop] (waits on manual-review: a person approves), fold 5eed5eed\n(Incomplete, this could not be read: the release requests of qits (boom).")
+	has(t, f.opening(), "- shop-app-rr-3 [project shop] (waits on manual-review: \"a person approves\"), fold 5eed5eed\n(Incomplete, this could not be read: the release requests of qits (boom).")
 
 	// The comments of a request.
 	delete(p.openErr, "qits")
@@ -378,7 +378,7 @@ func TestTheOpeningIsBoundedInTime(t *testing.T) {
 	desktriggers.OpeningWithin(t, 2*time.Second)
 	p.hangs = true
 	began := time.Now()
-	has(t, f.opening(), "Held deployments: could not be read: it took too long.", "- shop-10 [project shop] (Stuck)")
+	has(t, f.opening(), "Held deployments: could not be read: it took too long.", `- shop-10 [project shop] ("Stuck")`)
 	if took := time.Since(began); took > 10*time.Second {
 		t.Fatal(took)
 	}
@@ -441,7 +441,7 @@ func TestTheOpeningNamesTheAgentThatAsks(t *testing.T) {
 	ws.Works = map[string]string{agent: "e-2"}
 	p.open["qits"] = []app.OpenRequest{{QualifiedID: "qits-a-rr-1", State: "PENDING", Hold: &app.DeployHold{By: "tok-x", ByAgentID: agent}},
 		{QualifiedID: "qits-a-rr-2", State: "PENDING", Hold: &app.DeployHold{By: nobody}}}
-	has(t, f.opening(), "- qits-1 (Asked; from qits-2's agent, ", "qits-a-rr-1 (PENDING, not released yet): no reason given; held by qits-2's agent\n",
+	has(t, f.opening(), "- qits-1 (\"Asked\"; from qits-2's agent, ", "qits-a-rr-1 (PENDING, not released yet): no reason given; held by qits-2's agent\n",
 		"qits-a-rr-2 (PENDING, not released yet): no reason given; held by somebody")
 }
 
@@ -529,8 +529,8 @@ func TestTheOpeningGoesFirst(t *testing.T) {
 		t.Fatal(len(f.p.prompts), f.p.prompts)
 	}
 	has(t, f.p.prompts[0], "Your conversation is new.", "Targets in maintenance: 1 (node-7)")
-	has(t, f.p.prompts[1], "qits-3 (Older)")
-	has(t, f.p.prompts[2], "qits-5 (Newer")
+	has(t, f.p.prompts[1], `qits-3 ("Older")`)
+	has(t, f.p.prompts[2], `qits-5 ("Newer"`)
 }
 
 // A message that did not get through is composed anew for the next attempt.
@@ -576,7 +576,7 @@ func TestTheOpeningCutsTitles(t *testing.T) {
 	f.exec("update entity set blocked = true, blocked_reason = 'stuck'")
 	title := strings.Repeat("ä", 79) + "…"
 	got := f.opening()
-	has(t, got, "- qits-1 ("+title+"; from dana, ", "- qits-1 ("+title+"): stuck")
+	has(t, got, `- qits-1 ("`+title+`"; from dana, `, `- qits-1 ("`+title+`"): "stuck"`)
 }
 
 // A comment to @desk is listed for 24 hours; the older ones are counted.
@@ -602,7 +602,7 @@ func TestTheOpeningListsOnlyNewComments(t *testing.T) {
 	asked("REPORTED", 72*time.Hour)
 	got := section(t, f.opening(), title)
 	t.Log(got)
-	is(t, got, title+":\n- qits-4 (Asked; from dana, 2026-12-07T10:00:00Z)\n"+
+	is(t, got, title+":\n- qits-4 (\"Asked\"; from dana, 2026-12-07T10:00:00Z)\n"+
 		"(2 older than 24 hours are not listed; most only report something. All messages: qits projects desk triggers --limit 100)")
 
 	// The cap is for the listed ones.
