@@ -6,7 +6,6 @@ package agentdefaults
 
 // checksums are the SHA-256 of every shipped text, by file under texts/.
 var checksums = map[string]string{
-	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_REFINEMENT_GUIDE.txt":    "e2fde66093d3bb745bfa5c0e56eb43118c5bd7d2a668c90c3fe83c681ce9dd00",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_DEVELOPMENT_FLOW.txt":    "9d491d17400ca56384f3088a75a83b50d6802239d7489e16a5f38563d6f912b1",
 	"DevelopmentGuideDefaults/QITS_5425_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "2b6bf3624de1dd68b5b4cfce648b658b7339d41a2c29d5c4b413dff6ecf2023b",
@@ -74,7 +73,8 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/QITS_5400_UI_BUILDER_PROMPT.txt":                "171e505c5944a390019f1d4f0f3ecdb57792d5f78ca0df0cbf6273b2ea3de2eb",
 	"AgentSurfaceDefaults/QITS_634_DELIVERY_DESK_PROMPT.txt":              "4d8b459e8007df2b5ad91cba184901c906620ba67076a6c149adfd0fad9b1673",
 	"AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt":                          "b6be57e75a30940c260498d71f78ca28533a9a371c1bacfc5a4614ad03ee3147",
-	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "6766bcf04dcd8d6b8d6020b7ea35bc8a1712ca3c3f68c97a0ab0ff347d85f5ae",
+	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
+	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "69b2ef8458c148e720c94870bb23c389aafbb225818bacd5ac1df80b8d96a934",
 	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                            "07d6dbed88ef920246e75bc96422564217e4c7943705573886df1639fa884fa2",
 	"DevelopmentGuideDefaults/DESK_GUIDE.txt":                             "9091314d0533eeeeb846e4256646aa234f3a1714a76fc907d573d3318e69f852",
 	"DevelopmentGuideDefaults/DEVELOPMENT_FLOW.txt":                       "e15b8573d7748036b156ee22ad82d6b449fc5981a1eeaa462392131fcf8b6ad8",
