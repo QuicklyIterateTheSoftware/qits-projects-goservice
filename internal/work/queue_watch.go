@@ -51,11 +51,10 @@ type queueMemory struct {
 	// Troubles are the present ones, by the worker's id and the kind.
 	Troubles map[string]trouble `json:"troubles,omitempty"`
 	// NeverRan are the workers that were ended without a turn: what they gave back
-	// says nothing of the items. NeverRanAt is when the last one was, until
-	// another worker runs; NeverRanTold, that the desk knows.
-	NeverRan     map[string]time.Time `json:"neverRan,omitempty"`
-	NeverRanAt   *time.Time           `json:"neverRanAt,omitempty"`
-	NeverRanTold bool                 `json:"neverRanTold,omitempty"`
+	// says nothing of the items. NeverRanBy is the last one of each harness, until
+	// a worker of that harness runs.
+	NeverRan   map[string]time.Time `json:"neverRan,omitempty"`
+	NeverRanBy map[string]failedRun `json:"neverRanBy,omitempty"`
 	// NotRunning are the workers that had not run or were refused when they were
 	// last seen: one that is gone since, by whoever's hand, counts as NeverRan.
 	NotRunning map[string]notRunning `json:"notRunning,omitempty"`
@@ -95,8 +94,15 @@ type still struct {
 // notRunning is a worker that does not run: SeenAt is when it was last seen so.
 // Failed: it did not start, and was not merely young.
 type notRunning struct {
-	SeenAt time.Time `json:"seenAt"`
-	Failed bool      `json:"failed,omitempty"`
+	SeenAt  time.Time `json:"seenAt"`
+	Failed  bool      `json:"failed,omitempty"`
+	Harness string    `json:"harness,omitempty"`
+}
+
+// failedRun is when a worker was ended without a turn. Told: the desk knows.
+type failedRun struct {
+	At   time.Time `json:"at"`
+	Told bool      `json:"told,omitempty"`
 }
 
 type trouble struct {
@@ -118,6 +124,9 @@ func memoryOf(raw []byte, now time.Time) queueMemory {
 	}
 	if m.NotRunning == nil {
 		m.NotRunning = map[string]notRunning{}
+	}
+	if m.NeverRanBy == nil {
+		m.NeverRanBy = map[string]failedRun{}
 	}
 	for _, x := range []*map[string]time.Time{&m.NeverRan, &m.NeedMet} {
 		if *x == nil {
@@ -141,10 +150,10 @@ func (p *queuePass) store(ctx context.Context, q *store.Queries, report apigen.W
 		delete(p.memory.NotRunning, w.ID)
 		switch started := w.State == workspaces.WorkerStarted; {
 		case started, w.StartRefusal != "":
-			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Failed: w.StartRefusal != "" || p.now.Sub(w.CreatedAt) >= neverRanAfter}
+			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Harness: harnessOf(w.Worker).String(), Failed: w.StartRefusal != "" || p.now.Sub(w.CreatedAt) >= neverRanAfter}
 		case w.State == workspaces.WorkerEnding && w.WorkingAt == nil:
 			// It is ending before its first run, so it was not given the time to fail.
-			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Failed: was.Failed}
+			p.memory.NotRunning[w.ID] = notRunning{SeenAt: p.now, Harness: harnessOf(w.Worker).String(), Failed: was.Failed}
 		}
 	}
 	raw, err := json.Marshal(struct {
@@ -244,8 +253,9 @@ func (p *queuePass) gone(context.Context) error {
 			continue
 		}
 		p.memory.NeverRan[id] = x.SeenAt
-		if at := p.memory.NeverRanAt; x.Failed && (at == nil || x.SeenAt.After(*at)) {
-			p.memory.NeverRanAt = &x.SeenAt
+		harness := harnessOf(workspaces.Worker{Harness: x.Harness}).String()
+		if last := p.memory.NeverRanBy[harness]; x.Failed && x.SeenAt.After(last.At) {
+			p.memory.NeverRanBy[harness] = failedRun{At: x.SeenAt, Told: last.Told}
 		}
 	}
 	return nil
@@ -258,13 +268,14 @@ func (p *queuePass) watch(ctx context.Context) error {
 	// One that shows life again is forgotten: its next reading is a first one.
 	p.usedBefore, p.memory.Used = p.memory.Used, map[string]used{}
 	for _, w := range p.workers {
-		if at := p.memory.NeverRanAt; at != nil && w.State == workspaces.WorkerWorking {
+		harness := harnessOf(w.Worker).String()
+		if last, failed := p.memory.NeverRanBy[harness]; failed && !last.At.IsZero() && w.State == workspaces.WorkerWorking {
 			ran := w.CreatedAt
 			if w.WorkingAt != nil {
 				ran = *w.WorkingAt
 			}
-			if ran.After(*at) {
-				p.memory.NeverRanAt, p.memory.NeverRanTold = nil, false
+			if ran.After(last.At) {
+				delete(p.memory.NeverRanBy, harness)
 			}
 		}
 		kind, since, after, why, err := p.trouble(ctx, w)
@@ -357,11 +368,11 @@ func (p *queuePass) still(ctx context.Context) error {
 }
 
 // tell writes the trouble of w to the desk, on the thread of the first open item
-// w holds, once. Of workers that never ran it hears once until one runs.
+// w holds, once. Of the workers of a harness that never ran it hears once until one runs.
 func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error {
-	key := w.ID + " " + kind
+	key, harness := w.ID+" "+kind, harnessOf(w.Worker).String()
 	t := p.memory.Troubles[key]
-	if w.open == 0 || t.Told != nil || kind == neverRan && p.memory.NeverRanTold {
+	if w.open == 0 || t.Told != nil || kind == neverRan && p.memory.NeverRanBy[harness].Told {
 		return nil
 	}
 	var first *row
@@ -381,9 +392,9 @@ func (p *queuePass) tell(ctx context.Context, w *queueWorker, kind string) error
 	}
 	text := fmt.Sprintf("The worker %s holds %d open items (%s) and does not work on them: %s. ", w.Name, w.open, strings.Join(names, ", "), w.trouble)
 	if kind == neverRan {
-		text += "The queue ends it, so its items go back to the queue, and creates the next worker an hour later, or once another one has run. " +
-			"Look why it did not run."
-		p.memory.NeverRanTold = true
+		text += "The queue ends it, so its items go back to the queue, and creates the next worker" + p.madeWith(w.Worker) +
+			" an hour later, or once another one has run. Look why it did not run."
+		p.memory.NeverRanBy[harness] = failedRun{At: p.memory.NeverRanBy[harness].At, Told: true}
 	} else {
 		text += "Take the steps of your brief for an agent that does not go on."
 	}
@@ -410,7 +421,9 @@ func (p *queuePass) tellDesk(ctx context.Context, r *row, text string) error {
 
 // endedUnrun remembers that w was ended without a turn.
 func (p *queuePass) endedUnrun(ctx context.Context, w *queueWorker) error {
-	p.memory.NeverRan[w.ID], p.memory.NeverRanAt = p.now, &p.now
+	harness := harnessOf(w.Worker).String()
+	p.memory.NeverRan[w.ID] = p.now
+	p.memory.NeverRanBy[harness] = failedRun{At: p.now, Told: p.memory.NeverRanBy[harness].Told}
 	return p.write(ctx, func(q *store.Queries) error { return p.store(ctx, q, p.before) })
 }
 

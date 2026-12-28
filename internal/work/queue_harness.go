@@ -2,9 +2,12 @@ package work
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
@@ -32,20 +35,50 @@ func harnessOf(w workspaces.Worker) apigen.AgentHarness {
 type harnessTurn struct {
 	next   string
 	passed []apigen.WorkQueuePassedOver
+	// failed: every one that is signed in failed; next is the one that is tried first again.
+	failed *failure
+}
+
+// failure is why a harness gets no worker for a while: its last one did not run.
+type failure struct {
+	why   string
+	until time.Time
 }
 
 // turnOf: the one after that of the worker created last, or the first when that
-// one is not chosen any more. unusable says why, by harness.
-func turnOf(chosen []string, workers []workspaces.Worker, unusable map[string]string) harnessTurn {
+// one is not chosen any more. unusable says why, by harness; failures too, but
+// they pass a harness over only for another one.
+func turnOf(chosen []string, workers []workspaces.Worker, unusable map[string]string, failures map[string]failure) harnessTurn {
 	from := 0
 	if len(workers) > 0 {
 		last := slices.MaxFunc(workers, func(a, b workspaces.Worker) int { return a.CreatedAt.Compare(b.CreatedAt) })
 		from = slices.Index(chosen, harnessOf(last).String()) + 1
 	}
 	out := harnessTurn{passed: []apigen.WorkQueuePassedOver{}}
+	again := ""
+	for _, h := range chosen {
+		x, failed := failures[h]
+		if _, not := unusable[h]; not {
+			continue
+		}
+		if !failed {
+			again = ""
+			break
+		}
+		if again == "" || x.until.Before(failures[again].until) {
+			again = h
+		}
+	}
+	if again != "" {
+		first := failures[again]
+		out.failed = &first
+	}
 	for i := range chosen {
 		h := chosen[(from+i)%len(chosen)]
 		why, not := unusable[h]
+		if x, failed := failures[h]; failed && !not && h != again {
+			why, not = x.why, true
+		}
 		if !not {
 			out.next = h
 			return out
@@ -68,6 +101,17 @@ func (s Service) unusable(ctx context.Context) (map[string]string, error) {
 	return out, err
 }
 
+// failures are the harnesses whose last worker did not run within the last hour.
+func (m queueMemory) failures(now time.Time) map[string]failure {
+	out := map[string]failure{}
+	for h, last := range m.NeverRanBy {
+		if until := last.At.Add(refusedFor); now.Before(until) {
+			out[h] = failure{"its last worker did not run, so it is tried again at " + instant(until), until}
+		}
+	}
+	return out
+}
+
 // workersForTurn lists the workers, with the ended ones when the last one created matters.
 func (s Service) workersForTurn(ctx context.Context, chosen []string) (workspaces.WorkerList, error) {
 	return s.D.Workers.Workers(ctx, len(chosen) > 1)
@@ -87,7 +131,12 @@ func (s Service) askTurn(ctx context.Context, chosen []string) (harnessTurn, err
 		}
 		workers = list.Workers
 	}
-	return turnOf(chosen, workers, unusable), nil
+	stored, err := s.q().GetWorkQueue(ctx)
+	if err != nil {
+		return harnessTurn{}, err
+	}
+	now := s.D.Clock()
+	return turnOf(chosen, workers, unusable, memoryOf(stored.Report, now).failures(now)), nil
 }
 
 // refusal is why no worker can be created, "" when one can.
@@ -105,19 +154,23 @@ func (t harnessTurn) refusal() string {
 	return "None of the harnesses chosen for workers is signed in: " + strings.Join(names, ", ")
 }
 
+// handCreation: two creations by hand at once take two turns, not the same one.
+var handCreation sync.Mutex
+
 func noHarness(why string) error {
 	return &app.HTTPError{Status: http.StatusConflict, Code: "NO_HARNESS_USABLE", Message: why + "."}
 }
 
 func (t harnessTurn) shown(open int, set queueSet, why string) apigen.WorkQueueNextWorker {
-	out := apigen.WorkQueueNextWorker{Harness: nil, ItemsLeft: int32(max(0, open-set.newWorkerAt)), PassedOver: t.passed, Reason: blankToNil(&why)}
-	if t.next == "" {
+	left := max(0, open-set.newWorkerAt)
+	switch {
+	case t.next == "":
 		why = t.refusal()
-		out.Reason = &why
-		return out
+	case why == "" && t.failed != nil && left == 0:
+		why = "The next worker is created at " + instant(t.failed.until) + ": the last one did not run."
 	}
-	out.Harness = enum.Ptr(apigen.ParseAgentHarness, &t.next)
-	return out
+	return apigen.WorkQueueNextWorker{Harness: enum.Ptr(apigen.ParseAgentHarness, blankToNil(&t.next)), ItemsLeft: int32(left),
+		PassedOver: t.passed, Reason: blankToNil(&why)}
 }
 
 // askHarnesses reads which harnesses can be used.
@@ -135,12 +188,28 @@ func (p *queuePass) madeWith(w workspaces.Worker) string {
 }
 
 // turn is whose turn it is as this pass knows the workers.
-func (p *queuePass) turn() harnessTurn { return turnOf(p.set.harnesses, p.listed, p.unusable) }
+func (p *queuePass) turn() harnessTurn {
+	failures := p.memory.failures(p.now)
+	for _, w := range p.workers {
+		if w.State == workspaces.WorkerWorking && w.StartRefusal != "" {
+			failures[harnessOf(w.Worker).String()] = failure{w.Name + " does not start: " + w.StartRefusal, p.now.Add(refusedFor)}
+		}
+	}
+	return turnOf(p.set.harnesses, p.listed, p.unusable, failures)
+}
 
 // comesNext is the page's nextWorker: why says what held back a worker that was due.
 func (p *queuePass) comesNext(why string) apigen.WorkQueueNextWorker {
 	if len(p.next) == 0 || len(p.inWork) > p.set.newWorkerAt {
 		why = ""
+	}
+	if why == "" && len(p.inWork) <= p.set.newWorkerAt {
+		for _, w := range p.workers {
+			if free := p.set.perWorker - w.had; free > 0 && w.takes() {
+				why = fmt.Sprintf("%s has %d of its %d items to come, so it takes the next ones first.", w.Name, free, p.set.perWorker)
+				break
+			}
+		}
 	}
 	return p.turn().shown(len(p.inWork), p.set, why)
 }

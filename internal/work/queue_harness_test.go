@@ -194,3 +194,84 @@ func TestAnOlderWorkspacesHasClaudeAlone(t *testing.T) {
 	want(t, u.harnesses(), "CLAUDE")
 	want(t, u.next(), "AGY, 1 left")
 }
+
+// A harness whose worker did not run is passed over for an hour, and the others
+// go on; only when each one failed there is a pause for all.
+func TestAHarnessThatFailedIsPassedOverForAnHour(t *testing.T) {
+	u := oneEach(t, "AGY", "CLAUDE")
+	q := u.tickets("alpha", 6)
+	fails := func(worker string) {
+		t.Helper()
+		u.after(neverRan)
+		u.pass()
+		u.ends(worker, "")
+		u.pass()
+	}
+	u.pass()
+	want(t, u.harnesses(), "AGY")
+	fails("worker-1")
+	want(t, u.harnesses(), "CLAUDE") // at once
+	failed := "AGY: its last worker did not run, so it is tried again at "
+	want(t, strings.Contains(fmt.Sprint(u.desk(q...)), "creates the next worker with Antigravity an hour later"), true)
+	u.worked("worker-2", str(u.page()["items"].([]any)[0].(map[string]any), "qualifiedId"))
+	u.pass()
+	want(t, u.harnesses(), "CLAUDE") // its run does not speak for the other one
+	want(t, strings.HasPrefix(u.next(), "CLAUDE, 1 left, "+failed), true)
+
+	// The other one fails too: the first is tried again when its hour is over, and by hand at once.
+	fails("worker-3")
+	want(t, u.harnesses(), "")
+	want(t, strings.HasPrefix(u.note(), "The last worker that did not run is gone, so the next one is created at "), true)
+	want(t, strings.HasPrefix(u.next(), "AGY, 0 left. The last worker that did not run is gone"), true)
+	u.after(45 * time.Minute)
+	u.pass()
+	want(t, u.harnesses(), "")
+	u.after(5 * time.Minute)
+	u.pass()
+	want(t, u.harnesses(), "AGY")
+	u.runs()
+	u.pass()
+	want(t, strings.HasPrefix(u.next(), "AGY, 1 left, CLAUDE: its last worker did not run"), true)
+}
+
+func TestAPersonNeedNotWaitForAHarnessThatFailed(t *testing.T) {
+	u := oneEach(t, "AGY")
+	u.tickets("alpha", 1)
+	u.pass()
+	u.after(neverRan)
+	u.pass()
+	u.ends("worker-1", "")
+	u.pass()
+	want(t, u.harnesses(), "")
+	u.sets(m{"newWorkerAt": 0, "perWorker": 2})
+	want(t, strings.Split(u.next(), " at ")[0], "AGY, 0 left. The next worker is created")
+	u.made("by hand")
+	want(t, u.harnesses(), "AGY")
+}
+
+// One that was refused after its first run holds back its own harness alone.
+func TestARefusedWorkerHoldsBackItsHarnessAlone(t *testing.T) {
+	u := oneEach(t, "AGY", "CLAUDE")
+	q := u.tickets("alpha", 4)
+	u.sets(m{"perWorker": 2, "newWorkerAt": 1})
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0])
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
+	u.pass()
+	want(t, strings.Contains(u.harnesses(), "CLAUDE"), true)
+	u.runs()
+	u.pass()
+	want(t, u.next(), "CLAUDE, 2 left, AGY: worker-1 does not start: no credentials")
+}
+
+// While a living worker has items to come, it takes the next ones, and the page says so.
+func TestALivingWorkerTakesTheNextItemsFirst(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.tickets("alpha", 3)
+	u.pass()
+	want(t, u.next(), "CLAUDE, 0 left. worker-1 has 7 of its 10 items to come, so it takes the next ones first.")
+	u.tickets("alpha", 7)
+	u.pass()
+	want(t, u.next(), "CLAUDE, 5 left")
+}

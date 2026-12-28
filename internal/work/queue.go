@@ -851,6 +851,7 @@ func (p *queuePass) create(ctx context.Context) error {
 	if len(p.inWork) > p.set.newWorkerAt {
 		return nil
 	}
+	turn := p.turn()
 	for _, w := range p.workers {
 		// One that cannot start would make a second one, and a third.
 		if w.State == workspaces.WorkerStarted {
@@ -860,13 +861,13 @@ func (p *queuePass) create(ctx context.Context) error {
 			}
 			return nil
 		}
-		if w.State == workspaces.WorkerWorking && w.StartRefusal != "" {
+		if w.State == workspaces.WorkerWorking && w.StartRefusal != "" && harnessOf(w.Worker).String() == turn.next {
 			p.note = w.Name + " does not start, so no further worker is created: " + w.StartRefusal
 			return nil
 		}
 	}
-	if at := p.memory.NeverRanAt; at != nil && p.now.Before(at.Add(refusedFor)) {
-		p.note = "The last worker that did not run is gone, so the next one is created at " + instant(at.Add(refusedFor)) + ", or once another one runs"
+	if turn.failed != nil {
+		p.note = "The last worker that did not run is gone, so the next one is created at " + instant(turn.failed.until) + ", or once another one runs"
 		return p.refill(ctx)
 	}
 	if !p.enabled {
@@ -875,7 +876,7 @@ func (p *queuePass) create(ctx context.Context) error {
 			return nil
 		}
 	}
-	if why := p.turn().refusal(); why != "" {
+	if why := turn.refusal(); why != "" {
 		p.note = why + ". So no further worker is created"
 		return p.refill(ctx)
 	}

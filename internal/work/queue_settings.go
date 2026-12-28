@@ -264,6 +264,8 @@ func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, key st
 	if err != nil {
 		return none, err
 	}
+	handCreation.Lock()
+	defer handCreation.Unlock()
 	turn, err := s.askTurn(ctx, set.harnesses)
 	if err != nil {
 		return none, err

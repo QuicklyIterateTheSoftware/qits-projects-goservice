@@ -3093,7 +3093,8 @@ type WorkQueueNextWorker struct {
 	// The harnesses whose turn it was before that one, but that cannot be used.
 	PassedOver []WorkQueuePassedOver `json:"passedOver"`
 	// Why it cannot come: no harness is usable, or it is due and something else holds it back,
-	// such as no room. Null when only itemsLeft or a lack of waiting items holds it back.
+	// such as no room; also that a living worker has items to come, which takes the next ones
+	// first. Null when only itemsLeft or a lack of waiting items holds it back.
 	Reason *string `json:"reason"`
 }
 

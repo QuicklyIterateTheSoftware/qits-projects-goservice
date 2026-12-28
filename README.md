@@ -584,7 +584,7 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   ten minutes after it was made, an hour when somebody made it by hand). Always the orderly end; people may force one.
 - **A worker that does not work** (`queue_watch.go`) gets nothing more, is named in the page's `note`, and @desk
   hears of it once, on the thread of an item it holds. The queue ends only one that has not run ten minutes after its
-  creation: nothing can be lost there. The next one is then made an hour later, or once another one has run; so too
+  creation: nothing can be lost there. The next one with that harness is then made an hour later, or once another one with it has run; so too
   when the desk ended one that was refused. The desk
   decides about the others: stopped or refused for five minutes, or open items and no sign of life for 30 minutes,
   an hour while its harness reports a turn or background work. Signs are the begin and end of a turn, a push, a
@@ -603,7 +603,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
 - **The harness** (qits-5618, `internal/work/queue_harness.go`): `harnesses` of the settings (default `CLAUDE` alone) are those of new workers,
   in the order of their turns. Next is the one after that of the worker created last, ended ones and those made by hand included; when that one is
   not chosen any more, the first. Nothing else is stored. One whose newest report says that it is not signed in is passed over; one that nobody
-  reported yet is not. When none is left no worker is created, and by hand that is a 409 `NO_HARNESS_USABLE`. A creation that is asked again
+  reported yet is not. One whose last worker did not run, or does not start, is passed over too, the former for an hour; when all that
+  are signed in failed, the queue waits for the first of them; by hand it can be made at once. When none is left no worker is created, and by hand that is a 409 `NO_HARNESS_USABLE`. A creation that is asked again
   with its key keeps its harness, and living workers keep theirs. `nextWorker` of the page says which is next, after how many items, who was
   passed over, and why one that is due does not come. The model and effort of the surface `project.agent` are for the harness it names:
   another harness runs with its own defaults (qits-workspace-godaemon).
