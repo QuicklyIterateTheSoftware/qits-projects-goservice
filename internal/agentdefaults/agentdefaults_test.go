@@ -166,7 +166,7 @@ func TestGuide(t *testing.T) {
 	}
 	rolls := GuideRollouts()
 	if len(rolls) != 7 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 11 || len(rolls[2].Previous) != 2 ||
-		len(rolls[3].Previous) != 27 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 7 ||
+		len(rolls[3].Previous) != 27 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 8 ||
 		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 7 || rolls[6].Surface != "guide.agent" {
 		t.Fatal(rolls)
 	}
@@ -174,7 +174,8 @@ func TestGuide(t *testing.T) {
 	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5423_DESK_GUIDE",
 		"QITS_4018_PREVIOUS_REFINEMENT_GUIDE", "QITS_5552_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5552_PREVIOUS_PROJECT_AGENT_GUIDE",
 		"QITS_5552_PREVIOUS_ADHOC_GUIDE", "QITS_5423_PREVIOUS_AGENT_GUIDE"} {
-		if last := rolls[i].Previous; last[len(last)-1] != guideText(name) {
+		last, now := rolls[i].Previous, forms("DevelopmentGuideDefaults", name)
+		if last[len(last)-1] != now[len(now)-1] {
 			t.Errorf("%s does not roll forward", name)
 		}
 	}
