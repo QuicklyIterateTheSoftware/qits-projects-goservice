@@ -69,6 +69,7 @@ func TestAVerifiedTicketIsReleasedWithoutAnAgent(t *testing.T) {
 	e.missed("repo-b" + b)
 	e.push("repo-b"+b+"0", "repo-b epic/"+q) // other items'
 	f.verify(q)
+	f.waited()
 	asked := []string{"repo-a" + b, "wrap-a" + b, "repo-b" + b}
 	if !slices.Equal(e.posts, asked) {
 		t.Fatalf("asked for %v, want %v", e.posts, asked)
@@ -85,7 +86,6 @@ func TestAVerifiedTicketIsReleasedWithoutAnAgent(t *testing.T) {
 		t.Fatalf("again: asked for %v, %s, said %q", e.posts, f.status(q), f.said(q))
 	}
 	e.step("LIVE", asked...)
-	f.waited()
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" || !slices.Equal(e.posts, asked) {
 		t.Fatalf("live: closed %d, %s, asked for %v", n, f.status(q), e.posts)
 	}
@@ -117,6 +117,7 @@ func TestABranchWithASuffixIsOnlyNamed(t *testing.T) {
 	f.workspaces().Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id,
 		Branches: []workspaces.Branch{{Repository: testkit.Repo("repo-b"), Branch: "ticket/" + q + "-pact"}}}}
 	f.verify(q)
+	f.waited()
 	f.pass()
 	f.pass()
 	if want := []string{"repo-a ticket/" + q, "repo-b ticket/" + q + "-pact"}; !slices.Equal(e.posts, want) {
@@ -166,6 +167,7 @@ func TestWorkPushedAfterVerifiedIsNotReleased(t *testing.T) {
 			b := " ticket/" + q
 			c.before(f, e, b)
 			f.verify(q)
+			f.waited()
 			c.after(f, e, b)
 			asked := len(e.posts)
 			f.pass()
@@ -275,6 +277,7 @@ func TestWhatHoldsAnItemHoldsItsRelease(t *testing.T) {
 				f.must(200, "PATCH", "/work/"+q, f.admin, c.set)
 				f.verify(q)
 			}
+			f.waited()
 			f.pass()
 			f.pass()
 			if all := strings.Join(f.said(q), "\n"); len(e.posts) != 0 || f.status(q) != "VERIFIED" || strings.Count(all, "The release of this ticket waits: "+c.says) != 1 {
@@ -358,6 +361,7 @@ func TestAnUnreadableRepositoryHoldsTheDone(t *testing.T) {
 	f, e, _, q := alone(t, "wrap-a")
 	e.down = []string{"beta/repo-b"}
 	f.verify(q)
+	f.waited()
 	if !slices.Equal(e.posts, []string{"wrap-a ticket/" + q}) {
 		t.Fatalf("asked for %v", e.posts)
 	}
@@ -370,7 +374,6 @@ func TestAnUnreadableRepositoryHoldsTheDone(t *testing.T) {
 		t.Fatalf("said %q", all)
 	}
 	e.down = nil
-	f.waited()
 	if n := f.pass(); n != 1 {
 		t.Fatalf("readable: %q", f.said(q))
 	}
@@ -436,6 +439,7 @@ func TestAWithdrawnRequestIsNotAskedForAgain(t *testing.T) {
 		}
 		f.store(id, "bot", "AGENT", testkit.HolderID("bot"))
 		f.verify(q)
+		f.waited()
 		if !first {
 			asked = 1
 			e.step("WITHDRAWN", b)
@@ -503,12 +507,12 @@ func TestUnreadableAgentsDoNotHoldTheRelease(t *testing.T) {
 	f, e, _, q := alone(t, "repo-a")
 	f.workspaces().AgentsErr = errors.New("down")
 	f.verify(q)
+	f.waited()
 	e.step("LIVE", "repo-a ticket/"+q)
 	if n := f.pass(); n != 0 || len(e.posts) != 1 {
 		t.Fatalf("closed %d, asked for %v", n, e.posts)
 	}
 	f.workspaces().AgentsErr = nil
-	f.waited()
 	if n := f.pass(); n != 1 {
 		t.Fatalf("%s %q", f.status(q), f.said(q))
 	}
@@ -669,6 +673,7 @@ func TestABranchLostOnItsRequestIsNamedOnce(t *testing.T) {
 		key := "repo-a ticket/" + q
 		e.commits[key] = "c1"
 		f.verify(q)
+		f.waited()
 		e.drop(key, state)
 		f.pass()
 		f.pass()
@@ -679,7 +684,6 @@ func TestABranchLostOnItsRequestIsNamedOnce(t *testing.T) {
 		// As the sentence says: main's commit is pushed as that branch.
 		e.heads[key], e.commits[key] = true, "m"
 		f.env.Deps.Releases.(*releaseclient.Client).Githost = aheadHost{f.env.Deps.Githost.(oneHost), map[string]int{"ticket/" + q: 0}}
-		f.waited()
 		if n := f.pass(); n != 1 || f.status(q) != "DONE" {
 			t.Fatalf("%s, pushed again: closed %d, said %q", state, n, f.said(q))
 		}
@@ -733,6 +737,7 @@ func TestAnExternalBranchHoldsTheTicket(t *testing.T) {
 					e.missed(key)
 					f.verify(q)
 				}
+				f.waited()
 				f.pass()
 				f.pass()
 				if all := strings.Join(f.said(q), "\n"); f.status(q) != "VERIFIED" || len(e.posts) != 0 || strings.Count(all, "external/"+q) != 1 ||
@@ -746,7 +751,6 @@ func TestAnExternalBranchHoldsTheTicket(t *testing.T) {
 				}
 				e.step("PUSHED", key)
 				over(e, key)
-				f.waited()
 				if n := f.pass(); n != 1 || f.status(q) != "DONE" || len(e.posts) != 0 {
 					t.Fatalf("%s in %s, old %v: closed %d, said %q", name, repo, old, n, f.said(q))
 				}
