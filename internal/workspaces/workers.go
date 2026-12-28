@@ -178,3 +178,33 @@ func refusedWorker(status int, body []byte) error {
 	}
 	return &WorkerRefused{Status: status, Code: e.Code, Message: e.Message}
 }
+
+// UsedTokens is the sum of all tokens that the agent used so far (qits-5566).
+func (c *Client) UsedTokens(ctx context.Context, id string) (int64, error) {
+	status, body, err := c.do(ctx, agentTimeout, http.MethodGet, "/workspaces/api/agents/"+url.PathEscape(id)+"/usage", nil)
+	switch {
+	case err != nil:
+		return 0, err
+	case status != http.StatusOK:
+		return 0, fmt.Errorf("qits-workspaces refused the usage of an agent with %d: %s", status, clip(body))
+	}
+	var answer struct {
+		Models *[]struct {
+			Input         int64 `json:"inputTokens"`
+			Output        int64 `json:"outputTokens"`
+			CacheCreation int64 `json:"cacheCreationTokens"`
+			CacheRead     int64 `json:"cacheReadTokens"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return 0, fmt.Errorf("qits-workspaces answered a usage that is unreadable: %w", err)
+	}
+	if answer.Models == nil {
+		return 0, errors.New("qits-workspaces answered no usage: " + clip(body))
+	}
+	sum := int64(0)
+	for _, m := range *answer.Models {
+		sum += m.Input + m.Output + m.CacheCreation + m.CacheRead
+	}
+	return sum, nil
+}

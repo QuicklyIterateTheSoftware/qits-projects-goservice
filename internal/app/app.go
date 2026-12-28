@@ -96,12 +96,6 @@ type Deps struct {
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
-	// EventLog is the log of qits-events; nil knows of no event.
-	EventLog interface {
-		// Last is when the newest event with that name and those key=value
-		// attributes occurred; nil for none since then.
-		Last(ctx context.Context, name string, since time.Time, attrs ...string) (*time.Time, error)
-	}
 	// Workers are the platform's workers at qits-workspaces (qits-5422); nil
 	// is none.
 	Workers interface {
@@ -112,6 +106,9 @@ type Deps struct {
 		CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int) (workspaces.Worker, error)
 		// EndWorker asks a worker to finish and go, or with force ends it at once.
 		EndWorker(ctx context.Context, id, reason string, force bool) (workspaces.Worker, error)
+		// UsedTokens is how many tokens the agent used so far. It rises within a
+		// turn too.
+		UsedTokens(ctx context.Context, id string) (int64, error)
 	}
 	// Assignees finds the users and the agents a work item can be assigned
 	// to; nil finds nobody and says so: every new assignee is a 503.

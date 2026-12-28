@@ -30,6 +30,11 @@ type Workers struct {
 	PerWorkspace []int
 	// OnCreate and OnList run before the answer.
 	OnCreate, OnList func()
+	// Tokens are what the workers used, by name; TokensErr fails the read, and
+	// TokensRead counts it.
+	Tokens     map[string]int64
+	TokensErr  error
+	TokensRead int
 	// EndErr fails EndWorker.
 	EndErr error
 	// Reasons are those of the ends asked for.
@@ -139,4 +144,20 @@ func (w *Workers) EndWorker(_ context.Context, id, reason string, force bool) (w
 		}
 	}
 	return workspaces.Worker{}, &workspaces.WorkerRefused{Status: 404, Message: "Worker not found: " + id}
+}
+
+// UsedTokens is of Tokens.
+func (w *Workers) UsedTokens(_ context.Context, id string) (int64, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.TokensRead++
+	if w.TokensErr != nil {
+		return 0, w.TokensErr
+	}
+	for _, x := range w.list {
+		if x.ID == id {
+			return w.Tokens[x.Name], nil
+		}
+	}
+	return 0, fmt.Errorf("no worker %s", id)
 }

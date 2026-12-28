@@ -30,9 +30,6 @@ const (
 	// single step of it may take that long.
 	silentAfter  = 30 * time.Minute
 	silentAtWork = time.Hour
-	// agentUsage is qits-workspaces' event of the tokens an agent used. It comes
-	// within a turn too, and nothing else does.
-	agentUsage = "AgentUsageRecorded"
 	// stillAfter is how long the items in work may stay the same while others wait
 	// for the next worker.
 	stillAfter = 12 * time.Hour
@@ -65,11 +62,22 @@ type queueMemory struct {
 	// NeedMet is when an item was last seen with a need that was met after it was
 	// given back: it goes on, so what was before does not count as going round.
 	NeedMet map[string]time.Time `json:"needMet,omitempty"`
+	// Used are the tokens of the workers without another sign of life, by the
+	// worker's id.
+	Used map[string]used `json:"used,omitempty"`
 	// Still are the items in work with their holders, and since when they are the
 	// same while others wait.
 	Still *still `json:"still,omitempty"`
 	// Others are the items that were asked about at qits-release.
 	Others map[string]others `json:"others,omitempty"`
+}
+
+// used is what a worker had used when that was first read or last seen to change.
+// Changed: it was seen to.
+type used struct {
+	Tokens  int64     `json:"tokens"`
+	At      time.Time `json:"at"`
+	Changed bool      `json:"changed,omitempty"`
 }
 
 // others is why an item is left to others who work on it, "" when nobody does,
@@ -188,16 +196,30 @@ func (p *queuePass) trouble(ctx context.Context, w *queueWorker) (kind string, s
 	if said.After(since) {
 		since = said
 	}
-	if p.now.Sub(since) >= after && p.s.D.EventLog != nil {
-		used, err := p.s.D.EventLog.Last(ctx, agentUsage, since, "agentId="+w.ID)
-		if err != nil {
-			// Unknown is not silent.
-			p.s.D.Log.Warn("whether a worker uses tokens could not be read, so it is not called silent", "worker", w.Name, "error", err)
-			return unknown, since, 0, "", nil
+	if p.now.Sub(since) < after {
+		return "", since, 0, "", nil
+	}
+	// Only the use of tokens shows life within a turn. The sum has no time, so it is
+	// compared with the one of an earlier pass, and the first counts as a sign.
+	x, known := p.usedBefore[w.ID]
+	tokens, err := p.s.D.Workers.UsedTokens(ctx, w.ID)
+	switch {
+	case err != nil:
+		if known {
+			p.memory.Used[w.ID] = x
 		}
-		if used != nil && used.After(since) {
-			since = *used
-		}
+		// Unknown is not silent.
+		p.s.D.Log.Warn("whether a worker uses tokens could not be read, so it is not called silent", "worker", w.Name, "error", err)
+		return unknown, since, 0, "", nil
+	case !known || tokens != x.Tokens:
+		x = used{Tokens: tokens, At: p.now, Changed: known}
+	}
+	p.memory.Used[w.ID] = x
+	if p.now.Sub(x.At) < after {
+		return "", since, 0, "", nil
+	}
+	if x.Changed {
+		since = x.At
 	}
 	why = "it has shown no sign of life since " + instant(since) + ": no turn, no use of tokens, no push, no comment"
 	if w.State == workspaces.WorkerEnding {
@@ -233,6 +255,8 @@ func (p *queuePass) gone(context.Context) error {
 // holds items.
 func (p *queuePass) watch(ctx context.Context) error {
 	present := map[string]bool{}
+	// One that shows life again is forgotten: its next reading is a first one.
+	p.usedBefore, p.memory.Used = p.memory.Used, map[string]used{}
 	for _, w := range p.workers {
 		if at := p.memory.NeverRanAt; at != nil && w.State == workspaces.WorkerWorking {
 			ran := w.CreatedAt

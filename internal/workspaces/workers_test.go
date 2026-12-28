@@ -73,3 +73,24 @@ func TestTheWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTheUsedTokens(t *testing.T) {
+	var reply func(http.ResponseWriter, *http.Request)
+	f := &fake{}
+	c := f.client(t, map[string]func(http.ResponseWriter, *http.Request){
+		"GET /workspaces/api/agents/{id}/usage": func(w http.ResponseWriter, r *http.Request) { reply(w, r) }})
+	reply = answer(200, `{"countedSince":null,"models":[{"model":null,"messages":9,"inputTokens":1,"outputTokens":2,"cacheCreationTokens":3,"cacheReadTokens":4},{"model":"m","messages":9,"inputTokens":10,"outputTokens":20,"cacheCreationTokens":30,"cacheReadTokens":40}]}`)
+	if got, err := c.UsedTokens(t.Context(), "a"); err != nil || got != 110 || !strings.HasPrefix(f.seen[0], "/workspaces/api/agents/a/usage") {
+		t.Fatal(got, err, f.seen)
+	}
+	reply = answer(200, `{"countedSince":null,"models":[]}`) // none yet
+	if got, err := c.UsedTokens(t.Context(), "a"); err != nil || got != 0 {
+		t.Fatal(got, err)
+	}
+	for _, r := range []func(http.ResponseWriter, *http.Request){answer(200, `{}`), answer(200, `nope`), answer(403, `no`), answer(404, `404 page not found`)} {
+		reply = r
+		if _, err := c.UsedTokens(t.Context(), "a"); err == nil {
+			t.Fatal("no error")
+		}
+	}
+}

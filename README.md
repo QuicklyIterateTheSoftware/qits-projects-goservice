@@ -587,8 +587,9 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   when the desk ended one that was refused. The desk
   decides about the others: stopped or refused for five minutes, or open items and no sign of life for 30 minutes,
   an hour while its harness reports a turn or background work. Signs are the begin and end of a turn, a push, a
-  comment or change by it on its items, a new item, and its last `AgentUsageRecorded`, which `internal/eventlog` asks
-  qits-events for only when the others are too old. A worker with an open wait of its own is not silent;
+  comment or change by it on its items, a new item, and a rise of the tokens it used, which happens within a turn too.
+  That sum is read of qits-workspaces only while the other signs are too old, and is remembered from pass to pass: the first reading counts as a
+  sign, and one that fails is no silence. A worker with an open wait of its own is not silent;
   the page shows the wait (`waitsFor`, `waitsSince`). Silent is said once two passes in a row saw it. No worker is created while one is refused or has not run.
 - **Work of others:** an item with a branch `external/<id>` or `external/<id>-…`, in whatever status and repository and a
   live branch too, is never given out; `heldUp` names the branch. One that was withdrawn or given up does not count.
@@ -940,7 +941,6 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_DEPLOYMENTS_URL` | qits-deployments' origin, asked for the held deployments. Default `https://deployments.qits.<QITS_DOMAIN>`; without either the start stops. |
-| `QITS_EVENTS_URL` | qits-events' origin, for the eventstream library and for the last use of tokens of a worker. Default `https://events.qits.<QITS_DOMAIN>`; without either the start stops, unless the eventstream is off. |
 | `QITS_PROJECTS_SYSTEM_URL` | qits-system's origin, asked for the targets and their maintenance. Default `https://system.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |

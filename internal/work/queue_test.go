@@ -24,25 +24,6 @@ type queued struct {
 	room *testkit.Leases
 	// dead: the running workers show no sign of life.
 	dead bool
-	log  usage
-}
-
-// usage is a fake log of qits-events: when a worker last used tokens.
-type usage struct {
-	at   map[string]time.Time
-	err  error
-	read int
-}
-
-func (l *usage) Last(_ context.Context, name string, since time.Time, attrs ...string) (*time.Time, error) {
-	l.read++
-	if len(attrs) != 1 || name != "AgentUsageRecorded" {
-		return nil, fmt.Errorf("asked for %s %v", name, attrs)
-	}
-	if at, ok := l.at[strings.TrimPrefix(attrs[0], "agentId=")]; l.err == nil && ok && !at.Before(since) {
-		return &at, nil
-	}
-	return nil, l.err
 }
 
 func queue(t *testing.T, mode apigen.WorkQueueMode) *queued {
@@ -50,7 +31,7 @@ func queue(t *testing.T, mode apigen.WorkQueueMode) *queued {
 	u := &queued{orphanage: o, w: &testkit.Workers{Holders: o.h, Now: o.env.Deps.Now}, room: &testkit.Leases{}}
 	u.capacity(3)
 	t.Cleanup(work.SetNewFor(0))
-	o.env.Deps.Workers, o.env.Deps.Capacity, o.env.Deps.EventLog = u.w, u.room, &u.log
+	o.env.Deps.Workers, o.env.Deps.Capacity = u.w, u.room
 	if mode != apigen.WorkQueueModeOff {
 		u.sets(m{"mode": mode.String()})
 	}
@@ -861,6 +842,8 @@ func TestAWorkerThatDoesNotWork(t *testing.T) {
 			u.pass()
 			want(t, len(u.desk(q)), 0)
 			u.after(3 * time.Minute)
+			u.pass()
+			u.after(c.after) // since the first reading of its tokens
 			for range 3 {
 				u.pass()
 			}
@@ -893,9 +876,6 @@ func TestTheSignsOfLife(t *testing.T) {
 			u.h.AddAgent(workspaces.LiveAgent{AgentID: testkit.HolderID("worker-1"), Name: "worker-1", Kind: workspaces.KindWorker,
 				Branches: []workspaces.AgentBranch{{}, {PushedAt: &at}}})
 		},
-		"use of tokens": func(u *queued, _ string, at time.Time) {
-			u.log.at = map[string]time.Time{testkit.HolderID("worker-1"): at}
-		},
 		"a comment": func(u *queued, q string, at time.Time) {
 			u.exec(`insert into entity_comment (id, entity_id, author, body, created_at, updated_at) values (gen_random_uuid()::text, $1, $2, 'x', $3, $3)`,
 				u.idOf(m{"qualifiedId": q}), testkit.HolderID("worker-1"), at)
@@ -919,9 +899,10 @@ func TestTheSignsOfLife(t *testing.T) {
 			u.pass()
 			want(t, u.note(), "")
 			want(t, len(u.desk(q)), 0)
+			want(t, u.w.TokensRead, 0)
 			u.after(3 * time.Minute)
 			u.pass()
-			u.pass()
+			u.silence()
 			want(t, len(u.desk(q)), 1)
 		})
 	}
@@ -1103,40 +1084,88 @@ func TestAWorkerThatWaitsIsNotSilent(t *testing.T) {
 	u.pass()
 	want(t, len(u.desk(q)), 0)
 	want(t, u.note(), "")
-	u.pass()
+	u.pass() // its tokens were read only once, and none is a first reading too
+	want(t, u.note(), "")
+	u.silence()
 	want(t, len(u.desk(q)), 1)
 	want(t, strings.HasSuffix(u.desk(q)[0], " Take the steps of your brief for an agent that does not go on."), true)
 }
 
-// qits-events is asked only about a worker that would be called silent.
-func TestTheUseOfTokensIsReadWhenItMatters(t *testing.T) {
+// silence lets half an hour go by after the first reading of the tokens, and makes
+// the two passes that must see it.
+func (u *queued) silence() {
+	u.t.Helper()
+	u.after(30 * time.Minute)
+	u.pass()
+	u.pass()
+}
+
+// The tokens a worker used are read only when it would be called silent. The first
+// reading has nothing to be compared with, a rise is a sign of life, also within
+// one long turn, and a failed read is no silence.
+func TestTheUseOfTokensIsASignOfLife(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.item("alpha", "One", "")
 	u.pass()
 	u.runs()
 	u.pass()
-	want(t, u.log.read, 0)
+	want(t, u.w.TokensRead, 0)
 	u.dead = true
-	u.after(time.Hour)
-	// No answer is no silence.
-	u.log.err = errors.New("down")
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.Activity = "BUSY" })
+	u.w.Tokens = map[string]int64{"worker-1": 100}
+	u.after(59 * time.Minute)
 	u.pass()
-	want(t, u.log.read, 1)
+	want(t, u.w.TokensRead, 0)
+	u.after(time.Minute)
+	for range 3 { // no answer
+		u.w.TokensErr = errors.New("down")
+		u.pass()
+		u.after(2 * time.Hour)
+	}
+	want(t, u.w.TokensRead, 3)
+	want(t, u.note(), "")
+	u.w.TokensErr = nil
+	u.pass() // the first reading
+	u.pass()
+	want(t, u.note(), "")
+	var rose time.Time
+	for i := range 10 { // one long turn
+		u.after(50 * time.Minute)
+		u.w.Tokens = map[string]int64{"worker-1": int64(101 + i)}
+		u.pass()
+		want(t, u.note(), "")
+		rose = u.now
+	}
+	// A failed read loses nothing of what is known.
+	u.after(50 * time.Minute)
+	u.w.TokensErr = errors.New("down")
+	u.pass()
+	u.w.TokensErr = nil
 	want(t, len(u.desk(q)), 0)
-	u.log.err = nil
+	u.after(9 * time.Minute)
+	u.pass()
+	want(t, len(u.desk(q)), 0)
 	u.pass()
 	u.pass()
 	want(t, len(u.desk(q)), 1)
-	// Neither is it news: the desk does not hear it again, and it gets nothing.
+	// The last rise was seen with the tenth pass.
+	want(t, strings.Contains(u.desk(q)[0], "no sign of life since "+rose.UTC().Format("2006-01-02T15:04:05Z")+": no turn, no use of tokens"), true)
+
+	// Now a failed read is no news either: the desk does not hear it again, and the
+	// worker gets nothing.
 	late := u.item("alpha", "Late", "")
-	u.log.err = errors.New("down")
+	u.w.TokensErr = errors.New("down")
 	u.pass()
 	want(t, u.holderOf(late) == "worker-1", false)
 	want(t, strings.Contains(u.note(), "worker-1: it showed no sign of life when that could last be read"), true)
-	u.log.err = nil
+	u.w.TokensErr = nil
 	u.pass()
 	u.pass()
 	want(t, len(u.desk(q)), 1)
+	// It goes on after all.
+	u.w.Tokens = map[string]int64{"worker-1": 200}
+	u.pass()
+	want(t, strings.Contains(u.note(), "worker-1"), false)
 }
 
 // A worker that does not start and is ended by force: the next comes an hour

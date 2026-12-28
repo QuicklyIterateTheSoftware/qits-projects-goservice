@@ -3,6 +3,7 @@ package contracts_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -319,6 +320,17 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 			Body: []byte(`{"force":false,"reason":"Its ten items are done."}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				_, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).EndWorker(ctx, op.Params["workerId"], "Its ten items are done.", false)
+				return err
+			}},
+		// Recorded of an agent on an item; a worker is an agent like it.
+		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a resolved workspace slot with an archived agent session",
+			OperationID: "getAgentUsage", Client: workspacesClient,
+			Consumes: []string{"models[].inputTokens", "models[].outputTokens", "models[].cacheCreationTokens", "models[].cacheReadTokens"},
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).UsedTokens(ctx, op.Params["agentId"])
+				if err == nil && got == 0 {
+					err = errors.New("no token was read")
+				}
 				return err
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("endWorker"), State: "a worker at work",

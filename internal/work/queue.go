@@ -162,6 +162,8 @@ type queuePass struct {
 	set    queueSet
 	before apigen.WorkQueue
 	memory queueMemory
+	// usedBefore are the tokens that the workers had used in earlier passes.
+	usedBefore map[string]used
 
 	enabled bool
 	// workers are those that have not ended, the oldest first.
