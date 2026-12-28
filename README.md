@@ -795,10 +795,11 @@ last thing that held it. What may have ended a hold asks for a check of the tick
 (`Deps.CheckVerifiedSoon`, in memory, one time per ticket), and a loop of its own runs what is due, four at
 once. A check is the regular pass's look at one ticket, so the rules are the same and in one place, and the
 hold on the item's release has only one of them close it; a check that finds it held comes again every 5
-seconds, 12 times at most. No check comes earlier than 10 seconds after the move to VERIFIED, as a commit
-made just before it reaches the git host some seconds later. These ask for one:
+seconds, 12 times at most. Nothing, the regular pass included, closes a ticket earlier than 10 seconds after
+its latest move to VERIFIED, as a commit made just before it reaches the git host some seconds later
+(qits-5620); what looks earlier asks for a check at that time. These ask for one:
 
-- the move to VERIFIED of a ticket without an agent that has nothing left to release;
+- the move to VERIFIED of a ticket that has nothing left to release;
 - a branch `ticket/<id>`, `external/<id>`, or one of them with `-…`, that is `LIVE` in any repository of any
   project: consumer `projects-goservice-wrapper-endings` on qits-release's `BranchDeliveryChanged`;
 - the ticket's agent that is not busy any more: consumer `projects-goservice-finished-agents` on

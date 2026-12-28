@@ -331,6 +331,7 @@ func TestARepositoryThatTheLedgerCallsByItsOldName(t *testing.T) {
 		t.Run(id, func(t *testing.T) {
 			f, e, _, q := across(t, "wrap-a")
 			f.move(200, q, f.admin, target("VERIFIED"))
+			f.waited()
 			e.step("LIVE", "wrap-a ticket/"+q)
 			e.names = map[string]string{id: "before"}
 			e.push(id + " ticket/" + q + "-x")
@@ -350,6 +351,7 @@ func TestARepositoryThatTheLedgerCallsByItsOldName(t *testing.T) {
 func TestRowsOfWhatIsDeletedHoldNothing(t *testing.T) {
 	f, e, _, q := across(t, "wrap-a")
 	f.move(200, q, f.admin, target("VERIFIED"))
+	f.waited()
 	e.step("LIVE", "wrap-a ticket/"+q)
 	for project, id := range map[string]string{"alpha": f.alpha, "beta": f.beta, "deleted": "p-deleted"} {
 		for _, branch := range []string{"ticket/" + q, "ticket/" + q + "-x"} {
@@ -387,6 +389,7 @@ func TestAnotherProjectThatCannotBeRead(t *testing.T) {
 			}
 			c.breaks(f, e)
 			f.move(200, q, f.admin, target("VERIFIED"))
+			f.waited()
 			if !slices.Contains(e.posts, "repo-a ticket/"+q) {
 				t.Fatalf("its own project waits: %v", e.posts)
 			}

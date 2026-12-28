@@ -47,6 +47,9 @@ type mover struct {
 	// adhoc is an agent a person leads from a terminal; unknown, that
 	// qits-workspaces did not say whether the caller is one (asAdhoc).
 	adhoc, unknown bool
+	// verified is the move to VERIFIED that the platform's DONE is for: a
+	// ticket moved to VERIFIED anew since is left alone (qits-5620).
+	verified *time.Time
 	// worker is one of the platform's workers (asWorker).
 	worker bool
 	// project is the desk's, the project agent's or the ad-hoc agent's; ""
@@ -673,6 +676,9 @@ func (s Service) move(ctx context.Context, archetype, id, expected, target strin
 			return err
 		}
 		if expected != "" && r.Status != expected {
+			return nil
+		}
+		if m.verified != nil && (r.ReleaseDueAt == nil || !m.verified.Equal(*r.ReleaseDueAt)) {
 			return nil
 		}
 		to, err := targetStatus(r, target)

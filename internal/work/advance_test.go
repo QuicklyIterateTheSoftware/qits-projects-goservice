@@ -271,18 +271,25 @@ func TestAVerifiedItemAsksForItsRelease(t *testing.T) {
 	if last(f.said(q)) != "Asked for the release of `ticket/"+q+"`." {
 		t.Fatalf("said %q", f.said(q))
 	}
-	// The wrapper release already ended: DONE at once.
+	// The wrapper release already ended: DONE after the wait, with an agent too (qits-5620).
+	closes := func() {
+		t.Helper()
+		verify("VERIFIED")
+		f.waited()
+		f.checks()
+		f.is(q, "DONE", "after the wait")
+	}
 	rel.released = app.Released{NothingToRelease: true}
 	rel.ending = app.WrapperEnding{Ending: "FINALIZED", QualifiedID: "qits-release-7", Version: "2026.1207.1"}
-	verify("DONE")
+	closes()
 	if got := last(f.said(q)); got != "The wrapper release request `qits-release-7` carrying `ticket/"+q+"` is **FINALIZED**: `2026.1207.1`"+
 		" reached main. The platform moves this ticket to **DONE**." {
 		t.Fatalf("finalized: %q", got)
 	}
-	// Nothing left to release: DONE at once.
+	// Nothing left to release: the same.
 	rel.ending = app.WrapperEnding{}
 	rel.released = app.Released{NothingToRelease: true}
-	verify("DONE")
+	closes()
 	if got := last(f.said(q)); got != "Nothing was left to release for this ticket, so no wrapper release request will end for it: the"+
 		" platform moves it to **DONE**." {
 		t.Fatalf("nothing: %q", got)

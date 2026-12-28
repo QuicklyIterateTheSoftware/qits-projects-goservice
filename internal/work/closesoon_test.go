@@ -27,6 +27,16 @@ func (f *fixture) clock() *clock {
 	return c
 }
 
+// waited moves the platform's clock on until a ticket that was just moved to
+// VERIFIED may be closed.
+func (f *fixture) waited() {
+	now := f.env.Deps.Now
+	if now == nil {
+		now = time.Now
+	}
+	f.env.Deps.Now = func() time.Time { return now().Add(work.CloseAfter) }
+}
+
 // checks runs the checks that are due, and those they ask for.
 func (f *fixture) checks() { work.Service{D: f.env.Deps}.RunDueChecks(context.Background()) }
 
@@ -109,6 +119,101 @@ func TestAVerifiedTicketAloneIsClosedSoon(t *testing.T) {
 	f.is(q, "VERIFIED", "a branch pushed meanwhile")
 	if got := last(f.said(q)); !strings.Contains(got, "`ticket/"+q+"`") || !strings.Contains(got, "`beta/repo-b`") {
 		t.Fatalf("said %q", got)
+	}
+}
+
+// The wait counts from the latest move to VERIFIED: the check that an earlier one
+// asked for is still due, and the regular pass comes at any time (qits-5620).
+func TestAVerifiedTicketIsClosedAfterItsLatestVerified(t *testing.T) {
+	for name, look := range map[string]func(*fixture){"check": (*fixture).checks, "pass": func(f *fixture) { f.pass() }} {
+		t.Run(name, func(t *testing.T) {
+			f, e, _, q := alone(t)
+			c := f.clock()
+			f.verify(q)
+			c.add(3 * time.Second)
+			f.move(200, q, f.admin, target("VERIFYING"))
+			c.add(5 * time.Second)
+			f.verify(q)
+			c.add(2 * time.Second) // 10 s after the first, 2 s after the second
+			look(f)
+			f.is(q, "VERIFIED", "2 s after the second VERIFIED")
+			c.add(8 * time.Second)
+			f.checks()
+			f.is(q, "DONE", "10 s after it")
+
+			f, e, _, q = alone(t)
+			c = f.clock()
+			f.verify(q)
+			c.add(8 * time.Second)
+			f.move(200, q, f.admin, target("VERIFYING"))
+			f.verify(q)
+			c.add(2 * time.Second)
+			look(f)
+			e.missed("repo-b ticket/" + q) // a commit made just before the second VERIFIED
+			c.add(8 * time.Second)
+			f.checks()
+			f.is(q, "VERIFIED", "a branch pushed meanwhile")
+		})
+	}
+}
+
+// A ticket that is moved to VERIFIED anew while its branches are read is not
+// closed over what was read before: the check comes again for the new move.
+func TestATicketVerifiedAgainWhileItIsReadIsReadAgain(t *testing.T) {
+	f, _, rel := dispatching(t)
+	rel.released = app.Released{NothingToRelease: true}
+	rel.ending = app.WrapperEnding{Ending: "NO_BRANCH"}
+	c := f.clock()
+	tk := f.ticket("alpha", "Fix it")
+	id, q := f.idOf(tk), str(tk, "qualifiedId")
+	f.set(id, "status", "VERIFIED")
+	f.set(id, "release_due_at", c.Now().Add(-work.CloseAfter))
+	rel.onAsk = sync.OnceFunc(func() { f.set(id, "release_due_at", c.Now()) })
+	f.env.Deps.CheckVerifiedSoon(id, 0)
+	f.checks()
+	f.is(q, "VERIFIED", "verified again while it was read")
+	c.add(work.CloseAfter)
+	f.checks()
+	f.is(q, "DONE", "after the wait")
+	if len(rel.verified) != 2 {
+		t.Fatalf("read %d times", len(rel.verified))
+	}
+}
+
+// A ticket moved back while its check is due stays where it is, and nothing of
+// it is looked at: the move itself leaves it alone too, so its status alone
+// would not tell.
+func TestATicketMovedBackIsNotClosed(t *testing.T) {
+	// Before the check: it does not even wait for another one that holds the ticket.
+	f, _, id, q := alone(t)
+	c := f.clock()
+	f.verify(q)
+	f.move(200, q, f.admin, target("VERIFYING"))
+	if n, err := store.New(f.env.Deps.DB).HoldItemRelease(t.Context(), store.HoldItemReleaseParams{EntityID: id, Holder: "other", Seconds: 3600}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	c.add(work.CloseAfter)
+	f.checks()
+	f.is(q, "VERIFYING", "moved back before the check")
+	if _, next := f.env.Deps.TakeVerifiedChecks(0, nil); next != nil {
+		t.Fatal("a ticket that is not VERIFIED is looked at")
+	}
+
+	// While the check begins: the move back comes with its hold on the ticket.
+	f, e, _, q := alone(t)
+	c = f.clock()
+	f.verify(q)
+	if _, err := f.env.Deps.DB.Exec(t.Context(), `create function moved_back() returns trigger language plpgsql as $$ begin
+		update entity set status = 'VERIFYING', release_due_at = null where id = new.entity_id; return new; end $$;
+		create trigger moved_back before insert on item_release for each row execute function moved_back()`); err != nil {
+		t.Fatal(err)
+	}
+	calls, said := len(e.calls), len(f.said(q))
+	c.add(work.CloseAfter)
+	f.checks()
+	f.is(q, "VERIFYING", "moved back as the check began")
+	if len(e.calls) != calls || len(f.said(q)) != said {
+		t.Fatalf("looked at %v, said %q", e.calls[calls:], f.said(q))
 	}
 }
 
@@ -294,6 +399,43 @@ func TestACheckAndThePassCloseOnce(t *testing.T) {
 	c.add(work.HeldAgain)
 	f.checks()
 	once(q, "the hold ended")
+}
+
+// A check that finds its ticket held comes again HeldTries times and no more,
+// and as often for the next one who asks.
+func TestAHeldTicketIsLookedAtAgainOnlySoOften(t *testing.T) {
+	f, _, id, q := alone(t)
+	f.set(id, "status", "VERIFIED")
+	if n, err := store.New(f.env.Deps.DB).HoldItemRelease(t.Context(), store.HoldItemReleaseParams{EntityID: id, Holder: "other", Seconds: 3600}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	c := f.clock()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var again []int // for each who asked
+	f.env.Deps.CheckVerifiedSoon(id, 0)
+	tries := 0
+	work.Service{D: f.env.Deps}.RunChecks(ctx, func() {
+		_, next := f.env.Deps.TakeVerifiedChecks(0, nil)
+		switch {
+		case next != nil && tries <= work.HeldTries:
+			if wait := next.Sub(c.Now()); wait > work.HeldAgain || wait < work.HeldAgain-time.Second {
+				t.Errorf("again after %v", wait)
+			}
+			tries++
+			c.add(work.HeldAgain)
+		case next == nil && len(again) == 0:
+			again, tries = append(again, tries), 0
+			f.env.Deps.CheckVerifiedSoon(id, 0)
+		default:
+			again = append(again, tries)
+			stop()
+		}
+	})
+	if len(again) != 2 || again[0] != work.HeldTries || again[1] != work.HeldTries {
+		t.Fatalf("looked again %v times, want %d for each who asked", again, work.HeldTries)
+	}
+	f.is(q, "VERIFIED", "held all the time")
 }
 
 // gated is a qits-release that answers when the gate is open, and counts who waits.

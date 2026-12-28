@@ -43,6 +43,7 @@ func TestAFailedReleaseKeepsTheTicketVerified(t *testing.T) {
 	}
 	rel.released = app.Released{Held: []string{"One failed."}, Failed: true}
 	verify()
+	f.waited()
 	stays("the move", 1, 1)
 	if got := last(f.said(q)); got != "One failed. "+asksAgain {
 		t.Fatalf("said %q", got)
@@ -87,6 +88,7 @@ func TestARefusedReleaseIsNamedOnce(t *testing.T) {
 	_, q, verify := verifiedTicket(f, &ws.Agents)
 	rel.released = app.Released{Held: []string{"It is archived."}}
 	verify()
+	f.waited()
 	(work.Service{D: f.env.Deps}).ReconcileVerified(context.Background())
 	if said := f.said(q); f.status(q) != "VERIFIED" || len(said) != 1 || said[0] != "It is archived." {
 		t.Fatalf("%s %q", f.status(q), said)
@@ -104,6 +106,7 @@ func TestUnreadableAgentsKeepTheTicketVerified(t *testing.T) {
 	rel.released = app.Released{NothingToRelease: true}
 	ws.AgentsErr = errors.New("a gateway's 404")
 	verify()
+	f.waited()
 	svc.ReconcileVerified(context.Background())
 	if said := f.said(q); f.status(q) != "VERIFIED" || len(rel.verified) == 0 || rel.verified[0].ReadOnly || len(said) != 1 || !strings.HasSuffix(said[0], asksAgain) {
 		t.Fatalf("%s, asked %v, said %q", f.status(q), rel.verified, said)
@@ -123,6 +126,7 @@ func TestATicketWithoutAnAgentWaitsForItsBranches(t *testing.T) {
 	f.set(id, "status", "VERIFYING")
 	rel.ending = app.WrapperEnding{Ending: "NO_BRANCH"}
 	f.move(200, q, f.admin, target("VERIFIED"))
+	f.waited()
 	svc.ReconcileVerified(context.Background())
 	if f.status(q) != "VERIFIED" || len(rel.verified) != 2 || rel.verified[0].ReadOnly || rel.verified[1].ReadOnly || !rel.verified[1].Again || len(f.said(q)) != 0 {
 		t.Fatalf("%s %+v %q", f.status(q), rel.verified, f.said(q))
@@ -147,6 +151,7 @@ func TestThePassAsksAgainForAnEpicItSaidSoOf(t *testing.T) {
 	f.set(id, "status", "VERIFYING")
 	f.move(200, q, f.admin, target("VERIFIED"))
 	rel.released = app.Released{NothingToRelease: true}
+	f.waited()
 	if n := svc.ReconcileVerified(context.Background()); n != 0 || len(rel.verified) != 2 || rel.verified[1].ItemID != id ||
 		f.status(q) != "VERIFIED" || len(f.said(q)) != 1 {
 		t.Fatalf("%d %+v %s %q", n, rel.verified, f.status(q), f.said(q))
@@ -207,6 +212,7 @@ func TestATicketWaitsForItsWorkingAgent(t *testing.T) {
 	}
 	agent("ACTIVE", "BUSY", "")
 	verify() // 00:46:18, in the agent's own turn
+	f.waited()
 	if f.status(q) != "VERIFIED" {
 		t.Fatalf("the move: %s, said %q", f.status(q), f.said(q))
 	}

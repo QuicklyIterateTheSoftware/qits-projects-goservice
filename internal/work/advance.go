@@ -444,6 +444,7 @@ const releaseTime, releaseHeldFor = 4 * time.Minute, 5 * time.Minute
 // askForRelease is deliver under the hold on the item.
 func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, again bool) bool {
 	epic, due := e.Archetype == apigen.ArchetypeEpic.String(), e.ReleaseDueAt != nil
+	early := due && s.D.Clock().Before(e.ReleaseDueAt.Add(closeAfter)) // told before the branches are read
 	requester := cmp.Or(strings.TrimSpace(by), platformRequester)
 	hold := ""
 	// The pass asks the ledger, and every repository of the git host only when
@@ -513,10 +514,10 @@ func (s Service) askForRelease(ctx context.Context, e store.Entity, by string, a
 		s.D.Log.Warn("the release of a VERIFIED item could not be asked for; the next interval asks again", "item", e.ID,
 			"held", answer.Held, "error", answer.Cause)
 	}
-	// Whoever verified an item that has no agent may still be at it: a check a
-	// few seconds later reads the branches anew (closesoon.go).
-	wait := item.alone && !again && answer.NothingToRelease && !epic
-	if wait {
+	// Whoever moved the ticket to VERIFIED may still be at it, and a commit on
+	// its way: a check closeAfter that move reads the branches anew (closesoon.go).
+	wait := early && answer.NothingToRelease && !epic
+	if wait && item.alone && !again {
 		answer.Sentence = strings.TrimSpace(answer.Sentence + " The platform moves this ticket to DONE shortly.")
 	}
 	s.sayReleased(ctx, e, answer, again, item.alone && due)
@@ -641,10 +642,14 @@ func (s Service) done(ctx context.Context, e store.Entity, sentence string) bool
 		}
 	}
 	name := platform
-	res, err := s.move(ctx, apigen.ArchetypeTicket.String(), e.ID, lifecycle.Verified, lifecycle.Done, mover{name: &name}, dropOutcome{})
-	if err != nil || res == nil {
-		if err != nil {
-			s.D.Log.Warn("a ticket's release ended but it could not be moved to DONE", "ticket", e.ID, "error", err)
+	res, err := s.move(ctx, apigen.ArchetypeTicket.String(), e.ID, lifecycle.Verified, lifecycle.Done, mover{name: &name, verified: e.ReleaseDueAt}, dropOutcome{})
+	if err != nil {
+		s.D.Log.Warn("a ticket's release ended but it could not be moved to DONE", "ticket", e.ID, "error", err)
+		return false
+	}
+	if res == nil { // moved back meanwhile, and maybe to VERIFIED again
+		if e, err = s.q().GetEntity(ctx, e.ID); err == nil {
+			s.checkSoon(e)
 		}
 		return false
 	}

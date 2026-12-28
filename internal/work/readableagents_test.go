@@ -175,6 +175,14 @@ func TestWhoseARepositoryIs(t *testing.T) {
 				rel.released = app.Released{NothingToRelease: true} // it closes once it is asked
 				f.set(id, "status", "VERIFYING")
 				f.move(200, q, f.admin, target("VERIFIED"))
+				f.waited()
+				asked := slices.Clone(rel.verified) // by the move; the pass asks again before it closes
+				closes := func(when string) {
+					t.Helper()
+					if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
+						t.Fatalf("%s%s: closed %d, %s, asked %+v, said %q", of, when, n, f.status(q), rel.verified, f.said(q))
+					}
+				}
 				if c.want == later {
 					svc.ReconcileVerified(context.Background())
 					if said := f.said(q); f.status(q) != "VERIFIED" || len(rel.verified) != 0 || len(said) != 1 ||
@@ -182,9 +190,7 @@ func TestWhoseARepositoryIs(t *testing.T) {
 						t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, said)
 					}
 					ws.Agents[0].Repository, ws.Agents[0].Branches[0].Repository = wrapper, wrapper
-					if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
-						t.Fatalf("%s: once known: closed %d, %s", of, n, f.status(q))
-					}
+					closes(", once known")
 					continue
 				}
 				if of == "the branch" && c.want == laterThere {
@@ -194,22 +200,22 @@ func TestWhoseARepositoryIs(t *testing.T) {
 						t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, said)
 					}
 					ws.Agents[0].Branches[0].Repository = wrapper
-					if n := svc.ReconcileVerified(context.Background()); n != 1 || f.status(q) != "DONE" {
-						t.Fatalf("%s: once known: closed %d, %s", of, n, f.status(q))
-					}
+					closes(", once known")
 					continue
 				}
 				if of == "the branch" && c.want == there {
-					if len(rel.verified) != 2 || f.status(q) != "DONE" || len(rel.verified[0].Branches)+len(rel.verified[0].OutOfScope) != 0 ||
-						rel.verified[1].InProject != "beta" || !slices.Equal(rel.verified[1].Branches, []app.ItemBranch{{RepositoryID: "api-b", Branch: "ticket/" + q}}) {
-						t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, f.said(q))
+					if len(asked) != 2 || f.status(q) != "VERIFIED" || len(asked[0].Branches)+len(asked[0].OutOfScope) != 0 ||
+						asked[1].InProject != "beta" || !slices.Equal(asked[1].Branches, []app.ItemBranch{{RepositoryID: "api-b", Branch: "ticket/" + q}}) {
+						t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), asked, f.said(q))
 					}
+					closes("")
 					continue
 				}
-				if len(rel.verified) != 1 || f.status(q) != "DONE" {
-					t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), rel.verified, f.said(q))
+				if len(asked) != 1 || f.status(q) != "VERIFIED" {
+					t.Fatalf("%s: %s, asked %+v, said %q", of, f.status(q), asked, f.said(q))
 				}
-				got, out := rel.verified[0], ""
+				closes("")
+				got, out := asked[0], ""
 				var in []app.ItemBranch
 				switch {
 				case of == "the agent":
@@ -285,6 +291,7 @@ func TestAnAgentThatNamesAnotherItem(t *testing.T) {
 	rel.released = app.Released{NothingToRelease: true}
 	f.set(f.idOf(tk), "status", "VERIFYING")
 	f.move(200, "alpha-1", f.admin, target("VERIFIED"))
+	f.waited()
 	work.Service{D: f.env.Deps}.ReconcileVerified(context.Background())
 	if said := last(f.said("alpha-1")); f.status("alpha-1") != "VERIFIED" || !strings.Contains(said, "the agents of this ticket could not be read") {
 		t.Fatalf("%s, said %q", f.status("alpha-1"), said)

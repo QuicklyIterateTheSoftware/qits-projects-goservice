@@ -69,6 +69,7 @@ func TestAVerifiedTicketIsReleasedWithoutAnAgent(t *testing.T) {
 	e.missed("repo-b" + b)
 	e.push("repo-b"+b+"0", "repo-b epic/"+q) // other items'
 	f.verify(q)
+	f.waited()
 	asked := []string{"repo-a" + b, "wrap-a" + b, "repo-b" + b}
 	if !slices.Equal(e.posts, asked) {
 		t.Fatalf("asked for %v, want %v", e.posts, asked)
@@ -116,6 +117,7 @@ func TestABranchWithASuffixIsOnlyNamed(t *testing.T) {
 	f.workspaces().Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id,
 		Branches: []workspaces.Branch{{Repository: testkit.Repo("repo-b"), Branch: "ticket/" + q + "-pact"}}}}
 	f.verify(q)
+	f.waited()
 	f.pass()
 	f.pass()
 	if want := []string{"repo-a ticket/" + q, "repo-b ticket/" + q + "-pact"}; !slices.Equal(e.posts, want) {
@@ -165,6 +167,7 @@ func TestWorkPushedAfterVerifiedIsNotReleased(t *testing.T) {
 			b := " ticket/" + q
 			c.before(f, e, b)
 			f.verify(q)
+			f.waited()
 			c.after(f, e, b)
 			asked := len(e.posts)
 			f.pass()
@@ -274,6 +277,7 @@ func TestWhatHoldsAnItemHoldsItsRelease(t *testing.T) {
 				f.must(200, "PATCH", "/work/"+q, f.admin, c.set)
 				f.verify(q)
 			}
+			f.waited()
 			f.pass()
 			f.pass()
 			if all := strings.Join(f.said(q), "\n"); len(e.posts) != 0 || f.status(q) != "VERIFIED" || strings.Count(all, "The release of this ticket waits: "+c.says) != 1 {
@@ -357,6 +361,7 @@ func TestAnUnreadableRepositoryHoldsTheDone(t *testing.T) {
 	f, e, _, q := alone(t, "wrap-a")
 	e.down = []string{"beta/repo-b"}
 	f.verify(q)
+	f.waited()
 	if !slices.Equal(e.posts, []string{"wrap-a ticket/" + q}) {
 		t.Fatalf("asked for %v", e.posts)
 	}
@@ -434,6 +439,7 @@ func TestAWithdrawnRequestIsNotAskedForAgain(t *testing.T) {
 		}
 		f.store(id, "bot", "AGENT", testkit.HolderID("bot"))
 		f.verify(q)
+		f.waited()
 		if !first {
 			asked = 1
 			e.step("WITHDRAWN", b)
@@ -501,6 +507,7 @@ func TestUnreadableAgentsDoNotHoldTheRelease(t *testing.T) {
 	f, e, _, q := alone(t, "repo-a")
 	f.workspaces().AgentsErr = errors.New("down")
 	f.verify(q)
+	f.waited()
 	e.step("LIVE", "repo-a ticket/"+q)
 	if n := f.pass(); n != 0 || len(e.posts) != 1 {
 		t.Fatalf("closed %d, asked for %v", n, e.posts)
@@ -519,6 +526,7 @@ func TestATicketWithoutABranchIsDoneByThePass(t *testing.T) {
 	if f.status(q) != "VERIFIED" || last(f.said(q)) != "Nothing was left to release for this ticket. The platform moves this ticket to DONE shortly." {
 		t.Fatalf("%s %q", f.status(q), f.said(q))
 	}
+	f.waited()
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" {
 		t.Fatalf("closed %d, %s", n, f.status(q))
 	}
@@ -609,6 +617,7 @@ func TestABranchThatAddsNothingHoldsNoDone(t *testing.T) {
 		e.push("repo-a ticket/"+q+"-part", "repo-b ticket/"+q+"-part")
 		f.verify(q)
 		e.step("LIVE", "repo-a ticket/"+q)
+		f.waited()
 		f.pass()
 		if f.status(q) != want || ahead == 0 && strings.Contains(strings.Join(f.said(q), "\n"), "-part") {
 			t.Fatalf("%d ahead: %s, said %q", ahead, f.status(q), f.said(q))
@@ -664,6 +673,7 @@ func TestABranchLostOnItsRequestIsNamedOnce(t *testing.T) {
 		key := "repo-a ticket/" + q
 		e.commits[key] = "c1"
 		f.verify(q)
+		f.waited()
 		e.drop(key, state)
 		f.pass()
 		f.pass()
@@ -687,6 +697,7 @@ func TestABranchDeletedAfterItsWorkCameToMainIsSettled(t *testing.T) {
 	e.commits[key], e.onMain = "c1", []string{"c1"}
 	f.verify(q)
 	e.drop(key, "FINALIZED")
+	f.waited()
 	if n := f.pass(); n != 1 || f.status(q) != "DONE" || strings.Contains(strings.Join(f.said(q), "\n"), "was deleted while") {
 		t.Fatalf("closed %d, %s, said %q", n, f.status(q), f.said(q))
 	}
@@ -726,6 +737,7 @@ func TestAnExternalBranchHoldsTheTicket(t *testing.T) {
 					e.missed(key)
 					f.verify(q)
 				}
+				f.waited()
 				f.pass()
 				f.pass()
 				if all := strings.Join(f.said(q), "\n"); f.status(q) != "VERIFIED" || len(e.posts) != 0 || strings.Count(all, "external/"+q) != 1 ||
@@ -767,6 +779,7 @@ func TestThePassRunsSoonAfterAStart(t *testing.T) {
 	}
 	f, _, _, q := alone(t)
 	f.verify(q)
+	f.waited()
 	ctx, stop := context.WithCancel(context.Background())
 	var pass sync.WaitGroup
 	pass.Go(func() { work.Service{D: f.env.Deps}.KeepReconcilingVerified(ctx, time.Millisecond, time.Hour) })
