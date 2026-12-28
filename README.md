@@ -625,7 +625,7 @@ A worker schedules a REFINED item it holds while the project `qits` sets `front_
   placement node as many containers as its free memory holds, so a target is never counted twice), REFINED with `start_refined` of `qits` off 409, whichever
   project the item is in), an issue, a feature or task, REFINED, a block, the
   `reserved for human` and `condition` tags, a person's claim, unmet needs, no phase left. A FLOW
-  press of a person (or of the desk under that `start_refined`) at REFINED schedules the item first. The
+  press of a person or an admin agent (or of the desk under that `start_refined`) at REFINED schedules the item first. The
   press records FLOW or PHASE and the pre-approval, moves the item into the status its phase runs
   in, asks qits-workspaces for the agent, assigns the item to it (by the agent's id; its name is the
   item's qualified id) and says so on the thread.
@@ -894,6 +894,10 @@ No new table: the dispatch columns of `entity` are in `V0003__work.sql` and copy
   - It **schedules** an item it holds as an agent of the item's project does: an ad-hoc agent always, a
     project agent while the item's project sets `start_refined`.
   - A `named-agent` is known by its token's subject in every project and pitches in every project.
+- **An admin agent** (`qits:admin-agent`) is the equal of a person with `qits:admin` (owner, 2026-12-27, qits-5558;
+  `mover.adminAgent`): it schedules any item, its own too, closes a parent or a condition to DONE, settles and edits
+  issues, gives up branches and deletes images, in every project. Every record names it by its token's subject, as it
+  names any agent, and a pre-approval it gave is shown as "An admin agent".
 - **The platform's UI builder** (qits-5404) works on the screens of every project with a token whose `project` claim
   is the id of `qits` (`caller.IsPlatformNamedAgent`): `qits:agent` without a wider role and without
   `qits:desk` and `qits:desk-admin`, of the `context_kind` `named-agent`. In every project it reads, comments, adds

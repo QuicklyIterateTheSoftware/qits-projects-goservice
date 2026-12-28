@@ -241,10 +241,11 @@ func (s Service) scheduleOnItsPreApproval(ctx context.Context, e store.Entity, b
 	case *e.PreApprovedBy == deskPreApproval:
 		s.scheduleOnTheDeskPreApproval(ctx, e, by)
 	default:
-		person := *e.PreApprovedBy
-		s.scheduleAs(ctx, e, mover{name: &person, person: true}, person,
+		approver := *e.PreApprovedBy
+		agent := isAgentToken(approver)
+		s.scheduleAs(ctx, e, mover{name: &approver, person: !agent, adminAgent: agent}, approver,
 			func(refusal string) string {
-				return s.personShown(ctx, person) + " pre-approved scheduling this " + strings.ToLower(e.Archetype) +
+				return s.approverShown(ctx, approver) + " pre-approved scheduling this " + strings.ToLower(e.Archetype) +
 					", but the platform could not schedule it: " + refusal + ". It stays REFINED. Once that is fixed, a" +
 					" person can schedule it (READY_FOR_DEV), or press Dispatch."
 			}, by)

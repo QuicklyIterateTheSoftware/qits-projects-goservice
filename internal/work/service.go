@@ -150,6 +150,21 @@ func (s Service) personShown(ctx context.Context, principal string) string {
 	return "A person"
 }
 
+// isAgentToken: principal is the subject of a token that qits-idp commissioned,
+// so an agent's and no person's.
+func isAgentToken(principal string) bool {
+	return strings.HasPrefix(principal, "tok-") || strings.HasPrefix(principal, "dyn-")
+}
+
+// approverShown is how a text names who pre-approved an item, of whom only the
+// principal is stored: a person as personShown, an admin agent as one.
+func (s Service) approverShown(ctx context.Context, principal string) string {
+	if isAgentToken(principal) {
+		return "An admin agent"
+	}
+	return s.personShown(ctx, principal)
+}
+
 // auditRoot is the id the audit keys a row by: the row itself for a root,
 // the topmost ancestor (the epic) for a feature or a task.
 func auditRoot(ctx context.Context, q *store.Queries, id string) (string, error) {

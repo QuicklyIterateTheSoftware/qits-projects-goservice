@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -98,7 +99,7 @@ func TestStatusWalksAnEpicAndCarriesItsPlan(t *testing.T) {
 	f.refused(409, "Feature "+f.name(f.idOf(feat))+" is not scheduled on its own: its epic "+f.name(eid)+
 		" is REFINED — schedule the epic, and its move to READY_FOR_DEV carries the feature with it.",
 		"POST", "/work/"+fq+"/status", f.admin, target("READY_FOR_DEV"))
-	f.refused(409, "Epic "+f.name(eid)+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person;"+
+	f.refused(409, "Epic "+f.name(eid)+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent;"+
 		" test-subject is a machine credential — a person schedules it from the board, the Schedule tab or their own qits CLI, or an ad-hoc agent it is assigned to does",
 		"POST", "/work/alpha-1/status", machine, target("READY_FOR_DEV"))
 	f.move(200, "alpha-1", f.admin, target("READY_FOR_DEV"))
@@ -243,8 +244,8 @@ func TestStatusRolesAndRules(t *testing.T) {
 
 	// A condition closes straight to DONE, by a person or its desk.
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"tags": []string{"CONDITION"}})
-	f.refused(409, "Ticket "+f.name(tid)+" cannot move to DONE: CONDITION_MET: closing a condition to DONE needs a person or the delivery desk;"+
-		" test-subject is neither — ask the desk with an @desk comment", "POST", "/work/alpha-2/status", agent, target("DONE"))
+	f.refused(409, "Ticket "+f.name(tid)+" cannot move to DONE: CONDITION_MET: closing a condition to DONE needs a person, an admin agent or the delivery desk;"+
+		" test-subject is none of them — ask the desk with an @desk comment", "POST", "/work/alpha-2/status", agent, target("DONE"))
 	f.move(200, "alpha-2", f.admin, target("DONE"))
 	f.refused(409, "A ticket cannot move from DONE to DONE: DONE is final and has no exits — a follow-up is a new ticket or epic, which may refer to the done one",
 		"POST", "/work/alpha-2/status", f.admin, target("DONE"))
@@ -257,8 +258,8 @@ func TestStatusRolesAndRules(t *testing.T) {
 	f.must(200, "PATCH", "/work/alpha-1", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 	f.move(200, "alpha-1", agent, target("REFINED"))
 	f.refused(409, "A task cannot move from REFINED to DONE", "POST", "/work/"+str(task, "qualifiedId")+"/status", f.admin, target("DONE"))
-	f.refused(409, "Feature "+f.name(fid)+" cannot move to DONE: CHILDREN_CLOSED: closing to DONE needs a person or the delivery desk; test-subject is neither"+
-		" — a person closes it from the board or their own qits CLI, or the delivery desk does; a child is not closed yet: "+
+	f.refused(409, "Feature "+f.name(fid)+" cannot move to DONE: CHILDREN_CLOSED: closing to DONE needs a person, an admin agent or the delivery desk; test-subject is none of them"+
+		" — a person closes it from the board or their own qits CLI, or an admin agent or the delivery desk does; a child is not closed yet: "+
 		str(task, "qualifiedId")+" (REFINED) — close or drop it first", "POST", "/work/"+fq+"/status", agent, target("DONE"))
 	f.move(200, str(task, "qualifiedId"), f.admin, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
 	desk := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:desk")
@@ -267,7 +268,7 @@ func TestStatusRolesAndRules(t *testing.T) {
 		" has no children — closing to DONE needs at least one closed child", "POST", "/work/"+str(lone, "qualifiedId")+"/status", f.admin, target("DONE"))
 	// The desk schedules only under start_refined (TestStatusDeskSchedules).
 	f.refused(409, "Epic "+f.name(f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil)))+" cannot move to READY_FOR_DEV: PERSON_APPROVAL:"+
-		" scheduling (REFINED → READY_FOR_DEV) needs a person; test-subject is a machine credential — the delivery desk"+
+		" scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; test-subject is a machine credential — the delivery desk"+
 		" schedules only under front_desk.delivery.start_refined", "POST", "/work/alpha-1/status", desk, target("READY_FOR_DEV"))
 }
 
@@ -281,7 +282,7 @@ func TestStatusProjectAgentSchedules(t *testing.T) {
 	tid := f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil))
 	f.move(200, "alpha-1", f.admin, target("REFINED"))
 	pa := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "context_kind": "project-agent", "sub": "tok-project-agent-alpha-bob"}, "qits:agent")
-	head := "Ticket " + f.name(tid) + " cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person;" +
+	head := "Ticket " + f.name(tid) + " cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent;" +
 		" tok-project-agent-alpha-bob is a machine credential — "
 	f.refused(409, head+"a project agent schedules only under front_desk.delivery.start_refined", "POST", "/work/alpha-1/status", pa, target("READY_FOR_DEV"))
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.alpha); err != nil {
@@ -313,7 +314,7 @@ func TestStatusDeskSchedules(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.refused(403, "The delivery desk may write only the entities of its own project.", "POST", "/work/alpha-1/status", other, target("READY_FOR_DEV"))
-	f.refused(409, no+criteria+"; PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; test-subject is a machine credential —"+
+	f.refused(409, no+criteria+"; PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; test-subject is a machine credential —"+
 		" the delivery desk schedules only under front_desk.delivery.start_refined", "POST", "/work/alpha-1/status", desk, target("READY_FOR_DEV"))
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "update project set delivery_start_refined = true where id = $1", f.alpha); err != nil {
 		t.Fatal(err)
@@ -338,40 +339,81 @@ func TestStatusDeskSchedules(t *testing.T) {
 	}
 }
 
-// An admin agent may write in every project, and still schedules only its own
-// item, in its own project (qits-5065).
-func TestStatusAdminAgentSchedulesOnlyItsOwn(t *testing.T) {
+// An admin agent is a person's equal at every gate (qits-5558): it schedules and
+// closes any item of any project, its own too, whether or not qits-workspaces
+// answers, and it is written down as itself.
+func TestStatusAdminAgentIsAPersonsEqual(t *testing.T) {
 	f, ws, _ := dispatching(t)
-	const fox, worker = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e", "01a2a244-0000-7585-aee6-2c7d6b450b3e"
-	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "red-fox", ProjectSlug: "alpha"}}
-	as := func(id string) string {
-		return f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": id, "context_kind": "workspace-admin",
-			"sub": "tok-workspace-agent-x"}, "qits:agent", "qits:admin-agent")
+	const fox, token = "01a2a244-8fc2-7585-aee6-2c7d6b450b3e", "tok-workspace-admin-agent-x"
+	ws.AdhocErr = errors.New("down")
+	as := func(roles ...string) string {
+		return f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "agent": fox, "context_kind": "workspace-admin",
+			"sub": token}, append(roles, "qits:agent")...)
 	}
-	refined := func(project, assignee string) (ref, id string) {
+	adminAgent := as("qits:admin-agent")
+	ticket := func(project, title string, status ...string) string {
 		t.Helper()
-		f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "One", "project": project,
-			"ticketType": "BUG", "impetus": "i", "acceptanceCriteria": []string{"It works."}})
-		ref = project + "-1"
-		id = f.idOf(f.must(200, "GET", "/work/"+ref, f.admin, nil))
-		f.move(200, ref, f.admin, target("REFINED"))
-		f.set(id, "assignee", assignee)
-		return ref, id
+		q := str(f.ticket(project, title), "qualifiedId")
+		f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
+		for _, to := range status {
+			f.move(200, q, f.admin, target(to))
+		}
+		return q
 	}
-	refused := func(ref, id, bearer, why string) {
+	byItself := func(q string, it map[string]any) {
 		t.Helper()
-		f.refused(409, "Ticket "+f.name(id)+" cannot move to READY_FOR_DEV: PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; "+
-			"tok-workspace-agent-x is a machine credential — "+why, "POST", "/work/"+ref+"/status", bearer, target("READY_FOR_DEV"))
+		if it["changedBy"] != token {
+			t.Fatalf("%s was moved by %v", q, it["changedBy"])
+		}
 	}
-	const notItsOwn = "an ad-hoc agent schedules only its own project's items assigned to its name, red-fox"
+	for _, q := range []string{ticket("alpha", "Of nobody", "REFINED"), ticket("beta", "Elsewhere", "REFINED")} {
+		f.set(f.idOf(f.must(200, "GET", "/work/"+q, f.admin, nil)), "assignee", "blue-fox")
+		if q[:1] == "a" {
+			if code, got := f.call("POST", "/work/"+q+"/status", as(), target("READY_FOR_DEV")); code != 409 || !strings.Contains(str(got, "message"), "PERSON_APPROVAL") {
+				t.Fatalf("an ordinary agent: %d %v", code, got)
+			}
+		}
+		byItself(q, f.must(200, "POST", "/work/"+q+"/status", adminAgent, target("READY_FOR_DEV")))
+	}
 
-	other, otherID := refined("beta", "red-fox")
-	refused(other, otherID, as(fox), notItsOwn) // its name, another project
-	own, ownID := refined("alpha", "blue-fox")
-	refused(own, ownID, as(fox), notItsOwn) // its project, another's item
-	f.set(ownID, "assignee", "red-fox")
-	refused(own, ownID, as(worker), "a person schedules it from the board, the Schedule tab or their own qits CLI, or an ad-hoc agent it is assigned to does")
-	f.move(200, own, as(fox), target("READY_FOR_DEV"))
+	condition := ticket("beta", "A condition")
+	f.must(200, "PATCH", "/work/"+condition, f.admin, map[string]any{"tags": []string{"CONDITION"}})
+	byItself(condition, f.must(200, "POST", "/work/"+condition+"/status", adminAgent, target("DONE")))
+
+	epic := str(f.epic("beta", "Plan"), "qualifiedId")
+	feature := str(f.child(epic, "Part", nil), "qualifiedId")
+	task := str(f.child(feature, "Do", map[string]any{"repositoryId": f.repoB}), "qualifiedId")
+	f.must(200, "PATCH", "/work/"+epic, f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
+	f.move(200, epic, adminAgent, target("REFINED"))
+	f.move(200, task, adminAgent, map[string]any{"target": "DROPPED", "outcome": "WONT_DO"})
+	byItself(feature, f.move(200, feature, adminAgent, target("DONE")))
+
+	if len(ws.Dispatches) != 0 {
+		t.Fatalf("a move started an agent: %v", ws.Dispatches)
+	}
+
+	// A FLOW press schedules a refined item, and pre-approves a reported one.
+	refined, reported := ticket("alpha", "To run", "REFINED"), ticket("alpha", "To refine")
+	flow := map[string]any{"mode": "FLOW"}
+	f.must(200, "POST", "/work/"+refined+"/dispatch", adminAgent, flow)
+	f.must(200, "POST", "/work/"+reported+"/dispatch", adminAgent, flow)
+	if f.status(refined) != "IMPLEMENTING" || len(ws.Dispatches) != 2 {
+		t.Fatalf("%s, %v", f.status(refined), ws.Dispatches)
+	}
+	id := f.idOf(f.must(200, "GET", "/work/"+reported, f.admin, nil))
+	if by := f.row(id, "pre_approved_by"); by != token {
+		t.Fatalf("pre-approved by %v", by)
+	}
+	if turn := fmt.Sprintf("%+v", ws.Dispatches[1]); !strings.Contains(turn, "An admin agent pre-approved it") || strings.Contains(turn, "A person pre-approved") {
+		t.Fatal(turn)
+	}
+	f.move(200, reported, f.admin, target("REFINED"))
+	if f.status(reported) != "IMPLEMENTING" {
+		t.Fatalf("not scheduled on its pre-approval: %s %q", f.status(reported), f.said(reported))
+	}
+	if code, _ := f.call("POST", "/work/"+reported+"/dispatch", as(), flow); code != 403 {
+		t.Errorf("an ordinary agent dispatches: %d", code)
+	}
 }
 
 // An ad-hoc agent schedules the items of its project assigned to its name;
@@ -389,7 +431,7 @@ func TestStatusAdhocAgentSchedules(t *testing.T) {
 	tid := f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil))
 	f.move(200, "alpha-1", f.admin, target("REFINED"))
 	no := "Ticket " + f.name(tid) + " cannot move to READY_FOR_DEV: "
-	head := "PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person; tok-workspace-agent-x is a machine credential — "
+	head := "PERSON_APPROVAL: scheduling (REFINED → READY_FOR_DEV) needs a person or an admin agent; tok-workspace-agent-x is a machine credential — "
 	notItsOwn := head + "an ad-hoc agent schedules only its own project's items assigned to its name, red-fox"
 	machine := head + "a person schedules it from the board, the Schedule tab or their own qits CLI, or an ad-hoc agent it is assigned to does"
 	refused := func(why, bearer string) {

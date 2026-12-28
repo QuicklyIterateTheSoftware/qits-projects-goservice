@@ -370,13 +370,8 @@ func TestFreeAgentSchedules(t *testing.T) {
 	}
 	ws.Adhoc = map[string]workspaces.AdhocAgent{foxID: {Name: "fox", ProjectSlug: "alpha"}}
 	f.move(200, one, f.freeWorker("fox"), target("READY_FOR_DEV"))
-	// An admin agent may write every item, and schedules only its own.
-	two := refined("Two", "hen")
-	admin := f.free("workspace-admin", m{"agent": foxID}, "qits:admin-agent")
-	if code, got := f.call("POST", "/work/"+two+"/status", admin, target("READY_FOR_DEV")); code != 409 ||
-		!strings.Contains(str(got, "message"), "an ad-hoc agent schedules only items assigned to it, fox") {
-		t.Fatal(code, got)
-	}
+	// An admin agent schedules every item, as a person does (qits-5558).
+	f.move(200, refined("Two", "hen"), f.free("workspace-admin", m{"agent": foxID}, "qits:admin-agent"), target("READY_FOR_DEV"))
 
 	three, dev := refined("Three", "developer"), f.freeStanding("developer")
 	f.delivery(f.alpha, true, true)

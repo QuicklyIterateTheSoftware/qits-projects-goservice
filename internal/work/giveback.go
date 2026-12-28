@@ -88,10 +88,10 @@ func (s Service) requireIssueOfHolder(ctx context.Context, c caller.Caller, rela
 
 // requireWaiting refuses an agent that leaves an open item it holds to nobody
 // while the item waits for nothing. needs are those the same write states; nil
-// when it states none. A person, the desk and an ad-hoc agent, which a person
-// leads, give an item back at any time.
+// when it states none. A person, an admin agent, the desk and an ad-hoc agent,
+// which a person leads, give an item back at any time.
 func (s Service) requireWaiting(ctx context.Context, c caller.Caller, cur store.Entity, change holderChange, needs []stated) error {
-	if change.verdict != clearHolder || !isOpenOfAgent(cur) || isDeskCaller(c) || c.IsPerson() || c.HasAny(caller.Admin, caller.System) ||
+	if change.verdict != clearHolder || !isOpenOfAgent(cur) || isDeskCaller(c) || c.IsPerson() || c.HasAny(caller.Admin, caller.AdminAgent, caller.System) ||
 		!s.holdsItself(ctx, c, cur) {
 		return nil
 	}

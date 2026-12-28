@@ -1421,18 +1421,19 @@ type LegalMove struct {
 	Kind TransitionKind `json:"kind"`
 	// The quality gates the move has to pass, by name (ACCEPTANCE_CRITERIA: the entity carries
 	// acceptance criteria; PERSON_APPROVAL: a person makes the move — a browser session or a
-	// person's qits CLI, never a service client or asserted headers — or the platform's
-	// delivery desk, on an item of any project, while the project qits sets
-	// front_desk.delivery.start_refined — or a project agent, on an item of its project
-	// assigned to it, while its own project sets that — or an ad-hoc agent, which a person
-	// leads, on an item of its project assigned to its name; an agent whose token names no
-	// project does so on an item of any project assigned to it, a project agent while the item's
-	// project sets that; CHILDREN_CLOSED: every child is DONE or DROPPED and a person or the
-	// delivery desk makes the move; CHILDREN_VERIFIED: every feature and task under it is
-	// VERIFIED, DONE or DROPPED; CONDITION_MET: a ticket closing straight to DONE is tagged
-	// CONDITION and a person or the delivery desk makes the move). Only a FORWARD, SKIP or CLOSE
-	// move has any, and the key is absent when there are none. A move that fails one is a 409
-	// naming every failing gate.
+	// person's qits CLI, never a service client or asserted headers — or an admin agent
+	// (qits:admin-agent), on any item — or the platform's delivery desk, on an item of any
+	// project, while the project qits sets front_desk.delivery.start_refined — or a project
+	// agent, on an item of its project assigned to it, while its own project sets that — or an
+	// ad-hoc agent, which a person leads, on an item of its project assigned to its name; an
+	// agent whose token names no project does so on an item of any project assigned to it, a
+	// project agent while the item's project sets that; CHILDREN_CLOSED: every child is DONE or
+	// DROPPED and a person, an admin agent or the delivery desk makes the move;
+	// CHILDREN_VERIFIED: every feature and task under it is VERIFIED, DONE or DROPPED;
+	// CONDITION_MET: a ticket closing straight to DONE is tagged CONDITION and a person, an admin
+	// agent or the delivery desk makes the move). Only a FORWARD, SKIP or CLOSE move has any, and
+	// the key is absent when there are none. A move that fails one is a 409 naming every failing
+	// gate.
 	Gates []string `json:"gates,omitempty"`
 }
 
@@ -9110,12 +9111,12 @@ func SetWorkStatus404(body Refusal) SetWorkStatusAnswer {
 // SetWorkStatus409 answers 409. A move the lifecycle does not allow, a target naming no
 // status, an agent superseding an epic, a feature or a task whose epic is still REPORTED, or
 // a quality gate refusing a forward move — ACCEPTANCE_CRITERIA, PERSON_APPROVAL for REFINED
-// to READY_FOR_DEV by a caller that is neither a person nor one the gate admits
-// (LegalMove.gates), or QUALITY_CHECKS for a ticket leaving IMPLEMENTED, or CHILDREN_VERIFIED
-// for an epic or a feature entering VERIFIED while a feature or task under it is open — or
-// a ticket's DONE, which no caller of any role may ask for: the platform sets it when the
-// wrapper release request carrying the ticket's branch is finalized, or about 15 minutes
-// after VERIFIED when no wrapper branch or request exists
+// to READY_FOR_DEV by a caller that is neither a person, an admin agent nor one the gate
+// admits (LegalMove.gates), or QUALITY_CHECKS for a ticket leaving IMPLEMENTED, or
+// CHILDREN_VERIFIED for an epic or a feature entering VERIFIED while a feature or task under
+// it is open — or a ticket's DONE, which no caller of any role may ask for: the platform
+// sets it when the wrapper release request carrying the ticket's branch is finalized, or
+// about 15 minutes after VERIFIED when no wrapper branch or request exists
 func SetWorkStatus409(body Refusal) SetWorkStatusAnswer {
 	return SetWorkStatusAnswer{apicall.JSON(409, body)}
 }
