@@ -24,6 +24,7 @@ func qualifying() map[string]any {
 			"threadId": "0194aaaa-bbbb", "commentId": "0194c0de", "author": "erin", "mentions": []string{"desk"}},
 		"DeskWaitClosed":             map[string]any{"waitId": "w-1", "projectId": "p1", "label": "ci", "state": "MATCHED"},
 		"AgentWaitClosed":            map[string]any{"agentId": "agent-1", "workId": "e-1", "projectId": "p1", "waitId": "w-1", "state": "BROKEN"},
+		"AgentAttentionChanged":      map[string]any{"agentId": "agent-1", "projectId": "p1", "code": "DIALOG_OPEN", "since": "2026-12-08T09:50:00Z"},
 		"TargetOomKilled":            map[string]any{"targetId": "t-1", "targetName": "lab", "delta": 1, "projectIds": []string{"p1"}},
 		"ErrorIssueOpened":           errorPayload(testErrorFP),
 		"TargetConnectionChanged":    connection("DISCONNECTED", "v1", "", "2026-12-08T09:58:00Z"),
@@ -109,6 +110,7 @@ func TestEverySourceReadsTheProjectByIDOrSlug(t *testing.T) {
 			"threadId": "0194aaaa-cccc", "commentId": "0194c0df", "author": "erin", "mentions": []string{"desk"}},
 		"DeskWaitClosed":             map[string]any{"waitId": "w-2", "projectId": "qits", "label": "ci", "state": "MATCHED"},
 		"AgentWaitClosed":            map[string]any{"agentId": "agent-2", "projectId": "qits", "waitId": "w-2", "state": "BROKEN"},
+		"AgentAttentionChanged":      map[string]any{"agentId": "agent-2", "projectId": "qits", "code": "DIALOG_OPEN", "since": "2026-12-08T09:50:00Z"},
 		"TargetOomKilled":            map[string]any{"targetId": "t-2", "targetName": "lab2", "delta": 1, "projectIds": []string{"qits"}},
 		"ApprovalRequirementChanged": requirementChanged("qits", "OPEN", "desk"),
 		"ReleaseRequestStalled":      stalled("qits", "READY", nil),
@@ -137,7 +139,7 @@ func TestEverySourceReadsTheProjectByIDOrSlug(t *testing.T) {
 	for _, l := range f.said("p1") {
 		bySource[strings.Fields(l)[0]]++
 	}
-	for _, src := range []string{"review-mentioned", "wait", "wait-broken", "target-oom-killed", "approval-needed", "request-stalled"} {
+	for _, src := range []string{"review-mentioned", "wait", "wait-broken", "dialog-open", "target-oom-killed", "approval-needed", "request-stalled"} {
 		if bySource[src] != 2 {
 			t.Errorf("%s: %d lines, %v", src, bySource[src], f.said("p1"))
 		}

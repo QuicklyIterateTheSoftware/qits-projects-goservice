@@ -312,7 +312,7 @@ unheard message, and some quiet minutes.
   request. Whichever project they name, it is the one desk's conversation.
 
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
-`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `target-connectivity`
+`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `dialog-open` (AgentAttentionChanged with the code DIALOG_OPEN, one line for each dialog: an agent has stood at a dialog that only a person can answer for 5 minutes, qits-5596), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
 as events rather than Java's scan: a flip of whether a target is reachable, an upgrade counting as
 online, and a maintenance start or end, one line each, for the platform's delivery desk; a
@@ -351,7 +351,7 @@ for a workspace, and the running items at VERIFIED with how long. Not ported:
 - The parts of `approval-needed` and `request-failed` that read qits-release's tables: the
   request's items' text before an approval line's label, the principal of a decline, and the
   ledger's per-attempt keying of a failed fold.
-- A `wait-broken` line is not dropped once its agent is gone: qits-workspaces' agent read answers
+- A `wait-broken` or `dialog-open` line is not dropped once its agent is gone: qits-workspaces' agent read answers
   no agents when it fails, so a drop would rest on no evidence.
 - A prompt that got no answer records only that, never the transport's error text.
 - The Slots line does not name the open release requests of each VERIFIED item: they are

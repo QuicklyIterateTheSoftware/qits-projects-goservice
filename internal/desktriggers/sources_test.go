@@ -235,6 +235,47 @@ func TestWaitBroken(t *testing.T) {
 	}
 }
 
+// dialog-open: one line for each dialog that an agent stands at, under its work item when known, else
+// under its name (qits-5596).
+func TestDialogOpen(t *testing.T) {
+	f, _, _ := slotted(t)
+	f.item("e-1", 4, "IMPLEMENTING", false)
+	attention := func(fields map[string]any) {
+		event := map[string]any{"agentId": "agent-0123456789", "projectSlug": "qits", "projectId": "qits", "code": "DIALOG_OPEN",
+			"reason": "A dialog is open since 02:01", "since": "2026-12-28T02:01:04.123Z"}
+		for k, v := range fields {
+			if event[k] = v; v == nil {
+				delete(event, k)
+			}
+		}
+		f.on("AgentAttentionChanged", event)
+	}
+	attention(map[string]any{"workQualifiedId": "qits-4", "workId": "e-1"})
+	attention(map[string]any{"code": nil, "reason": nil, "since": nil}) // cleared
+	f.exec("update desk_trigger_window set state = 'DELIVERED'")
+	attention(map[string]any{"workQualifiedId": "qits-4", "workId": "e-1"}) // the same dialog again
+	for _, code := range []string{"MESSAGE_UNHEARD", "IDLE_NO_WAIT", "WAIT_OVERDUE", "TARGET_LOGIN_ABSENT", "DIALOG"} {
+		attention(map[string]any{"agentId": "agent-other", "code": code})
+	}
+	attention(map[string]any{"workQualifiedId": "qits-4", "workId": "e-1", "since": "2026-12-28T03:10:00Z"}) // its next dialog
+	attention(map[string]any{"agentId": "worker-id", "agentName": "worker-4", "projectSlug": nil, "projectId": nil})
+	attention(map[string]any{"agentId": "nameless", "workQualifiedId": "qits-99"})
+	want := []string{
+		"dialog-open agent nameless (dialog open since 02:01Z) agent nameless nameless 2026-12-28T02:01:04.123Z",
+		"dialog-open agent worker-4 (dialog open since 02:01Z) agent worker-i worker-id 2026-12-28T02:01:04.123Z",
+		"dialog-open qits-4 (dialog open since 02:01Z) agent agent-01 agent-0123456789 2026-12-28T02:01:04.123Z",
+		"dialog-open qits-4 (dialog open since 03:10Z) agent agent-01 agent-0123456789 2026-12-28T03:10:00Z",
+	}
+	if got := f.said("p1"); !slices.Equal(got, want) {
+		t.Fatal(strings.Join(got, "\n"))
+	}
+	cause, label := "agent worker-i", "dialog open since 02:01Z"
+	got := f.source("dialog-open").Render([]store.DeskTriggerEvent{{ItemRef: "agent worker-4", Cause: &cause, Label: &label}})
+	if len(got) != 1 || got[0] != "An agent stands at a dialog that only a person can answer: agent worker-4 (agent worker-i), open since 02:01Z" {
+		t.Fatal(got)
+	}
+}
+
 // The events of qits-workspaces are read by their readable ids; the technical
 // ones stand in where those are missing (qits-4913).
 func TestTheWorkspacesEventsNameThingsReadably(t *testing.T) {
@@ -340,8 +381,10 @@ func TestTheLines(t *testing.T) {
 		"desk-mentioned":   {"r", "from qits-3's agent", []string{"Comment to @desk: r, from qits-3's agent", "Comment to @desk: s"}},
 		"target-oom-killed": {"target r", "the out-of-memory killer killed 1 process",
 			twice("Out of memory: target r, killed 1 process", "Out of memory: s")},
-		"error-opened":        {"error r", "A", twice(errorOf("r", "A"), errorOf("s", ""))},
-		"wait-broken":         {"r", `broken wait "A"`, twice(`Wait of an agent broke: r, "A"`, "Wait of an agent broke: s")},
+		"error-opened": {"error r", "A", twice(errorOf("r", "A"), errorOf("s", ""))},
+		"wait-broken":  {"r", `broken wait "A"`, twice(`Wait of an agent broke: r, "A"`, "Wait of an agent broke: s")},
+		"dialog-open": {"agent r", "dialog open since 02:01Z", twice("An agent stands at a dialog that only a person can answer: agent r, open since 02:01Z",
+			"An agent stands at a dialog that only a person can answer: s")},
 		"target-connectivity": {"r", "online since 10:00Z", twice("Target r online since 10:00Z", "Target s")},
 		"connection-suggested": {"suggestion r", "A", twice("Direct connection suggested: accept or dismiss it with `POST "+nodes+"r/accept` or `/dismiss`: A",
 			"Direct connection suggested: accept or dismiss it with `POST "+nodes+"s/accept` or `/dismiss`: ")},
