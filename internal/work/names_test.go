@@ -67,23 +67,31 @@ func TestEventsNameAPersonNotAnID(t *testing.T) {
 	}
 }
 
-// The desk's token and an ad-hoc agent's have a technical name; the event says
-// the name the thread shows (qits-5135).
+// The desk's token, a worker's and an ad-hoc agent's have a technical name; the
+// event and the thread say the agent's own, also when it has ended (qits-5135, qits-5552).
 func TestEventsNameTheDeskAndAnAdhocAgent(t *testing.T) {
 	f := setup(t)
-	fox := "01a2a4d6-0000-7000-8000-000000000001"
-	f.workspaces().Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "adhoc-fox", ProjectSlug: "alpha"}}
+	const fox, worker, ended = "01a2a4d6-0000-7000-8000-000000000001", "01a2a4d6-0000-7000-8000-000000000003", "01a2a4d6-0000-7000-8000-000000000004"
+	h := f.holders()
+	h.AddAgent(workspaces.LiveAgent{AgentID: fox, Name: "adhoc-fox", Kind: "ADHOC", ProjectSlug: "alpha"})
+	h.AddAgent(workspaces.LiveAgent{AgentID: worker, Name: "worker-1", Kind: workspaces.KindWorker})
+	h.AddAgent(workspaces.LiveAgent{AgentID: ended, Name: "worker-2", Kind: workspaces.KindWorker, State: "REMOVED"})
 	f.ticket("alpha", "One")
 	for name, claims := range map[string]map[string]any{
 		"desk":                                   {"sub": "tok-desk-delivery-8273c743-Z5u0"},
 		"adhoc-fox":                              {"sub": "tok-workspace-agent-01a2a4d6-0000-5LMG", "agent": fox},
+		"worker-1":                               {"sub": "tok-workspace-agent-01a2a4d6-0000-7ABC", "agent": worker},
+		"worker-2":                               {"sub": "tok-workspace-agent-01a2a4d6-0000-7DEF", "agent": ended},
 		"tok-workspace-agent-01a2a4d6-0000-9XYZ": {"sub": "tok-workspace-agent-01a2a4d6-0000-9XYZ", "agent": "01a2a4d6-0000-7000-8000-000000000002"},
 	} {
 		claims["project"] = f.alpha
 		bearer := f.env.Idp.MintClaims(t, claims, "qits:agent")
-		f.must(200, "POST", "/work/alpha-1/comments", bearer, map[string]any{"body": "Hello."})
+		got := comment(f.must(200, "POST", "/work/alpha-1/comments", bearer, map[string]any{"body": "Hello."}))
 		if p := f.payload(len(f.env.Bus.Snapshot()) - 1); p["authorName"] != name {
 			t.Errorf("%s: the event names %v", name, p["authorName"])
+		}
+		if n := got["authorName"]; n != name && claims["agent"] != "01a2a4d6-0000-7000-8000-000000000002" {
+			t.Errorf("%s: the thread names %v", name, n)
 		}
 	}
 }
@@ -217,7 +225,8 @@ func TestAnItemNamesTheAgentThatCreatedIt(t *testing.T) {
 	ws := f.workspaces()
 	home := f.ticket("alpha", "The agent's own") // alpha-1
 	ws.Works = map[string]string{agentA: f.idOf(home)}
-	ws.Adhoc = map[string]workspaces.AdhocAgent{fox: {Name: "adhoc-fox", ProjectSlug: "alpha"}}
+	h := f.holders()
+	h.AddAgent(workspaces.LiveAgent{AgentID: fox, Name: "adhoc-fox", Kind: "ADHOC", ProjectSlug: "alpha"})
 	made := func(claims map[string]any) string {
 		t.Helper()
 		claims["project"] = f.alpha
@@ -244,7 +253,7 @@ func TestAnItemNamesTheAgentThatCreatedIt(t *testing.T) {
 	named(made(map[string]any{"sub": "tok-x-" + gone}), "tok-x-"+gone, "an agent")
 
 	// qits-workspaces does not answer: the read goes through.
-	ws.AdhocErr = errors.New("down")
+	h.Fail(nil, errors.New("down"))
 	named(adhoc, "tok-workspace-admin-agent-01a2a4d6-0000-7000-9XYZ", "an agent")
 
 	// A write of the whole row keeps the agent, and an epic has no creator.
