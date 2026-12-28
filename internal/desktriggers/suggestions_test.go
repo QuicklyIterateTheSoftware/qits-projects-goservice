@@ -112,7 +112,7 @@ func TestConnectionSuggestedWithoutTheControlService(t *testing.T) {
 				t.Error("the pass took", took)
 			}
 			if len(f.p.prompts) != 1 || !strings.Contains(f.p.prompts[0], "/suggestions/"+suggestionA+"/accept") ||
-				!strings.Contains(f.p.prompts[0], "qits-7 (Fix)") || !strings.Contains(f.p.prompts[0], "https://nodes.<domain>/") {
+				!strings.Contains(f.p.prompts[0], "qits-7 (\"Fix\")") || !strings.Contains(f.p.prompts[0], "https://nodes.<domain>/") {
 				t.Fatal(f.p.prompts)
 			}
 		})

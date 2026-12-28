@@ -103,25 +103,30 @@ func (approvalNeeded) Qualify(ctx context.Context, q *store.Queries, _ string, f
 		return nil, err
 	}
 	label := "waits on " + strings.TrimSpace(c.RequirementID)
-	if !blank(c.Reason) {
-		label += ": " + strings.TrimSpace(c.Reason)
+	if reason := quoted(c.Reason, detailMax); reason != "" {
+		label += ": " + reason
 	}
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
 		Cause: foldCause(c.MergedSha), Label: label, EventID: id, OccurredAt: occurred(c.ChangedAt, f)}}, nil
 }
 
-// requirementOf is the requirement id of the label's last "waits on
-// <requirement>[: <reason>]" clause, at its start or after "; "; "" when
-// it carries none (Java ApprovalNeededSource.requirementOf). The id ends at
-// the ": " separator Qualify writes, so an id containing colons, such as
+// requirementOf is the requirement id of the label's "waits on
+// <requirement>[: <reason>]" clause; "" when it carries none (Java
+// ApprovalNeededSource.requirementOf). The clause Qualify writes starts the label,
+// and what follows, the reason, may name any other. Only a line Java stored has a
+// title before it: there the last clause after "; " counts. The id ends at
+// the ": " separator, so an id containing colons, such as
 // "automation:cli-tapes", comes back whole.
 func requirementOf(label *string) string {
 	l := text(label)
-	at := strings.LastIndex(l, "waits on ")
-	if at < 0 || at > 0 && !strings.HasPrefix(l[max(0, at-2):], "; ") {
-		return ""
+	rest, ok := strings.CutPrefix(l, "waits on ")
+	if !ok {
+		at := strings.LastIndex(l, "; waits on ")
+		if at < 0 {
+			return ""
+		}
+		rest = l[at+len("; waits on "):]
 	}
-	rest := l[at+len("waits on "):]
 	if colon := strings.Index(rest, ": "); colon >= 0 {
 		rest = rest[:colon]
 	}
@@ -273,14 +278,20 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 	case len(branches) == 0:
 		why = "no agent owns it"
 	case len(agents) == 0:
-		why = "no agent owns " + strings.Join(branches, ", ")
+		names := make([]string, len(branches))
+		for i, b := range branches {
+			names[i] = nameOf(b)
+		}
+		why = "no agent owns " + listed(names)
 	}
 	label := c.State
-	if detail := text(c.Detail); !blank(detail) {
-		label += ": " + cut(detail)
+	detail := quoted(text(c.Detail), detailMax)
+	if detail != "" {
+		label += ": " + detail
 	}
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
-		Cause: foldCause(text(c.MergedSha)), Label: label + "; " + why, EventID: id, OccurredAt: occurred(c.ChangedAt, f)}}, nil
+		Cause: foldCause(text(c.MergedSha)), Label: label + "; " + why, EventID: id, OccurredAt: occurred(c.ChangedAt, f),
+		tellsMore: detail != ""}}, nil
 }
 
 // stateOf is the state the label opens with ("<STATE>: …" or "<STATE>; …");
@@ -353,8 +364,8 @@ func (requestStalled) Qualify(ctx context.Context, q *store.Queries, _ string, f
 	if errSince == nil && errAt == nil {
 		label += " for " + human(at.Sub(since))
 	}
-	if detail := text(c.Detail); !blank(detail) {
-		label += ": " + cut(detail)
+	if detail := quoted(text(c.Detail), detailMax); detail != "" {
+		label += ": " + detail
 	}
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
 		Cause: foldCause(text(c.MergedSha)), Label: label, EventID: id, OccurredAt: occurred(c.StalledAt, f)}}, nil

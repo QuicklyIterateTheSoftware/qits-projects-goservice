@@ -249,7 +249,9 @@ turn all the same. `item_ref`, `label` and `cause` keep the wait's id, the turn 
 A message (qits-5559) starts with `Desk trigger <window id> · guide <guide hash>`; then each thing that
 happened is one line that says by itself what it is, then the Slots line. What the hash is for stands in the
 desk's brief. A title is cut at 80 characters, and text from elsewhere cannot start a line: the further
-lines of a wait's turn that has many are set in.
+lines of a wait's turn that has many are set in. Titles and reasons from outside stand in quotes, as a JSON string
+that is cleaned and cut before it is quoted, and so does a name that is not one plain word (`outside.go`,
+qits-5625). The new comments on one item are one line with their number and authors.
 No time is set for collecting (qits-5067, owner ruling): an idle desk is sent the open window at once,
 and a desk that works collects until its turn ends. The end of a turn is the signal by which the agents
 get their notices: qits-workspaces' `AgentActivityChanged` with `waitingSince`. It, and every admitted
@@ -262,7 +264,8 @@ An event that a wait of the desk matches comes in one message with that wait (qi
 `work-verified`, `issue-answered` (not a comment), `request-failed` or `target-connectivity` line stays
 back until the `DeskWaitClosed` whose `matchedEventId` is its event is there, or until 19 s after the
 event; the other lines of its window go at once. A line that comes after such a wait was told is kept in
-the wait's window, dropped with the reason `wait`.
+the wait's window, dropped with the reason `wait`, unless it says more than the wait: a `request-failed` line
+with a reason goes into the next message (qits-5625).
 The sweep closes the window into one message (OWED), drops the lines that no longer hold (REDUNDANT
 when none is left) and hands it to the desk at qits-workspaces while it holds the window's lock, so that
 two replicas tell it once (QUEUED). qits-workspaces keeps it until the desk's session took it: the window

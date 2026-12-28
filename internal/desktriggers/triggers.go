@@ -82,6 +82,9 @@ type Trigger struct {
 	// shared: the event names further items, so a wait it matched may be
 	// about another one; the listener sets it.
 	shared bool
+	// tellsMore: the line says what a wait's turn does not, as the reason of a
+	// failure, so it is told also after a wait on its event was.
+	tellsMore bool
 }
 
 // Source is one kind of thing the desk is told about (Java

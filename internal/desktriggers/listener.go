@@ -178,7 +178,7 @@ func (s *Service) admissible(ctx context.Context, src Source, t Trigger) (Trigge
 // repeat is one line, and a line some earlier window holds is not admitted
 // again: the window opened for it is removed. Nor does the desk hear of an
 // event by which a message before told it that its wait matched: that line is
-// kept beside the wait's, dropped. It answers the window the line is in, "" for
+// kept beside the wait's, dropped, unless it says more than the wait. It answers the window the line is in, "" for
 // none that is still to be sent.
 func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Time) (string, error) {
 	at := now.UTC().Truncate(time.Microsecond)
@@ -215,7 +215,7 @@ func (s *Service) admit(ctx context.Context, src Source, t Trigger, now time.Tim
 		// Read under the open window's lock: a wait still in there is told
 		// together with this line.
 		into, told := id, false
-		if !src.RequestedByDesk() && !t.shared {
+		if !src.RequestedByDesk() && !t.shared && !t.tellsMore {
 			before, err := q.FindToldWaitWindow(ctx, store.FindToldWaitWindowParams{ProjectID: windowOf, EventID: t.EventID})
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err

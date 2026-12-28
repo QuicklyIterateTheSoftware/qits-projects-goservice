@@ -33,17 +33,6 @@ func each(events []store.DeskTriggerEvent, say func(e store.DeskTriggerEvent) st
 	return out
 }
 
-// once is each, without a line that is there already.
-func once(events []store.DeskTriggerEvent, say func(e store.DeskTriggerEvent) string) []string {
-	var out []string
-	for _, l := range each(events, say) {
-		if !slices.Contains(out, l) {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
 // bracketed is " (<s>)"; "" for a blank s.
 func bracketed(s string) string {
 	if blank(s) {
@@ -61,11 +50,12 @@ func follows(s string) string {
 }
 
 // parted undoes join: the title of a label and what stands after it, which
-// starts with one of begins. The last one counts, as a title may hold any text.
+// starts with one of begins. The last one counts, as a title may hold any text,
+// but none in a quoted name at the end.
 func parted(label string, begins ...string) (title, what string) {
-	at := -1
+	at, own := -1, label[:lastQuoted(label)]
 	for _, b := range begins {
-		if i := strings.LastIndex(label, "; "+b); i > at {
+		if i := strings.LastIndex(own, "; "+b); i > at {
 			at = i
 		}
 	}
@@ -80,7 +70,21 @@ func parted(label string, begins ...string) (title, what string) {
 	return label, ""
 }
 
-// shown is who did it, for the desk to read: the name, else the principal;
+// lastQuoted is where the quoted text begins that ends s; the end of s when none
+// does.
+func lastQuoted(s string) int {
+	if !strings.HasSuffix(s, `"`) {
+		return len(s)
+	}
+	for at := len(s) - 2; at >= 0; at-- {
+		if s[at] == '"' && (at == 0 || s[at-1] != '\\') {
+			return at
+		}
+	}
+	return len(s)
+}
+
+// shown is who did it, as an event names them: the name, else the principal;
 // "" for nobody and for an id.
 func shown(name, principal *string) string {
 	for _, s := range []*string{name, principal} {
@@ -181,7 +185,7 @@ func (workVerified) Qualify(ctx context.Context, q *store.Queries, _ string, f e
 
 func (workVerified) Render(events []store.DeskTriggerEvent) []string {
 	return each(events, func(e store.DeskTriggerEvent) string {
-		return "Moved to VERIFIED: " + e.ItemRef + bracketed(oneLine(text(e.Label), itemTitleMax))
+		return "Moved to VERIFIED: " + e.ItemRef + bracketed(quoted(text(e.Label), itemTitleMax))
 	})
 }
 
@@ -219,7 +223,7 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 			}
 			by := shown(e.ChangedByName, e.ChangedBy)
 			out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: e.EntityID, Cause: by,
-				Label: join(e.Title, "resolved by "+somebody(by)), EventID: id, OccurredAt: at, Principal: text(e.ChangedBy)})
+				Label: join(e.Title, "resolved by "+somebody(nameOf(by))), EventID: id, OccurredAt: at, Principal: text(e.ChangedBy)})
 		}
 		return out, nil
 	}
@@ -232,15 +236,26 @@ func (issueAnswered) Qualify(ctx context.Context, q *store.Queries, name string,
 		return nil, err
 	}
 	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID),
-		Label: join(c.Title, "comment from "+somebody(shown(c.AuthorName, c.Author))), EventID: id, OccurredAt: occurred(c.CommentedAt, f),
+		Label: join(c.Title, "comment from "+somebody(nameOf(shown(c.AuthorName, c.Author)))), EventID: id, OccurredAt: occurred(c.CommentedAt, f),
 		CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
 }
 
 func (issueAnswered) Render(events []store.DeskTriggerEvent) []string {
-	return once(events, func(e store.DeskTriggerEvent) string {
-		title, what := parted(text(e.Label), "resolved by ", "comment from ")
-		return "Issue answered: " + e.ItemRef + bracketed(oneLine(title, itemTitleMax)) + follows(what)
-	})
+	var out []string
+	for _, t := range talks(events, func(label string) (title, kind, by string) {
+		title, what := parted(label, "resolved by ", "comment from ")
+		if by, ok := strings.CutPrefix(what, "comment from "); ok {
+			return title, "comment", by
+		}
+		return title, what, ""
+	}) {
+		what := t.kind
+		if what == "comment" {
+			what = t.comments("comment", "comments") + " from " + listed(t.by)
+		}
+		out = append(out, oneLine("Issue answered: "+t.ref+bracketed(quoted(t.title, itemTitleMax))+follows(what), lineMax))
+	}
+	return out
 }
 
 // deskMentioned: a comment mentions @desk (Java DeskMentionedSource).
@@ -260,19 +275,23 @@ func (deskMentioned) Qualify(ctx context.Context, q *store.Queries, _ string, f 
 		return nil, err
 	}
 	// Always said, so that a title cannot say it (parted).
-	from := "from " + somebody(shown(c.AuthorName, c.Author))
+	from := "from " + somebody(nameOf(shown(c.AuthorName, c.Author)))
 	if c.AuthorAgentOf != nil {
-		from = "from " + *c.AuthorAgentOf + "'s agent"
+		from = "from " + nameOf(*c.AuthorAgentOf+"'s agent")
 	}
 	return []Trigger{{ProjectID: pid, ItemRef: ref, ItemID: c.EntityID, Cause: commentCause(c.CommentID), Label: join(c.Title, from),
 		EventID: id, OccurredAt: occurred(c.CommentedAt, f), CommentID: c.CommentID, Principal: text(c.ChangedBy)}}, nil
 }
 
 func (deskMentioned) Render(events []store.DeskTriggerEvent) []string {
-	return once(events, func(e store.DeskTriggerEvent) string {
-		_, from := parted(text(e.Label), "from ")
-		return "Comment to @desk: " + e.ItemRef + follows(from)
-	})
+	var out []string
+	for _, t := range talks(events, func(label string) (title, kind, by string) {
+		title, from := parted(label, "from ")
+		return title, "", strings.TrimPrefix(from, "from ")
+	}) {
+		out = append(out, oneLine(t.comments("Comment", "comments")+" to @desk: "+t.ref+t.from(), lineMax))
+	}
+	return out
 }
 
 // reviewMentioned: a comment on a release request's review thread mentions
@@ -309,23 +328,31 @@ func (r reviewMentioned) Qualify(ctx context.Context, q *store.Queries, _ string
 		verb = "edited comment"
 	}
 	name := r.names(ctx, c.Author)
-	label := "review thread " + id8(c.ThreadID) + "; " + verb + " from " + somebody(shown(&name, &c.Author))
+	label := "review thread " + id8(c.ThreadID) + "; " + verb + " from " + somebody(nameOf(shown(&name, &c.Author)))
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
 		Cause: commentCause(c.CommentID), Label: label, EventID: id, OccurredAt: occurred("", f), CommentID: c.CommentID,
 		Principal: c.Author}}, nil
 }
 
 func (reviewMentioned) Render(events []store.DeskTriggerEvent) []string {
-	return once(events, func(e store.DeskTriggerEvent) string {
-		// The label is "review thread <id>; [edited ]comment from <who>".
-		thread, comment, _ := strings.Cut(strings.TrimPrefix(text(e.Label), "review "), "; ")
-		kind := "Review comment"
-		if strings.HasPrefix(comment, "edited ") {
-			kind = "Edited review comment"
+	var out []string
+	// The label is "review thread <id>; [edited ]comment from <who>".
+	for _, t := range talks(events, func(label string) (title, kind, by string) {
+		thread, comment, _ := strings.Cut(strings.TrimPrefix(label, "review "), "; ")
+		comment, edited := strings.CutPrefix(comment, "edited ")
+		if edited {
+			kind = "edited"
 		}
-		from := strings.TrimPrefix(strings.TrimPrefix(comment, "edited "), "comment ")
-		return kind + " to @desk: " + e.ItemRef + follows(thread) + follows(from)
-	})
+		// The thread is of the kind: each has a line of its own.
+		return thread, kind + " " + thread, strings.TrimPrefix(comment, "comment from ")
+	}) {
+		what := t.comments("Review comment", "review comments")
+		if strings.HasPrefix(t.kind, "edited ") {
+			what = t.comments("Edited review comment", "edited review comments")
+		}
+		out = append(out, oneLine(what+" to @desk: "+t.ref+follows(t.title)+t.from(), lineMax))
+	}
+	return out
 }
 
 // WaitPublishers are the publishers a DeskWaitClosed is read from:
@@ -447,13 +474,17 @@ const (
 func cut(detail string) string { return oneLine(detail, detailMax) }
 
 // oneLine is s on one line: each run of white space and control
-// characters is one space; at most max characters, the last "…" when cut.
+// characters is one space, and format characters, which do not show, are dropped;
+// at most max characters, the last "…" when cut.
 func oneLine(s string, max int) string {
 	var b strings.Builder
 	gap := false
 	for _, r := range s {
 		if unicode.IsSpace(r) || unicode.IsControl(r) {
 			gap = true
+			continue
+		}
+		if unicode.Is(unicode.Cf, r) {
 			continue
 		}
 		if gap && b.Len() > 0 {
@@ -465,7 +496,7 @@ func oneLine(s string, max int) string {
 	return capped(b.String(), max)
 }
 
-// block is s with its lines kept and every other control character
+// block is s with its lines kept and every other control and format character
 // dropped, at most max characters.
 func block(s string, max int) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
@@ -475,7 +506,7 @@ func block(s string, max int) string {
 			return r
 		case r == '\t':
 			return ' '
-		case unicode.IsControl(r):
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r):
 			return -1
 		}
 		return r
@@ -530,7 +561,7 @@ func (waitBroken) Qualify(ctx context.Context, q *store.Queries, _ string, f eve
 	if err != nil {
 		return nil, err
 	}
-	label := "broken wait \"" + cut(strings.TrimSpace(c.Label)) + "\""
+	label := "broken wait " + cmp.Or(quoted(c.Label, detailMax), `""`)
 	if !blank(c.Reason) {
 		label += ": " + cut(strings.TrimSpace(c.Reason))
 	}

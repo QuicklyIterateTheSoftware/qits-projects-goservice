@@ -101,10 +101,10 @@ func TestTargetOfflineInMaintenance(t *testing.T) {
 	f.on("TargetMaintenanceEnded", maintenanceEnded("alice", "2026-12-08T10:30:00Z"))
 	same(t, f.told("p1"),
 		"online since 09:00Z (runner v1) | connection CONNECTED",
-		"entered maintenance until 18:00Z (kernel upgrade; ad hoc by alice; running leases drain): being offline until then"+
+		"entered maintenance until 18:00Z (\"kernel upgrade\"; ad hoc by alice; running leases drain): being offline until then"+
 			" is not an outage | maintenance until 2026-12-08T18:00:00Z: kernel upgrade",
-		"offline since 10:05Z: in maintenance (kernel upgrade, until 18:00Z), not an outage | connection DISCONNECTED",
-		"online since 10:20Z (runner v2): in maintenance (kernel upgrade, until 18:00Z), taking no new leases | connection CONNECTED",
+		"offline since 10:05Z: in maintenance (\"kernel upgrade\", until 18:00Z), not an outage | connection DISCONNECTED",
+		"online since 10:20Z (runner v2): in maintenance (\"kernel upgrade\", until 18:00Z), taking no new leases | connection CONNECTED",
 		"left maintenance (ended by alice) | maintenance ended (ended by alice)")
 }
 
@@ -129,9 +129,9 @@ func TestTargetOfflineAfterItsWindowIsAnOutage(t *testing.T) {
 		"left maintenance (time ran out) and is still offline since 09:05Z: an outage | maintenance ended (time ran out)",
 		"online since 09:40Z (runner v1) | connection CONNECTED",
 		"offline since 09:45Z | connection DISCONNECTED",
-		"entered maintenance until 09:55Z (disk swap; ad hoc by alice; running leases drain): being offline until then is"+
+		"entered maintenance until 09:55Z (\"disk swap\"; ad hoc by alice; running leases drain): being offline until then is"+
 			" not an outage | maintenance until 2026-12-08T09:55:00Z: disk swap",
-		"online since 09:52Z (runner v1): in maintenance (disk swap, until 09:55Z), taking no new leases | connection CONNECTED",
+		"online since 09:52Z (runner v1): in maintenance (\"disk swap\", until 09:55Z), taking no new leases | connection CONNECTED",
 		"offline since 09:56Z | connection DISCONNECTED")
 }
 
@@ -153,7 +153,7 @@ func TestTargetConnectivityAfterARestart(t *testing.T) {
 	f.on("TargetMaintenanceEnded", maintenanceEnded("", "2026-12-08T18:00:00Z"))
 	got := f.told("p1")
 	same(t, got[2:],
-		"offline since 09:30Z: in maintenance (kernel upgrade, until 18:00Z), not an outage | connection DISCONNECTED",
+		"offline since 09:30Z: in maintenance (\"kernel upgrade\", until 18:00Z), not an outage | connection DISCONNECTED",
 		"left maintenance (time ran out) and is still offline since 09:30Z: an outage | maintenance ended (time ran out)")
 }
 
