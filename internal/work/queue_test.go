@@ -1491,7 +1491,8 @@ func TestTheBranchOfALongerNumberIsOfAnotherItem(t *testing.T) {
 }
 
 // An answer counts for ten minutes, but before an item is given out it is asked
-// again. Without an answer nothing is given out and no worker is made or ended.
+// again. After three without an answer nothing is given out and no worker is made
+// or ended.
 func TestTheQueueAsksWhetherOthersWorkOnAnItem(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	u.tickets("alpha", 1)
@@ -1514,19 +1515,19 @@ func TestTheQueueAsksWhetherOthersWorkOnAnItem(t *testing.T) {
 
 	u.moved("VERIFIED", "alpha-1", late[1])
 	u.led.fail(errors.New("down"))
-	fresh := u.tickets("alpha", 2)
+	fresh := u.tickets("alpha", 3)
 	u.led.asked()
 	u.after(neverRan)
 	u.pass()
-	want(t, u.led.asked(), "external/"+late[0]) // the first that is not answered is the last
+	want(t, u.led.asked(), "external/"+late[0]+", external/"+fresh[0]+", external/"+fresh[1]) // the third is the last
 	want(t, u.held(), "")
-	want(t, strings.HasPrefix(u.note(), "It is not known which items others work on, so nothing is given out: "), true)
+	want(t, u.note(), "It is not known which items others work on, so nothing is given out. That could not be read 3 times, last for "+fresh[1]+": qits-release: down")
 	n, _, ended := u.w.Asked()
 	want(t, n, 1)
 	want(t, len(ended), 0)
 	u.led.fail(nil)
 	u.pass()
-	want(t, u.held(), "worker-1:2")
+	want(t, u.held(), "worker-1:3")
 	want(t, u.holderOf(fresh[0]), "worker-1")
 	want(t, u.note(), "")
 }
@@ -1535,9 +1536,47 @@ func TestTheQueueAsksWhetherOthersWorkOnAnItem(t *testing.T) {
 func TestTheTrialKnowsNothingOfOthersWithoutAnAnswer(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeDry)
 	u.made("by hand")
-	u.tickets("alpha", 2)
+	u.tickets("alpha", 4)
 	u.led.fail(errors.New("down"))
 	u.pass()
 	want(t, len(u.page()["actions"].([]any)), 0)
 	want(t, strings.HasPrefix(u.note(), "It is not known which items others work on"), true)
+}
+
+// One item without an answer is left alone, for as long as that lasts, and the
+// others are given out; nor does one that hangs hold the pass.
+func TestAnItemWithoutAnAnswerHoldsNoOther(t *testing.T) {
+	for name, set := range map[string]func(l *ledger, families map[string]bool){
+		"it fails": func(l *ledger, families map[string]bool) { l.failing = families },
+		"it hangs": func(l *ledger, families map[string]bool) { l.hanging = families },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Cleanup(work.SetOthersWithin(20 * time.Millisecond))
+			u := queue(t, apigen.WorkQueueModeOn)
+			q := u.tickets("alpha", 5)
+			set(u.led, map[string]bool{"external/" + q[0]: true, "external/" + q[2]: true})
+			began := time.Now()
+			for range 3 {
+				u.pass()
+			}
+			if took := time.Since(began); took > 5*time.Second {
+				t.Error(took)
+			}
+			want(t, u.held(), "worker-1:3")
+			want(t, u.holderOf(q[0])+u.holderOf(q[2]), "")
+			want(t, u.named("heldUp"), q[0]+" "+q[2])
+			want(t, u.heldUp(q[0]), "it is not known whether others work on it")
+			want(t, u.note(), "")
+			// It may start any moment, so an idle worker is not ended meanwhile.
+			u.runs()
+			u.moved("VERIFIED", q[1], q[3], q[4])
+			u.after(neverRan)
+			u.pass()
+			_, _, ended := u.w.Asked()
+			want(t, len(ended), 0)
+			set(u.led, nil)
+			u.pass()
+			want(t, u.held(), "worker-1:2")
+		})
+	}
 }

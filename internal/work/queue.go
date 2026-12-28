@@ -51,6 +51,9 @@ const (
 	// othersFor is how long it counts that nobody else works on an item, or who
 	// does: one question for each item in each pass would be too many.
 	othersFor = 10 * time.Minute
+	// unansweredMost is how many unanswered questions of that kind end the asking,
+	// and the giving out, for a pass.
+	unansweredMost = 3
 	// queueListMost bounds each list of the page.
 	queueListMost = 50
 )
@@ -58,6 +61,9 @@ const (
 // newFor is how long a REPORTED item is left alone after its author last wrote
 // it, so that they can state its needs or take it.
 var newFor = 5 * time.Minute
+
+// othersWithin bounds one question whether others work on an item.
+var othersWithin = 10 * time.Second
 
 // errQueueLost: another pass began, so this one writes nothing more.
 var errQueueLost = errors.New("another pass of the queue has begun")
@@ -190,8 +196,10 @@ type queuePass struct {
 	inWork, next []*row
 	heldUp       []apigen.WorkQueueItem
 
-	// halted: it is not known which items others work on, so none is given out.
-	halted bool
+	// unanswered are the items of which qits-release did not say whether others work
+	// on them. halted: they were too many, so none is given out.
+	unanswered int
+	halted     bool
 
 	note     string
 	troubles []string
@@ -508,7 +516,8 @@ func (p *queuePass) holdUp(r *row, why string) {
 // ofOthers is the reason to leave r to whoever works on it on a branch
 // external/<id> or external/<id>-…, in any project's repository and a live one
 // too, but none that was withdrawn or given up; "" for none. An answer of
-// qits-release counts for so long. Without one the pass gives out nothing.
+// qits-release counts for so long. Without one only r is left alone, until there
+// are too many of them in a pass.
 func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) string {
 	if x, ok := p.memory.Others[r.ID]; ok && p.now.Sub(x.At) < counts {
 		return x.Why
@@ -516,11 +525,25 @@ func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) 
 	if p.halted { // one that does not answer is not asked for each item
 		return ""
 	}
-	branches, err := p.s.externalBranches(ctx, p.name(r), r.ID)
+	asked, cancel := context.WithTimeout(ctx, othersWithin)
+	defer cancel()
+	branches, err := p.s.externalBranches(asked, p.name(r), r.ID)
 	if err != nil {
-		p.halted = true
-		p.note = "It is not known which items others work on, so nothing is given out: " + err.Error()
-		return ""
+		var u *assignees.Unavailable
+		if errors.As(err, &u) { // its own text is about an assignee
+			err = fmt.Errorf("%s: %w", u.System, u.Err)
+		}
+		if p.unanswered++; p.unanswered >= unansweredMost {
+			p.halted = true
+			p.note = fmt.Sprintf("It is not known which items others work on, so nothing is given out. That could not be read %d times, last for %s: %s",
+				p.unanswered, p.name(r), err)
+		}
+		if !slices.ContainsFunc(p.before.HeldUp, func(x apigen.WorkQueueItem) bool {
+			return x.QualifiedID == p.name(r) && deref(x.Note) == othersUnknown
+		}) {
+			p.s.D.Log.Warn("the queue leaves an item alone: whether others work on it could not be read", "item", p.name(r), "error", err)
+		}
+		return othersUnknown
 	}
 	why := ""
 	if len(branches) > 0 {
@@ -530,6 +553,8 @@ func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) 
 	p.memory.Others[r.ID] = others{At: p.now, Why: why}
 	return why
 }
+
+const othersUnknown = "it is not known whether others work on it"
 
 // apart are the reasons to leave items to people, by the item's id: past
 // READY_FOR_DEV one that no agent held last, and one that was only just written.
@@ -623,7 +648,7 @@ func (p *queuePass) end(ctx context.Context) error {
 			reason = strings.ToUpper(w.trouble[:1]) + w.trouble[1:] + "."
 		case w.had >= p.set.perWorker:
 			reason = "It has had its " + itemCount(p.set.perWorker) + ", and none is open."
-		case len(p.next) == 0 && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
+		case len(p.next) == 0 && p.unanswered == 0 && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
 			reason = "It has no open item, and nothing in the queue can start."
 		default:
 			continue
