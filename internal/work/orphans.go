@@ -459,7 +459,7 @@ func (s Service) orphanIssueText(slug string, items int) string {
 	if items != 1 {
 		what = strconv.Itoa(items) + " items are"
 	}
-	link := "/projects/" + slug + "/work/orphaned"
+	link := "/work/orphaned?project=" + slug
 	if d := s.D.Config.Domain; d != "" {
 		link = "https://qits." + d + link
 	}

@@ -126,7 +126,7 @@ func want[T comparable](t *testing.T, got, want T) {
 }
 
 const askFor = "Answer here for each: a new holder, unassign, or drop. To leave them all as they are, resolve this issue."
-const tab = "https://qits.example.test/projects/alpha/work/orphaned"
+const tab = "https://qits.example.test/work/orphaned?project=alpha"
 
 // The API shows an item as soon as its holder is gone, the newest change
 // first, and since when once a sweep saw it.
@@ -487,7 +487,7 @@ func TestALongSlugShortensTheIssue(t *testing.T) {
 		o.sweep(time.Hour)
 		all := o.issues("p-alpha")
 		last := all[len(all)-1]
-		if l := utf8.RuneCountInString(last.text); l > 280 || strings.Contains(last.text, "/"+slug+"/work/orphaned") != (n < 250) {
+		if l := utf8.RuneCountInString(last.text); l > 280 || strings.Contains(last.text, "/work/orphaned?project="+slug) != (n < 250) {
 			t.Fatal(l, last.text)
 		}
 		o.give(q, nil)
