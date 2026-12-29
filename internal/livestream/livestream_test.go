@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/live"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
@@ -25,10 +27,13 @@ type fixture struct {
 }
 
 // setup runs the service with the platform's project and alpha, which has the
-// tickets alpha-1 (its id t) and alpha-2 (u).
+// tickets alpha-1 (its id t) and alpha-2 (u), and a wrapper to refine against.
 func setup(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, env: testkit.StartWith(t, nil)}
+	f := &fixture{t: t, env: testkit.StartWith(t, func(d *app.Deps) {
+		wrapper := "alpha-alpha"
+		d.Githost = &testkit.Githost{Repos: []githost.Repository{{ID: "r-wrap", ProjectSlug: "alpha", Name: &wrapper}}}
+	})}
 	q := store.New(f.env.Deps.DB)
 	for _, p := range []string{"qits", "alpha"} {
 		if err := q.InsertProject(t.Context(), store.InsertProjectParams{ID: "p-" + p, Name: p, Slug: p}); err != nil {
