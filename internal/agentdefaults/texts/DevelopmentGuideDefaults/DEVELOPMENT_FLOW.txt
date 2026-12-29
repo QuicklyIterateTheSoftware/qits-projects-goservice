@@ -373,6 +373,16 @@ outcome now, or leave the housekeeping to its daemon and keep it out of the
 criteria. Never block an item to wait for a timer. A criterion that needs a
 person's hands is only for what cannot be checked in another way.
 
+Make a trial ticket on the live board only when no other way shows the behaviour
+being checked: an open unassigned ticket can be taken by the queue and counts as
+work. When you do:
+
+- give it a title that clearly says it is a trial and names the item being
+  checked;
+- assign it to yourself at creation (`"assignee"` in `qits work create`, or
+  immediately) so the queue cannot pick it up;
+- drop it (`DROPPED`) when the check is done, if it is still open.
+
 ## Calls to the outside go through the egress proxy
 
 Your container sends outside HTTP through qits-egress (`HTTPS_PROXY`), which
