@@ -35,22 +35,19 @@ func afterItsWait(t *testing.T, state string, detail any) *fixture {
 	return f
 }
 
-// The wait's turn names no reason, so the failure is told after it: at once, and
-// once.
-func TestTheReasonOfAFailureIsToldAfterItsWait(t *testing.T) {
-	f := afterItsWait(t, "REJECTED", "Automation golden failed")
-	f.woken()
-	f.typed(2, `- Failed: qits-rr-9 (REJECTED: "Automation golden failed"; no agent owns it)`, "!Turn of w-1.")
-	f.taking()
-	f.ends(time.Second)
-	f.pass(time.Hour)
-	f.typed(2)
-}
-
-// Without a reason the line says no more than the wait did.
-func TestAFailureWithoutAReasonIsLeftOutAfterItsWait(t *testing.T) {
-	for _, detail := range []any{nil, " \n\u200b"} {
-		f := afterItsWait(t, "CONFLICTED", detail)
+// The wait's turn now carries the reason itself (qits-5638), so a failure
+// arriving after its wait was told is always dropped with reason "wait",
+// whether it carries a detail or not.
+func TestAFailureIsLeftOutAfterItsWait(t *testing.T) {
+	for _, tc := range []struct {
+		state  string
+		detail any
+	}{
+		{"REJECTED", "Automation golden failed"},
+		{"CONFLICTED", nil},
+		{"CONFLICTED", " \n\u200b"},
+	} {
+		f := afterItsWait(t, tc.state, tc.detail)
 		if f.s.Woken() {
 			t.Error("nothing is to be sent")
 		}
@@ -63,14 +60,6 @@ func TestAFailureWithoutAReasonIsLeftOutAfterItsWait(t *testing.T) {
 			t.Errorf("%v %+v", err, all)
 		}
 	}
-}
-
-// A request that moved on before the second message is not told of.
-func TestAFailureThatMovedOnIsNotToldAfterItsWait(t *testing.T) {
-	f := afterItsWait(t, "REJECTED", "Automation golden failed")
-	f.env.Deps.Releases = &requests{known: map[string]*app.RequestState{"qits-rr-9": {State: "PENDING", MergedSha: "c0ffee0012345"}}}
-	f.pass(time.Hour)
-	f.typed(1)
 }
 
 // Wait and failure in one window are one message.
