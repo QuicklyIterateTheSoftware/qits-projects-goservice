@@ -54,8 +54,8 @@ const (
 	TopicDesigns           = "designs"
 )
 
-// kindOf is the RefinementRoomChanged kind of a topic (Java
-// RefinementRoomEvents.kindOf); git-status and files announce nothing.
+// kindOf is what part of the room a topic is (RoomChange.Kind); git-status and
+// files tell nothing.
 var kindOf = map[string]string{
 	TopicProcess: "SESSION", "agent-activity": "CHAT", "commands": "CHAT",
 	TopicPromptDraft: "DRAFT", TopicPromptAttachments: "IMAGES", TopicDesigns: "DESIGNS",
@@ -564,7 +564,7 @@ func (r Rooms) views(ctx context.Context, c caller.Caller, rooms []Room) ([]Dto,
 	return out, nil
 }
 
-// announceHint announces the room change a debounced hint stands for.
+// announceHint tells the room change a debounced hint stands for.
 func (r Rooms) announceHint(key, topic string) {
 	kind, ok := kindOf[topic]
 	id, err := strconv.ParseInt(key, 10, 64)
@@ -579,7 +579,7 @@ func (r Rooms) announceHint(key, topic string) {
 	}()
 }
 
-// announce publishes RefinementRoomChanged off the request, as Java does.
+// announce tells the open pages of the change, off the request.
 func (r Rooms) announce(ctx context.Context, room Room, kind string) {
 	ctx = context.WithoutCancel(ctx)
 	go r.publish(ctx, room, kind)
@@ -592,34 +592,74 @@ func (r Rooms) publish(ctx context.Context, room Room, kind string) {
 	if project == "" {
 		project = room.ProjectID
 	}
-	now := r.D.Clock()
-	changed := events.RefinementRoomChanged{
-		EventID: ids.New().String(), ProjectID: project, WorkID: room.EntityID, QualifiedID: r.qualified(ctx, room.EntityID, slug),
-		RefinementID: room.ID, Kind: kind, ChangedAt: events.Instant(now)}
+	changed := RoomChange{EventID: ids.New().String(), ProjectID: project, WorkID: room.EntityID,
+		QualifiedID: r.qualified(ctx, room.EntityID, slug), RefinementID: room.ID, Kind: kind, ChangedAt: events.Instant(r.D.Clock())}
 	r.D.TellLive(live.Frame{Kind: LiveKind, ID: strconv.FormatInt(room.ID, 10) + "/" + kind, Row: changed, Scope: room.EntityID})
-	r.D.Publisher().Publish(ctx, events.NameRefinementRoomChanged, now, changed)
 }
 
-// LiveKind is the kind of a room's rows on GET /projects/api/live. A row says
-// that a part of the room changed, as RefinementRoomChanged does; its scope is
-// the id of the room's work item.
+// LiveKind is the kind of a room's rows on GET /projects/api/live. A row is a
+// RoomChange; its scope is the id of the room's work item.
 const LiveKind = "room"
 
-// Followed is the id of the work item whose room raw names and c may read, as
+// RoomChange says that a refinement room opened or went (kind ROOM), or that
+// its session, chat, draft, images or designs changed. The project is named by
+// its slug, or its id when the slug cannot be read.
+type RoomChange struct {
+	EventID      string  `json:"eventId"`
+	ProjectID    string  `json:"projectId"`
+	WorkID       string  `json:"workId"`
+	QualifiedID  *string `json:"qualifiedId"`
+	RefinementID int64   `json:"refinementId"`
+	Kind         string  `json:"kind"`
+	ChangedAt    string  `json:"changedAt"`
+}
+
+// Followed is the work item whose room a page follows, and that item's project
+// as RoomChange names it.
+type Followed struct{ Item, Project string }
+
+// Sees tells whether the page of f, opened by c, is told of the row: all of
+// the item's room, and of the project's other rooms that c may read what a
+// list of them shows, that one opened, went or changed its session.
+func (f Followed) Sees(c caller.Caller, frame live.Frame) bool {
+	if frame.Kind != LiveKind {
+		return false
+	}
+	if frame.Scope == f.Item {
+		return true
+	}
+	room, ok := frame.Row.(RoomChange)
+	if !ok || room.ProjectID != f.Project || (room.Kind != "ROOM" && room.Kind != "SESSION") {
+		return false
+	}
+	qualified := ""
+	if room.QualifiedID != nil {
+		qualified = *room.QualifiedID
+	}
+	return access.SeesEntity(c, room.WorkID, qualified)
+}
+
+// Followed is the work item whose room raw names and c may read, as
 // reach has it, but an item without a room is no refusal: who follows it hears
 // that its room opened.
-func (r Rooms) Followed(ctx context.Context, c caller.Caller, raw string) (string, error) {
+func (r Rooms) Followed(ctx context.Context, c caller.Caller, raw string) (Followed, error) {
 	if _, err := strconv.ParseInt(raw, 10, 64); err == nil {
 		room, err := r.reach(ctx, c, raw)
-		return room.EntityID, err
+		if err != nil {
+			return Followed{}, err
+		}
+		return Followed{room.EntityID, resolve.SlugOrID(ctx, r.q(), room.ProjectID)}, nil
 	}
 	e, err := resolve.Entity(ctx, r.q(), raw)
 	if err != nil {
-		return "", err
+		return Followed{}, err
 	}
 	item, err := r.claimed(ctx, c, e.ID)
 	if err != nil {
-		return "", err
+		return Followed{}, err
 	}
-	return e.ID, access.RequireEntity(c, item.ID, item.QualifiedID)
+	if err := access.RequireEntity(c, item.ID, item.QualifiedID); err != nil {
+		return Followed{}, err
+	}
+	return Followed{e.ID, resolve.SlugOrID(ctx, r.q(), e.ProjectID)}, nil
 }

@@ -102,11 +102,10 @@ bytes.
   DROPPED (by status, batch transition, PUT or the platform itself) and the delete. Until then its designs,
   images and draft stay, for who verifies the item; Java ends a room at IMPLEMENTED.
 - **An epic's dossier inlines figures** from its room through `app.Deps.Figures`.
-- **Events.** Each debounced room hint (session, chat, draft, images, designs) and each open and
-  discard publish `RefinementRoomChanged`, off the request.
 - **The live stream** (`GET /projects/api/live`, qits-5603, `internal/livestream`) is what an open page
-  follows, over the package `live` of qits-integrations-golib: `?refinement=<item>` tells the same changes of
-  one room, `?agent=<name>` one named agent's state, first as it is now. It asks what `getRefinement` and
+  follows, over the package `live` of qits-integrations-golib: `?refinement=<item>` tells what changes in
+  one room (each open and discard, and each debounced hint of session, chat, draft, images and designs) and
+  which of the project's other rooms open, go or change their session, `?agent=<name>` one named agent's state, first as it is now. It asks what `getRefinement` and
   `listAgents` ask of the caller. It keeps nothing, and tells only the pages of its own process.
 
 The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps, but for the token
@@ -218,9 +217,8 @@ heard, and it neither works nor ended a turn within that time. An agent whose co
 idle, but not since when, until its next turn: then the last activity a pass saw counts
 (`runner_agent.last_active_at`, qits-5413), for the rooms too. Its session id stays, so opening or
 prompting it goes on with its conversation. While the agents cannot be read, a pass that would have to
-know changes nothing. `NamedAgentStateChanged` is published once when an agent's state moves, off the
-request, with `qits` as its `projectId`; one look runs at a time in a process, so an older reading never follows a newer
-one.
+know changes nothing. The open pages are told the agents' states on the live stream; no event says
+them (qits-5603).
 
 **Leased desks** (qits-4856). An installation whose desks are still leased at qits-system must first
 run 2026.1224.125107, which moves them to qits-workspaces: no code here ends a lease.
@@ -1032,8 +1030,7 @@ This service publishes its own contracts (qits-3398). They are declared in
   recorded interaction: the request, as the recorded caller (the person `dev` with `qits:admin`
   and `qits:system`), in its provider state (`states_test.go`), and compares the answer and the
   published events, names and payloads: `<state>/<operationId>.<Event>.json`, from which a consumer
-  builds the pact of its listener (qits-5244). Events published off the request
-  (`RefinementRoomChanged`, `NamedAgentStateChanged`) are left out. The set started as the Java
+  builds the pact of its listener (qits-5244). The set started as the Java
   recordings of the served operations. A release publishes it as
   `eu.wohlben.qits:qits-projects-goservice-golden-masters`,
   `@qits/projects-goservice-golden-masters` and the Go module

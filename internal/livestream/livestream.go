@@ -1,5 +1,6 @@
 // Package livestream serves GET /projects/api/live (qits-5603): what an open
-// page follows of one refinement room, or of one named agent, as it changes.
+// page follows of one refinement room, with the list of its project's other
+// rooms, or of one named agent, as it changes.
 // The rows are told by refinement.Rooms and desk.Service, through app.Deps.Live.
 //
 // It is for open pages only: nothing is kept and nothing comes again. What
@@ -55,8 +56,8 @@ func (a API) subscription(r *http.Request) (live.Subscription, error) {
 		return live.Subscription{}, app.Errorf(http.StatusServiceUnavailable, "The live stream is not served here.")
 	}
 	if room != "" {
-		item, err := a.Rooms.Followed(r.Context(), c, room)
-		return live.Subscription{Sees: func(f live.Frame) bool { return f.Kind == refinement.LiveKind && f.Scope == item }}, err
+		followed, err := a.Rooms.Followed(r.Context(), c, room)
+		return live.Subscription{Sees: func(f live.Frame) bool { return followed.Sees(c, f) }}, err
 	}
 	named, err := a.Desk.FollowedAgent(r.Context(), c, agent)
 	return live.Subscription{

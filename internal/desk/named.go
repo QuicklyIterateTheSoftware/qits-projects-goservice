@@ -6,13 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"qits.wohlben.eu/qits-integrations-golib/ids"
 	"qits.wohlben.eu/qits-integrations-golib/live"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -223,72 +221,29 @@ func (s *Service) removeNamedAgents(ctx context.Context, projectID string) {
 	}
 }
 
-// announced is what was last announced of a named agent.
-type announced struct{ state, commandID string }
-
-// namedStates announces a named agent's state when it moves (Java
-// NamedAgentStates).
+// namedStates tells the open pages the named agents' states (qits-5603): no event says them.
 type namedStates struct {
 	s         *Service
 	observing turns
-	mu        sync.Mutex
-	announced map[string]announced // by the agent's name; mu guards it
 }
 
-// observe reads the hosted agents' states and announces each that moved. One
-// look at a time, from its first read to its last publish, so an older
-// reading is never announced after a newer one. It outlives the caller's
-// request: other callers may count on it (turns).
+// observe reads the hosted agents' states and tells the open pages. One look
+// at a time. It outlives the caller's request: other callers may count on it
+// (turns).
 func (n *namedStates) observe(ctx context.Context) {
 	n.observing.do(func() { n.look(context.WithoutCancel(ctx)) })
 }
 
 func (n *namedStates) look(ctx context.Context) {
-	s := n.s
-	home, ok, err := s.home(ctx)
-	if err != nil || !ok {
-		return
+	if rows, err := n.s.LiveAgents(ctx); err == nil { // not known is not stopped: nothing is told
+		n.s.D.TellLive(rows...)
 	}
-	rows, err := s.q().ListNamedAgents(ctx, home.ID)
-	if err != nil {
-		return
-	}
-	known := map[string]bool{}
-	for _, r := range rows {
-		known[r.Name] = true
-	}
-	began := s.D.Clock()
-	views, err := s.ListAgents(ctx)
-	if err != nil {
-		return // not known is not stopped: nothing is announced
-	}
-	s.D.TellLive(liveAgents(views, began)...)
-	now := s.D.Clock()
-	for _, v := range views[1:] {
-		n.announce(ctx, home.Slug, v, known[v.Name], now)
-	}
-}
-
-func (n *namedStates) announce(ctx context.Context, project string, v AgentView, known bool, at time.Time) {
-	next := announced{v.State.String(), text(v.CommandID)}
-	n.mu.Lock()
-	last, had := n.announced[v.Name]
-	if (had && last == next) || (!had && !known && v.State == apigen.NamedAgentStateStopped) {
-		n.mu.Unlock()
-		return
-	}
-	n.announced[v.Name] = next
-	n.mu.Unlock()
-	s := n.s
-	s.D.Publisher().Publish(ctx, events.NameNamedAgentStateChanged, at, events.NamedAgentStateChanged{
-		EventID: ids.New().String(), ProjectID: project, AgentName: v.Name, State: v.State.String(), CommandID: v.CommandID,
-		SessionID: v.SessionID, ChangedAt: events.Instant(at)})
 }
 
 // LiveKind is the kind of a named agent's row on GET /projects/api/live.
 const LiveKind = "agent"
 
-// liveAgent is that row, with the names NamedAgentStateChanged has.
+// liveAgent is that row.
 type liveAgent struct {
 	AgentName string  `json:"agentName"`
 	State     string  `json:"state"`

@@ -35,6 +35,7 @@ type fixture struct {
 	agents *testkit.Workspaces
 	admin  string
 	n      map[string]int64
+	told   *testkit.Told // what an open page hears of the rooms
 }
 
 // setup runs the service with two projects: alpha (slug alpha, wrapper
@@ -51,6 +52,7 @@ func setup(t *testing.T, configure ...func(*app.Deps)) *fixture {
 		}
 	})
 	f.q = store.New(f.env.Deps.DB)
+	f.told = testkit.Listen(t, f.env.Deps.Live, refinement.LiveKind)
 	for _, p := range []string{"alpha", "beta", "qits"} {
 		if err := f.q.InsertProject(bg, store.InsertProjectParams{ID: "p-" + p, Name: p, Slug: p}); err != nil {
 			t.Fatal(err)
@@ -118,26 +120,13 @@ func ptr(s string) *string { return &s }
 
 func roomID(room map[string]any) string { return fmt.Sprint(int64(room["id"].(float64))) }
 
-// events waits up to five seconds for n RefinementRoomChanged events and
-// answers those there are.
+// events waits up to five seconds until the open pages were told of n changes
+// and answers those there are.
 func (f *fixture) events(n int) []map[string]any {
 	f.t.Helper()
-	var out []map[string]any
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		out = nil
-		for _, e := range f.env.Bus.Snapshot() {
-			if e.Name == "RefinementRoomChanged" {
-				raw, _ := json.Marshal(e.Payload)
-				var m map[string]any
-				_ = json.Unmarshal(raw, &m)
-				out = append(out, m)
-			}
-		}
-		if len(out) >= n {
-			return out
-		}
+	for deadline := time.Now().Add(5 * time.Second); len(f.told.Rows()) < n && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 	}
-	return out
+	return f.told.Rows()
 }
 
 // desired is the desired state of the platform's desk.
@@ -475,6 +464,7 @@ func TestDiscard(t *testing.T) {
 	f := setup(t)
 	qid := f.item("alpha", "TICKET", "t", "REPORTED")
 	f.open(qid)
+	f.events(1) // of two changes of one part that come together, a page is told the last
 	f.must(200, "PUT", "/refinements/1/prompt-draft", f.admin, map[string]any{"content": "{}"})
 	if out := f.must(200, "POST", "/refinements/1/discard", f.admin, nil); out["success"] != true {
 		t.Fatal(out)

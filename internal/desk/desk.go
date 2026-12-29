@@ -61,7 +61,7 @@ type Service struct {
 // named agents).
 func Attach(d *app.Deps) *Service {
 	s := &Service{D: d, Triggers: desktriggers.New(d)}
-	s.named = &namedStates{s: s, announced: map[string]announced{}}
+	s.named = &namedStates{s: s}
 	d.Desk = s
 	d.NamedAgents = resolver{s}
 	return s

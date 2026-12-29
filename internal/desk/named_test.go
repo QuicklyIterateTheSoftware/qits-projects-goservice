@@ -2,12 +2,13 @@ package desk_test
 
 import (
 	"context"
-	"encoding/json"
-	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
-	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 func (f *fixture) agents() map[string]map[string]any {
@@ -20,22 +21,31 @@ func (f *fixture) agents() map[string]map[string]any {
 	return out
 }
 
-// announced are the NamedAgentStateChanged events published so far.
-func (f *fixture) announced() []map[string]any {
-	var out []map[string]any
-	for _, e := range f.env.Bus.Snapshot() {
-		if e.Name == "NamedAgentStateChanged" {
-			raw, _ := json.Marshal(e.Payload)
-			var m map[string]any
-			_ = json.Unmarshal(raw, &m)
-			out = append(out, m)
+// announced are the states of one named agent that an open page was told since
+// it began to follow (follow).
+func (f *fixture) announced() []string {
+	var out []string
+	for _, row := range f.told.Rows() {
+		if row["agentName"] == "ui-builder" {
+			out = append(out, row["state"].(string))
 		}
 	}
 	return out
 }
 
+func (f *fixture) follow() { f.told = testkit.Listen(f.t, f.env.Deps.Live, desk.LiveKind) }
+
+// last is the state the page shows.
+func (f *fixture) last() string {
+	if a := f.announced(); len(a) > 0 {
+		return a[len(a)-1]
+	}
+	return ""
+}
+
 func TestTheAgentsBeforeTheyRun(t *testing.T) {
 	f := setup(t)
+	f.follow()
 	got := f.agents()
 	if got["desk"]["state"] != "STOPPED" || got["desk"]["surface"] != "project.work" || got["ui-builder"]["state"] != "STOPPED" ||
 		got["ui-builder"]["surface"] != "project.ui-builder" {
@@ -49,14 +59,7 @@ func TestTheAgentsBeforeTheyRun(t *testing.T) {
 	if got := f.agents(); got["desk"]["state"] != "STARTING" {
 		t.Fatal(got)
 	}
-	waitFor(t, "the agent's state is announced", func() bool {
-		for _, e := range f.announced() {
-			if e["agentName"] == "ui-builder" && e["state"] == "STARTING" && e["projectId"] == "qits" {
-				return true
-			}
-		}
-		return false
-	})
+	waitFor(t, "the agent's state is told", func() bool { return f.last() == "STARTING" })
 	// Starting the desk is ensuring it.
 	if got := f.must(200, "POST", "/projects/p-qits/agents/desk/start", f.admin, nil); got["state"] != "STARTING" {
 		t.Fatal(got)
@@ -109,19 +112,16 @@ func TestThePromptRefusals(t *testing.T) {
 	}
 }
 
-// The announcements: once per move, never a first STOPPED of an agent nobody asked for.
-func TestAnnouncingAgentStates(t *testing.T) {
+// An open page is told the states, and no event says them (qits-5603).
+func TestTellingAgentStates(t *testing.T) {
 	f := setup(t)
-	f.svc.ObserveAgents()
-	if len(f.announced()) != 0 {
-		t.Fatal("nothing to announce", f.announced())
-	}
+	f.follow()
 	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
-	waitFor(t, "announced", func() bool { return len(f.announced()) == 1 })
-	f.svc.ObserveAgents()
-	time.Sleep(20 * time.Millisecond)
-	if len(f.announced()) != 1 {
-		t.Fatal("an unmoved state is not announced again", f.announced())
+	waitFor(t, "told", func() bool { return f.last() == "STARTING" })
+	for _, e := range f.env.Bus.Snapshot() {
+		if e.Name == "NamedAgentStateChanged" {
+			t.Fatal(e)
+		}
 	}
 }
 
@@ -129,8 +129,9 @@ func TestAnnouncingAgentStates(t *testing.T) {
 // refinement session's names nobody.
 func TestTheNamedAgentsTokens(t *testing.T) {
 	f := setup(t)
+	f.follow()
 	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
-	waitFor(t, "the agent is announced starting", func() bool { return len(f.announced()) == 1 })
+	waitFor(t, "the agent is told starting", func() bool { return f.last() == "STARTING" })
 	f.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ('p-qits', 'desk', 'a-1', 's-desk'),
 		('p-qits', 'ui-builder', 'a-2', 's-agent'), ('p-qits', 'refinement-qits-7', 'a-3', 's-room')`)
 	resolve := f.env.Deps.NamedAgents.Resolve
@@ -164,10 +165,7 @@ func TestTheNamedAgentsTokens(t *testing.T) {
 	if list, err := f.q.ListNamedAgents(bg, "p-qits"); err != nil || len(list) != 0 {
 		t.Fatal("the named agents went", list, err)
 	}
-	waitFor(t, "the agent is announced stopped", func() bool {
-		a := f.announced()
-		return len(a) > 0 && a[len(a)-1]["state"] == "STOPPED"
-	})
+	waitFor(t, "the agent is told stopped", func() bool { return f.last() == "STOPPED" })
 }
 
 // gated is a live runner whose next read of the agents, once armed, answers
@@ -188,15 +186,16 @@ func (g *gated) ProjectAgents(ctx context.Context, project string) ([]workspaces
 }
 
 // One look at the agents runs at a time, so an older reading is never
-// announced after a newer one.
-func TestAnOlderReadingIsNotAnnouncedAfterANewer(t *testing.T) {
+// told after a newer one.
+func TestAnOlderReadingIsNotToldAfterANewer(t *testing.T) {
 	g := &gated{live: &live{}, asked: make(chan struct{}), release: make(chan struct{})}
 	g.activity = "IDLE"
 	f := setup(t, elsewhere(g))
+	f.follow()
 	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
 	f.svc.Pass(bg)
 	f.svc.ObserveAgents()
-	waitFor(t, "the idle agent is announced", func() bool { a := f.announced(); return len(a) > 0 && a[len(a)-1]["state"] == "IDLE" })
+	waitFor(t, "the idle agent is told", func() bool { return f.last() == "IDLE" })
 
 	// The first look read BUSY; its answer is on the way when the agent is idle again.
 	g.activity = "BUSY"
@@ -216,13 +215,8 @@ func TestAnOlderReadingIsNotAnnouncedAfterANewer(t *testing.T) {
 	close(g.release)
 	<-first
 	<-second
-	var states []string
-	waitFor(t, "all three are announced", func() bool {
-		states = nil
-		for _, e := range f.announced() {
-			states = append(states, e["state"].(string))
-		}
-		n := len(states)
-		return n >= 3 && slices.Equal(states[n-3:], []string{"IDLE", "BUSY", "IDLE"})
-	})
+	time.Sleep(300 * time.Millisecond) // the page is told in time
+	if got := f.last(); got != "IDLE" {
+		t.Fatal("the older reading came last", f.announced())
+	}
 }

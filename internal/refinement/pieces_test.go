@@ -273,7 +273,7 @@ func TestAFigureAPageNamesStaysInUse(t *testing.T) {
 }
 
 // A room's hints stream to its watchers, and each debounced hint that names
-// a part of the room announces RefinementRoomChanged.
+// a part of the room is told to the open pages.
 func TestRoomEvents(t *testing.T) {
 	f := setup(t)
 	f.open(f.item("alpha", "TICKET", "t", "REPORTED"))

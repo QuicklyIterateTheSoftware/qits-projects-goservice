@@ -37,22 +37,20 @@ type Bus interface {
 // publisher decides. What consumers rebuild their state from is for good; the
 // rest is kept at least 8 days, as waits read 7 days back (qits-5391).
 var Keeps = map[string]eventstream.Keep{
-	NameProjectCreated:         eventstream.KeepForever,
-	NameProjectChanged:         eventstream.KeepForever,
-	NameProjectDeleted:         eventstream.KeepForever,
-	NameEntityCreated:          month,
-	NameEntityAssigned:         month,
-	NameEntityTransitioned:     month,
-	NameWorkNeedMet:            month,
-	NameEntityBlockChanged:     month,
-	NameEntityCommented:        month,
-	NameIdeaCreated:            month,
-	NameIdeaUpdated:            month,
-	NameIdeaArchived:           month,
-	NameIdeaUnarchived:         month,
-	NamePitchChanged:           month,
-	NameRefinementRoomChanged:  month,
-	NameNamedAgentStateChanged: month,
+	NameProjectCreated:     eventstream.KeepForever,
+	NameProjectChanged:     eventstream.KeepForever,
+	NameProjectDeleted:     eventstream.KeepForever,
+	NameEntityCreated:      month,
+	NameEntityAssigned:     month,
+	NameEntityTransitioned: month,
+	NameWorkNeedMet:        month,
+	NameEntityBlockChanged: month,
+	NameEntityCommented:    month,
+	NameIdeaCreated:        month,
+	NameIdeaUpdated:        month,
+	NameIdeaArchived:       month,
+	NameIdeaUnarchived:     month,
+	NamePitchChanged:       month,
 }
 
 var month = eventstream.KeepDays(30)
@@ -456,37 +454,4 @@ type PitchChanged struct {
 	Change         string  `json:"change"`
 	Version        int32   `json:"version"`
 	ChangedAt      string  `json:"changedAt"`
-}
-
-// NameRefinementRoomChanged: something of a refinement room changed (Java
-// bus/RefinementRoomChanged).
-const NameRefinementRoomChanged = "RefinementRoomChanged"
-
-// RefinementRoomChanged: a refinement room opened or went (kind ROOM), or
-// its session, chat, draft, images or designs changed. projectId is the
-// project's slug, or its id when the slug cannot be read.
-type RefinementRoomChanged struct {
-	EventID      string  `json:"eventId"`
-	ProjectID    string  `json:"projectId"`
-	WorkID       string  `json:"workId"`
-	QualifiedID  *string `json:"qualifiedId"`
-	RefinementID int64   `json:"refinementId"`
-	Kind         string  `json:"kind"`
-	ChangedAt    string  `json:"changedAt"`
-}
-
-// NameNamedAgentStateChanged: a named agent's state moved (Java
-// bus/NamedAgentStateChanged).
-const NameNamedAgentStateChanged = "NamedAgentStateChanged"
-
-// NamedAgentStateChanged is a named agent's new state. projectId is the
-// project's slug, or its id when the slug cannot be read.
-type NamedAgentStateChanged struct {
-	EventID   string  `json:"eventId"`
-	ProjectID string  `json:"projectId"`
-	AgentName string  `json:"agentName"`
-	State     string  `json:"state"`
-	CommandID *string `json:"commandId"`
-	SessionID *string `json:"sessionId"`
-	ChangedAt string  `json:"changedAt"`
 }
