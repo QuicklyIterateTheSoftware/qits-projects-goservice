@@ -292,8 +292,7 @@ func (r requestFailed) Qualify(ctx context.Context, q *store.Queries, _ string, 
 		label += ": " + detail
 	}
 	return []Trigger{{ProjectID: p.ID, ItemRef: c.ReleaseRequestQualifiedID,
-		Cause: foldCause(text(c.MergedSha)), Label: label + "; " + why, EventID: id, OccurredAt: occurred(c.ChangedAt, f),
-		tellsMore: detail != ""}}, nil
+		Cause: foldCause(text(c.MergedSha)), Label: label + "; " + why, EventID: id, OccurredAt: occurred(c.ChangedAt, f)}}, nil
 }
 
 // stateOf is the state the label opens with ("<STATE>: …" or "<STATE>; …");

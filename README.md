@@ -263,8 +263,7 @@ An event that a wait of the desk matches comes in one message with that wait (qi
 `work-verified`, `issue-answered` (not a comment), `request-failed` or `target-connectivity` line stays
 back until the `DeskWaitClosed` whose `matchedEventId` is its event is there, or until 19 s after the
 event; the other lines of its window go at once. A line that comes after such a wait was told is kept in
-the wait's window, dropped with the reason `wait`, unless it says more than the wait: a `request-failed` line
-with a reason goes into the next message (qits-5625).
+the wait's window, dropped with the reason `wait`.
 The sweep closes the window into one message (OWED), drops the lines that no longer hold (REDUNDANT
 when none is left) and hands it to the desk at qits-workspaces while it holds the window's lock, so that
 two replicas tell it once (QUEUED). qits-workspaces keeps it until the desk's session took it: the window
