@@ -166,8 +166,8 @@ func TestTheOpenIssuesOfAllProjectsAreCheap(t *testing.T) {
 	if len(got) != 61 {
 		t.Fatalf("%d open issues", len(got))
 	}
-	// The rows, their criteria, tags and parents, the slugs, the two kinds of needs.
-	if len(seen.sent) > 7 {
+	// The rows, their tags and parents, the slugs, the two kinds of needs.
+	if len(seen.sent) > 6 {
 		t.Errorf("%d queries for %d projects", len(seen.sent), 21)
 	}
 	// list() filters again, so only the rows read prove that the database filters.

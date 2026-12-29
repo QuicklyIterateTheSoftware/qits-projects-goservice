@@ -4351,6 +4351,9 @@ func DeleteImage404(body Refusal) DeleteImageAnswer {
 // OpGetImageContent is the operation getImageContent.
 var OpGetImageContent = apicall.Operation{ID: "getImageContent", Pattern: "GET /projects/api/images/{id}/content"}
 
+// OpStreamLive is the operation streamLive.
+var OpStreamLive = apicall.Operation{ID: "streamLive", Pattern: "GET /projects/api/live"}
+
 // OpListLaunchPins is the operation listLaunchPins.
 var OpListLaunchPins = apicall.Operation{ID: "listLaunchPins", Pattern: "GET /projects/api/pins"}
 
@@ -9326,6 +9329,20 @@ func RegisterImageController(mux apicall.Mux, h ImageControllerEndpoints, gate a
 		a, err := h.AddImage(ctx, AddImageCall{c})
 		return a.isAddImageAnswer, err
 	}, options...)))
+}
+
+// LiveControllerEndpoints are the operations of the tag Live Controller.
+type LiveControllerEndpoints interface {
+	// StreamLive answers GET /projects/api/live.
+	// A refinement room or a named agent, as it changes (Server-Sent Events)
+	// It is raw: a stream of events
+	StreamLive(w http.ResponseWriter, r *http.Request)
+}
+
+// RegisterLiveController registers them on mux, each behind gate. fail is the body of a 500.
+// options, one at most, say how calls are read and answers written.
+func RegisterLiveController(mux apicall.Mux, h LiveControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpStreamLive.Pattern, gate(OpStreamLive, http.HandlerFunc(h.StreamLive)))
 }
 
 // PinsControllerEndpoints are the operations of the tag Pins Controller.

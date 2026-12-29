@@ -257,6 +257,8 @@ var Routes = []Route{
 	op(apigen.OpListAgentSurfaceRevisions, Admin, AdminAgent, DeskAdmin, Agent),
 	// PinsController.
 	op(apigen.OpListLaunchPins, Admin, AdminAgent, DeskAdmin, System, Agent),
+	// LiveController. An agent has the rooms only (desk.FollowedAgent).
+	op(apigen.OpStreamLive, Admin, AdminAgent, DeskAdmin, Agent),
 	// ProjectAgentsController.
 	op(apigen.OpListAgents, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpPromptAgent, Admin, AdminAgent, DeskAdmin),

@@ -7,7 +7,11 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-integrations-golib/live"
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
@@ -253,10 +257,12 @@ func (n *namedStates) look(ctx context.Context) {
 	for _, r := range rows {
 		known[r.Name] = true
 	}
+	began := s.D.Clock()
 	views, err := s.ListAgents(ctx)
 	if err != nil {
 		return // not known is not stopped: nothing is announced
 	}
+	s.D.TellLive(liveAgents(views, began)...)
 	now := s.D.Clock()
 	for _, v := range views[1:] {
 		n.announce(ctx, home.Slug, v, known[v.Name], now)
@@ -277,4 +283,58 @@ func (n *namedStates) announce(ctx context.Context, project string, v AgentView,
 	s.D.Publisher().Publish(ctx, events.NameNamedAgentStateChanged, at, events.NamedAgentStateChanged{
 		EventID: ids.New().String(), ProjectID: project, AgentName: v.Name, State: v.State.String(), CommandID: v.CommandID,
 		SessionID: v.SessionID, ChangedAt: events.Instant(at)})
+}
+
+// LiveKind is the kind of a named agent's row on GET /projects/api/live.
+const LiveKind = "agent"
+
+// liveAgent is that row, with the names NamedAgentStateChanged has.
+type liveAgent struct {
+	AgentName string  `json:"agentName"`
+	State     string  `json:"state"`
+	CommandID *string `json:"commandId"`
+	SessionID *string `json:"sessionId"`
+}
+
+// liveAgents are the rows of views, whose reading began at the given time: of
+// two readings that cross, the one that began later counts.
+func liveAgents(views []AgentView, began time.Time) []live.Frame {
+	out := make([]live.Frame, len(views))
+	for i, v := range views {
+		out[i] = live.Frame{Kind: LiveKind, ID: v.Name, Rev: began.UnixMicro(),
+			Row: liveAgent{AgentName: v.Name, State: v.State.String(), CommandID: v.CommandID, SessionID: v.SessionID}}
+	}
+	return out
+}
+
+// LiveAgents are the rows of the named agents now.
+func (s *Service) LiveAgents(ctx context.Context) ([]live.Frame, error) {
+	began := s.D.Clock()
+	views, err := s.ListAgents(ctx)
+	return liveAgents(views, began), err
+}
+
+// FollowedAgent is the named agent name names, when c may read it: who may ask
+// listAgents of a project may. All projects have the same agents, so the project
+// is the caller's own, or the platform's for one whose token names none.
+func (s *Service) FollowedAgent(ctx context.Context, c caller.Caller, name string) (Agent, error) {
+	if !c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) {
+		return Agent{}, app.Errorf(http.StatusForbidden, "The named agents are read with qits:admin, qits:admin-agent or qits:desk-admin.")
+	}
+	project := c.Claim(caller.ClaimProject)
+	if project == "" || project == "*" {
+		home, _, err := s.home(ctx)
+		if err != nil {
+			return Agent{}, err
+		}
+		project = home.ID
+	}
+	if err := access.RequireCallerRead(c, project); err != nil {
+		return Agent{}, err
+	}
+	a, ok := findAgent(name)
+	if !ok {
+		return Agent{}, app.Errorf(http.StatusNotFound, "No named agent %s (known: %s).", name, agentNames())
+	}
+	return a, nil
 }

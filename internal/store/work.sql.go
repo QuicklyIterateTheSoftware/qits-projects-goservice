@@ -1700,6 +1700,131 @@ func (q *Queries) ListEntityRowsByStatus(ctx context.Context, arg ListEntityRows
 	return items, nil
 }
 
+const listEntityRowsOf = `-- name: ListEntityRowsOf :many
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
+    coalesce(left(case when archetype = any($1::text[]) then description end,
+        (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * $2::int), '')::text as description,
+    status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
+    agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
+    created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
+    created_by_agent_id, created_by_work_id
+from entity where id = any($3::text[])
+`
+
+type ListEntityRowsOfParams struct {
+	Excerpted []string
+	Lead      int32
+	Ids       []string
+}
+
+type ListEntityRowsOfRow struct {
+	ID                   string
+	CausationID          *string
+	ProjectID            string
+	Archetype            string
+	Number               int64
+	Title                string
+	Slug                 string
+	SlugScope            string
+	Description          string
+	Status               string
+	Blocked              bool
+	DispatchContinues    bool
+	PreApprovedBy        *string
+	BlockedBy            *string
+	BlockedReason        *string
+	AgentWaitingSince    *time.Time
+	AgentWaitingCause    *string
+	AgentWaitingOn       *string
+	AgentActivityAt      *time.Time
+	TicketType           *string
+	Impetus              *string
+	Assignee             *string
+	AssigneeClaimed      bool
+	CreatedBy            *string
+	SupersededByEntityID *string
+	Outcome              *string
+	RepositoryID         *string
+	ImplementedAt        *time.Time
+	ImplementingAt       *time.Time
+	InspiredBy           *string
+	RelatedTo            *string
+	ErrorIssue           *string
+	Priority             int32
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	AssigneeType         *string
+	AssigneeID           *string
+	ReturnedAt           *time.Time
+	ReleaseDueAt         *time.Time
+	CreatedByAgentID     *string
+	CreatedByWorkID      *string
+}
+
+// The rows of ListProjectEntityRows that ids name, in no order.
+func (q *Queries) ListEntityRowsOf(ctx context.Context, arg ListEntityRowsOfParams) ([]ListEntityRowsOfRow, error) {
+	rows, err := q.db.Query(ctx, listEntityRowsOf, arg.Excerpted, arg.Lead, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEntityRowsOfRow
+	for rows.Next() {
+		var i ListEntityRowsOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CausationID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Title,
+			&i.Slug,
+			&i.SlugScope,
+			&i.Description,
+			&i.Status,
+			&i.Blocked,
+			&i.DispatchContinues,
+			&i.PreApprovedBy,
+			&i.BlockedBy,
+			&i.BlockedReason,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingCause,
+			&i.AgentWaitingOn,
+			&i.AgentActivityAt,
+			&i.TicketType,
+			&i.Impetus,
+			&i.Assignee,
+			&i.AssigneeClaimed,
+			&i.CreatedBy,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.RepositoryID,
+			&i.ImplementedAt,
+			&i.ImplementingAt,
+			&i.InspiredBy,
+			&i.RelatedTo,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.AssigneeID,
+			&i.ReturnedAt,
+			&i.ReleaseDueAt,
+			&i.CreatedByAgentID,
+			&i.CreatedByWorkID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGivenUpBranches = `-- name: ListGivenUpBranches :many
 select entity_id, repository_id, repository, branch, commit_sha, reason, given_up_by, given_up_by_name, given_up_at, kept_at, returned_kept_at, looked_at from given_up_branch
 where entity_id = $1 and kept_at is not null and returned_kept_at is distinct from kept_at
@@ -2260,6 +2385,76 @@ func (q *Queries) ListProjectEntities(ctx context.Context, projectID string) ([]
 			&i.ReleaseDueAt,
 			&i.CreatedByAgentID,
 			&i.CreatedByWorkID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectEntityKeys = `-- name: ListProjectEntityKeys :many
+select e.id, e.project_id, e.archetype, e.number, e.status, e.blocked, e.agent_waiting_since, e.agent_waiting_on,
+    e.ticket_type, e.assignee, e.assignee_id, e.superseded_by_entity_id, e.outcome, e.error_issue, e.priority, e.created_at,
+    m.parent_id, m.position
+from entity e left join entity_membership m on m.child_id = e.id
+where e.project_id = $1 order by e.created_at, e.id
+`
+
+type ListProjectEntityKeysRow struct {
+	ID                   string
+	ProjectID            string
+	Archetype            string
+	Number               int64
+	Status               string
+	Blocked              bool
+	AgentWaitingSince    *time.Time
+	AgentWaitingOn       *string
+	TicketType           *string
+	Assignee             *string
+	AssigneeID           *string
+	SupersededByEntityID *string
+	Outcome              *string
+	ErrorIssue           *string
+	Priority             int32
+	CreatedAt            time.Time
+	ParentID             *string
+	Position             *int32
+}
+
+// What the filters, the backlog order and the tree of a project's list read of
+// its items (qits-5573), so that only the items answered are read whole.
+func (q *Queries) ListProjectEntityKeys(ctx context.Context, projectID string) ([]ListProjectEntityKeysRow, error) {
+	rows, err := q.db.Query(ctx, listProjectEntityKeys, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectEntityKeysRow
+	for rows.Next() {
+		var i ListProjectEntityKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Archetype,
+			&i.Number,
+			&i.Status,
+			&i.Blocked,
+			&i.AgentWaitingSince,
+			&i.AgentWaitingOn,
+			&i.TicketType,
+			&i.Assignee,
+			&i.AssigneeID,
+			&i.SupersededByEntityID,
+			&i.Outcome,
+			&i.ErrorIssue,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.ParentID,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}

@@ -42,10 +42,24 @@ func load(ctx context.Context, q *store.Queries, ids []string) (map[string]*row,
 	if err != nil {
 		return nil, err
 	}
-	return attach(ctx, q, es)
+	rows, err := attach(ctx, q, es)
+	if err != nil {
+		return nil, err
+	}
+	crit, err := q.ListCriteria(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range crit {
+		if r := rows[c.EntityID]; r != nil {
+			r.Criteria = append(r.Criteria, c.Text)
+		}
+	}
+	return rows, nil
 }
 
-// attach reads the criteria, tags and edges of es.
+// attach reads the tags and edges of es. It leaves out the criteria, which no
+// list row answers: load reads them.
 func attach(ctx context.Context, q *store.Queries, es []store.Entity) (map[string]*row, error) {
 	out := make(map[string]*row, len(es))
 	ids := make([]string, 0, len(es))
@@ -55,13 +69,6 @@ func attach(ctx context.Context, q *store.Queries, es []store.Entity) (map[strin
 	}
 	if len(ids) == 0 {
 		return out, nil
-	}
-	crit, err := q.ListCriteria(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range crit {
-		out[c.EntityID].Criteria = append(out[c.EntityID].Criteria, c.Text)
 	}
 	tags, err := q.ListTags(ctx, ids)
 	if err != nil {

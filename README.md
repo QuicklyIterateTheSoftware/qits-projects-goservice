@@ -104,6 +104,10 @@ bytes.
 - **An epic's dossier inlines figures** from its room through `app.Deps.Figures`.
 - **Events.** Each debounced room hint (session, chat, draft, images, designs) and each open and
   discard publish `RefinementRoomChanged`, off the request.
+- **The live stream** (`GET /projects/api/live`, qits-5603, `internal/livestream`) is what an open page
+  follows, over the package `live` of qits-integrations-golib: `?refinement=<item>` tells the same changes of
+  one room, `?agent=<name>` one named agent's state, first as it is now. It asks what `getRefinement` and
+  `listAgents` ask of the caller. It keeps nothing, and tells only the pages of its own process.
 
 The tables (`V0008__refinement.sql`) keep Java's ids, columns and timestamps, but for the token
 columns, which `V0023__drop_the_desk_token_columns.sql` dropped, and `ready_since` (`V0025`). The import copies the rows as they
@@ -1087,6 +1091,7 @@ also touch repositories.
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/reconcile` | reconcileProjectRepositories | admin, admin-agent, desk-admin, desk | githost (qits-3368) |
 | ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-opening` | getDeskOpening | admin, admin-agent, desk-admin, system, agent | here, qits-5515 |
 | ProjectDeskTriggersController | GET | `/projects/api/projects/{projectId}/desk-triggers` | listDeskTriggerMessages | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
+| (new) | GET | `/projects/api/live` | streamLive | admin, admin-agent, desk-admin, agent (rooms only) | here, qits-5603 |
 | ProjectEventsController | GET | `/projects/api/projects/{projectId}/events` | streamProjectEvents | admin, admin-agent, desk-admin, agent | here, qits-3390 |
 | ProjectFrontDeskController | POST | `/projects/api/projects/{projectId}/front-desk/prompt` | promptFrontDesk | admin, admin-agent, desk-admin | here, qits-3395 |
 | (new) | GET | `/projects/api/projects/{projectId}/front-desk/conversation` | getFrontDeskConversation | admin, admin-agent, desk-admin, system, agent | here, qits-5513 |

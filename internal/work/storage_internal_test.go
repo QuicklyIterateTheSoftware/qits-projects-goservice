@@ -48,11 +48,14 @@ func TestWorkWithoutADatabase(t *testing.T) {
 			_, err := s.children(gone, store.Entity{ID: "e", Archetype: apigen.ArchetypeEpic.String()})
 			return err
 		}(),
-		"list":        func() error { p := "p"; _, _, err := s.list(gone, &p, listQuery{}); return err }(),
-		"list of all": func() error { _, _, err := s.list(gone, nil, listQuery{archetype: &r.Archetype}); return err }(),
-		"briefs":      func() error { _, err := s.briefs(gone, "p", []string{"e"}); return err }(),
-		"treeOrder":   func() error { _, err := s.treeOrder(gone, "p"); return err }(),
-		"descendants": func() error { _, err := descendants(gone, q, "e"); return err }(),
+		"list":         func() error { p := "p"; _, _, err := s.list(gone, &p, listQuery{}); return err }(),
+		"list of some": func() error { p := "p"; _, _, err := s.list(gone, &p, listQuery{archetype: &r.Archetype}); return err }(),
+		"list of all":  func() error { _, _, err := s.list(gone, nil, listQuery{archetype: &r.Archetype}); return err }(),
+		"briefs":       func() error { _, err := s.briefs(gone, "p", []string{"e"}); return err }(),
+		"treeOrder":    func() error { _, err := s.treeOrder(gone, "p"); return err }(),
+		"treeKeys":     func() error { _, err := s.treeKeys(gone, "p", true); return err }(),
+		"whole":        func() error { _, err := s.whole(gone, []*row{r}); return err }(),
+		"descendants":  func() error { _, err := descendants(gone, q, "e"); return err }(),
 		"holding": func() error {
 			_, err := s.holding(gone, &row{Entity: store.Entity{ID: "e", Status: lifecycle.Refined}})
 			return err

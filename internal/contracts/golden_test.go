@@ -70,6 +70,8 @@ var served = []string{
 	"getRefinementPromptDraft", "saveRefinementPromptDraft", "deleteRefinementPromptDraft",
 	// qits-3873: the wrapper-closings read.
 	"listWrapperClosings",
+	// qits-5603: the live stream.
+	"streamLive",
 	// qits-5036: the work whose holder is gone.
 	"listOrphanedWork",
 	// qits-5417: the work of all projects.

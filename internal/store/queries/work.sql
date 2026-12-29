@@ -45,6 +45,27 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     created_by_agent_id, created_by_work_id
 from entity where project_id = @project_id order by created_at, id;
 
+-- name: ListEntityRowsOf :many
+-- The rows of ListProjectEntityRows that ids name, in no order.
+select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
+    coalesce(left(case when archetype = any(@excerpted::text[]) then description end,
+        (case when current_setting('server_encoding') = 'SQL_ASCII' then 4 else 1 end) * @lead::int), '')::text as description,
+    status, blocked, dispatch_continues, pre_approved_by, blocked_by, blocked_reason, agent_waiting_since,
+    agent_waiting_cause, agent_waiting_on, agent_activity_at, ticket_type, impetus, assignee, assignee_claimed,
+    created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
+    related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
+    created_by_agent_id, created_by_work_id
+from entity where id = any(@ids::text[]);
+
+-- name: ListProjectEntityKeys :many
+-- What the filters, the backlog order and the tree of a project's list read of
+-- its items (qits-5573), so that only the items answered are read whole.
+select e.id, e.project_id, e.archetype, e.number, e.status, e.blocked, e.agent_waiting_since, e.agent_waiting_on,
+    e.ticket_type, e.assignee, e.assignee_id, e.superseded_by_entity_id, e.outcome, e.error_issue, e.priority, e.created_at,
+    m.parent_id, m.position
+from entity e left join entity_membership m on m.child_id = e.id
+where e.project_id = @project_id order by e.created_at, e.id;
+
 -- name: ListEntityRowsByStatus :many
 -- The rows of ListProjectEntityRows of every project with this archetype and
 -- status (qits-5417), newest first, at most @most. The app asks for the open issues on every
