@@ -158,7 +158,7 @@ func deskAdminMayEdit(c caller.Caller, key string) error {
 	}
 	k := strings.ToLower(wording.Trim(key))
 	if k == agentdefaults.ProjectDelivery {
-		return app.Errorf(http.StatusForbidden, "The delivery desk never edits its own brief: project.delivery is a person's.")
+		return app.Errorf(http.StatusForbidden, "The delivery desk never edits its own brief: project.delivery takes qits:admin or qits:admin-agent.")
 	}
 	if agentdefaults.IsGuideKey(k) {
 		return app.Errorf(http.StatusForbidden, "The delivery desk never edits the development guide: it is part of its brief.")

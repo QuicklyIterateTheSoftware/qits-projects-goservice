@@ -334,7 +334,7 @@ func (s Service) requireBeingImplemented(ctx context.Context, epic store.Entity)
 	}
 	hint := ""
 	if epic.Status == lifecycle.Refined {
-		hint = " A REFINED epic waits for a person to schedule it (READY_FOR_DEV) first."
+		hint = " A REFINED epic waits to be scheduled (READY_FOR_DEV) first."
 	}
 	return conflict("Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being" +
 		" implemented): epic " + s.nameOf(ctx, epic) + " is " + epic.Status + "." + hint)

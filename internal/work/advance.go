@@ -32,7 +32,7 @@ const platformRequester = "ticket-lifecycle"
 const asksAgain = "The platform asks again every 10 minutes."
 
 // waitingForSchedule is Java PhaseAdvance.WAITING_FOR_SCHEDULE.
-const waitingForSchedule = "Refined; waiting for a person to schedule it (READY_FOR_DEV)."
+const waitingForSchedule = "Refined; waiting for a person or an admin agent to schedule it (READY_FOR_DEV)."
 
 // afterTransition follows a move the status door recorded: it schedules a
 // REFINED item on the approval it carries, tells a dropped item's agent to
@@ -158,7 +158,7 @@ func (s Service) scheduleOnItsPreApproval(ctx context.Context, e store.Entity, b
 			func(refusal string) string {
 				return s.approverShown(ctx, approver) + " pre-approved scheduling this " + strings.ToLower(e.Archetype) +
 					", but the platform could not schedule it: " + refusal + ". It stays REFINED. Once that is fixed, a" +
-					" person can schedule it (READY_FOR_DEV)."
+					" person or an admin agent can schedule it (READY_FOR_DEV)."
 			}, by)
 	}
 	return true
@@ -188,7 +188,7 @@ func (s Service) scheduleOnTheDeskPreApproval(ctx context.Context, e store.Entit
 		"the delivery desk (start_refined)", func(refusal string) string {
 			return "The delivery desk (start_refined) pre-approved scheduling this " + strings.ToLower(e.Archetype) +
 				", but the platform could not schedule it: " + refusal + ". It stays REFINED. Once that is fixed, a person" +
-				" can schedule it (READY_FOR_DEV), or the delivery desk while start_refined is on."
+				" or an admin agent can schedule it (READY_FOR_DEV), or the delivery desk while start_refined is on."
 		}, by)
 }
 
@@ -296,7 +296,7 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 				where = " in project `" + repos.slug + "`"
 			}
 			s.say(ctx, e, "Release request "+open+" still names `"+b.Branch+"`"+where+" as a source: the release was not withdrawn,"+
-				" and withdrawing or declining it is a person's decision.", new(platform))
+				" and withdrawing or declining it takes a person or an admin agent.", new(platform))
 		}
 	}
 }

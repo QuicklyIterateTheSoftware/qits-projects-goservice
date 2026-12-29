@@ -561,7 +561,7 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 		if e.Archetype == apigen.ArchetypeEpic.String() {
 			what = "an epic"
 		}
-		return forbidden("Deleting " + what + " is qits:admin alone: deleting is on no agent's surface.")
+		return forbidden("Deleting " + what + " takes qits:admin, qits:admin-agent, qits:desk-admin or the delivery desk.")
 	}
 	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
 	if err != nil {

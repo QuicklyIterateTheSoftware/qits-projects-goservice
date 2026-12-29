@@ -132,7 +132,7 @@ func TestThePlatformsDeskPreApprovesInEveryProject(t *testing.T) {
 	f.platformProject()
 	f.delivery("p-qits", true, true)
 	const byTheDesk = "delivery desk (start-refined, .config/qits/project.yml)"
-	const waits = "Refined; waiting for a person to schedule it (READY_FOR_DEV)."
+	const waits = "Refined; waiting for a person or an admin agent to schedule it (READY_FOR_DEV)."
 	agent := f.agent(f.alpha, testkit.AgentID)
 	// approved is an item of alpha that carries the desk's pre-approval, with its agent at work.
 	approved := func(title string) (string, string) {

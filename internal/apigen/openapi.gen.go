@@ -7417,8 +7417,8 @@ func DeleteWork200(body WorkDeleted) DeleteWorkAnswer {
 	return DeleteWorkAnswer{apicall.JSON(200, body)}
 }
 
-// DeleteWork403 answers 403. An agent deleting an epic or a ticket, or an agent or the
-// delivery desk deleting outside its own project
+// DeleteWork403 answers 403. An epic or a ticket: the caller holds none of those roles and is
+// no desk. Or an agent or the desk deletes outside its own project
 func DeleteWork403(body Refusal) DeleteWorkAnswer { return DeleteWorkAnswer{apicall.JSON(403, body)} }
 
 // DeleteWork404 answers 404. NO_SUCH_ENTITY: no entity with this id
@@ -7927,7 +7927,7 @@ func GiveUpWorkBranch400(body Refusal) GiveUpWorkBranchAnswer {
 }
 
 // GiveUpWorkBranch403 answers 403. Not the agent that holds the item, not the delivery desk
-// of its project and not a person with qits:admin; nothing is changed
+// of its project, not qits:admin and not qits:admin-agent; nothing is changed
 func GiveUpWorkBranch403(body Refusal) GiveUpWorkBranchAnswer {
 	return GiveUpWorkBranchAnswer{apicall.JSON(403, body)}
 }

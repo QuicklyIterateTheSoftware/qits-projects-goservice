@@ -104,7 +104,7 @@ func TestARefinedFlowRun(t *testing.T) {
 	f.set(id, "status", "REPORTED")
 	ws.Agents = []workspaces.Agent{{AgentID: "agent-41", Repository: testkit.Repo("wrap-a"), Item: id}}
 	f.move(200, q, f.admin, target("REFINED"))
-	if f.status(q) != "REFINED" || last(f.said(q)) != "Refined; waiting for a person to schedule it (READY_FOR_DEV)." {
+	if f.status(q) != "REFINED" || last(f.said(q)) != "Refined; waiting for a person or an admin agent to schedule it (READY_FOR_DEV)." {
 		t.Fatalf("waits: %s %q", f.status(q), f.said(q))
 	}
 	// The desk's pre-approval with the loop off in qits is withdrawn, whatever
@@ -284,7 +284,7 @@ func TestTheReleaseThatStandsOpen(t *testing.T) {
 	f.move(200, q, f.admin, target("VERIFYING"))
 	said := f.said(q)
 	if len(rel.asked) != 2 || said[len(said)-1] != "Release request qits-release-rr-3 still names `ticket/"+q+"-api` as a source:"+
-		" the release was not withdrawn, and withdrawing or declining it is a person's decision." {
+		" the release was not withdrawn, and withdrawing or declining it takes a person or an admin agent." {
 		t.Fatalf("%v %q", rel.asked, said)
 	}
 	// Unknown: nothing is said.
