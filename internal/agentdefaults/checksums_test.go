@@ -80,7 +80,7 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "260b3cdf54e362831fcf251185cef2dd2c5feff0e2df7d8e8265e12775b92ee1",
 	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                            "b11fd74502ec421f8afda0a6b607089cacaa442c0aa8c6de14e2ebbc18eaaed9",
 	"DevelopmentGuideDefaults/DESK_GUIDE.txt":                             "9091314d0533eeeeb846e4256646aa234f3a1714a76fc907d573d3318e69f852",
-	"DevelopmentGuideDefaults/DEVELOPMENT_FLOW.txt":                       "70d93948fef889959ea57fdf86b7f663e8514f147e9ef8635fc78dc82ffc10b9",
+	"DevelopmentGuideDefaults/DEVELOPMENT_FLOW.txt":                       "ccbd13ec30b7bd1771e3c0cdb8e21ccf78927b4dc6787b0f2230bfa6c721d7d1",
 	"DevelopmentGuideDefaults/PROJECT_AGENT_GUIDE.txt":                    "df34e289d8c9c640879bb0a2afdc8ed02aa6a0ad5be265dad12b4c41dc48caee",
 	"DevelopmentGuideDefaults/QITS_1665_PREVIOUS_DEVELOPMENT_FLOW.txt":    "6ca9a2e0974286c357933513bb24f0ce5c4d538245f19c878027cb1bc44ef27a",
 	"DevelopmentGuideDefaults/QITS_1679_DESK_GUIDE.txt":                   "9ed0fd873455fa4ed9d27db5dbbe2bfc8aeac76c84a9db800ff6dbe6221fe9df",
@@ -161,4 +161,5 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/QITS_5771_PREVIOUS_DEVELOPMENT_FLOW.txt":    "e15b8573d7748036b156ee22ad82d6b449fc5981a1eeaa462392131fcf8b6ad8",
 	"DevelopmentGuideDefaults/QITS_5771_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "fb2cbc7fd5f5fe6dbab07fc06ccd141b7bbcb00fa145b77e6b98c5c37bdac6a4",
 	"DevelopmentGuideDefaults/QITS_5771_PREVIOUS_ADHOC_GUIDE.txt":         "07d6dbed88ef920246e75bc96422564217e4c7943705573886df1639fa884fa2",
+	"DevelopmentGuideDefaults/QITS_5677_PREVIOUS_DEVELOPMENT_FLOW.txt":    "70d93948fef889959ea57fdf86b7f663e8514f147e9ef8635fc78dc82ffc10b9",
 }
