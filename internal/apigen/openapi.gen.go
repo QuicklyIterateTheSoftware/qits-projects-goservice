@@ -5014,68 +5014,6 @@ func DeleteProject503(body Refusal) DeleteProjectAnswer {
 	return DeleteProjectAnswer{apicall.JSON(503, body)}
 }
 
-// OpEnsureAgentConfigRepository is the operation ensureAgentConfigRepository.
-var OpEnsureAgentConfigRepository = apicall.Operation{ID: "ensureAgentConfigRepository", Pattern: "POST /projects/api/projects/{projectId}/agent-config-repository"}
-
-// EnsureAgentConfigRepositoryCall is a call of ensureAgentConfigRepository.
-type EnsureAgentConfigRepositoryCall struct{ isEnsureAgentConfigRepositoryCall apicall.Call }
-
-// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
-func (c EnsureAgentConfigRepositoryCall) ProjectID() string {
-	return c.isEnsureAgentConfigRepositoryCall.Text("path", "projectId")
-}
-
-// EnsureAgentConfigRepositoryAnswer is an answer of ensureAgentConfigRepository. Only the functions below make one.
-type EnsureAgentConfigRepositoryAnswer struct{ isEnsureAgentConfigRepositoryAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a EnsureAgentConfigRepositoryAnswer) With(name, value string) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{a.isEnsureAgentConfigRepositoryAnswer.With(name, value)}
-}
-
-// EnsureAgentConfigRepository201 answers 201. Created, seeded and served by the git host
-func EnsureAgentConfigRepository201(body RepositoryDto) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(201, body)}
-}
-
-// EnsureAgentConfigRepository200 answers 200. The project already had it; answered as it
-// stands
-func EnsureAgentConfigRepository200(body RepositoryDto) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(200, body)}
-}
-
-// EnsureAgentConfigRepository404 answers 404. No such project
-func EnsureAgentConfigRepository404(body Refusal) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(404, body)}
-}
-
-// EnsureAgentConfigRepository401 answers 401. Not Authorized
-func EnsureAgentConfigRepository401(body Refusal) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(401, body)}
-}
-
-// EnsureAgentConfigRepository403 answers 403. A token without qits:admin, qits:admin-agent or
-// qits:system, outside its own project
-func EnsureAgentConfigRepository403(body Refusal) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(403, body)}
-}
-
-// EnsureAgentConfigRepository400 answers 400. A malformed request
-func EnsureAgentConfigRepository400(body Refusal) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(400, body)}
-}
-
-// EnsureAgentConfigRepository409 answers 409. It cannot be done now, or the name names
-// several
-func EnsureAgentConfigRepository409(body Refusal) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(409, body)}
-}
-
-// EnsureAgentConfigRepository422 answers 422. Refused by the git host
-func EnsureAgentConfigRepository422(body Refusal) EnsureAgentConfigRepositoryAnswer {
-	return EnsureAgentConfigRepositoryAnswer{apicall.JSON(422, body)}
-}
-
 // OpListAgents is the operation listAgents.
 var OpListAgents = apicall.Operation{ID: "listAgents", Pattern: "GET /projects/api/projects/{projectId}/agents"}
 
@@ -9727,9 +9665,6 @@ type ProjectControllerEndpoints interface {
 	// DeleteProject answers DELETE /projects/api/projects/{id}.
 	// Delete
 	DeleteProject(ctx context.Context, call DeleteProjectCall) (DeleteProjectAnswer, error)
-	// EnsureAgentConfigRepository answers POST /projects/api/projects/{projectId}/agent-config-repository.
-	// Create the project's qits-agent-config, or answer the one it has
-	EnsureAgentConfigRepository(ctx context.Context, call EnsureAgentConfigRepositoryCall) (EnsureAgentConfigRepositoryAnswer, error)
 	// GetProjectDelivery answers GET /projects/api/projects/{projectId}/delivery.
 	// What the delivery desk may do
 	GetProjectDelivery(ctx context.Context, call GetProjectDeliveryCall) (GetProjectDeliveryAnswer, error)
@@ -9760,10 +9695,6 @@ func RegisterProjectController(mux apicall.Mux, h ProjectControllerEndpoints, ga
 	mux.Handle(OpDeleteProject.Pattern, gate(OpDeleteProject, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.DeleteProject(ctx, DeleteProjectCall{c})
 		return a.isDeleteProjectAnswer, err
-	}, options...)))
-	mux.Handle(OpEnsureAgentConfigRepository.Pattern, gate(OpEnsureAgentConfigRepository, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.EnsureAgentConfigRepository(ctx, EnsureAgentConfigRepositoryCall{c})
-		return a.isEnsureAgentConfigRepositoryAnswer, err
 	}, options...)))
 	mux.Handle(OpGetProjectDelivery.Pattern, gate(OpGetProjectDelivery, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetProjectDelivery(ctx, GetProjectDeliveryCall{c})

@@ -41,11 +41,6 @@ func (a API) UpdateProject(ctx context.Context, call apigen.UpdateProjectCall) (
 	return app.Refusals[apigen.UpdateProjectAnswer]{400: apigen.UpdateProject400, 403: apigen.UpdateProject403, 404: apigen.UpdateProject404, 413: apigen.UpdateProject413}.Of(a.updateProject(ctx, call))
 }
 
-// EnsureAgentConfigRepository answers POST /projects/api/projects/{projectId}/agent-config-repository.
-func (a API) EnsureAgentConfigRepository(ctx context.Context, call apigen.EnsureAgentConfigRepositoryCall) (apigen.EnsureAgentConfigRepositoryAnswer, error) {
-	return app.Refusals[apigen.EnsureAgentConfigRepositoryAnswer]{400: apigen.EnsureAgentConfigRepository400, 401: apigen.EnsureAgentConfigRepository401, 403: apigen.EnsureAgentConfigRepository403, 404: apigen.EnsureAgentConfigRepository404, 409: apigen.EnsureAgentConfigRepository409, 422: apigen.EnsureAgentConfigRepository422}.Of(a.ensureAgentConfigRepository(ctx, call))
-}
-
 // ReconcileProject answers POST /projects/api/projects/{projectId}/reconcile.
 func (a API) ReconcileProject(ctx context.Context, call apigen.ReconcileProjectCall) (apigen.ReconcileProjectAnswer, error) {
 	return app.Refusals[apigen.ReconcileProjectAnswer]{403: apigen.ReconcileProject403, 404: apigen.ReconcileProject404, 500: apigen.ReconcileProject500, 503: apigen.ReconcileProject503}.Of(a.reconcileProject(ctx, call))

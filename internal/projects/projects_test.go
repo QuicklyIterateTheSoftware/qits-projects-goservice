@@ -36,9 +36,6 @@ func (f failingRepos) CreateWrapper(context.Context, string, string, string) (ap
 	return app.RepositoryRow{}, f.err
 }
 func (f failingRepos) DeleteProjectRepositories(context.Context, string, string) error { return f.err }
-func (f failingRepos) EnsureAgentConfig(context.Context, string, string) (app.RepositoryRow, bool, error) {
-	return app.RepositoryRow{}, false, f.err
-}
 
 func body(name, slug string) map[string]any {
 	b := map[string]any{"name": name, "dns": map[string]string{"domain": "example.test.eu", "type": "A", "value": "203.0.113.9"}}
@@ -247,72 +244,5 @@ func TestDeleteKeepsTheRowWhenRepositoriesStay(t *testing.T) {
 	}
 	if _, err := store.New(env.Deps.DB).GetProject(context.Background(), p.ID); err != nil {
 		t.Fatalf("the row went: %v", err)
-	}
-}
-
-type existingRepos struct{ failingRepos }
-
-func (existingRepos) EnsureAgentConfig(context.Context, string, string) (app.RepositoryRow, bool, error) {
-	return app.RepositoryRow{Name: "qits-agent-config", Archetype: apigen.RepositoryArchetypeAgentConfig}, false, nil
-}
-
-func TestEnsureAgentConfigRepository(t *testing.T) {
-	env := testkit.Start(t)
-	p := create(t, env, "Agents", "agents")
-	admin := env.Idp.Person(t, "qits:admin")
-	path := base + "/" + p.ID + "/agent-config-repository"
-	code, raw := env.Call(t, "POST", path, admin, nil)
-	var row app.RepositoryRow
-	if err := json.Unmarshal(raw, &row); err != nil || code != 201 || row.Name != "qits-agent-config" || row.Archetype.String() != "AGENT_CONFIG" ||
-		strings.Contains(string(raw), p.ID) || row.CloneURL != "https://githost.example.test/git/agents/qits-agent-config" {
-		t.Fatalf("%d %s", code, raw)
-	}
-	if code, _ := env.Call(t, "POST", base+"/nope/agent-config-repository", admin, nil); code != 404 {
-		t.Fatalf("unknown project: %d", code)
-	}
-	// qits-3436: every caller but qits:admin, qits:admin-agent and qits:system is bound to its token's
-	// project claim — the desk, an agent and the desk's coordinator rights alike.
-	for _, roles := range [][]string{{"qits:desk", "qits:agent"}, {"qits:agent"}, {"qits:desk-admin"}} {
-		if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": "other"}, roles...), nil); code != 403 {
-			t.Fatalf("%v elsewhere: %d", roles, code)
-		}
-	}
-	if code, _ := env.Call(t, "POST", path, env.Idp.Mint(t, "qits:agent"), nil); code != 403 {
-		t.Fatalf("agent without a project: %d", code)
-	}
-	if code, _ := env.Call(t, "POST", base+"/nope/agent-config-repository", env.Idp.MintClaims(t, map[string]any{"project": "other"}, "qits:agent"), nil); code != 404 {
-		t.Fatalf("unknown project, bound agent: %d", code)
-	}
-	if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": p.ID}, "qits:desk", "qits:desk-admin"), nil); code != 201 {
-		t.Fatalf("desk at home: %d", code)
-	}
-	if code, _ := env.Call(t, "POST", path, env.Idp.Mint(t, "qits:desk"), nil); code != 403 {
-		t.Fatalf("desk alone: %d", code)
-	}
-	env.Deps.Repositories = existingRepos{}
-	if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": p.ID}, "qits:agent"), nil); code != 200 {
-		t.Fatalf("existing: %d", code)
-	}
-	for _, roles := range [][]string{{"qits:admin-agent"}, {"qits:admin", "qits:desk-admin"}} {
-		if code, _ := env.Call(t, "POST", path, env.Idp.MintClaims(t, map[string]any{"project": "other"}, roles...), nil); code != 200 {
-			t.Fatalf("%v: %d", roles, code)
-		}
-	}
-	env.Deps.Repositories = failingRepos{err: errors.New("githost down")}
-	if code, _ := env.Call(t, "POST", path, admin, nil); code != 500 {
-		t.Fatalf("githost down: %d", code)
-	}
-}
-
-// The configuration repository is a write of the project: an agent whose
-// token names no project does not make it (qits-5427).
-func TestAgentConfigRepositoryNeedsTheProject(t *testing.T) {
-	env := testkit.Start(t)
-	if err := store.New(env.Deps.DB).InsertProject(t.Context(), store.InsertProjectParams{ID: "p-x", Name: "x", Slug: "x"}); err != nil {
-		t.Fatal(err)
-	}
-	free := env.Idp.MintClaims(t, map[string]any{"context_kind": "project-agent", "agent_id": "0196a000-0000-7000-8000-0000000000aa"}, "qits:agent")
-	if code, raw := env.Call(t, "POST", base+"/p-x/agent-config-repository", free, nil); code != 403 {
-		t.Fatalf("%d %s", code, raw)
 	}
 }

@@ -159,12 +159,6 @@ func githostPact(t *testing.T) contracts.ConsumerPact {
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				return made(client(base).CreateWrapper(ctx, op.Params["projectId"], op.Params["projectSlug"], ""))
 			}},
-		contracts.GoldenRow{Trigger: contracts.OnOperation("ensureAgentConfigRepository"), State: "a project with a wrapper repository",
-			OperationID: "ensureAgentConfigRepository", Client: githostClient, Consumes: madeRow,
-			Call: func(ctx context.Context, base string, op contracts.Operation) error {
-				r, _, err := client(base).EnsureAgentConfig(ctx, op.Params["projectId"])
-				return made(r, err)
-			}},
 		contracts.GoldenRow{Trigger: contracts.OnOperation("deleteProject"), State: "a project with a wrapper repository",
 			OperationID: "deleteProjectRepositories", Client: githostClient,
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {

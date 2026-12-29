@@ -76,21 +76,6 @@ func (s Service) updateProject(ctx context.Context, call apigen.UpdateProjectCal
 	return apigen.UpdateProject200(apigen.Response{Project: Wire(p)}), nil
 }
 
-func (s Service) ensureAgentConfigRepository(ctx context.Context, call apigen.EnsureAgentConfigRepositoryCall) (none apigen.EnsureAgentConfigRepositoryAnswer, _ error) {
-	id := call.ProjectID()
-	if err := s.requireCallerProject(ctx, caller.From(ctx), id); err != nil {
-		return none, err
-	}
-	row, created, err := s.EnsureAgentConfig(ctx, id)
-	if err != nil {
-		return none, err
-	}
-	if created {
-		return apigen.EnsureAgentConfigRepository201(row), nil
-	}
-	return apigen.EnsureAgentConfigRepository200(row), nil
-}
-
 func (s Service) reconcileProject(ctx context.Context, call apigen.ReconcileProjectCall) (none apigen.ReconcileProjectAnswer, _ error) {
 	id := call.ProjectID()
 	if err := s.requireDeskProject(ctx, caller.From(ctx), id); err != nil {

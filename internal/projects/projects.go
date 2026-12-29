@@ -25,7 +25,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
-	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -94,17 +93,6 @@ func (s Service) Get(ctx context.Context, id string) (store.Project, error) {
 	return p, err
 }
 
-// EnsureAgentConfig makes the project's agent configuration repository, or
-// answers the one it has; created says which. The githost owns the rows,
-// so the seam decides (app.Repositories.EnsureAgentConfig).
-func (s Service) EnsureAgentConfig(ctx context.Context, id string) (app.RepositoryRow, bool, error) {
-	p, err := s.Get(ctx, id)
-	if err != nil {
-		return app.RepositoryRow{}, false, err
-	}
-	return s.D.Repositories.EnsureAgentConfig(ctx, p.ID, p.Slug)
-}
-
 // requireDeskProject: the delivery desk acts only in its own project (Java
 // ProjectController.requireDeskProject). The project is read first, so an
 // unknown id is still a 404.
@@ -116,22 +104,6 @@ func (s Service) requireDeskProject(ctx context.Context, c deskCaller, id string
 		return err
 	}
 	return access.RequireDeskProject(c, id)
-}
-
-// requireCallerProject binds every caller that does not reach every project
-// (qits:admin, qits:admin-agent, qits:system) to its token's project claim:
-// an agent and the desk's coordinator rights as well as the desk (Java
-// ProjectController.requireCallerProject, qits-3436). The project is read
-// first, so an unknown id is still a 404; another project's, or a token with
-// no project claim, is a 403.
-func (s Service) requireCallerProject(ctx context.Context, c caller.Caller, id string) error {
-	if c.IsPlatformWide() {
-		return nil
-	}
-	if _, err := s.Get(ctx, id); err != nil {
-		return err
-	}
-	return access.RequireCallerProject(c, id)
 }
 
 type deskCaller interface {

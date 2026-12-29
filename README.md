@@ -24,7 +24,7 @@ from `docs/openapi.yml`, see "The generated API".
 | `/work…`, `/projects/{project}/work…` | 24 | qits-3391, served |
 | `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 23 | qits-3393, served |
-| `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
+| `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration` | 13 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
 | the desk's new conversation (no Java route) | 4 | qits-5513, qits-5859, served |
 | agent waiting | 1 | qits-3396, served |
@@ -45,8 +45,8 @@ document marks `x-qits-raw` is checked by its operation, in the operation's own 
 
 ## Repositories
 
-Three routes also create or remove repositories: `createProject`, `deleteProject` and
-`ensureAgentConfigRepository`. They stay here; the githost will do the repository part.
+Two routes also create or remove repositories: `createProject` and `deleteProject`. They
+stay here; the githost will do the repository part.
 
 One route is registered loosely: `GET /work/{qualifiedId}/dossier-assets/{assetId}/content`
 overlaps `GET /work/archetypes/{archetype}/schemas/{door}`. JAX-RS lets the literal segment win; Go's
@@ -64,9 +64,8 @@ A pitch's agent is a named agent of the project, or the platform's UI builder: `
 names the agent a token subject belongs to, from what qits-workspaces said of its agents.
 
 The repository writes are a third seam, `app.Deps.Repositories`: `internal/repostub` answers the
-wrapper row and a project's `qits-agent-config` row as created, creating neither, and deletes
-nothing. Each call logs a warning. The githost has no write API for them yet (epic qits-3368); the
-cutover must connect them.
+wrapper row as created, without creating it, and deletes nothing. Each call logs a warning. The
+githost has no write API for them yet (epic qits-3368); the cutover must connect them.
 
 ## Refinement rooms
 
@@ -1101,7 +1100,6 @@ also touch repositories.
 | ProjectController | GET | `/projects/api/projects/{projectId}/repositories` | listProjectRepositories | admin, admin-agent, desk-admin, system, agent | githost (qits-3368) |
 | ProjectController | GET | `/projects/api/projects/{projectId}/repositories/by-name/{repoName}` | resolveRepositoryName | system, agent | githost (qits-3368) |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories` | createProjectRepository | admin, admin-agent, desk-admin, agent | githost (qits-3368) |
-| ProjectController | POST | `/projects/api/projects/{projectId}/agent-config-repository` | ensureAgentConfigRepository | admin, admin-agent, desk-admin, agent | here, qits-3394, mixed |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/adopt` | adoptRepository | system | githost (qits-3368) |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/backup-sync` | backupSyncProject | admin, admin-agent | githost (qits-3368) |
 | ProjectController | POST | `/projects/api/projects/{projectId}/repositories/reconcile` | reconcileProjectRepositories | admin, admin-agent, desk-admin, desk | githost (qits-3368) |

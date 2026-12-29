@@ -17,11 +17,6 @@ func TestStub(t *testing.T) {
 	if row, _ := s.CreateWrapper(context.Background(), "p1", "demo", "https://up.example.test/x.git"); row.BackupURL == nil {
 		t.Fatal("upstream lost")
 	}
-	row, created, err := s.EnsureAgentConfig(context.Background(), "p1", "demo")
-	if err != nil || !created || row.Name != "qits-agent-config" || row.Archetype.String() != "AGENT_CONFIG" || row.MainBranch != "main" ||
-		row.CloneURL != "https://githost.example.test/git/demo/qits-agent-config" {
-		t.Fatalf("%+v %v %v", row, created, err)
-	}
 	if err := s.DeleteProjectRepositories(context.Background(), "p1", "demo"); err != nil {
 		t.Fatal(err)
 	}

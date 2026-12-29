@@ -22,9 +22,6 @@ func TestWriteOperations(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"id":"r1","name":"demo-demo","mainBranch":"main","archetype":"PROJECT","projectId":"p1","cloneUrl":"https://githost/git/demo/demo-demo"}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/githost/api/projects/demo/agent-config-repository":
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"id":"r2","name":"qits-agent-config","mainBranch":"main","archetype":"AGENT_CONFIG","projectId":"p1","cloneUrl":"https://githost/git/demo/qits-agent-config"}`))
 		case r.Method == http.MethodDelete && (r.URL.Path == "/githost/api/projects/demo/repositories" || r.URL.Path == "/githost/api/projects/nope/repositories"):
 			var body map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -58,11 +55,6 @@ func TestWriteOperations(t *testing.T) {
 		if !errors.As(err, &se) || se.Status != http.StatusBadRequest || se.Code != "bad-slug" {
 			t.Fatalf("unexpected error: %v", err)
 		}
-	}
-
-	ac, created, err := c.EnsureAgentConfig(ctx, "demo")
-	if err != nil || created || ac.Name == nil || *ac.Name != "qits-agent-config" {
-		t.Fatalf("EnsureAgentConfig = %+v, %v, %v", ac, created, err)
 	}
 
 	if err := c.DeleteProjectRepositories(ctx, "p1", "demo"); err != nil {

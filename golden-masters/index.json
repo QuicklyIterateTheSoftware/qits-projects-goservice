@@ -1199,24 +1199,6 @@
           ]
         },
         {
-          "operationId": "ensureAgentConfigRepository",
-          "method": "POST",
-          "path": "/projects/api/projects/{projectId}/agent-config-repository",
-          "status": 201,
-          "file": "a-project-exists/ensureAgentConfigRepository.json",
-          "frozen": {
-            "ids": [
-              "$.id",
-              "$.projectId"
-            ],
-            "instants": [],
-            "strings": [
-              "$.cloneUrl"
-            ],
-            "listFilteredTo": null
-          }
-        },
-        {
           "operationId": "getProject",
           "method": "GET",
           "path": "/projects/api/projects/{projectId}",

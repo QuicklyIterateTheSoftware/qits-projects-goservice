@@ -193,7 +193,7 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 54 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 56 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
 	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_5425_PRE_DELIVERY_DESK_PROMPT") {
@@ -282,11 +282,11 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 func TestTheTextsForTheQueue(t *testing.T) {
 	on, off := QueueRollouts(true), QueueRollouts(false)
 	say := map[string][]string{
-		ProjectDelivery:  {"10. The queue.", "The\n     limits of the queue bind only the platform, not you"},
+		ProjectDelivery:  {"9. The queue.", "The\n     limits of the queue bind only the platform, not you"},
 		GuideKey("desk"): {"You are told of a worker that does not start or seems silent"},
 	}
 	gone := map[string][]string{
-		ProjectDelivery:  {"10. The backlog. The queue is off", "qits workers create", "Nobody tells you of one that does not start"},
+		ProjectDelivery:  {"9. The backlog. The queue is off", "qits workers create", "Nobody tells you of one that does not start"},
 		GuideKey("desk"): {"Nobody tells you of a worker or another agent that went quiet"},
 	}
 	if len(on) != len(say) {

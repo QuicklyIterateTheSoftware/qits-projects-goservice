@@ -26,11 +26,7 @@ func server(t *testing.T, status int, body string) (*Client, *[]string) {
 func TestWritesSurfaceTheGithostsRefusal(t *testing.T) {
 	ctx := context.Background()
 	calls := map[string]func(c *Client) error{
-		"CreateWrapper": func(c *Client) error { _, err := c.CreateWrapper(ctx, "p", "s", "https://up/x.git"); return err },
-		"EnsureAgentConfig": func(c *Client) error {
-			_, _, err := c.EnsureAgentConfig(ctx, "p")
-			return err
-		},
+		"CreateWrapper":             func(c *Client) error { _, err := c.CreateWrapper(ctx, "p", "s", "https://up/x.git"); return err },
 		"DeleteProjectRepositories": func(c *Client) error { return c.DeleteProjectRepositories(ctx, "p", "s") },
 	}
 	for name, call := range calls {
@@ -74,10 +70,6 @@ func TestWritesSendWhatTheGithostExpects(t *testing.T) {
 	if got := (*seen)[0]; got != "POST /githost/api/projects/p%2F1/wrapper-repository" {
 		t.Fatalf("%s", got)
 	}
-	rec, created, err := c.EnsureAgentConfig(ctx, "p")
-	if err != nil || !created || rec.Name == nil || *rec.Name != "n" {
-		t.Fatalf("201 is created: %+v %v %v", rec, created, err)
-	}
 }
 
 func TestMalformedAnswersAreErrors(t *testing.T) {
@@ -85,9 +77,6 @@ func TestMalformedAnswersAreErrors(t *testing.T) {
 	c, _ := server(t, 200, `{`)
 	if _, err := c.CreateWrapper(ctx, "p", "s", ""); err == nil || !strings.Contains(err.Error(), "no JSON") {
 		t.Errorf("wrapper: %v", err)
-	}
-	if _, _, err := c.EnsureAgentConfig(ctx, "p"); err == nil || !strings.Contains(err.Error(), "no JSON") {
-		t.Errorf("agent-config: %v", err)
 	}
 	if _, err := c.ListBranches(ctx, "p", "r"); err == nil || !strings.Contains(err.Error(), "no JSON") {
 		t.Errorf("branches: %v", err)

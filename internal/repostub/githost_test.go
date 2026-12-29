@@ -51,11 +51,11 @@ func TestSparseGithostRowsGetDefaults(t *testing.T) {
 	g := adapter(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id":"r2","projectId":"p1","mainBranch":"","lastBackup":{"outcome":"FAILED"}}`))
 	})
-	row, created, err := g.EnsureAgentConfig(context.Background(), "p1", "demo")
-	if err != nil || created {
-		t.Fatalf("%v %v", created, err)
+	row, err := g.CreateWrapper(context.Background(), "p1", "demo", "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if row.MainBranch != "main" || row.Name != "" || row.Archetype.String() != "AGENT_CONFIG" || row.CloneURL != "" || row.LastBackup != nil {
+	if row.MainBranch != "main" || row.Name != "" || row.Archetype.String() != "PROJECT" || row.CloneURL != "" || row.LastBackup != nil {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -71,9 +71,6 @@ func TestGithostRefusalsMapToHTTPErrors(t *testing.T) {
 	var he *app.HTTPError
 	if _, err := g.CreateWrapper(ctx, "p", "s", ""); !errors.As(err, &he) || he.Status != 409 || he.Message != "slug taken" || he.Code != "SLUG_TAKEN" {
 		t.Errorf("CreateWrapper: %v", err)
-	}
-	if _, _, err := g.EnsureAgentConfig(ctx, "p", "s"); !errors.As(err, &he) || he.Status != 409 {
-		t.Errorf("EnsureAgentConfig: %v", err)
 	}
 	if err := g.DeleteProjectRepositories(ctx, "p", "s"); !errors.As(err, &he) || he.Status != 409 {
 		t.Errorf("DeleteProjectRepositories: %v", err)

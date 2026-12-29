@@ -122,9 +122,8 @@ var Routes = []Route{
 	op(apigen.OpGetDevelopmentGuide, Admin, AdminAgent, DeskAdmin, Desk, Agent),
 	op(apigen.OpListDevelopmentGuideVariants, Admin, AdminAgent, DeskAdmin, Desk, Agent),
 	// ProjectController: /projects. Its repository routes are not here: they move to
-	// the githost (epic qits-3368). createProject, deleteProject and
-	// ensureAgentConfigRepository are here although they also create or remove
-	// repositories: the Go service will ask the githost for that part.
+	// the githost (epic qits-3368). createProject and deleteProject
+	// are here although they also create or remove repositories: the Go service will ask the githost for that part.
 	op(apigen.OpCreateProject, Admin, AdminAgent, Desk),
 	op(apigen.OpGetProject, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpListProjects, Admin, AdminAgent, DeskAdmin, System, Agent),
@@ -132,7 +131,6 @@ var Routes = []Route{
 	op(apigen.OpUpdateProject, Admin, AdminAgent, DeskAdmin, Desk),
 	op(apigen.OpReconcileProject, Admin, AdminAgent, DeskAdmin, Desk),
 	op(apigen.OpDeleteProject, Admin, AdminAgent),
-	op(apigen.OpEnsureAgentConfigRepository, Admin, AdminAgent, DeskAdmin, Agent),
 	// ProjectEventsController.
 	op(apigen.OpStreamProjectEvents, Admin, AdminAgent, DeskAdmin, Agent),
 	// ProjectWorkWorkspacesController.

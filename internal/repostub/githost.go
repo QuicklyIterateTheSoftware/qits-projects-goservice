@@ -28,14 +28,6 @@ func (g GithostRepositories) CreateWrapper(ctx context.Context, projectID, slug,
 	return toRow(rec, apigen.RepositoryArchetypeProject), nil
 }
 
-func (g GithostRepositories) EnsureAgentConfig(ctx context.Context, _, slug string) (app.RepositoryRow, bool, error) {
-	rec, created, err := g.Client.EnsureAgentConfig(ctx, slug)
-	if err != nil {
-		return app.RepositoryRow{}, false, mapGithostError(err)
-	}
-	return toRow(rec, apigen.RepositoryArchetypeAgentConfig), created, nil
-}
-
 func (g GithostRepositories) DeleteProjectRepositories(ctx context.Context, projectID, slug string) error {
 	return mapGithostError(g.Client.DeleteProjectRepositories(ctx, projectID, slug))
 }

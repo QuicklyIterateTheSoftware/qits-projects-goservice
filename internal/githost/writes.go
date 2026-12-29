@@ -99,22 +99,6 @@ func (c *Client) CreateWrapper(ctx context.Context, projectID, slug, upstream st
 	return rec, nil
 }
 
-// EnsureAgentConfig calls POST /githost/api/projects/{project}/agent-config-repository.
-func (c *Client) EnsureAgentConfig(ctx context.Context, slug string) (RepositoryRecord, bool, error) {
-	status, body, err := c.do(ctx, http.MethodPost, "/githost/api/projects/"+url.PathEscape(slug)+"/agent-config-repository", nil)
-	if err != nil {
-		return RepositoryRecord{}, false, err
-	}
-	if status != http.StatusCreated && status != http.StatusOK {
-		return RepositoryRecord{}, false, statusOrAnswered(status, body)
-	}
-	var rec RepositoryRecord
-	if err := json.Unmarshal(body, &rec); err != nil {
-		return RepositoryRecord{}, false, fmt.Errorf("githost: an agent-config row that is no JSON: %w", err)
-	}
-	return rec, status == http.StatusCreated, nil
-}
-
 // DeleteProjectRepositories calls DELETE /githost/api/projects/{project}/repositories.
 // Nil means they are gone, and the caller removes the project: deleted now, or
 // the githost knows no such project and lists no repository of it. A row can
