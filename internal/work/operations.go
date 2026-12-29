@@ -126,6 +126,11 @@ func (a API) SetWorkQueue(ctx context.Context, call apigen.SetWorkQueueCall) (ap
 	return app.Refusals[apigen.SetWorkQueueAnswer]{400: apigen.SetWorkQueue400, 403: apigen.SetWorkQueue403, 413: apigen.SetWorkQueue413}.Of(a.setWorkQueue(ctx, call))
 }
 
+// ListWorkLoads answers GET /projects/api/work/loads.
+func (a API) ListWorkLoads(ctx context.Context, call apigen.ListWorkLoadsCall) (apigen.ListWorkLoadsAnswer, error) {
+	return a.listWorkLoads(ctx, call)
+}
+
 // ListWorkers answers GET /projects/api/workers.
 func (a API) ListWorkers(ctx context.Context, call apigen.ListWorkersCall) (apigen.ListWorkersAnswer, error) {
 	return app.Refusals[apigen.ListWorkersAnswer]{503: apigen.ListWorkers503}.Of(a.listWorkers(ctx, call))
@@ -133,7 +138,7 @@ func (a API) ListWorkers(ctx context.Context, call apigen.ListWorkersCall) (apig
 
 // CreateWorker answers POST /projects/api/workers.
 func (a API) CreateWorker(ctx context.Context, call apigen.CreateWorkerCall) (apigen.CreateWorkerAnswer, error) {
-	return app.Refusals[apigen.CreateWorkerAnswer]{400: apigen.CreateWorker400, 403: apigen.CreateWorker403, 409: apigen.CreateWorker409, 413: apigen.CreateWorker413, 503: apigen.CreateWorker503}.Of(a.createWorker(ctx, call))
+	return app.Refusals[apigen.CreateWorkerAnswer]{400: apigen.CreateWorker400, 403: apigen.CreateWorker403, 404: apigen.CreateWorker404, 409: apigen.CreateWorker409, 413: apigen.CreateWorker413, 503: apigen.CreateWorker503}.Of(a.createWorker(ctx, call))
 }
 
 // EndWorker answers POST /projects/api/workers/{workerId}/end.

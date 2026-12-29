@@ -1,0 +1,10 @@
+{
+  "holders": [
+    {
+      "assigneeType": "AGENT",
+      "assigneeId": "00000000-0000-4000-8000-000000000002",
+      "openItems": 1
+    }
+  ],
+  "perWorker": 1
+}

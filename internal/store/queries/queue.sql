@@ -153,3 +153,14 @@ from entity e join project p on p.id = e.project_id
 where e.archetype in ('EPIC', 'TICKET') and e.status not in ('VERIFIED', 'DONE', 'DROPPED')
     and e.assignee_type = 'AGENT' and e.assignee_id = any(@agent_ids::uuid[])
 order by p.slug, e.number;
+
+-- name: CountOpenByHolder :many
+-- How many open epics and tickets each holder (user or agent with an id) has, across all projects.
+select e.assignee_type, e.assignee_id, count(*)::int as open_items
+from entity e
+where e.archetype in ('EPIC', 'TICKET')
+  and e.status not in ('VERIFIED', 'DONE', 'DROPPED')
+  and e.assignee_type is not null
+  and e.assignee_id is not null
+group by e.assignee_type, e.assignee_id
+order by e.assignee_type, e.assignee_id;

@@ -8659,6 +8659,21 @@
           }
         },
         {
+          "operationId": "listWorkLoads",
+          "method": "GET",
+          "path": "/projects/api/work/loads",
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/listWorkLoads.json",
+          "frozen": {
+            "ids": [
+              "$.holders[*].assigneeId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "listWorkers",
           "method": "GET",
           "path": "/projects/api/workers",

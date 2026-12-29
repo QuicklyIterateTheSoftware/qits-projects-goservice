@@ -3065,6 +3065,35 @@ type CreatePlatformWorker struct {
 	// Names this request, 100 characters at most: sent again, it is answered with the worker it
 	// made.
 	RequestKey string `json:"requestKey,omitempty"`
+	// A ticket or epic's qualified id (e.g. qits-42) to assign to the new worker together with
+	// creating it (qits-5414). If the item cannot be assigned, no worker is left behind.
+	Item string `json:"item,omitempty"`
+	// With item: who the caller saw holding the item (name, or empty for nobody). Refused with
+	// 409 ASSIGNEE_CHANGED if another holder holds it now.
+	ExpectedAssignee *string `json:"expectedAssignee"`
+	// With item: the id of who the caller saw holding the item (UUID, or empty for nobody).
+	// Refused with 409 ASSIGNEE_CHANGED if another holder holds it now.
+	ExpectedAssigneeID *string `json:"expectedAssigneeId"`
+	// With item: true when the caller means to take the item from its present holder. Without it,
+	// a held item is refused with 409 ASSIGNEE_HELD.
+	OverwriteAssignee *bool `json:"overwriteAssignee,omitempty"`
+}
+
+// HolderLoadList: How many open epics and tickets (not VERIFIED, DONE or DROPPED) each holder
+// has across all projects, together with the configured worker limit (qits-5414).
+type HolderLoadList struct {
+	Holders []HolderLoad `json:"holders"`
+	// How many items the queue gives one worker in its life.
+	PerWorker int32 `json:"perWorker"`
+}
+
+// HolderLoad is the document's schema.
+type HolderLoad struct {
+	AssigneeType AssigneeType `json:"assigneeType"`
+	// The user's subject or the agent's id.
+	AssigneeID string `json:"assigneeId"`
+	// Open epics and tickets held by this holder, across all projects.
+	OpenItems int32 `json:"openItems"`
 }
 
 // EndPlatformWorker is the document's schema.
@@ -7147,6 +7176,31 @@ func CreateWork401() CreateWorkAnswer { return CreateWorkAnswer{apicall.Empty(40
 // CreateWork413 answers 413. The body is larger than 64 MiB
 func CreateWork413(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apicall.JSON(413, body)} }
 
+// OpListWorkLoads is the operation listWorkLoads.
+var OpListWorkLoads = apicall.Operation{ID: "listWorkLoads", Pattern: "GET /projects/api/work/loads"}
+
+// ListWorkLoadsCall is a call of listWorkLoads.
+type ListWorkLoadsCall struct{ isListWorkLoadsCall apicall.Call }
+
+// ListWorkLoadsAnswer is an answer of listWorkLoads. Only the functions below make one.
+type ListWorkLoadsAnswer struct{ isListWorkLoadsAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListWorkLoadsAnswer) With(name, value string) ListWorkLoadsAnswer {
+	return ListWorkLoadsAnswer{a.isListWorkLoadsAnswer.With(name, value)}
+}
+
+// ListWorkLoads200 answers 200. Open item counts per holder and the worker limit
+func ListWorkLoads200(body HolderLoadList) ListWorkLoadsAnswer {
+	return ListWorkLoadsAnswer{apicall.JSON(200, body)}
+}
+
+// ListWorkLoads401 answers 401. Not Authorized
+func ListWorkLoads401() ListWorkLoadsAnswer { return ListWorkLoadsAnswer{apicall.Empty(401)} }
+
+// ListWorkLoads403 answers 403. Not Allowed
+func ListWorkLoads403() ListWorkLoadsAnswer { return ListWorkLoadsAnswer{apicall.Empty(403)} }
+
 // OpListAllOrphanedWork is the operation listAllOrphanedWork.
 var OpListAllOrphanedWork = apicall.Operation{ID: "listAllOrphanedWork", Pattern: "GET /projects/api/work/orphaned"}
 
@@ -7989,9 +8043,16 @@ func CreateWorker403(body Refusal) CreateWorkerAnswer {
 	return CreateWorkerAnswer{apicall.JSON(403, body)}
 }
 
+// CreateWorker404 answers 404. No such work item
+func CreateWorker404(body Refusal) CreateWorkerAnswer {
+	return CreateWorkerAnswer{apicall.JSON(404, body)}
+}
+
 // CreateWorker409 answers 409. As error: WORKERS_OFF, no workers are created;
 // NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node
-// could fill its workspace; NO_HARNESS_USABLE, none of the chosen harnesses is signed in
+// could fill its workspace; NO_HARNESS_USABLE, none of the chosen harnesses is signed in;
+// ASSIGNEE_CHANGED or ASSIGNEE_HELD, the item could not be assigned and no worker was left
+// behind
 func CreateWorker409(body Refusal) CreateWorkerAnswer {
 	return CreateWorkerAnswer{apicall.JSON(409, body)}
 }
@@ -10097,6 +10158,9 @@ type WorkControllerEndpoints interface {
 	// CreateWork answers POST /projects/api/work.
 	// Create a work entity of any archetype
 	CreateWork(ctx context.Context, call CreateWorkCall) (CreateWorkAnswer, error)
+	// ListWorkLoads answers GET /projects/api/work/loads.
+	// Open items per holder across all projects
+	ListWorkLoads(ctx context.Context, call ListWorkLoadsCall) (ListWorkLoadsAnswer, error)
 	// ListAllOrphanedWork answers GET /projects/api/work/orphaned.
 	// The work of all projects whose holder is gone
 	ListAllOrphanedWork(ctx context.Context, call ListAllOrphanedWorkCall) (ListAllOrphanedWorkAnswer, error)
@@ -10157,6 +10221,10 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpCreateWork.Pattern, gate(OpCreateWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.CreateWork(ctx, CreateWorkCall{c})
 		return a.isCreateWorkAnswer, err
+	}, options...)))
+	mux.Handle(OpListWorkLoads.Pattern, gate(OpListWorkLoads, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListWorkLoads(ctx, ListWorkLoadsCall{c})
+		return a.isListWorkLoadsAnswer, err
 	}, options...)))
 	mux.Handle(OpListAllOrphanedWork.Pattern, gate(OpListAllOrphanedWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListAllOrphanedWork(ctx, ListAllOrphanedWorkCall{c})

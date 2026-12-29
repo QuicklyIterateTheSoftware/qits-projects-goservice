@@ -264,11 +264,17 @@ func TestTwoReplicasAskOnce(t *testing.T) {
 	c.add(25 * time.Hour)
 	other := desk.Attach(f.env.Deps) // on the same database
 	other.Runner = l
+	start := make(chan struct{})
 	var wg sync.WaitGroup
-	for range 5 {
-		wg.Go(func() { f.svc.Pass(bg) })
-		wg.Go(func() { other.Pass(bg) })
+	for _, svc := range []*desk.Service{f.svc, other} {
+		wg.Go(func() {
+			<-start
+			for range 5 {
+				svc.Pass(bg)
+			}
+		})
 	}
+	close(start)
 	wg.Wait()
 	if n := strings.Count(f.log.String(), "it is older than front_desk.new_conversation_every"); n != 1 {
 		t.Fatal(n, "requests")

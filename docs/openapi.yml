@@ -3477,6 +3477,44 @@ components:
         requestKey:
           type: string
           description: "Names this request, 100 characters at most: sent again, it is answered with the worker it made."
+        item:
+          type: string
+          description: "A ticket or epic's qualified id (e.g. qits-42) to assign to the new worker together with creating it (qits-5414). If the item cannot be assigned, no worker is left behind."
+        expectedAssignee:
+          type: [string, "null"]
+          description: "With item: who the caller saw holding the item (name, or empty for nobody). Refused with 409 ASSIGNEE_CHANGED if another holder holds it now."
+        expectedAssigneeId:
+          type: [string, "null"]
+          description: "With item: the id of who the caller saw holding the item (UUID, or empty for nobody). Refused with 409 ASSIGNEE_CHANGED if another holder holds it now."
+        overwriteAssignee:
+          type: boolean
+          description: "With item: true when the caller means to take the item from its present holder. Without it, a held item is refused with 409 ASSIGNEE_HELD."
+    HolderLoadList:
+      type: object
+      required: [holders, perWorker]
+      description: "How many open epics and tickets (not VERIFIED, DONE or DROPPED) each holder has across all projects, together with the configured worker limit (qits-5414)."
+      properties:
+        holders:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolderLoad"
+        perWorker:
+          type: integer
+          format: int32
+          description: "How many items the queue gives one worker in its life."
+    HolderLoad:
+      type: object
+      required: [assigneeType, assigneeId, openItems]
+      properties:
+        assigneeType:
+          $ref: "#/components/schemas/AssigneeType"
+        assigneeId:
+          type: string
+          description: "The user's subject or the agent's id."
+        openItems:
+          type: integer
+          format: int32
+          description: "Open epics and tickets held by this holder, across all projects."
     EndPlatformWorker:
       type: object
       properties:
@@ -9230,6 +9268,32 @@ paths:
         - qits:agent
         - qits:system
         - qits:desk
+  /projects/api/work/loads:
+    get:
+      summary: Open items per holder across all projects
+      description: "How many open epics and tickets (not VERIFIED, DONE or DROPPED) each holder (user or agent) has across all projects, together with the configured worker limit (qits-5414)."
+      operationId: listWorkLoads
+      responses:
+        "200":
+          description: "Open item counts per holder and the worker limit"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolderLoadList"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
+        - qits:desk
   /projects/api/work/orphaned:
     get:
       summary: The work of all projects whose holder is gone
@@ -10346,8 +10410,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such work item"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "409":
-          description: "As error: WORKERS_OFF, no workers are created; NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node could fill its workspace; NO_HARNESS_USABLE, none of the chosen harnesses is signed in"
+          description: "As error: WORKERS_OFF, no workers are created; NO_SPACE_AVAILABLE, no node has room for another workspace; WORKER_NOT_FILLED, no node could fill its workspace; NO_HARNESS_USABLE, none of the chosen harnesses is signed in; ASSIGNEE_CHANGED or ASSIGNEE_HELD, the item could not be assigned and no worker was left behind"
           content:
             application/json:
               schema:
