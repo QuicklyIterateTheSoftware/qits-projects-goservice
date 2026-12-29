@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -22,6 +23,10 @@ import (
 // and stated with the agents; qits-workspaces waits until nothing is
 // interrupted and does it. The session it then reports ends the request
 // (onReport).
+//
+// A forced one (qits-5859) ends at once whatever the desk has, so it names no
+// session. That qits-workspaces has done it is what its answer to a statement
+// says (settleForced). The new conversation runs the chosen harness (harness.go).
 
 // askWhenDue asks for a new conversation when the project's setting says so.
 // The statement of the same pass tells qits-workspaces.
@@ -44,10 +49,41 @@ func (s *Service) askWhenDue(ctx context.Context, home store.Project) {
 // toEnd is the request that is open for the conversation the desk is in; nil
 // for none.
 func toEnd(row store.FrontDesk) *workspaces.EndSession {
-	if row.EndSessionID == nil || row.EndSessionAskedAt == nil || *row.EndSessionID != text(row.SessionID) {
+	at := row.EndSessionAskedAt
+	if at == nil || row.EndSessionID != nil && *row.EndSessionID != text(row.SessionID) {
 		return nil
 	}
-	return &workspaces.EndSession{SessionID: *row.EndSessionID, AskedAt: row.EndSessionAskedAt.UTC()}
+	forced := row.EndSessionForcedAt != nil && row.EndSessionForcedAt.Equal(*at)
+	if row.EndSessionID == nil && !forced {
+		return nil
+	}
+	return &workspaces.EndSession{SessionID: text(row.EndSessionID), AskedAt: at.UTC(), Force: forced}
+}
+
+// settleForced ends the forced request that want stated, or has it name the
+// conversation that ended, once qits-workspaces answers that the desk waits for
+// nothing more. The next statement asks again when this fails, and as each
+// time is done once, nothing ends twice.
+func (s *Service) settleForced(ctx context.Context, home string, want workspaces.ProjectAgents, running []workspaces.RunningAgent) {
+	var asked *workspaces.EndSession
+	for _, a := range want.Agents {
+		if a.Name == DeskAgent.Name {
+			asked = a.EndSession
+		}
+	}
+	if asked == nil || !asked.Force || asked.SessionID != "" {
+		return
+	}
+	for _, a := range running {
+		// One that names no harness does not know a forced end.
+		if a.Name != DeskAgent.Name || a.Harness == nil || a.EndSessionWaitsFor != nil {
+			continue
+		}
+		if _, err := s.q().SettleForcedConversation(ctx, store.SettleForcedConversationParams{ProjectID: home,
+			Named: text(a.SessionID) != "", AskedAt: asked.AskedAt}); err != nil {
+			s.D.Log.Warn("could not record that the desk's conversation has ended; the next pass does", "error", err)
+		}
+	}
 }
 
 // every is the setting as a person writes it, 24h; "" when it is off.
@@ -109,6 +145,9 @@ var waitsForText = map[string]string{
 	"DAEMON_TOO_OLD":     "the daemon of the desk's workspace is too old for this",
 }
 
+// harnessNotUsable is this service's own reason, beside those of qits-workspaces.
+const harnessNotUsable = "HARNESS_NOT_USABLE"
+
 const (
 	notSaidYet    = "qits-workspaces has not said yet what it waits for"
 	itBegins      = "nothing: the old conversation has ended, and the new one begins"
@@ -118,16 +157,34 @@ const (
 // conversation is the desk's conversation as the doors answer it. What
 // cannot be read of qits-workspaces is said so, and never fails it.
 func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConversation, err error) {
-	home, ok, err := s.home(ctx)
-	if err != nil || !ok {
+	signedOut, err := s.signedOut(ctx)
+	if err != nil {
 		return out, err
+	}
+	home, ok, err := s.home(ctx)
+	if err != nil {
+		return out, err
+	}
+	out.Harnesses = harnessOptions(signedOut)
+	if !ok {
+		return out, nil
 	}
 	row, _, err := s.deskOf(ctx, home.ID)
 	if err != nil {
 		return out, err
 	}
-	out = apigen.FrontDeskConversation{SessionID: optional(text(row.SessionID)), Since: micros(row.SessionSince),
-		NewConversationEvery: optional(every(home)), NextDueAt: nextDue(home, row, s.D.Clock()), Request: nil}
+	out.SessionID, out.Since = optional(text(row.SessionID)), micros(row.SessionSince)
+	out.NewConversationEvery, out.NextDueAt = optional(every(home)), nextDue(home, row, s.D.Clock())
+	agent, readable := s.deskNow(ctx, home)
+	if agent != nil {
+		state := stateOf(*agent)
+		out.State, out.StartRefusal, out.Harness = &state, optional(text(agent.StartRefusal)), known(agent.Harness)
+	}
+	out.NextHarness = out.Harness
+	if row.NextHarness != nil {
+		out.NextHarness, out.NextHarnessChosen = known(row.NextHarness), true
+		out.NextHarnessRefusal = optional(refusalIn(signedOut, *row.NextHarness))
+	}
 	asked := toEnd(row)
 	if asked == nil {
 		return out, nil
@@ -136,31 +193,52 @@ func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConvers
 	if row.EndSessionAskedBy != nil {
 		by = cmp.Or(work.Service{D: s.D}.Who(ctx, home.ID, *row.EndSessionAskedBy, "").String(), "somebody")
 	}
-	code, why := s.waitsFor(ctx, home, asked.SessionID)
-	out.Request = &apigen.FrontDeskConversationRequest{AskedAt: *micros(&asked.AskedAt), AskedBy: by, WaitsFor: code, WaitsForText: why}
+	out.Request = &apigen.FrontDeskConversationRequest{AskedAt: *micros(&asked.AskedAt), AskedBy: by, Forced: asked.Force}
+	s.waitsFor(out.Request, asked, text(row.SessionID), agent, readable, text(out.NextHarnessRefusal))
 	return out, nil
 }
 
-// waitsFor is what the end of session waits for, as qits-workspaces says it,
-// and in words.
-func (s *Service) waitsFor(ctx context.Context, home store.Project, session string) (*string, string) {
+// deskNow is the desk's agent as qits-workspaces has it now, nil for none;
+// readable is false when it could not be asked.
+func (s *Service) deskNow(ctx context.Context, home store.Project) (agent *workspaces.RunningAgent, readable bool) {
 	if s.Runner == nil {
-		return nil, cannotBeAsked
+		return nil, false
 	}
 	running, err := s.running(ctx, home)
 	if err != nil {
-		s.D.Log.Warn("could not read what the replacement of the desk's conversation waits for", "error", err)
-		return nil, cannotBeAsked
+		s.D.Log.Warn("could not read the desk's agent", "error", err)
+		return nil, false
 	}
-	a, there := running[DeskAgent.Name]
-	code := optional(text(a.EndSessionWaitsFor))
+	if a, there := running[DeskAgent.Name]; there {
+		agent = &a
+	}
+	return agent, true
+}
+
+// waitsFor says what the end of the desk's conversation session waits for, as
+// qits-workspaces says it of agent, and in words. refusal is why the chosen
+// harness cannot be used: then qits-workspaces is not asked.
+func (s *Service) waitsFor(r *apigen.FrontDeskConversationRequest, asked *workspaces.EndSession, session string,
+	agent *workspaces.RunningAgent, readable bool, refusal string) {
+	var code *string
+	if agent != nil {
+		code = optional(text(agent.EndSessionWaitsFor))
+	}
+	r.Ended = asked.Force && asked.SessionID != "" || // settleForced
+		code == nil && agent != nil && session != "" && text(agent.SessionID) != session
 	switch {
-	case code == nil && there && text(a.SessionID) != session:
-		return nil, itBegins
+	case r.Ended:
+		r.WaitsForText = itBegins
+	case refusal != "":
+		why := harnessNotUsable
+		r.WaitsFor, r.WaitsForText = &why, refusal
+	case !readable:
+		r.WaitsForText = cannotBeAsked
 	case code == nil:
-		return nil, notSaidYet
+		r.WaitsForText = notSaidYet
+	default:
+		r.WaitsFor, r.WaitsForText = code, cmp.Or(waitsForText[*code], *code)
 	}
-	return code, cmp.Or(waitsForText[*code], *code)
 }
 
 // mayReplace is nil for a caller that may act in the project the path names,
@@ -187,6 +265,10 @@ func (s *Service) requestNewConversation(ctx context.Context, call apigen.Reques
 	if err := s.mayReplace(ctx, call.ProjectID()); err != nil {
 		return none, err
 	}
+	body, err := app.BodyOr(call.Body, "a request for a new conversation must be a JSON object")
+	if err != nil {
+		return none, err
+	}
 	home, ok, err := s.home(ctx)
 	if err != nil {
 		return none, err
@@ -194,17 +276,35 @@ func (s *Service) requestNewConversation(ctx context.Context, call apigen.Reques
 	if !ok {
 		return none, noHome()
 	}
-	now, by := s.D.Clock(), caller.From(ctx).Author()
-	n, err := s.q().AskNewConversation(ctx, store.AskNewConversationParams{ProjectID: home.ID, At: &now, AskedBy: &by})
+	row, _, err := s.deskOf(ctx, home.ID)
 	if err != nil {
 		return none, err
 	}
-	if n > 0 {
-		s.D.Log.Info("the desk's conversation is to be replaced by an empty one", "project", home.ID, "by", by)
-		s.reconcileAndApply(ctx)
-	} else if row, _, err := s.deskOf(ctx, home.ID); err != nil {
+	force := body != nil && enum.Or(body.Force)
+	if err := s.mayUse(ctx, home, text(row.NextHarness)); err != nil {
 		return none, err
-	} else if text(row.SessionID) == "" {
+	}
+	if force {
+		if err := s.knowsHarnesses(ctx, home); err != nil {
+			return none, err
+		}
+	}
+	now, by := s.D.Clock(), caller.From(ctx).Author()
+	var n int64
+	if force {
+		n, err = s.q().ForceNewConversation(ctx, store.ForceNewConversationParams{ProjectID: home.ID, At: now, AskedBy: &by})
+	} else {
+		n, err = s.q().AskNewConversation(ctx, store.AskNewConversationParams{ProjectID: home.ID, At: &now, AskedBy: &by})
+	}
+	switch {
+	case err != nil:
+		return none, err
+	case n > 0:
+		s.D.Log.Info("the desk's conversation is to be replaced by an empty one", "project", home.ID, "by", by, "forced", force)
+		s.reconcileAndApply(ctx)
+	case force:
+		return none, noDesk()
+	case text(row.SessionID) == "" && toEnd(row) == nil:
 		return none, app.Errorf(http.StatusConflict, "The desk has no conversation yet, so there is none to replace.")
 	}
 	out, err := s.conversation(ctx)

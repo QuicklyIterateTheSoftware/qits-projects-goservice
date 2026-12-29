@@ -7,6 +7,28 @@
     "askedAt": "2026-01-01T00:00:00Z",
     "askedBy": "dev",
     "waitsFor": null,
-    "waitsForText": "qits-workspaces has not said yet what it waits for"
-  }
+    "waitsForText": "qits-workspaces has not said yet what it waits for",
+    "forced": false,
+    "ended": false
+  },
+  "harness": "CLAUDE",
+  "state": "IDLE",
+  "startRefusal": null,
+  "nextHarness": "CLAUDE",
+  "nextHarnessChosen": false,
+  "nextHarnessRefusal": null,
+  "harnesses": [
+    {
+      "harness": "CLAUDE",
+      "displayName": "Claude Code",
+      "usable": true,
+      "refusal": null
+    },
+    {
+      "harness": "AGY",
+      "displayName": "Antigravity",
+      "usable": true,
+      "refusal": null
+    }
+  ]
 }

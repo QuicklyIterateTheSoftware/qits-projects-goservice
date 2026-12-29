@@ -25,6 +25,8 @@ var served = []string{
 	"getDeskOpening",
 	// qits-5513: the desk's conversation, and the request to replace it.
 	"getFrontDeskConversation", "requestNewFrontDeskConversation", "cancelNewFrontDeskConversation",
+	// qits-5859: the harness of its next one.
+	"chooseFrontDeskHarness",
 	// qits-3390: projects, the reconcile, the guide.
 	"createProject", "getProject", "getProjectDelivery", "listProjects", "updateProject",
 	"reconcileProject", "deleteProject", "streamProjectEvents",

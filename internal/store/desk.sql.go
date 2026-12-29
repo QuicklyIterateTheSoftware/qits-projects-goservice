@@ -15,6 +15,7 @@ update front_desk d set end_session_id = d.session_id, end_session_asked_at = $1
 from project p
 where p.id = d.project_id and d.project_id = $2 and d.session_id <> ''
     and d.end_session_id is distinct from d.session_id
+    and (d.end_session_asked_at is null or d.end_session_id is not null)
     and coalesce(greatest(d.session_since, d.conversation_counted_from), '-infinity')
         <= $1::timestamptz - make_interval(secs => p.new_conversation_seconds)
 `
@@ -24,8 +25,8 @@ type AskDueConversationParams struct {
 	ProjectID string
 }
 
-// The same by the schedule: the project has one, and the conversation is older than it says or of an
-// unknown age. One statement, so that of two replicas one asks.
+// The same as AskNewConversation by the schedule: the project has one, and the conversation is older than it
+// says or of an unknown age. One statement, so that of two replicas one asks.
 func (q *Queries) AskDueConversation(ctx context.Context, arg AskDueConversationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, askDueConversation, arg.At, arg.ProjectID)
 	if err != nil {
@@ -37,6 +38,7 @@ func (q *Queries) AskDueConversation(ctx context.Context, arg AskDueConversation
 const askNewConversation = `-- name: AskNewConversation :execrows
 update front_desk set end_session_id = session_id, end_session_asked_at = $1, end_session_asked_by = $2
 where project_id = $3 and session_id <> '' and end_session_id is distinct from session_id
+    and (end_session_asked_at is null or end_session_id is not null)
 `
 
 type AskNewConversationParams struct {
@@ -77,10 +79,34 @@ func (q *Queries) DeleteNamedAgents(ctx context.Context, projectID string) (int6
 	return result.RowsAffected(), nil
 }
 
+const forceNewConversation = `-- name: ForceNewConversation :execrows
+update front_desk set end_session_id = null, end_session_asked_by = $1,
+    end_session_asked_at = greatest($2::timestamptz, end_session_forced_at + interval '1 microsecond'),
+    end_session_forced_at = greatest($2::timestamptz, end_session_forced_at + interval '1 microsecond')
+where project_id = $3
+`
+
+type ForceNewConversationParams struct {
+	AskedBy   *string
+	At        time.Time
+	ProjectID string
+}
+
+// Somebody wants a new conversation at once, whatever the desk has now, and whatever is asked for already.
+// qits-workspaces does each time once, so this one is later than the one before.
+func (q *Queries) ForceNewConversation(ctx context.Context, arg ForceNewConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, forceNewConversation, arg.AskedBy, arg.At, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getFrontDesk = `-- name: GetFrontDesk :one
 
 select project_id, desired, last_demand_at, created_at, session_id, on_workspaces,
-    session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from
+    session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from,
+    next_harness, end_session_forced_at
 from front_desk where project_id = $1
 `
 
@@ -100,6 +126,8 @@ func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (FrontDesk
 		&i.EndSessionAskedAt,
 		&i.EndSessionAskedBy,
 		&i.ConversationCountedFrom,
+		&i.NextHarness,
+		&i.EndSessionForcedAt,
 	)
 	return i, err
 }
@@ -433,6 +461,25 @@ func (q *Queries) SetFrontDeskDesired(ctx context.Context, arg SetFrontDeskDesir
 	return result.RowsAffected(), nil
 }
 
+const setFrontDeskNextHarness = `-- name: SetFrontDeskNextHarness :execrows
+update front_desk set next_harness = $1::text
+where project_id = $2 and next_harness is distinct from $1::text
+`
+
+type SetFrontDeskNextHarnessParams struct {
+	Harness   string
+	ProjectID string
+}
+
+// The harness of the desk's next new conversation; nothing when that is what it was.
+func (q *Queries) SetFrontDeskNextHarness(ctx context.Context, arg SetFrontDeskNextHarnessParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setFrontDeskNextHarness, arg.Harness, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setFrontDeskOnWorkspaces = `-- name: SetFrontDeskOnWorkspaces :exec
 update front_desk set on_workspaces = $1 where project_id = $2
 `
@@ -448,8 +495,10 @@ func (q *Queries) SetFrontDeskOnWorkspaces(ctx context.Context, arg SetFrontDesk
 }
 
 const setFrontDeskSessionID = `-- name: SetFrontDeskSessionID :execrows
-update front_desk set session_id = $1, session_since = $2, end_session_id = null,
-    end_session_asked_at = null, end_session_asked_by = null, conversation_counted_from = null
+update front_desk set session_id = $1, session_since = $2,
+    end_session_asked_at = case when end_session_id is null then end_session_asked_at end,
+    end_session_asked_by = case when end_session_id is null then end_session_asked_by end,
+    end_session_id = null, conversation_counted_from = null
 where project_id = $3 and (session_id is null or session_id <> $1)
 `
 
@@ -460,7 +509,8 @@ type SetFrontDeskSessionIDParams struct {
 }
 
 // The desk's conversation, first seen now; nothing when that is what it was. What was asked of the one
-// before is done with it.
+// before is done with it. A forced request that names none stays: it is about this one too, until
+// qits-workspaces says that it is done (SettleForcedConversation).
 func (q *Queries) SetFrontDeskSessionID(ctx context.Context, arg SetFrontDeskSessionIDParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setFrontDeskSessionID, arg.SessionID, arg.At, arg.ProjectID)
 	if err != nil {
@@ -525,10 +575,35 @@ func (q *Queries) SetRefinementSession(ctx context.Context, arg SetRefinementSes
 	return err
 }
 
+const settleForcedConversation = `-- name: SettleForcedConversation :execrows
+update front_desk set
+    end_session_id = case when $1::boolean then null else nullif(session_id, '') end,
+    end_session_asked_at = case when not $1::boolean and session_id <> '' then end_session_asked_at end,
+    end_session_asked_by = case when not $1::boolean and session_id <> '' then end_session_asked_by end
+where project_id = $2 and end_session_id is null and end_session_asked_at = $3::timestamptz
+`
+
+type SettleForcedConversationParams struct {
+	Named     bool
+	ProjectID string
+	AskedAt   time.Time
+}
+
+// qits-workspaces has done the forced request of that time. While the desk's new conversation has no name, the
+// request stays and names the one that ended; else it is over.
+func (q *Queries) SettleForcedConversation(ctx context.Context, arg SettleForcedConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleForcedConversation, arg.Named, arg.ProjectID, arg.AskedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const withdrawNewConversation = `-- name: WithdrawNewConversation :execrows
 update front_desk set end_session_id = null, end_session_asked_at = null, end_session_asked_by = null,
     conversation_counted_from = $1
-where project_id = $2 and end_session_id = session_id
+where project_id = $2 and end_session_asked_at is not null
+    and (end_session_id is null or end_session_id = session_id)
 `
 
 type WithdrawNewConversationParams struct {

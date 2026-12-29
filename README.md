@@ -26,7 +26,7 @@ from `docs/openapi.yml`, see "The generated API".
 | refinement rooms, designs, prompt drafts and attachments, room events | 23 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration`, the agent-config repository | 14 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
-| the desk's new conversation (no Java route) | 3 | qits-5513, served |
+| the desk's new conversation (no Java route) | 4 | qits-5513, qits-5859, served |
 | agent waiting | 1 | qits-3396, served |
 | the image store (no Java route) | 4 | qits-5210, served |
 | `GET /projects/q/health/ready`, `…/live`, `…/started`, `GET /projects/q/openapi` | | |
@@ -316,6 +316,25 @@ unheard message, and some quiet minutes.
   nothing, and is a 409 while the desk has no session. `cancel` restarts the count, but only when there was a
   request. Whichever project they name, it is the one desk's conversation.
 
+**The harness of the next conversation, and a new one at once** (qits-5859). Every change begins an empty
+conversation, whichever harness runs before and after.
+
+- **The choice** (`harness.go`, `front_desk.next_harness`; `qits projects desk harness [CLAUDE|AGY]`) ends nothing. It
+  is stated as `harness` of the desk's entry and holds from the next new conversation on, the daily one included. While
+  nobody has chosen, none is stated, and the desk keeps the one it runs. The harness of the surface `project.work` on the page Agent
+  configuration is another setting: it says whose model and effort that page holds.
+- **Not signed in** is a 409 `NO_HARNESS_USABLE`, for the choice and for a request by hand, after the desk's
+  workspace was asked once more. A request that is open then, the daily one too, is not stated: it waits with
+  `HARNESS_NOT_USABLE` until somebody signs in or chooses the other harness.
+- **At once** (`new --force`): `end_session_forced_at` equals `end_session_asked_at`, and the request names no session, so it
+  is about whichever the desk has, or its start that has none. It replaces a request that waits. qits-workspaces does
+  each `askedAt` once, so a later one always gets a later time. It is done when the answer to its statement has no
+  `endSessionWaitsFor` (`settleForced`); then it names the session that ended until the new one is recorded, or is over when there was none.
+- **A qits-workspaces from before qits-5859** says no `harness` of its agents. It ignores the choice and refuses a
+  request without a session, so Antigravity and `--force` are a 409 there, and an open forced request is not stated.
+- `GET .../front-desk/conversation` has all that the page `/desk` shows: `harness`, `state`, `startRefusal`,
+  `nextHarness` with `nextHarnessChosen` and `nextHarnessRefusal`, `harnesses`, and in `request` also `forced` and `ended`.
+
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
 `issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `dialog-open` (AgentAttentionChanged with the code DIALOG_OPEN, one line for each dialog: an agent has stood at a dialog that only a person can answer for 5 minutes, qits-5596), `target-connectivity`
 (qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
@@ -395,7 +414,7 @@ Dropped, with the reason:
 
 The tables (`V0009__desk.sql`) keep Java's columns, ids and timestamps, but for those of the desks
 this service leased (`V0019`) and of their tokens (`V0023`), and the request for a new
-conversation (`V0036`). The import copies the rows
+conversation (`V0036`, `V0039`). The import copies the rows
 of `front_desk`, `named_agent`, `desk_trigger_window` and `desk_trigger_event` as they are;
 `front_desk.project_id` and `named_agent.project_id` must name a project the import brought.
 
@@ -1097,6 +1116,7 @@ also touch repositories.
 | (new) | GET | `/projects/api/projects/{projectId}/front-desk/conversation` | getFrontDeskConversation | admin, admin-agent, desk-admin, system, agent | here, qits-5513 |
 | (new) | POST | `/projects/api/projects/{projectId}/front-desk/conversation` | requestNewFrontDeskConversation | admin, admin-agent, desk-admin | here, qits-5513 |
 | (new) | DELETE | `/projects/api/projects/{projectId}/front-desk/conversation` | cancelNewFrontDeskConversation | admin, admin-agent, desk-admin | here, qits-5513 |
+| (new) | PUT | `/projects/api/projects/{projectId}/front-desk/harness` | chooseFrontDeskHarness | admin, admin-agent, desk-admin | here, qits-5859 |
 | ProjectFrontDeskController | GET | `/projects/api/projects/{projectId}/front-desk/last-answer` | getFrontDeskLastAnswer | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectRefinementsController | GET | `/projects/api/projects/{projectId}/refinements` | listProjectRefinements | admin, admin-agent, desk-admin, agent | here, qits-3393 |
 | ProjectRefinementsController | GET | `/projects/api/refinements` (`?project=`) | listRefinements | admin, admin-agent, desk-admin, agent | here, qits-5418 |

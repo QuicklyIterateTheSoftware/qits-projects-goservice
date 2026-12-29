@@ -1070,11 +1070,13 @@ components:
     FrontDeskConversation:
       description: "The conversation of the platform's front desk, and whether it is to be replaced by an empty one."
       type: object
-      required: [sessionId, since, newConversationEvery, nextDueAt, request]
+      required: [sessionId, since, newConversationEvery, nextDueAt, request, harness, state, startRefusal, nextHarness,
+        nextHarnessChosen, nextHarnessRefusal, harnesses]
       properties:
         sessionId:
           type: [string, "null"]
-          description: "The agent session the desk is in; null before the first, and when the platform has no desk"
+          description: "The agent session the desk is in; null before the first, and when the platform has no desk. Once\
+            \ it has ended for a new one, it is named here until the new one has a name (request.ended)"
         since:
           type: [string, "null"]
           format: date-time
@@ -1093,10 +1095,78 @@ components:
           - $ref: "#/components/schemas/FrontDeskConversationRequest"
           - type: "null"
           description: "The open request for a new conversation; null when there is none"
+        harness:
+          description: "The harness the desk runs, as qits-workspaces says it; null when that is not known"
+          oneOf:
+          - $ref: "#/components/schemas/AgentHarness"
+          - type: "null"
+        state:
+          description: "What the desk does now, as listAgents says it; FAILED while there is a startRefusal. Null when\
+            \ qits-workspaces could not be asked, or runs no desk"
+          oneOf:
+          - $ref: "#/components/schemas/NamedAgentState"
+          - type: "null"
+        startRefusal:
+          type: [string, "null"]
+          description: "Why the desk's harness does not start, or, for Antigravity, that it has begun no turn within 3\
+            \ minutes; null once it runs"
+        nextHarness:
+          description: "The harness of the desk's next new conversation, the daily one included: the chosen one, and the\
+            \ one it runs while nobody has chosen. Null when that is not known"
+          oneOf:
+          - $ref: "#/components/schemas/AgentHarness"
+          - type: "null"
+        nextHarnessChosen:
+          type: boolean
+          description: "Somebody chose nextHarness"
+        nextHarnessRefusal:
+          type: [string, "null"]
+          description: "Why no new conversation can begin on the chosen harness now, such as that it is not signed in. A\
+            \ request by hand is refused then, and one that is open waits. Null when it can be used, or nobody has chosen"
+        harnesses:
+          type: array
+          description: "The harnesses that can be chosen, always the same ones in the same order"
+          items:
+            $ref: "#/components/schemas/FrontDeskHarnessOption"
+    FrontDeskHarnessOption:
+      description: "A harness that the desk can run."
+      type: object
+      required: [harness, displayName, usable, refusal]
+      properties:
+        harness:
+          $ref: "#/components/schemas/FrontDeskHarness"
+        displayName:
+          type: string
+          description: "Its name for people: Claude Code or Antigravity"
+        usable:
+          type: boolean
+          description: "It is signed in, or no container has reported on it yet"
+        refusal:
+          type: [string, "null"]
+          description: "Why it cannot be used; null when it can"
+    FrontDeskHarness:
+      type: string
+      enum:
+      - CLAUDE
+      - AGY
+    ChooseFrontDeskHarness:
+      type: object
+      properties:
+        harness:
+          description: "The harness of the desk's next new conversation. Left out, nothing is changed"
+          $ref: "#/components/schemas/FrontDeskHarness"
+    RequestFrontDeskConversation:
+      type: object
+      properties:
+        force:
+          type: boolean
+          default: false
+          description: "Begin the new conversation at once, whatever the desk does: a running turn, its subagents and\
+            \ background commands, a half-typed prompt and an open dialog are lost"
     FrontDeskConversationRequest:
       description: "An open request to replace the desk's conversation."
       type: object
-      required: [askedAt, askedBy, waitsFor, waitsForText]
+      required: [askedAt, askedBy, waitsFor, waitsForText, forced, ended]
       properties:
         askedAt:
           type: string
@@ -1109,10 +1179,17 @@ components:
           type: [string, "null"]
           description: "Why the conversation goes on still, as qits-workspaces says it: WORKING, BACKGROUND_WORK,\
             \ DIALOG, DRAFT, UNHEARD_MESSAGE, NOT_QUIET_YET, STARTING, NOT_RUNNING, OTHER_SESSION, LINE_BUSY,\
-            \ DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. Null when it did not say"
+            \ DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. A forced one waits only for DAEMON_UNREACHABLE and\
+            \ STARTING. HARNESS_NOT_USABLE is this service's own: see nextHarnessRefusal. Null when it did not say"
         waitsForText:
           type: string
           description: "The same in words, also when it is not known"
+        forced:
+          type: boolean
+          description: "The conversation ends at once, whatever the desk does"
+        ended:
+          type: boolean
+          description: "The old conversation has ended and the new one begins: the request cannot be taken back any more"
     FrontDeskLastAnswer:
       type: object
       required: [commandId, sessionId, state, text, at]
@@ -1622,16 +1699,7 @@ components:
           type: string
           description: The agent surface its session launches as
         state:
-          type: string
-          description: "STOPPED (no session, none asked for), STARTING (asked for,\
-            \ not running yet), IDLE (running, between turns), BUSY (running, in a\
-            \ turn) or FAILED (qits-workspaces could not start it)"
-          enum:
-          - STOPPED
-          - STARTING
-          - IDLE
-          - BUSY
-          - FAILED
+          $ref: "#/components/schemas/NamedAgentState"
         sessionId:
           type: [string, "null"]
           description: "Its harness session, which the next launch resumes; null before\
@@ -1707,6 +1775,17 @@ components:
           type: string
         code:
           type: string
+    NamedAgentState:
+      type: string
+      description: "STOPPED (no session, none asked for), STARTING (asked for,\
+        \ not running yet), IDLE (running, between turns), BUSY (running, in a\
+        \ turn) or FAILED (qits-workspaces could not start it)"
+      enum:
+      - STOPPED
+      - STARTING
+      - IDLE
+      - BUSY
+      - FAILED
     NamedAgents:
       type: object
       required: [agents]
@@ -6624,6 +6703,87 @@ paths:
         - qits:admin-agent
         - qits:desk-admin
         - qits:agent
+  /projects/api/projects/{projectId}/front-desk/harness:
+    put:
+      summary: Choose the harness of the front desk's next conversation
+      description: "The choice holds from the desk's next new conversation on, the daily one included. It ends nothing: the\
+        \ conversation that runs goes on on its harness. A request that is open already begins on the chosen one. It holds\
+        \ until another one is chosen. Without a harness in the body nothing is changed, and the answer is what is set."
+      operationId: chooseFrontDeskHarness
+      x-qits-action:
+        version: 1
+        command: projects desk harness
+        summary: "Show or choose the harness of the front desk's next conversation: Claude Code (CLAUDE) or Antigravity (AGY)."
+        notes:
+        - "Without a value it changes nothing and shows the harness that the desk runs and the next one."
+        - "The choice holds from the next new desk on, the daily one included, until another one is chosen. It does not end
+          the conversation that runs: `qits projects desk conversation new` asks for a new one."
+        - "Every new conversation is empty, whichever harness runs before and after."
+        - "HTTP 409 NO_HARNESS_USABLE: the harness is not signed in."
+        - "Takes qits:admin, qits:admin-agent or qits:desk-admin, also without a value; an agent with qits:agent alone is
+          refused (HTTP 403) and reads the same with `qits projects desk conversation show`."
+        - "There is one front desk for all projects: every --project shows and changes the same one."
+        examples:
+        - "qits projects desk harness"
+        - "qits projects desk harness AGY"
+        args:
+          projectId: { option: --project, default: qits, completes: projects list }
+          body.harness: { position: 1 }
+        output:
+          columns: [harness, state, startRefusal, nextHarness, nextHarnessChosen, nextHarnessRefusal, nextDueAt, request.waitsForText]
+      parameters:
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChooseFrontDeskHarness"
+        required: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrontDeskConversation"
+        "400":
+          description: "The body cannot be read, or names another harness"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "As error: NO_HARNESS_USABLE, the harness is not signed in. Or the platform has no desk, qits-workspaces is too old to run the desk on another harness, or the project's name is the name of several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Project Front Desk Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
   /projects/api/projects/{projectId}/front-desk/conversation:
     get:
       summary: The front desk's conversation, and whether it is to be replaced
@@ -6647,7 +6807,7 @@ paths:
         args:
           projectId: { option: --project, default: qits, completes: projects list }
         output:
-          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.forced, request.waitsForText, harness, state, startRefusal, nextHarness, nextHarnessRefusal]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."
@@ -6690,27 +6850,36 @@ paths:
       description: "The desk's conversation is replaced by an empty one as soon as nothing is interrupted: no turn,\
         \ background work, open dialog, half-typed prompt or unheard message, and a few quiet minutes. qits-workspaces\
         \ waits for that. The new conversation is first sent the message of getDeskOpening. While a request is open, a\
-        \ second one answers it unchanged."
+        \ second one answers it unchanged. With force it ends at once, whatever the desk does, also when the desk has no\
+        \ conversation yet, and a request that is open becomes a forced one of this moment. The new conversation runs the\
+        \ harness that chooseFrontDeskHarness set, else the one the desk runs."
       operationId: requestNewFrontDeskConversation
       x-qits-action:
         version: 1
         command: projects desk conversation new
-        summary: "Have the platform's front desk start a new, empty conversation, as soon as nothing is interrupted."
+        summary: "Have the platform's front desk start a new, empty conversation, as soon as nothing is interrupted, or at once with --force."
         notes:
         - "It waits until the desk runs no turn and no background work, has no open dialog, no half-typed prompt and no
           unheard message, and was quiet for some minutes. `qits projects desk conversation show` says what it waits for."
         - "The new conversation begins with the message that `qits projects desk opening` shows. The desk keeps its
           waits, its memory and its token, and `qits agents sessions` still lists the old conversation."
-        - "When one is asked for already, the answer is that request, unchanged."
+        - "--force ends the present one at once, whatever the desk does: a running turn, its subagents and background
+          commands, a half-typed prompt and an open dialog are lost. Messages that the desk has not heard go to the new
+          one. It also starts a desk anew whose harness never began."
+        - "The new conversation is empty and runs the harness of `qits projects desk harness`."
+        - "When one is asked for already, the answer is that request, unchanged; --force makes it a forced one."
+        - "HTTP 409 NO_HARNESS_USABLE: the chosen harness is not signed in."
         - "Takes qits:admin, qits:admin-agent or qits:desk-admin; an agent with qits:agent alone is
           refused (HTTP 403)."
         - "There is one front desk for all projects: every --project shows and changes the same one."
         examples:
         - "qits projects desk conversation new"
+        - "qits projects desk conversation new --force"
         args:
           projectId: { option: --project, default: qits, completes: projects list }
+          body.force: {}
         output:
-          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.forced, request.waitsForText, nextHarness]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."
@@ -6718,6 +6887,12 @@ paths:
         required: true
         schema:
           type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestFrontDeskConversation"
+        required: false
       responses:
         "200":
           description: OK
@@ -6725,6 +6900,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FrontDeskConversation"
+        "400":
+          description: "The body cannot be read"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
         "401":
           description: Not Authorized
         "403":
@@ -6740,7 +6921,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "409":
-          description: "The desk has no conversation yet, so there is none to replace, or the project's name is the name of several"
+          description: "The desk has no conversation yet, so there is none to replace (not with force); the platform has no desk; qits-workspaces is too old to force it; or the project's name is the name of several. As error: NO_HARNESS_USABLE, the chosen harness is not signed in"
           content:
             application/json:
               schema:
@@ -6771,7 +6952,7 @@ paths:
         args:
           projectId: { option: --project, default: qits, completes: projects list }
         output:
-          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.waitsForText]
+          columns: [sessionId, since, newConversationEvery, nextDueAt, request.askedAt, request.askedBy, request.forced, request.waitsForText, harness, state, startRefusal, nextHarness, nextHarnessRefusal]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."

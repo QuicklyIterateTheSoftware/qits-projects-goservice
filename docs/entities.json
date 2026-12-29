@@ -772,6 +772,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "chooseFrontDeskHarness",
+          "method": "PUT",
+          "path": "/projects/api/projects/{projectId}/front-desk/harness",
+          "dto": "FrontDeskConversation",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "getFrontDeskConversation",
           "method": "GET",
           "path": "/projects/api/projects/{projectId}/front-desk/conversation",

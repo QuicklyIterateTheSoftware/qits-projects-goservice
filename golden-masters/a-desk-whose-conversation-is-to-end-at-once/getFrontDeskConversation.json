@@ -1,0 +1,34 @@
+{
+  "sessionId": "desk-session-1",
+  "since": "2026-01-01T00:00:00Z",
+  "newConversationEvery": "24h",
+  "nextDueAt": null,
+  "request": {
+    "askedAt": "2026-01-01T00:00:00Z",
+    "askedBy": "contract-seeder",
+    "waitsFor": "DAEMON_UNREACHABLE",
+    "waitsForText": "the daemon of the desk's workspace cannot be reached",
+    "forced": true,
+    "ended": false
+  },
+  "harness": "CLAUDE",
+  "state": "IDLE",
+  "startRefusal": null,
+  "nextHarness": "AGY",
+  "nextHarnessChosen": true,
+  "nextHarnessRefusal": null,
+  "harnesses": [
+    {
+      "harness": "CLAUDE",
+      "displayName": "Claude Code",
+      "usable": true,
+      "refusal": null
+    },
+    {
+      "harness": "AGY",
+      "displayName": "Antigravity",
+      "usable": true,
+      "refusal": null
+    }
+  ]
+}

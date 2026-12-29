@@ -75,6 +75,7 @@ func (s *Service) apply(ctx context.Context, home store.Project, done doneRooms,
 		}
 	}
 	s.onReport(ctx, home.ID, report)
+	s.settleForced(ctx, home.ID, want, running)
 }
 
 // notTaken is what a room says whose agent was stated but is not in the answer:
@@ -206,6 +207,14 @@ func inUse(a projectAgent, idle time.Duration, now time.Time) bool {
 	return works(a.RunningAgent) || since != nil && now.Sub(*since) < idle
 }
 
+// predates: qits-workspaces was set back to a version from before qits-5859,
+// which refuses a request that names no conversation.
+func predates(live readAgents) bool {
+	agents, err := live()
+	desk, there := agents[DeskAgent.Name]
+	return err == nil && there && desk.Harness == nil
+}
+
 // wantedAgents are the agents of the one statement: the desk, the rooms of all
 // projects and the UI builder, each with what its token is minted with. keys
 // are the keys of their sessions here, by the agent's name.
@@ -229,8 +238,17 @@ func (s *Service) wantedAgents(ctx context.Context, p store.Project, row store.F
 		if p.DeliveryEnabled {
 			kind = KindDelivery
 		}
+		end, refusal := toEnd(row), ""
+		if end != nil {
+			if refusal, err = s.refusalOf(ctx, text(row.NextHarness)); err != nil {
+				return out, nil, err
+			}
+		}
+		if refusal != "" || end != nil && end.SessionID == "" && predates(live) {
+			end = nil // the request stays here, and is stated once it can be carried out
+		}
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: DeskAgent.Name, Surface: deskSurface, State: state(kept),
-			SessionID: text(row.SessionID), EndSession: toEnd(row), Token: workspaces.ProjectAgentToken{Kind: kind, Context: p.Slug}})
+			SessionID: text(row.SessionID), Harness: text(row.NextHarness), EndSession: end, Token: workspaces.ProjectAgentToken{Kind: kind, Context: p.Slug}})
 		keys[DeskAgent.Name] = frontDeskKey
 	}
 	rooms, err := s.rooms(ctx)

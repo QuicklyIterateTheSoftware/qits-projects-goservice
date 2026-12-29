@@ -273,6 +273,7 @@ var Routes = []Route{
 	op(apigen.OpGetFrontDeskConversation, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpRequestNewFrontDeskConversation, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpCancelNewFrontDeskConversation, Admin, AdminAgent, DeskAdmin),
+	op(apigen.OpChooseFrontDeskHarness, Admin, AdminAgent, DeskAdmin),
 	// WorkAgentWaitingController.
 	op(apigen.OpReportWorkAgentWaiting, System),
 	// WrapperClosingsController (qits-3873): where each VERIFIED ticket's wrapper

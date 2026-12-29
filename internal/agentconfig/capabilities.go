@@ -74,6 +74,23 @@ func (s Service) Capabilities(ctx context.Context) ([]Capability, error) {
 	return out, nil
 }
 
+// NotSignedIn is why a harness cannot be used that nobody is signed in to.
+const NotSignedIn = "it is not signed in"
+
+// SignedOut are the harnesses that are not signed in, by name, with
+// NotSignedIn. One that no container has reported yet is not known to be
+// signed out: the first agent has to start.
+func (s Service) SignedOut(ctx context.Context) (map[string]string, error) {
+	list, err := s.Capabilities(ctx)
+	out := map[string]string{}
+	for _, c := range list {
+		if !c.Shipped && !c.Authenticated {
+			out[c.Harness] = NotSignedIn
+		}
+	}
+	return out, err
+}
+
 func instant(r store.AgentHarnessCapability) *string {
 	v := events.Instant(r.ReportedAt)
 	return &v

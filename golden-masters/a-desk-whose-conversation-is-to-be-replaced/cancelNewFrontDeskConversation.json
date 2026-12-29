@@ -3,5 +3,25 @@
   "since": "2026-01-01T00:00:00Z",
   "newConversationEvery": "24h",
   "nextDueAt": "2026-01-01T00:00:00Z",
-  "request": null
+  "request": null,
+  "harness": "CLAUDE",
+  "state": "IDLE",
+  "startRefusal": null,
+  "nextHarness": "CLAUDE",
+  "nextHarnessChosen": false,
+  "nextHarnessRefusal": null,
+  "harnesses": [
+    {
+      "harness": "CLAUDE",
+      "displayName": "Claude Code",
+      "usable": true,
+      "refusal": null
+    },
+    {
+      "harness": "AGY",
+      "displayName": "Antigravity",
+      "usable": true,
+      "refusal": null
+    }
+  ]
 }

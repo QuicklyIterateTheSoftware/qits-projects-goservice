@@ -37,16 +37,22 @@ type ProjectAgent struct {
 	Token       ProjectAgentToken `json:"token"`
 	// SessionID is what a new agent resumes; a known one keeps its own.
 	SessionID string `json:"sessionId,omitempty"`
+	// Harness is what its next new conversation runs on, CLAUDE or AGY; left
+	// out, the agent keeps the one it has (qits-5859).
+	Harness string `json:"harness,omitempty"`
 	// EndSession asks for an empty conversation in place of the one it names;
 	// left out, a request that was not carried out is withdrawn (qits-5513).
 	EndSession *EndSession `json:"endSession,omitempty"`
 }
 
 // EndSession names the conversation that is to end, and since when that is
-// asked for. qits-workspaces waits until the agent is at rest.
+// asked for. qits-workspaces waits until the agent is at rest. With Force it
+// ends at once, once for each AskedAt, and without a SessionID it is whichever
+// the agent has, or its start that has none yet (qits-5859).
 type EndSession struct {
-	SessionID string    `json:"sessionId"`
+	SessionID string    `json:"sessionId,omitempty"`
 	AskedAt   time.Time `json:"askedAt"`
+	Force     bool      `json:"force,omitempty"`
 }
 
 // ProjectAgentToken is what qits-workspaces mints the agent's token with.
@@ -62,9 +68,12 @@ type ProjectAgentToken struct {
 
 // RunningAgent is a project agent as qits-workspaces has it.
 type RunningAgent struct {
-	AgentID      string  `json:"agentId"`
-	Name         string  `json:"name"`
-	RunState     string  `json:"runState"`
+	AgentID  string `json:"agentId"`
+	Name     string `json:"name"`
+	RunState string `json:"runState"`
+	// Harness is what it runs; nil from a qits-workspaces from before
+	// qits-5859, which knows neither a chosen harness nor a forced end.
+	Harness      *string `json:"harness"`
 	SessionID    *string `json:"sessionId"`
 	CommandID    *string `json:"commandId"`
 	TokenSubject *string `json:"tokenSubject"`

@@ -38,7 +38,12 @@ func (a API) GetFrontDeskConversation(ctx context.Context, call apigen.GetFrontD
 
 // RequestNewFrontDeskConversation answers POST /projects/api/projects/{projectId}/front-desk/conversation.
 func (a API) RequestNewFrontDeskConversation(ctx context.Context, call apigen.RequestNewFrontDeskConversationCall) (apigen.RequestNewFrontDeskConversationAnswer, error) {
-	return app.Refusals[apigen.RequestNewFrontDeskConversationAnswer]{403: apigen.RequestNewFrontDeskConversation403, 404: apigen.RequestNewFrontDeskConversation404, 409: apigen.RequestNewFrontDeskConversation409}.Of(a.requestNewConversation(ctx, call))
+	return app.Refusals[apigen.RequestNewFrontDeskConversationAnswer]{400: apigen.RequestNewFrontDeskConversation400, 403: apigen.RequestNewFrontDeskConversation403, 404: apigen.RequestNewFrontDeskConversation404, 409: apigen.RequestNewFrontDeskConversation409}.Of(a.requestNewConversation(ctx, call))
+}
+
+// ChooseFrontDeskHarness answers PUT /projects/api/projects/{projectId}/front-desk/harness.
+func (a API) ChooseFrontDeskHarness(ctx context.Context, call apigen.ChooseFrontDeskHarnessCall) (apigen.ChooseFrontDeskHarnessAnswer, error) {
+	return app.Refusals[apigen.ChooseFrontDeskHarnessAnswer]{400: apigen.ChooseFrontDeskHarness400, 403: apigen.ChooseFrontDeskHarness403, 404: apigen.ChooseFrontDeskHarness404, 409: apigen.ChooseFrontDeskHarness409}.Of(a.chooseHarness(ctx, call))
 }
 
 // CancelNewFrontDeskConversation answers DELETE /projects/api/projects/{projectId}/front-desk/conversation.
