@@ -538,6 +538,16 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 	if err := requireShortIssue(r.Entity); err != nil {
 		return nil, err
 	}
+	if w.impetus != nil {
+		if err := requireTextLength("impetus", w.impetus, lifecycle.ImpetusLimit); err != nil {
+			return nil, err
+		}
+	}
+	if w.description != nil && r.Archetype != apigen.ArchetypeIssue.String() {
+		if err := requireTextLength("description", w.description, lifecycle.DescriptionLimit); err != nil {
+			return nil, err
+		}
+	}
 	if v := lifecycle.Validate(r.Archetype, present(r), r.Status, false); len(v) > 0 {
 		return nil, badRequest(strings.Join(v, "; "))
 	}

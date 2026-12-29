@@ -2187,6 +2187,121 @@
       ]
     },
     {
+      "name": "a work item with an attachment",
+      "slug": "a-work-item-with-an-attachment",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "qualifiedId": "contract-00000001-1",
+        "attachmentId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "addWorkAttachment",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/attachments",
+          "body": {
+            "filename": "capture.html",
+            "mimeType": "text/html",
+            "dataBase64": "PGh0bWw+PGJvZHk+aGk8L2JvZHk+PC9odG1sPg=="
+          },
+          "status": 201,
+          "file": "a-work-item-with-an-attachment/addWorkAttachment.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [
+              "$.path",
+              "$.url"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listWorkAttachments",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/attachments",
+          "status": 200,
+          "file": "a-work-item-with-an-attachment/listWorkAttachments.json",
+          "frozen": {
+            "ids": [
+              "$.attachments[*].id"
+            ],
+            "instants": [
+              "$.attachments[*].createdAt"
+            ],
+            "strings": [
+              "$.attachments[*].path",
+              "$.attachments[*].url"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getWorkAttachment",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/attachments/{attachmentId}",
+          "status": 200,
+          "file": "a-work-item-with-an-attachment/getWorkAttachment.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [
+              "$.path",
+              "$.url"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getWorkAttachmentContent",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/attachments/{attachmentId}/content",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Type": "image/png",
+            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline; filename=\"screenshot.png\"",
+            "Cache-Control": "private, max-age=300"
+          },
+          "file": null,
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "responseHeaders": [
+              "Content-Type",
+              "Content-Security-Policy",
+              "X-Content-Type-Options",
+              "Content-Disposition",
+              "Cache-Control"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "deleteWorkAttachment",
+          "method": "DELETE",
+          "path": "/projects/api/work/{qualifiedId}/attachments/{attachmentId}",
+          "status": 204,
+          "file": "a-work-item-with-an-attachment/deleteWorkAttachment.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a project with an open issue",
       "slug": "a-project-with-an-open-issue",
       "params": {

@@ -227,6 +227,18 @@ type EntityAcceptanceCriterion struct {
 	Text     string
 }
 
+type EntityAttachment struct {
+	ID         string
+	EntityID   string
+	Filename   string
+	MimeType   string
+	Size       int32
+	Sha256     string
+	Bytes      []byte
+	UploadedBy *string
+	CreatedAt  time.Time
+}
+
 type EntityComment struct {
 	ID           string
 	CausationID  *string

@@ -857,6 +857,16 @@ func propertyViolations(e *entry, r *row) []string {
 	if status == "" {
 		out = append(out, lifecycle.MissingRequired(a, apigen.EntityPropertyStatus))
 	}
+	if e.impetus != nil && (r.Impetus == nil || *e.impetus != *r.Impetus) {
+		if msg := textLengthRefusal("impetus", e.impetus, lifecycle.ImpetusLimit); msg != "" {
+			out = append(out, msg)
+		}
+	}
+	if e.description != nil && (r.Description == nil || *e.description != *r.Description) {
+		if msg := textLengthRefusal("description", e.description, lifecycle.DescriptionLimit); msg != "" {
+			out = append(out, msg)
+		}
+	}
 	return out
 }
 
