@@ -21,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/images"
+	"qits.wohlben.eu/qits-projects-goservice/internal/livestream"
 	"qits.wohlben.eu/qits-projects-goservice/internal/pitches"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
@@ -100,6 +101,7 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	apigen.RegisterProjectAgentsController(ops, deskAPI, gate, failed, wire)
 	apigen.RegisterProjectDeskTriggersController(ops, deskAPI, gate, failed, wire)
 	apigen.RegisterProjectFrontDeskController(ops, deskAPI, gate, failed, wire)
+	apigen.RegisterLiveController(ops, livestream.API{D: d, Rooms: refinement.Rooms{D: d}, Desk: deskAPI.Service}, gate, failed, wire)
 }
 
 // desks is the guard that also tells the platform's desk and UI builder from

@@ -264,8 +264,10 @@ erDiagram
     text desired "not null"
     timestamptz end_session_asked_at
     text end_session_asked_by
+    timestamptz end_session_forced_at
     text end_session_id
     timestamptz last_demand_at
+    text next_harness
     boolean on_workspaces "not null"
     text session_id
     timestamptz session_since

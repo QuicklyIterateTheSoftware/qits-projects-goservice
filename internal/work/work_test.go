@@ -383,7 +383,7 @@ func TestPatch(t *testing.T) {
 	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+f.name(eid)+" is REPORTED.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementingAt": "2026-12-01T10:00:00Z"})
 	f.set(eid, "status", "REFINED")
-	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+f.name(eid)+" is REFINED. A REFINED epic waits for a person to schedule it (READY_FOR_DEV) first.",
+	f.refused(409, "Task markers move only while an epic is READY_FOR_DEV or IMPLEMENTING (being implemented): epic "+f.name(eid)+" is REFINED. A REFINED epic waits to be scheduled (READY_FOR_DEV) first.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"implementingAt": "2026-12-01T10:00:00Z"})
 	f.refused(409, "The scope of epic "+f.name(eid)+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
 		"PATCH", "/work/"+tq, f.admin, map[string]any{"title": "New"})
@@ -487,7 +487,7 @@ func TestDelete(t *testing.T) {
 	issue := f.must(201, "POST", "/work", desk, map[string]any{"archetype": "ISSUE", "title": "Odd", "description": "d", "project": "alpha"})
 
 	f.refused(409, "An issue is not deleted: move it to OBSOLETE through POST /projects/api/work/{qualifiedId}/status.", "DELETE", "/work/"+f.idOf(issue), f.admin, nil)
-	f.refused(403, "Deleting an epic is qits:admin alone: deleting is on no agent's surface.", "DELETE", "/work/alpha-1", agent, nil)
+	f.refused(403, "Deleting an epic takes qits:admin, qits:admin-agent, qits:desk-admin or the delivery desk.", "DELETE", "/work/alpha-1", agent, nil)
 	f.set(eid, "status", "REFINED")
 	f.refused(409, "The scope of epic "+f.name(eid)+" is frozen: it is REFINED, and scope is editable only at REPORTED. Move the epic back to REPORTED to reopen its scope.",
 		"DELETE", "/work/"+f.idOf(f1), agent, nil)

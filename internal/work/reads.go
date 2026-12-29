@@ -243,7 +243,13 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 	}
 	var rows []*row
 	slugs := map[string]string{p.ID: p.Slug}
-	if project != nil {
+	// A project's list with a filter or a limit reads only what these and the
+	// order need of every item, and the items it answers whole at the end.
+	narrow := project != nil && (kind != "" || word != "" || parentID != "" || closedAs != "" || successorID != "" || tag != "" ||
+		lq.errorIssue != nil || holder != "" || holderID != "" || takeable || activeOnly || limit > 0)
+	if narrow {
+		rows, err = s.treeKeys(ctx, p.ID, tag != "" || takeable)
+	} else if project != nil {
 		rows, err = s.treeOrder(ctx, p.ID)
 	} else {
 		if limit == 0 && holderID == "" {
@@ -261,26 +267,13 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 	if err != nil {
 		return nil, false, err
 	}
-	var found []*row
-	for _, r := range rows {
-		switch {
-		case kind != "" && r.Archetype != kind,
-			word != "" && r.Status != word,
-			parentID != "" && deref(r.Parent) != parentID,
-			closedAs != "" && deref(r.Outcome) != closedAs,
-			successorID != "" && deref(r.SupersededByEntityID) != successorID,
-			tag != "" && !hasTag(r.Tags, tag),
-			lq.errorIssue != nil && deref(r.ErrorIssue) != *lq.errorIssue:
-			continue
-		}
-		found = append(found, r)
-	}
 	needs := map[string][]need{}
-	if len(found) > 0 {
+	early := takeable || project != nil && !narrow // the filter needs them, or every row does
+	if early && len(rows) > 0 {
 		if project != nil {
 			needs, err = projectNeeds(ctx, s.q(), p.ID)
 		} else {
-			needs, err = needsOf(ctx, s.q(), idsOf(found))
+			needs, err = needsOf(ctx, s.q(), idsOf(rows))
 		}
 		if err != nil {
 			return nil, false, err
@@ -289,22 +282,42 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 	// Every filter and the limit run on the rows; only the rows answered pay
 	// for their summary and its excerpt.
 	now := s.D.Clock()
+	leftOut := func(r *row) bool {
+		return kind != "" && r.Archetype != kind ||
+			word != "" && r.Status != word ||
+			parentID != "" && deref(r.Parent) != parentID ||
+			closedAs != "" && deref(r.Outcome) != closedAs ||
+			successorID != "" && deref(r.SupersededByEntityID) != successorID ||
+			tag != "" && !hasTag(r.Tags, tag) ||
+			lq.errorIssue != nil && deref(r.ErrorIssue) != *lq.errorIssue ||
+			holder != "" && strings.TrimSpace(deref(r.Assignee)) != holder ||
+			holderID != "" && !strings.EqualFold(deref(r.AssigneeID), holderID) ||
+			takeable && !isTakeable(r, now, needs[r.ID]) ||
+			activeOnly && (r.Status == lifecycle.Verified || r.Status == lifecycle.Done || r.Status == lifecycle.Dropped)
+	}
 	var kept []*row
-	for _, r := range found {
-		switch {
-		case holder != "" && strings.TrimSpace(deref(r.Assignee)) != holder,
-			holderID != "" && !strings.EqualFold(deref(r.AssigneeID), holderID),
-			takeable && !isTakeable(r, now, needs[r.ID]),
-			activeOnly && (r.Status == lifecycle.Verified || r.Status == lifecycle.Done || r.Status == lifecycle.Dropped):
-			continue
+	for _, r := range rows {
+		if !leftOut(r) {
+			kept = append(kept, r)
 		}
-		kept = append(kept, r)
 	}
 	if lq.order != nil {
 		sort.SliceStable(kept, func(i, j int) bool { return backlogLess(kept[i], kept[j]) })
 	}
 	if cut = limit > 0 && len(kept) > limit; cut {
 		kept = kept[:limit]
+	}
+	if narrow && len(kept) > 0 {
+		if kept, err = s.whole(ctx, kept); err != nil {
+			return nil, false, err
+		}
+		// One that changed since its keys were read may match no more.
+		kept = slices.DeleteFunc(kept, leftOut)
+	}
+	if !early && len(kept) > 0 {
+		if needs, err = needsOf(ctx, s.q(), idsOf(kept)); err != nil {
+			return nil, false, err
+		}
 	}
 	out = make([]Summary, len(kept))
 	answered := make([]answer[Summary], len(kept))
@@ -359,13 +372,79 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 	for i, e := range read {
 		es[i] = listEntity(e)
 	}
-	rows, err := attach(ctx, q, es)
+	byID, err := attach(ctx, q, es)
 	if err != nil {
 		return nil, err
 	}
+	rows := make([]*row, len(es))
+	for i, e := range es {
+		rows[i] = byID[e.ID]
+	}
+	return inTreeOrder(rows), nil
+}
+
+// treeKeys is treeOrder with rows that have only what the filters and the orders
+// of a list read, and the number: the columns of ListProjectEntityKeys, and the
+// tags when tagged.
+func (s Service) treeKeys(ctx context.Context, projectID string, tagged bool) ([]*row, error) {
+	q := s.q()
+	read, err := q.ListProjectEntityKeys(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]*row, len(read))
+	for i, k := range read {
+		rows[i] = &row{Parent: k.ParentID, Position: k.Position, Entity: store.Entity{ID: k.ID, ProjectID: k.ProjectID,
+			Archetype: k.Archetype, Number: k.Number, Status: k.Status, Blocked: k.Blocked, AgentWaitingSince: k.AgentWaitingSince,
+			AgentWaitingOn: k.AgentWaitingOn, TicketType: k.TicketType, Assignee: k.Assignee, AssigneeID: k.AssigneeID,
+			SupersededByEntityID: k.SupersededByEntityID, Outcome: k.Outcome, ErrorIssue: k.ErrorIssue, Priority: k.Priority,
+			CreatedAt: k.CreatedAt}}
+	}
+	if tagged {
+		byID := make(map[string]*row, len(rows))
+		for _, r := range rows {
+			byID[r.ID] = r
+		}
+		tags, err := q.ListTags(ctx, idsOf(rows))
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range tags {
+			byID[t.EntityID].Tags = append(byID[t.EntityID].Tags, t.Tag)
+		}
+	}
+	return inTreeOrder(rows), nil
+}
+
+// whole are the list rows of the items of keys, in their order; one that is gone
+// is left out.
+func (s Service) whole(ctx context.Context, keys []*row) ([]*row, error) {
+	q := s.q()
+	read, err := q.ListEntityRowsOf(ctx, store.ListEntityRowsOfParams{Excerpted: excerpted, Lead: leadLimit, Ids: idsOf(keys)})
+	if err != nil {
+		return nil, err
+	}
+	es := make([]store.Entity, len(read))
+	for i, e := range read {
+		es[i] = listEntity(store.ListProjectEntityRowsRow(e))
+	}
+	byID, err := attach(ctx, q, es)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*row, 0, len(keys))
+	for _, k := range keys {
+		if r := byID[k.ID]; r != nil {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// inTreeOrder is rows, which come oldest first, in the order of treeOrder.
+func inTreeOrder(rows []*row) []*row {
 	kids := map[string][]*row{}
-	for _, e := range es {
-		r := rows[e.ID]
+	for _, r := range rows {
 		if r.Parent != nil {
 			kids[*r.Parent] = append(kids[*r.Parent], r)
 		}
@@ -373,7 +452,7 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 	for _, list := range kids {
 		sort.SliceStable(list, func(i, j int) bool { return *list[i].Position < *list[j].Position })
 	}
-	out := make([]*row, 0, len(es))
+	out := make([]*row, 0, len(rows))
 	seen := map[string]bool{}
 	var walk func(r *row)
 	walk = func(r *row) {
@@ -386,17 +465,15 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 			walk(k)
 		}
 	}
-	for _, e := range es {
-		if r := rows[e.ID]; r.Parent == nil {
+	for _, r := range rows {
+		if r.Parent == nil {
 			walk(r)
 		}
 	}
-	for _, e := range es {
-		if !seen[e.ID] {
-			walk(rows[e.ID])
-		}
+	for _, r := range rows {
+		walk(r) // the ones no root leads to
 	}
-	return out, nil
+	return out
 }
 
 // acrossProjects are the list rows of every project with this archetype, status
@@ -561,7 +638,7 @@ func (s Service) remove(ctx context.Context, c caller.Caller, e store.Entity) er
 		if e.Archetype == apigen.ArchetypeEpic.String() {
 			what = "an epic"
 		}
-		return forbidden("Deleting " + what + " is qits:admin alone: deleting is on no agent's surface.")
+		return forbidden("Deleting " + what + " takes qits:admin, qits:admin-agent, qits:desk-admin or the delivery desk.")
 	}
 	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
 	if err != nil {

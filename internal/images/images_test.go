@@ -280,6 +280,8 @@ func TestDelete(t *testing.T) {
 	if code, _ := f.call("DELETE", "/images/"+theirs, f.env.Idp.Mint(t, "qits:system"), nil); code != 403 {
 		t.Fatal("a service deletes an image", code)
 	}
+	deskAdmin := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha", "sub": "desk-coordinator"}, "qits:agent", "qits:desk", "qits:desk-admin")
+	f.refused(403, "uploader", "DELETE", "/images/"+theirs, deskAdmin, nil)
 	adminAgent := f.env.Idp.MintClaims(t, map[string]any{"project": "p-beta", "agent": agentA}, "qits:agent", "qits:admin-agent")
 	f.must(204, "DELETE", "/images/"+theirs, adminAgent, nil)
 	f.refused(404, "No such image", "GET", "/images/"+theirs, f.admin, nil)

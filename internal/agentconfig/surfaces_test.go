@@ -249,7 +249,7 @@ func TestTheDeskNeverEditsItsOwnBriefOrTheGuide(t *testing.T) {
 	desk := f.env.Idp.Mint(t, "qits:desk-admin")
 	for _, path := range []string{"project.delivery", "%20PROJECT.Delivery%20"} {
 		if code, out := f.call("PUT", "/agent-surfaces/"+path, desk, work("")); code != 403 ||
-			out["message"] != "The delivery desk never edits its own brief: project.delivery is a person's." {
+			out["message"] != "The delivery desk never edits its own brief: project.delivery takes qits:admin or qits:admin-agent." {
 			t.Fatal(path, code, out)
 		}
 	}

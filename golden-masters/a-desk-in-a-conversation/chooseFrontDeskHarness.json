@@ -1,0 +1,27 @@
+{
+  "sessionId": "desk-session-1",
+  "since": "2026-01-01T00:00:00Z",
+  "newConversationEvery": "24h",
+  "nextDueAt": "2026-01-01T00:00:00Z",
+  "request": null,
+  "harness": "CLAUDE",
+  "state": "IDLE",
+  "startRefusal": null,
+  "nextHarness": "AGY",
+  "nextHarnessChosen": true,
+  "nextHarnessRefusal": null,
+  "harnesses": [
+    {
+      "harness": "CLAUDE",
+      "displayName": "Claude Code",
+      "usable": true,
+      "refusal": null
+    },
+    {
+      "harness": "AGY",
+      "displayName": "Antigravity",
+      "usable": true,
+      "refusal": null
+    }
+  ]
+}

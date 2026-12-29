@@ -7,6 +7,28 @@
     "askedAt": "2026-01-01T00:00:00Z",
     "askedBy": "contract-seeder",
     "waitsFor": "WORKING",
-    "waitsForText": "the desk works: its turn must end first"
-  }
+    "waitsForText": "the desk works: its turn must end first",
+    "forced": false,
+    "ended": false
+  },
+  "harness": "CLAUDE",
+  "state": "IDLE",
+  "startRefusal": null,
+  "nextHarness": "CLAUDE",
+  "nextHarnessChosen": false,
+  "nextHarnessRefusal": null,
+  "harnesses": [
+    {
+      "harness": "CLAUDE",
+      "displayName": "Claude Code",
+      "usable": true,
+      "refusal": null
+    },
+    {
+      "harness": "AGY",
+      "displayName": "Antigravity",
+      "usable": true,
+      "refusal": null
+    }
+  ]
 }

@@ -77,6 +77,10 @@ func (e elsewhere) ProjectAgentAnswer(_ context.Context, _, name string) (worksp
 	return workspaces.AgentAnswer{Text: str(e.texts[name]), At: str("2026-01-01T00:00:00Z"), SessionID: str(name + "-session-1")}, nil
 }
 
+func (e elsewhere) WorkspaceHarnesses(context.Context, int64) (workspaces.CapabilityReport, error) {
+	return workspaces.CapabilityReport{}, nil
+}
+
 func (e elsewhere) PromptProjectAgent(context.Context, string, string) error { return nil }
 
 func (e elsewhere) WantProjectAgents(context.Context, string, workspaces.ProjectAgents) ([]workspaces.RunningAgent, error) {
@@ -113,7 +117,7 @@ func (b *backend) runs(names ...string) {
 func (b *backend) converses(waitsFor *string) {
 	b.runs("desk")
 	e := b.deskOf().Runner.(elsewhere)
-	e.agents[0].EndSessionWaitsFor = waitsFor
+	e.agents[0].EndSessionWaitsFor, e.agents[0].Harness = waitsFor, str("CLAUDE")
 	b.sql(`update front_desk set session_id = 'desk-session-1', session_since = $1`, deskTriggerOpened)
 	b.sql(`update project set new_conversation_seconds = 86400 where slug = 'qits'`)
 }
@@ -175,6 +179,24 @@ func init() {
 			b.converses(str("WORKING"))
 			b.sql(`update front_desk set end_session_id = session_id, end_session_asked_at = $1, end_session_asked_by = $2`,
 				deskTriggerOpened.Add(time.Hour), seederName)
+			return seeded{params("projectId", p.id), []string{tok}}
+		},
+		"a-desk-whose-conversation-is-to-end-at-once": func(t testing.TB, b *backend, state string) seeded {
+			tok := token()
+			p := b.contract(tok, state)
+			b.converses(str("DAEMON_UNREACHABLE"))
+			b.sql(`update front_desk set end_session_asked_at = $1, end_session_forced_at = $1, end_session_asked_by = $2, next_harness = 'AGY'`,
+				deskTriggerOpened.Add(time.Hour), seederName)
+			return seeded{params("projectId", p.id), []string{tok}}
+		},
+		"a-desk-whose-chosen-harness-is-not-signed-in": func(t testing.TB, b *backend, state string) seeded {
+			tok := token()
+			p := b.contract(tok, state)
+			b.converses(nil)
+			b.sql(`update front_desk set next_harness = 'AGY'`)
+			b.sql(`insert into agent_harness_capability (id, harness, image_version, harness_version, models, effort_levels, models_enumerated,
+				effort_supported, authenticated, auth_detail, probe_failed, probe_detail, reported_by, reported_at)
+				values ('58590000-0000-4000-8000-000000000001', 'AGY', '1', '1', '', '', false, false, false, 'No login.', false, '', 'contract', $1)`, deskTriggerOpened)
 			return seeded{params("projectId", p.id), []string{tok}}
 		},
 		"a-desk-without-a-conversation": func(t testing.TB, b *backend, state string) seeded {

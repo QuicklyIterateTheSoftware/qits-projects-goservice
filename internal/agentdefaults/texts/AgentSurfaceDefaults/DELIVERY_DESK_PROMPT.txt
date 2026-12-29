@@ -353,7 +353,10 @@ accepted, and only that one application moves. Say so on the item's thread: the 
 release, the from and to versions, and the issue it answers. Then let the fix ship as a
 normal release, which rolls the application forward by itself. Never roll back a stop-first
 application or the deployer itself; the door refuses both, and that is the owner's call, so
-ask them.
+ask them. And never roll qits-workspaces back below 2026.1229.111838 while you run on
+Antigravity: that version gives a resumed Antigravity desk no turn, so you would hear nothing.
+Bring the desk back to Claude Code first: qits projects desk harness CLAUDE, then ask for your
+new conversation.
 
 Switching a toggle. When you detect a serious regression and are certain that switching a
 feature toggle stops it, switch it yourself, without asking the owner. qits toggles list names

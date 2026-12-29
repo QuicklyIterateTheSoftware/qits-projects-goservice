@@ -318,6 +318,12 @@
       "args": [
         {
           "names": [
+            "--force"
+          ],
+          "type": "boolean"
+        },
+        {
+          "names": [
             "--project"
           ],
           "type": "string"
@@ -329,6 +335,22 @@
         {
           "names": [
             "--project"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "projects desk harness": {
+      "args": [
+        {
+          "names": [
+            "--project"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "\u003c1\u003e"
           ],
           "type": "string"
         }

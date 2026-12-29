@@ -235,7 +235,7 @@ func TestStatusRolesAndRules(t *testing.T) {
 	agent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 
 	f.refused(404, "Entity not found: alpha-99", "POST", "/work/alpha-99/status", agent, target("REFINED"))
-	f.refused(403, "Moving an epic's status is qits:admin's, or an agent's in its own project.", "POST", "/work/alpha-1/status", system, target("REFINED"))
+	f.refused(403, "Moving an epic's status takes qits:admin, qits:admin-agent, the delivery desk, or an agent of its project.", "POST", "/work/alpha-1/status", system, target("REFINED"))
 	f.refused(403, "An agent may write only the entities of its own project.", "POST", "/work/alpha-1/status", stranger, target("REFINED"))
 	f.refused(403, "The delivery desk may write only the entities of its own project.", "POST", "/work/alpha-2/status", otherDesk, target("REFINED"))
 	f.refused(400, "reason belongs to an issue's move; this is a TICKET", "POST", "/work/alpha-2/status", f.admin, map[string]any{"target": "REFINED", "reason": ""})

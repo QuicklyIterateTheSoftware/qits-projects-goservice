@@ -26,6 +26,8 @@ type live struct {
 	// noSession: no agent says its conversation. waitsFor is why the one that is to end goes on.
 	noSession bool
 	waitsFor  *string
+	// harness is what every agent runs; "" is a qits-workspaces that does not say it. refusal is why none starts.
+	harness, refusal string
 }
 
 func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
@@ -38,6 +40,12 @@ func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
 		a.SessionID = nil
 	}
 	a.EndSessionWaitsFor = l.waitsFor
+	if l.harness != "" {
+		a.Harness = &l.harness
+	}
+	if l.refusal != "" {
+		a.StartRefusal = &l.refusal
+	}
 	if l.activity != "" {
 		activity := l.activity
 		a.Activity = &activity

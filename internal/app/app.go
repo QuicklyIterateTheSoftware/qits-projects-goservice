@@ -17,6 +17,7 @@ import (
 
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/db"
+	"qits.wohlben.eu/qits-integrations-golib/live"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
@@ -131,6 +132,9 @@ type Deps struct {
 	// RoomHints tells browsers watching a refinement room what to read
 	// again, keyed by the room's id.
 	RoomHints *hints.Hub
+	// Live is GET /projects/api/live (qits-5603), the rows an open page
+	// follows; nil serves no stream. Tell it through TellLive.
+	Live *live.Hub
 
 	once  sync.Once
 	names repositoryNames
@@ -140,6 +144,13 @@ type Deps struct {
 	needsUnread atomic.Bool
 
 	verified verifiedChecks
+}
+
+// TellLive tells the open pages that follow these rows. Call it after the commit.
+func (d *Deps) TellLive(frames ...live.Frame) {
+	if d.Live != nil {
+		d.Live.Publish(frames...)
+	}
 }
 
 // Publisher is d.Events, built on first use when not set.

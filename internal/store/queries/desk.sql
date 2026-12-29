@@ -2,7 +2,8 @@
 
 -- name: GetFrontDesk :one
 select project_id, desired, last_demand_at, created_at, session_id, on_workspaces,
-    session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from
+    session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from,
+    next_harness, end_session_forced_at
 from front_desk where project_id = $1;
 
 -- name: InsertFrontDesk :execrows
@@ -24,23 +25,45 @@ update front_desk set last_demand_at = $2 where project_id = $1;
 
 -- name: SetFrontDeskSessionID :execrows
 -- The desk's conversation, first seen now; nothing when that is what it was. What was asked of the one
--- before is done with it.
-update front_desk set session_id = @session_id, session_since = @at, end_session_id = null,
-    end_session_asked_at = null, end_session_asked_by = null, conversation_counted_from = null
+-- before is done with it. A forced request that names none stays: it is about this one too, until
+-- qits-workspaces says that it is done (SettleForcedConversation).
+update front_desk set session_id = @session_id, session_since = @at,
+    end_session_asked_at = case when end_session_id is null then end_session_asked_at end,
+    end_session_asked_by = case when end_session_id is null then end_session_asked_by end,
+    end_session_id = null, conversation_counted_from = null
 where project_id = @project_id and (session_id is null or session_id <> @session_id);
 
 -- name: AskNewConversation :execrows
 -- Somebody wants the desk's conversation replaced; nothing when that is asked for, or when it has none.
 update front_desk set end_session_id = session_id, end_session_asked_at = @at, end_session_asked_by = @asked_by
-where project_id = @project_id and session_id <> '' and end_session_id is distinct from session_id;
+where project_id = @project_id and session_id <> '' and end_session_id is distinct from session_id
+    and (end_session_asked_at is null or end_session_id is not null);
+
+-- name: ForceNewConversation :execrows
+-- Somebody wants a new conversation at once, whatever the desk has now, and whatever is asked for already.
+-- qits-workspaces does each time once, so this one is later than the one before.
+update front_desk set end_session_id = null, end_session_asked_by = @asked_by,
+    end_session_asked_at = greatest(sqlc.arg(at)::timestamptz, end_session_forced_at + interval '1 microsecond'),
+    end_session_forced_at = greatest(sqlc.arg(at)::timestamptz, end_session_forced_at + interval '1 microsecond')
+where project_id = @project_id;
+
+-- name: SettleForcedConversation :execrows
+-- qits-workspaces has done the forced request of that time. While the desk's new conversation has no name, the
+-- request stays and names the one that ended; else it is over.
+update front_desk set
+    end_session_id = case when @named::boolean then null else nullif(session_id, '') end,
+    end_session_asked_at = case when not @named::boolean and session_id <> '' then end_session_asked_at end,
+    end_session_asked_by = case when not @named::boolean and session_id <> '' then end_session_asked_by end
+where project_id = @project_id and end_session_id is null and end_session_asked_at = sqlc.arg(asked_at)::timestamptz;
 
 -- name: AskDueConversation :execrows
--- The same by the schedule: the project has one, and the conversation is older than it says or of an
--- unknown age. One statement, so that of two replicas one asks.
+-- The same as AskNewConversation by the schedule: the project has one, and the conversation is older than it
+-- says or of an unknown age. One statement, so that of two replicas one asks.
 update front_desk d set end_session_id = d.session_id, end_session_asked_at = @at, end_session_asked_by = null
 from project p
 where p.id = d.project_id and d.project_id = @project_id and d.session_id <> ''
     and d.end_session_id is distinct from d.session_id
+    and (d.end_session_asked_at is null or d.end_session_id is not null)
     and coalesce(greatest(d.session_since, d.conversation_counted_from), '-infinity')
         <= sqlc.arg(at)::timestamptz - make_interval(secs => p.new_conversation_seconds);
 
@@ -48,7 +71,13 @@ where p.id = d.project_id and d.project_id = @project_id and d.session_id <> ''
 -- The conversation stays, and the time to the next one counts from now; nothing when none was asked for.
 update front_desk set end_session_id = null, end_session_asked_at = null, end_session_asked_by = null,
     conversation_counted_from = @at
-where project_id = @project_id and end_session_id = session_id;
+where project_id = @project_id and end_session_asked_at is not null
+    and (end_session_id is null or end_session_id = session_id);
+
+-- name: SetFrontDeskNextHarness :execrows
+-- The harness of the desk's next new conversation; nothing when that is what it was.
+update front_desk set next_harness = @harness::text
+where project_id = @project_id and next_harness is distinct from @harness::text;
 
 -- name: ListNamedAgents :many
 select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name;

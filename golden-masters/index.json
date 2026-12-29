@@ -255,6 +255,58 @@
       ]
     },
     {
+      "name": "a desk whose chosen harness is not signed in",
+      "slug": "a-desk-whose-chosen-harness-is-not-signed-in",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-chosen-harness-is-not-signed-in/getFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "chooseFrontDeskHarness",
+          "method": "PUT",
+          "path": "/projects/api/projects/{projectId}/front-desk/harness",
+          "body": {
+            "harness": "AGY"
+          },
+          "status": 409,
+          "file": "a-desk-whose-chosen-harness-is-not-signed-in/chooseFrontDeskHarness.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 409,
+          "file": "a-desk-whose-chosen-harness-is-not-signed-in/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a desk in a conversation",
       "slug": "a-desk-in-a-conversation",
       "params": {
@@ -298,6 +350,24 @@
           "path": "/projects/api/projects/{projectId}/front-desk/conversation",
           "status": 200,
           "file": "a-desk-in-a-conversation/cancelNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "chooseFrontDeskHarness",
+          "method": "PUT",
+          "path": "/projects/api/projects/{projectId}/front-desk/harness",
+          "body": {
+            "harness": "AGY"
+          },
+          "status": 200,
+          "file": "a-desk-in-a-conversation/chooseFrontDeskHarness.json",
           "frozen": {
             "instants": [
               "$.since",
@@ -353,6 +423,64 @@
           "path": "/projects/api/projects/{projectId}/front-desk/conversation",
           "status": 200,
           "file": "a-desk-whose-conversation-is-to-be-replaced/cancelNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.nextDueAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a desk whose conversation is to end at once",
+      "slug": "a-desk-whose-conversation-is-to-end-at-once",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-end-at-once/getFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "body": {
+            "force": true
+          },
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-end-at-once/requestNewFrontDeskConversation.json",
+          "frozen": {
+            "instants": [
+              "$.since",
+              "$.request.askedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "cancelNewFrontDeskConversation",
+          "method": "DELETE",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "status": 200,
+          "file": "a-desk-whose-conversation-is-to-end-at-once/cancelNewFrontDeskConversation.json",
           "frozen": {
             "instants": [
               "$.since",
@@ -7826,6 +7954,18 @@
       },
       "dependsOn": [],
       "operations": [
+        {
+          "operationId": "streamLive",
+          "method": "GET",
+          "path": "/projects/api/live?refinement={refinementId}",
+          "status": 404,
+          "file": "no-refinement-with-the-given-id/streamLive.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
         {
           "operationId": "streamRefinementEvents",
           "method": "GET",

@@ -1000,7 +1000,9 @@ type Entry2 struct {
 // FrontDeskConversation: The conversation of the platform's front desk, and whether it is to
 // be replaced by an empty one.
 type FrontDeskConversation struct {
-	// The agent session the desk is in; null before the first, and when the platform has no desk
+	// The agent session the desk is in; null before the first, and when the platform has no desk.
+	// Once it has ended for a new one, it is named here until the new one has a name
+	// (request.ended)
 	SessionID *string `json:"sessionId"`
 	// When that session was first seen; null when that is not known
 	Since *time.Time `json:"since"`
@@ -1013,6 +1015,90 @@ type FrontDeskConversation struct {
 	NextDueAt *time.Time `json:"nextDueAt"`
 	// The open request for a new conversation; null when there is none
 	Request *FrontDeskConversationRequest `json:"request"`
+	// The harness the desk runs, as qits-workspaces says it; null when that is not known
+	Harness *AgentHarness `json:"harness"`
+	// What the desk does now, as listAgents says it; FAILED while there is a startRefusal. Null
+	// when qits-workspaces could not be asked, or runs no desk
+	State *NamedAgentState `json:"state"`
+	// Why the desk's harness does not start, or, for Antigravity, that it has begun no turn
+	// within 3 minutes; null once it runs
+	StartRefusal *string `json:"startRefusal"`
+	// The harness of the desk's next new conversation, the daily one included: the chosen one,
+	// and the one it runs while nobody has chosen. Null when that is not known
+	NextHarness *AgentHarness `json:"nextHarness"`
+	// Somebody chose nextHarness
+	NextHarnessChosen bool `json:"nextHarnessChosen"`
+	// Why no new conversation can begin on the chosen harness now, such as that it is not signed
+	// in. A request by hand is refused then, and one that is open waits. Null when it can be
+	// used, or nobody has chosen
+	NextHarnessRefusal *string `json:"nextHarnessRefusal"`
+	// The harnesses that can be chosen, always the same ones in the same order
+	Harnesses []FrontDeskHarnessOption `json:"harnesses"`
+}
+
+// FrontDeskHarnessOption: A harness that the desk can run.
+type FrontDeskHarnessOption struct {
+	Harness FrontDeskHarness `json:"harness"`
+	// Its name for people: Claude Code or Antigravity
+	DisplayName string `json:"displayName"`
+	// It is signed in, or no container has reported on it yet
+	Usable bool `json:"usable"`
+	// Why it cannot be used; null when it can
+	Refusal *string `json:"refusal"`
+}
+
+// FrontDeskHarness is the document's schema.
+type FrontDeskHarness struct{ isFrontDeskHarness string }
+
+// The values of FrontDeskHarness. There are no others: the zero FrontDeskHarness is no value, and is not written.
+var (
+	FrontDeskHarnessClaude = FrontDeskHarness{"CLAUDE"}
+	FrontDeskHarnessAgy    = FrontDeskHarness{"AGY"}
+)
+
+// ParseFrontDeskHarness is the FrontDeskHarness that s names, or an *apicall.EnumError.
+func ParseFrontDeskHarness(s string) (FrontDeskHarness, error) {
+	switch s {
+	case "CLAUDE":
+		return FrontDeskHarnessClaude, nil
+	case "AGY":
+		return FrontDeskHarnessAgy, nil
+	}
+	return FrontDeskHarness{}, &apicall.EnumError{Enum: "FrontDeskHarness", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero FrontDeskHarness.
+func (e FrontDeskHarness) String() string { return e.isFrontDeskHarness }
+
+// IsZero reports whether e is no value.
+func (e FrontDeskHarness) IsZero() bool { return e == FrontDeskHarness{} }
+
+// MarshalText refuses the zero FrontDeskHarness.
+func (e FrontDeskHarness) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "FrontDeskHarness"}
+	}
+	return []byte(e.isFrontDeskHarness), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *FrontDeskHarness) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseFrontDeskHarness(string(text))
+	return err
+}
+
+// ChooseFrontDeskHarness is the document's schema.
+type ChooseFrontDeskHarness struct {
+	// The harness of the desk's next new conversation. Left out, nothing is changed
+	Harness FrontDeskHarness `json:"harness,omitzero"`
+}
+
+// RequestFrontDeskConversation is the document's schema.
+type RequestFrontDeskConversation struct {
+	// Begin the new conversation at once. It cuts off everything: the running turn, the desk's
+	// subagents and background commands, an open dialog, and a prompt that a person has half
+	// typed
+	Force *bool `json:"force,omitempty"`
 }
 
 // FrontDeskConversationRequest: An open request to replace the desk's conversation.
@@ -1023,11 +1109,17 @@ type FrontDeskConversationRequest struct {
 	AskedBy string `json:"askedBy"`
 	// Why the conversation goes on still, as qits-workspaces says it: WORKING, BACKGROUND_WORK,
 	// DIALOG, DRAFT, UNHEARD_MESSAGE, NOT_QUIET_YET, STARTING, NOT_RUNNING, OTHER_SESSION,
-	// LINE_BUSY, DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. Null when it did not
-	// say
+	// LINE_BUSY, DAEMON_UNREACHABLE or DAEMON_TOO_OLD; there may be more. A forced one waits only
+	// for DAEMON_UNREACHABLE and STARTING. HARNESS_NOT_USABLE is this service's own: see
+	// nextHarnessRefusal. Null when it did not say
 	WaitsFor *string `json:"waitsFor"`
 	// The same in words, also when it is not known
 	WaitsForText string `json:"waitsForText"`
+	// The conversation ends at once, whatever the desk does
+	Forced bool `json:"forced"`
+	// The old conversation has ended and the new one begins: the request cannot be taken back any
+	// more
+	Ended bool `json:"ended"`
 }
 
 // FrontDeskLastAnswer is the document's schema.
@@ -1393,66 +1485,13 @@ type Membership struct {
 	Position *int32 `json:"position,omitempty"`
 }
 
-// NamedAgentState: STOPPED (no session, none asked for), STARTING (asked for, not running
-// yet), IDLE (running, between turns), BUSY (running, in a turn) or FAILED (qits-workspaces
-// could not start it)
-type NamedAgentState struct{ isNamedAgentState string }
-
-// The values of NamedAgentState. There are no others: the zero NamedAgentState is no value, and is not written.
-var (
-	NamedAgentStateStopped  = NamedAgentState{"STOPPED"}
-	NamedAgentStateStarting = NamedAgentState{"STARTING"}
-	NamedAgentStateIdle     = NamedAgentState{"IDLE"}
-	NamedAgentStateBusy     = NamedAgentState{"BUSY"}
-	NamedAgentStateFailed   = NamedAgentState{"FAILED"}
-)
-
-// ParseNamedAgentState is the NamedAgentState that s names, or an *apicall.EnumError.
-func ParseNamedAgentState(s string) (NamedAgentState, error) {
-	switch s {
-	case "STOPPED":
-		return NamedAgentStateStopped, nil
-	case "STARTING":
-		return NamedAgentStateStarting, nil
-	case "IDLE":
-		return NamedAgentStateIdle, nil
-	case "BUSY":
-		return NamedAgentStateBusy, nil
-	case "FAILED":
-		return NamedAgentStateFailed, nil
-	}
-	return NamedAgentState{}, &apicall.EnumError{Enum: "NamedAgentState", Value: s}
-}
-
-// String is the value as the document writes it, "" for the zero NamedAgentState.
-func (e NamedAgentState) String() string { return e.isNamedAgentState }
-
-// IsZero reports whether e is no value.
-func (e NamedAgentState) IsZero() bool { return e == NamedAgentState{} }
-
-// MarshalText refuses the zero NamedAgentState.
-func (e NamedAgentState) MarshalText() ([]byte, error) {
-	if e.IsZero() {
-		return nil, &apicall.EnumError{Enum: "NamedAgentState"}
-	}
-	return []byte(e.isNamedAgentState), nil
-}
-
-// UnmarshalText refuses a value the document lacks.
-func (e *NamedAgentState) UnmarshalText(text []byte) (err error) {
-	*e, err = ParseNamedAgentState(string(text))
-	return err
-}
-
 // NamedAgent is the document's schema.
 type NamedAgent struct {
 	// The agent's name: desk, ui-builder
 	Name string `json:"name"`
 	// The agent surface its session launches as
-	Surface string `json:"surface"`
-	// STOPPED (no session, none asked for), STARTING (asked for, not running yet), IDLE (running,
-	// between turns), BUSY (running, in a turn) or FAILED (qits-workspaces could not start it)
-	State NamedAgentState `json:"state"`
+	Surface string          `json:"surface"`
+	State   NamedAgentState `json:"state"`
 	// Its harness session, which the next launch resumes; null before it ran
 	SessionID *string `json:"sessionId"`
 	// The command running it now; null while none runs
@@ -1506,6 +1545,57 @@ type NamedAgentRefusal struct {
 	Message string `json:"message,omitempty"`
 	Error   string `json:"error,omitempty"`
 	Code    string `json:"code,omitempty"`
+}
+
+// NamedAgentState: STOPPED (no session, none asked for), STARTING (asked for, not running
+// yet), IDLE (running, between turns), BUSY (running, in a turn) or FAILED (qits-workspaces
+// could not start it)
+type NamedAgentState struct{ isNamedAgentState string }
+
+// The values of NamedAgentState. There are no others: the zero NamedAgentState is no value, and is not written.
+var (
+	NamedAgentStateStopped  = NamedAgentState{"STOPPED"}
+	NamedAgentStateStarting = NamedAgentState{"STARTING"}
+	NamedAgentStateIdle     = NamedAgentState{"IDLE"}
+	NamedAgentStateBusy     = NamedAgentState{"BUSY"}
+	NamedAgentStateFailed   = NamedAgentState{"FAILED"}
+)
+
+// ParseNamedAgentState is the NamedAgentState that s names, or an *apicall.EnumError.
+func ParseNamedAgentState(s string) (NamedAgentState, error) {
+	switch s {
+	case "STOPPED":
+		return NamedAgentStateStopped, nil
+	case "STARTING":
+		return NamedAgentStateStarting, nil
+	case "IDLE":
+		return NamedAgentStateIdle, nil
+	case "BUSY":
+		return NamedAgentStateBusy, nil
+	case "FAILED":
+		return NamedAgentStateFailed, nil
+	}
+	return NamedAgentState{}, &apicall.EnumError{Enum: "NamedAgentState", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero NamedAgentState.
+func (e NamedAgentState) String() string { return e.isNamedAgentState }
+
+// IsZero reports whether e is no value.
+func (e NamedAgentState) IsZero() bool { return e == NamedAgentState{} }
+
+// MarshalText refuses the zero NamedAgentState.
+func (e NamedAgentState) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "NamedAgentState"}
+	}
+	return []byte(e.isNamedAgentState), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *NamedAgentState) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseNamedAgentState(string(text))
+	return err
 }
 
 // NamedAgents is the document's schema.
@@ -4351,6 +4441,9 @@ func DeleteImage404(body Refusal) DeleteImageAnswer {
 // OpGetImageContent is the operation getImageContent.
 var OpGetImageContent = apicall.Operation{ID: "getImageContent", Pattern: "GET /projects/api/images/{id}/content"}
 
+// OpStreamLive is the operation streamLive.
+var OpStreamLive = apicall.Operation{ID: "streamLive", Pattern: "GET /projects/api/live"}
+
 // OpListLaunchPins is the operation listLaunchPins.
 var OpListLaunchPins = apicall.Operation{ID: "listLaunchPins", Pattern: "GET /projects/api/pins"}
 
@@ -5210,6 +5303,68 @@ func ListDeskTriggerMessages404(body Refusal) ListDeskTriggerMessagesAnswer {
 // OpStreamProjectEvents is the operation streamProjectEvents.
 var OpStreamProjectEvents = apicall.Operation{ID: "streamProjectEvents", Pattern: "GET /projects/api/projects/{projectId}/events"}
 
+// OpChooseFrontDeskHarness is the operation chooseFrontDeskHarness.
+var OpChooseFrontDeskHarness = apicall.Operation{ID: "chooseFrontDeskHarness", Pattern: "PUT /projects/api/projects/{projectId}/front-desk/harness"}
+
+// ChooseFrontDeskHarnessCall is a call of chooseFrontDeskHarness.
+type ChooseFrontDeskHarnessCall struct{ isChooseFrontDeskHarnessCall apicall.Call }
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c ChooseFrontDeskHarnessCall) ProjectID() string {
+	return c.isChooseFrontDeskHarnessCall.Text("path", "projectId")
+}
+
+// Body is the call's body, of at most limit bytes.
+func (c ChooseFrontDeskHarnessCall) Body(limit int64) (*ChooseFrontDeskHarness, error) {
+	return apicall.OptionalBody[ChooseFrontDeskHarness](c.isChooseFrontDeskHarnessCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c ChooseFrontDeskHarnessCall) ContentType() string {
+	return c.isChooseFrontDeskHarnessCall.ContentType()
+}
+
+// ChooseFrontDeskHarnessAnswer is an answer of chooseFrontDeskHarness. Only the functions below make one.
+type ChooseFrontDeskHarnessAnswer struct{ isChooseFrontDeskHarnessAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ChooseFrontDeskHarnessAnswer) With(name, value string) ChooseFrontDeskHarnessAnswer {
+	return ChooseFrontDeskHarnessAnswer{a.isChooseFrontDeskHarnessAnswer.With(name, value)}
+}
+
+// ChooseFrontDeskHarness200 answers 200. OK
+func ChooseFrontDeskHarness200(body FrontDeskConversation) ChooseFrontDeskHarnessAnswer {
+	return ChooseFrontDeskHarnessAnswer{apicall.JSON(200, body)}
+}
+
+// ChooseFrontDeskHarness400 answers 400. The body cannot be read, or names another harness
+func ChooseFrontDeskHarness400(body Refusal) ChooseFrontDeskHarnessAnswer {
+	return ChooseFrontDeskHarnessAnswer{apicall.JSON(400, body)}
+}
+
+// ChooseFrontDeskHarness401 answers 401. Not Authorized
+func ChooseFrontDeskHarness401() ChooseFrontDeskHarnessAnswer {
+	return ChooseFrontDeskHarnessAnswer{apicall.Empty(401)}
+}
+
+// ChooseFrontDeskHarness403 answers 403. A token without qits:admin, qits:admin-agent or
+// qits:system, outside its own project
+func ChooseFrontDeskHarness403(body Refusal) ChooseFrontDeskHarnessAnswer {
+	return ChooseFrontDeskHarnessAnswer{apicall.JSON(403, body)}
+}
+
+// ChooseFrontDeskHarness404 answers 404. No such project
+func ChooseFrontDeskHarness404(body Refusal) ChooseFrontDeskHarnessAnswer {
+	return ChooseFrontDeskHarnessAnswer{apicall.JSON(404, body)}
+}
+
+// ChooseFrontDeskHarness409 answers 409. As error: NO_HARNESS_USABLE, the harness is not
+// signed in. Or the platform has no desk, qits-workspaces is too old to run the desk on
+// another harness, or the project's name is the name of several
+func ChooseFrontDeskHarness409(body Refusal) ChooseFrontDeskHarnessAnswer {
+	return ChooseFrontDeskHarnessAnswer{apicall.JSON(409, body)}
+}
+
 // OpGetFrontDeskConversation is the operation getFrontDeskConversation.
 var OpGetFrontDeskConversation = apicall.Operation{ID: "getFrontDeskConversation", Pattern: "GET /projects/api/projects/{projectId}/front-desk/conversation"}
 
@@ -5261,6 +5416,16 @@ func (c RequestNewFrontDeskConversationCall) ProjectID() string {
 	return c.isRequestNewFrontDeskConversationCall.Text("path", "projectId")
 }
 
+// Body is the call's body, of at most limit bytes.
+func (c RequestNewFrontDeskConversationCall) Body(limit int64) (*RequestFrontDeskConversation, error) {
+	return apicall.OptionalBody[RequestFrontDeskConversation](c.isRequestNewFrontDeskConversationCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c RequestNewFrontDeskConversationCall) ContentType() string {
+	return c.isRequestNewFrontDeskConversationCall.ContentType()
+}
+
 // RequestNewFrontDeskConversationAnswer is an answer of requestNewFrontDeskConversation. Only the functions below make one.
 type RequestNewFrontDeskConversationAnswer struct{ isRequestNewFrontDeskConversationAnswer apicall.Answer }
 
@@ -5272,6 +5437,11 @@ func (a RequestNewFrontDeskConversationAnswer) With(name, value string) RequestN
 // RequestNewFrontDeskConversation200 answers 200. OK
 func RequestNewFrontDeskConversation200(body FrontDeskConversation) RequestNewFrontDeskConversationAnswer {
 	return RequestNewFrontDeskConversationAnswer{apicall.JSON(200, body)}
+}
+
+// RequestNewFrontDeskConversation400 answers 400. The body cannot be read
+func RequestNewFrontDeskConversation400(body Refusal) RequestNewFrontDeskConversationAnswer {
+	return RequestNewFrontDeskConversationAnswer{apicall.JSON(400, body)}
 }
 
 // RequestNewFrontDeskConversation401 answers 401. Not Authorized
@@ -5291,7 +5461,9 @@ func RequestNewFrontDeskConversation404(body Refusal) RequestNewFrontDeskConvers
 }
 
 // RequestNewFrontDeskConversation409 answers 409. The desk has no conversation yet, so there
-// is none to replace, or the project's name is the name of several
+// is none to replace (not with force); the platform has no desk; qits-workspaces is too old
+// to force it; or the project's name is the name of several. As error: NO_HARNESS_USABLE, the
+// chosen harness is not signed in
 func RequestNewFrontDeskConversation409(body Refusal) RequestNewFrontDeskConversationAnswer {
 	return RequestNewFrontDeskConversationAnswer{apicall.JSON(409, body)}
 }
@@ -7417,8 +7589,8 @@ func DeleteWork200(body WorkDeleted) DeleteWorkAnswer {
 	return DeleteWorkAnswer{apicall.JSON(200, body)}
 }
 
-// DeleteWork403 answers 403. An agent deleting an epic or a ticket, or an agent or the
-// delivery desk deleting outside its own project
+// DeleteWork403 answers 403. An epic or a ticket: the caller holds none of those roles and is
+// no desk. Or an agent or the desk deletes outside its own project
 func DeleteWork403(body Refusal) DeleteWorkAnswer { return DeleteWorkAnswer{apicall.JSON(403, body)} }
 
 // DeleteWork404 answers 404. NO_SUCH_ENTITY: no entity with this id
@@ -7927,7 +8099,7 @@ func GiveUpWorkBranch400(body Refusal) GiveUpWorkBranchAnswer {
 }
 
 // GiveUpWorkBranch403 answers 403. Not the agent that holds the item, not the delivery desk
-// of its project and not a person with qits:admin; nothing is changed
+// of its project, not qits:admin and not qits:admin-agent; nothing is changed
 func GiveUpWorkBranch403(body Refusal) GiveUpWorkBranchAnswer {
 	return GiveUpWorkBranchAnswer{apicall.JSON(403, body)}
 }
@@ -9328,6 +9500,20 @@ func RegisterImageController(mux apicall.Mux, h ImageControllerEndpoints, gate a
 	}, options...)))
 }
 
+// LiveControllerEndpoints are the operations of the tag Live Controller.
+type LiveControllerEndpoints interface {
+	// StreamLive answers GET /projects/api/live.
+	// A refinement room or a named agent, as it changes (Server-Sent Events)
+	// It is raw: a stream of events
+	StreamLive(w http.ResponseWriter, r *http.Request)
+}
+
+// RegisterLiveController registers them on mux, each behind gate. fail is the body of a 500.
+// options, one at most, say how calls are read and answers written.
+func RegisterLiveController(mux apicall.Mux, h LiveControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpStreamLive.Pattern, gate(OpStreamLive, http.HandlerFunc(h.StreamLive)))
+}
+
 // PinsControllerEndpoints are the operations of the tag Pins Controller.
 type PinsControllerEndpoints interface {
 	// ListLaunchPins answers GET /projects/api/pins.
@@ -9532,6 +9718,9 @@ func RegisterProjectEventsController(mux apicall.Mux, h ProjectEventsControllerE
 
 // ProjectFrontDeskControllerEndpoints are the operations of the tag Project Front Desk Controller.
 type ProjectFrontDeskControllerEndpoints interface {
+	// ChooseFrontDeskHarness answers PUT /projects/api/projects/{projectId}/front-desk/harness.
+	// Choose the harness of the front desk's next conversation
+	ChooseFrontDeskHarness(ctx context.Context, call ChooseFrontDeskHarnessCall) (ChooseFrontDeskHarnessAnswer, error)
 	// GetFrontDeskConversation answers GET /projects/api/projects/{projectId}/front-desk/conversation.
 	// The front desk's conversation, and whether it is to be replaced
 	GetFrontDeskConversation(ctx context.Context, call GetFrontDeskConversationCall) (GetFrontDeskConversationAnswer, error)
@@ -9554,6 +9743,10 @@ type ProjectFrontDeskControllerEndpoints interface {
 // RegisterProjectFrontDeskController registers them on mux, each behind gate. fail is the body of a 500.
 // options, one at most, say how calls are read and answers written.
 func RegisterProjectFrontDeskController(mux apicall.Mux, h ProjectFrontDeskControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpChooseFrontDeskHarness.Pattern, gate(OpChooseFrontDeskHarness, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ChooseFrontDeskHarness(ctx, ChooseFrontDeskHarnessCall{c})
+		return a.isChooseFrontDeskHarnessAnswer, err
+	}, options...)))
 	mux.Handle(OpGetFrontDeskConversation.Pattern, gate(OpGetFrontDeskConversation, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetFrontDeskConversation(ctx, GetFrontDeskConversationCall{c})
 		return a.isGetFrontDeskConversationAnswer, err

@@ -32,6 +32,7 @@ var writesItsOwnAnswer = map[string]bool{
 	apigen.OpGetAgentLastAnswer.ID:                   true,
 	apigen.OpPromptAgent.ID:                          true,
 	apigen.OpStreamProjectEvents.ID:                  true,
+	apigen.OpStreamLive.ID:                           true,
 	apigen.OpGetFrontDeskLastAnswer.ID:               true,
 	apigen.OpPromptFrontDesk.ID:                      true,
 	apigen.OpStreamRefinementEvents.ID:               true,

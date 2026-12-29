@@ -66,6 +66,8 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"InsertTag":                 func() error { return q.InsertTag(gone, store.InsertTagParams{}) },
 		"ListNeedsOf":               func() error { return one(q.ListNeedsOf(gone, nil)) },
 		"ListProjectNeeds":          func() error { return one(q.ListProjectNeeds(gone, "p")) },
+		"ListEntityRowsOf":          func() error { return one(q.ListEntityRowsOf(gone, store.ListEntityRowsOfParams{})) },
+		"ListProjectEntityKeys":     func() error { return one(q.ListProjectEntityKeys(gone, "p")) },
 		"NeedersOf":                 func() error { return one(q.NeedersOf(gone, nil)) },
 		"DeleteNeeds":               func() error { return q.DeleteNeeds(gone, "a") },
 		"InsertNeed":                func() error { return q.InsertNeed(gone, store.InsertNeedParams{}) },
@@ -269,15 +271,19 @@ func TestAListTheDatabaseStopsIsAnError(t *testing.T) {
 		"EntityBriefs": func() error {
 			return one(q.EntityBriefs(bg, store.EntityBriefsParams{ProjectID: "p", Numbers: []int64{1}}))
 		},
-		"ListCriteria":      func() error { return one(q.ListCriteria(bg, ids)) },
-		"ListTags":          func() error { return one(q.ListTags(bg, ids)) },
-		"ListNeedsOf":       func() error { return one(q.ListNeedsOf(bg, ids)) },
-		"ListProjectNeeds":  func() error { return one(q.ListProjectNeeds(bg, "p")) },
-		"NeedersOf":         func() error { return one(q.NeedersOf(bg, ids)) },
-		"ListChildren":      func() error { return one(q.ListChildren(bg, "a")) },
-		"ListChildrenOfAll": func() error { return one(q.ListChildrenOfAll(bg, ids)) },
-		"ListCommentsOf":    func() error { return one(q.ListCommentsOf(bg, ids)) },
-		"ListAuditOfRoot":   func() error { return one(q.ListAuditOfRoot(bg, "e")) },
+		"ListCriteria":     func() error { return one(q.ListCriteria(bg, ids)) },
+		"ListTags":         func() error { return one(q.ListTags(bg, ids)) },
+		"ListNeedsOf":      func() error { return one(q.ListNeedsOf(bg, ids)) },
+		"ListProjectNeeds": func() error { return one(q.ListProjectNeeds(bg, "p")) },
+		"ListEntityRowsOf": func() error {
+			return one(q.ListEntityRowsOf(bg, store.ListEntityRowsOfParams{Excerpted: []string{"TICKET"}, Lead: 9, Ids: ids}))
+		},
+		"ListProjectEntityKeys": func() error { return one(q.ListProjectEntityKeys(bg, "p")) },
+		"NeedersOf":             func() error { return one(q.NeedersOf(bg, ids)) },
+		"ListChildren":          func() error { return one(q.ListChildren(bg, "a")) },
+		"ListChildrenOfAll":     func() error { return one(q.ListChildrenOfAll(bg, ids)) },
+		"ListCommentsOf":        func() error { return one(q.ListCommentsOf(bg, ids)) },
+		"ListAuditOfRoot":       func() error { return one(q.ListAuditOfRoot(bg, "e")) },
 		"ListAuditOfEntity": func() error {
 			return one(q.ListAuditOfEntity(bg, store.ListAuditOfEntityParams{EntityType: "EPIC", EntityID: "e"}))
 		},

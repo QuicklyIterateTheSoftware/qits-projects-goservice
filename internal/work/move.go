@@ -1067,7 +1067,7 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	target := deref(req.target)
 	epicByAgent := archetype == apigen.ArchetypeEpic.String() && !c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) && !c.IsDesk()
 	if epicByAgent && !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
-		return Item{}, forbidden("Moving an epic's status is qits:admin's, or an agent's in its own project.")
+		return Item{}, forbidden("Moving an epic's status takes qits:admin, qits:admin-agent, the delivery desk, or an agent of its project.")
 	}
 	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
 	if err != nil {

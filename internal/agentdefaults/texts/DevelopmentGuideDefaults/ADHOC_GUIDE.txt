@@ -84,10 +84,24 @@ when needed.) Start only as many as fit. Builds, whole test suites and browsers 
 across all of them: `flock /tmp/heavy.lock <command>`. Have everybody commit early, so that a
 shutdown costs little. Repeat this in every brief.
 
+## When an item cannot go on
+
+An item that is blocked and cannot go on soon gets a need, and you give it back. Only a short wait
+that belongs to the work stays with you, such as the release of the item's own branch. Push
+everything, write on the item where it stands, then state what it waits for and give it back in the
+same call:
+
+    echo '{"needs":[{"item":"<id>","status":"<STATUS>"}],"assignee":null,"expectedAssignee":"<your name>"}' |
+      qits work update --entity <id>
+
+`needs` is the whole list, so repeat the needs that the item has. If you only need an answer from the
+person who leads you, block the item instead, with `qits work block`, and lift that with
+`qits work unblock` once you have it.
+
 ## Waiting
 
 Only you declare waits, never a subagent. Every wait you declare names the item it is for, if there
-is one. `qits wait work <id> ...` and `qits wait branch ticket/<id> ...` (or `epic/<id>`) take the
-item from their own argument. Every other wait takes `--work <id>`. When a wait closes you are told
-in one line. Failed builds, moved branches and comments on your items reach you without a wait.
+is one. `qits wait branch ticket/<id> ...` (or `epic/<id>`) takes the item from its own argument.
+Every other wait takes `--work <id>`. When a wait closes you are told in one line. Failed builds, moved branches
+and comments on your items reach you without a wait.
 While you are stopped, such messages wait for you until the person starts you again.

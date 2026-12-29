@@ -1164,7 +1164,7 @@ func TestTheRefinedItemsOfWorkers(t *testing.T) {
 	fresh := u.item("alpha", "Nobody's REFINED one", "")
 	u.moved("REFINED", fresh)
 	u.pass()
-	want(t, u.note(), "10 of the 10 items in work are refined, and the workers may not schedule them: the desk or a person does")
+	want(t, u.note(), "10 of the 10 items in work are refined, and the workers may not schedule them: the desk, a person or an admin agent does")
 	u.ends("worker-1", "")
 	u.pass()
 	want(t, u.held(), "worker-2:2")

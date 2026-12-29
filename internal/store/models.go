@@ -271,6 +271,8 @@ type FrontDesk struct {
 	EndSessionAskedAt       *time.Time
 	EndSessionAskedBy       *string
 	ConversationCountedFrom *time.Time
+	NextHarness             *string
+	EndSessionForcedAt      *time.Time
 }
 
 type GivenUpBranch struct {

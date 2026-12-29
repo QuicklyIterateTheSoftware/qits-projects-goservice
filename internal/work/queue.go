@@ -644,7 +644,7 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 	case p.standing[strings.ToLower(p.name(r))]:
 		return "an agent of its own stands on it", nil
 	case r.Status == lifecycle.Refined && !p.startRefined:
-		return "it is refined, and the workers may not schedule it: the desk or a person does", nil
+		return "it is refined, and the workers may not schedule it: the desk, a person or an admin agent does", nil
 	case apart != "":
 		return apart, nil
 	}
@@ -1093,7 +1093,7 @@ func (p *queuePass) noteRefined() {
 		}
 	}
 	if n > 0 && !p.startRefined && p.note == "" && len(p.next) > 0 {
-		p.note = fmt.Sprintf("%d of the %d items in work are refined, and the workers may not schedule them: the desk or a person does",
+		p.note = fmt.Sprintf("%d of the %d items in work are refined, and the workers may not schedule them: the desk, a person or an admin agent does",
 			n, len(p.inWork))
 	}
 }

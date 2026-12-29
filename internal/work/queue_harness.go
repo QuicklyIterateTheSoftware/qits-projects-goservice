@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -89,21 +90,16 @@ func turnOf(chosen []string, workers []workspaces.Worker, unusable map[string]st
 	return out
 }
 
-const notSignedIn = "it is not signed in"
+const notSignedIn = agentconfig.NotSignedIn
 
-// unusable is why no worker can run a harness, by harness. One that no container
-// has reported yet is not known to be signed out: the first worker has to start.
+// unusable is why no worker can run a harness, by harness.
 func (s Service) unusable(ctx context.Context, quota quotaState) (map[string]string, error) {
-	list, err := agentconfig.Service{D: s.D}.Capabilities(ctx)
+	signedOut, err := agentconfig.Service{D: s.D}.SignedOut(ctx)
 	out := map[string]string{}
 	for h, held := range quota.held {
 		out[h] = held.why
 	}
-	for _, c := range list {
-		if !c.Shipped && !c.Authenticated {
-			out[c.Harness] = notSignedIn
-		}
-	}
+	maps.Copy(out, signedOut)
 	return out, err
 }
 
