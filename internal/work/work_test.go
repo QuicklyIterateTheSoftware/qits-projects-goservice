@@ -352,10 +352,10 @@ func TestPatch(t *testing.T) {
 
 	// Criteria freeze from READY_FOR_DEV on.
 	f.set(tid, "status", "READY_FOR_DEV")
-	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is READY_FOR_DEV, and what a person scheduled is not changed underneath them. Move it back to REFINED (unschedule it) to change them.",
+	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is READY_FOR_DEV, and what has been scheduled is not changed underneath. Move it back to REFINED (unschedule it) to change them.",
 		"PATCH", "/work/alpha-2", f.admin, map[string]any{"acceptanceCriteria": []string{"Other."}})
 	f.set(tid, "status", "IMPLEMENTING")
-	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is IMPLEMENTING, and what a person scheduled is not changed underneath them: they are frozen from READY_FOR_DEV on.",
+	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is IMPLEMENTING, and what has been scheduled is not changed underneath: they are frozen from READY_FOR_DEV on.",
 		"PATCH", "/work/alpha-2", f.admin, map[string]any{"acceptanceCriteria": []string{"Other."}})
 	f.must(200, "PATCH", "/work/alpha-2", f.admin, map[string]any{"acceptanceCriteria": []string{"It works."}})
 	f.set(tid, "status", "DONE")

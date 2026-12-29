@@ -284,7 +284,7 @@ func TestTheReleaseThatStandsOpen(t *testing.T) {
 	f.move(200, q, f.admin, target("VERIFYING"))
 	said := f.said(q)
 	if len(rel.asked) != 2 || said[len(said)-1] != "Release request qits-release-rr-3 still names `ticket/"+q+"-api` as a source:"+
-		" the release was not withdrawn, and withdrawing or declining it takes a person or an admin agent." {
+		" the release was not withdrawn; withdraw it or have an eligible approver decline it if it should not release." {
 		t.Fatalf("%v %q", rel.asked, said)
 	}
 	// Unknown: nothing is said.

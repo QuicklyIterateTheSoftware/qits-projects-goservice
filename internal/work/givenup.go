@@ -242,7 +242,7 @@ func movedFrom(b store.GivenUpBranch, commit string) error {
 
 func errUnkeepable(branch string) error {
 	return app.Errorf(http.StatusBadRequest, "The git host could not be asked whether it keeps the last commit of `%s`: the name is too long, or has"+
-		" other characters than A-Z a-z 0-9 . _ / -. Nothing was changed. Push the work under another name, or ask a person to delete the branch.", branch)
+		" other characters than A-Z a-z 0-9 . _ / -. Nothing was changed. Push the work under another name, or ask a person or an admin agent to delete the branch.", branch)
 }
 
 // branchToGiveUp is the branch req names, in its repository, and the slug of

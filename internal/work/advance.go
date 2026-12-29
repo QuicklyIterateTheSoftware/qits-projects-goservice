@@ -295,8 +295,8 @@ func (s Service) noteTheReleaseThatStandsOpen(ctx context.Context, e store.Entit
 			if repos.projectID != e.ProjectID {
 				where = " in project `" + repos.slug + "`"
 			}
-			s.say(ctx, e, "Release request "+open+" still names `"+b.Branch+"`"+where+" as a source: the release was not withdrawn,"+
-				" and withdrawing or declining it takes a person or an admin agent.", new(platform))
+			s.say(ctx, e, "Release request "+open+" still names `"+b.Branch+"`"+where+" as a source: the release was not withdrawn"+
+				"; withdraw it or have an eligible approver decline it if it should not release.", new(platform))
 		}
 	}
 }

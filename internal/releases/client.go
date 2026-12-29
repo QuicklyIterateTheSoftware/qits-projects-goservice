@@ -141,12 +141,12 @@ func (c *Client) ReleaseVerified(ctx context.Context, item app.VerifiedItem) (ap
 	at := func(branch string) string { return "`" + branch + "`" }
 	shown := func(repoID string) string { return cmp.Or(item.Repositories[repoID], repoID) }
 	// An item's branch in another project's repository cannot be given up, and
-	// no agent may delete one (qits-5460).
+	// only a person or an admin agent may delete one (qits-5460).
 	unwanted := "give the branch up (`qits work branch give-up`)"
 	if item.InProject != "" {
 		at = func(branch string) string { return "`" + branch + "` in project `" + item.InProject + "`" }
 		shown = func(repoID string) string { return item.InProject + "/" + cmp.Or(item.Repositories[repoID], repoID) }
-		unwanted = "have a person delete the branch"
+		unwanted = "have a person or an admin agent delete the branch"
 	}
 	nameOf := func(repoID string) string { return cmp.Or(item.Repositories[repoID], repoID) }
 	idOf := make(map[string]string, len(item.Repositories))

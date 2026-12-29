@@ -12026,7 +12026,7 @@ paths:
         \ an agent may move a ticket, an issue, a feature or a task of its own project\
         \ (one whose token names no project: what it holds, in every project),\
         \ a platform service (qits:system) one of any project, and an epic is moved by qits:admin,\
-        \ qits:admin-agent, or an agent under the same rule, which may not supersede it. The platform's\
+        \ qits:admin-agent, qits:desk-admin, or an agent under the same rule, which may not supersede it. The platform's\
         \ delivery desk (qits:desk) moves what qits:admin-agent moves, superseding\
         \ included, in every project; its scheduling (REFINED to READY_FOR_DEV)\
         \ needs front_desk.delivery.start_refined of the project qits, which holds for the items of\

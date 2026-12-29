@@ -116,8 +116,8 @@ func TestPutStatesTheWholeItem(t *testing.T) {
 	if _, err := f.env.Deps.DB.Exec(context.Background(), "insert into entity_acceptance_criterion values ($1, 0, 'It works.')", tid); err != nil {
 		t.Fatal(err)
 	}
-	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is READY_FOR_DEV, and what a person scheduled is not changed"+
-		" underneath them. Move it back to REFINED (unschedule it) to change them.", "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("READY_FOR_DEV", nil))
+	f.refused(409, "The acceptance criteria of ticket "+f.name(tid)+" are frozen: it is READY_FOR_DEV, and what has been scheduled is not changed"+
+		" underneath. Move it back to REFINED (unschedule it) to change them.", "PUT", "/work/alpha-1"+overwrite, f.admin, ticketState("READY_FOR_DEV", nil))
 	f.set(tid, "status", "DONE")
 	f.refused(400, tid+" is DONE and cannot be re-archetyped from TICKET to EPIC: DONE is final and has no exits — a follow-up is a new"+
 		" ticket or epic, which may refer to the done one", "PUT", "/work/alpha-1"+overwrite, f.admin, state("EPIC", "x", "DONE", map[string]any{"acceptanceCriteria": []string{"It works."}}))

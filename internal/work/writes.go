@@ -311,7 +311,7 @@ func (s Service) requireCriteriaEditable(ctx context.Context, e store.Entity) er
 		tail = ". Move it back to REFINED (unschedule it) to change them."
 	}
 	return conflict("The acceptance criteria of " + strings.ToLower(lifecycle.Noun(e.Archetype)) + " " + s.nameOf(ctx, e) +
-		" are frozen: it is " + st + ", and what a person scheduled is not changed underneath them" + tail)
+		" are frozen: it is " + st + ", and what has been scheduled is not changed underneath" + tail)
 }
 
 // requireReported: an epic's scope is editable only at REPORTED.

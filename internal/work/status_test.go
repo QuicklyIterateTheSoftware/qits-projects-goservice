@@ -157,7 +157,7 @@ func TestStatusDropsReopensAndSupersedes(t *testing.T) {
 
 	f.refused(409, "Epic "+f.name(eid)+" is REPORTED, a draft with no frozen scope to supersede — edit it, or drop it.",
 		"POST", "/work/alpha-1/status", f.admin, target("SUPERSEDED"))
-	f.refused(409, "SUPERSEDED is an operation on a plan, not a status an agent claims — a person supersedes an epic from the board.",
+	f.refused(409, "SUPERSEDED is an operation on a plan, not a status an agent claims — a person, an admin agent, qits:desk-admin or the delivery desk supersedes an epic.",
 		"POST", "/work/alpha-1/status", agent, target("SUPERSEDED"))
 	f.refused(400, "a move into DROPPED requires an outcome: one of DUPLICATE, RESOLVED_ELSEWHERE, SUPERSEDED, OBSOLETE, INVALID, WONT_DO"+
 		" — DUPLICATE, RESOLVED_ELSEWHERE and SUPERSEDED with the supersededBy item that answers for it",
@@ -235,7 +235,7 @@ func TestStatusRolesAndRules(t *testing.T) {
 	agent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha}, "qits:agent")
 
 	f.refused(404, "Entity not found: alpha-99", "POST", "/work/alpha-99/status", agent, target("REFINED"))
-	f.refused(403, "Moving an epic's status takes qits:admin, qits:admin-agent, the delivery desk, or an agent of its project.", "POST", "/work/alpha-1/status", system, target("REFINED"))
+	f.refused(403, "Moving an epic's status takes qits:admin, qits:admin-agent, qits:desk-admin, the delivery desk, or an agent of its project.", "POST", "/work/alpha-1/status", system, target("REFINED"))
 	f.refused(403, "An agent may write only the entities of its own project.", "POST", "/work/alpha-1/status", stranger, target("REFINED"))
 	f.refused(403, "The delivery desk may write only the entities of its own project.", "POST", "/work/alpha-2/status", otherDesk, target("REFINED"))
 	f.refused(400, "reason belongs to an issue's move; this is a TICKET", "POST", "/work/alpha-2/status", f.admin, map[string]any{"target": "REFINED", "reason": ""})

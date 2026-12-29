@@ -1067,15 +1067,15 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	target := deref(req.target)
 	epicByAgent := archetype == apigen.ArchetypeEpic.String() && !c.HasAny(caller.Admin, caller.AdminAgent, caller.DeskAdmin) && !c.IsDesk()
 	if epicByAgent && !(c.IsBoundAgent(caller.Admin, caller.AdminAgent, caller.System) || c.IsDesk()) {
-		return Item{}, forbidden("Moving an epic's status takes qits:admin, qits:admin-agent, the delivery desk, or an agent of its project.")
+		return Item{}, forbidden("Moving an epic's status takes qits:admin, qits:admin-agent, qits:desk-admin, the delivery desk, or an agent of its project.")
 	}
 	right, err := s.items().Allow(ctx, c, e.ProjectID, access.Change(e.ID))
 	if err != nil {
 		return Item{}, err
 	}
 	if epicByAgent && target == supersede {
-		return Item{}, conflict("SUPERSEDED is an operation on a plan, not a status an agent claims — a person" +
-			" supersedes an epic from the board.")
+		return Item{}, conflict("SUPERSEDED is an operation on a plan, not a status an agent claims — a person," +
+			" an admin agent, qits:desk-admin or the delivery desk supersedes an epic.")
 	}
 	if archetype == apigen.ArchetypeIssue.String() {
 		if err := requireIssueMove(c, target, req.reason); err != nil {

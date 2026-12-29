@@ -326,7 +326,7 @@ func TestABranchInAnotherProjectThatNoAgentReports(t *testing.T) {
 		}
 	}
 	if said := f.said(q); len(said) != 1 || said[0] != "No release request carries `ticket/"+q+"-x` in repository `beta/repo-b`."+
-		" Ask for its release, or have a person delete the branch if it needs none." {
+		" Ask for its release, or have a person or an admin agent delete the branch if it needs none." {
 		t.Fatalf("said %q", said)
 	}
 	e.step("JOINED", "repo-b ticket/"+q+"-x")
