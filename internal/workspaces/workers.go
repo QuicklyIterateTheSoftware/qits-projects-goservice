@@ -63,6 +63,15 @@ type Worker struct {
 	LastActivityAt *time.Time `json:"lastActivityAt"`
 	Activity       string     `json:"activity"`
 	Node           string     `json:"node"`
+	// MemoryMb, MemoryTargetMb, InitialMemoryMb, OomKills, LastOomMemoryMb and LastOomAt are the worker
+	// workspace's memory limit and OOM kill observations (qits-5866); nil when not yet reported or from
+	// a qits-workspaces from before qits-5866.
+	MemoryMb        *int32     `json:"memoryMb"`
+	MemoryTargetMb  *int32     `json:"memoryTargetMb"`
+	InitialMemoryMb *int32     `json:"initialMemoryMb"`
+	OomKills        *int64     `json:"oomKills"`
+	LastOomMemoryMb *int32     `json:"lastOomMemoryMb"`
+	LastOomAt       *time.Time `json:"lastOomAt"`
 	// WaitsForQuota is nil for one that is not at a usage limit, and from a qits-workspaces from before qits-5716.
 	WaitsForQuota *WaitsForQuota `json:"waitsForQuota"`
 }
@@ -131,12 +140,15 @@ func (c *Client) Workers(ctx context.Context, ended bool) (WorkerList, error) {
 // CreateWorker makes a worker that is told prompt. The same requestKey answers
 // the worker it made, also an ended one. It may join a workspace with fewer than
 // perWorkspace workers. It runs harness, but the worker that the key made before
-// keeps its own.
-func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int, harness string) (Worker, error) {
+// keeps its own. perWorker is how many open items it starts with at full memory (qits-5866).
+func (c *Client) CreateWorker(ctx context.Context, prompt, requestKey string, perWorkspace int, harness string, perWorker int) (Worker, error) {
 	var out Worker
 	ask := map[string]any{"prompt": prompt, "requestKey": requestKey, "workersPerWorkspace": perWorkspace}
 	if harness != "CLAUDE" { // the default, also of a qits-workspaces that knows no other
 		ask["harness"] = harness
+	}
+	if perWorker > 0 {
+		ask["perWorker"] = perWorker
 	}
 	raw, err := json.Marshal(ask)
 	if err != nil {

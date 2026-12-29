@@ -276,13 +276,16 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		// recorded nowhere, so no pact binds them.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
 			OperationID: "listWorkers", Client: workspacesClient,
-			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].runState", "workers[].workingAt", "workers[].lastActivityAt", "workers[].node"},
-			Exact:    []string{"enabled"},
+			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].runState", "workers[].workingAt", "workers[].lastActivityAt", "workers[].node",
+				"workers[].memoryMb", "workers[].memoryTargetMb", "workers[].initialMemoryMb", "workers[].oomKills", "workers[].lastOomMemoryMb", "workers[].lastOomAt"},
+			Exact: []string{"enabled"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).Workers(ctx, false)
 				if err == nil && (!got.Enabled || len(got.Workers) != 1 || got.Workers[0].ID != op.Params["workerId"] || got.Workers[0].Name == "" ||
 					got.Workers[0].CreatedAt.IsZero() ||
-					got.Workers[0].WorkingAt == nil || got.Workers[0].LastActivityAt == nil) {
+					got.Workers[0].WorkingAt == nil || got.Workers[0].LastActivityAt == nil ||
+					got.Workers[0].MemoryMb == nil || got.Workers[0].MemoryTargetMb == nil || got.Workers[0].InitialMemoryMb == nil ||
+					got.Workers[0].OomKills == nil || got.Workers[0].LastOomMemoryMb == nil || got.Workers[0].LastOomAt == nil) {
 					err = fmt.Errorf("read %+v", got)
 				}
 				return err
@@ -310,9 +313,9 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 			}},
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a platform with room for a worker",
 			OperationID: "createWorker", Client: workspacesClient, Consumes: []string{"id", "name", "state", "createdAt"},
-			Body: []byte(`{"prompt":"Run qits help guide first.","requestKey":"` + technicalID + `","workersPerWorkspace":1}`), BodyType: "application/json",
+			Body: []byte(`{"perWorker":10,"prompt":"Run qits help guide first.","requestKey":"` + technicalID + `","workersPerWorkspace":1}`), BodyType: "application/json",
 			Call: func(ctx context.Context, base string, _ contracts.Operation) error {
-				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).CreateWorker(ctx, "Run qits help guide first.", technicalID, 1, "CLAUDE")
+				got, err := (&workspaces.Client{BaseURL: base, HTTP: http.DefaultClient}).CreateWorker(ctx, "Run qits help guide first.", technicalID, 1, "CLAUDE", 10)
 				if err == nil && (got.State != workspaces.WorkerStarted || got.Name == "") {
 					err = fmt.Errorf("read %+v", got)
 				}

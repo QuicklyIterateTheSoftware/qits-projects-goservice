@@ -3462,7 +3462,8 @@ components:
     PlatformWorker:
       type: object
       required: [id, name, harness, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
-        leftOver, startRefusal, lastActivityAt, waitsForQuota, openItems]
+        leftOver, startRefusal, lastActivityAt, memoryMb, memoryTargetMb, initialMemoryMb, oomKills, lastOomMemoryMb,
+        lastOomAt, waitsForQuota, openItems]
       description: "A worker as qits-workspaces answers it now, with the items it holds here."
       properties:
         id:
@@ -3506,6 +3507,30 @@ components:
         lastActivityAt:
           type: [string, "null"]
           format: date-time
+        memoryMb:
+          type: [integer, "null"]
+          format: int32
+          description: "The container memory limit currently in force, in MiB."
+        memoryTargetMb:
+          type: [integer, "null"]
+          format: int32
+          description: "The target container memory limit computed for the worker's workspace, in MiB."
+        initialMemoryMb:
+          type: [integer, "null"]
+          format: int32
+          description: "The full memory size captured when the worker was created, in MiB."
+        oomKills:
+          type: [integer, "null"]
+          format: int64
+          description: "Number of OOM kills observed on the worker's workspace."
+        lastOomMemoryMb:
+          type: [integer, "null"]
+          format: int32
+          description: "The container memory limit in force at the moment of the last OOM kill, in MiB."
+        lastOomAt:
+          type: [string, "null"]
+          format: date-time
+          description: "When the last OOM kill on the worker's workspace was observed."
         waitsForQuota:
           description: "It stopped at a usage limit of its harness's provider and goes on after the reset. Null when it did not."
           oneOf:
@@ -10676,7 +10701,7 @@ paths:
         - "qits workers list -o json"
         output:
           rows: workers
-          columns: [id, name, harness, state, runState, activity, node, heldBecause, createdAt]
+          columns: [id, name, harness, state, runState, activity, node, memoryMb, heldBecause, createdAt]
       responses:
         "200":
           description: "The workers"

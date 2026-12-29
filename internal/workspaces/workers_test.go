@@ -22,10 +22,16 @@ func TestTheWorkers(t *testing.T) {
 		"GET /workspaces/api/workers": all, "POST /workspaces/api/workers": all, "POST /workspaces/api/workers/{id}/end": all})
 	ctx := context.Background()
 
-	reply = answer(200, `{"enabled":true,"workers":[{"id":"a","name":"worker-1","state":"ENDED","leftOver":"x","startRefusal":null,"runState":"STOPPED"}]}`)
+	reply = answer(200, `{"enabled":true,"workers":[{"id":"a","name":"worker-1","state":"ENDED","leftOver":"x","startRefusal":null,"runState":"STOPPED","memoryMb":8192,"memoryTargetMb":6144,"initialMemoryMb":10240,"oomKills":2,"lastOomMemoryMb":4096,"lastOomAt":"2026-01-01T00:00:00Z"}]}`)
 	got, err := c.Workers(ctx, true)
 	asked, _ := last()
-	if err != nil || !got.Enabled || len(got.Workers) != 1 || got.Workers[0].LeftOver != "x" || !got.Workers[0].Stopped() || asked != "/workspaces/api/workers?ended=true" {
+	if err != nil || !got.Enabled || len(got.Workers) != 1 || got.Workers[0].LeftOver != "x" || !got.Workers[0].Stopped() || asked != "/workspaces/api/workers?ended=true" ||
+		got.Workers[0].MemoryMb == nil || *got.Workers[0].MemoryMb != 8192 ||
+		got.Workers[0].MemoryTargetMb == nil || *got.Workers[0].MemoryTargetMb != 6144 ||
+		got.Workers[0].InitialMemoryMb == nil || *got.Workers[0].InitialMemoryMb != 10240 ||
+		got.Workers[0].OomKills == nil || *got.Workers[0].OomKills != 2 ||
+		got.Workers[0].LastOomMemoryMb == nil || *got.Workers[0].LastOomMemoryMb != 4096 ||
+		got.Workers[0].LastOomAt == nil {
 		t.Fatal(got, err, asked)
 	}
 	// A list that cannot be read is an error and never an empty one.
@@ -41,23 +47,23 @@ func TestTheWorkers(t *testing.T) {
 	}
 
 	reply = answer(200, `{"id":"b","name":"worker-2","state":"STARTED"}`)
-	made, err := c.CreateWorker(ctx, "Work.", "key", 2, "AGY")
+	made, err := c.CreateWorker(ctx, "Work.", "key", 2, "AGY", 15)
 	_, sent := last()
 	var body map[string]any
 	_ = json.Unmarshal([]byte(sent), &body)
-	if err != nil || made.Name != "worker-2" || body["prompt"] != "Work." || body["requestKey"] != "key" || body["workersPerWorkspace"] != 2.0 || body["harness"] != "AGY" {
+	if err != nil || made.Name != "worker-2" || body["prompt"] != "Work." || body["requestKey"] != "key" || body["workersPerWorkspace"] != 2.0 || body["harness"] != "AGY" || body["perWorker"] != 15.0 {
 		t.Fatal(made, err, sent)
 	}
 	for code, want := range map[string]bool{workspaces.NoSpace: true, workspaces.WorkerNotFilled: true, workspaces.WorkersOff: false} {
 		reply = answer(409, `{"message":"m","code":"`+code+`"}`)
-		_, err := c.CreateWorker(ctx, "Work.", "key", 2, "AGY")
+		_, err := c.CreateWorker(ctx, "Work.", "key", 2, "AGY", 15)
 		var refused *workspaces.WorkerRefused
 		if !errors.As(err, &refused) || refused.ForWant() != want || refused.Message != "m" {
 			t.Fatal(code, err)
 		}
 	}
 	reply = answer(200, `{}`)
-	if _, err := c.CreateWorker(ctx, "Work.", "key", 2, "AGY"); err == nil {
+	if _, err := c.CreateWorker(ctx, "Work.", "key", 2, "AGY", 15); err == nil {
 		t.Fatal("a worker without an id")
 	}
 

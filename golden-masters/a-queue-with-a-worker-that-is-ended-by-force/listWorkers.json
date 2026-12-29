@@ -17,6 +17,12 @@
       "leftOver": "uncommitted changes in /workspace/base/invoices; 2 unpushed commit(s) in /workspace/base/ci on ticket/contract-7. The workspace's directory stays on the node worker-node for a week.",
       "startRefusal": null,
       "lastActivityAt": "2026-01-01T00:00:00Z",
+      "memoryMb": 8192,
+      "memoryTargetMb": 8192,
+      "initialMemoryMb": 10240,
+      "oomKills": 1,
+      "lastOomMemoryMb": 4096,
+      "lastOomAt": "2026-01-01T00:00:00Z",
       "waitsForQuota": null,
       "openItems": [
         {

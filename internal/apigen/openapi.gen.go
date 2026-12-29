@@ -3085,6 +3085,18 @@ type PlatformWorker struct {
 	// Why it does not start.
 	StartRefusal   *string    `json:"startRefusal"`
 	LastActivityAt *time.Time `json:"lastActivityAt"`
+	// The container memory limit currently in force, in MiB.
+	MemoryMb *int32 `json:"memoryMb"`
+	// The target container memory limit computed for the worker's workspace, in MiB.
+	MemoryTargetMb *int32 `json:"memoryTargetMb"`
+	// The full memory size captured when the worker was created, in MiB.
+	InitialMemoryMb *int32 `json:"initialMemoryMb"`
+	// Number of OOM kills observed on the worker's workspace.
+	OomKills *int64 `json:"oomKills"`
+	// The container memory limit in force at the moment of the last OOM kill, in MiB.
+	LastOomMemoryMb *int32 `json:"lastOomMemoryMb"`
+	// When the last OOM kill on the worker's workspace was observed.
+	LastOomAt *time.Time `json:"lastOomAt"`
 	// It stopped at a usage limit of its harness's provider and goes on after the reset. Null
 	// when it did not.
 	WaitsForQuota *WorkerQuotaWait `json:"waitsForQuota"`

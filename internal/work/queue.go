@@ -993,7 +993,7 @@ func (p *queuePass) newWorker(ctx context.Context) (made *queueWorker, full bool
 				return nil, false, err
 			}
 		}
-		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key, p.set.perWorkspace, harness)
+		w, err := p.s.D.Workers.CreateWorker(ctx, p.set.Prompt, key, p.set.perWorkspace, harness, p.set.perWorker)
 		var refused *workspaces.WorkerRefused
 		switch {
 		case ctx.Err() != nil:

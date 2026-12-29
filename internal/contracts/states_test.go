@@ -938,6 +938,10 @@ func queueAtWork(t testing.TB, b *backend, state string) seeded {
 	w, now := b.env.Deps.Workers.(*testkit.Workers), b.env.Deps.Clock()
 	w.Change("worker-1", func(x *workspaces.Worker) {
 		x.State, x.RunState, x.Activity, x.WorkingAt, x.LastActivityAt = workspaces.WorkerWorking, "RUNNING", "WAITING", &now, &now
+		mem, target, initial, oomMem := int32(8192), int32(8192), int32(10240), int32(4096)
+		oomKills := int64(1)
+		x.MemoryMb, x.MemoryTargetMb, x.InitialMemoryMb = &mem, &target, &initial
+		x.OomKills, x.LastOomMemoryMb, x.LastOomAt = &oomKills, &oomMem, &now
 	})
 	w.Holders.AddAgent(workspaces.LiveAgent{AgentID: out.params["workerId"], Name: "worker-1", Kind: workspaces.KindWorker,
 		Waits: []workspaces.AgentWait{{State: "OPEN", Label: "release request contract-qits-rr-368 to end", CreatedAt: now}}})

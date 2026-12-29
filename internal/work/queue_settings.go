@@ -260,7 +260,10 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 	for i, w := range workers {
 		x := apigen.PlatformWorker{ID: w.ID, Name: w.Name, Harness: harnessOf(w), State: w.State, RunState: w.RunState, Activity: blankToNil(&w.Activity), Node: blankToNil(&w.Node),
 			CreatedAt: w.CreatedAt, CreatedBy: nil, EndingAt: w.EndingAt, EndingBy: nil, HeldBecause: blankToNil(&w.HeldBecause),
-			LeftOver: blankToNil(&w.LeftOver), StartRefusal: blankToNil(&w.StartRefusal), LastActivityAt: w.LastActivityAt, WaitsForQuota: nil, OpenItems: []apigen.WorkQueueItem{}}
+			LeftOver: blankToNil(&w.LeftOver), StartRefusal: blankToNil(&w.StartRefusal), LastActivityAt: w.LastActivityAt,
+			MemoryMb: w.MemoryMb, MemoryTargetMb: w.MemoryTargetMb, InitialMemoryMb: w.InitialMemoryMb,
+			OomKills: w.OomKills, LastOomMemoryMb: w.LastOomMemoryMb, LastOomAt: w.LastOomAt,
+			WaitsForQuota: nil, OpenItems: []apigen.WorkQueueItem{}}
 		if q := w.WaitsForQuota; q != nil {
 			x.WaitsForQuota = &apigen.WorkerQuotaWait{Since: q.Since, Until: q.Until, Window: blankToNil(&q.Window)}
 		}
@@ -322,7 +325,7 @@ func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, req ap
 		return none, noHarness(why)
 	}
 	// Never a key of the queue's own.
-	w, err := s.D.Workers.CreateWorker(ctx, set.Prompt, "hand-"+cmp.Or(strings.TrimSpace(key), newID()), set.perWorkspace, turn.next)
+	w, err := s.D.Workers.CreateWorker(ctx, set.Prompt, "hand-"+cmp.Or(strings.TrimSpace(key), newID()), set.perWorkspace, turn.next, set.perWorker)
 	if err != nil {
 		return none, unanswered("Whether a worker was created is not known; the list of workers shows it", err)
 	}

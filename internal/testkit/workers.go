@@ -26,8 +26,9 @@ type Workers struct {
 	asked              int
 	prompts, ended     []string
 	keys               []string
-	// PerWorkspace is what each creation said of sharing.
+	// PerWorkspace is what each creation said of sharing; PerWorker is its open-item count (qits-5866).
 	PerWorkspace []int
+	PerWorker    []int
 	// OnlyClaude is a qits-workspaces from before qits-5618: it ignores the harness.
 	OnlyClaude bool
 	// OnCreate and OnList run before the answer.
@@ -101,7 +102,7 @@ func (w *Workers) Workers(_ context.Context, ended bool) (workspaces.WorkerList,
 }
 
 // CreateWorker makes the next one, or answers that of the key.
-func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspace int, harness string) (workspaces.Worker, error) {
+func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspace int, harness string, perWorker int) (workspaces.Worker, error) {
 	if w.OnCreate != nil {
 		w.OnCreate()
 	}
@@ -110,6 +111,7 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspa
 	w.asked++
 	w.keys = append(w.keys, key)
 	w.PerWorkspace = append(w.PerWorkspace, perWorkspace)
+	w.PerWorker = append(w.PerWorker, perWorker)
 	if id := w.byKey[key]; id != "" {
 		return w.list[slices.IndexFunc(w.list, func(x workspaces.Worker) bool { return x.ID == id })], nil
 	}

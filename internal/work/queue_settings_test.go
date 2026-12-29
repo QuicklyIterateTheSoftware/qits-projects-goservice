@@ -353,3 +353,32 @@ func TestCreateWorkerWithItem(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+// qits-5866: both queue-created and hand-created workers pass perWorker, and
+// GET /workers exposes the memory and OOM fields from qits-workspaces.
+func TestWorkerMemoryAndPerWorker(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"perWorker": 15, "newWorkerAt": 5})
+	u.tickets("alpha", 1)
+	u.pass()
+	u.made("hand-key")
+	want(t, len(u.w.PerWorker), 2)
+	want(t, u.w.PerWorker[0], 15)
+	want(t, u.w.PerWorker[1], 15)
+
+	oomAt := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	mem, target, initial, oomMem := int32(8192), int32(6144), int32(10240), int32(4096)
+	oomKills := int64(2)
+	u.w.Change("worker-1", func(x *workspaces.Worker) {
+		x.MemoryMb, x.MemoryTargetMb, x.InitialMemoryMb = &mem, &target, &initial
+		x.OomKills, x.LastOomMemoryMb, x.LastOomAt = &oomKills, &oomMem, &oomAt
+	})
+	listed := u.must(200, "GET", workers, u.admin, nil)["workers"].([]any)
+	w1 := listed[0].(map[string]any)
+	want(t, w1["memoryMb"].(float64), float64(8192))
+	want(t, w1["memoryTargetMb"].(float64), float64(6144))
+	want(t, w1["initialMemoryMb"].(float64), float64(10240))
+	want(t, w1["oomKills"].(float64), float64(2))
+	want(t, w1["lastOomMemoryMb"].(float64), float64(4096))
+	want(t, w1["lastOomAt"].(string), "2026-12-29T12:00:00Z")
+}

@@ -14,6 +14,12 @@
   "leftOver": null,
   "startRefusal": null,
   "lastActivityAt": null,
+  "memoryMb": null,
+  "memoryTargetMb": null,
+  "initialMemoryMb": null,
+  "oomKills": null,
+  "lastOomMemoryMb": null,
+  "lastOomAt": null,
   "waitsForQuota": null,
   "openItems": []
 }

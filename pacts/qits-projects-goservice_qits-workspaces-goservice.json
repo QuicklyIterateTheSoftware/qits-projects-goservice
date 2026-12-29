@@ -3422,6 +3422,7 @@
       "request": {
         "body": {
           "content": {
+            "perWorker": 10,
             "prompt": "Run qits help guide first.",
             "requestKey": "00000000-0000-4000-8000-000000000001",
             "workersPerWorkspace": 1
@@ -4165,9 +4166,15 @@
               {
                 "createdAt": "2026-01-01T00:00:00Z",
                 "id": "00000000-0000-4000-8000-0000000000a7",
+                "initialMemoryMb": 10240,
                 "lastActivityAt": "2026-01-01T00:00:00Z",
+                "lastOomAt": "2026-01-01T00:00:00Z",
+                "lastOomMemoryMb": 4096,
+                "memoryMb": 8192,
+                "memoryTargetMb": 8192,
                 "name": "worker-1",
                 "node": "lab",
+                "oomKills": 1,
                 "runState": "RUNNING",
                 "state": "WORKING",
                 "workingAt": "2026-01-01T00:00:00Z"
@@ -4210,11 +4217,51 @@
                 }
               ]
             },
+            "$.workers[*].initialMemoryMb": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
             "$.workers[*].lastActivityAt": {
               "combine": "AND",
               "matchers": [
                 {
                   "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].lastOomAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].lastOomMemoryMb": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.workers[*].memoryMb": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.workers[*].memoryTargetMb": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
                 }
               ]
             },
@@ -4231,6 +4278,14 @@
               "matchers": [
                 {
                   "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].oomKills": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
                 }
               ]
             },

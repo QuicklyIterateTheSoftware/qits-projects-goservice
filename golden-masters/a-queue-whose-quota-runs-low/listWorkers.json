@@ -17,6 +17,12 @@
       "leftOver": null,
       "startRefusal": null,
       "lastActivityAt": "2026-01-01T00:00:00Z",
+      "memoryMb": 8192,
+      "memoryTargetMb": 8192,
+      "initialMemoryMb": 10240,
+      "oomKills": 1,
+      "lastOomMemoryMb": 4096,
+      "lastOomAt": "2026-01-01T00:00:00Z",
       "waitsForQuota": {
         "since": "2026-01-01T00:00:00Z",
         "until": "2026-01-01T00:00:00Z",
