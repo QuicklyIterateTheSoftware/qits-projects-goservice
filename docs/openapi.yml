@@ -5410,7 +5410,7 @@ paths:
   /projects/api/pitches/{id}/archive:
     post:
       summary: "Archive a pitch: hidden from the default listing, nothing deleted"
-      description: "The pitch's agent, qits:admin or qits:desk-admin. Idempotent."
+      description: "The pitch's agent, qits:admin, qits:admin-agent or qits:desk-admin. Idempotent."
       operationId: archivePitch
       x-qits-action:
         version: 1
@@ -9526,8 +9526,8 @@ paths:
     delete:
       summary: Delete a work entity and its subtree
       description: "Removes the entity, its descendants and their threads, each audited;\
-        \ the audit log outlives them. An epic's or a ticket's delete is qits:admin's,\
-        \ or the delivery desk's (qits:desk) in its own project; a feature's or a\
+        \ the audit log outlives them. An epic's or a ticket's delete takes qits:admin,\
+        \ qits:admin-agent, qits:desk-admin or the delivery desk (in its own project); a feature's or a\
         \ task's admits an agent of its project, or one that holds it, and obeys its epic's freeze.\
         \ An issue is not deleted but moved to OBSOLETE. The path names the entity\
         \ by qualified id (<projectSlug>-<n>) or UUID."
@@ -9565,8 +9565,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkDeleted"
         "403":
-          description: "An agent deleting an epic or a ticket, or an agent or the\
-            \ delivery desk deleting outside its own project"
+          description: "An epic or a ticket: the caller holds none of those roles\
+            \ and is no desk. Or an agent or the desk deletes outside its own project"
           content:
             application/json:
               schema:
@@ -10256,7 +10256,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "403":
-          description: "Not the agent that holds the item, not the delivery desk of its project and not a person with qits:admin; nothing is changed"
+          description: "Not the agent that holds the item, not the delivery desk of its project, not qits:admin and not qits:admin-agent; nothing is changed"
           content:
             application/json:
               schema:
@@ -11625,8 +11625,8 @@ paths:
         \ by the same path as the archetype's own transition and under its roles:\
         \ an agent may move a ticket, an issue, a feature or a task of its own project\
         \ (one whose token names no project: what it holds, in every project),\
-        \ a platform service (qits:system) one of any project, and an epic is qits:admin's,\
-        \ or an agent's under the same rule, which may not supersede it. The platform's\
+        \ a platform service (qits:system) one of any project, and an epic is moved by qits:admin,\
+        \ qits:admin-agent, or an agent under the same rule, which may not supersede it. The platform's\
         \ delivery desk (qits:desk) moves what qits:admin-agent moves, superseding\
         \ included, in every project; its scheduling (REFINED to READY_FOR_DEV)\
         \ needs front_desk.delivery.start_refined of the project qits, which holds for the items of\
