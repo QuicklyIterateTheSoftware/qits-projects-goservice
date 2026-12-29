@@ -14,12 +14,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/config"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
+	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -192,6 +196,35 @@ func noWorkers() error {
 	return app.Errorf(http.StatusServiceUnavailable, "This service has no qits-workspaces, so there are no workers.")
 }
 
+// workLoads is GET /work/loads: open epics and tickets per holder across all projects,
+// together with the configured worker limit (qits-5414).
+func (s Service) workLoads(ctx context.Context) (apigen.HolderLoadList, error) {
+	rows, err := s.q().CountOpenByHolder(ctx)
+	if err != nil {
+		return apigen.HolderLoadList{}, err
+	}
+	set, err := s.queueSettings(ctx, s.q())
+	if err != nil {
+		return apigen.HolderLoadList{}, err
+	}
+	holders := make([]apigen.HolderLoad, 0, len(rows))
+	for _, r := range rows {
+		if r.AssigneeType == nil || r.AssigneeID == nil {
+			continue
+		}
+		typ, err := apigen.ParseAssigneeType(*r.AssigneeType)
+		if err != nil {
+			continue
+		}
+		holders = append(holders, apigen.HolderLoad{
+			AssigneeType: typ,
+			AssigneeID:   *r.AssigneeID,
+			OpenItems:    r.OpenItems,
+		})
+	}
+	return apigen.HolderLoadList{Holders: holders, PerWorker: int32(set.perWorker)}, nil
+}
+
 // workers is GET /workers.
 func (s Service) workers(ctx context.Context) (apigen.PlatformWorkers, error) {
 	out := apigen.PlatformWorkers{Enabled: false, Workers: []apigen.PlatformWorker{}}
@@ -252,13 +285,25 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 }
 
 // createWorkerByHand is POST /workers. That other workers have not run yet holds
-// back the queue, not a person.
-func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, key string) (none apigen.PlatformWorker, _ error) {
+// back the queue, not a person. When req.Item is given (qits-5414), the item is assigned
+// to the new worker; if the item cannot be assigned, no worker is left behind.
+func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, req apigen.CreatePlatformWorker) (none apigen.PlatformWorker, _ error) {
 	if err := requireQueueKeeper(c); err != nil {
 		return none, err
 	}
+	key := req.RequestKey
 	if len(key) > keyMost {
 		return none, badRequest(fmt.Sprintf("requestKey must have at most %d characters", keyMost))
+	}
+	item := strings.TrimSpace(req.Item)
+	expected, err := workerItemExpectation(req, item != "")
+	if err != nil {
+		return none, err
+	}
+	if item != "" {
+		if err := s.checkAssignableToNewWorker(ctx, c, item, expected); err != nil {
+			return none, err
+		}
 	}
 	if s.D.Workers == nil {
 		return none, noWorkers()
@@ -281,21 +326,124 @@ func (s Service) createWorkerByHand(ctx context.Context, c caller.Caller, key st
 	if err != nil {
 		return none, unanswered("Whether a worker was created is not known; the list of workers shows it", err)
 	}
-	// It is there, so that is written also when the caller has gone.
-	ctx = context.WithoutCancel(ctx)
-	known, err := s.q().ListWorkersByHand(ctx, []string{w.ID})
+	// It is there, so what follows runs also when the caller has gone.
+	bg := context.WithoutCancel(ctx)
+	if item != "" {
+		if err := s.assignToNewWorker(bg, c, item, w, expected); err != nil {
+			if _, endErr := s.D.Workers.EndWorker(bg, w.ID, "Item "+item+" could not be assigned", true); endErr != nil {
+				s.D.Log.Warn("could not end a worker whose item assignment failed", "worker", w.ID, "item", item, "error", endErr)
+			}
+			return none, err
+		}
+	}
+	known, err := s.q().ListWorkersByHand(bg, []string{w.ID})
 	if err == nil && !slices.ContainsFunc(known, func(h store.WorkerByHand) bool { return h.Action == handCreate }) {
-		_, err = s.q().AddWorkerByHand(ctx, store.AddWorkerByHandParams{AgentID: w.ID, Action: handCreate, By: c.Name(), ByName: displayName(c), At: s.D.Clock()})
+		_, err = s.q().AddWorkerByHand(bg, store.AddWorkerByHandParams{AgentID: w.ID, Action: handCreate, By: c.Name(), ByName: displayName(c), At: s.D.Clock()})
 	}
 	if err != nil {
 		return none, err
 	}
-	s.D.Log.Info("a worker was created by hand", "worker", w.Name, "id", w.ID, "harness", harnessOf(w), "by", c.Name())
-	shown, err := s.shownWorkers(ctx, w)
+	s.D.Log.Info("a worker was created by hand", "worker", w.Name, "id", w.ID, "harness", harnessOf(w), "by", c.Name(), "item", item)
+	shown, err := s.shownWorkers(bg, w)
 	if err != nil {
 		return none, err
 	}
 	return shown[0], nil
+}
+
+func workerItemExpectation(req apigen.CreatePlatformWorker, hasItem bool) (expectation, error) {
+	overwrite := req.OverwriteAssignee != nil && *req.OverwriteAssignee
+	if !hasItem {
+		if req.ExpectedAssignee != nil || req.ExpectedAssigneeID != nil || overwrite {
+			return expectation{}, badRequest("expectedAssignee, expectedAssigneeId and overwriteAssignee require item")
+		}
+		return expectation{}, nil
+	}
+	var e expectation
+	e.overwrite = overwrite
+	var refused []string
+	if req.ExpectedAssignee != nil {
+		e.hasName = true
+		e.name = trimmed(req.ExpectedAssignee)
+		if e.name != nil {
+			if _, name := assignees.SplitName(*e.name); name == "" {
+				refused = append(refused, wireExpectedName+" names nobody: "+*e.name)
+			}
+		}
+	}
+	if req.ExpectedAssigneeID != nil {
+		e.hasID = true
+		e.id = trimmed(req.ExpectedAssigneeID)
+		if e.id != nil && !uuidShape.MatchString(*e.id) {
+			refused = append(refused, wireExpectedID+" must be the id of a user or an agent (a UUID). To state a name, write "+wireExpectedName)
+		}
+	}
+	if len(refused) == 0 && e.hasName && e.hasID && (e.name == nil) != (e.id == nil) {
+		refused = append(refused, wireExpectedName+" and "+wireExpectedID+" contradict each other: one says nobody. State one of them")
+	}
+	if len(refused) > 0 {
+		return expectation{}, badRequest(strings.Join(refused, "; "))
+	}
+	return e, nil
+}
+
+func (s Service) checkAssignableToNewWorker(ctx context.Context, c caller.Caller, item string, expected expectation) error {
+	resolved, err := s.resolve(ctx, item)
+	if err != nil {
+		return err
+	}
+	cur, err := loadOne(ctx, s.q(), resolved.ID)
+	if err != nil {
+		return err
+	}
+	if cur == nil {
+		return notFound(item)
+	}
+	if _, err := s.items().Allow(ctx, c, cur.ProjectID, access.ChangeOrTake(cur.ID)); err != nil {
+		return err
+	}
+	if !lifecycle.SpecOf(cur.Archetype).Permits(apigen.EntityPropertyAssignee) {
+		return badRequest(lifecycle.NotPermitted(cur.Archetype, apigen.EntityPropertyAssignee))
+	}
+	probe := holderChange{verdict: setHolder, to: assignees.Holder{Type: apigen.AssigneeTypeAgent.String(), ID: "new", Name: "new"}}
+	return s.requireExpected(ctx, cur.Entity, probe, expected)
+}
+
+func (s Service) assignToNewWorker(ctx context.Context, c caller.Caller, item string, w workspaces.Worker, expected expectation) error {
+	_, err := judgedAgain(func() (*row, error) {
+		resolved, err := s.resolve(ctx, item)
+		if err != nil {
+			return nil, err
+		}
+		cur, err := loadOne(ctx, s.q(), resolved.ID)
+		if err != nil {
+			return nil, err
+		}
+		if cur == nil {
+			return nil, notFound(item)
+		}
+		right, err := s.items().Allow(ctx, c, cur.ProjectID, access.ChangeOrTake(cur.ID))
+		if err != nil {
+			return nil, err
+		}
+		if !lifecycle.SpecOf(cur.Archetype).Permits(apigen.EntityPropertyAssignee) {
+			return nil, badRequest(lifecycle.NotPermitted(cur.Archetype, apigen.EntityPropertyAssignee))
+		}
+		if heldBy(cur.Entity).isAgent(w.ID, "") {
+			return cur, nil
+		}
+		holder := holderChange{verdict: setHolder, to: assignees.Holder{Type: apigen.AssigneeTypeAgent.String(), ID: w.ID, Name: w.Name}}
+		if err := s.requireExpected(ctx, cur.Entity, holder, expected); err != nil {
+			return nil, err
+		}
+		written, err := s.edit(ctx, c, cur, edit{right: right, stated: statedHolder{any: true}, holder: holder}, nil, changedBy(c))
+		if err != nil {
+			return nil, err
+		}
+		s.hint(cur.ProjectID, hints.Epics, hints.Tickets)
+		return written, nil
+	})
+	return err
 }
 
 // endWorkerByHand is POST /workers/{workerId}/end.

@@ -154,6 +154,44 @@ func (q *Queries) CountItemsHad(ctx context.Context, agentIds []string) ([]Count
 	return items, nil
 }
 
+const countOpenByHolder = `-- name: CountOpenByHolder :many
+select e.assignee_type, e.assignee_id, count(*)::int as open_items
+from entity e
+where e.archetype in ('EPIC', 'TICKET')
+  and e.status not in ('VERIFIED', 'DONE', 'DROPPED')
+  and e.assignee_type is not null
+  and e.assignee_id is not null
+group by e.assignee_type, e.assignee_id
+order by e.assignee_type, e.assignee_id
+`
+
+type CountOpenByHolderRow struct {
+	AssigneeType *string
+	AssigneeID   *string
+	OpenItems    int32
+}
+
+// How many open epics and tickets each holder (user or agent with an id) has, across all projects.
+func (q *Queries) CountOpenByHolder(ctx context.Context) ([]CountOpenByHolderRow, error) {
+	rows, err := q.db.Query(ctx, countOpenByHolder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountOpenByHolderRow
+	for rows.Next() {
+		var i CountOpenByHolderRow
+		if err := rows.Scan(&i.AssigneeType, &i.AssigneeID, &i.OpenItems); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countOpenHeld = `-- name: CountOpenHeld :one
 select count(*) from entity e join project p on p.id = e.project_id
 where e.archetype in ('EPIC', 'TICKET') and e.status not in ('VERIFIED', 'DONE', 'DROPPED')
