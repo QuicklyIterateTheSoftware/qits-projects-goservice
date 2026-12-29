@@ -163,7 +163,7 @@ func TestAPersonAsksForANewConversation(t *testing.T) {
 	asked := first["request"].(map[string]any)
 	if first["sessionId"] != "s-1" || first["newConversationEvery"] != nil || first["nextDueAt"] != nil ||
 		asked["askedAt"] != "2026-12-27T08:00:00Z" || asked["askedBy"] == "" || asked["askedBy"] == "the schedule" ||
-		asked["waitsFor"] != nil || asked["waitsForText"] != "qits-workspaces has not said yet what it waits for" {
+		asked["waitsFor"] != nil || asked["waitsForText"] != "qits-workspaces has not said yet what it waits for" || asked["ended"] != false {
 		t.Fatal(first)
 	}
 	if e := l.stated(); e == nil || e.SessionID != "s-1" {
@@ -202,7 +202,8 @@ func TestTheNewConversationEndsTheRequest(t *testing.T) {
 		t.Fatal("the same conversation", f.openings())
 	}
 	l.noSession = true // between the two
-	if got := f.must(200, "GET", conversation, f.admin, nil)["request"].(map[string]any); got["waitsForText"] != "nothing: the old conversation has ended, and the new one begins" {
+	if got := f.must(200, "GET", conversation, f.admin, nil)["request"].(map[string]any); got["ended"] != true || got["waitsFor"] != nil ||
+		got["waitsForText"] != "nothing: the old conversation has ended, and the new one begins" {
 		t.Fatal(got)
 	}
 	f.svc.Pass(bg)

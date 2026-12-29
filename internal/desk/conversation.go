@@ -193,8 +193,9 @@ func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConvers
 	if row.EndSessionAskedBy != nil {
 		by = cmp.Or(work.Service{D: s.D}.Who(ctx, home.ID, *row.EndSessionAskedBy, "").String(), "somebody")
 	}
-	out.Request = &apigen.FrontDeskConversationRequest{AskedAt: *micros(&asked.AskedAt), AskedBy: by, Forced: asked.Force}
-	s.waitsFor(out.Request, asked, text(row.SessionID), agent, readable, text(out.NextHarnessRefusal))
+	ended, waits, inWords := waitsFor(asked, text(row.SessionID), agent, readable, text(out.NextHarnessRefusal))
+	out.Request = &apigen.FrontDeskConversationRequest{AskedAt: *micros(&asked.AskedAt), AskedBy: by, Forced: asked.Force,
+		Ended: ended, WaitsFor: waits, WaitsForText: inWords}
 	return out, nil
 }
 
@@ -215,29 +216,28 @@ func (s *Service) deskNow(ctx context.Context, home store.Project) (agent *works
 	return agent, true
 }
 
-// waitsFor says what the end of the desk's conversation session waits for, as
-// qits-workspaces says it of agent, and in words. refusal is why the chosen
-// harness cannot be used: then qits-workspaces is not asked.
-func (s *Service) waitsFor(r *apigen.FrontDeskConversationRequest, asked *workspaces.EndSession, session string,
-	agent *workspaces.RunningAgent, readable bool, refusal string) {
-	var code *string
+// waitsFor says whether the desk's conversation session has ended, and if not
+// what its end waits for: the code as qits-workspaces says it of agent, nil
+// when it did not say, and inWords, which is never empty. refusal is why the
+// chosen harness cannot be used: then qits-workspaces is not asked.
+func waitsFor(asked *workspaces.EndSession, session string, agent *workspaces.RunningAgent, readable bool,
+	refusal string) (ended bool, code *string, inWords string) {
 	if agent != nil {
 		code = optional(text(agent.EndSessionWaitsFor))
 	}
-	r.Ended = asked.Force && asked.SessionID != "" || // settleForced
-		code == nil && agent != nil && session != "" && text(agent.SessionID) != session
 	switch {
-	case r.Ended:
-		r.WaitsForText = itBegins
+	case asked.Force && asked.SessionID != "", // settleForced
+		code == nil && agent != nil && session != "" && text(agent.SessionID) != session:
+		return true, nil, itBegins
 	case refusal != "":
 		why := harnessNotUsable
-		r.WaitsFor, r.WaitsForText = &why, refusal
+		return false, &why, refusal
 	case !readable:
-		r.WaitsForText = cannotBeAsked
+		return false, nil, cannotBeAsked
 	case code == nil:
-		r.WaitsForText = notSaidYet
+		return false, nil, notSaidYet
 	default:
-		r.WaitsFor, r.WaitsForText = code, cmp.Or(waitsForText[*code], *code)
+		return false, code, cmp.Or(waitsForText[*code], *code)
 	}
 }
 
