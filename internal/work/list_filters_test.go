@@ -39,7 +39,7 @@ update entity set blocked = true, blocked_by = 'ada', blocked_reason = 'why' whe
 update entity set agent_waiting_since = timestamptz '2026-01-01', agent_waiting_on = case when number % 2 = 0 then 'CI' end
 where archetype = 'TICKET' and number % 11 = 0;
 
-update entity set assignee = ' ada ', assignee_type = 'USER' where number % 97 = 0;
+update entity set assignee = ' ada ', assignee_type = 'USER', assignee_id = '00000000-0000-0000-0000-0000000000aa' where number % 97 = 0;
 
 insert into entity_tag (entity_id, tag) select 'e-' || g, 'CONDITION' from generate_series(1524, 5023) g where g % 20 in (3, 17) and g % 3 = 0;
 

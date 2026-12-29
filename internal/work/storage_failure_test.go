@@ -257,12 +257,16 @@ func TestAReadThatFailsAnswersNoPartialItem(t *testing.T) {
 	f.ticket("alpha", "T")
 	f.must(200, "POST", "/work/alpha-3/comments", f.admin, map[string]any{"body": "hi"})
 	reads := []string{"/work/alpha-1", "/work/alpha-1/children", "/projects/alpha/work", "/work/" + str(feat, "qualifiedId"),
-		"/projects/alpha/work?order=priority"}
+		"/projects/alpha/work?order=priority", "/projects/alpha/work?archetype=TICKET", "/projects/alpha/work?unassigned=true"}
 	for _, table := range []string{"entity_acceptance_criterion", "entity_tag", "entity_membership", "work_need"} {
 		func() {
 			back := f.unreadable(table)
 			defer back()
 			for _, path := range reads {
+				if table == "entity_acceptance_criterion" && strings.HasPrefix(path, "/projects/") {
+					f.must(200, "GET", path, f.admin, nil) // no list row has criteria
+					continue
+				}
 				f.broken("GET", path, f.admin, nil)
 			}
 		}()
