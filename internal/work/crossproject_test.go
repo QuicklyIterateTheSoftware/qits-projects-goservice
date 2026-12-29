@@ -84,7 +84,7 @@ func TestWhatOneHoldsInEveryProject(t *testing.T) {
 		"?assigneeId=":                      noID,
 		"?assigneeId=fox":                   noID,
 		"?assigneeId=" + fox + "&active=no": "active must be true",
-		"?assigneeId=" + fox + "&order=age": "order must be priority",
+		"?assigneeId=" + fox + "&order=age": "order must be priority or tree",
 		"?assigneeId=" + fox + "&limit=201": "limit must be an integer from 1 to 200",
 		"?assigneeId=" + fox + "&status=x":  "Unknown status: x",
 	} {
