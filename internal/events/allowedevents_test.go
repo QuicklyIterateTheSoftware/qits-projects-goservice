@@ -41,14 +41,5 @@ func TestWhatMayGoOnQitsEvents(t *testing.T) {
 		events.NameIdeaArchived:    idea,
 		events.NameIdeaUnarchived:  idea,
 		events.NamePitchChanged:    {Kind: eventrule.Outcome, ActedOnBy: "a person in the UI builder, who looks at the new version", States: []string{"CREATED", "VERSION_ADDED", "ARCHIVED"}},
-		events.NameRefinementRoomChanged: {Kind: eventrule.Tolerated, ActedOnBy: "nobody but the open page of the room, which reads that part of it again",
-			States: []string{"ROOM", "SESSION", "CHAT", "DRAFT", "IMAGES", "DESIGNS"}},
-		events.NameNamedAgentStateChanged: {Kind: eventrule.Tolerated, ActedOnBy: "nobody but the agent's open dialog in the web app",
-			States: eventrule.ValuesOf(t, apigen, "NamedAgentState"),
-			Although: map[string]string{
-				"STARTING": "a state in between from before the rule: only the web app reads it",
-				"BUSY":     "a state in between from before the rule: only the web app reads it",
-				"IDLE":     "a state in between from before the rule: only the web app reads it",
-			}},
 	})
 }

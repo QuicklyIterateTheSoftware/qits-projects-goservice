@@ -49,6 +49,7 @@ type fixture struct {
 	q     *store.Queries
 	log   *logs
 	admin string
+	told  *testkit.Told // what an open page hears (follow)
 }
 
 // setup runs the service with the platform's project p-qits (slug qits); no Runner runs its

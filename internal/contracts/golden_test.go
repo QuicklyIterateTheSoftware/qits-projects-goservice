@@ -80,10 +80,6 @@ var served = []string{
 	"addImage", "getImage", "getImageContent", "deleteImage",
 }
 
-// offThread are the events this service publishes off the request, as the Java service did: when
-// one lands is not fixed, so the recordings leave them out.
-var offThread = map[string]bool{"RefinementRoomChanged": true, "NamedAgentStateChanged": true}
-
 // TestGoldenMasters keeps this service's golden masters current (golden-masters/, published as
 // qits-projects-goservice-golden-masters): each recorded request, as the recorded caller, against a
 // fresh backend in the interaction's provider state (states_test.go), the answer and the events it
@@ -112,9 +108,7 @@ func golden() contracts.GoldenOptions {
 		PublishedEvents: func() []contracts.PublishedEvent {
 			var out []contracts.PublishedEvent
 			for _, e := range current.env.Bus.Take() {
-				if !offThread[e.Name] {
-					out = append(out, contracts.PublishedEvent{Name: e.Name, Payload: e.Payload})
-				}
+				out = append(out, contracts.PublishedEvent{Name: e.Name, Payload: e.Payload})
 			}
 			return out
 		},

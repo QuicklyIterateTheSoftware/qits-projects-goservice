@@ -5150,8 +5150,9 @@ paths:
         present state is complete, {"kind":"ping"} every 25 seconds.
 
         Of a refinement room: {"kind":"room","id":"<room>/<part>","row":{...}} says that a part of the room
-        changed (row.kind: ROOM when it opened or went, SESSION, CHAT, DRAFT, IMAGES, DESIGNS), with the
-        fields of the event RefinementRoomChanged. No row comes before ready: read the room then. An item
+        changed (row.kind: ROOM when it opened or went, SESSION, CHAT, DRAFT, IMAGES, DESIGNS); row.workId and
+        row.qualifiedId name its item. Of the project's other rooms that the caller may read, only ROOM and
+        SESSION are told, for a list of them. No row comes before ready: read the room then. An item
         without a room can be followed, to hear that one opens.
 
         Of a named agent: {"kind":"agent","id":"<name>","row":{"agentName","state","commandId","sessionId"}}

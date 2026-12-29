@@ -109,7 +109,6 @@ var payloads = map[string]any{
 	events.NameEntityCommented: events.EntityCommented{}, events.NameIdeaCreated: events.IdeaChanged{},
 	events.NameIdeaUpdated: events.IdeaChanged{}, events.NameIdeaArchived: events.IdeaChanged{},
 	events.NameIdeaUnarchived: events.IdeaChanged{}, events.NamePitchChanged: events.PitchChanged{},
-	events.NameRefinementRoomChanged: events.RefinementRoomChanged{}, events.NameNamedAgentStateChanged: events.NamedAgentStateChanged{},
 }
 
 // read are the events of qits-release this service only reads.

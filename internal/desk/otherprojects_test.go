@@ -254,12 +254,6 @@ func TestTheDoorsOfAnotherProjectReachTheOneDesk(t *testing.T) {
 	if f.left("p-beta") != 0 {
 		t.Fatal("beta has rows of its own")
 	}
-	waitFor(t, "the UI builder is announced", func() bool { return len(f.announced()) > 0 })
-	for _, e := range f.announced() {
-		if e["projectId"] != "qits" {
-			t.Fatal(e)
-		}
-	}
 	// An agent of beta reads them there, and may not act; one of another project does neither.
 	of := func(project string) string {
 		return f.env.Idp.MintClaims(t, map[string]any{"project": project, "context_kind": "workspace"}, "qits:agent")

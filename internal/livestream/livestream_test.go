@@ -5,13 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"qits.wohlben.eu/qits-integrations-golib/live"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
+	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 )
@@ -138,10 +141,52 @@ func TestARoomIsFollowed(t *testing.T) {
 		for f.next(s).ID != "1/DRAFT" {
 		}
 	}
-	// The other item's stream heard none of it: its own room is the first it tells of.
+	// The other item's stream, for its list of the project's rooms, heard that the room is there, and not of its draft.
 	f.must(200, "POST", "/work/alpha-2/refinement", f.admin, nil)
-	if m := f.next(other); m.Row["workId"] != "u" {
-		t.Fatal("told of another item's room", m)
+	var kinds []any
+	m = f.next(other)
+	for ; m.Row["workId"] != "u"; m = f.next(other) {
+		kinds = append(kinds, m.Row["kind"])
+	}
+	if !slices.Contains(kinds, any("ROOM")) || slices.Contains(kinds, any("DRAFT")) {
+		t.Fatal("told of another item's room", kinds)
+	}
+}
+
+// Of the other rooms a page hears what a list of them shows, in its project and as far as its caller may read them.
+func TestTheOtherRoomsOfTheProject(t *testing.T) {
+	qualified := "alpha-2"
+	row := func(change func(r *refinement.RoomChange)) live.Frame {
+		r := refinement.RoomChange{ProjectID: "alpha", WorkID: "u", QualifiedID: &qualified, Kind: "ROOM"}
+		change(&r)
+		return live.Frame{Kind: refinement.LiveKind, Scope: r.WorkID, Row: r}
+	}
+	f := setup(t)
+	followed := refinement.Followed{Item: "t", Project: "alpha"}
+	anybody := caller.Caller{}
+	for name, c := range map[string]struct {
+		change func(r *refinement.RoomChange)
+		want   bool
+	}{
+		"it opened or went":         {func(*refinement.RoomChange) {}, true},
+		"its session":               {func(r *refinement.RoomChange) { r.Kind = "SESSION" }, true},
+		"its draft":                 {func(r *refinement.RoomChange) { r.Kind = "DRAFT" }, false},
+		"its chat":                  {func(r *refinement.RoomChange) { r.Kind = "CHAT" }, false},
+		"a room of another project": {func(r *refinement.RoomChange) { r.ProjectID = "beta" }, false},
+		"the item's own draft":      {func(r *refinement.RoomChange) { r.WorkID, r.Kind = "t", "DRAFT" }, true},
+	} {
+		if got := followed.Sees(anybody, row(c.change)); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	// A caller bound to one item hears of its own room alone.
+	bound := f.open("refinement=alpha-1", f.token(map[string]any{"project": "p-alpha", "entity": "t"}, "qits:agent"))
+	for f.next(bound).Kind != "ready" {
+	}
+	f.must(200, "POST", "/work/alpha-2/refinement", f.admin, nil)
+	f.must(200, "POST", "/work/alpha-1/refinement", f.admin, nil)
+	if m := f.next(bound); m.Row["workId"] != "t" {
+		t.Fatal("told of a room it may not read", m)
 	}
 }
 
