@@ -166,13 +166,13 @@ func TestGuide(t *testing.T) {
 	}
 	rolls := GuideRollouts()
 	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 13 || len(rolls[2].Previous) != 3 ||
-		len(rolls[3].Previous) != 29 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 13 ||
+		len(rolls[3].Previous) != 30 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 13 ||
 		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 8 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
 	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5425_DESK_GUIDE",
-		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_5771_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5771_PREVIOUS_PROJECT_AGENT_GUIDE",
+		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_5677_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5771_PREVIOUS_PROJECT_AGENT_GUIDE",
 		"QITS_5771_PREVIOUS_ADHOC_GUIDE"} {
 		last, now := rolls[i].Previous, forms("DevelopmentGuideDefaults", name)
 		if last[len(last)-1] != now[len(now)-1] {
@@ -253,7 +253,10 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 	for key, say := range map[string][]string{
 		FlowKey: {"## When a person has to act", "qits work create --archetype issue", "File the issue before you set a need on the item",
 			"## Keep what you know on the item", "## VERIFIED releases what is left", "never for a person's\napproval",
-			"- It can: a fresh subagent checks that part again.", "changed and why it needs none.\n\nWhen in doubt, check."},
+			"- It can: a fresh subagent checks that part again.", "changed and why it needs none.\n\nWhen in doubt, check.",
+			"Make a trial ticket on the live board only when no other way shows the behaviour",
+			"assign it to yourself at creation (`\"assignee\"` in `qits work create`, or",
+			"drop it (`DROPPED`) when the check is done, if it is still open."},
 		GuideKey("project-agent"): {"## When an item cannot go on", "Other agents may work in the same container",
 			`{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}`},
 		GuideKey("adhoc"): {"does not tell how it was built", "The desk\n  closes an epic."},
