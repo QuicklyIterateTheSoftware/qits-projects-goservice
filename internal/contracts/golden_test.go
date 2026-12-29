@@ -78,6 +78,8 @@ var served = []string{
 	"listOrphanedWork",
 	// qits-5417: the work of all projects.
 	"listWork",
+	// qits-5892: the orphaned work and the wrapper closings of all projects.
+	"listAllOrphanedWork", "listAllWrapperClosings",
 	// qits-5210: the image store.
 	"addImage", "getImage", "getImageContent", "deleteImage",
 }

@@ -160,6 +160,7 @@ var Routes = []Route{
 	op(apigen.OpGetWork, Admin, AdminAgent, DeskAdmin, Agent, System, CIRun),
 	op(apigen.OpCreateWork, Admin, AdminAgent, DeskAdmin, Agent, System, Desk),
 	op(apigen.OpListWork, Admin, AdminAgent, DeskAdmin, System, Agent),
+	op(apigen.OpListAllOrphanedWork, Admin, AdminAgent, DeskAdmin, System, Agent),
 	op(apigen.OpPutWork, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpPatchWork, Admin, AdminAgent, DeskAdmin, Agent, System),
 	op(apigen.OpReprioritizeWork, Admin, AdminAgent, DeskAdmin, Agent, System),
@@ -279,4 +280,5 @@ var Routes = []Route{
 	// WrapperClosingsController (qits-3873): where each VERIFIED ticket's wrapper
 	// closing stands, read off the close rules and qits-release's ledger.
 	op(apigen.OpListWrapperClosings, Admin, AdminAgent, DeskAdmin, System, Agent),
+	op(apigen.OpListAllWrapperClosings, Admin, AdminAgent, DeskAdmin, System, Agent),
 }

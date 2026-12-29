@@ -52,8 +52,8 @@ func TestWorkWithoutADatabase(t *testing.T) {
 		"list of some": func() error { p := "p"; _, _, err := s.list(gone, &p, listQuery{archetype: &r.Archetype}); return err }(),
 		"list of all":  func() error { _, _, err := s.list(gone, nil, listQuery{archetype: &r.Archetype}); return err }(),
 		"briefs":       func() error { _, err := s.briefs(gone, "p", []string{"e"}); return err }(),
-		"treeOrder":    func() error { _, err := s.treeOrder(gone, "p"); return err }(),
-		"treeKeys":     func() error { _, err := s.treeKeys(gone, "p", true); return err }(),
+		"treeOrder":    func() error { _, err := s.treeOrder(gone, []string{"p"}); return err }(),
+		"treeKeys":     func() error { _, err := s.treeKeys(gone, []string{"p"}, true); return err }(),
 		"whole":        func() error { _, err := s.whole(gone, []*row{r}); return err }(),
 		"descendants":  func() error { _, err := descendants(gone, q, "e"); return err }(),
 		"holding": func() error {
@@ -78,7 +78,7 @@ func TestWorkWithoutADatabase(t *testing.T) {
 		"comments":      func() error { _, err := s.comments(gone, admin, e); return err }(),
 		"reportWaiting": s.reportWaiting(gone, "e", true, waitingFrame{Waiting: json.RawMessage("true")}),
 		"closings":      func() error { _, err := s.wrapperClosings(gone, "p"); return err }(),
-		"projectNeeds":  func() error { _, err := projectNeeds(gone, q, "p"); return err }(),
+		"projectNeeds":  func() error { _, err := projectNeeds(gone, q, []string{"p"}); return err }(),
 		"markImplement": func() error {
 			_, err := s.markImplementing(gone, &row{Entity: e, Parent: ptr("f")}, &e, time.Now(), nil)
 			return err

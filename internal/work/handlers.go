@@ -134,15 +134,15 @@ func (s Service) createWorkChild(ctx context.Context, call apigen.CreateWorkChil
 
 func (s Service) listProjectWork(ctx context.Context, call apigen.ListProjectWorkCall) (none apigen.ListProjectWorkAnswer, _ error) {
 	project := call.Project()
-	list, err := s.listed(ctx, &project)
+	list, err := s.listed(ctx, &project, nil)
 	if err != nil {
 		return none, err
 	}
 	return apigen.ListProjectWork200(list), nil
 }
 
-func (s Service) listWork(ctx context.Context, _ apigen.ListWorkCall) (none apigen.ListWorkAnswer, _ error) {
-	list, err := s.listed(ctx, nil)
+func (s Service) listWork(ctx context.Context, call apigen.ListWorkCall) (none apigen.ListWorkAnswer, _ error) {
+	list, err := s.listed(ctx, nil, call.Project())
 	if err != nil {
 		return none, err
 	}
@@ -150,15 +150,16 @@ func (s Service) listWork(ctx context.Context, _ apigen.ListWorkCall) (none apig
 }
 
 // listed is the list the request's query asks for, of the project or, when it
-// is nil, of all.
-func (s Service) listed(ctx context.Context, project *string) (none apigen.WorkList, _ error) {
+// is nil, of those named, or of all when none is.
+func (s Service) listed(ctx context.Context, project *string, named []string) (none apigen.WorkList, _ error) {
 	lq := listQuery{
 		archetype: app.QueryText(ctx, "archetype"), status: app.QueryText(ctx, "status"), parent: app.QueryText(ctx, "parent"),
 		outcome: app.QueryText(ctx, "outcome"), supersededBy: app.QueryText(ctx, "supersededBy"), tag: app.QueryText(ctx, "tag"),
 		assignee: app.QueryText(ctx, "assignee"), assigneeID: app.QueryText(ctx, wireAssigneeID), unassigned: app.QueryText(ctx, "unassigned"), active: app.QueryText(ctx, "active"),
 		order: app.QueryText(ctx, "order"), limit: app.QueryText(ctx, "limit"), errorIssue: app.QueryText(ctx, "errorIssue"),
+		projects: named,
 	}
-	if project == nil && blank(lq.archetype) && blank(lq.status) && lq.assigneeID == nil {
+	if project == nil && deref(lq.order) != orderTree && blank(lq.archetype) && blank(lq.status) && lq.assigneeID == nil {
 		return none, badRequest("the work of all projects needs at least one of archetype, status and assigneeId")
 	}
 	release, err := listBuilds.acquire(ctx)
@@ -206,6 +207,14 @@ func (s Service) listWrapperClosings(ctx context.Context, call apigen.ListWrappe
 	return apigen.ListWrapperClosings200(out), nil
 }
 
+func (s Service) listAllWrapperClosings(ctx context.Context, call apigen.ListAllWrapperClosingsCall) (none apigen.ListAllWrapperClosingsAnswer, _ error) {
+	out, err := s.closingsAcross(ctx, call.Project())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListAllWrapperClosings200(out), nil
+}
+
 func (s Service) listProjectWorkBriefs(ctx context.Context, call apigen.ListProjectWorkBriefsCall) (none apigen.ListProjectWorkBriefsAnswer, _ error) {
 	out, err := s.briefs(ctx, call.Project(), call.ID())
 	if err != nil {
@@ -220,6 +229,14 @@ func (s Service) listOrphanedWork(ctx context.Context, call apigen.ListOrphanedW
 		return none, err
 	}
 	return apigen.ListOrphanedWork200(apigen.OrphanedWorkList{Entities: out}), nil
+}
+
+func (s Service) listAllOrphanedWork(ctx context.Context, call apigen.ListAllOrphanedWorkCall) (none apigen.ListAllOrphanedWorkAnswer, _ error) {
+	out, err := s.orphanedAcross(ctx, call.Project())
+	if err != nil {
+		return none, err
+	}
+	return apigen.ListAllOrphanedWork200(apigen.OrphanedWorkList{Entities: out}), nil
 }
 
 func (s Service) getWorkQueue(ctx context.Context, _ apigen.GetWorkQueueCall) (none apigen.GetWorkQueueAnswer, _ error) {

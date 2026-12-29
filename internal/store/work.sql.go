@@ -1431,8 +1431,9 @@ from entity
 where ($3::text is null or archetype = $3::text)
     and ($4::text is null or status = $4::text)
     and ($5::uuid is null or assignee_id = $5::uuid)
+    and ($6::text[] is null or project_id = any($6::text[]))
     and exists (select 1 from project p where p.id = entity.project_id)
-order by created_at desc, id desc limit $6::bigint
+order by created_at desc, id desc limit $7::bigint
 `
 
 type ListEntityRowsParams struct {
@@ -1441,6 +1442,7 @@ type ListEntityRowsParams struct {
 	Archetype  *string
 	Status     *string
 	AssigneeID *string
+	Projects   []string
 	Most       *int64
 }
 
@@ -1496,6 +1498,7 @@ func (q *Queries) ListEntityRows(ctx context.Context, arg ListEntityRowsParams) 
 		arg.Archetype,
 		arg.Status,
 		arg.AssigneeID,
+		arg.Projects,
 		arg.Most,
 	)
 	if err != nil {
@@ -1570,8 +1573,9 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
 from entity
 where archetype = $3 and status = $4
     and ($5::uuid is null or assignee_id = $5::uuid)
+    and ($6::text[] is null or project_id = any($6::text[]))
     and exists (select 1 from project p where p.id = entity.project_id)
-order by created_at desc, id desc limit $6::bigint
+order by created_at desc, id desc limit $7::bigint
 `
 
 type ListEntityRowsByStatusParams struct {
@@ -1580,6 +1584,7 @@ type ListEntityRowsByStatusParams struct {
 	Archetype  string
 	Status     string
 	AssigneeID *string
+	Projects   []string
 	Most       *int64
 }
 
@@ -1627,7 +1632,7 @@ type ListEntityRowsByStatusRow struct {
 	CreatedByWorkID      *string
 }
 
-// The rows of ListProjectEntityRows of every project with this archetype and
+// The rows of ListProjectEntityRows of every project, or of these, with this archetype and
 // status (qits-5417), newest first, at most @most. The app asks for the open issues on every
 // page: plain equality, so that a generic plan too finds them by the index.
 // What a deleted project left behind is not among them.
@@ -1638,6 +1643,7 @@ func (q *Queries) ListEntityRowsByStatus(ctx context.Context, arg ListEntityRows
 		arg.Archetype,
 		arg.Status,
 		arg.AssigneeID,
+		arg.Projects,
 		arg.Most,
 	)
 	if err != nil {
@@ -2401,7 +2407,7 @@ select e.id, e.project_id, e.archetype, e.number, e.status, e.blocked, e.agent_w
     e.ticket_type, e.assignee, e.assignee_id, e.superseded_by_entity_id, e.outcome, e.error_issue, e.priority, e.created_at,
     m.parent_id, m.position
 from entity e left join entity_membership m on m.child_id = e.id
-where e.project_id = $1 order by e.created_at, e.id
+where e.project_id = any($1::text[]) order by e.created_at, e.id
 `
 
 type ListProjectEntityKeysRow struct {
@@ -2425,10 +2431,10 @@ type ListProjectEntityKeysRow struct {
 	Position             *int32
 }
 
-// What the filters, the backlog order and the tree of a project's list read of
-// its items (qits-5573), so that only the items answered are read whole.
-func (q *Queries) ListProjectEntityKeys(ctx context.Context, projectID string) ([]ListProjectEntityKeysRow, error) {
-	rows, err := q.db.Query(ctx, listProjectEntityKeys, projectID)
+// What the filters, the backlog order and the tree of a list of these projects read
+// of their items (qits-5573, qits-5892), so that only the items answered are read whole.
+func (q *Queries) ListProjectEntityKeys(ctx context.Context, projects []string) ([]ListProjectEntityKeysRow, error) {
+	rows, err := q.db.Query(ctx, listProjectEntityKeys, projects)
 	if err != nil {
 		return nil, err
 	}
@@ -2475,13 +2481,13 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
     related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
     created_by_agent_id, created_by_work_id
-from entity where project_id = $3 order by created_at, id
+from entity where project_id = any($3::text[]) order by created_at, id
 `
 
 type ListProjectEntityRowsParams struct {
 	Excerpted []string
 	Lead      int32
-	ProjectID string
+	Projects  []string
 }
 
 type ListProjectEntityRowsRow struct {
@@ -2528,12 +2534,12 @@ type ListProjectEntityRowsRow struct {
 	CreatedByWorkID      *string
 }
 
-// ListProjectEntities as the list of a project reads it (qits-5108): the
+// ListProjectEntities of these projects as a list reads it (qits-5108): the
 // description only of the archetypes it excerpts (empty for the others), and
 // of it only the first @lead characters the excerpt reads. A SQL_ASCII
 // database counts bytes, so there it is the bytes they can take.
 func (q *Queries) ListProjectEntityRows(ctx context.Context, arg ListProjectEntityRowsParams) ([]ListProjectEntityRowsRow, error) {
-	rows, err := q.db.Query(ctx, listProjectEntityRows, arg.Excerpted, arg.Lead, arg.ProjectID)
+	rows, err := q.db.Query(ctx, listProjectEntityRows, arg.Excerpted, arg.Lead, arg.Projects)
 	if err != nil {
 		return nil, err
 	}
@@ -2601,7 +2607,7 @@ from work_need n
 join entity w on w.id = n.entity_id
 join entity e on e.id = n.needed_entity_id
 left join project p on p.id = e.project_id
-where w.project_id = $1
+where w.project_id = any($1::text[])
 order by n.created_at, n.needed_entity_id
 `
 
@@ -2618,9 +2624,9 @@ type ListProjectNeedsRow struct {
 	ProjectSlug    string
 }
 
-// ListNeedsOf for all items of one project.
-func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]ListProjectNeedsRow, error) {
-	rows, err := q.db.Query(ctx, listProjectNeeds, projectID)
+// ListNeedsOf for all items of these projects.
+func (q *Queries) ListProjectNeeds(ctx context.Context, projects []string) ([]ListProjectNeedsRow, error) {
+	rows, err := q.db.Query(ctx, listProjectNeeds, projects)
 	if err != nil {
 		return nil, err
 	}
@@ -2652,11 +2658,11 @@ func (q *Queries) ListProjectNeeds(ctx context.Context, projectID string) ([]Lis
 
 const listProjectOutsideNeeds = `-- name: ListProjectOutsideNeeds :many
 select n.entity_id, n.key, n.kind, n.release_request, n.follows, n.project_id, n.project_slug, n.repository_id, n.repository, n.branch, n.due_at, n.state, n.current_status, n.reason, n.created_at, n.changed_at, n.told_at from work_need_outside n join entity w on w.id = n.entity_id
-where w.project_id = $1 order by n.created_at, n.key
+where w.project_id = any($1::text[]) order by n.created_at, n.key
 `
 
-func (q *Queries) ListProjectOutsideNeeds(ctx context.Context, projectID string) ([]WorkNeedOutside, error) {
-	rows, err := q.db.Query(ctx, listProjectOutsideNeeds, projectID)
+func (q *Queries) ListProjectOutsideNeeds(ctx context.Context, projects []string) ([]WorkNeedOutside, error) {
+	rows, err := q.db.Query(ctx, listProjectOutsideNeeds, projects)
 	if err != nil {
 		return nil, err
 	}

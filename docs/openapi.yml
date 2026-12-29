@@ -9082,13 +9082,14 @@ paths:
     get:
       summary: List the work of all projects
       description: "The rows of GET /projects/api/projects/{project}/work of every\
-        \ project, flat and newest first; projectSlug names the project of each. It\
-        \ needs at least one of archetype, status and assigneeId: the work of all\
-        \ projects is never answered whole. The other filters and order are those\
+        \ project, or of those that project names, flat and newest first; projectSlug names the project of each. It\
+        \ needs at least one of archetype, status and assigneeId, or order=tree. The other filters and order are those\
         \ of one project's list. It answers at most limit items, 200 without one:\
         \ the first after filtering and ordering, and truncated says that it left some out. With assigneeId and without limit it answers all, also\
         \ those at an end: qits-workspaces settles an agent's claims by this list, and what it leaves out\
-        \ loses its push right. Every role that may read one project's work\
+        \ loses its push right. With order=tree it is the list of one project over these projects together:\
+        \ each root oldest first, its descendants depth-first in position order, and all of them unless\
+        \ limit is given. Every role that may read one project's work\
         \ may read all."
       operationId: listWork
       parameters:
@@ -9122,7 +9123,7 @@ paths:
         name: errorIssue
         in: query
       - description: "At most this many items (1 to 200, by default 200, and all with\
-          \ assigneeId), the first after filtering and ordering."
+          \ assigneeId or order=tree), the first after filtering and ordering."
         schema:
           maximum: 200
           minimum: 1
@@ -9130,11 +9131,13 @@ paths:
         name: limit
         in: query
       - description: "priority: the backlog order instead of newest first — bugs first,\
-          \ then priority (highest first), then oldest by createdAt, then id."
+          \ then priority (highest first), then oldest by createdAt, then id. tree: the order of one\
+          \ project's list, over the projects together."
         schema:
           type: string
           enum:
           - priority
+          - tree
         name: order
         in: query
       - description: "Only the DROPPED items closed with this outcome: DUPLICATE,\
@@ -9148,6 +9151,14 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Only the work of these projects, each its slug, its name or its id; repeat the\
+          \ parameter for more than one. Without it, of all."
+        name: project
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
       - name: status
         in: query
         schema:
@@ -9180,14 +9191,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkList"
         "400":
-          description: "None of archetype, status and assigneeId, or a value the list\
+          description: "None of archetype, status, assigneeId and order=tree, a blank project, or a value the list\
             \ of one project refuses too"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Refusal"
         "404":
-          description: "No such parent, or no such supersededBy entity"
+          description: "No such project, no such parent, or no such supersededBy entity"
           content:
             application/json:
               schema:
@@ -9196,6 +9207,12 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "409":
+          description: "A project's name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Work Controller
       security:
@@ -9285,6 +9302,134 @@ paths:
         - qits:agent
         - qits:system
         - qits:desk
+  /projects/api/work/orphaned:
+    get:
+      summary: The work of all projects whose holder is gone
+      description: "The items of GET /projects/api/projects/{project}/work/orphaned of every project, or of those
+        that project names, the newest change first; projectSlug names the project of each. Items that changed at the same
+        time come by project, then the newest number first. When it is not known of one project which work is orphaned,
+        the answer is a 503 that names the system, never a shorter list."
+      operationId: listAllOrphanedWork
+      parameters:
+      - description: "Only the work of these projects, each its slug, its name or its id; repeat the\
+          \ parameter for more than one. Without it, of all."
+        name: project
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          description: "The orphaned items, the newest change first; empty when there are none"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrphanedWorkList"
+        "400":
+          description: "A blank project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project, also when others that are named exist"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "409":
+          description: "A project's name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-idp, qits-workspaces or qits-release does not answer, so it is not known which work
+            is orphaned"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
+  /projects/api/wrapper-closings:
+    get:
+      summary: Where each VERIFIED ticket's wrapper closing stands, of all projects
+      description: "The rows of GET /projects/api/projects/{project}/wrapper-closings of every project, or of those
+        that project names, by the project's slug and then the ticket's number. When qits-release cannot be read for one
+        of them, the whole answer is a 502."
+      operationId: listAllWrapperClosings
+      parameters:
+      - description: "Only the work of these projects, each its slug, its name or its id; repeat the\
+          \ parameter for more than one. Without it, of all."
+        name: project
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrapperClosings"
+        "400":
+          description: "A blank project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project, also when others that are named exist"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "409":
+          description: "A project's name names several"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: "qits-release or the git host could not be read"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "A service this one needs is not there"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Wrapper Closings Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:system
+        - qits:agent
   /projects/api/work/archetypes:
     get:
       summary: "The archetype registry: properties, lifecycles, legal moves and phases"

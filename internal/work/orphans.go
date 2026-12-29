@@ -85,26 +85,63 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 	if err != nil {
 		return nil, err
 	}
+	out, _, err := s.orphanedIn(ctx, p)
+	return out, err
+}
+
+// orphanedAcross is GET /work/orphaned: orphaned of each project named, or of
+// all, the newest change first; of one time by project, as each has them. What
+// one project cannot tell, the whole cannot.
+func (s Service) orphanedAcross(ctx context.Context, named []string) ([]Orphan, error) {
+	projects, err := s.projectsNamed(ctx, named)
+	if err != nil {
+		return nil, err
+	}
+	type changed struct {
+		orphan Orphan
+		at     time.Time
+	}
+	var all []changed
+	for _, p := range projects {
+		of, gone, err := s.orphanedIn(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		for i, o := range of {
+			all = append(all, changed{o, gone[i].UpdatedAt})
+		}
+	}
+	slices.SortStableFunc(all, func(a, b changed) int { return b.at.Compare(a.at) })
+	out := make([]Orphan, len(all))
+	for i, c := range all {
+		out[i] = c.orphan
+	}
+	return out, nil
+}
+
+// orphanedIn are the project's orphaned items, the newest change first, and the
+// entity of each.
+func (s Service) orphanedIn(ctx context.Context, p store.Project) ([]Orphan, []store.Entity, error) {
 	gone, err := s.orphans(ctx, p)
 	var down *assignees.Unavailable
 	switch {
 	case ctx.Err() != nil:
-		return nil, ctx.Err()
+		return nil, nil, ctx.Err()
 	case errors.As(err, &down):
 		s.D.Log.Warn("the orphaned work of a project is not known", "project", p.Slug, "system", down.System, "error", down.Err)
-		return nil, &app.HTTPError{Status: http.StatusServiceUnavailable,
+		return nil, nil, &app.HTTPError{Status: http.StatusServiceUnavailable,
 			Message: down.Why() + ", so it is not known which work is orphaned. Try again."}
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	}
 	out := []Orphan{}
 	if len(gone) == 0 {
-		return out, nil
+		return out, gone, nil
 	}
 	q := s.q()
 	rows, err := attach(ctx, q, gone)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ids := make([]string, len(gone))
 	for i, e := range gone {
@@ -112,11 +149,11 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 	}
 	needs, err := needsOf(ctx, q, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	kept, err := q.ListOrphanedWork(ctx, p.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	since := map[string]store.OrphanedWork{}
 	for _, k := range kept {
@@ -142,7 +179,7 @@ func (s Service) orphaned(ctx context.Context, project string) ([]Orphan, error)
 		}
 		out = append(out, o)
 	}
-	return out, nil
+	return out, gone, nil
 }
 
 func orphanOf(s Summary) Orphan {

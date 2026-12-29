@@ -63,7 +63,7 @@ func (a API) ListProjectWork(ctx context.Context, call apigen.ListProjectWorkCal
 
 // ListWork answers GET /projects/api/work.
 func (a API) ListWork(ctx context.Context, call apigen.ListWorkCall) (apigen.ListWorkAnswer, error) {
-	return app.Refusals[apigen.ListWorkAnswer]{400: apigen.ListWork400, 404: apigen.ListWork404}.Of(a.listWork(ctx, call))
+	return app.Refusals[apigen.ListWorkAnswer]{400: apigen.ListWork400, 404: apigen.ListWork404, 409: apigen.ListWork409}.Of(a.listWork(ctx, call))
 }
 
 // ListWrapperClosings answers GET /projects/api/projects/{project}/wrapper-closings.
@@ -214,4 +214,14 @@ func (a API) InlineWorkDossierAsset(ctx context.Context, call apigen.InlineWorkD
 // ListWorkDossierAssets answers GET /projects/api/work/{qualifiedId}/dossier-assets.
 func (a API) ListWorkDossierAssets(ctx context.Context, call apigen.ListWorkDossierAssetsCall) (apigen.ListWorkDossierAssetsAnswer, error) {
 	return app.Refusals[apigen.ListWorkDossierAssetsAnswer]{404: apigen.ListWorkDossierAssets404}.Of(a.listWorkDossierAssets(ctx, call))
+}
+
+// ListAllOrphanedWork answers GET /projects/api/work/orphaned.
+func (a API) ListAllOrphanedWork(ctx context.Context, call apigen.ListAllOrphanedWorkCall) (apigen.ListAllOrphanedWorkAnswer, error) {
+	return app.Refusals[apigen.ListAllOrphanedWorkAnswer]{400: apigen.ListAllOrphanedWork400, 404: apigen.ListAllOrphanedWork404, 409: apigen.ListAllOrphanedWork409, 503: apigen.ListAllOrphanedWork503}.Of(a.listAllOrphanedWork(ctx, call))
+}
+
+// ListAllWrapperClosings answers GET /projects/api/wrapper-closings.
+func (a API) ListAllWrapperClosings(ctx context.Context, call apigen.ListAllWrapperClosingsCall) (apigen.ListAllWrapperClosingsAnswer, error) {
+	return app.Refusals[apigen.ListAllWrapperClosingsAnswer]{400: apigen.ListAllWrapperClosings400, 404: apigen.ListAllWrapperClosings404, 409: apigen.ListAllWrapperClosings409, 502: apigen.ListAllWrapperClosings502, 503: apigen.ListAllWrapperClosings503}.Of(a.listAllWrapperClosings(ctx, call))
 }

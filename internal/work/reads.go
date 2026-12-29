@@ -1,6 +1,7 @@
 package work
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -128,7 +129,11 @@ type listQuery struct {
 	archetype, status, parent, outcome, supersededBy, tag, assignee *string
 	assigneeID                                                      *string
 	unassigned, active, order, limit, errorIssue                    *string
+	projects                                                        []string // of GET /work: the projects it names
 }
+
+// orderTree is the order of GET /work that answers as a project's list does.
+const orderTree = "tree"
 
 func blank(s *string) bool { return s == nil || strings.TrimSpace(*s) == "" }
 
@@ -145,9 +150,10 @@ func flag(name string, v *string) (bool, error) {
 const maxListLimit = 200
 
 // list is GET /projects/{project}/work (Java WorkEntityDoors.list) and, without
-// a project, GET /work: the same rows of every project, newest first, at most
-// maxListLimit unless they are all that one user or agent holds. cut says that
-// the limit left matching rows out.
+// a project, GET /work: the same rows of every project, or of those that lq
+// names, newest first, at most maxListLimit unless they are all that one user or
+// agent holds. With orderTree it is the list of these projects as if they were
+// one: in tree order and whole. cut says that the limit left matching rows out.
 func (s Service) list(ctx context.Context, project *string, lq listQuery) (out []Summary, cut bool, _ error) {
 	if lq.errorIssue != nil && !errorIssueShape.MatchString(*lq.errorIssue) {
 		return nil, false, badRequest(errorIssueMalformed(*lq.errorIssue))
@@ -178,8 +184,17 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 	if err != nil {
 		return nil, false, err
 	}
-	if lq.order != nil && *lq.order != "priority" {
-		return nil, false, badRequest("order must be priority")
+	tree := project != nil
+	if lq.order != nil {
+		switch {
+		case project == nil && *lq.order == orderTree:
+			tree, lq.order = true, nil
+		case *lq.order == "priority":
+		case project == nil:
+			return nil, false, badRequest("order must be priority or tree")
+		default:
+			return nil, false, badRequest("order must be priority")
+		}
 	}
 	limit := 0
 	if lq.limit != nil {
@@ -220,10 +235,20 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 		}
 		closedAs = o
 	}
-	var p store.Project
+	named := lq.projects
 	if project != nil {
-		if p, err = s.resolveProject(ctx, *project); err != nil {
+		named = []string{*project}
+	}
+	var chosen []string // the ids of the projects; none for all, unless in tree order
+	slugs := map[string]string{}
+	if tree || len(named) > 0 {
+		projects, err := s.projectsNamed(ctx, named)
+		if err != nil {
 			return nil, false, err
+		}
+		for _, p := range projects {
+			chosen = append(chosen, p.ID)
+			slugs[p.ID] = p.Slug
 		}
 	}
 	parentID, successorID := "", ""
@@ -242,15 +267,14 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 		successorID = e.ID
 	}
 	var rows []*row
-	slugs := map[string]string{p.ID: p.Slug}
-	// A project's list with a filter or a limit reads only what these and the
+	// A list in tree order with a filter or a limit reads only what these and the
 	// order need of every item, and the items it answers whole at the end.
-	narrow := project != nil && (kind != "" || word != "" || parentID != "" || closedAs != "" || successorID != "" || tag != "" ||
+	narrow := tree && (kind != "" || word != "" || parentID != "" || closedAs != "" || successorID != "" || tag != "" ||
 		lq.errorIssue != nil || holder != "" || holderID != "" || takeable || activeOnly || limit > 0)
 	if narrow {
-		rows, err = s.treeKeys(ctx, p.ID, tag != "" || takeable)
-	} else if project != nil {
-		rows, err = s.treeOrder(ctx, p.ID)
+		rows, err = s.treeKeys(ctx, chosen, tag != "" || takeable)
+	} else if tree {
+		rows, err = s.treeOrder(ctx, chosen)
 	} else {
 		if limit == 0 && holderID == "" {
 			limit = maxListLimit
@@ -262,16 +286,16 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 			n := int64(limit) + 1 // one more tells that the list was cut
 			most = &n
 		}
-		rows, slugs, err = s.acrossProjects(ctx, kind, word, holderID, most)
+		rows, slugs, err = s.acrossProjects(ctx, chosen, kind, word, holderID, most)
 	}
 	if err != nil {
 		return nil, false, err
 	}
 	needs := map[string][]need{}
-	early := takeable || project != nil && !narrow // the filter needs them, or every row does
+	early := takeable || tree && !narrow // the filter needs them, or every row does
 	if early && len(rows) > 0 {
-		if project != nil {
-			needs, err = projectNeeds(ctx, s.q(), p.ID)
+		if tree {
+			needs, err = projectNeeds(ctx, s.q(), chosen)
 		} else {
 			needs, err = needsOf(ctx, s.q(), idsOf(rows))
 		}
@@ -329,6 +353,29 @@ func (s Service) list(ctx context.Context, project *string, lq listQuery) (out [
 	return out, cut, nil
 }
 
+// projectsNamed are the projects that named names, each once, or all of them
+// when it names none; by slug.
+func (s Service) projectsNamed(ctx context.Context, named []string) ([]store.Project, error) {
+	if len(named) == 0 {
+		return s.q().ListProjects(ctx)
+	}
+	var out []store.Project
+	for _, n := range named {
+		if blank(&n) {
+			return nil, badRequest("project must not be blank")
+		}
+		p, err := s.resolveProject(ctx, n)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(out, func(o store.Project) bool { return o.ID == p.ID }) {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.Project) int { return cmp.Or(cmp.Compare(a.Slug, b.Slug), cmp.Compare(a.ID, b.ID)) })
+	return out, nil
+}
+
 // isTakeable is Java Takeable: open, unassigned, unblocked, untagged epics
 // and tickets whose needs are met. It reads what the row's summary would
 // answer as blocked and unmet without building the summary.
@@ -357,13 +404,14 @@ func backlogLess(a, b *row) bool {
 	return a.ID < b.ID
 }
 
-// treeOrder is the project's rows: each root oldest first, followed depth
-// first by its descendants in position order; orphans last. They are list
+// treeOrder is the rows of these projects together: each root oldest first,
+// roots of one time by id, followed depth first by its descendants in position
+// order; orphans last. They are list
 // rows: a description is only the lead of an item the list excerpts.
-func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error) {
+func (s Service) treeOrder(ctx context.Context, projects []string) ([]*row, error) {
 	q := s.q()
 	read, err := q.ListProjectEntityRows(ctx, store.ListProjectEntityRowsParams{
-		Excerpted: excerpted, Lead: leadLimit, ProjectID: projectID,
+		Excerpted: excerpted, Lead: leadLimit, Projects: projects,
 	})
 	if err != nil {
 		return nil, err
@@ -386,9 +434,9 @@ func (s Service) treeOrder(ctx context.Context, projectID string) ([]*row, error
 // treeKeys is treeOrder with rows that have only what the filters and the orders
 // of a list read, and the number: the columns of ListProjectEntityKeys, and the
 // tags when tagged.
-func (s Service) treeKeys(ctx context.Context, projectID string, tagged bool) ([]*row, error) {
+func (s Service) treeKeys(ctx context.Context, projects []string, tagged bool) ([]*row, error) {
 	q := s.q()
-	read, err := q.ListProjectEntityKeys(ctx, projectID)
+	read, err := q.ListProjectEntityKeys(ctx, projects)
 	if err != nil {
 		return nil, err
 	}
@@ -476,16 +524,16 @@ func inTreeOrder(rows []*row) []*row {
 	return out
 }
 
-// acrossProjects are the list rows of every project with this archetype, status
-// and holder ("" for any), oldest first, at most most of them (nil for all), and
+// acrossProjects are the list rows of these projects (none for every one) with
+// this archetype, status and holder ("" for any), newest first, at most most of them (nil for all), and
 // the slugs of their projects by id. The database filters: the app asks for the
 // open issues on every page.
-func (s Service) acrossProjects(ctx context.Context, archetype, status, assigneeID string, most *int64) ([]*row, map[string]string, error) {
+func (s Service) acrossProjects(ctx context.Context, chosen []string, archetype, status, assigneeID string, most *int64) ([]*row, map[string]string, error) {
 	q := s.q()
 	var es []store.Entity
 	if archetype != "" && status != "" {
 		read, err := q.ListEntityRowsByStatus(ctx, store.ListEntityRowsByStatusParams{
-			Excerpted: excerpted, Lead: leadLimit, Archetype: archetype, Status: status, AssigneeID: optional(assigneeID), Most: most,
+			Excerpted: excerpted, Lead: leadLimit, Archetype: archetype, Status: status, AssigneeID: optional(assigneeID), Projects: chosen, Most: most,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -495,7 +543,7 @@ func (s Service) acrossProjects(ctx context.Context, archetype, status, assignee
 		}
 	} else {
 		read, err := q.ListEntityRows(ctx, store.ListEntityRowsParams{
-			Excerpted: excerpted, Lead: leadLimit, Archetype: optional(archetype), Status: optional(status), AssigneeID: optional(assigneeID), Most: most,
+			Excerpted: excerpted, Lead: leadLimit, Archetype: optional(archetype), Status: optional(status), AssigneeID: optional(assigneeID), Projects: chosen, Most: most,
 		})
 		if err != nil {
 			return nil, nil, err

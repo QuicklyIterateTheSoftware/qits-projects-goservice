@@ -31,7 +31,7 @@ select * from entity where id = any(@ids::text[]) order by created_at, id;
 select * from entity where project_id = $1 order by created_at, id;
 
 -- name: ListProjectEntityRows :many
--- ListProjectEntities as the list of a project reads it (qits-5108): the
+-- ListProjectEntities of these projects as a list reads it (qits-5108): the
 -- description only of the archetypes it excerpts (empty for the others), and
 -- of it only the first @lead characters the excerpt reads. A SQL_ASCII
 -- database counts bytes, so there it is the bytes they can take.
@@ -43,7 +43,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
     created_by, superseded_by_entity_id, outcome, repository_id, implemented_at, implementing_at, inspired_by,
     related_to, error_issue, priority, created_at, updated_at, assignee_type, assignee_id, returned_at, release_due_at,
     created_by_agent_id, created_by_work_id
-from entity where project_id = @project_id order by created_at, id;
+from entity where project_id = any(@projects::text[]) order by created_at, id;
 
 -- name: ListEntityRowsOf :many
 -- The rows of ListProjectEntityRows that ids name, in no order.
@@ -58,16 +58,16 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
 from entity where id = any(@ids::text[]);
 
 -- name: ListProjectEntityKeys :many
--- What the filters, the backlog order and the tree of a project's list read of
--- its items (qits-5573), so that only the items answered are read whole.
+-- What the filters, the backlog order and the tree of a list of these projects read
+-- of their items (qits-5573, qits-5892), so that only the items answered are read whole.
 select e.id, e.project_id, e.archetype, e.number, e.status, e.blocked, e.agent_waiting_since, e.agent_waiting_on,
     e.ticket_type, e.assignee, e.assignee_id, e.superseded_by_entity_id, e.outcome, e.error_issue, e.priority, e.created_at,
     m.parent_id, m.position
 from entity e left join entity_membership m on m.child_id = e.id
-where e.project_id = @project_id order by e.created_at, e.id;
+where e.project_id = any(@projects::text[]) order by e.created_at, e.id;
 
 -- name: ListEntityRowsByStatus :many
--- The rows of ListProjectEntityRows of every project with this archetype and
+-- The rows of ListProjectEntityRows of every project, or of these, with this archetype and
 -- status (qits-5417), newest first, at most @most. The app asks for the open issues on every
 -- page: plain equality, so that a generic plan too finds them by the index.
 -- What a deleted project left behind is not among them.
@@ -82,6 +82,7 @@ select id, causation_id, project_id, archetype, number, title, slug, slug_scope,
 from entity
 where archetype = @archetype and status = @status
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
+    and (sqlc.narg('projects')::text[] is null or project_id = any(sqlc.narg('projects')::text[]))
     and exists (select 1 from project p where p.id = entity.project_id)
 order by created_at desc, id desc limit sqlc.narg('most')::bigint;
 
@@ -99,6 +100,7 @@ from entity
 where (sqlc.narg('archetype')::text is null or archetype = sqlc.narg('archetype')::text)
     and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
     and (sqlc.narg('assignee_id')::uuid is null or assignee_id = sqlc.narg('assignee_id')::uuid)
+    and (sqlc.narg('projects')::text[] is null or project_id = any(sqlc.narg('projects')::text[]))
     and exists (select 1 from project p where p.id = entity.project_id)
 order by created_at desc, id desc limit sqlc.narg('most')::bigint;
 
@@ -186,14 +188,14 @@ where n.entity_id = any(@ids::text[])
 order by n.created_at, n.needed_entity_id;
 
 -- name: ListProjectNeeds :many
--- ListNeedsOf for all items of one project.
+-- ListNeedsOf for all items of these projects.
 select n.entity_id, n.needed_entity_id, n.status, n.created_at,
        e.title, e.archetype, e.status as current_status, e.number, e.project_id, coalesce(p.slug, '')::text as project_slug
 from work_need n
 join entity w on w.id = n.entity_id
 join entity e on e.id = n.needed_entity_id
 left join project p on p.id = e.project_id
-where w.project_id = $1
+where w.project_id = any(@projects::text[])
 order by n.created_at, n.needed_entity_id;
 
 -- name: NeedersOf :many
@@ -214,7 +216,7 @@ select * from work_need_outside where entity_id = any(@ids::text[]) order by cre
 
 -- name: ListProjectOutsideNeeds :many
 select n.* from work_need_outside n join entity w on w.id = n.entity_id
-where w.project_id = $1 order by n.created_at, n.key;
+where w.project_id = any(@projects::text[]) order by n.created_at, n.key;
 
 -- name: InsertOutsideNeed :exec
 -- A need the item has already keeps its state.

@@ -110,11 +110,34 @@ func nonEmpty(s string) *string {
 // qits-release cannot be read for any ticket the whole read fails (502;
 // 503 when it is not wired), rather than answer a verdict it does not know.
 func (s Service) wrapperClosings(ctx context.Context, project string) (WrapperClosings, error) {
-	out := WrapperClosings{Closings: []WrapperClosing{}}
 	p, err := s.resolveProject(ctx, project)
+	if err != nil {
+		return WrapperClosings{}, err
+	}
+	return s.closingsIn(ctx, p)
+}
+
+// closingsAcross is GET /wrapper-closings: wrapperClosings of each project
+// named, or of all, by the project's slug and then the ticket's number. When one
+// project's cannot be read, the whole read fails.
+func (s Service) closingsAcross(ctx context.Context, named []string) (WrapperClosings, error) {
+	out := WrapperClosings{Closings: []WrapperClosing{}}
+	projects, err := s.projectsNamed(ctx, named)
 	if err != nil {
 		return out, err
 	}
+	for _, p := range projects {
+		of, err := s.closingsIn(ctx, p)
+		if err != nil {
+			return WrapperClosings{}, err
+		}
+		out.Closings = append(out.Closings, of.Closings...)
+	}
+	return out, nil
+}
+
+func (s Service) closingsIn(ctx context.Context, p store.Project) (WrapperClosings, error) {
+	out := WrapperClosings{Closings: []WrapperClosing{}}
 	if p.Slug == "" {
 		return out, nil
 	}

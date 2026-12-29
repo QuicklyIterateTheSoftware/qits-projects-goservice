@@ -28,7 +28,7 @@ var entityDocs = entitydocs.Options{
 		"entity": entitydocs.Domain("getWork", "listProjectWork", "listWork", "listProjectWorkBriefs", "listWorkChildren",
 			"createWork", "createWorkChild", "putWork", "patchWork", "transitionWork", "setWorkStatus", "setWorkBlocked",
 			"reprioritizeWork", "deleteWork"),
-		"given_up_branch":             entitydocs.Domain("giveUpWorkBranch", "sweepStaleBranches", "getWork", "listWrapperClosings"),
+		"given_up_branch":             entitydocs.Domain("giveUpWorkBranch", "sweepStaleBranches", "getWork", "listWrapperClosings", "listAllWrapperClosings"),
 		"item_release":                entitydocs.Technical("Which replica asks for a VERIFIED item's release now, and whether every repository was read for it"),
 		"item_release_branch":         entitydocs.Technical("The branches a VERIFIED item is released with, as they were when it was moved there"),
 		"entity_acceptance_criterion": entitydocs.Domain("getWork", "putWork", "patchWork"),
@@ -44,7 +44,7 @@ var entityDocs = entitydocs.Options{
 		"work_queue_setting": entitydocs.Domain("getWorkQueue", "setWorkQueue"),
 		"worker_by_hand":     entitydocs.Domain("listWorkers", "createWorker", "endWorker"),
 		"audit_entry":        entitydocs.Domain("getWorkAudit"),
-		"orphaned_work":      entitydocs.Domain("listOrphanedWork"),
+		"orphaned_work":      entitydocs.Domain("listOrphanedWork", "listAllOrphanedWork"),
 		"orphaned_work_issue": entitydocs.Technical("The one open issue of each project about its orphaned work, " +
 			"so that there is never a second; the issue itself is a work item"),
 		// ideas and pitches

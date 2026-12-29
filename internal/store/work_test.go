@@ -50,7 +50,7 @@ func TestTheSchemaHoldsAWorkTree(t *testing.T) {
 	if err := q.InsertNeed(ctx, store.InsertNeedParams{EntityID: "e", NeededEntityID: "f", Status: "DONE", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	needs, err := q.ListProjectNeeds(ctx, "p")
+	needs, err := q.ListProjectNeeds(ctx, []string{"p"})
 	if err != nil || len(needs) != 1 || needs[0].CurrentStatus != "REPORTED" {
 		t.Fatal(needs, err)
 	}

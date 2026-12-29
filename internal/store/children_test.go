@@ -164,7 +164,7 @@ func TestNeeds(t *testing.T) {
 		n.Archetype != "TICKET" || n.Number != 3 || n.ProjectID != "p" || !n.CreatedAt.Equal(at(4)) {
 		t.Fatalf("%+v", n)
 	}
-	project, err := q.ListProjectNeeds(bg, "p")
+	project, err := q.ListProjectNeeds(bg, []string{"p"})
 	if err != nil {
 		t.Fatal(err)
 	}

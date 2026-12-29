@@ -94,7 +94,7 @@ func (s Service) projectWorkspaces(ctx context.Context, project string) ([]WorkW
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.treeOrder(ctx, p.ID)
+	rows, err := s.treeOrder(ctx, []string{p.ID})
 	if err != nil {
 		return nil, err
 	}

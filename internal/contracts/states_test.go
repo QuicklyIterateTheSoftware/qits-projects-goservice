@@ -664,7 +664,13 @@ var stateSetups = map[string]stateSetup{
 			"description": "The CI runner's lease on target one is stuck; a person lifts it."})
 		return seeded{params("projectId", p.id, "qualifiedId", issue.qid), []string{tok}}
 	},
-	"two-projects-with-open-issues":             twoProjectsWithOpenIssues,
+	"two-projects-with-open-issues": twoProjectsWithOpenIssues,
+	"two-projects-with-work": func(t testing.TB, b *backend, state string) seeded {
+		return projectsWithWork(b, state, 2)
+	},
+	"three-projects-with-work-two-of-them-chosen": func(t testing.TB, b *backend, state string) seeded {
+		return projectsWithWork(b, state, 3)
+	},
 	"more-open-issues-than-the-limit-of-a-list": twoProjectsWithOpenIssues,
 	"a-ticket-made-from-an-error-issue": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
@@ -1384,4 +1390,39 @@ func twoProjectsWithOpenIssues(t testing.TB, b *backend, state string) seeded {
 	issue(two, "Decide the retention of the logs", "Thirty days or ninety?")
 	b.move(issue(two, "Renew the signing key", "The key ends this week."), "RESOLVED")
 	return seeded{params("projectId", one.id, "secondProjectId", two.id), []string{first, second}}
+}
+
+// projectsWithWork seeds n projects, by slug, with work made in turn (qits-5892): an epic in work
+// with its feature and task, a VERIFIED ticket and a ticket whose holder is gone. The wrapper of the
+// first carries its VERIFIED ticket.
+func projectsWithWork(b *backend, state string, n int) seeded {
+	tokens := make([]string, n)
+	for i := range tokens {
+		tokens[i] = token()
+	}
+	slices.Sort(tokens)
+	b.env.Deps.Releases = wrapperLedger{} // no external branch
+	of := make([]project, n)
+	for i, tok := range tokens {
+		of[i] = b.contract(tok, state)
+	}
+	verified := make([]item, n)
+	for i, p := range of {
+		epic := b.epic(p, "Cache the build dependencies", "A shared dependency cache.")
+		task := b.task(b.feature(epic, "Store", "Where the cache lies."), b.repo(p, "contract-app-"+strconv.Itoa(i+1), "FRONTEND"), "Add the volume", "One per runner.")
+		b.walk(epic, "IMPLEMENTING")
+		b.markImplementing(task, "dev")
+	}
+	for i, p := range of {
+		verified[i] = b.ticket(p, "Sort the invoices")
+		b.walk(verified[i], "VERIFIED")
+	}
+	for _, p := range of {
+		b.sql("update entity set assignee = 'old-helper', assignee_claimed = true where id = $1", b.ticket(p, "Export the invoices as CSV").id)
+	}
+	request := of[0].slug + "-" + of[0].slug + "-rr-1"
+	b.env.Deps.Releases = wrapperLedger{"ticket/" + verified[0].qid: {Step: "JOINED", QualifiedID: &request,
+		Request: &app.WrapperRequest{QualifiedID: request, State: "PENDING", ApprovalState: "NOT_REQUIRED"}}}
+	named := params("projectId", of[0].id, "secondProjectId", of[1].id, "slug", of[0].slug, "secondSlug", of[1].slug)
+	return seeded{named, tokens}
 }

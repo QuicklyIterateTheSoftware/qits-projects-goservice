@@ -7028,7 +7028,7 @@ func (c ListWorkCall) ErrorIssue() string { return c.isListWorkCall.Text("query"
 func (c ListWorkCall) HasErrorIssue() bool { return c.isListWorkCall.Given("query", "errorIssue") }
 
 // Limit is the query parameter limit. At most this many items (1 to 200, by default 200, and
-// all with assigneeId), the first after filtering and ordering.
+// all with assigneeId or order=tree), the first after filtering and ordering.
 func (c ListWorkCall) Limit() (*int64, error) {
 	return apicall.Optional(c.isListWorkCall, "query", "limit", apicall.Int64)
 }
@@ -7039,6 +7039,7 @@ type ListWorkOrder struct{ isListWorkOrder string }
 // The values of ListWorkOrder. There are no others: the zero ListWorkOrder is no value, and is not written.
 var (
 	ListWorkOrderPriority = ListWorkOrder{"priority"}
+	ListWorkOrderTree     = ListWorkOrder{"tree"}
 )
 
 // ParseListWorkOrder is the ListWorkOrder that s names, or an *apicall.EnumError.
@@ -7046,6 +7047,8 @@ func ParseListWorkOrder(s string) (ListWorkOrder, error) {
 	switch s {
 	case "priority":
 		return ListWorkOrderPriority, nil
+	case "tree":
+		return ListWorkOrderTree, nil
 	}
 	return ListWorkOrder{}, &apicall.EnumError{Enum: "ListWorkOrder", Value: s}
 }
@@ -7071,7 +7074,8 @@ func (e *ListWorkOrder) UnmarshalText(text []byte) (err error) {
 }
 
 // Order is the query parameter order. priority: the backlog order instead of newest first —
-// bugs first, then priority (highest first), then oldest by createdAt, then id.
+// bugs first, then priority (highest first), then oldest by createdAt, then id. tree: the
+// order of one project's list, over the projects together.
 func (c ListWorkCall) Order() (ListWorkOrder, error) {
 	return apicall.OrZero(c.isListWorkCall, "query", "order", ParseListWorkOrder)
 }
@@ -7088,6 +7092,10 @@ func (c ListWorkCall) Parent() string { return c.isListWorkCall.Text("query", "p
 
 // HasParent reports whether the call has the parameter parent, be it empty.
 func (c ListWorkCall) HasParent() bool { return c.isListWorkCall.Given("query", "parent") }
+
+// Project is the query parameter project. Only the work of these projects, each its slug, its
+// name or its id; repeat the parameter for more than one. Without it, of all.
+func (c ListWorkCall) Project() []string { return c.isListWorkCall.Texts("project") }
 
 // Status is the query parameter status.
 func (c ListWorkCall) Status() string { return c.isListWorkCall.Text("query", "status") }
@@ -7128,11 +7136,11 @@ func (a ListWorkAnswer) With(name, value string) ListWorkAnswer {
 // ListWork200 answers 200. The work entities
 func ListWork200(body WorkList) ListWorkAnswer { return ListWorkAnswer{apicall.JSON(200, body)} }
 
-// ListWork400 answers 400. None of archetype, status and assigneeId, or a value the list of
-// one project refuses too
+// ListWork400 answers 400. None of archetype, status, assigneeId and order=tree, a blank
+// project, or a value the list of one project refuses too
 func ListWork400(body Refusal) ListWorkAnswer { return ListWorkAnswer{apicall.JSON(400, body)} }
 
-// ListWork404 answers 404. No such parent, or no such supersededBy entity
+// ListWork404 answers 404. No such project, no such parent, or no such supersededBy entity
 func ListWork404(body Refusal) ListWorkAnswer { return ListWorkAnswer{apicall.JSON(404, body)} }
 
 // ListWork401 answers 401. Not Authorized
@@ -7140,6 +7148,9 @@ func ListWork401() ListWorkAnswer { return ListWorkAnswer{apicall.Empty(401)} }
 
 // ListWork403 answers 403. Not Allowed
 func ListWork403() ListWorkAnswer { return ListWorkAnswer{apicall.Empty(403)} }
+
+// ListWork409 answers 409. A project's name names several
+func ListWork409(body Refusal) ListWorkAnswer { return ListWorkAnswer{apicall.JSON(409, body)} }
 
 // OpCreateWork is the operation createWork.
 var OpCreateWork = apicall.Operation{ID: "createWork", Pattern: "POST /projects/api/work"}
@@ -7197,6 +7208,124 @@ func CreateWork401() CreateWorkAnswer { return CreateWorkAnswer{apicall.Empty(40
 
 // CreateWork413 answers 413. The body is larger than 64 MiB
 func CreateWork413(body Refusal) CreateWorkAnswer { return CreateWorkAnswer{apicall.JSON(413, body)} }
+
+// OpListAllOrphanedWork is the operation listAllOrphanedWork.
+var OpListAllOrphanedWork = apicall.Operation{ID: "listAllOrphanedWork", Pattern: "GET /projects/api/work/orphaned"}
+
+// ListAllOrphanedWorkCall is a call of listAllOrphanedWork.
+type ListAllOrphanedWorkCall struct{ isListAllOrphanedWorkCall apicall.Call }
+
+// Project is the query parameter project. Only the work of these projects, each its slug, its
+// name or its id; repeat the parameter for more than one. Without it, of all.
+func (c ListAllOrphanedWorkCall) Project() []string {
+	return c.isListAllOrphanedWorkCall.Texts("project")
+}
+
+// ListAllOrphanedWorkAnswer is an answer of listAllOrphanedWork. Only the functions below make one.
+type ListAllOrphanedWorkAnswer struct{ isListAllOrphanedWorkAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListAllOrphanedWorkAnswer) With(name, value string) ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{a.isListAllOrphanedWorkAnswer.With(name, value)}
+}
+
+// ListAllOrphanedWork200 answers 200. The orphaned items, the newest change first; empty when
+// there are none
+func ListAllOrphanedWork200(body OrphanedWorkList) ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{apicall.JSON(200, body)}
+}
+
+// ListAllOrphanedWork400 answers 400. A blank project
+func ListAllOrphanedWork400(body Refusal) ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{apicall.JSON(400, body)}
+}
+
+// ListAllOrphanedWork404 answers 404. No such project, also when others that are named exist
+func ListAllOrphanedWork404(body Refusal) ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{apicall.JSON(404, body)}
+}
+
+// ListAllOrphanedWork401 answers 401. Not Authorized
+func ListAllOrphanedWork401() ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{apicall.Empty(401)}
+}
+
+// ListAllOrphanedWork403 answers 403. Not Allowed
+func ListAllOrphanedWork403() ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{apicall.Empty(403)}
+}
+
+// ListAllOrphanedWork409 answers 409. A project's name names several
+func ListAllOrphanedWork409(body Refusal) ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{apicall.JSON(409, body)}
+}
+
+// ListAllOrphanedWork503 answers 503. qits-idp, qits-workspaces or qits-release does not
+// answer, so it is not known which work is orphaned
+func ListAllOrphanedWork503(body Refusal) ListAllOrphanedWorkAnswer {
+	return ListAllOrphanedWorkAnswer{apicall.JSON(503, body)}
+}
+
+// OpListAllWrapperClosings is the operation listAllWrapperClosings.
+var OpListAllWrapperClosings = apicall.Operation{ID: "listAllWrapperClosings", Pattern: "GET /projects/api/wrapper-closings"}
+
+// ListAllWrapperClosingsCall is a call of listAllWrapperClosings.
+type ListAllWrapperClosingsCall struct{ isListAllWrapperClosingsCall apicall.Call }
+
+// Project is the query parameter project. Only the work of these projects, each its slug, its
+// name or its id; repeat the parameter for more than one. Without it, of all.
+func (c ListAllWrapperClosingsCall) Project() []string {
+	return c.isListAllWrapperClosingsCall.Texts("project")
+}
+
+// ListAllWrapperClosingsAnswer is an answer of listAllWrapperClosings. Only the functions below make one.
+type ListAllWrapperClosingsAnswer struct{ isListAllWrapperClosingsAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListAllWrapperClosingsAnswer) With(name, value string) ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{a.isListAllWrapperClosingsAnswer.With(name, value)}
+}
+
+// ListAllWrapperClosings200 answers 200. OK
+func ListAllWrapperClosings200(body WrapperClosings) ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.JSON(200, body)}
+}
+
+// ListAllWrapperClosings400 answers 400. A blank project
+func ListAllWrapperClosings400(body Refusal) ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.JSON(400, body)}
+}
+
+// ListAllWrapperClosings404 answers 404. No such project, also when others that are named
+// exist
+func ListAllWrapperClosings404(body Refusal) ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.JSON(404, body)}
+}
+
+// ListAllWrapperClosings401 answers 401. Not Authorized
+func ListAllWrapperClosings401() ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.Empty(401)}
+}
+
+// ListAllWrapperClosings403 answers 403. Not Allowed
+func ListAllWrapperClosings403() ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.Empty(403)}
+}
+
+// ListAllWrapperClosings409 answers 409. A project's name names several
+func ListAllWrapperClosings409(body Refusal) ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.JSON(409, body)}
+}
+
+// ListAllWrapperClosings502 answers 502. qits-release or the git host could not be read
+func ListAllWrapperClosings502(body Refusal) ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.JSON(502, body)}
+}
+
+// ListAllWrapperClosings503 answers 503. A service this one needs is not there
+func ListAllWrapperClosings503(body Refusal) ListAllWrapperClosingsAnswer {
+	return ListAllWrapperClosingsAnswer{apicall.JSON(503, body)}
+}
 
 // OpListWorkArchetypes is the operation listWorkArchetypes.
 var OpListWorkArchetypes = apicall.Operation{ID: "listWorkArchetypes", Pattern: "GET /projects/api/work/archetypes"}
@@ -9837,6 +9966,9 @@ type WrapperClosingsControllerEndpoints interface {
 	// ListWrapperClosings answers GET /projects/api/projects/{project}/wrapper-closings.
 	// Where each VERIFIED ticket's wrapper closing stands
 	ListWrapperClosings(ctx context.Context, call ListWrapperClosingsCall) (ListWrapperClosingsAnswer, error)
+	// ListAllWrapperClosings answers GET /projects/api/wrapper-closings.
+	// Where each VERIFIED ticket's wrapper closing stands, of all projects
+	ListAllWrapperClosings(ctx context.Context, call ListAllWrapperClosingsCall) (ListAllWrapperClosingsAnswer, error)
 }
 
 // RegisterWrapperClosingsController registers them on mux, each behind gate. fail is the body of a 500.
@@ -9845,6 +9977,10 @@ func RegisterWrapperClosingsController(mux apicall.Mux, h WrapperClosingsControl
 	mux.Handle(OpListWrapperClosings.Pattern, gate(OpListWrapperClosings, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.ListWrapperClosings(ctx, ListWrapperClosingsCall{c})
 		return a.isListWrapperClosingsAnswer, err
+	}, options...)))
+	mux.Handle(OpListAllWrapperClosings.Pattern, gate(OpListAllWrapperClosings, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListAllWrapperClosings(ctx, ListAllWrapperClosingsCall{c})
+		return a.isListAllWrapperClosingsAnswer, err
 	}, options...)))
 }
 
@@ -10030,6 +10166,9 @@ type WorkControllerEndpoints interface {
 	// CreateWork answers POST /projects/api/work.
 	// Create a work entity of any archetype
 	CreateWork(ctx context.Context, call CreateWorkCall) (CreateWorkAnswer, error)
+	// ListAllOrphanedWork answers GET /projects/api/work/orphaned.
+	// The work of all projects whose holder is gone
+	ListAllOrphanedWork(ctx context.Context, call ListAllOrphanedWorkCall) (ListAllOrphanedWorkAnswer, error)
 	// TransitionWork answers POST /projects/api/work/transition.
 	// State several work entities in full, as one post-state
 	TransitionWork(ctx context.Context, call TransitionWorkCall) (TransitionWorkAnswer, error)
@@ -10087,6 +10226,10 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpCreateWork.Pattern, gate(OpCreateWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.CreateWork(ctx, CreateWorkCall{c})
 		return a.isCreateWorkAnswer, err
+	}, options...)))
+	mux.Handle(OpListAllOrphanedWork.Pattern, gate(OpListAllOrphanedWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListAllOrphanedWork(ctx, ListAllOrphanedWorkCall{c})
+		return a.isListAllOrphanedWorkAnswer, err
 	}, options...)))
 	mux.Handle(OpTransitionWork.Pattern, gate(OpTransitionWork, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.TransitionWork(ctx, TransitionWorkCall{c})

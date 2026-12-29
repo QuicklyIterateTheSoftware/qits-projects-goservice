@@ -151,8 +151,9 @@ func needsOf(ctx context.Context, q *store.Queries, ids []string) (map[string][]
 	return withOutside(out, outside), err
 }
 
-func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[string][]need, error) {
-	rows, err := q.ListProjectNeeds(ctx, projectID)
+// projectNeeds are the needs of every item of these projects, by the item's id.
+func projectNeeds(ctx context.Context, q *store.Queries, projects []string) (map[string][]need, error) {
+	rows, err := q.ListProjectNeeds(ctx, projects)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +161,7 @@ func projectNeeds(ctx context.Context, q *store.Queries, projectID string) (map[
 	for _, n := range rows {
 		out[n.EntityID] = append(out[n.EntityID], needRef(n.NeededEntityID, n.Status, n.Title, n.Archetype, n.CurrentStatus, n.Number, n.ProjectSlug))
 	}
-	outside, err := q.ListProjectOutsideNeeds(ctx, projectID)
+	outside, err := q.ListProjectOutsideNeeds(ctx, projects)
 	return withOutside(out, outside), err
 }
 

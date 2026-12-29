@@ -1190,6 +1190,7 @@ also touch repositories.
 | WorkRefinementController | GET | `/projects/api/work/{qualifiedId}/refinement` | getWorkRefinement | admin, admin-agent, desk-admin, agent | here, qits-3393 |
 | WorkWorkspacesController | GET | `/projects/api/work/{qualifiedId}/workspaces` | listWorkWorkspaces | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WrapperClosingsController | GET | `/projects/api/projects/{project}/wrapper-closings` | listWrapperClosings | admin, admin-agent, desk-admin, system, agent | here, qits-3873 |
+| WrapperClosingsController | GET | `/projects/api/wrapper-closings` | listAllWrapperClosings | admin, admin-agent, desk-admin, system, agent | here, qits-5892: of all projects, or of each `project` |
 | IdeaController | GET | `/projects/api/ideas` | listIdeas | admin, admin-agent, desk-admin, agent, system | here, qits-3392 |
 | IdeaController | GET | `/projects/api/ideas/{id}` | getIdea | admin, admin-agent, desk-admin, agent, system | here, qits-3392 |
 | IdeaController | POST | `/projects/api/ideas` | createIdea | admin, admin-agent, desk-admin, desk | here, qits-3392 |
@@ -1210,7 +1211,8 @@ also touch repositories.
 | WorkCommentController | PATCH | `/projects/api/work/{qualifiedId}/comments/{commentId}` | editWorkComment | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkCommentController | DELETE | `/projects/api/work/{qualifiedId}/comments/{commentId}` | deleteWorkComment | admin, admin-agent, desk-admin, desk | here, qits-3391 |
 | WorkController | GET | `/projects/api/work/{qualifiedId}` | getWork | admin, admin-agent, desk-admin, agent, system, ci-run | here, qits-3391 |
-| WorkController | GET | `/projects/api/work` | listWork | admin, admin-agent, desk-admin, system, agent | here, qits-5417: the work of all projects; needs `archetype`, `status` or `assigneeId`; newest first; at most 200 and `truncated` when that left some out, but all of an `assigneeId` |
+| WorkController | GET | `/projects/api/work` | listWork | admin, admin-agent, desk-admin, system, agent | here, qits-5417: the work of all projects; needs `archetype`, `status` or `assigneeId`; newest first; at most 200 and `truncated` when that left some out, but all of an `assigneeId`; `project`, repeated, narrows it, and `order=tree` answers these projects' lists as one, whole (qits-5892) |
+| WorkController | GET | `/projects/api/work/orphaned` | listAllOrphanedWork | admin, admin-agent, desk-admin, system, agent | here, qits-5892: of all projects, or of each `project` |
 | WorkController | POST | `/projects/api/work` | createWork | admin, admin-agent, desk-admin, agent, system, desk | here, qits-3391 |
 | WorkController | PUT | `/projects/api/work/{qualifiedId}` | putWork | admin, admin-agent, desk-admin, agent | here, qits-3391 |
 | WorkController | PATCH | `/projects/api/work/{qualifiedId}` | patchWork | admin, admin-agent, desk-admin, agent, system | here, qits-3391 |
