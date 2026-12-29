@@ -1095,8 +1095,9 @@ type ChooseFrontDeskHarness struct {
 
 // RequestFrontDeskConversation is the document's schema.
 type RequestFrontDeskConversation struct {
-	// Begin the new conversation at once, whatever the desk does: a running turn, its subagents
-	// and background commands, a half-typed prompt and an open dialog are lost
+	// Begin the new conversation at once. It cuts off everything: the running turn, the desk's
+	// subagents and background commands, an open dialog, and a prompt that a person has half
+	// typed
 	Force *bool `json:"force,omitempty"`
 }
 

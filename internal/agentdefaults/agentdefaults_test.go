@@ -193,7 +193,7 @@ func TestRollouts(t *testing.T) {
 		t.Fatal(briefs)
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 52 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 54 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
 	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_5425_PRE_DELIVERY_DESK_PROMPT") {

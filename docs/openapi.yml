@@ -1161,8 +1161,8 @@ components:
         force:
           type: boolean
           default: false
-          description: "Begin the new conversation at once, whatever the desk does: a running turn, its subagents and\
-            \ background commands, a half-typed prompt and an open dialog are lost"
+          description: "Begin the new conversation at once. It cuts off everything: the running turn, the desk's subagents\
+            \ and background commands, an open dialog, and a prompt that a person has half typed"
     FrontDeskConversationRequest:
       description: "An open request to replace the desk's conversation."
       type: object
@@ -6863,9 +6863,10 @@ paths:
           unheard message, and was quiet for some minutes. `qits projects desk conversation show` says what it waits for."
         - "The new conversation begins with the message that `qits projects desk opening` shows. The desk keeps its
           waits, its memory and its token, and `qits agents sessions` still lists the old conversation."
-        - "--force ends the present one at once, whatever the desk does: a running turn, its subagents and background
-          commands, a half-typed prompt and an open dialog are lost. Messages that the desk has not heard go to the new
-          one. It also starts a desk anew whose harness never began."
+        - "Ask without --force first: then nothing is lost, and the desk starts anew at its next rest. --force cuts off
+          everything at once: the running turn, the desk's subagents and background commands, an open dialog, and a prompt
+          that a person has half typed. Messages that the desk has not heard go to the new one. It is for a desk that is
+          stuck, or whose harness never began."
         - "The new conversation is empty and runs the harness of `qits projects desk harness`."
         - "When one is asked for already, the answer is that request, unchanged; --force makes it a forced one."
         - "HTTP 409 NO_HARNESS_USABLE: the chosen harness is not signed in."
