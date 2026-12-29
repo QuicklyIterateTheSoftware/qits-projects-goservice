@@ -387,6 +387,10 @@ func commentBodyOf(raw []byte) (string, error) {
 				refused = append(refused, "body must be a string")
 			case strings.TrimSpace(text) == "":
 				refused = append(refused, "body must not be blank")
+			default:
+				if msg := textLengthRefusal("body", &text, lifecycle.CommentBodyLimit); msg != "" {
+					refused = append(refused, msg)
+				}
 			}
 		case slices.Contains(commentServerOwned, m.Name):
 			refused = append(refused, m.Name+" is server-owned and never written")

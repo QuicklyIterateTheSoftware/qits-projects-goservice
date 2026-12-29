@@ -428,6 +428,16 @@ var stateSetups = map[string]stateSetup{
 		})["id"].(string)
 		return seeded{params("projectId", p.id, "imageId", image), []string{tok}}
 	},
+	// qits-5882: a work item with a file attachment uploaded by the seeder.
+	"a-work-item-with-an-attachment": func(t testing.TB, b *backend, state string) seeded {
+		tok := token()
+		p := b.contract(tok, state)
+		ticket := b.ticket(p, "Captured page")
+		att := b.call(seederName, "POST", "/work/"+ticket.qid+"/attachments", map[string]any{
+			"filename": "screenshot.png", "dataBase64": base64.StdEncoding.EncodeToString(figurePNG),
+		})["id"].(string)
+		return seeded{params("projectId", p.id, "qualifiedId", ticket.qid, "attachmentId", att), []string{tok}}
+	},
 
 	"a-project-with-refined-work": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()

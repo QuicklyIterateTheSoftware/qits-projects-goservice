@@ -59,61 +59,108 @@ func Gate(guard app.Guard, then apicall.Gate) apicall.Gate {
 
 // loose are the operations whose pattern would clash with another's: JAX-RS lets
 // a literal segment win over a parameter, and Go's ServeMux refuses two patterns
-// that overlap with neither more specific. This one would with
+// that overlap with neither more specific. These would with
 // GET /work/archetypes/{archetype}/schemas/{door}.
-var loose = map[string]bool{apigen.OpGetWorkDossierAssetContent.Pattern: true}
+var loose = map[string]bool{
+	apigen.OpGetWorkDossierAssetContent.Pattern: true,
+	apigen.OpGetWorkAttachmentContent.Pattern:   true,
+}
 
-// Mux registers operations on mux. A loose one gets a parameter for every
-// segment after its first parameter, and no method; it checks the method and
-// those segments itself.
-func Mux(mux apicall.Mux) apicall.Mux { return operations{mux} }
+// Mux registers operations on mux. Loose operations that share a wildcard shape
+// are dispatched by a single handler that checks literal segments and method,
+// restoring each matched route's parameter names.
+func Mux(mux apicall.Mux) apicall.Mux { return &operations{Mux: mux, groups: map[string]*looseGroup{}} }
 
-type operations struct{ apicall.Mux }
+type operations struct {
+	apicall.Mux
+	groups map[string]*looseGroup
+}
 
-func (o operations) Handle(pattern string, next http.Handler) {
+type looseEntry struct {
+	method string
+	want   []string
+	next   http.Handler
+}
+
+type looseGroup struct {
+	given   []string
+	entries []looseEntry
+}
+
+func (g *looseGroup) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	var allowed []string
+	for _, e := range g.entries {
+		if !g.matchesPath(req, e.want) {
+			continue
+		}
+		if req.Method == e.method {
+			for i, seg := range e.want {
+				if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
+					name := strings.Trim(seg, "{}")
+					from := strings.Trim(g.given[i], "{}")
+					if name != from {
+						req.SetPathValue(name, req.PathValue(from))
+					}
+				}
+			}
+			e.next.ServeHTTP(w, req)
+			return
+		}
+		allowed = append(allowed, e.method)
+	}
+	if len(allowed) > 0 {
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		return
+	}
+	http.NotFound(w, req)
+}
+
+func (g *looseGroup) matchesPath(req *http.Request, want []string) bool {
+	if len(want) != len(g.given) {
+		return false
+	}
+	for i, s := range g.given {
+		if strings.HasPrefix(want[i], "{") {
+			continue
+		}
+		if s != want[i] && req.PathValue(strings.Trim(s, "{}")) != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (o *operations) Handle(pattern string, next http.Handler) {
 	if loose[pattern] {
-		_, path, _ := strings.Cut(pattern, " ")
-		o.Mux.Handle(loosePath(path), strict(pattern, next))
+		method, path, _ := strings.Cut(pattern, " ")
+		key := loosePath(path)
+		g, ok := o.groups[key]
+		if !ok {
+			g = &looseGroup{given: strings.Split(key, "/")}
+			o.groups[key] = g
+			o.Mux.Handle(key, g)
+		}
+		g.entries = append(g.entries, looseEntry{method: method, want: strings.Split(path, "/"), next: next})
 		return
 	}
 	o.Mux.Handle(pattern, next)
 }
 
-// loosePath is path with every literal segment after the first parameter
-// made a parameter, named by its position.
+// loosePath is path with every segment from the first parameter onward made a
+// parameter named by its position, so colliding loose patterns share one key.
 func loosePath(path string) string {
 	segs := strings.Split(path, "/")
 	param := false
 	for i, s := range segs {
-		switch {
-		case strings.HasPrefix(s, "{"):
+		if strings.HasPrefix(s, "{") {
 			param = true
-		case param:
+		}
+		if param {
 			segs[i] = fmt.Sprintf("{segment%d}", i)
 		}
 	}
 	return strings.Join(segs, "/")
-}
-
-// strict answers a loose operation's request only when its method and literal
-// segments are the operation's: 404 for another path, 405 for another method.
-func strict(pattern string, next http.Handler) http.Handler {
-	method, path, _ := strings.Cut(pattern, " ")
-	want, given := strings.Split(path, "/"), strings.Split(loosePath(path), "/")
-	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		for i, s := range given {
-			if s != want[i] && req.PathValue(strings.Trim(s, "{}")) != want[i] {
-				http.NotFound(w, req)
-				return
-			}
-		}
-		if req.Method != method {
-			w.Header().Set("Allow", method)
-			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
-			return
-		}
-		next.ServeHTTP(w, req)
-	})
 }
 
 // Routes are the operations of docs/openapi.yml.
@@ -146,6 +193,13 @@ var Routes = []Route{
 	// WorkArchetypesController.
 	op(apigen.OpListWorkArchetypes, Admin, AdminAgent, DeskAdmin, Agent),
 	op(apigen.OpGetWorkArchetypeSchema, Admin, AdminAgent, DeskAdmin, Agent),
+	// WorkAttachmentController (qits-5882).
+	op(apigen.OpAddWorkAttachment, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
+	op(apigen.OpListWorkAttachments, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
+	op(apigen.OpGetWorkAttachment, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
+	// Its ServeMux pattern is a loose one: see Mux.
+	op(apigen.OpGetWorkAttachmentContent, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
+	op(apigen.OpDeleteWorkAttachment, Admin, AdminAgent, DeskAdmin, Desk, Agent),
 	// WorkAuditController.
 	op(apigen.OpGetWorkAudit, Admin, AdminAgent, DeskAdmin, Agent),
 	// WorkChildrenController.

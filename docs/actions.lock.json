@@ -432,6 +432,53 @@
         }
       ]
     },
+    "work attachments delete": {
+      "args": [
+        {
+          "names": [
+            "--attachment"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work attachments list": {
+      "args": [
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "work attachments show": {
+      "args": [
+        {
+          "names": [
+            "--attachment"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--entity"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
     "work block": {
       "args": [
         {

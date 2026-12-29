@@ -87,10 +87,10 @@ func dateTimeSchema(description string) *ojson.Map {
 
 var slots = []slot{
 	{apigen.EntityPropertyTitle, "", false, nonBlankSchema("The label.")},
-	{apigen.EntityPropertyDescription, "", true, textSchema("The long-form Markdown body.")},
+	{apigen.EntityPropertyDescription, "", true, textSchema("The long-form Markdown body.").Set("maxLength", lifecycle.DescriptionLimit)},
 	{apigen.EntityPropertyStatus, "", true, oneOfSchema("The lifecycle status.", lifecycle.Lifecycle)},
 	{apigen.EntityPropertyTicketType, "", false, oneOfSchema("A ticket's kind.", lifecycle.TicketTypes)},
-	{apigen.EntityPropertyImpetus, "", true, nonBlankSchema("Why a ticket came about, in the reporter's words; usually one sentence.")},
+	{apigen.EntityPropertyImpetus, "", true, nonBlankSchema("Why a ticket came about, in the reporter's words; usually one sentence.").Set("maxLength", lifecycle.ImpetusLimit)},
 	{apigen.EntityPropertyAssignee, "", true, textSchema("Who holds it: the name of a user or of a live agent, of the item's project first and else of any." +
 		" A name both have is written user:<name> or agent:<name>.")},
 	{apigen.EntityPropertyAssignee, wireAssigneeType, true, oneOfSchema("What assigneeId is the id of. Stated with assigneeId, never alone.", assignees.Types)},
@@ -290,6 +290,13 @@ func Schema(archetype, door string) *ojson.Map {
 
 var notAtCreate = []apigen.EntityProperty{apigen.EntityPropertyStatus, apigen.EntityPropertySupersededBy, apigen.EntityPropertyImplementedAt, apigen.EntityPropertyImplementingAt}
 
+func slotSchema(archetype string, s slot) *ojson.Map {
+	if archetype == apigen.ArchetypeIssue.String() && s.prop == apigen.EntityPropertyDescription {
+		return s.schema.Clone().Set("maxLength", lifecycle.IssueDescriptionLimit)
+	}
+	return s.schema
+}
+
 func createSchema(archetype string) *ojson.Map {
 	spec := lifecycle.SpecOf(archetype)
 	props := ojson.New()
@@ -298,7 +305,7 @@ func createSchema(archetype string) *ojson.Map {
 		if slices.Contains(notAtCreate, s.prop) {
 			continue
 		}
-		props.Set(s.wire, s.schema)
+		props.Set(s.wire, slotSchema(archetype, s))
 		if slices.Contains(spec.RequiredAtCreate, s.prop) {
 			required = append(required, s.wire)
 		}
@@ -334,10 +341,11 @@ func updateSchema(archetype string) *ojson.Map {
 		if isMove(s.prop) {
 			continue
 		}
+		sch := slotSchema(archetype, s)
 		if s.clearable {
-			props.Set(s.wire, nullable(s.schema))
+			props.Set(s.wire, nullable(sch))
 		} else {
-			props.Set(s.wire, s.schema)
+			props.Set(s.wire, sch)
 		}
 	}
 	setExpected(spec, props)
@@ -369,7 +377,7 @@ func transitionSchema(archetype string) *ojson.Map {
 		if s.prop == apigen.EntityPropertyImplementingAt {
 			continue
 		}
-		props.Set(s.wire, s.schema)
+		props.Set(s.wire, slotSchema(archetype, s))
 		if slices.Contains(onTransition, s.prop) {
 			required = append(required, s.wire)
 		}

@@ -1742,6 +1742,19 @@ type NewImage struct {
 	Label *string `json:"label"`
 }
 
+// NewWorkAttachment is the document's schema.
+type NewWorkAttachment struct {
+	// The file's name: a single-line basename, 1 to 255 characters, no path separators or control
+	// characters.
+	Filename string `json:"filename"`
+	// Optional declared MIME type. Ignored when bytes sniff as PNG, JPEG, GIF or WebP; otherwise
+	// validated or detected.
+	MimeType *string `json:"mimeType"`
+	// The file's bytes, standard base64: padding optional, no line breaks. At most 10 MiB
+	// decoded.
+	DataBase64 string `json:"dataBase64"`
+}
+
 // NewDesign is the document's schema.
 type NewDesign struct {
 	Title       string  `json:"title"`
@@ -2578,6 +2591,9 @@ type TransitionedEntity struct {
 	// listed any more, whatever the item's status. That is noticed within seconds, or by a later
 	// pass. Only GET of one item answers it; absent when there is none.
 	GivenUpBranches []GivenUpBranch `json:"givenUpBranches,omitempty"`
+	// The file attachments of the item, metadata only (never bytes), oldest first. Only GET of
+	// one item answers it; absent when there is none.
+	Attachments []WorkAttachmentDto `json:"attachments,omitempty"`
 	// The qualified id of the item that answers for the drop; null when none does, or it cannot
 	// be read now.
 	SupersededByQualifiedID *string `json:"supersededByQualifiedId"`
@@ -2653,6 +2669,33 @@ type WorkAgentWaitingReport struct {
 	// When the session stamped the frame, epoch milliseconds; absent reads as now. A frame older
 	// than the entity's last activity is ignored
 	At *int64 `json:"at,omitempty"`
+}
+
+// WorkAttachmentDto: A work item attachment's metadata, never its bytes.
+type WorkAttachmentDto struct {
+	ID       string `json:"id"`
+	Filename string `json:"filename"`
+	MimeType string `json:"mimeType"`
+	// Decoded size in bytes.
+	Size int32 `json:"size"`
+	// Lowercase hex SHA-256 of the decoded bytes.
+	Sha256         string  `json:"sha256"`
+	UploadedBy     *string `json:"uploadedBy"`
+	UploadedByName *string `json:"uploadedByName"`
+	CreatedAt      Instant `json:"createdAt"`
+	// True when size exceeds 64 KiB (65536 bytes): agents should search or read parts rather than
+	// reading whole.
+	Large bool `json:"large"`
+	// Where its bytes are served:
+	// /projects/api/work/{qualifiedId}/attachments/{attachmentId}/content.
+	Path string `json:"path"`
+	// The path on the service's public address.
+	URL string `json:"url"`
+}
+
+// WorkAttachmentList: The file attachments of a work item, metadata only, oldest first.
+type WorkAttachmentList struct {
+	Attachments []WorkAttachmentDto `json:"attachments"`
 }
 
 // WorkAudit: A work entity's change history, newest first.
@@ -7857,6 +7900,203 @@ func ReportWorkAgentWaiting413(body Refusal) ReportWorkAgentWaitingAnswer {
 	return ReportWorkAgentWaitingAnswer{apicall.JSON(413, body)}
 }
 
+// OpAddWorkAttachment is the operation addWorkAttachment.
+var OpAddWorkAttachment = apicall.Operation{ID: "addWorkAttachment", Pattern: "POST /projects/api/work/{qualifiedId}/attachments"}
+
+// AddWorkAttachmentCall is a call of addWorkAttachment.
+type AddWorkAttachmentCall struct{ isAddWorkAttachmentCall apicall.Call }
+
+// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
+// or its id.
+func (c AddWorkAttachmentCall) QualifiedID() string {
+	return c.isAddWorkAttachmentCall.Text("path", "qualifiedId")
+}
+
+// Body is the call's body, of at most limit bytes.
+func (c AddWorkAttachmentCall) Body(limit int64) (NewWorkAttachment, error) {
+	return apicall.Body[NewWorkAttachment](c.isAddWorkAttachmentCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c AddWorkAttachmentCall) ContentType() string { return c.isAddWorkAttachmentCall.ContentType() }
+
+// AddWorkAttachmentAnswer is an answer of addWorkAttachment. Only the functions below make one.
+type AddWorkAttachmentAnswer struct{ isAddWorkAttachmentAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a AddWorkAttachmentAnswer) With(name, value string) AddWorkAttachmentAnswer {
+	return AddWorkAttachmentAnswer{a.isAddWorkAttachmentAnswer.With(name, value)}
+}
+
+// AddWorkAttachment201 answers 201. The attachment metadata as stored
+func AddWorkAttachment201(body WorkAttachmentDto) AddWorkAttachmentAnswer {
+	return AddWorkAttachmentAnswer{apicall.JSON(201, body)}
+}
+
+// AddWorkAttachment400 answers 400. Invalid filename, empty or invalid base64 data, or
+// invalid MIME type
+func AddWorkAttachment400(body Refusal) AddWorkAttachmentAnswer {
+	return AddWorkAttachmentAnswer{apicall.JSON(400, body)}
+}
+
+// AddWorkAttachment401 answers 401. Not Authorized
+func AddWorkAttachment401() AddWorkAttachmentAnswer {
+	return AddWorkAttachmentAnswer{apicall.Empty(401)}
+}
+
+// AddWorkAttachment403 answers 403. A caller bound to another project
+func AddWorkAttachment403(body Refusal) AddWorkAttachmentAnswer {
+	return AddWorkAttachmentAnswer{apicall.JSON(403, body)}
+}
+
+// AddWorkAttachment404 answers 404. No such work item
+func AddWorkAttachment404(body Refusal) AddWorkAttachmentAnswer {
+	return AddWorkAttachmentAnswer{apicall.JSON(404, body)}
+}
+
+// AddWorkAttachment413 answers 413. The file exceeds 10 MiB, or the work item would exceed 50
+// MiB or 50 files, or the body exceeds 64 MiB
+func AddWorkAttachment413(body Refusal) AddWorkAttachmentAnswer {
+	return AddWorkAttachmentAnswer{apicall.JSON(413, body)}
+}
+
+// OpListWorkAttachments is the operation listWorkAttachments.
+var OpListWorkAttachments = apicall.Operation{ID: "listWorkAttachments", Pattern: "GET /projects/api/work/{qualifiedId}/attachments"}
+
+// ListWorkAttachmentsCall is a call of listWorkAttachments.
+type ListWorkAttachmentsCall struct{ isListWorkAttachmentsCall apicall.Call }
+
+// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
+// or its id.
+func (c ListWorkAttachmentsCall) QualifiedID() string {
+	return c.isListWorkAttachmentsCall.Text("path", "qualifiedId")
+}
+
+// ListWorkAttachmentsAnswer is an answer of listWorkAttachments. Only the functions below make one.
+type ListWorkAttachmentsAnswer struct{ isListWorkAttachmentsAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a ListWorkAttachmentsAnswer) With(name, value string) ListWorkAttachmentsAnswer {
+	return ListWorkAttachmentsAnswer{a.isListWorkAttachmentsAnswer.With(name, value)}
+}
+
+// ListWorkAttachments200 answers 200. The work item's attachments
+func ListWorkAttachments200(body WorkAttachmentList) ListWorkAttachmentsAnswer {
+	return ListWorkAttachmentsAnswer{apicall.JSON(200, body)}
+}
+
+// ListWorkAttachments401 answers 401. Not Authorized
+func ListWorkAttachments401() ListWorkAttachmentsAnswer {
+	return ListWorkAttachmentsAnswer{apicall.Empty(401)}
+}
+
+// ListWorkAttachments403 answers 403. Not Allowed
+func ListWorkAttachments403() ListWorkAttachmentsAnswer {
+	return ListWorkAttachmentsAnswer{apicall.Empty(403)}
+}
+
+// ListWorkAttachments404 answers 404. No such work item, or one of a project the caller is
+// not bound to
+func ListWorkAttachments404(body Refusal) ListWorkAttachmentsAnswer {
+	return ListWorkAttachmentsAnswer{apicall.JSON(404, body)}
+}
+
+// OpGetWorkAttachment is the operation getWorkAttachment.
+var OpGetWorkAttachment = apicall.Operation{ID: "getWorkAttachment", Pattern: "GET /projects/api/work/{qualifiedId}/attachments/{attachmentId}"}
+
+// GetWorkAttachmentCall is a call of getWorkAttachment.
+type GetWorkAttachmentCall struct{ isGetWorkAttachmentCall apicall.Call }
+
+// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
+// or its id.
+func (c GetWorkAttachmentCall) QualifiedID() string {
+	return c.isGetWorkAttachmentCall.Text("path", "qualifiedId")
+}
+
+// AttachmentID is the path parameter attachmentId. The attachment: its id.
+func (c GetWorkAttachmentCall) AttachmentID() string {
+	return c.isGetWorkAttachmentCall.Text("path", "attachmentId")
+}
+
+// GetWorkAttachmentAnswer is an answer of getWorkAttachment. Only the functions below make one.
+type GetWorkAttachmentAnswer struct{ isGetWorkAttachmentAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a GetWorkAttachmentAnswer) With(name, value string) GetWorkAttachmentAnswer {
+	return GetWorkAttachmentAnswer{a.isGetWorkAttachmentAnswer.With(name, value)}
+}
+
+// GetWorkAttachment200 answers 200. The attachment metadata
+func GetWorkAttachment200(body WorkAttachmentDto) GetWorkAttachmentAnswer {
+	return GetWorkAttachmentAnswer{apicall.JSON(200, body)}
+}
+
+// GetWorkAttachment401 answers 401. Not Authorized
+func GetWorkAttachment401() GetWorkAttachmentAnswer {
+	return GetWorkAttachmentAnswer{apicall.Empty(401)}
+}
+
+// GetWorkAttachment403 answers 403. Not Allowed
+func GetWorkAttachment403() GetWorkAttachmentAnswer {
+	return GetWorkAttachmentAnswer{apicall.Empty(403)}
+}
+
+// GetWorkAttachment404 answers 404. No such work item or attachment, or one of a project the
+// caller is not bound to
+func GetWorkAttachment404(body Refusal) GetWorkAttachmentAnswer {
+	return GetWorkAttachmentAnswer{apicall.JSON(404, body)}
+}
+
+// OpDeleteWorkAttachment is the operation deleteWorkAttachment.
+var OpDeleteWorkAttachment = apicall.Operation{ID: "deleteWorkAttachment", Pattern: "DELETE /projects/api/work/{qualifiedId}/attachments/{attachmentId}"}
+
+// DeleteWorkAttachmentCall is a call of deleteWorkAttachment.
+type DeleteWorkAttachmentCall struct{ isDeleteWorkAttachmentCall apicall.Call }
+
+// QualifiedID is the path parameter qualifiedId. The work item: its qualified id (qits-100)
+// or its id.
+func (c DeleteWorkAttachmentCall) QualifiedID() string {
+	return c.isDeleteWorkAttachmentCall.Text("path", "qualifiedId")
+}
+
+// AttachmentID is the path parameter attachmentId. The attachment: its id.
+func (c DeleteWorkAttachmentCall) AttachmentID() string {
+	return c.isDeleteWorkAttachmentCall.Text("path", "attachmentId")
+}
+
+// DeleteWorkAttachmentAnswer is an answer of deleteWorkAttachment. Only the functions below make one.
+type DeleteWorkAttachmentAnswer struct{ isDeleteWorkAttachmentAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a DeleteWorkAttachmentAnswer) With(name, value string) DeleteWorkAttachmentAnswer {
+	return DeleteWorkAttachmentAnswer{a.isDeleteWorkAttachmentAnswer.With(name, value)}
+}
+
+// DeleteWorkAttachment204 answers 204. No Content
+func DeleteWorkAttachment204() DeleteWorkAttachmentAnswer {
+	return DeleteWorkAttachmentAnswer{apicall.Empty(204)}
+}
+
+// DeleteWorkAttachment401 answers 401. Not Authorized
+func DeleteWorkAttachment401() DeleteWorkAttachmentAnswer {
+	return DeleteWorkAttachmentAnswer{apicall.Empty(401)}
+}
+
+// DeleteWorkAttachment403 answers 403. Neither the uploader nor the item's holder nor
+// qits:admin nor qits:admin-agent
+func DeleteWorkAttachment403(body Refusal) DeleteWorkAttachmentAnswer {
+	return DeleteWorkAttachmentAnswer{apicall.JSON(403, body)}
+}
+
+// DeleteWorkAttachment404 answers 404. No such work item or attachment, or one of a project
+// the caller is not bound to
+func DeleteWorkAttachment404(body Refusal) DeleteWorkAttachmentAnswer {
+	return DeleteWorkAttachmentAnswer{apicall.JSON(404, body)}
+}
+
+// OpGetWorkAttachmentContent is the operation getWorkAttachmentContent.
+var OpGetWorkAttachmentContent = apicall.Operation{ID: "getWorkAttachmentContent", Pattern: "GET /projects/api/work/{qualifiedId}/attachments/{attachmentId}/content"}
+
 // OpGetWorkAudit is the operation getWorkAudit.
 var OpGetWorkAudit = apicall.Operation{ID: "getWorkAudit", Pattern: "GET /projects/api/work/{qualifiedId}/audit"}
 
@@ -10398,6 +10638,48 @@ func RegisterWorkAgentWaitingController(mux apicall.Mux, h WorkAgentWaitingContr
 		a, err := h.ReportWorkAgentWaiting(ctx, ReportWorkAgentWaitingCall{c})
 		return a.isReportWorkAgentWaitingAnswer, err
 	}, options...)))
+}
+
+// WorkAttachmentControllerEndpoints are the operations of the tag Work Attachment Controller.
+type WorkAttachmentControllerEndpoints interface {
+	// AddWorkAttachment answers POST /projects/api/work/{qualifiedId}/attachments.
+	// Attach a file to a work item
+	AddWorkAttachment(ctx context.Context, call AddWorkAttachmentCall) (AddWorkAttachmentAnswer, error)
+	// ListWorkAttachments answers GET /projects/api/work/{qualifiedId}/attachments.
+	// List a work item's file attachments
+	ListWorkAttachments(ctx context.Context, call ListWorkAttachmentsCall) (ListWorkAttachmentsAnswer, error)
+	// GetWorkAttachment answers GET /projects/api/work/{qualifiedId}/attachments/{attachmentId}.
+	// Show one file attachment's metadata
+	GetWorkAttachment(ctx context.Context, call GetWorkAttachmentCall) (GetWorkAttachmentAnswer, error)
+	// DeleteWorkAttachment answers DELETE /projects/api/work/{qualifiedId}/attachments/{attachmentId}.
+	// Delete a work item attachment
+	DeleteWorkAttachment(ctx context.Context, call DeleteWorkAttachmentCall) (DeleteWorkAttachmentAnswer, error)
+	// GetWorkAttachmentContent answers GET /projects/api/work/{qualifiedId}/attachments/{attachmentId}/content.
+	// Download a work item attachment's bytes, safely sandboxed
+	// It is raw: an attachment, under its own type
+	GetWorkAttachmentContent(w http.ResponseWriter, r *http.Request)
+}
+
+// RegisterWorkAttachmentController registers them on mux, each behind gate. fail is the body of a 500.
+// options, one at most, say how calls are read and answers written.
+func RegisterWorkAttachmentController(mux apicall.Mux, h WorkAttachmentControllerEndpoints, gate apicall.Gate, fail apicall.Failure, options ...apicall.Options) {
+	mux.Handle(OpAddWorkAttachment.Pattern, gate(OpAddWorkAttachment, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.AddWorkAttachment(ctx, AddWorkAttachmentCall{c})
+		return a.isAddWorkAttachmentAnswer, err
+	}, options...)))
+	mux.Handle(OpListWorkAttachments.Pattern, gate(OpListWorkAttachments, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.ListWorkAttachments(ctx, ListWorkAttachmentsCall{c})
+		return a.isListWorkAttachmentsAnswer, err
+	}, options...)))
+	mux.Handle(OpGetWorkAttachment.Pattern, gate(OpGetWorkAttachment, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.GetWorkAttachment(ctx, GetWorkAttachmentCall{c})
+		return a.isGetWorkAttachmentAnswer, err
+	}, options...)))
+	mux.Handle(OpDeleteWorkAttachment.Pattern, gate(OpDeleteWorkAttachment, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.DeleteWorkAttachment(ctx, DeleteWorkAttachmentCall{c})
+		return a.isDeleteWorkAttachmentAnswer, err
+	}, options...)))
+	mux.Handle(OpGetWorkAttachmentContent.Pattern, gate(OpGetWorkAttachmentContent, http.HandlerFunc(h.GetWorkAttachmentContent)))
 }
 
 // WorkAuditControllerEndpoints are the operations of the tag Work Audit Controller.

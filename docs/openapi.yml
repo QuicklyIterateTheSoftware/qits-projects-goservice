@@ -1875,6 +1875,19 @@ components:
         label:
           type: [string, "null"]
           description: "One line; blank is none."
+    NewWorkAttachment:
+      type: object
+      required: [filename, dataBase64]
+      properties:
+        filename:
+          type: string
+          description: "The file's name: a single-line basename, 1 to 255 characters, no path separators or control characters."
+        mimeType:
+          type: [string, "null"]
+          description: "Optional declared MIME type. Ignored when bytes sniff as PNG, JPEG, GIF or WebP; otherwise validated or detected."
+        dataBase64:
+          type: string
+          description: "The file's bytes, standard base64: padding optional, no line breaks. At most 10 MiB decoded."
     NewDesign:
       type: object
       required: [title, html]
@@ -2685,6 +2698,11 @@ components:
             status. That is noticed within seconds, or by a later pass. Only GET of one item answers it; absent when there is none."
           items:
             $ref: "#/components/schemas/GivenUpBranch"
+        attachments:
+          type: array
+          description: "The file attachments of the item, metadata only (never bytes), oldest first. Only GET of one item answers it; absent when there is none."
+          items:
+            $ref: "#/components/schemas/WorkAttachmentDto"
         supersededByQualifiedId:
           type: [string, "null"]
           description: "The qualified id of the item that answers for the drop; null when none does, or it cannot
@@ -2830,6 +2848,48 @@ components:
           format: int64
           description: "When the session stamped the frame, epoch milliseconds; absent\
             \ reads as now. A frame older than the entity's last activity is ignored"
+    WorkAttachmentDto:
+      type: object
+      description: "A work item attachment's metadata, never its bytes."
+      required: [id, filename, mimeType, size, sha256, uploadedBy, uploadedByName, createdAt, large, path, url]
+      properties:
+        id:
+          type: string
+        filename:
+          type: string
+        mimeType:
+          type: string
+        size:
+          type: integer
+          format: int32
+          description: "Decoded size in bytes."
+        sha256:
+          type: string
+          description: "Lowercase hex SHA-256 of the decoded bytes."
+        uploadedBy:
+          type: [string, "null"]
+        uploadedByName:
+          type: [string, "null"]
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        large:
+          type: boolean
+          description: "True when size exceeds 64 KiB (65536 bytes): agents should search or read parts rather than reading whole."
+        path:
+          type: string
+          description: "Where its bytes are served: /projects/api/work/{qualifiedId}/attachments/{attachmentId}/content."
+        url:
+          type: string
+          description: "The path on the service's public address."
+    WorkAttachmentList:
+      type: object
+      description: "The file attachments of a work item, metadata only, oldest first."
+      required: [attachments]
+      properties:
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkAttachmentDto"
     WorkAudit:
       description: "A work entity's change history, newest first."
       type: object
@@ -10130,6 +10190,284 @@ paths:
       security:
       - SecurityScheme:
         - qits:system
+  /projects/api/work/{qualifiedId}/attachments:
+    post:
+      summary: Attach a file to a work item
+      description: "Stores a file attachment (at most 10 MiB per file, 50 MiB and 50 files per work item) on any work item archetype and answers its metadata without bytes."
+      operationId: addWorkAttachment
+      parameters:
+      - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewWorkAttachment"
+        required: true
+      responses:
+        "201":
+          description: "The attachment metadata as stored"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkAttachmentDto"
+        "400":
+          description: "Invalid filename, empty or invalid base64 data, or invalid MIME type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A caller bound to another project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such work item"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The file exceeds 10 MiB, or the work item would exceed 50 MiB or 50 files, or the body exceeds 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Attachment Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+        - qits:system
+    get:
+      summary: List a work item's file attachments
+      description: "Lists attachment metadata (never bytes) for a work item, oldest first. A caller bound to another project gets 404."
+      operationId: listWorkAttachments
+      x-qits-action:
+        version: 1
+        command: work attachments list
+        summary: "List the file attachments of a work item (metadata only, never bytes)."
+        notes:
+        - "Files over 64 KiB are flagged large=true: search or read parts rather than reading whole."
+        - "Download bytes to a file with `qits work attachments download --entity <id> --attachment <attachmentId> --output <file>`."
+        - "Refusals: 404 no such work item, or one of another project."
+        examples:
+        - "qits work attachments list --entity qits-100"
+        - "qits work attachments list --entity qits-100 -o json"
+        args:
+          qualifiedId: { option: --entity }
+        output:
+          rows: attachments
+          columns: [id, filename, mimeType, size, large, createdAt]
+      parameters:
+      - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The work item's attachments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkAttachmentList"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: "No such work item, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Attachment Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+        - qits:system
+  /projects/api/work/{qualifiedId}/attachments/{attachmentId}:
+    get:
+      summary: Show one file attachment's metadata
+      description: "Returns attachment metadata and content path/URL (never bytes). A caller bound to another project gets 404."
+      operationId: getWorkAttachment
+      x-qits-action:
+        version: 1
+        command: work attachments show
+        summary: "Show one work item attachment's metadata and download instructions (never bytes)."
+        notes:
+        - "Download bytes to a file with `qits work attachments download --entity <id> --attachment <attachmentId> --output <file>`."
+        - "Files over 64 KiB are flagged large=true: search or read parts rather than reading whole."
+        - "Refusals: 404 no such work item or attachment, or one of another project."
+        examples:
+        - "qits work attachments show --entity qits-100 --attachment <attachmentId>"
+        - "qits work attachments show --entity qits-100 --attachment <attachmentId> -o json"
+        args:
+          qualifiedId: { option: --entity }
+          attachmentId: { option: --attachment }
+        output:
+          columns: [id, filename, mimeType, size, large, url]
+      parameters:
+      - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: attachmentId
+        description: "The attachment: its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The attachment metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkAttachmentDto"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: "No such work item or attachment, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Attachment Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+        - qits:system
+    delete:
+      summary: Delete a work item attachment
+      description: "Deletes the attachment and its bytes. Its uploader, the item's holder, qits:admin, or qits:admin-agent may delete it."
+      operationId: deleteWorkAttachment
+      x-qits-action:
+        version: 1
+        command: work attachments delete
+        summary: "Delete a file attachment from a work item."
+        notes:
+        - "Only the uploader, the item's holder, qits:admin, or qits:admin-agent may delete an attachment."
+        - "Refusals: 403 not permitted, 404 no such work item or attachment."
+        examples:
+        - "qits work attachments delete --entity qits-100 --attachment <attachmentId>"
+        args:
+          qualifiedId: { option: --entity }
+          attachmentId: { option: --attachment }
+      parameters:
+      - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: attachmentId
+        description: "The attachment: its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Neither the uploader nor the item's holder nor qits:admin nor qits:admin-agent"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such work item or attachment, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Attachment Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+  /projects/api/work/{qualifiedId}/attachments/{attachmentId}/content:
+    get:
+      summary: Download a work item attachment's bytes, safely sandboxed
+      description: "Serves sniffed raster images (PNG, JPEG, GIF, WebP) inline under a sandbox CSP, and all other file types (including HTML and SVG) as sandboxed downloads with X-Content-Type-Options: nosniff and private caching."
+      operationId: getWorkAttachmentContent
+      x-qits-raw: "an attachment, under its own type"
+      parameters:
+      - name: qualifiedId
+        description: "The work item: its qualified id (qits-100) or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: attachmentId
+        description: "The attachment: its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The attachment's bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: "No such work item or attachment, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Attachment Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:agent
+        - qits:system
   /projects/api/work/{qualifiedId}/audit:
     get:
       summary: A work entity's change history
@@ -12424,11 +12762,11 @@ x-qits-action-groups:
     - "Reading takes qits:admin or qits:agent. Writing takes qits:admin, qits:admin-agent or
       qits:desk-admin; an agent with qits:agent alone is refused (HTTP 403)."
 x-qits-subtrees:
-  /projects/api/work/{qualifiedId}/{segment5}/{assetId}/{segment7}:
+  /projects/api/work/{segment4}/{segment5}/{segment6}/{segment7}:
     get:
       operationId: otherWorkSubpath
       x-qits-open: "Only a 404: a path of this shape other than /projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content
-        names nothing. That one is an operation above, with its roles."
+        or /projects/api/work/{qualifiedId}/attachments/{attachmentId}/content names nothing. Those are operations above, with their roles."
   /projects/q/:
     get:
       operationId: probes

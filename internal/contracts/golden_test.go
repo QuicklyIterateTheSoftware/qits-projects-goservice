@@ -84,6 +84,8 @@ var served = []string{
 	"listAllOrphanedWork", "listAllWrapperClosings",
 	// qits-5210: the image store.
 	"addImage", "getImage", "getImageContent", "deleteImage",
+	// qits-5882: work item file attachments.
+	"addWorkAttachment", "listWorkAttachments", "getWorkAttachment", "getWorkAttachmentContent", "deleteWorkAttachment",
 }
 
 // TestGoldenMasters keeps this service's golden masters current (golden-masters/, published as

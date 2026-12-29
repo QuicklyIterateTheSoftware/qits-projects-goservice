@@ -131,10 +131,13 @@ func TestWhatIsNotServed(t *testing.T) {
 		{"GET", "/projects/api/projects/p1/release-requests", http.StatusNotFound},
 		{"GET", "/projects/api/branch-deliveries", http.StatusNotFound},
 		{"GET", "/projects/api/work/qits-1/dossier-assets/a1/content", http.StatusTeapot},
+		{"GET", "/projects/api/work/qits-1/attachments/a1/content", http.StatusTeapot},
 		{"GET", "/projects/api/work/archetypes/TICKET/schemas/create", http.StatusTeapot},
 		{"GET", "/projects/api/work/qits-1/dossier-assets/a1/other", http.StatusNotFound},
+		{"GET", "/projects/api/work/qits-1/attachments/a1/other", http.StatusNotFound},
 		{"GET", "/projects/api/work/qits-1/other/a1/content", http.StatusNotFound},
 		{"PUT", "/projects/api/work/qits-1/dossier-assets/a1/content", http.StatusMethodNotAllowed},
+		{"PUT", "/projects/api/work/qits-1/attachments/a1/content", http.StatusMethodNotAllowed},
 		{"POST", "/projects/api/work/qits-1/dossier/p1/move", http.StatusTeapot},
 	} {
 		if code := ask(t, srv, c.method, c.path, bearer); code != c.want {
