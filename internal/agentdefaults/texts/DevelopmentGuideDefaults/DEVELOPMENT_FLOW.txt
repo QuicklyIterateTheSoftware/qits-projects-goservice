@@ -163,7 +163,7 @@ the item, or the delivery desk, gives it up:
 --reason "<why>"`. The branch is deleted, its last commit is kept, and the
 comment on the item says how to take it back.
 
-## Waiting for your branch or an item: declare it and end your turn
+## Waiting for your branch: declare it and end your turn
 
 A release takes minutes to hours. Do not poll for it, in a loop or by hand, and
 do not sit idle at the prompt: an agent that ends its turn with nothing declared
@@ -171,13 +171,16 @@ reads as blocked on a person. Declare what you wait on and end your turn:
 
     qits wait branch <your branch> --repository <repository> --until live   # this repository's release is live
     qits wait branch <your branch> --until live                             # live in every repository it is in
-    qits wait work <work id> --status VERIFIED --timeout 2h
 
 The command returns at once. While the wait is open, your work item reads
-"waiting on" its label, not blocked. When the branch or item reaches what
+"waiting on" its label, not blocked. When the branch reaches what
 you named, or the timeout passes, the platform gives you a new turn that says
 which. Then carry on: a REJECTED request means fix and push, then wait again.
 `qits wait list` shows your open waits and `qits wait cancel <id>` ends one.
+
+Only a wait for a release, for the delivery of a branch or for an answer on a comment thread
+lets an item pause. A timer or any other wait does not. When an item waits for another item,
+that is a need, not a wait.
 
 A change that reaches a repository only through a machine bump (an adoption, a
 pin, a golden master) has no branch of yours there, and no branch of its own
