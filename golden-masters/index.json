@@ -1475,6 +1475,26 @@
               }
             }
           ]
+        },
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "order": "tree",
+            "project": [
+              "{slug}"
+            ]
+          },
+          "status": 404,
+          "file": "a-project-slug-that-names-no-project/listWork.json",
+          "frozen": {
+            "instants": [],
+            "strings": [
+              "$.message"
+            ],
+            "listFilteredTo": null
+          }
         }
       ]
     },
@@ -8235,6 +8255,173 @@
             ],
             "strings": [
               "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "two projects with work",
+      "slug": "two-projects-with-work",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "secondProjectId": "00000000-0000-4000-8000-000000000002",
+        "projectSlug": "contract-00000001",
+        "secondProjectSlug": "contract-00000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "order": "tree"
+          },
+          "status": 200,
+          "file": "two-projects-with-work/listWork.json",
+          "frozen": {
+            "ids": [
+              "$.entities[*].repositoryId"
+            ],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt",
+              "$.entities[*].implementingAt"
+            ],
+            "strings": [
+              "$.entities[*].projectSlug",
+              "$.entities[*].qualifiedId",
+              "$.entities[*].parentQualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listAllOrphanedWork",
+          "method": "GET",
+          "path": "/projects/api/work/orphaned",
+          "status": 200,
+          "file": "two-projects-with-work/listAllOrphanedWork.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt"
+            ],
+            "strings": [
+              "$.entities[*].projectSlug",
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listAllWrapperClosings",
+          "method": "GET",
+          "path": "/projects/api/wrapper-closings",
+          "status": 200,
+          "file": "two-projects-with-work/listAllWrapperClosings.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$.closings[*].ticket",
+              "$.closings[*].branch",
+              "$.closings[*].requestQualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "three projects with work, two of them chosen",
+      "slug": "three-projects-with-work-two-of-them-chosen",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "secondProjectId": "00000000-0000-4000-8000-000000000002",
+        "projectSlug": "contract-00000001",
+        "secondProjectSlug": "contract-00000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listWork",
+          "method": "GET",
+          "path": "/projects/api/work",
+          "query": {
+            "order": "tree",
+            "active": "true",
+            "project": [
+              "{projectSlug}",
+              "{secondProjectSlug}"
+            ]
+          },
+          "status": 200,
+          "file": "three-projects-with-work-two-of-them-chosen/listWork.json",
+          "frozen": {
+            "ids": [
+              "$.entities[*].repositoryId"
+            ],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt",
+              "$.entities[*].implementingAt"
+            ],
+            "strings": [
+              "$.entities[*].projectSlug",
+              "$.entities[*].qualifiedId",
+              "$.entities[*].parentQualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listAllOrphanedWork",
+          "method": "GET",
+          "path": "/projects/api/work/orphaned",
+          "query": {
+            "project": [
+              "{projectSlug}",
+              "{secondProjectSlug}"
+            ]
+          },
+          "status": 200,
+          "file": "three-projects-with-work-two-of-them-chosen/listAllOrphanedWork.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.entities[*].createdAt",
+              "$.entities[*].updatedAt"
+            ],
+            "strings": [
+              "$.entities[*].projectSlug",
+              "$.entities[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listAllWrapperClosings",
+          "method": "GET",
+          "path": "/projects/api/wrapper-closings",
+          "query": {
+            "project": [
+              "{projectSlug}",
+              "{secondProjectSlug}"
+            ]
+          },
+          "status": 200,
+          "file": "three-projects-with-work-two-of-them-chosen/listAllWrapperClosings.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$.closings[*].ticket",
+              "$.closings[*].branch",
+              "$.closings[*].requestQualifiedId"
             ],
             "listFilteredTo": null
           }

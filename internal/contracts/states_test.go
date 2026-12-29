@@ -1423,6 +1423,6 @@ func projectsWithWork(b *backend, state string, n int) seeded {
 	request := of[0].slug + "-" + of[0].slug + "-rr-1"
 	b.env.Deps.Releases = wrapperLedger{"ticket/" + verified[0].qid: {Step: "JOINED", QualifiedID: &request,
 		Request: &app.WrapperRequest{QualifiedID: request, State: "PENDING", ApprovalState: "NOT_REQUIRED"}}}
-	named := params("projectId", of[0].id, "secondProjectId", of[1].id, "slug", of[0].slug, "secondSlug", of[1].slug)
+	named := params("projectId", of[0].id, "secondProjectId", of[1].id, "projectSlug", of[0].slug, "secondProjectSlug", of[1].slug)
 	return seeded{named, tokens}
 }

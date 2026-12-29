@@ -1,0 +1,24 @@
+{
+  "closings": [
+    {
+      "ticket": "contract-00000001-4",
+      "branch": "ticket/contract-00000001-4",
+      "verdict": "IN_FLIGHT",
+      "step": "JOINED",
+      "requestQualifiedId": "contract-00000001-contract-00000001-rr-1",
+      "requestState": "PENDING",
+      "approval": "NOT_REQUIRED",
+      "version": null
+    },
+    {
+      "ticket": "contract-00000002-4",
+      "branch": "ticket/contract-00000002-4",
+      "verdict": "NO_REQUEST",
+      "step": null,
+      "requestQualifiedId": null,
+      "requestState": null,
+      "approval": null,
+      "version": null
+    }
+  ]
+}

@@ -847,6 +847,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "listAllWrapperClosings",
+          "method": "GET",
+          "path": "/projects/api/wrapper-closings",
+          "dto": "WrapperClosings",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "listWrapperClosings",
           "method": "GET",
           "path": "/projects/api/projects/{project}/wrapper-closings",
@@ -1067,6 +1075,14 @@
       "knownGap": null,
       "dtos": [],
       "operations": [
+        {
+          "operationId": "listAllOrphanedWork",
+          "method": "GET",
+          "path": "/projects/api/work/orphaned",
+          "dto": "OrphanedWorkList",
+          "kind": "schema",
+          "cardinality": "single"
+        },
         {
           "operationId": "listOrphanedWork",
           "method": "GET",
