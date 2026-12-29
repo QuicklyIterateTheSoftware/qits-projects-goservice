@@ -259,3 +259,97 @@ func TestTheTextsFollowTheQueue(t *testing.T) {
 	u.pass()
 	follows(false)
 }
+
+// GET /work/loads counts open epics and tickets per holder across all projects,
+// excluding VERIFIED, DONE and DROPPED items as well as features, tasks and issues (qits-5414).
+func TestWorkLoadsAcrossProjects(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOff)
+	a := u.tickets("alpha", 3)
+	b := u.tickets("beta", 2)
+	u.w.Holders.AddUser("alice")
+	aliceID := testkit.HolderID("alice")
+	w1 := u.made("w1")
+	w1ID := str(w1, "id")
+
+	// Assign a[0] (open) and a[1] (will be VERIFIED) and b[0] (open, second project) to worker-1.
+	u.must(200, "PATCH", "/work/"+a[0], u.admin, m{"assigneeType": "AGENT", "assigneeId": w1ID})
+	u.must(200, "PATCH", "/work/"+a[1], u.admin, m{"assigneeType": "AGENT", "assigneeId": w1ID})
+	u.must(200, "PATCH", "/work/"+b[0], u.admin, m{"assigneeType": "AGENT", "assigneeId": w1ID})
+	// Assign b[1] (open) to user alice.
+	u.must(200, "PATCH", "/work/"+b[1], u.admin, m{"assigneeType": "USER", "assigneeId": aliceID})
+	// Move a[1] to VERIFIED and a[2] to DROPPED (assigned to alice first).
+	u.must(200, "PATCH", "/work/"+a[2], u.admin, m{"assigneeType": "USER", "assigneeId": aliceID})
+	u.exec(`update entity set status = 'VERIFIED' where number = 2 and project_id = (select id from project where slug = 'alpha')`)
+	u.exec(`update entity set status = 'DROPPED' where number = 3 and project_id = (select id from project where slug = 'alpha')`)
+
+	got := u.must(200, "GET", "/work/loads", u.admin, nil)
+	want(t, got["perWorker"].(float64), float64(10))
+	byID := map[string]float64{}
+	for _, raw := range got["holders"].([]any) {
+		h := raw.(m)
+		byID[str(h, "assigneeType")+":"+str(h, "assigneeId")] = h["openItems"].(float64)
+	}
+	want(t, byID["AGENT:"+w1ID], float64(2))
+	want(t, byID["USER:"+aliceID], float64(1))
+	want(t, len(byID), 2)
+
+	// Changing perWorker updates the limit returned by /work/loads.
+	u.sets(m{"perWorker": 15})
+	got = u.must(200, "GET", "/work/loads", u.admin, nil)
+	want(t, got["perWorker"].(float64), float64(15))
+}
+
+// POST /workers with item creates a worker and assigns the item to it in one call;
+// if the item cannot be assigned (before or during creation), no worker is left behind (qits-5414).
+func TestCreateWorkerWithItem(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOff)
+	q := u.tickets("alpha", 3)
+	u.w.Holders.AddUser("alice")
+	aliceID := testkit.HolderID("alice")
+
+	// Creating a worker with an unassigned item assigns it in one call.
+	created := u.must(200, "POST", workers, u.admin, m{"requestKey": "with-item", "item": q[0], "expectedAssigneeId": ""})
+	want(t, str(created, "name"), "worker-1")
+	want(t, u.holderOf(q[0]), "worker-1")
+	openItems := created["openItems"].([]any)
+	want(t, len(openItems), 1)
+	want(t, str(openItems[0].(m), "qualifiedId"), q[0])
+
+	// Refused before creation when the item is already held and overwriteAssignee is not set.
+	if code, got := u.call("POST", workers, u.admin, m{"item": q[0]}); code != 409 || str(got, "error") != "ASSIGNEE_HELD" {
+		t.Fatal(code, got)
+	}
+	want(t, len(u.must(200, "GET", workers, u.admin, nil)["workers"].([]any)), 1)
+
+	// Refused before creation when expectedAssigneeId does not match.
+	if code, got := u.call("POST", workers, u.admin, m{"item": q[0], "expectedAssigneeId": aliceID}); code != 409 || str(got, "error") != "ASSIGNEE_CHANGED" {
+		t.Fatal(code, got)
+	}
+	want(t, len(u.must(200, "GET", workers, u.admin, nil)["workers"].([]any)), 1)
+
+	// Handing over a held item succeeds when expectedAssigneeId matches.
+	created2 := u.must(200, "POST", workers, u.admin, m{"item": q[0], "expectedAssigneeId": str(created, "id"), "overwriteAssignee": true})
+	want(t, str(created2, "name"), "worker-2")
+	want(t, u.holderOf(q[0]), "worker-2")
+
+	// Race condition: someone takes q[1] while CreateWorker is in flight -> worker is ended by force, no worker left behind.
+	u.w.OnCreate = func() {
+		u.w.OnCreate = nil
+		u.must(200, "PATCH", "/work/"+q[1], u.admin, m{"assigneeType": "USER", "assigneeId": aliceID})
+	}
+	if code, got := u.call("POST", workers, u.admin, m{"item": q[1], "expectedAssigneeId": ""}); code != 409 || str(got, "error") != "ASSIGNEE_CHANGED" {
+		t.Fatal(code, got)
+	}
+	want(t, u.holderOf(q[1]), "alice")
+	want(t, len(u.w.Forced), 1)
+	want(t, u.w.Forced[0], true)
+
+	// Unknown item -> 404, no extra worker created.
+	if code, _ := u.call("POST", workers, u.admin, m{"item": "alpha-999"}); code != 404 {
+		t.Fatal(code)
+	}
+	// Expectation without item -> 400.
+	if code, _ := u.call("POST", workers, u.admin, m{"overwriteAssignee": true}); code != 400 {
+		t.Fatal(code)
+	}
+}

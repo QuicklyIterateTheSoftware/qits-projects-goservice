@@ -259,6 +259,11 @@ func (s Service) setWorkQueue(ctx context.Context, call apigen.SetWorkQueueCall)
 	return apigen.SetWorkQueue200(out), err
 }
 
+func (s Service) listWorkLoads(ctx context.Context, _ apigen.ListWorkLoadsCall) (apigen.ListWorkLoadsAnswer, error) {
+	out, err := s.workLoads(ctx)
+	return apigen.ListWorkLoads200(out), err
+}
+
 func (s Service) listWorkers(ctx context.Context, _ apigen.ListWorkersCall) (apigen.ListWorkersAnswer, error) {
 	out, err := s.workers(ctx)
 	return apigen.ListWorkers200(out), err
@@ -269,7 +274,7 @@ func (s Service) createWorker(ctx context.Context, call apigen.CreateWorkerCall)
 	if err != nil {
 		return none, err
 	}
-	out, err := s.createWorkerByHand(ctx, caller.From(ctx), req.RequestKey)
+	out, err := s.createWorkerByHand(ctx, caller.From(ctx), req)
 	return apigen.CreateWorker200(out), err
 }
 
