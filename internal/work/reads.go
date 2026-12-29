@@ -38,8 +38,14 @@ func (s Service) get(ctx context.Context, e store.Entity) (Item, error) {
 	if err != nil {
 		return it, err
 	}
-	if it.GivenUpBranches, err = s.givenUpOf(ctx, e); err != nil || e.CreatedBy == nil {
+	if it.GivenUpBranches, err = s.givenUpOf(ctx, e); err != nil {
 		return it, err
+	}
+	if it.Attachments, err = s.attachmentsOf(ctx, e); err != nil {
+		return it, err
+	}
+	if e.CreatedBy == nil {
+		return it, nil
 	}
 	if n := s.creatorName(ctx, e); n != nil {
 		it.CreatedByName = *n

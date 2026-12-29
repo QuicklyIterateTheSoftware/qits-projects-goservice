@@ -1,0 +1,13 @@
+{
+  "id": "00000000-0000-4000-8000-000000000003",
+  "filename": "capture.html",
+  "mimeType": "text/html",
+  "size": 28,
+  "sha256": "95d70659530e385bfae5d6eefe689d95ac463cb0c58235f19eef71bdaa725126",
+  "uploadedBy": "dev",
+  "uploadedByName": "dev",
+  "createdAt": "2026-01-01T00:00:00Z",
+  "large": false,
+  "path": "/projects/api/work/contract-00000001-1/attachments/00000000-0000-4000-8000-000000000003/content",
+  "url": "https://projects.qits.example.test/projects/api/work/contract-00000001-1/attachments/00000000-0000-4000-8000-000000000003/content"
+}

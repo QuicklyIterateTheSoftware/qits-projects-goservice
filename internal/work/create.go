@@ -547,6 +547,14 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	if err := requireShortIssue(r.Entity); err != nil {
 		return nil, err
 	}
+	if err := requireTextLength("impetus", r.Impetus, lifecycle.ImpetusLimit); err != nil {
+		return nil, err
+	}
+	if r.Archetype != apigen.ArchetypeIssue.String() {
+		if err := requireTextLength("description", r.Description, lifecycle.DescriptionLimit); err != nil {
+			return nil, err
+		}
+	}
 	if v := lifecycle.Validate(archetype, present(r), r.Status, true); len(v) > 0 {
 		return nil, badRequest(strings.Join(v, "; "))
 	}
@@ -650,6 +658,26 @@ func present(r *row) map[apigen.EntityProperty]bool {
 func requireShortIssue(e store.Entity) error {
 	if e.Archetype == apigen.ArchetypeIssue.String() && e.Description != nil && utf8.RuneCountInString(*e.Description) > lifecycle.IssueDescriptionLimit {
 		return badRequest("An issue's description holds at most 280 characters. Put the analysis on the related work item.")
+	}
+	return nil
+}
+
+// textLengthRefusal returns an error message when value exceeds limit UTF-8
+// runes, pointing callers to work item attachments; "" when within limit.
+func textLengthRefusal(field string, value *string, limit int) string {
+	if value == nil {
+		return ""
+	}
+	if n := utf8.RuneCountInString(*value); n > limit {
+		return field + " is too long (" + strconv.Itoa(n) + " characters, limit " + strconv.Itoa(limit) +
+			"): attach large content as a work item file attachment (POST /projects/api/work/{qualifiedId}/attachments) instead."
+	}
+	return ""
+}
+
+func requireTextLength(field string, value *string, limit int) error {
+	if msg := textLengthRefusal(field, value, limit); msg != "" {
+		return badRequest(msg)
 	}
 	return nil
 }

@@ -156,6 +156,13 @@ func HasErrorIssue(archetype string) bool { return archetype == apigen.Archetype
 // IssueDescriptionLimit is an issue description's most code points.
 const IssueDescriptionLimit = 280
 
+// Text field upper limits in UTF-8 code points (qits-5882).
+const (
+	ImpetusLimit     = 16384
+	DescriptionLimit = 65536
+	CommentBodyLimit = 32768
+)
+
 // States are archetype's statuses.
 func States(archetype string) []string {
 	if archetype == apigen.ArchetypeIssue.String() {

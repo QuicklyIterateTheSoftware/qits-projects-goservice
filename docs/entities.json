@@ -600,6 +600,65 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.EntityAttachment",
+      "table": "entity_attachment",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "addWorkAttachment",
+          "method": "POST",
+          "path": "/projects/api/work/{qualifiedId}/attachments",
+          "dto": "WorkAttachmentDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "deleteWorkAttachment",
+          "method": "DELETE",
+          "path": "/projects/api/work/{qualifiedId}/attachments/{attachmentId}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getWork",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}",
+          "dto": "TransitionedEntity",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getWorkAttachment",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/attachments/{attachmentId}",
+          "dto": "WorkAttachmentDto",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getWorkAttachmentContent",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/attachments/{attachmentId}/content",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkAttachments",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/attachments",
+          "dto": "WorkAttachmentList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.EntityComment",
       "table": "entity_comment",
       "marking": "domain",

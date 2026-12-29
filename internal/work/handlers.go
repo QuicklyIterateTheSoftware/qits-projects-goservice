@@ -383,6 +383,9 @@ func (s Service) addWorkComment(ctx context.Context, call apigen.AddWorkCommentC
 	if text == nil {
 		return none, badRequest("body is required")
 	}
+	if err := requireTextLength("body", text, lifecycle.CommentBodyLimit); err != nil {
+		return none, err
+	}
 	written, err := s.addComment(ctx, c, e, *text)
 	if err != nil {
 		return none, err

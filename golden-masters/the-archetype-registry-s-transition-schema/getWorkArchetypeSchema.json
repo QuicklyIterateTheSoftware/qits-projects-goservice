@@ -11,7 +11,8 @@
     },
     "description": {
       "type": "string",
-      "description": "The long-form Markdown body."
+      "description": "The long-form Markdown body.",
+      "maxLength": 65536
     },
     "status": {
       "type": "string",
@@ -40,7 +41,8 @@
     "impetus": {
       "type": "string",
       "description": "Why a ticket came about, in the reporter's words; usually one sentence.",
-      "pattern": "\\S"
+      "pattern": "\\S",
+      "maxLength": 16384
     },
     "assignee": {
       "type": "string",
