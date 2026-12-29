@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"qits.wohlben.eu/qits-integrations-golib/live"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
@@ -371,6 +372,7 @@ func StartWith(t testing.TB, configure func(*app.Deps)) *Env {
 		Workspaces:   &Workspaces{},
 		Assignees:    NewHolders("dev", "someone", "other", "ann", "holder").AddAgents("ada", "bob", "adhoc-one").Directory(),
 		RoomHints:    &hints.Hub{Debounce: 10 * time.Millisecond},
+		Live:         live.NewHub(t.Context(), live.Options{Log: log}),
 	}
 	refinement.Attach(d)
 	desk.Attach(d)

@@ -5142,6 +5142,78 @@ paths:
         - qits:desk
         - qits:agent
         - qits:system
+  /projects/api/live:
+    get:
+      summary: "A refinement room or a named agent, as it changes (Server-Sent Events)"
+      description: |-
+        Name one: refinement or agent. Each message is one JSON object. {"kind":"ready"} comes once the
+        present state is complete, {"kind":"ping"} every 25 seconds.
+
+        Of a refinement room: {"kind":"room","id":"<room>/<part>","row":{...}} says that a part of the room
+        changed (row.kind: ROOM when it opened or went, SESSION, CHAT, DRAFT, IMAGES, DESIGNS), with the
+        fields of the event RefinementRoomChanged. No row comes before ready: read the room then. An item
+        without a room can be followed, to hear that one opens.
+
+        Of a named agent: {"kind":"agent","id":"<name>","row":{"agentName","state","commandId","sessionId"}}
+        is what it is now, before ready and after each change.
+
+        There is no replay. The stream ends when the caller's token expires and with a deployment of the
+        service; dial again then. Ignore a kind you do not know.
+      operationId: streamLive
+      x-qits-raw: "a stream of events"
+      parameters:
+      - name: refinement
+        description: "The work item whose refinement room to follow: its qualified id (qits-100), its own id, or
+          the room's id."
+        in: query
+        schema:
+          type: string
+      - name: agent
+        description: "The named agent to follow: desk or ui-builder. Not for qits:agent alone."
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The stream. It stays open.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: "Not exactly one of refinement and agent is named"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "The credential is bound to another entity, or may not read the named agents"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such work item, refinement room or named agent"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "Too many streams are open, the service is stopping, or the agents could not be read"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Live Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:agent
   /projects/api/pins:
     get:
       summary: The workspace image versions this service pins

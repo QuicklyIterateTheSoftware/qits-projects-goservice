@@ -7827,6 +7827,18 @@
       "dependsOn": [],
       "operations": [
         {
+          "operationId": "streamLive",
+          "method": "GET",
+          "path": "/projects/api/live?refinement={refinementId}",
+          "status": 404,
+          "file": "no-refinement-with-the-given-id/streamLive.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "streamRefinementEvents",
           "method": "GET",
           "path": "/projects/api/refinements/{refinementId}/events",

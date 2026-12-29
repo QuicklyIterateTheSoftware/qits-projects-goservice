@@ -86,13 +86,17 @@ func (s *Service) refuse(w http.ResponseWriter, r *http.Request, err error) {
 func agentNamed(name string) (Agent, error) {
 	a, ok := findAgent(name)
 	if !ok {
-		names := make([]string, len(Agents))
-		for i, a := range Agents {
-			names[i] = a.Name
-		}
-		return a, unknown("No named agent " + name + " (known: " + strings.Join(names, ", ") + ").")
+		return a, unknown("No named agent " + name + " (known: " + agentNames() + ").")
 	}
 	return a, nil
+}
+
+func agentNames() string {
+	names := make([]string, len(Agents))
+	for i, a := range Agents {
+		names[i] = a.Name
+	}
+	return strings.Join(names, ", ")
 }
 
 // The doors below name a project, which must exist and be one the caller may

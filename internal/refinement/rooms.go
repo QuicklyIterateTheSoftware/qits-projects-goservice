@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-integrations-golib/ids"
+	"qits.wohlben.eu/qits-integrations-golib/live"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
@@ -592,7 +593,33 @@ func (r Rooms) publish(ctx context.Context, room Room, kind string) {
 		project = room.ProjectID
 	}
 	now := r.D.Clock()
-	r.D.Publisher().Publish(ctx, events.NameRefinementRoomChanged, now, events.RefinementRoomChanged{
+	changed := events.RefinementRoomChanged{
 		EventID: ids.New().String(), ProjectID: project, WorkID: room.EntityID, QualifiedID: r.qualified(ctx, room.EntityID, slug),
-		RefinementID: room.ID, Kind: kind, ChangedAt: events.Instant(now)})
+		RefinementID: room.ID, Kind: kind, ChangedAt: events.Instant(now)}
+	r.D.TellLive(live.Frame{Kind: LiveKind, ID: strconv.FormatInt(room.ID, 10) + "/" + kind, Row: changed, Scope: room.EntityID})
+	r.D.Publisher().Publish(ctx, events.NameRefinementRoomChanged, now, changed)
+}
+
+// LiveKind is the kind of a room's rows on GET /projects/api/live. A row says
+// that a part of the room changed, as RefinementRoomChanged does; its scope is
+// the id of the room's work item.
+const LiveKind = "room"
+
+// Followed is the id of the work item whose room raw names and c may read, as
+// reach has it, but an item without a room is no refusal: who follows it hears
+// that its room opened.
+func (r Rooms) Followed(ctx context.Context, c caller.Caller, raw string) (string, error) {
+	if _, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		room, err := r.reach(ctx, c, raw)
+		return room.EntityID, err
+	}
+	e, err := resolve.Entity(ctx, r.q(), raw)
+	if err != nil {
+		return "", err
+	}
+	item, err := r.claimed(ctx, c, e.ID)
+	if err != nil {
+		return "", err
+	}
+	return e.ID, access.RequireEntity(c, item.ID, item.QualifiedID)
 }
