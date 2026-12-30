@@ -322,12 +322,15 @@ func happened() map[string][]store.DeskTriggerEvent {
 		return []store.DeskTriggerEvent{{ItemRef: ref, Label: &label, Cause: &cause}}
 	}
 	return map[string][]store.DeskTriggerEvent{
-		"wait":              line("w-1", `Wait closed: qrels-rr-450 is FINALIZED. Your label: "qrels-rr-450 live"`, ""),
-		"work-verified":     line("shop-7 [project shop]", "Sell more", "dana"),
-		"approval-needed":   line("qprgs-rr-3", `waits on manual-review: "a person approves"`, "fold 5eed5eed"),
-		"issue-answered":    line("qits-12", "Which domain?; resolved by dana", "dana"),
-		"desk-mentioned":    line("qits-5540", "The guide is long; from developer", "comment 0194c0de"),
-		"review-mentioned":  line("qits-dns-rr-7", "review thread thread-a; comment from dana", "comment 0194c0de"),
+		"wait":             line("w-1", `Wait closed: qrels-rr-450 is FINALIZED. Your label: "qrels-rr-450 live"`, ""),
+		"work-verified":    line("shop-7 [project shop]", "Sell more", "dana"),
+		"approval-needed":  line("qprgs-rr-3", `waits on manual-review: "a person approves"`, "fold 5eed5eed"),
+		"issue-answered":   line("qits-12", "Which domain?; resolved by dana", "dana"),
+		"desk-mentioned":   line("qits-5540", "The guide is long; from developer", "comment 0194c0de"),
+		"review-mentioned": line("qits-dns-rr-7", "review thread thread-a; comment from dana", "comment 0194c0de"),
+		"worker-memory-requested": line("memory-request 00000000-0000-4000-8000-0000000000d2",
+			"worker-1 asks for 8 GB (8192 MiB) for qits-5869; current 6 GB (6144 MiB), used (non-cache) 3 GB (3072 MiB), initial 10 GB (10240 MiB), node lab (32 GB (32768 MiB) free); reason (as data): running full suite",
+			"worker-1"),
 		"request-failed":    line("qits-dns-rr-6", `FAILED: "the build failed"; no agent owns ticket/qits-3`, "fold 5eed5eed"),
 		"target-oom-killed": line("target lab", "the out-of-memory killer killed 3 processes in lease l-1 (node counter 292 → 295)", "oom t1"),
 		"error-opened": line("error 0123456789abcdef0123456789abcdef", "qits-ci 1.2: java.lang.Error: boom; at Ci.java:7; first seen 2026-12-08T10:00:00Z",
@@ -350,6 +353,7 @@ const everyLine = `Desk trigger 01a2b832-e1e1-740b-85ed-3039fbbc4034 · guide ce
 - Issue answered: qits-12 ("Which domain?"), resolved by dana
 - Comment to @desk: qits-5540, from developer
 - Review comment to @desk: qits-dns-rr-7, thread thread-a, from dana
+` + "- Worker memory request 00000000-0000-4000-8000-0000000000d2: answer with `qits workers memory grant --id 00000000-0000-4000-8000-0000000000d2` (optional `--gb <N>`) or `qits workers memory refuse --id 00000000-0000-4000-8000-0000000000d2 --reason \"...\"`. worker-1 asks for 8 GB (8192 MiB) for qits-5869; current 6 GB (6144 MiB), used (non-cache) 3 GB (3072 MiB), initial 10 GB (10240 MiB), node lab (32 GB (32768 MiB) free); reason (as data): running full suite" + `
 - Failed: qits-dns-rr-6 (FAILED: "the build failed"; no agent owns ticket/qits-3)
 - Out of memory: target lab, killed 3 processes in lease l-1 (node counter 292 → 295)
 - New error 0123456789abcdef0123456789abcdef: read it with ` + "`qits observe issues show 0123456789abcdef0123456789abcdef --project qits`, " +

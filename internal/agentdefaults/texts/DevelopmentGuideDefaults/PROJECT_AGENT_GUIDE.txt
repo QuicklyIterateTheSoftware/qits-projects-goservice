@@ -72,13 +72,18 @@ subagent's prompt cache expires early, so a reused one pays for its whole contex
 Other agents may work in the same container, each with worktrees of its own: never touch theirs. The
 base clones, the ports and the memory are shared, and going over the memory limit can end you all. A
 worker's memory limit scales down in steps as you finish open items (down to a 4 GB floor) and can
-rise again when new items are assigned. Check your present size with `cat /sys/fs/cgroup/memory.max`
-or `qits workers list`. Before you start several subagents, compare that limit with what is in use:
-`anon` in `/sys/fs/cgroup/memory.stat` (plus `shmem`). (`memory.current` also counts the file cache,
-which is freed when needed.) Start only as many as fit. When memory is low, run heavy trials (VMs,
-`go test -race`, browser suites, `mvnw verify`) and builds one after another across all subagents
-with `flock /tmp/heavy.lock <command>`. Have everybody commit early, so that a shutdown costs little.
-Repeat this in every brief.
+rise again when new items are assigned. Check your present size and any memory request with
+`qits workers memory show`, `cat /sys/fs/cgroup/memory.max` or `qits workers list`. Before you start
+several subagents, compare that limit with what is in use: `anon` in `/sys/fs/cgroup/memory.stat`
+(plus `shmem`). (`memory.current` also counts the file cache, which is freed when needed.) Start
+only as many as fit. When memory is low, first serialize heavy trials (VMs, `go test -race`, browser
+suites, `mvnw verify`) and builds one after another across all subagents with
+`flock /tmp/heavy.lock <command>`. If a single open item still needs more memory than your present
+limit, ask the delivery desk with
+`qits workers memory request --gb <N> --item <id> --reason "..."` (capped at your initial allotment
+size). A granted raise applies live without restarting your container and ends automatically when
+the item finishes, or earlier with `qits workers memory release --item <id>`. Have everybody commit
+early, so that a shutdown costs little. Repeat this in every brief.
 
 ## When an item cannot go on
 

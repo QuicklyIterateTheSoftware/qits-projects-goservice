@@ -72,6 +72,10 @@ type Worker struct {
 	OomKills        *int64     `json:"oomKills"`
 	LastOomMemoryMb *int32     `json:"lastOomMemoryMb"`
 	LastOomAt       *time.Time `json:"lastOomAt"`
+	// MemoryGrantMb and MemoryGrantItem are the worker's highest active memory grant and the item
+	// holding it (qits-5869); nil when no grant is active or from a qits-workspaces from before qits-5869.
+	MemoryGrantMb   *int32  `json:"memoryGrantMb"`
+	MemoryGrantItem *string `json:"memoryGrantItem"`
 	// WaitsForQuota is nil for one that is not at a usage limit, and from a qits-workspaces from before qits-5716.
 	WaitsForQuota *WaitsForQuota `json:"waitsForQuota"`
 }

@@ -3100,6 +3100,12 @@ type PlatformWorker struct {
 	LastOomMemoryMb *int32 `json:"lastOomMemoryMb"`
 	// When the last OOM kill on the worker's workspace was observed.
 	LastOomAt *time.Time `json:"lastOomAt"`
+	// Highest active granted memory floor in MiB for this worker, or null when no grant is active
+	// (qits-5869).
+	MemoryGrantMb *int32 `json:"memoryGrantMb"`
+	// Qualified id of the work item holding the highest active memory grant, or null when no
+	// grant is active (qits-5869).
+	MemoryGrantItem *string `json:"memoryGrantItem"`
 	// It stopped at a usage limit of its harness's provider and goes on after the reset. Null
 	// when it did not.
 	WaitsForQuota *WorkerQuotaWait `json:"waitsForQuota"`

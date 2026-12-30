@@ -79,9 +79,9 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt":            "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
 	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":                      "260b3cdf54e362831fcf251185cef2dd2c5feff0e2df7d8e8265e12775b92ee1",
 	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                            "b11fd74502ec421f8afda0a6b607089cacaa442c0aa8c6de14e2ebbc18eaaed9",
-	"DevelopmentGuideDefaults/DESK_GUIDE.txt":                             "9091314d0533eeeeb846e4256646aa234f3a1714a76fc907d573d3318e69f852",
+	"DevelopmentGuideDefaults/DESK_GUIDE.txt":                             "cc72d900d0070d63097ab0074b3a7cffeb2ab28fb2c7aa47f0fed6c2552bfc16",
 	"DevelopmentGuideDefaults/DEVELOPMENT_FLOW.txt":                       "ccbd13ec30b7bd1771e3c0cdb8e21ccf78927b4dc6787b0f2230bfa6c721d7d1",
-	"DevelopmentGuideDefaults/PROJECT_AGENT_GUIDE.txt":                    "fcab6cd3ab42837fcd87d38d61ea4eeba8fc6670b5e2a1ddf61d01e4609160fc",
+	"DevelopmentGuideDefaults/PROJECT_AGENT_GUIDE.txt":                    "546f6610457d21e972fa3688b7cc4f8291013de2d76be6fff2d1dee694120033",
 	"DevelopmentGuideDefaults/QITS_1665_PREVIOUS_DEVELOPMENT_FLOW.txt":    "6ca9a2e0974286c357933513bb24f0ce5c4d538245f19c878027cb1bc44ef27a",
 	"DevelopmentGuideDefaults/QITS_1679_DESK_GUIDE.txt":                   "9ed0fd873455fa4ed9d27db5dbbe2bfc8aeac76c84a9db800ff6dbe6221fe9df",
 	"DevelopmentGuideDefaults/QITS_1679_DEVELOPMENT_FLOW.txt":             "5ea4d32538e32481914d8a28d01040c97ad250be0d78cacec46abb02f4b48c6b",
@@ -163,4 +163,6 @@ var checksums = map[string]string{
 	"DevelopmentGuideDefaults/QITS_5771_PREVIOUS_ADHOC_GUIDE.txt":         "07d6dbed88ef920246e75bc96422564217e4c7943705573886df1639fa884fa2",
 	"DevelopmentGuideDefaults/QITS_5677_PREVIOUS_DEVELOPMENT_FLOW.txt":    "70d93948fef889959ea57fdf86b7f663e8514f147e9ef8635fc78dc82ffc10b9",
 	"DevelopmentGuideDefaults/QITS_5866_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "df34e289d8c9c640879bb0a2afdc8ed02aa6a0ad5be265dad12b4c41dc48caee",
+	"DevelopmentGuideDefaults/QITS_5869_DESK_GUIDE.txt":                   "9091314d0533eeeeb846e4256646aa234f3a1714a76fc907d573d3318e69f852",
+	"DevelopmentGuideDefaults/QITS_5869_PREVIOUS_PROJECT_AGENT_GUIDE.txt": "fcab6cd3ab42837fcd87d38d61ea4eeba8fc6670b5e2a1ddf61d01e4609160fc",
 }

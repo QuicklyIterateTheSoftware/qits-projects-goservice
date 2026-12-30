@@ -147,7 +147,7 @@ func New(d *app.Deps) *Service {
 		ConfirmWithin: or(cfg.TriggerConfirmWithin, DefaultConfirmWithin), IdleWithin: or(cfg.TriggerIdleWithin, DefaultIdleWithin),
 		Gather: DefaultGather}
 	s.Sources = sorted([]Source{waitClosed{d: d}, deskOpening{}, workVerified{}, issueAnswered{}, deskMentioned{},
-		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, oomKilled{},
+		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, workerMemoryRequested{}, oomKilled{},
 		errorOpened{}, waitBroken{}, dialogOpen{}, newTargetConnectivity(d), connectionSuggested{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
 		requestStalled{d: d}})
 	return s

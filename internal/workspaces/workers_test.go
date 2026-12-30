@@ -22,7 +22,7 @@ func TestTheWorkers(t *testing.T) {
 		"GET /workspaces/api/workers": all, "POST /workspaces/api/workers": all, "POST /workspaces/api/workers/{id}/end": all})
 	ctx := context.Background()
 
-	reply = answer(200, `{"enabled":true,"workers":[{"id":"a","name":"worker-1","state":"ENDED","leftOver":"x","startRefusal":null,"runState":"STOPPED","memoryMb":8192,"memoryTargetMb":6144,"initialMemoryMb":10240,"oomKills":2,"lastOomMemoryMb":4096,"lastOomAt":"2026-01-01T00:00:00Z"}]}`)
+	reply = answer(200, `{"enabled":true,"workers":[{"id":"a","name":"worker-1","state":"ENDED","leftOver":"x","startRefusal":null,"runState":"STOPPED","memoryMb":8192,"memoryTargetMb":6144,"initialMemoryMb":10240,"oomKills":2,"lastOomMemoryMb":4096,"lastOomAt":"2026-01-01T00:00:00Z","memoryGrantMb":8192,"memoryGrantItem":"qits-5869"}]}`)
 	got, err := c.Workers(ctx, true)
 	asked, _ := last()
 	if err != nil || !got.Enabled || len(got.Workers) != 1 || got.Workers[0].LeftOver != "x" || !got.Workers[0].Stopped() || asked != "/workspaces/api/workers?ended=true" ||
@@ -31,7 +31,9 @@ func TestTheWorkers(t *testing.T) {
 		got.Workers[0].InitialMemoryMb == nil || *got.Workers[0].InitialMemoryMb != 10240 ||
 		got.Workers[0].OomKills == nil || *got.Workers[0].OomKills != 2 ||
 		got.Workers[0].LastOomMemoryMb == nil || *got.Workers[0].LastOomMemoryMb != 4096 ||
-		got.Workers[0].LastOomAt == nil {
+		got.Workers[0].LastOomAt == nil ||
+		got.Workers[0].MemoryGrantMb == nil || *got.Workers[0].MemoryGrantMb != 8192 ||
+		got.Workers[0].MemoryGrantItem == nil || *got.Workers[0].MemoryGrantItem != "qits-5869" {
 		t.Fatal(got, err, asked)
 	}
 	// A list that cannot be read is an error and never an empty one.

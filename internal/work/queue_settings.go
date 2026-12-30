@@ -263,6 +263,7 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 			LeftOver: blankToNil(&w.LeftOver), StartRefusal: blankToNil(&w.StartRefusal), LastActivityAt: w.LastActivityAt,
 			MemoryMb: w.MemoryMb, MemoryTargetMb: w.MemoryTargetMb, InitialMemoryMb: w.InitialMemoryMb,
 			OomKills: w.OomKills, LastOomMemoryMb: w.LastOomMemoryMb, LastOomAt: w.LastOomAt,
+			MemoryGrantMb: w.MemoryGrantMb, MemoryGrantItem: w.MemoryGrantItem,
 			WaitsForQuota: nil, OpenItems: []apigen.WorkQueueItem{}}
 		if q := w.WaitsForQuota; q != nil {
 			x.WaitsForQuota = &apigen.WorkerQuotaWait{Since: q.Since, Until: q.Until, Window: blankToNil(&q.Window)}

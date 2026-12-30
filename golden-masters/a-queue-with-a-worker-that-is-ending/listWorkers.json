@@ -23,6 +23,8 @@
       "oomKills": null,
       "lastOomMemoryMb": null,
       "lastOomAt": null,
+      "memoryGrantMb": null,
+      "memoryGrantItem": null,
       "waitsForQuota": null,
       "openItems": [
         {

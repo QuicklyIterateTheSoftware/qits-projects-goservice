@@ -246,6 +246,11 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			// The desk holds no work item: its line has its name.
 			{name: "AgentAttentionChanged", scenario: "desk-dialog-open", triggers: []string{"dialog-open"}, exact: []string{"code"},
 				consumes: []string{"agentId", "agentName", "projectSlug", "projectId", "code", "since"}},
+			// A live worker asked the platform desk for more memory for one item (qits-5869).
+			{name: "WorkerMemoryRequested", state: "a worker with a memory request", operationID: "requestWorkerMemory",
+				triggers: []string{"worker-memory-requested"},
+				consumes: []string{"requestId", "agentId", "workerName", "itemQualifiedId", "itemEntityId", "askedMb", "requestedMb",
+					"initialMemoryMb", "cappedToInitial", "reason", "currentMemoryMb", "usedMemoryMb", "node", "nodeFreeMemoryMb"}},
 		}},
 		{contracts.MustReadGoldenMasters(t, releasegoldenmasters.FS, "qits-release-service"), []deskEvent{
 			// mentions is bound by value: the source acts on "desk" in it.

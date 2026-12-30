@@ -629,6 +629,171 @@
     {
       "comments": {
         "references": {
+          "qits-event": {
+            "app": "qits-workspaces-goservice",
+            "event": "WorkerMemoryRequested",
+            "listener": "projects-goservice-desk-triggers",
+            "operationId": "requestWorkerMemory"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "agentId": "00000000-0000-4000-8000-0000000000a7",
+          "askedMb": 8192,
+          "cappedToInitial": false,
+          "currentMemoryMb": 8192,
+          "initialMemoryMb": 10240,
+          "itemEntityId": "contract-00000001-9",
+          "itemQualifiedId": "contract-00000001-9",
+          "node": "lab",
+          "nodeFreeMemoryMb": 32768,
+          "reason": "running full suite",
+          "requestId": "00000000-0000-4000-8000-0000000000d2",
+          "requestedMb": 8192,
+          "usedMemoryMb": 3072,
+          "workerName": "worker-1"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "WorkerMemoryRequested published by requestWorkerMemory to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.agentId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.askedMb": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.cappedToInitial": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.currentMemoryMb": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.initialMemoryMb": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.itemEntityId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.itemQualifiedId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.node": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.nodeFreeMemoryMb": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.reason": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.requestId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.requestedMb": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.usedMemoryMb": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.workerName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a worker with a memory request",
+          "params": {
+            "memoryRequestId": "00000000-0000-4000-8000-0000000000d1",
+            "workerId": "00000000-0000-4000-8000-0000000000a7"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
           "qits-call": {
             "app": "qits-workspaces-goservice",
             "operationId": "getAgent"

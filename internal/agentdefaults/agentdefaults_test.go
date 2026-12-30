@@ -165,14 +165,14 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 13 || len(rolls[2].Previous) != 3 ||
-		len(rolls[3].Previous) != 30 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 14 ||
+	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 15 || len(rolls[2].Previous) != 3 ||
+		len(rolls[3].Previous) != 30 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 15 ||
 		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 8 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
-	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5425_DESK_GUIDE",
-		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_5677_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5866_PREVIOUS_PROJECT_AGENT_GUIDE",
+	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5869_DESK_GUIDE",
+		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_5677_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5869_PREVIOUS_PROJECT_AGENT_GUIDE",
 		"QITS_5771_PREVIOUS_ADHOC_GUIDE"} {
 		last, now := rolls[i].Previous, forms("DevelopmentGuideDefaults", name)
 		if last[len(last)-1] != now[len(now)-1] {
@@ -258,7 +258,10 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 			"assign it to yourself at creation (`\"assignee\"` in `qits work create`, or",
 			"drop it (`DROPPED`) when the check is done, if it is still open."},
 		GuideKey("project-agent"): {"## When an item cannot go on", "Other agents may work in the same container",
-			`{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}`},
+			`{"needs":[{"item":"<issue>","status":"RESOLVED"}],"assignee":null,"expectedAssignee":"<your name>"}`,
+			"qits workers memory show", "qits workers memory request", "qits workers memory release", "initial allotment"},
+		GuideKey("desk"): {"qits workers memory list", "qits workers memory show", "qits workers memory grant",
+			"qits workers memory refuse", "initial\nallotment size"},
 		GuideKey("adhoc"): {"does not tell how it was built", "The desk\n  closes an epic."},
 		ProjectDelivery: {"you close an epic",
 			"Hold no deployment for the owner's approval", "files its issues about it itself",

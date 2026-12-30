@@ -3470,7 +3470,7 @@ components:
       type: object
       required: [id, name, harness, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
         leftOver, startRefusal, lastActivityAt, memoryMb, memoryTargetMb, initialMemoryMb, oomKills, lastOomMemoryMb,
-        lastOomAt, waitsForQuota, openItems]
+        lastOomAt, memoryGrantMb, memoryGrantItem, waitsForQuota, openItems]
       description: "A worker as qits-workspaces answers it now, with the items it holds here."
       properties:
         id:
@@ -3538,6 +3538,13 @@ components:
           type: [string, "null"]
           format: date-time
           description: "When the last OOM kill on the worker's workspace was observed."
+        memoryGrantMb:
+          type: [integer, "null"]
+          format: int32
+          description: "Highest active granted memory floor in MiB for this worker, or null when no grant is active (qits-5869)."
+        memoryGrantItem:
+          type: [string, "null"]
+          description: "Qualified id of the work item holding the highest active memory grant, or null when no grant is active (qits-5869)."
         waitsForQuota:
           description: "It stopped at a usage limit of its harness's provider and goes on after the reset. Null when it did not."
           oneOf:

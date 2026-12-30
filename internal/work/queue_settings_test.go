@@ -367,11 +367,13 @@ func TestWorkerMemoryAndPerWorker(t *testing.T) {
 	want(t, u.w.PerWorker[1], 15)
 
 	oomAt := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
-	mem, target, initial, oomMem := int32(8192), int32(6144), int32(10240), int32(4096)
+	mem, target, initial, oomMem, grantMem := int32(8192), int32(6144), int32(10240), int32(4096), int32(8192)
+	grantItem := "alpha-1"
 	oomKills := int64(2)
 	u.w.Change("worker-1", func(x *workspaces.Worker) {
 		x.MemoryMb, x.MemoryTargetMb, x.InitialMemoryMb = &mem, &target, &initial
 		x.OomKills, x.LastOomMemoryMb, x.LastOomAt = &oomKills, &oomMem, &oomAt
+		x.MemoryGrantMb, x.MemoryGrantItem = &grantMem, &grantItem
 	})
 	listed := u.must(200, "GET", workers, u.admin, nil)["workers"].([]any)
 	w1 := listed[0].(map[string]any)
@@ -381,4 +383,6 @@ func TestWorkerMemoryAndPerWorker(t *testing.T) {
 	want(t, w1["oomKills"].(float64), float64(2))
 	want(t, w1["lastOomMemoryMb"].(float64), float64(4096))
 	want(t, w1["lastOomAt"].(string), "2026-12-29T12:00:00Z")
+	want(t, w1["memoryGrantMb"].(float64), float64(8192))
+	want(t, w1["memoryGrantItem"].(string), "alpha-1")
 }
