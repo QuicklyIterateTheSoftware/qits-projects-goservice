@@ -332,7 +332,7 @@ conversation, whichever harness runs before and after.
   `nextHarness` with `nextHarnessChosen` and `nextHarnessRefusal`, `harnesses`, and in `request` also `forced` and `ended`.
 
 **Two services tell of the machines** (nodes-144): qits-system by its targets, the nodes control service by its
-nodes, until qits-system is gone. A target and a node are the same machine when they have the same name. Either
+nodes, until qits-system is gone. A target and a node are the same machine when they have the same id or the same name. Either
 service may be there alone, and the desk hears each thing once:
 
 - A machine is offline while either says so; only a change of that is a line. The nodes control service says it

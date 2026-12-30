@@ -39,9 +39,12 @@ where source = sqlc.arg(source) and (item_id = sqlc.arg(item_id) or item_ref = s
 order by occurred_at desc, admitted_at desc limit 1;
 
 -- name: CountDeskTriggerLinesOfRefBetween :one
--- How many of the source's lines name the item, for events of that time.
+-- How many of the source's lines name the item, or have its id and are of that
+-- kind, for events of that time.
 select count(*) from desk_trigger_event
-where source = sqlc.arg(source) and item_ref = sqlc.arg(item_ref) and occurred_at between sqlc.arg(after) and sqlc.arg(before);
+where source = sqlc.arg(source) and (item_ref = sqlc.arg(item_ref)
+        or item_id = sqlc.arg(item_id)::text and starts_with(item_ref, sqlc.arg(kind)))
+    and occurred_at between sqlc.arg(after) and sqlc.arg(before);
 
 -- name: ListOpenDeskTriggerWindows :many
 select id, project_id from desk_trigger_window where state = 'OPEN' order by opened_at;

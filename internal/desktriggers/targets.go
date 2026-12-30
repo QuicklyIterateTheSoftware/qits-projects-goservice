@@ -22,7 +22,8 @@ const (
 )
 
 // The events of the nodes control service that say the same of a node
-// (nodes-144). A node and a target are the same machine, by its name.
+// (nodes-144). A node and a target are the same machine when they
+// have the same id or the same name: either can have changed on one side.
 const (
 	NameNodeLost               = "NodeLost"
 	NameNodeBack               = "NodeBack"
@@ -415,14 +416,17 @@ func startDetail(reason, who, by, more string) (out []string) {
 
 // state is the machine's state as known ahead of frame, and the state the
 // frame updates. An event offered again reads what was known before its
-// first reading. The machine goes by its name: its node can have another id
-// than its target.
+// first reading. The machine goes by its id and by its name: its node
+// can have another id than its target, or another name.
 func (c *targetConnectivity) state(e change, frame string) (before targetState, after *targetState) {
-	s := c.targets[e.name]
+	s := c.targets["id "+e.id]
+	if s == nil {
+		s = c.targets["name "+e.name]
+	}
 	if s == nil {
 		s = &targetState{}
-		c.targets[e.name] = s
 	}
+	c.targets["id "+e.id], c.targets["name "+e.name] = s, s
 	if s.frame == frame && s.before != nil {
 		*s = *s.before
 	}
@@ -647,18 +651,13 @@ func (c *targetConnectivity) Resolved(_ context.Context, _ string, lines []store
 	if len(lines) == 0 {
 		return nil
 	}
-	newest := map[string]int{}
-	for i, l := range lines {
-		key := l.ItemRef
-		if j, ok := newest[key]; !ok || !l.OccurredAt.Before(lines[j].OccurredAt) {
-			newest[key] = i
-		}
-	}
 	out := map[string]bool{}
 	for i, l := range lines {
-		key := l.ItemRef
-		if newest[key] != i {
-			out[l.ID] = true
+		for j, o := range lines {
+			same := l.ItemRef == o.ItemRef || text(l.ItemID) != "" && text(l.ItemID) == text(o.ItemID)
+			if same && (o.OccurredAt.After(l.OccurredAt) || o.OccurredAt.Equal(l.OccurredAt) && j > i) {
+				out[l.ID] = true
+			}
 		}
 	}
 	return out

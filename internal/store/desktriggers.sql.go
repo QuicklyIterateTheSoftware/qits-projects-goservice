@@ -162,21 +162,28 @@ func (q *Queries) CountDeskTriggerLinesOfRef(ctx context.Context, arg CountDeskT
 
 const countDeskTriggerLinesOfRefBetween = `-- name: CountDeskTriggerLinesOfRefBetween :one
 select count(*) from desk_trigger_event
-where source = $1 and item_ref = $2 and occurred_at between $3 and $4
+where source = $1 and (item_ref = $2
+        or item_id = $3::text and starts_with(item_ref, $4))
+    and occurred_at between $5 and $6
 `
 
 type CountDeskTriggerLinesOfRefBetweenParams struct {
 	Source  string
 	ItemRef string
+	ItemID  string
+	Kind    string
 	After   time.Time
 	Before  time.Time
 }
 
-// How many of the source's lines name the item, for events of that time.
+// How many of the source's lines name the item, or have its id and are of that
+// kind, for events of that time.
 func (q *Queries) CountDeskTriggerLinesOfRefBetween(ctx context.Context, arg CountDeskTriggerLinesOfRefBetweenParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countDeskTriggerLinesOfRefBetween,
 		arg.Source,
 		arg.ItemRef,
+		arg.ItemID,
+		arg.Kind,
 		arg.After,
 		arg.Before,
 	)

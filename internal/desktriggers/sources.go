@@ -738,7 +738,7 @@ func (o oomKilled) ofNode(ctx context.Context, q *store.Queries, f eventstream.F
 		return nil, err
 	}
 	at := occurred(k.KilledAt, f)
-	told, err := o.around(ctx, q, "target "+name, at)
+	told, err := o.around(ctx, q, "target ", name, k.NodeID, at)
 	if err != nil || told > 0 {
 		return nil, err
 	}
@@ -770,10 +770,10 @@ func (o oomKilled) ofNode(ctx context.Context, q *store.Queries, f eventstream.F
 		EventID: nameUUID(o.ID() + "|" + id + "|" + p.ID), OccurredAt: at}}, nil
 }
 
-// around counts the lines about ref for events of about that time.
-func (o oomKilled) around(ctx context.Context, q *store.Queries, ref string, at time.Time) (int64, error) {
-	return q.CountDeskTriggerLinesOfRefBetween(ctx, store.CountDeskTriggerLinesOfRefBetweenParams{Source: o.ID(), ItemRef: ref,
-		After: at.Add(-oomApart), Before: at.Add(oomApart)})
+// around counts the lines of a kind ("target " or "node ") about the machine of that name or id, for events of about that time.
+func (o oomKilled) around(ctx context.Context, q *store.Queries, kind, name, id string, at time.Time) (int64, error) {
+	return q.CountDeskTriggerLinesOfRefBetween(ctx, store.CountDeskTriggerLinesOfRefBetweenParams{Source: o.ID(),
+		ItemRef: kind + strings.TrimSpace(name), ItemID: strings.TrimSpace(id), Kind: kind, After: at.Add(-oomApart), Before: at.Add(oomApart)})
 }
 
 func (o oomKilled) Qualify(ctx context.Context, q *store.Queries, event string, f eventstream.Frame) ([]Trigger, error) {
@@ -801,7 +801,7 @@ func (o oomKilled) Qualify(ctx context.Context, q *store.Queries, event string, 
 	at := occurred(k.OccurredAt, f)
 	// The nodes control service tells of each container; what it told of already
 	// is left out, more kills than those are not.
-	told, err := o.around(ctx, q, "node "+strings.TrimSpace(k.TargetName), at)
+	told, err := o.around(ctx, q, "node ", k.TargetName, k.TargetID, at)
 	if err != nil || told >= *k.Delta {
 		return nil, err
 	}

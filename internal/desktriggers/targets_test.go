@@ -368,3 +368,24 @@ func TestAKillForMemoryIsToldOnce(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A node that was renamed is still the target of the same id, also after a restart.
+func TestARenamedNodeIsTheSameMachine(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		f := setup(t)
+		f.project("p1", "qits")
+		f.on("TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:50:00Z"))
+		f.on("TargetOomKilled", map[string]any{"targetId": proof, "targetName": "ws-proof", "delta": 1, "projectIds": []string{"p1"},
+			"occurredAt": "2026-12-08T09:50:00Z"})
+		if restart {
+			f.s = desktriggers.New(f.env.Deps)
+		}
+		lost := nodeLost("2026-12-08T09:50:00Z")
+		lost["nodeName"] = "attic"
+		f.on("NodeLost", lost)
+		f.on("NodeContainerOomKilled", map[string]any{"nodeId": node, "nodeName": "attic", "containerId": "c1", "killedAt": "2026-12-08T09:50:30Z"})
+		if n := len(f.lines(f.only("p1").ID)); n != 2 {
+			t.Fatalf("restart %v: %d lines", restart, n)
+		}
+	}
+}
