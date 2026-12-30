@@ -17,6 +17,10 @@
       }
     ],
     "memoryLimitMb": 128,
+    "usableMemoryMb": null,
+    "allotmentsApply": false,
+    "maintenance": null,
+    "proxy": false,
     "report": {
       "reportedAt": "2026-01-01T00:00:00Z",
       "agentVersion": "2026.1224.93000",
@@ -28,7 +32,16 @@
           "interface": "eth0",
           "kind": "lan"
         }
-      ]
+      ],
+      "proxy": null
+    },
+    "capabilities": {
+      "gateway": false,
+      "docker": false,
+      "dockerSwarm": "none",
+      "dockerReportedAt": null,
+      "kvm": false,
+      "architecture": ""
     }
   },
   {
@@ -49,6 +62,10 @@
     ],
     "allowedPorts": [],
     "memoryLimitMb": 128,
+    "usableMemoryMb": null,
+    "allotmentsApply": false,
+    "maintenance": null,
+    "proxy": false,
     "report": {
       "reportedAt": "2026-01-01T00:00:00Z",
       "agentVersion": "2026.1224.93000",
@@ -60,7 +77,16 @@
           "interface": "eth0",
           "kind": "lan"
         }
-      ]
+      ],
+      "proxy": null
+    },
+    "capabilities": {
+      "gateway": false,
+      "docker": false,
+      "dockerSwarm": "none",
+      "dockerReportedAt": null,
+      "kvm": false,
+      "architecture": ""
     }
   },
   {
@@ -76,6 +102,18 @@
     "publicAddresses": [],
     "allowedPorts": [],
     "memoryLimitMb": 128,
-    "report": null
+    "usableMemoryMb": null,
+    "allotmentsApply": false,
+    "maintenance": null,
+    "proxy": false,
+    "report": null,
+    "capabilities": {
+      "gateway": false,
+      "docker": false,
+      "dockerSwarm": "none",
+      "dockerReportedAt": null,
+      "kvm": false,
+      "architecture": ""
+    }
   }
 ]

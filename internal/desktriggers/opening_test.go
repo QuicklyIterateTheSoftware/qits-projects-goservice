@@ -13,7 +13,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
-	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
+	"qits.wohlben.eu/qits-projects-goservice/internal/nodescontrol"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -29,7 +29,7 @@ type platform struct {
 	// commentErr fails the comments; heldErr and targetErr their lists.
 	commentErr, heldErr, targetErr error
 	held                           []deployments.Held
-	targets                        []systemtargets.Target
+	targets                        []nodescontrol.Node
 	// hangs: the held deployments do not answer in time.
 	hangs bool
 	// branches is the delivery ledger; ledgerErr fails it.
@@ -74,7 +74,7 @@ func (p *platform) HeldDeployments(ctx context.Context) ([]deployments.Held, err
 	return p.held, p.heldErr
 }
 
-func (p *platform) Targets(context.Context) ([]systemtargets.Target, error) {
+func (p *platform) Nodes(context.Context) ([]nodescontrol.Node, error) {
 	return p.targets, p.targetErr
 }
 
@@ -86,7 +86,7 @@ func opened(t *testing.T) (*fixture, *platform, *testkit.Workspaces) {
 	f.project("p2", "shop")
 	p := &platform{requests: requests{known: map[string]*app.RequestState{}}, open: map[string][]app.OpenRequest{},
 		openErr: map[string]error{}, needed: map[string]*app.NeededRequest{}, comments: map[string][]app.RequestComment{}}
-	f.env.Deps.Releases, f.env.Deps.Deployments, f.env.Deps.Targets = p, p, p
+	f.env.Deps.Releases, f.env.Deps.Deployments, f.env.Deps.Nodes = p, p, p
 	ws := f.env.Deps.Workspaces.(*testkit.Workspaces)
 	return f, p, ws
 }
@@ -168,7 +168,7 @@ Agents without a turn for 30 minutes or more: none.
 
 Items in work without a holder: none.
 
-Targets in maintenance: none.`
+Nodes in maintenance: none.`
 
 // A section with nothing says so, so that the desk sees it was looked at.
 func TestTheOpeningWithNothingOpen(t *testing.T) {
@@ -282,9 +282,9 @@ func everything(t *testing.T) (*fixture, *platform) {
 	f.work("i-done", "p1", 14, "ISSUE", "DONE", "Fixed")
 	f.exec(`update entity set created_by = case id when 'i-dana' then 'dana' else 'tok-agent-desk' end, created_at = $1 where archetype = 'ISSUE'`, ago(time.Hour))
 
-	busy := systemtargets.Target{Name: "node-7"}
-	busy.Maintenance.Active = true
-	p.targets = []systemtargets.Target{{Name: "node-1"}, busy}
+	busy := nodescontrol.Node{Name: "node-7"}
+	busy.Maintenance = &nodescontrol.Maintenance{}
+	p.targets = []nodescontrol.Node{{Name: "node-1"}, busy}
 	return f, p
 }
 
@@ -330,7 +330,7 @@ func TestTheOpeningWithEverythingOpen(t *testing.T) {
 	f, _ := everything(t)
 	got := f.opening()
 	t.Log(got)
-	has(t, got, everythingOpen, "Targets in maintenance: 1 (node-7). List them with: qits targets list", "Read the ticket behind a line")
+	has(t, got, everythingOpen, "Nodes in maintenance: 1 (node-7). List them with: qits nodes list", "Read the ticket behind a line")
 	if strings.Index(got, "\n\nSlots") > strings.Index(got, "Read the ticket behind") {
 		t.Error("the closing sentence is last")
 	}
@@ -348,7 +348,7 @@ func TestTheOpeningWithNothingReadable(t *testing.T) {
 		"not released yet: "+incomplete, "Needs your approval: "+incomplete, "no active agent told: "+incomplete, "stopped moving: "+incomplete,
 		"Review comments to @desk without an answer (read them with qits release-request comments --request <id> --include-read): "+incomplete,
 		"Your open waits: could not be read: boom. Look with: qits wait list --desk qits --state OPEN",
-		"minutes or more: could not be read: boom.", "Targets in maintenance: could not be read: boom.")
+		"minutes or more: could not be read: boom.", "Nodes in maintenance: could not be read: boom.")
 
 	// One project's requests: the other's lines stay.
 	delete(p.openErr, "shop")
@@ -401,8 +401,8 @@ func TestTheOpeningIsCapped(t *testing.T) {
 			f.stored("w", "DELIVERED", source+ref, source, ref, "waits on "+wide, "fold 5eed5eed", f.now, nil)
 		}
 		ws.Waits = append(ws.Waits, workspaces.DeskWait{Label: wide, SubjectKind: wide, Subject: wide, TargetStates: []string{wide, wide}})
-		target := systemtargets.Target{Name: wide}
-		target.Maintenance.Active = true
+		target := nodescontrol.Node{Name: wide}
+		target.Maintenance = &nodescontrol.Maintenance{}
 		p.targets = append(p.targets, target)
 		id := fmt.Sprintf("e-%d", i)
 		f.work(id, "p1", i+1, "TICKET", "IMPLEMENTING", strings.Repeat("<", 250))
@@ -420,7 +420,7 @@ func TestTheOpeningIsCapped(t *testing.T) {
 			t.Errorf("%s: %d lines, %q", section, lines, rest[max(0, len(rest)-200):])
 		}
 	}
-	has(t, got, " and 5 more). List them with: qits targets list")
+	has(t, got, " and 5 more). List them with: qits nodes list")
 	body, _ := json.Marshal(map[string]string{"text": got})
 	t.Log("bytes:", len(got), "as JSON:", len(body))
 	if len(body) > 1<<20 {
@@ -517,16 +517,16 @@ func TestTheOpeningGoesFirst(t *testing.T) {
 	f.stored("w-old", "OWED", "l1", "work-verified", "qits-3", "Older", "", f.now.Add(-time.Hour), nil)
 	f.on("EntityTransitioned", verified("p1", 5, "Newer", "dana"))
 	f.owe("p1", "s-1")
-	p.targets = []systemtargets.Target{{Name: "node-7"}}
-	p.targets[0].Maintenance.Active = true // after it was owed
-	f.p.reading.TakenAt = &f.now           // it takes each at once
+	p.targets = []nodescontrol.Node{{Name: "node-7"}}
+	p.targets[0].Maintenance = &nodescontrol.Maintenance{} // after it was owed
+	f.p.reading.TakenAt = &f.now                           // it takes each at once
 	for range 6 {
 		f.pass(2 * time.Minute)
 	}
 	if len(f.p.prompts) != 3 {
 		t.Fatal(len(f.p.prompts), f.p.prompts)
 	}
-	has(t, f.p.prompts[0], "Your conversation is new.", "Targets in maintenance: 1 (node-7)")
+	has(t, f.p.prompts[0], "Your conversation is new.", "Nodes in maintenance: 1 (node-7)")
 	has(t, f.p.prompts[1], `qits-3 ("Older")`)
 	has(t, f.p.prompts[2], `qits-5 ("Newer"`)
 }

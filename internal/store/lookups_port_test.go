@@ -62,7 +62,7 @@ func TestLatestDeskTriggerLineOfItem(t *testing.T) {
 		}
 	}
 	latest := func(source, item, cause string, before int) (string, error) {
-		l, err := q.LatestDeskTriggerLineOfItem(bg, store.LatestDeskTriggerLineOfItemParams{Source: source, ItemID: ptr(item),
+		l, err := q.LatestDeskTriggerLineOfItem(bg, store.LatestDeskTriggerLineOfItemParams{Source: source, ItemID: ptr(item), ItemRef: item,
 			Cause: ptr(cause), Before: at(before)})
 		if err != nil {
 			return "", err

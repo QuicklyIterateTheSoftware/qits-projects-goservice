@@ -21,6 +21,31 @@ const (
 	NameTargetMaintenanceEnded   = "TargetMaintenanceEnded"
 )
 
+// The events of the nodes control service that say the same of a node
+// (nodes-144). A node and a target are the same machine, by its name.
+const (
+	NameNodeLost               = "NodeLost"
+	NameNodeBack               = "NodeBack"
+	NameNodeMaintenanceStarted = "NodeMaintenanceStarted"
+	NameNodeMaintenanceEnded   = "NodeMaintenanceEnded"
+)
+
+// sayer is a service that tells of the machines. Both are heard until
+// qits-system is gone.
+type sayer int
+
+const (
+	bySystem sayer = iota
+	byNodes
+	sayers
+)
+
+func (s sayer) other() sayer { return 1 - s }
+
+// sameEnd is how far apart two services may have the end of the same
+// maintenance.
+const sameEnd = 2 * time.Minute
+
 // The target's connection states (qits-system's connectionState,
 // qits-3630).
 const (
@@ -66,6 +91,17 @@ const (
 // target (their causes), so a restart neither forgets a maintenance nor
 // turns an upgrade's end into a line.
 //
+// Two services tell of the same machine (nodes-144): qits-system at once, the
+// nodes control service when a node was silent for minutes, and each of its own
+// maintenance windows. The desk hears each thing once:
+//
+//   - A machine is offline while either of them says so, and only a change of
+//     that is a line.
+//   - A maintenance that starts while the other service has one is a line only
+//     when it ends later. The end is a line when neither has one any more.
+//
+// With only one of them there, all is as with that one alone.
+//
 // Only the latest line about a target holds in a window (Java
 // supersedesOlderLinesOfItsItem): a flap, or a start followed by the
 // disconnect it explains, leaves the last word.
@@ -76,20 +112,59 @@ type targetConnectivity struct {
 	targets map[string]*targetState
 }
 
-// targetState is what the source knows of one target.
+// targetState is what the source knows of one target, of each service.
 type targetState struct {
-	// state is the connection state; "" unknown.
-	state string
-	// since is when it took that state.
+	// states are the connection states; "" unknown.
+	states [sayers]string
+	// since is when it was last told offline or online.
 	since time.Time
-	// maintenance is the active maintenance, nil for none; maintenanceKnown
-	// whether maintenance is known at all.
-	maintenance      *maintenance
-	maintenanceKnown bool
+	// maintenances are the active ones, nil for none.
+	maintenances [sayers]*maintenance
+	// carried is the maintenance that the source's own newest line has, when it
+	// was read after a restart: either service may have told it.
+	carried *maintenance
+	read    bool
+	// entered: the last line about its maintenance was a start; "" unknown.
+	entered string
+	// remembered is the connection state that was told last, by the source's own
+	// line, while neither service has said anything since a restart.
+	remembered string
 	// frame is the last frame applied; before what was known ahead of it,
 	// so an event offered again reads the same.
 	frame  string
 	before *targetState
+}
+
+// The values of targetState.entered.
+const (
+	entered = "entered"
+	left    = "left"
+)
+
+// connection is the state that the desk is told: offline while either service
+// says so; "" while nothing is known.
+func (s *targetState) connection() string {
+	out := ""
+	for _, state := range s.states {
+		if state == stateDisconnected {
+			return state
+		}
+		if out == "" {
+			out = state
+		}
+	}
+	return out
+}
+
+// maintenanceAt is a maintenance that holds at t, nil for none.
+func (s *targetState) maintenanceAt(t time.Time) *maintenance {
+	var out *maintenance
+	for _, m := range []*maintenance{s.maintenances[bySystem], s.maintenances[byNodes], s.carried} {
+		if m.activeAt(t) && (out == nil || m.later(out)) {
+			out = m
+		}
+	}
+	return out
 }
 
 // maintenance is a target's active maintenance.
@@ -105,6 +180,14 @@ func (m *maintenance) activeAt(t time.Time) bool {
 	return m != nil && (m.until == nil || t.Before(*m.until))
 }
 
+// later: m ends later than o, by more than two services may differ.
+func (m *maintenance) later(o *maintenance) bool {
+	if m.until == nil || o.until == nil {
+		return m.until == nil && o.until != nil
+	}
+	return m.until.Sub(*o.until) > sameEnd
+}
+
 func newTargetConnectivity(d *app.Deps) *targetConnectivity {
 	return &targetConnectivity{d: d, targets: map[string]*targetState{}}
 }
@@ -113,7 +196,8 @@ func (*targetConnectivity) ID() string            { return "target-connectivity"
 func (*targetConnectivity) Order() int            { return 58 }
 func (*targetConnectivity) RequestedByDesk() bool { return false }
 func (*targetConnectivity) Names() []string {
-	return []string{NameTargetConnectionChanged, NameTargetMaintenanceStarted, NameTargetMaintenanceEnded}
+	return []string{NameTargetConnectionChanged, NameTargetMaintenanceStarted, NameTargetMaintenanceEnded,
+		NameNodeLost, NameNodeBack, NameNodeMaintenanceStarted, NameNodeMaintenanceEnded}
 }
 
 type targetConnectionChanged struct {
@@ -148,48 +232,84 @@ type targetMaintenanceEnded struct {
 	OccurredAt string `json:"occurredAt"`
 }
 
+type nodeMaintenance struct {
+	Until  *time.Time `json:"until"`
+	Reason string     `json:"reason"`
+}
+
+type nodeLost struct {
+	NodeID        string           `json:"nodeId"`
+	NodeName      string           `json:"nodeName"`
+	LastContactAt string           `json:"lastContactAt"`
+	Maintenance   *nodeMaintenance `json:"maintenance"`
+}
+
+type nodeBack struct {
+	NodeID      string           `json:"nodeId"`
+	NodeName    string           `json:"nodeName"`
+	BackAt      string           `json:"backAt"`
+	Maintenance *nodeMaintenance `json:"maintenance"`
+}
+
+type nodeMaintenanceStarted struct {
+	NodeID     string `json:"nodeId"`
+	NodeName   string `json:"nodeName"`
+	Until      string `json:"until"`
+	Reason     string `json:"reason"`
+	Containers string `json:"containers"`
+	StartedBy  string `json:"startedBy"`
+}
+
+type nodeMaintenanceEnded struct {
+	NodeID   string `json:"nodeId"`
+	NodeName string `json:"nodeName"`
+	EndedBy  string `json:"endedBy"`
+}
+
+// change is what an event says of a machine: one of its connection, a
+// maintenance that starts, or one that ended.
+type change struct {
+	from     sayer
+	id, name string
+	at       time.Time // of the event
+	// state is the new connection state, since when it has it, and what the
+	// line says more of it.
+	state             string
+	since             time.Time
+	version, upgrades string
+	// told is the maintenance that the event has beside the connection.
+	told      *maintenance
+	toldKnown bool
+	// started, or endedBy with ended.
+	started *maintenance
+	detail  []string
+	ended   bool
+	endedBy string
+}
+
 func (c *targetConnectivity) Qualify(ctx context.Context, q *store.Queries, name string, f eventstream.Frame) ([]Trigger, error) {
-	var targetID, targetName string
-	var label, cause string
-	var at time.Time
-	var raise bool
-	var err error
-	switch name {
-	case NameTargetConnectionChanged:
-		var e targetConnectionChanged
-		if err := f.Decode(&e); err != nil {
-			return nil, err
-		}
-		targetID, targetName, at = strings.TrimSpace(e.TargetID), e.TargetName, occurred(e.OccurredAt, f)
-		if targetID == "" {
-			return nil, nil
-		}
-		label, cause, raise, err = c.connection(ctx, q, f.ID, targetID, e, at)
-	case NameTargetMaintenanceStarted:
-		var e targetMaintenanceStarted
-		if err := f.Decode(&e); err != nil {
-			return nil, err
-		}
-		targetID, targetName, at = strings.TrimSpace(e.TargetID), e.TargetName, occurred(e.OccurredAt, f)
-		if targetID == "" {
-			return nil, nil
-		}
-		label, cause, raise = c.started(f.ID, targetID, e, at)
-	case NameTargetMaintenanceEnded:
-		var e targetMaintenanceEnded
-		if err := f.Decode(&e); err != nil {
-			return nil, err
-		}
-		targetID, targetName, at = strings.TrimSpace(e.TargetID), e.TargetName, occurred(e.OccurredAt, f)
-		if targetID == "" {
-			return nil, nil
-		}
-		label, cause, raise, err = c.ended(ctx, q, f.ID, targetID, e, at)
-	default:
-		return nil, nil
-	}
-	if err != nil || !raise {
+	e, err := changeOf(name, f)
+	if err != nil || e.id == "" {
 		return nil, err
+	}
+	// One at a time, the reads included: the listener offers them so.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	before, s := c.state(e, f.ID)
+	if err := c.recall(ctx, q, before, s, e); err != nil {
+		return nil, err
+	}
+	var label, cause string
+	switch {
+	case e.started != nil:
+		label, cause = c.started(before, s, e)
+	case e.ended:
+		label, cause = c.ended(before, s, e)
+	default:
+		label, cause = c.connected(before, s, e)
+	}
+	if label == "" {
+		return nil, nil
 	}
 	id, err := eventID(f)
 	if err != nil {
@@ -199,22 +319,109 @@ func (c *targetConnectivity) Qualify(ctx context.Context, q *store.Queries, name
 	if err != nil || p == nil {
 		return nil, err
 	}
-	ref := strings.TrimSpace(targetName)
-	if ref == "" {
-		ref = targetID
-	}
-	return []Trigger{{ProjectID: p.ID, ItemRef: ref, ItemID: targetID, Cause: cause, Label: label,
-		EventID: nameUUID(c.ID() + "|" + id + "|" + p.ID), OccurredAt: at}}, nil
+	return []Trigger{{ProjectID: p.ID, ItemRef: e.name, ItemID: e.id, Cause: cause, Label: label,
+		EventID: nameUUID(c.ID() + "|" + id + "|" + p.ID), OccurredAt: e.at}}, nil
 }
 
-// state is the target's state as known ahead of frame, and the state the
+// changeOf reads an event; one without an id is about nothing.
+func changeOf(name string, f eventstream.Frame) (e change, err error) {
+	switch name {
+	case NameTargetConnectionChanged:
+		var t targetConnectionChanged
+		err = f.Decode(&t)
+		e = change{id: t.TargetID, name: t.TargetName, at: occurred(t.OccurredAt, f), version: t.RunnerVersion, upgrades: t.UpgradingTo}
+		e.state, e.since = strings.ToUpper(strings.TrimSpace(text(t.ConnectionState))), e.at
+		if e.state != stateConnected && e.state != stateUpgrading && e.state != stateDisconnected {
+			e.state = stateDisconnected
+			if t.Connected {
+				e.state = stateConnected
+			}
+		}
+	case NameNodeLost:
+		var n nodeLost
+		err = f.Decode(&n)
+		e = change{from: byNodes, id: n.NodeID, name: n.NodeName, at: f.OccurredAt, state: stateDisconnected, since: occurred(n.LastContactAt, f),
+			told: n.Maintenance.active(), toldKnown: true}
+	case NameNodeBack:
+		var n nodeBack
+		err = f.Decode(&n)
+		e = change{from: byNodes, id: n.NodeID, name: n.NodeName, at: f.OccurredAt, state: stateConnected, since: occurred(n.BackAt, f),
+			told: n.Maintenance.active(), toldKnown: true}
+	case NameTargetMaintenanceStarted:
+		var t targetMaintenanceStarted
+		err = f.Decode(&t)
+		e = change{id: t.TargetID, name: t.TargetName, at: occurred(t.OccurredAt, f), started: maintenanceUntil(t.Until, t.Reason)}
+		e.detail = startDetail(t.Reason, strings.ToLower(strings.ReplaceAll(strings.TrimSpace(t.Kind), "_", " ")), t.StartedBy,
+			map[string]string{"DRAIN": "running leases drain", "END": "running leases were ended"}[strings.ToUpper(strings.TrimSpace(t.Leases))])
+	case NameNodeMaintenanceStarted:
+		var n nodeMaintenanceStarted
+		err = f.Decode(&n)
+		e = change{from: byNodes, id: n.NodeID, name: n.NodeName, at: f.OccurredAt, started: maintenanceUntil(n.Until, n.Reason)}
+		who := ""
+		if blank(n.StartedBy) {
+			who = "scheduled"
+		}
+		e.detail = startDetail(n.Reason, who, n.StartedBy,
+			map[string]string{"stop": "its containers are stopped", "keep": "its containers run on"}[strings.TrimSpace(n.Containers)])
+	case NameTargetMaintenanceEnded:
+		var t targetMaintenanceEnded
+		err = f.Decode(&t)
+		e = change{id: t.TargetID, name: t.TargetName, at: occurred(t.OccurredAt, f), ended: true, endedBy: strings.TrimSpace(t.EndedBy)}
+	case NameNodeMaintenanceEnded:
+		var n nodeMaintenanceEnded
+		err = f.Decode(&n)
+		e = change{from: byNodes, id: n.NodeID, name: n.NodeName, at: f.OccurredAt, ended: true, endedBy: strings.TrimSpace(n.EndedBy)}
+	}
+	if err != nil {
+		return change{}, err
+	}
+	e.id, e.name = strings.TrimSpace(e.id), strings.TrimSpace(e.name)
+	if e.name == "" {
+		e.name = e.id
+	}
+	return e, nil
+}
+
+func (m *nodeMaintenance) active() *maintenance {
+	if m == nil {
+		return nil
+	}
+	return &maintenance{reason: oneLine(m.Reason, detailMax), until: m.Until}
+}
+
+func maintenanceUntil(until, reason string) *maintenance {
+	m := &maintenance{reason: oneLine(reason, detailMax)}
+	if u, err := time.Parse(time.RFC3339Nano, until); err == nil {
+		m.until = &u
+	}
+	return m
+}
+
+func startDetail(reason, who, by, more string) (out []string) {
+	if reason = oneLine(reason, detailMax); reason != "" {
+		out = append(out, quoted(reason, detailMax))
+	}
+	if by = strings.TrimSpace(by); by != "" {
+		who = strings.TrimSpace(who + " by " + nameOf(by))
+	}
+	if who != "" {
+		out = append(out, who)
+	}
+	if more != "" {
+		out = append(out, more)
+	}
+	return out
+}
+
+// state is the machine's state as known ahead of frame, and the state the
 // frame updates. An event offered again reads what was known before its
-// first reading.
-func (c *targetConnectivity) state(targetID, frame string) (before targetState, after *targetState) {
-	s := c.targets[targetID]
+// first reading. The machine goes by its name: its node can have another id
+// than its target.
+func (c *targetConnectivity) state(e change, frame string) (before targetState, after *targetState) {
+	s := c.targets[e.name]
 	if s == nil {
 		s = &targetState{}
-		c.targets[targetID] = s
+		c.targets[e.name] = s
 	}
 	if s.frame == frame && s.before != nil {
 		*s = *s.before
@@ -225,74 +432,100 @@ func (c *targetConnectivity) state(targetID, frame string) (before targetState, 
 	return prior, s
 }
 
-// connection is the line of a connection change, if it is a flip of
-// whether the target is reachable (Java Target.reachable): online or
-// upgrading against offline.
-func (c *targetConnectivity) connection(ctx context.Context, q *store.Queries, frame, targetID string,
-	e targetConnectionChanged, at time.Time) (string, string, bool, error) {
-	now := strings.ToUpper(strings.TrimSpace(text(e.ConnectionState)))
-	if now != stateConnected && now != stateUpgrading && now != stateDisconnected {
-		now = stateDisconnected
-		if e.Connected {
-			now = stateConnected
-		}
+// recall reads from the source's own lines what a restart has forgotten.
+func (c *targetConnectivity) recall(ctx context.Context, q *store.Queries, before targetState, s *targetState, e change) error {
+	if before.read {
+		return nil
 	}
-	c.mu.Lock()
-	before, s := c.state(targetID, frame)
-	s.state, s.since = now, at
-	c.mu.Unlock()
-	if before.state == "" {
-		was, _, err := c.lastLine(ctx, q, targetID, connectionCause, at)
+	cause, _, err := c.lastLine(ctx, q, e, maintenanceCause)
+	if err != nil {
+		return err
+	}
+	s.read = true
+	switch {
+	case strings.HasPrefix(cause, maintenanceCause+"until "):
+		s.carried, s.entered = parseMaintenance(cause), entered
+	case cause != "":
+		s.entered = left
+	}
+	if before.connection() == "" {
+		state, since, err := c.lastLine(ctx, q, e, connectionCause)
 		if err != nil {
-			return "", "", false, err
+			s.read = false
+			return err
 		}
-		before.state = strings.TrimPrefix(was, connectionCause)
+		// Whoever told it: the next word of either service replaces it.
+		s.remembered, s.since = strings.TrimPrefix(state, connectionCause), since
 	}
+	return nil
+}
+
+// connected is the line of a connection change, if it is a flip of
+// whether the target is reachable (Java Target.reachable): online or
+// upgrading against offline. "" is no line.
+func (c *targetConnectivity) connected(before targetState, s *targetState, e change) (string, string) {
+	was := before.connection()
+	if was == "" {
+		was = s.remembered
+	}
+	s.states[e.from], s.remembered = e.state, ""
+	if e.toldKnown {
+		s.maintenances[e.from] = e.told
+	}
+	now := s.connection()
 	reachable := now != stateDisconnected
 	switch {
-	case before.state == "" && now == stateUpgrading:
+	case was == "" && now == stateUpgrading:
 		// Nothing known: an upgrade most likely follows CONNECTED.
-		return "", "", false, nil
-	case before.state != "" && (before.state != stateDisconnected) == reachable:
-		return "", "", false, nil
+		return "", ""
+	case was != "" && (was != stateDisconnected) == reachable:
+		return "", ""
 	}
-	m, err := c.maintenanceOf(ctx, q, before, s, targetID, at)
-	if err != nil {
-		return "", "", false, err
-	}
-	ref := c.d.Clock()
+	s.since = e.since
+	m, ref := s.maintenanceAt(e.at), c.d.Clock()
 	var label string
 	if reachable {
 		label = "online"
-		if now == stateUpgrading {
-			label += " (upgrading from " + orUnknown(e.RunnerVersion) + " to " + orUnknown(e.UpgradingTo) + ")"
+		if e.state == stateUpgrading {
+			label += " (upgrading from " + orUnknown(e.version) + " to " + orUnknown(e.upgrades) + ")"
 		}
-		label += " since " + clock(at, ref)
-		if now == stateConnected && !blank(e.RunnerVersion) {
-			label += " (runner " + strings.TrimSpace(e.RunnerVersion) + ")"
+		label += " since " + clock(e.since, ref)
+		if e.state == stateConnected && !blank(e.version) {
+			label += " (runner " + strings.TrimSpace(e.version) + ")"
 		}
-		if m.activeAt(at) {
+		if m != nil {
 			label += ": " + inMaintenance(m, ref) + ", taking no new leases"
 		}
 	} else {
-		label = "offline since " + clock(at, ref)
-		if m.activeAt(at) {
+		label = "offline since " + clock(e.since, ref)
+		if from := s.states[e.from.other()]; e.from == byNodes && from != "" && from != stateDisconnected {
+			label += " (the agent of its node does not call; the runner of qits-system is still connected)"
+		} else if e.from == byNodes && m == nil {
+			label += " (switched off, asleep or cut off)"
+		}
+		if m != nil {
 			label += ": " + inMaintenance(m, ref) + ", not an outage"
 		}
 	}
-	return label, connectionCause + now, true, nil
+	return label, connectionCause + now
 }
 
-// started is the line of a maintenance start.
-func (c *targetConnectivity) started(frame, targetID string, e targetMaintenanceStarted, at time.Time) (string, string, bool) {
-	m := &maintenance{reason: oneLine(e.Reason, detailMax)}
-	if u, err := time.Parse(time.RFC3339Nano, e.Until); err == nil {
-		m.until = &u
+// started is the line of a maintenance start; "" when the desk knows of one
+// that ends no earlier.
+func (c *targetConnectivity) started(before targetState, s *targetState, e change) (string, string) {
+	m := e.started
+	known := before.maintenances[e.from.other()]
+	if !known.activeAt(e.at) {
+		known = s.carried // after a restart: it may be the same service, which tells another end
+		if known.activeAt(e.at) && known.later(m) {
+			known = nil
+		}
 	}
-	c.mu.Lock()
-	_, s := c.state(targetID, frame)
-	s.maintenance, s.maintenanceKnown = m, true
-	c.mu.Unlock()
+	s.maintenances[e.from], s.carried = m, nil
+	if known.activeAt(e.at) && !m.later(known) {
+		return "", ""
+	}
+	s.entered = entered
 	ref := c.d.Clock()
 	label := "entered maintenance until "
 	if m.until == nil {
@@ -300,25 +533,8 @@ func (c *targetConnectivity) started(frame, targetID string, e targetMaintenance
 	} else {
 		label += clock(*m.until, ref)
 	}
-	var detail []string
-	if m.reason != "" {
-		detail = append(detail, quoted(m.reason, detailMax))
-	}
-	who := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(e.Kind), "_", " "))
-	if by := strings.TrimSpace(e.StartedBy); by != "" {
-		who = strings.TrimSpace(who + " by " + nameOf(by))
-	}
-	if who != "" {
-		detail = append(detail, who)
-	}
-	switch strings.ToUpper(strings.TrimSpace(e.Leases)) {
-	case "DRAIN":
-		detail = append(detail, "running leases drain")
-	case "END":
-		detail = append(detail, "running leases were ended")
-	}
-	if len(detail) > 0 {
-		label += " (" + strings.Join(detail, "; ") + ")"
+	if len(e.detail) > 0 {
+		label += " (" + strings.Join(e.detail, "; ") + ")"
 	}
 	label += ": being offline until then is not an outage"
 	until := untilCleared
@@ -329,58 +545,35 @@ func (c *targetConnectivity) started(frame, targetID string, e targetMaintenance
 	if m.reason != "" {
 		cause += ": " + m.reason
 	}
-	return label, cause, true
+	return label, cause
 }
 
 // ended is the line of a maintenance end; one while the target is offline
-// says it is an outage from now on.
-func (c *targetConnectivity) ended(ctx context.Context, q *store.Queries, frame, targetID string,
-	e targetMaintenanceEnded, at time.Time) (string, string, bool, error) {
-	c.mu.Lock()
-	before, s := c.state(targetID, frame)
-	s.maintenance, s.maintenanceKnown = nil, true
-	c.mu.Unlock()
-	state, since := before.state, before.since
+// says it is an outage from now on. "" when the other service has a
+// maintenance still, or its end was told.
+func (c *targetConnectivity) ended(before targetState, s *targetState, e change) (string, string) {
+	s.maintenances[e.from], s.carried = nil, nil
+	if s.maintenances[e.from.other()].activeAt(e.at) || s.entered == left {
+		return "", ""
+	}
+	s.entered = left
+	state := before.connection()
 	if state == "" {
-		was, line, err := c.lastLine(ctx, q, targetID, connectionCause, at)
-		if err != nil {
-			return "", "", false, err
-		}
-		state, since = strings.TrimPrefix(was, connectionCause), line
+		state = s.remembered
 	}
 	how := "time ran out"
-	if by := strings.TrimSpace(e.EndedBy); by != "" {
-		how = "ended by " + nameOf(by)
+	if e.endedBy != "" {
+		how = "ended by " + nameOf(e.endedBy)
 	}
 	label := "left maintenance (" + how + ")"
 	if state == stateDisconnected {
 		label += " and is still offline"
-		if !since.IsZero() {
-			label += " since " + clock(since, c.d.Clock())
+		if !s.since.IsZero() {
+			label += " since " + clock(s.since, c.d.Clock())
 		}
 		label += ": an outage"
 	}
-	return label, maintenanceCause + "ended (" + how + ")", true, nil
-}
-
-// maintenanceOf is the target's maintenance, from memory or else from the
-// source's newest maintenance line about it; it is remembered once read.
-func (c *targetConnectivity) maintenanceOf(ctx context.Context, q *store.Queries, before targetState, s *targetState,
-	targetID string, at time.Time) (*maintenance, error) {
-	if before.maintenanceKnown {
-		return before.maintenance, nil
-	}
-	cause, _, err := c.lastLine(ctx, q, targetID, maintenanceCause, at)
-	if err != nil {
-		return nil, err
-	}
-	m := parseMaintenance(cause)
-	c.mu.Lock()
-	if !s.maintenanceKnown {
-		s.maintenance, s.maintenanceKnown = m, true
-	}
-	c.mu.Unlock()
-	return m, nil
+	return label, maintenanceCause + "ended (" + how + ")"
 }
 
 // parseMaintenance reads a start's cause, "maintenance until
@@ -403,12 +596,11 @@ func parseMaintenance(cause string) *maintenance {
 }
 
 // lastLine is the cause and the time of the source's newest line about the
-// target whose cause starts with prefix, older than before; "" for none.
-func (c *targetConnectivity) lastLine(ctx context.Context, q *store.Queries, targetID, prefix string,
-	before time.Time) (string, time.Time, error) {
+// machine whose cause starts with prefix, older than the event; "" for none.
+func (c *targetConnectivity) lastLine(ctx context.Context, q *store.Queries, e change, prefix string) (string, time.Time, error) {
 	pattern := prefix + "%"
-	l, err := q.LatestDeskTriggerLineOfItem(ctx, store.LatestDeskTriggerLineOfItemParams{Source: c.ID(), ItemID: &targetID,
-		Cause: &pattern, Before: before})
+	l, err := q.LatestDeskTriggerLineOfItem(ctx, store.LatestDeskTriggerLineOfItemParams{Source: c.ID(), ItemID: &e.id, ItemRef: e.name,
+		Cause: &pattern, Before: e.at})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", time.Time{}, nil
 	}
@@ -457,20 +649,14 @@ func (c *targetConnectivity) Resolved(_ context.Context, _ string, lines []store
 	}
 	newest := map[string]int{}
 	for i, l := range lines {
-		key := text(l.ItemID)
-		if key == "" {
-			key = l.ItemRef
-		}
+		key := l.ItemRef
 		if j, ok := newest[key]; !ok || !l.OccurredAt.Before(lines[j].OccurredAt) {
 			newest[key] = i
 		}
 	}
 	out := map[string]bool{}
 	for i, l := range lines {
-		key := text(l.ItemID)
-		if key == "" {
-			key = l.ItemRef
-		}
+		key := l.ItemRef
 		if newest[key] != i {
 			out[l.ID] = true
 		}

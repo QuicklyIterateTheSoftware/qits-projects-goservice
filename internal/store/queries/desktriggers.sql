@@ -31,12 +31,17 @@ where e.source = $1 and e.item_ref = $2 and w.project_id = $3;
 select count(*) from desk_trigger_event where source = $1 and item_id = $2;
 
 -- name: LatestDeskTriggerLineOfItem :one
--- The newest line of the source carrying the item id whose cause starts as
--- the pattern says, admitted for an event older than before, in any window.
+-- The newest line of the source carrying the item id, or its name, whose cause
+-- starts as the pattern says, admitted for an event older than before, in any window.
 select * from desk_trigger_event
-where source = sqlc.arg(source) and item_id = sqlc.arg(item_id) and cause like sqlc.arg(cause)
+where source = sqlc.arg(source) and (item_id = sqlc.arg(item_id) or item_ref = sqlc.arg(item_ref)) and cause like sqlc.arg(cause)
     and occurred_at < sqlc.arg(before)
 order by occurred_at desc, admitted_at desc limit 1;
+
+-- name: CountDeskTriggerLinesOfRefBetween :one
+-- How many of the source's lines name the item, for events of that time.
+select count(*) from desk_trigger_event
+where source = sqlc.arg(source) and item_ref = sqlc.arg(item_ref) and occurred_at between sqlc.arg(after) and sqlc.arg(before);
 
 -- name: ListOpenDeskTriggerWindows :many
 select id, project_id from desk_trigger_window where state = 'OPEN' order by opened_at;

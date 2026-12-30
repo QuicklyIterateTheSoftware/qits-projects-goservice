@@ -1,5 +1,5 @@
 // Package nodescontrol is a committed copy of nodes-control-goservice's golden
-// masters, at module version v0.20261224.131525, from project nodes.
+// masters, from project nodes, as of nodes-144.
 //
 // It is a copy because no repository of the project qits may name a module of
 // another project in go.mod (qits-5163). nodes-control-goservice verifies this

@@ -55,3 +55,32 @@ func TestSuggestionStates(t *testing.T) {
 		}
 	}
 }
+
+// Which nodes are in maintenance (nodes-144).
+func TestNodes(t *testing.T) {
+	status, body := 200, `[{"id":"a","target":"laptop","maintenance":null},{"id":"b","target":"nas","maintenance":{"since":"2026-01-01T00:00:00Z",
+		"until":"2026-01-01T09:00:00Z","reason":"disk"}},{"id":"c","target":"far","maintenance":{"until":null,"reason":null}}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/nodes/api/nodes" || r.Header.Get("Authorization") != "Bearer tok" {
+			t.Errorf("%s %s", r.Method, r.URL)
+		}
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	c := nodescontrol.New(srv.URL, static("tok"))
+	got, err := c.Nodes(t.Context())
+	if err != nil || len(got) != 3 || got[0].Name != "laptop" || got[0].Maintenance != nil || got[1].Maintenance == nil ||
+		got[1].Maintenance.Until.Hour() != 9 || got[1].Maintenance.Reason != "disk" || got[2].Maintenance == nil || got[2].Maintenance.Until != nil {
+		t.Fatal(got, err)
+	}
+	for _, body = range []string{``, `null`, `{}`, `[{"target":"a"}]`, `[{"maintenance":null}]`, `[{"target":"a","maintenance":"yes"}]`} {
+		if got, err := c.Nodes(t.Context()); err == nil {
+			t.Error(body, got)
+		}
+	}
+	status, body = 403, ``
+	if got, err := c.Nodes(t.Context()); err == nil {
+		t.Error(got)
+	}
+}

@@ -160,6 +160,31 @@ func (q *Queries) CountDeskTriggerLinesOfRef(ctx context.Context, arg CountDeskT
 	return count, err
 }
 
+const countDeskTriggerLinesOfRefBetween = `-- name: CountDeskTriggerLinesOfRefBetween :one
+select count(*) from desk_trigger_event
+where source = $1 and item_ref = $2 and occurred_at between $3 and $4
+`
+
+type CountDeskTriggerLinesOfRefBetweenParams struct {
+	Source  string
+	ItemRef string
+	After   time.Time
+	Before  time.Time
+}
+
+// How many of the source's lines name the item, for events of that time.
+func (q *Queries) CountDeskTriggerLinesOfRefBetween(ctx context.Context, arg CountDeskTriggerLinesOfRefBetweenParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeskTriggerLinesOfRefBetween,
+		arg.Source,
+		arg.ItemRef,
+		arg.After,
+		arg.Before,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteDeskTriggerWindow = `-- name: DeleteDeskTriggerWindow :exec
 delete from desk_trigger_window where id = $1
 `
@@ -284,24 +309,26 @@ func (q *Queries) LastDeskTriggerTaken(ctx context.Context, projectID string) (L
 
 const latestDeskTriggerLineOfItem = `-- name: LatestDeskTriggerLineOfItem :one
 select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id, shown_ref, shown_project_id, shown_label from desk_trigger_event
-where source = $1 and item_id = $2 and cause like $3
-    and occurred_at < $4
+where source = $1 and (item_id = $2 or item_ref = $3) and cause like $4
+    and occurred_at < $5
 order by occurred_at desc, admitted_at desc limit 1
 `
 
 type LatestDeskTriggerLineOfItemParams struct {
-	Source string
-	ItemID *string
-	Cause  *string
-	Before time.Time
+	Source  string
+	ItemID  *string
+	ItemRef string
+	Cause   *string
+	Before  time.Time
 }
 
-// The newest line of the source carrying the item id whose cause starts as
-// the pattern says, admitted for an event older than before, in any window.
+// The newest line of the source carrying the item id, or its name, whose cause
+// starts as the pattern says, admitted for an event older than before, in any window.
 func (q *Queries) LatestDeskTriggerLineOfItem(ctx context.Context, arg LatestDeskTriggerLineOfItemParams) (DeskTriggerEvent, error) {
 	row := q.db.QueryRow(ctx, latestDeskTriggerLineOfItem,
 		arg.Source,
 		arg.ItemID,
+		arg.ItemRef,
 		arg.Cause,
 		arg.Before,
 	)
