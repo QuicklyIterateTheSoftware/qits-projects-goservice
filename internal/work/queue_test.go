@@ -511,35 +511,36 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 	want(t, strings.Join(ended, " "), "worker-1")
 }
 
-// With no room for a new worker, only the newest eligible worker gets refilled
-// up to five and stops; older workers get nothing and note names the newest (qits-5783).
+// With no room for a new worker and no eligible lingering older worker (<5 open),
+// only the newest eligible worker gets refilled up to five and stops; older workers
+// get nothing and note names the newest (qits-5783).
 func TestOnlyTheNewestWorkerIsRefilledWithoutRoom(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	q := u.tickets("alpha", 45)
+	u.sets(m{"perWorker": 16, "newWorkerAt": 12})
+	q := u.tickets("alpha", 60)
 	u.pass()
 	u.runs()
-	u.moved("VERIFIED", q[0:9]...)
+	u.moved("VERIFIED", q[0:11]...)
 	u.pass()
 	u.runs()
-	u.moved("VERIFIED", q[10:18]...)
+	u.moved("VERIFIED", q[16:27]...)
 	u.pass()
 	u.runs()
-	u.moved("VERIFIED", q[20:28]...)
-	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:2")
+	u.moved("VERIFIED", q[32:46]...)
+	want(t, u.held(), "worker-1:5 worker-2:5 worker-3:2")
 
 	u.w.Set(false, nil, noSpace, false)
 	u.capacity(0)
-	beforeActions := len(u.page()["actions"].([]any))
+	beforeTop := str(u.page()["actions"].([]any)[0].(map[string]any), "text")
 	u.pass()
 
-	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:5")
+	want(t, u.held(), "worker-1:5 worker-2:5 worker-3:5")
 	wantNote := "No node has a place for another worker: " + strings.TrimSuffix(noSpace.Message, ".") + ". Only worker-3 gets more, so that the older ones can end"
 	want(t, u.note(), wantNote)
 
 	actions := u.page()["actions"].([]any)
-	added := len(actions) - beforeActions
-	want(t, added, 3)
-	for _, a := range actions[:added] {
+	want(t, str(actions[3].(map[string]any), "text"), beforeTop)
+	for _, a := range actions[:3] {
 		text := str(a.(map[string]any), "text")
 		if !strings.Contains(text, "worker-3") || strings.Contains(text, "worker-1") || strings.Contains(text, "worker-2") {
 			t.Fatalf("unexpected refill action: %q", text)
@@ -547,87 +548,92 @@ func TestOnlyTheNewestWorkerIsRefilledWithoutRoom(t *testing.T) {
 	}
 
 	// Once the newest worker already has 5 open items, another pass still gives nothing to older workers.
-	u.sets(m{"newWorkerAt": 9})
+	u.sets(m{"newWorkerAt": 15})
 	u.pass()
-	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:5")
+	want(t, u.held(), "worker-1:5 worker-2:5 worker-3:5")
 	want(t, u.note(), wantNote)
 }
 
-// Older workers receive no refills while draining, end at 0 open items, and once
-// capacity returns a newly created worker becomes the newest for future refills (qits-5783).
+// Older workers with >=5 open items receive no refills while draining, end at 0
+// open items, and once capacity returns a newly created worker becomes the newest
+// for future refills (qits-5783).
 func TestOlderWorkersDrainAndEndWithoutRoom(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	q := u.tickets("alpha", 60)
+	u.sets(m{"perWorker": 16, "newWorkerAt": 12})
+	q := u.tickets("alpha", 80)
 	u.pass()
 	u.runs()
-	u.moved("VERIFIED", q[0:8]...)
+	u.moved("VERIFIED", q[0:10]...)
 	u.pass()
 	u.runs()
-	u.moved("VERIFIED", q[10:18]...)
+	u.moved("VERIFIED", q[16:27]...)
 	u.pass()
 	u.runs()
-	u.moved("VERIFIED", q[20:29]...)
-	want(t, u.held(), "worker-1:2 worker-2:2 worker-3:1")
+	u.moved("VERIFIED", q[32:47]...)
+	want(t, u.held(), "worker-1:6 worker-2:5 worker-3:1")
 
 	u.w.Set(false, nil, noSpace, false)
 	u.capacity(0)
 	u.pass()
-	want(t, u.held(), "worker-1:2 worker-2:2 worker-3:5")
+	want(t, u.held(), "worker-1:6 worker-2:5 worker-3:5")
 
-	// Older worker-1 finishes one item, worker-3 finishes three; only worker-3 refills.
-	u.moved("VERIFIED", q[8], q[29], q[30], q[31])
+	// Older worker-1 finishes one item (still 5 open), worker-3 finishes three; only worker-3 refills.
+	u.moved("VERIFIED", q[10], q[47], q[48], q[49])
 	u.pass()
-	want(t, u.held(), "worker-1:1 worker-2:2 worker-3:5")
+	want(t, u.held(), "worker-1:5 worker-2:5 worker-3:5")
 
-	// worker-1 finishes its last item and ends.
-	u.moved("VERIFIED", q[9])
+	// worker-1 finishes its remaining items and ends.
+	u.moved("VERIFIED", q[11:16]...)
 	u.pass()
 	_, _, ended := u.w.Asked()
 	want(t, strings.Join(ended, " "), "worker-1")
 	u.ends("worker-1", "")
 
 	// worker-2 finishes its items and ends too.
-	u.moved("VERIFIED", q[18], q[19])
+	u.moved("VERIFIED", q[27:32]...)
 	u.pass()
 	_, _, ended = u.w.Asked()
 	want(t, strings.Join(ended, " "), "worker-1 worker-2")
 	u.ends("worker-2", "")
 
-	// Capacity returns and worker-3 drops to 4 open: worker-4 is created.
+	// Capacity returns with worker-3 at 5 open: worker-4 is created.
 	u.capacity(1)
 	u.w.Set(false, nil, nil, false)
-	u.moved("VERIFIED", q[32])
 	u.pass()
 	u.runs()
-	want(t, u.held(), "worker-3:4 worker-4:10")
+	want(t, u.held(), "worker-3:5 worker-4:16")
 
-	// Room runs out again: now worker-4 is the newest and gets refills while worker-3 drains.
+	// Room runs out again: now worker-4 is the newest and gets refills while worker-3 (5 open) drains.
 	u.w.Set(false, nil, noSpace, false)
 	u.capacity(0)
-	u.moved("VERIFIED", q[33], q[34])
-	u.moved("VERIFIED", q[37:45]...)
-	want(t, u.held(), "worker-3:2 worker-4:2")
+	u.moved("VERIFIED", q[55:69]...)
+	want(t, u.held(), "worker-3:5 worker-4:2")
 	u.pass()
-	want(t, u.held(), "worker-3:2 worker-4:5")
+	want(t, u.held(), "worker-3:5 worker-4:5")
 	want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". Only worker-4 gets more, so that the older ones can end")
 }
 
-// When the newest worker cannot take items, refill falls back to the next newest
-// eligible worker and gives nothing to older workers before it (qits-5783).
+// When no new worker can be created due to harness refusal and the newest worker
+// cannot take items, refill falls back to the next newest eligible worker and gives
+// nothing to older workers before it (qits-5783).
 func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
 	for name, disable := range map[string]func(u *queued){
 		"ending": func(u *queued) {
 			u.w.Change("worker-3", func(x *workspaces.Worker) { x.State = workspaces.WorkerEnding })
+			u.signedIn(map[string]bool{"CLAUDE": false, "AGY": true})
 		},
 		"stopped": func(u *queued) {
 			u.w.Change("worker-3", func(x *workspaces.Worker) { x.RunState = "STOPPED" })
+			u.signedIn(map[string]bool{"CLAUDE": false, "AGY": true})
 		},
 		"quota-waiting": func(u *queued) {
 			u.atLimit("worker-3", 20*time.Hour)
+			u.signedIn(map[string]bool{"CLAUDE": false, "AGY": true})
 		},
 		"held harness": func(u *queued) {
 			u.uses("AGY", "gemini", "WEEKLY", 95, 20*time.Hour)
 			u.agyUses("gemini")
+			u.signedIn(map[string]bool{"CLAUDE": false, "AGY": true})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -649,13 +655,13 @@ func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
 			want(t, u.held(), "worker-1:1 worker-2:1 worker-3:1")
 
 			disable(u)
-			u.w.Set(false, nil, noSpace, false)
-			u.capacity(0)
 			beforeActions := len(u.page()["actions"].([]any))
 			u.pass()
 
 			want(t, u.held(), "worker-1:1 worker-2:5 worker-3:1")
-			want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". Only worker-2 gets more, so that the older ones can end")
+			if !strings.HasSuffix(u.note(), ". Only worker-2 gets more, so that the older ones can end") {
+				t.Fatalf("unexpected note: %q", u.note())
+			}
 			actions := u.page()["actions"].([]any)
 			added := len(actions) - beforeActions
 			want(t, added, 4)
@@ -670,27 +676,252 @@ func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
 }
 
 // An older worker that is still below perWorker keeps receiving items via assign,
-// while refill still gives extra items only to the newest worker (qits-5783).
+// while refill still gives extra items only to the newest worker when no older
+// worker is lingering below 5 open items (qits-5783).
 func TestOlderWorkerBelowPerWorkerStillAssigns(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"newWorkerAt": 6})
 	q := u.tickets("alpha", 25)
 	u.pass()
 	u.runs()
-	u.moved("VERIFIED", q[0:6]...)
+	u.moved("VERIFIED", q[0:5]...)
 	u.pass()
 	u.runs()
 	u.moved("VERIFIED", q[10:19]...)
-	// worker-1 gives back 2 items so its had drops to 8 (< 10) with 2 open; worker-2 has had=10 with 1 open.
+	// worker-1 gives back 2 items so its had drops to 8 (< 10) with 3 open; worker-2 has had=10 with 1 open.
+	u.give(q[5], nil)
 	u.give(q[6], nil)
-	u.give(q[7], nil)
-	want(t, u.held(), "worker-1:2 worker-2:1")
+	want(t, u.held(), "worker-1:3 worker-2:1")
 
 	u.w.Set(false, nil, noSpace, false)
 	u.capacity(0)
 	u.pass()
-	// assign fills worker-1's 2 free places (up to had=10, open=4); refill then fills only worker-2 to 5.
-	want(t, u.held(), "worker-1:4 worker-2:5")
+	// assign fills worker-1's 2 free places (up to had=10, open=5); refill then fills only worker-2 to 5.
+	want(t, u.held(), "worker-1:5 worker-2:5")
 	want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". Only worker-2 gets more, so that the older ones can end")
+}
+
+// When capacity blocks spawning a new worker and an older worker holds <5 open
+// items, the queue cleanly hands over and ends the oldest eligible older worker
+// instead of refilling the newest, waits without ending a second worker while it
+// is ENDING, and assigns its returned items to the newly spawned worker once
+// capacity returns (qits-5889).
+func TestLingeringWorkerHandedOverOnCapacityRefusal(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 45)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[0:8]...)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[10:18]...)
+	u.pass()
+	u.runs()
+	u.moved("VERIFIED", q[20:29]...)
+	want(t, u.held(), "worker-1:2 worker-2:2 worker-3:1")
+
+	u.w.Set(false, nil, noSpace, false)
+	u.capacity(0)
+	u.pass()
+
+	// Oldest lingering worker (worker-1) is ended orderly; worker-3 is not refilled.
+	want(t, u.held(), "worker-1:2 worker-2:2 worker-3:1")
+	_, _, ended := u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1")
+	want(t, fmt.Sprint(u.w.Forced), "[false]")
+	want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". worker-1 is ending to free capacity")
+
+	// While worker-1 is ENDING, a subsequent pass neither ends worker-2 nor refills worker-3.
+	u.pass()
+	want(t, u.held(), "worker-1:2 worker-2:2 worker-3:1")
+	_, _, ended = u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1")
+	want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". worker-1 is already ending to free capacity")
+
+	// Once worker-1 finishes handover and ends, its items return and go to the newly spawned worker-4.
+	u.ends("worker-1", "")
+	u.capacity(1)
+	u.w.Set(false, nil, nil, false)
+	u.pass()
+	want(t, u.held(), "worker-2:2 worker-3:1 worker-4:10")
+	want(t, u.holderOf(q[8]), "worker-4")
+	want(t, u.holderOf(q[9]), "worker-4")
+}
+
+// Edge cases for lingering-worker handover on capacity refusal (qits-5889):
+// capacity available, only one worker, skipping quota-waiting/transitioning
+// workers, fallback to refill when none eligible, EndWorker error retry, dry
+// mode, and non-capacity harness refusal.
+func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
+	t.Run("capacity available does not hand over", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:18]...)
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, u.held(), "worker-1:2 worker-2:2 worker-3:10")
+	})
+
+	t.Run("only one worker refills instead of handing over", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 15)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		want(t, u.held(), "worker-1:2")
+
+		u.w.Set(false, nil, noSpace, false)
+		u.capacity(0)
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, u.held(), "worker-1:5")
+	})
+
+	t.Run("skips quota-waiting and transitioning older workers", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"newWorkerAt": 6})
+		q := u.tickets("alpha", 55)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:18]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[20:29]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[30:39]...)
+		want(t, u.held(), "worker-1:2 worker-2:2 worker-3:1 worker-4:1")
+
+		// worker-1 is quota-waiting; worker-2 has an active transition row.
+		u.atLimit("worker-1", 20*time.Hour)
+		if _, err := u.env.Deps.DB.Exec(t.Context(), `insert into worker_transition
+			(source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, created_at, updated_at)
+			values ($1, 'CLAUDE', 'AGY', 'ENDING', 'admin', 'Admin', 'switch', 'req-1', now(), now())`,
+			u.workerID("worker-2")); err != nil {
+			t.Fatal(err)
+		}
+
+		u.w.Set(false, nil, noSpace, false)
+		u.capacity(0)
+		u.pass()
+
+		// worker-3 is the oldest eligible lingering worker; worker-4 is not refilled.
+		_, _, ended := u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-3")
+		want(t, fmt.Sprint(u.w.Forced), "[false]")
+		want(t, u.held(), "worker-1:2 worker-2:2 worker-3:1 worker-4:1")
+		want(t, u.note(), "No node has a place for another worker: "+strings.TrimSuffix(noSpace.Message, ".")+". worker-3 is ending to free capacity")
+	})
+
+	t.Run("all older workers ineligible falls back to refill", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...)
+		want(t, u.held(), "worker-1:2 worker-2:1")
+
+		u.atLimit("worker-1", 20*time.Hour)
+		u.w.Set(false, nil, noSpace, false)
+		u.capacity(0)
+		u.pass()
+
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, u.held(), "worker-1:2 worker-2:5")
+	})
+
+	t.Run("EndWorker error retries without refilling", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:18]...)
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		u.w.Set(false, nil, noSpace, false)
+		u.w.EndErr = errors.New("temporary failure")
+		u.capacity(0)
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		u.w.EndErr = nil
+		u.pass()
+		_, _, ended = u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-1")
+		want(t, u.held(), "worker-1:2 worker-2:2")
+	})
+
+	t.Run("dry mode reports handover without calling EndWorker or refilling", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:18]...)
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		u.capacity(0)
+		u.sets(m{"mode": "DRY"})
+		u.pass()
+
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, u.held(), "worker-1:2 worker-2:2")
+		want(t, u.note(), "No node has a place for another worker: the capacity is used up. worker-1 would be ended to free capacity")
+
+		page := u.page()
+		w1 := page["workers"].([]any)[0].(map[string]any)
+		want(t, str(w1, "name"), "worker-1")
+		want(t, str(w1, "state"), workspaces.WorkerWorking)
+		want(t, str(w1, "note"), "the queue would end it")
+		actions := page["actions"].([]any)
+		want(t, len(actions), 1)
+		if text := str(actions[0].(map[string]any), "text"); !strings.HasPrefix(text, "worker-1 would be ended to free capacity.") {
+			t.Fatalf("unexpected dry action: %q", text)
+		}
+	})
+
+	t.Run("harness refusal refills without handing over lingering worker", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:18]...)
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		u.signedIn(map[string]bool{"CLAUDE": false})
+		u.pass()
+
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, u.held(), "worker-1:2 worker-2:5")
+	})
 }
 
 // A lost answer, or a restart before it, makes no second worker.

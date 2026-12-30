@@ -36,6 +36,10 @@ const (
 	// refillTo is up to how many open items the worker created last gets, beyond
 	// its number too, while no node has room for another worker.
 	refillTo = 5
+	// lingeringOpenLimit is the exclusive upper bound on open items for an older
+	// worker to be handed over and decommissioned when capacity blocks spawning a
+	// new worker (qits-5889).
+	lingeringOpenLimit = 5
 	// idleGrace is how long a new worker without an item stays although nothing
 	// can start: somebody may have made it to assign something by hand.
 	idleGrace = 10 * time.Minute
@@ -923,7 +927,54 @@ func (p *queuePass) create(ctx context.Context) error {
 	case !full:
 		return nil
 	}
+	if p.handOverLingering(ctx) {
+		return nil
+	}
 	return p.refill(ctx)
+}
+
+// handOverLingering cleanly hands over and ends the oldest older working worker
+// holding fewer than lingeringOpenLimit open items when capacity blocks spawning
+// a new worker (qits-5889). It returns true when it handled the capacity refusal
+// (or is waiting for an already-ending worker) so create skips refill.
+func (p *queuePass) handOverLingering(ctx context.Context) bool {
+	for _, w := range p.workers {
+		if w.State == workspaces.WorkerEnding {
+			p.note = strings.TrimSuffix(p.note, ".") + ". " + w.Name + " is already ending to free capacity"
+			return true
+		}
+	}
+	if len(p.workers) < 2 {
+		return false
+	}
+	var target *queueWorker
+	for _, w := range p.workers[:len(p.workers)-1] {
+		if w.State == workspaces.WorkerWorking && !w.Stopped() && w.open > 0 && w.open < lingeringOpenLimit &&
+			w.WaitsForQuota == nil && p.transitions[w.ID].ID == 0 {
+			target = w
+			break
+		}
+	}
+	if target == nil {
+		return false
+	}
+	reason := fmt.Sprintf("Capacity is needed for a new worker, and it has only %s open.", itemCount(target.open))
+	if p.dry() {
+		target.wouldEnd = target.State
+		target.State = workspaces.WorkerEnding
+		p.did("%s would be ended to free capacity. %s", target.Name, reason)
+		p.note = strings.TrimSuffix(p.note, ".") + ". " + target.Name + " would be ended to free capacity"
+		return true
+	}
+	if _, err := p.s.D.Workers.EndWorker(ctx, target.ID, reason, false); err != nil {
+		p.s.D.Log.Warn("could not end lingering worker to free capacity; the next pass tries again",
+			"worker", target.Name, "open", target.open, "error", err)
+		return true
+	}
+	target.State = workspaces.WorkerEnding
+	p.did("%s is ended to free capacity. %s", target.Name, reason)
+	p.note = strings.TrimSuffix(p.note, ".") + ". " + target.Name + " is ending to free capacity"
+	return true
 }
 
 // refill gives the newest worker that takes items more than its number, while
