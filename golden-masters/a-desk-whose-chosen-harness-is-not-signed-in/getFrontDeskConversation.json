@@ -15,13 +15,15 @@
       "harness": "CLAUDE",
       "displayName": "Claude Code",
       "usable": true,
-      "refusal": null
+      "refusal": null,
+      "quotaUsedUp": null
     },
     {
       "harness": "AGY",
       "displayName": "Antigravity",
       "usable": false,
-      "refusal": "Antigravity is not signed in"
+      "refusal": "Antigravity is not signed in",
+      "quotaUsedUp": null
     }
   ]
 }

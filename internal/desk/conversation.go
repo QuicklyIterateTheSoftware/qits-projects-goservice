@@ -165,7 +165,7 @@ func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConvers
 	if err != nil {
 		return out, err
 	}
-	out.Harnesses = harnessOptions(signedOut)
+	out.Harnesses = harnessOptions(signedOut, s.quotas(ctx), s.D.Clock())
 	if !ok {
 		return out, nil
 	}

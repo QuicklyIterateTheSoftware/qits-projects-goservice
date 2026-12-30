@@ -3,6 +3,7 @@ package desk
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
@@ -10,6 +11,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // The harness of the desk's next new conversation (qits-5859). Somebody
@@ -81,12 +83,115 @@ func known(harness *string) *apigen.AgentHarness {
 	return &h
 }
 
-func harnessOptions(signedOut map[string]string) []apigen.FrontDeskHarnessOption {
+// quotaUsedUpFrom is the used share, in percent, from which on a limit is
+// treated as used up (matching qits-workspaces-goservice's usedUp = 99).
+const quotaUsedUpFrom = 99
+
+func quotaLength(window string) time.Duration {
+	switch window {
+	case apigen.QuotaWindowFiveHour.String():
+		return 5 * time.Hour
+	case apigen.QuotaWindowWeekly.String():
+		return 7 * 24 * time.Hour
+	}
+	return 0
+}
+
+// quotas reads provider quotas from qits-workspaces. On error or when no
+// workers client is configured, it logs a warning (on error) and returns empty
+// quota info so front-desk endpoints never fail when qits-workspaces is away.
+func (s *Service) quotas(ctx context.Context) workspaces.Quotas {
+	if s.D.Workers == nil {
+		return workspaces.Quotas{}
+	}
+	known, err := s.D.Workers.Quotas(ctx)
+	if err != nil {
+		s.D.Log.Warn("could not read provider quotas for the desk's harnesses", "error", err)
+		return workspaces.Quotas{}
+	}
+	return known
+}
+
+// quotaUsedUpFor returns the active used-up limit of harness that resets
+// latest (preferring a known resetsAt over nil), or nil when none is used up.
+func quotaUsedUpFor(known workspaces.Quotas, harness string, now time.Time) *apigen.FrontDeskHarnessQuotaUsedUp {
+	var agyGroup *string
+	if harness == apigen.FrontDeskHarnessAgy.String() {
+		for _, h := range known.Harnesses {
+			if h.Harness == harness {
+				agyGroup = h.Group
+				break
+			}
+		}
+		if agyGroup == nil {
+			return nil
+		}
+	}
+	var best *apigen.FrontDeskHarnessQuotaUsedUp
+	var bestEnd time.Time
+	var bestHasReset bool
+	for _, l := range known.Quotas {
+		if l.Harness != harness {
+			continue
+		}
+		if harness == apigen.FrontDeskHarnessAgy.String() {
+			if l.Group != *agyGroup {
+				continue
+			}
+		} else if l.Group != "" {
+			continue
+		}
+		if l.UsedPercent < quotaUsedUpFrom {
+			continue
+		}
+		var end time.Time
+		hasReset := l.ResetsAt != nil
+		if hasReset {
+			end = *l.ResetsAt
+		} else {
+			length := quotaLength(l.Window)
+			if length == 0 {
+				continue
+			}
+			end = l.ReportedAt.Add(length)
+		}
+		if !now.Before(end) {
+			continue
+		}
+		if best != nil {
+			if hasReset && !bestHasReset {
+				// known resetsAt is preferred over nil
+			} else if !hasReset && bestHasReset {
+				continue
+			} else if !end.After(bestEnd) {
+				continue
+			}
+		}
+		var window *apigen.QuotaWindow
+		if w, err := apigen.ParseQuotaWindow(l.Window); err == nil {
+			window = &w
+		}
+		best = &apigen.FrontDeskHarnessQuotaUsedUp{
+			ResetsAt: micros(l.ResetsAt),
+			Window:   window,
+		}
+		bestEnd = end
+		bestHasReset = hasReset
+	}
+	return best
+}
+
+func harnessOptions(signedOut map[string]string, known workspaces.Quotas, now time.Time) []apigen.FrontDeskHarnessOption {
 	out := make([]apigen.FrontDeskHarnessOption, len(choices))
 	for i, h := range choices {
 		refusal := optional(refusalIn(signedOut, h.String()))
-		out[i] = apigen.FrontDeskHarnessOption{Harness: h, DisplayName: agentdefaults.HarnessDisplayName(h.String()),
-			Usable: refusal == nil, Refusal: refusal}
+		out[i] = apigen.FrontDeskHarnessOption{
+			Harness:     h,
+			DisplayName: agentdefaults.HarnessDisplayName(h.String()),
+			Usable:      refusal == nil,
+			Refusal:     refusal,
+			QuotaUsedUp: quotaUsedUpFor(known, h.String(), now),
+		}
 	}
 	return out
 }
