@@ -459,10 +459,7 @@ func (s Service) orphanIssueText(slug string, items int) string {
 	if items != 1 {
 		what = strconv.Itoa(items) + " items are"
 	}
-	link := "/work/orphaned?project=" + slug
-	if d := s.D.Config.Domain; d != "" {
-		link = "https://qits." + d + link
-	}
+	link := "[Orphaned work](/work/orphaned?project=" + slug + ")"
 	head := what + " assigned to a user or an agent that is gone: " + link
 	ask := " Answer here for each: a new holder, unassign, or drop."
 	for _, text := range []string{head + ask + " To leave them all as they are, resolve this issue.", head + ask, head} {
