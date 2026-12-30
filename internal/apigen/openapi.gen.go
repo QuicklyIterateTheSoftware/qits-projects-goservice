@@ -3109,6 +3109,12 @@ type PlatformWorker struct {
 	// It stopped at a usage limit of its harness's provider and goes on after the reset. Null
 	// when it did not.
 	WaitsForQuota *WorkerQuotaWait `json:"waitsForQuota"`
+	// Target harness of an active harness transition for this worker, or null when none is active
+	// (qits-5988).
+	TransitionTarget *AgentHarness `json:"transitionTarget"`
+	// Status of an active harness transition (ENDING or SPAWNING), or null when none is active
+	// (qits-5988).
+	TransitionStatus *string `json:"transitionStatus"`
 	// The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them
 	// to nobody, and they come first in the queue; after a request to end, they are those it had
 	// then.
@@ -3167,6 +3173,14 @@ type EndPlatformWorker struct {
 	// true: it goes at once, without a handover, and what it has not pushed is lost. Only for one
 	// that does not answer. Without it, the end is orderly.
 	Force *bool `json:"force,omitempty"`
+}
+
+// TransitionPlatformWorker is the document's schema.
+type TransitionPlatformWorker struct {
+	// The target harness for the replacement worker.
+	Harness AgentHarness `json:"harness"`
+	// Why, 500 characters at most.
+	Reason string `json:"reason,omitempty"`
 }
 
 // WorkQueueItem is the document's schema.
@@ -3286,6 +3300,12 @@ type WorkQueueWorker struct {
 	WaitsFor *string `json:"waitsFor"`
 	// Since when it waits for that.
 	WaitsSince *time.Time `json:"waitsSince"`
+	// Target harness of an active harness transition for this worker, or null when none is active
+	// (qits-5988).
+	TransitionTarget *AgentHarness `json:"transitionTarget"`
+	// Status of an active harness transition (ENDING or SPAWNING), or null when none is active
+	// (qits-5988).
+	TransitionStatus *string `json:"transitionStatus"`
 }
 
 // WorkQueueAction is the document's schema.
@@ -8384,6 +8404,76 @@ func EndWorker413(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall
 // EndWorker503 answers 503. qits-workspaces did not answer. Sending it again is safe
 func EndWorker503(body Refusal) EndWorkerAnswer { return EndWorkerAnswer{apicall.JSON(503, body)} }
 
+// OpTransitionWorker is the operation transitionWorker.
+var OpTransitionWorker = apicall.Operation{ID: "transitionWorker", Pattern: "POST /projects/api/workers/{workerId}/transition"}
+
+// TransitionWorkerCall is a call of transitionWorker.
+type TransitionWorkerCall struct{ isTransitionWorkerCall apicall.Call }
+
+// WorkerID is the path parameter workerId. The worker's id, as `qits workers list` shows it.
+func (c TransitionWorkerCall) WorkerID() string {
+	return c.isTransitionWorkerCall.Text("path", "workerId")
+}
+
+// Body is the call's body, of at most limit bytes.
+func (c TransitionWorkerCall) Body(limit int64) (TransitionPlatformWorker, error) {
+	return apicall.Body[TransitionPlatformWorker](c.isTransitionWorkerCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c TransitionWorkerCall) ContentType() string { return c.isTransitionWorkerCall.ContentType() }
+
+// TransitionWorkerAnswer is an answer of transitionWorker. Only the functions below make one.
+type TransitionWorkerAnswer struct{ isTransitionWorkerAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a TransitionWorkerAnswer) With(name, value string) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{a.isTransitionWorkerAnswer.With(name, value)}
+}
+
+// TransitionWorker200 answers 200. The worker, now ending for transition, with its active
+// transition status and open items
+func TransitionWorker200(body PlatformWorker) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{apicall.JSON(200, body)}
+}
+
+// TransitionWorker400 answers 400. The harness is missing/invalid or the reason is too long
+func TransitionWorker400(body Refusal) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{apicall.JSON(400, body)}
+}
+
+// TransitionWorker401 answers 401. Not Authorized
+func TransitionWorker401() TransitionWorkerAnswer { return TransitionWorkerAnswer{apicall.Empty(401)} }
+
+// TransitionWorker403 answers 403. Not Allowed; or the desk of one project, which serves only
+// that one
+func TransitionWorker403(body Refusal) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{apicall.JSON(403, body)}
+}
+
+// TransitionWorker404 answers 404. No such worker
+func TransitionWorker404(body Refusal) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{apicall.JSON(404, body)}
+}
+
+// TransitionWorker409 answers 409. As error: SAME_HARNESS, worker already runs the target
+// harness; WORKER_ALREADY_ENDING, worker is already ending or ended;
+// WORKER_TRANSITION_ACTIVE, worker already has an active transition; NO_HARNESS_USABLE,
+// target harness is not signed in
+func TransitionWorker409(body Refusal) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{apicall.JSON(409, body)}
+}
+
+// TransitionWorker413 answers 413. The body is larger than 64 MiB
+func TransitionWorker413(body Refusal) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{apicall.JSON(413, body)}
+}
+
+// TransitionWorker503 answers 503. qits-workspaces did not answer
+func TransitionWorker503(body Refusal) TransitionWorkerAnswer {
+	return TransitionWorkerAnswer{apicall.JSON(503, body)}
+}
+
 // OpSweepStaleBranches is the operation sweepStaleBranches.
 var OpSweepStaleBranches = apicall.Operation{ID: "sweepStaleBranches", Pattern: "POST /projects/api/work/stale-branches/sweep"}
 
@@ -10470,6 +10560,9 @@ type WorkControllerEndpoints interface {
 	// EndWorker answers POST /projects/api/workers/{workerId}/end.
 	// End a worker by hand
 	EndWorker(ctx context.Context, call EndWorkerCall) (EndWorkerAnswer, error)
+	// TransitionWorker answers POST /projects/api/workers/{workerId}/transition.
+	// Transition a worker to another harness
+	TransitionWorker(ctx context.Context, call TransitionWorkerCall) (TransitionWorkerAnswer, error)
 	// SweepStaleBranches answers POST /projects/api/work/stale-branches/sweep.
 	// Remove the stale branches of finished work items
 	SweepStaleBranches(ctx context.Context, call SweepStaleBranchesCall) (SweepStaleBranchesAnswer, error)
@@ -10546,6 +10639,10 @@ func RegisterWorkController(mux apicall.Mux, h WorkControllerEndpoints, gate api
 	mux.Handle(OpEndWorker.Pattern, gate(OpEndWorker, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.EndWorker(ctx, EndWorkerCall{c})
 		return a.isEndWorkerAnswer, err
+	}, options...)))
+	mux.Handle(OpTransitionWorker.Pattern, gate(OpTransitionWorker, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.TransitionWorker(ctx, TransitionWorkerCall{c})
+		return a.isTransitionWorkerAnswer, err
 	}, options...)))
 	mux.Handle(OpSweepStaleBranches.Pattern, gate(OpSweepStaleBranches, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.SweepStaleBranches(ctx, SweepStaleBranchesCall{c})

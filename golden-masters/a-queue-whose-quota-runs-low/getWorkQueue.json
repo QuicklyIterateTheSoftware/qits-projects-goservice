@@ -38,7 +38,9 @@
       "had": 1,
       "note": "it has had its 1 item",
       "waitsFor": "the reset of the weekly limit at 2099-01-03 20:00 UTC",
-      "waitsSince": "2026-01-01T00:00:00Z"
+      "waitsSince": "2026-01-01T00:00:00Z",
+      "transitionTarget": null,
+      "transitionStatus": null
     }
   ],
   "nextWorker": {

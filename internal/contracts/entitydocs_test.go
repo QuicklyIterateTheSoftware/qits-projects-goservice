@@ -44,6 +44,7 @@ var entityDocs = entitydocs.Options{
 		"work_queue":         entitydocs.Domain("getWorkQueue"),
 		"work_queue_setting": entitydocs.Domain("getWorkQueue", "setWorkQueue"),
 		"worker_by_hand":     entitydocs.Domain("listWorkers", "createWorker", "endWorker"),
+		"worker_transition":  entitydocs.Domain("listWorkers", "transitionWorker", "getWorkQueue"),
 		"audit_entry":        entitydocs.Domain("getWorkAudit"),
 		"orphaned_work":      entitydocs.Domain("listOrphanedWork", "listAllOrphanedWork"),
 		"orphaned_work_issue": entitydocs.Technical("The one open issue of each project about its orphaned work, " +

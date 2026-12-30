@@ -21,6 +21,12 @@ import (
 const (
 	// heldFrom is the used share, in percent, from which on a limit holds back until its reset.
 	heldFrom = 90
+	// weeklyTransitionFrom is the weekly used share, in percent, above which a live worker
+	// transitions to an alternative harness or decommissions cleanly (qits-5990).
+	weeklyTransitionFrom = 97
+	// weeklyTransitionMinReset is the minimum time remaining until the weekly reset for
+	// automatic weekly-quota transition or decommission to trigger (qits-5990).
+	weeklyTransitionMinReset = time.Hour
 	// pacedFrom is the used share of the 5-hour limit from which on it has to stay below the elapsed share of its time.
 	pacedFrom = 10
 	fiveHours = 5 * time.Hour
@@ -109,10 +115,17 @@ func heldBack(limits []workspaces.ProviderQuota, now time.Time) *quotaHold {
 	return last
 }
 
-// quotaState is what is known of the limits: shown for the page, and the holds by harness.
+// quotaState is what is known of the limits: shown for the page, the holds by harness,
+// and harnesses whose active weekly quota is nearly exhausted (>97% with >1h to reset).
 type quotaState struct {
-	shown []apigen.WorkQueueQuota
-	held  map[string]quotaHold
+	shown           []apigen.WorkQueueQuota
+	held            map[string]quotaHold
+	weeklyExhausted map[string]weeklyExhaustion
+}
+
+type weeklyExhaustion struct {
+	usedPercent float64
+	resetsAt    time.Time
 }
 
 // quotasUnread: the last reading failed, and the log says so already.
@@ -120,7 +133,11 @@ var quotasUnread atomic.Bool
 
 // quotas reads the limits. Without an answer nobody is held back.
 func (s Service) quotas(ctx context.Context, now time.Time) quotaState {
-	out := quotaState{shown: []apigen.WorkQueueQuota{}, held: map[string]quotaHold{}}
+	out := quotaState{
+		shown:           []apigen.WorkQueueQuota{},
+		held:            map[string]quotaHold{},
+		weeklyExhausted: map[string]weeklyExhaustion{},
+	}
 	if s.D.Workers == nil {
 		return out
 	}
@@ -150,6 +167,14 @@ func (s Service) quotas(ctx context.Context, now time.Time) quotaState {
 			counting[l.Harness] = append(counting[l.Harness], l)
 			if h := holdOf(l, now); h != nil {
 				x.HeldUntil, x.HeldBecause = &h.until, &h.why
+			}
+			if window == apigen.QuotaWindowWeekly && l.UsedPercent > weeklyTransitionFrom {
+				reset := quotaReset(l)
+				if reset.Sub(now) > weeklyTransitionMinReset {
+					if prev, ok := out.weeklyExhausted[l.Harness]; !ok || reset.After(prev.resetsAt) {
+						out.weeklyExhausted[l.Harness] = weeklyExhaustion{usedPercent: l.UsedPercent, resetsAt: reset}
+					}
+				}
 			}
 		}
 		out.shown = append(out.shown, x)
@@ -230,4 +255,80 @@ func (p *queuePass) parked() (n int) {
 		}
 	}
 	return n
+}
+
+// weeklyTransitionTarget picks the first alternative harness in the queue's configured
+// harnesses that is signed in and unthrottled; "" if none is available (qits-5990).
+func (p *queuePass) weeklyTransitionTarget(current string) string {
+	for _, h := range p.set.harnesses {
+		if h == current {
+			continue
+		}
+		if _, not := p.unusable[h]; not {
+			continue
+		}
+		return h
+	}
+	return ""
+}
+
+// weeklyQuota transitions or cleanly decommissions live workers whose active weekly
+// quota has exceeded 97% with more than 1 hour until reset (qits-5990).
+func (p *queuePass) weeklyQuota(ctx context.Context) error {
+	if len(p.quota.weeklyExhausted) == 0 {
+		return nil
+	}
+	for _, w := range p.workers {
+		if w.State != workspaces.WorkerStarted && w.State != workspaces.WorkerWorking {
+			continue
+		}
+		if p.transitions[w.ID].ID != 0 {
+			continue
+		}
+		src := harnessOf(w.Worker).String()
+		exh, exhausted := p.quota.weeklyExhausted[src]
+		if !exhausted {
+			continue
+		}
+		reason := fmt.Sprintf("%s has used %d%% of its weekly limit (resets at %s).",
+			agentdefaults.HarnessDisplayName(src), int(math.Floor(exh.usedPercent)), instant(exh.resetsAt))
+		if alt := p.weeklyTransitionTarget(src); alt != "" {
+			if p.dry() {
+				w.wouldEnd = w.State
+				w.State = workspaces.WorkerEnding
+				p.did("%s would transition from %s to %s. %s", w.Name,
+					agentdefaults.HarnessDisplayName(src), agentdefaults.HarnessDisplayName(alt), reason)
+				continue
+			}
+			target, err := apigen.ParseAgentHarness(alt)
+			if err != nil {
+				continue
+			}
+			_, tr, err := p.s.startWorkerTransition(ctx, w.Worker, target, platform, "Work queue", reason)
+			if err != nil {
+				p.s.D.Log.Warn("could not start automatic weekly-quota worker transition; the next pass tries again",
+					"worker", w.Name, "from", src, "to", alt, "error", err)
+				continue
+			}
+			p.transitions[w.ID] = tr
+			w.State = workspaces.WorkerEnding
+			p.did("%s is transitioning from %s to %s. %s", w.Name,
+				agentdefaults.HarnessDisplayName(src), agentdefaults.HarnessDisplayName(alt), reason)
+			continue
+		}
+		if p.dry() {
+			w.wouldEnd = w.State
+			w.State = workspaces.WorkerEnding
+			p.did("%s would be ended without replacement. %s", w.Name, reason)
+			continue
+		}
+		if _, err := p.s.D.Workers.EndWorker(ctx, w.ID, reason, false); err != nil {
+			p.s.D.Log.Warn("could not end worker for weekly quota exhaustion; the next pass tries again",
+				"worker", w.Name, "error", err)
+			continue
+		}
+		w.State = workspaces.WorkerEnding
+		p.did("%s is ended. %s", w.Name, reason)
+	}
+	return nil
 }

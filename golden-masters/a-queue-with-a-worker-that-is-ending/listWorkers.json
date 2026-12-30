@@ -26,6 +26,8 @@
       "memoryGrantMb": null,
       "memoryGrantItem": null,
       "waitsForQuota": null,
+      "transitionTarget": null,
+      "transitionStatus": null,
       "openItems": [
         {
           "qualifiedId": "contract-00000001-1",

@@ -8858,6 +8858,31 @@
             ],
             "listFilteredTo": null
           }
+        },
+        {
+          "operationId": "transitionWorker",
+          "method": "POST",
+          "path": "/projects/api/workers/{workerId}/transition",
+          "body": {
+            "harness": "AGY",
+            "reason": "Switch to Antigravity."
+          },
+          "status": 200,
+          "file": "a-queue-with-an-item-in-work/transitionWorker.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.openItems[*].holderId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.endingAt"
+            ],
+            "strings": [
+              "$.openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
         }
       ]
     },

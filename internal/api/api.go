@@ -227,6 +227,7 @@ var Routes = []Route{
 	op(apigen.OpListWorkers, Admin, AdminAgent, DeskAdmin, System, Agent, Desk),
 	op(apigen.OpCreateWorker, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpEndWorker, Admin, AdminAgent, DeskAdmin),
+	op(apigen.OpTransitionWorker, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpDeleteWork, Admin, AdminAgent, DeskAdmin, Agent, Desk),
 	// PitchController.
 	op(apigen.OpListPitches, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),

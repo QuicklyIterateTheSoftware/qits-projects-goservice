@@ -1058,6 +1058,30 @@
         }
       ]
     },
-    "workers list": {}
+    "workers list": {},
+    "workers transition": {
+      "args": [
+        {
+          "names": [
+            "--harness"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--reason"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--worker"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    }
   }
 }

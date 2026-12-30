@@ -146,6 +146,11 @@ func (a API) EndWorker(ctx context.Context, call apigen.EndWorkerCall) (apigen.E
 	return app.Refusals[apigen.EndWorkerAnswer]{400: apigen.EndWorker400, 403: apigen.EndWorker403, 404: apigen.EndWorker404, 413: apigen.EndWorker413, 503: apigen.EndWorker503}.Of(a.endWorker(ctx, call))
 }
 
+// TransitionWorker answers POST /projects/api/workers/{workerId}/transition.
+func (a API) TransitionWorker(ctx context.Context, call apigen.TransitionWorkerCall) (apigen.TransitionWorkerAnswer, error) {
+	return app.Refusals[apigen.TransitionWorkerAnswer]{400: apigen.TransitionWorker400, 403: apigen.TransitionWorker403, 404: apigen.TransitionWorker404, 409: apigen.TransitionWorker409, 413: apigen.TransitionWorker413, 503: apigen.TransitionWorker503}.Of(a.transitionWorker(ctx, call))
+}
+
 // SetWorkBlocked answers POST /projects/api/work/{qualifiedId}/blocked.
 func (a API) SetWorkBlocked(ctx context.Context, call apigen.SetWorkBlockedCall) (apigen.SetWorkBlockedAnswer, error) {
 	return app.Refusals[apigen.SetWorkBlockedAnswer]{400: apigen.SetWorkBlocked400, 403: apigen.SetWorkBlocked403, 404: apigen.SetWorkBlocked404, 409: apigen.SetWorkBlocked409, 413: apigen.SetWorkBlocked413, 503: apigen.SetWorkBlocked503}.Of(a.setWorkBlocked(ctx, call))

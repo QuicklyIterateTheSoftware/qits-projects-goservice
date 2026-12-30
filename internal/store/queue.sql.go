@@ -123,6 +123,64 @@ func (q *Queries) BeginQueuePass(ctx context.Context) (WorkQueue, error) {
 	return i, err
 }
 
+const beginSpawningWorkerTransition = `-- name: BeginSpawningWorkerTransition :one
+update worker_transition set status = 'SPAWNING', captured_item_ids = $1::text[], updated_at = $2
+where id = $3 and status = 'ENDING'
+returning id, source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, captured_item_ids, replacement_worker_id, replacement_worker_name, failure_reason, created_at, updated_at, completed_at
+`
+
+type BeginSpawningWorkerTransitionParams struct {
+	CapturedItemIds []string
+	UpdatedAt       time.Time
+	ID              int64
+}
+
+func (q *Queries) BeginSpawningWorkerTransition(ctx context.Context, arg BeginSpawningWorkerTransitionParams) (WorkerTransition, error) {
+	row := q.db.QueryRow(ctx, beginSpawningWorkerTransition, arg.CapturedItemIds, arg.UpdatedAt, arg.ID)
+	var i WorkerTransition
+	err := row.Scan(
+		&i.ID,
+		&i.SourceWorkerID,
+		&i.SourceHarness,
+		&i.TargetHarness,
+		&i.Status,
+		&i.RequestedBy,
+		&i.RequestedByName,
+		&i.Reason,
+		&i.RequestKey,
+		&i.CapturedItemIds,
+		&i.ReplacementWorkerID,
+		&i.ReplacementWorkerName,
+		&i.FailureReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
+const completeWorkerTransition = `-- name: CompleteWorkerTransition :exec
+update worker_transition set status = 'COMPLETED', replacement_worker_id = $2, replacement_worker_name = $3, updated_at = $4, completed_at = $4
+where id = $1
+`
+
+type CompleteWorkerTransitionParams struct {
+	ID                    int64
+	ReplacementWorkerID   *string
+	ReplacementWorkerName *string
+	UpdatedAt             time.Time
+}
+
+func (q *Queries) CompleteWorkerTransition(ctx context.Context, arg CompleteWorkerTransitionParams) error {
+	_, err := q.db.Exec(ctx, completeWorkerTransition,
+		arg.ID,
+		arg.ReplacementWorkerID,
+		arg.ReplacementWorkerName,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const countItemsHad = `-- name: CountItemsHad :many
 select agent_id, count(distinct entity_id) as items from item_hold
 where agent_id = any($1::uuid[]) and not given_back group by agent_id
@@ -206,12 +264,73 @@ func (q *Queries) CountOpenHeld(ctx context.Context, agentIds []string) (int64, 
 	return count, err
 }
 
+const createWorkerTransition = `-- name: CreateWorkerTransition :one
+
+insert into worker_transition (source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, created_at, updated_at)
+values ($1, $2, $3, 'ENDING', $4, $5, $6, $7, $8, $8)
+returning id, source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, captured_item_ids, replacement_worker_id, replacement_worker_name, failure_reason, created_at, updated_at, completed_at
+`
+
+type CreateWorkerTransitionParams struct {
+	SourceWorkerID  string
+	SourceHarness   string
+	TargetHarness   string
+	RequestedBy     string
+	RequestedByName string
+	Reason          string
+	RequestKey      string
+	CreatedAt       time.Time
+}
+
+// Worker harness transitions (qits-5988).
+func (q *Queries) CreateWorkerTransition(ctx context.Context, arg CreateWorkerTransitionParams) (WorkerTransition, error) {
+	row := q.db.QueryRow(ctx, createWorkerTransition,
+		arg.SourceWorkerID,
+		arg.SourceHarness,
+		arg.TargetHarness,
+		arg.RequestedBy,
+		arg.RequestedByName,
+		arg.Reason,
+		arg.RequestKey,
+		arg.CreatedAt,
+	)
+	var i WorkerTransition
+	err := row.Scan(
+		&i.ID,
+		&i.SourceWorkerID,
+		&i.SourceHarness,
+		&i.TargetHarness,
+		&i.Status,
+		&i.RequestedBy,
+		&i.RequestedByName,
+		&i.Reason,
+		&i.RequestKey,
+		&i.CapturedItemIds,
+		&i.ReplacementWorkerID,
+		&i.ReplacementWorkerName,
+		&i.FailureReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
 const deleteWorkerByHand = `-- name: DeleteWorkerByHand :exec
 delete from worker_by_hand where id = $1
 `
 
 func (q *Queries) DeleteWorkerByHand(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteWorkerByHand, id)
+	return err
+}
+
+const deleteWorkerTransition = `-- name: DeleteWorkerTransition :exec
+delete from worker_transition where id = $1
+`
+
+func (q *Queries) DeleteWorkerTransition(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, deleteWorkerTransition, id)
 	return err
 }
 
@@ -248,6 +367,50 @@ where e.id = h.entity_id and h.until is null and (e.assignee_type is distinct fr
 func (q *Queries) EndStaleHolds(ctx context.Context, at *time.Time) error {
 	_, err := q.db.Exec(ctx, endStaleHolds, at)
 	return err
+}
+
+const failWorkerTransition = `-- name: FailWorkerTransition :exec
+update worker_transition set status = 'FAILED', failure_reason = $2, updated_at = $3, completed_at = $3
+where id = $1
+`
+
+type FailWorkerTransitionParams struct {
+	ID            int64
+	FailureReason *string
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) FailWorkerTransition(ctx context.Context, arg FailWorkerTransitionParams) error {
+	_, err := q.db.Exec(ctx, failWorkerTransition, arg.ID, arg.FailureReason, arg.UpdatedAt)
+	return err
+}
+
+const getActiveWorkerTransition = `-- name: GetActiveWorkerTransition :one
+select id, source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, captured_item_ids, replacement_worker_id, replacement_worker_name, failure_reason, created_at, updated_at, completed_at from worker_transition where source_worker_id = $1 and status in ('ENDING', 'SPAWNING')
+`
+
+func (q *Queries) GetActiveWorkerTransition(ctx context.Context, sourceWorkerID string) (WorkerTransition, error) {
+	row := q.db.QueryRow(ctx, getActiveWorkerTransition, sourceWorkerID)
+	var i WorkerTransition
+	err := row.Scan(
+		&i.ID,
+		&i.SourceWorkerID,
+		&i.SourceHarness,
+		&i.TargetHarness,
+		&i.Status,
+		&i.RequestedBy,
+		&i.RequestedByName,
+		&i.Reason,
+		&i.RequestKey,
+		&i.CapturedItemIds,
+		&i.ReplacementWorkerID,
+		&i.ReplacementWorkerName,
+		&i.FailureReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
 }
 
 const getQueueSetting = `-- name: GetQueueSetting :one
@@ -309,6 +472,88 @@ func (q *Queries) LastWordOfAgent(ctx context.Context, agentID string) (time.Tim
 	var at time.Time
 	err := row.Scan(&at)
 	return at, err
+}
+
+const listActiveWorkerTransitions = `-- name: ListActiveWorkerTransitions :many
+select id, source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, captured_item_ids, replacement_worker_id, replacement_worker_name, failure_reason, created_at, updated_at, completed_at from worker_transition where status in ('ENDING', 'SPAWNING') order by id
+`
+
+func (q *Queries) ListActiveWorkerTransitions(ctx context.Context) ([]WorkerTransition, error) {
+	rows, err := q.db.Query(ctx, listActiveWorkerTransitions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkerTransition
+	for rows.Next() {
+		var i WorkerTransition
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceWorkerID,
+			&i.SourceHarness,
+			&i.TargetHarness,
+			&i.Status,
+			&i.RequestedBy,
+			&i.RequestedByName,
+			&i.Reason,
+			&i.RequestKey,
+			&i.CapturedItemIds,
+			&i.ReplacementWorkerID,
+			&i.ReplacementWorkerName,
+			&i.FailureReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveWorkerTransitionsBySource = `-- name: ListActiveWorkerTransitionsBySource :many
+select id, source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, captured_item_ids, replacement_worker_id, replacement_worker_name, failure_reason, created_at, updated_at, completed_at from worker_transition where source_worker_id = any($1::uuid[]) and status in ('ENDING', 'SPAWNING') order by id
+`
+
+func (q *Queries) ListActiveWorkerTransitionsBySource(ctx context.Context, sourceWorkerIds []string) ([]WorkerTransition, error) {
+	rows, err := q.db.Query(ctx, listActiveWorkerTransitionsBySource, sourceWorkerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkerTransition
+	for rows.Next() {
+		var i WorkerTransition
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceWorkerID,
+			&i.SourceHarness,
+			&i.TargetHarness,
+			&i.Status,
+			&i.RequestedBy,
+			&i.RequestedByName,
+			&i.Reason,
+			&i.RequestKey,
+			&i.CapturedItemIds,
+			&i.ReplacementWorkerID,
+			&i.ReplacementWorkerName,
+			&i.FailureReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGivenBack = `-- name: ListGivenBack :many
@@ -682,6 +927,34 @@ func (q *Queries) ListWorkersByHand(ctx context.Context, agentIds []string) ([]W
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockActiveWorkerTransition = `-- name: LockActiveWorkerTransition :one
+select id, source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, captured_item_ids, replacement_worker_id, replacement_worker_name, failure_reason, created_at, updated_at, completed_at from worker_transition where source_worker_id = $1 and status in ('ENDING', 'SPAWNING') for update
+`
+
+func (q *Queries) LockActiveWorkerTransition(ctx context.Context, sourceWorkerID string) (WorkerTransition, error) {
+	row := q.db.QueryRow(ctx, lockActiveWorkerTransition, sourceWorkerID)
+	var i WorkerTransition
+	err := row.Scan(
+		&i.ID,
+		&i.SourceWorkerID,
+		&i.SourceHarness,
+		&i.TargetHarness,
+		&i.Status,
+		&i.RequestedBy,
+		&i.RequestedByName,
+		&i.Reason,
+		&i.RequestKey,
+		&i.CapturedItemIds,
+		&i.ReplacementWorkerID,
+		&i.ReplacementWorkerName,
+		&i.FailureReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
 }
 
 const lockQueuePass = `-- name: LockQueuePass :one

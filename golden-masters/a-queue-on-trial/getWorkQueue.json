@@ -48,7 +48,9 @@
       "had": 2,
       "note": "it has had its 2 items",
       "waitsFor": null,
-      "waitsSince": null
+      "waitsSince": null,
+      "transitionTarget": null,
+      "transitionStatus": null
     }
   ],
   "nextWorker": {

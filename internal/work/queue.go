@@ -13,9 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -211,6 +213,8 @@ type queuePass struct {
 	quota    quotaState
 	// workers are those that have not ended, the oldest first.
 	workers []*queueWorker
+	// transitions are active harness transitions by source worker id.
+	transitions map[string]store.WorkerTransition
 	// counted are the agents whose open items are in work; alive are all.
 	counted, alive map[string]bool
 	// standing are the items that an agent of their own stands on.
@@ -265,7 +269,7 @@ func (p *queuePass) run(ctx context.Context) error {
 		}
 		return p.keep(ctx, report)
 	}
-	for _, step := range []func(context.Context) error{p.askHarnesses, p.gone, p.load, p.watch, p.end, p.assign, p.create, p.still} {
+	for _, step := range []func(context.Context) error{p.askHarnesses, p.gone, p.advanceTransitions, p.load, p.watch, p.end, p.weeklyQuota, p.assign, p.create, p.still} {
 		if err := step(ctx); err != nil {
 			return err
 		}
@@ -832,9 +836,14 @@ func (p *queuePass) give(ctx context.Context, r *row, w *queueWorker) (given boo
 		if apart, err := p.apart(ctx, q, cur); err != nil || apart[r.ID] != "" {
 			return err
 		}
-		// Its end may have been asked for by hand since the workers were read; later
+		// Its end or harness transition may have been asked for by hand since the workers were read; later
 		// they say so themselves.
 		if ending, err := p.s.byHand(ctx, q, []string{w.ID}, p.now.Add(-time.Minute), handEnd, handForce); err != nil || ending[w.ID] {
+			return err
+		}
+		if _, err := q.GetActiveWorkerTransition(ctx, w.ID); err == nil {
+			return nil
+		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		if room, err := p.s.roomRefining(ctx, cur); err != nil || room != nil {
@@ -1064,6 +1073,8 @@ func (p *queuePass) noWork(w *queueWorker) *string {
 	switch {
 	case w.wouldEnd != "":
 		why = "the queue would end it"
+	case p.transitions[w.ID].ID != 0:
+		why = "it is transitioning to " + agentdefaults.HarnessDisplayName(p.transitions[w.ID].TargetHarness)
 	case w.State == workspaces.WorkerEnding:
 		why = cmp.Or(w.HeldBecause, "it is finishing")
 	case w.StartRefusal != "":
@@ -1147,7 +1158,12 @@ func (p *queuePass) report(ctx context.Context) error {
 		Actions: []apigen.WorkQueueAction{}}
 	for _, w := range p.workers {
 		row := apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, Harness: harnessOf(w.Worker), State: cmp.Or(w.wouldEnd, w.State), Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w),
-			WaitsFor: nil, WaitsSince: nil}
+			WaitsFor: nil, WaitsSince: nil, TransitionTarget: nil, TransitionStatus: nil}
+		if tr, ok := p.transitions[w.ID]; ok {
+			row.TransitionTarget = enum.Ptr(apigen.ParseAgentHarness, &tr.TargetHarness)
+			status := tr.Status
+			row.TransitionStatus = &status
+		}
 		if wait := p.waits[w.ID]; wait != nil {
 			since := wait.CreatedAt.UTC()
 			row.WaitsFor, row.WaitsSince = &wait.Label, &since
