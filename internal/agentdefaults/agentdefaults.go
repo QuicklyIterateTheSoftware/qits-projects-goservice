@@ -101,7 +101,7 @@ func ReservedServerKeys() []string {
 
 // Harnesses are the known harnesses.
 func Harnesses() []string {
-	return []string{apigen.AgentHarnessClaude.String(), apigen.AgentHarnessKimi.String(), apigen.AgentHarnessAgy.String()}
+	return []string{apigen.AgentHarnessClaude.String(), apigen.AgentHarnessAgy.String()}
 }
 
 // HarnessDisplayName is a harness's human-readable label for UIs and CLIs (qits-5187).
@@ -109,8 +109,6 @@ func HarnessDisplayName(harness string) string {
 	switch harness {
 	case apigen.AgentHarnessClaude.String():
 		return "Claude Code"
-	case apigen.AgentHarnessKimi.String():
-		return "Kimi Code"
 	case apigen.AgentHarnessAgy.String():
 		return "Antigravity"
 	default:

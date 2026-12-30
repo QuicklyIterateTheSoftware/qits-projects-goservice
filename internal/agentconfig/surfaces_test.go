@@ -133,8 +133,8 @@ func TestAWriteReplacesTheSurfaceAndLeavesARevision(t *testing.T) {
 		t.Fatal(servers)
 	}
 	// Absent members are empty, never null.
-	code, out = f.call("PUT", "/agent-surfaces/epic.chat", f.admin, map[string]any{"harness": " KIMI ", "permissionMode": "SKIP_PERMISSIONS"})
-	if code != 200 || out["harness"] != "KIMI" || out["model"] != "" || out["systemPrompt"] != "" ||
+	code, out = f.call("PUT", "/agent-surfaces/epic.chat", f.admin, map[string]any{"harness": " AGY ", "permissionMode": "SKIP_PERMISSIONS"})
+	if code != 200 || out["harness"] != "AGY" || out["model"] != "" || out["systemPrompt"] != "" ||
 		len(out["mcpServers"].([]any)) != 0 || out["disabledPlugins"] == nil || len(out["disabledPlugins"].([]any)) != 0 {
 		t.Fatal(code, out)
 	}
@@ -162,7 +162,7 @@ func TestAWriteReplacesTheSurfaceAndLeavesARevision(t *testing.T) {
 	newest := revs[0].(map[string]any)
 	if newest["changedBy"] != "dev" || newest["surface"] != "epic.chat" ||
 		!strings.Contains(newest["snapshot"].(string), `"disabledPlugins":["alpha","beta"]`) ||
-		!strings.Contains(revs[1].(map[string]any)["snapshot"].(string), `"harness":"KIMI"`) ||
+		!strings.Contains(revs[1].(map[string]any)["snapshot"].(string), `"harness":"AGY"`) ||
 		!strings.Contains(revs[2].(map[string]any)["snapshot"].(string), `"systemPrompt":"first"`) {
 		t.Fatal(revs)
 	}
@@ -195,10 +195,11 @@ func TestAWriteRefusesWhatNoLaunchCarries(t *testing.T) {
 		body any
 		want string
 	}{
-		{nil, "Unknown harness: null (known: CLAUDE, KIMI, AGY)"},
-		{"null", "Unknown harness: null (known: CLAUDE, KIMI, AGY)"},
-		{with("harness", "claude"), "Unknown harness: claude (known: CLAUDE, KIMI, AGY)"},
-		{with("harness", " "), "Unknown harness:   (known: CLAUDE, KIMI, AGY)"},
+		{nil, "Unknown harness: null (known: CLAUDE, AGY)"},
+		{"null", "Unknown harness: null (known: CLAUDE, AGY)"},
+		{with("harness", "KIMI"), "Unknown harness: KIMI (known: CLAUDE, AGY)"},
+		{with("harness", "claude"), "Unknown harness: claude (known: CLAUDE, AGY)"},
+		{with("harness", " "), "Unknown harness:   (known: CLAUDE, AGY)"},
 		{with("permissionMode", nil), "Unknown permission mode: null (known: SKIP_PERMISSIONS, PROMPT)"},
 		{with("mcpServers", []any{map[string]any{"server": "repository"}}), "Unknown MCP server: repository (known: qits)"},
 		{with("mcpServers", []any{map[string]any{}}), "Unknown MCP server: null (known: qits)"},
@@ -450,5 +451,18 @@ func TestBootFollowsTheQueue(t *testing.T) {
 				t.Errorf("%s: %s: %v %q", mode, r.Surface, err, c.SystemPrompt)
 			}
 		}
+	}
+}
+
+// Historical KIMI rows remain in PostgreSQL and must read cleanly without 500s.
+func TestLegacyKimiSurfaceRowReadsCleanly(t *testing.T) {
+	f := setup(t)
+	if code, _ := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, work("legacy")); code != 200 {
+		t.Fatal(code)
+	}
+	f.sql("update agent_surface_configuration set harness = 'KIMI' where surface_key = 'epic.chat'")
+	code, out := f.call("GET", "/agent-surfaces/epic.chat", f.admin, nil)
+	if code != 200 || out["harness"] != "CLAUDE" {
+		t.Fatalf("expected 200 with fallback CLAUDE, got %d %v", code, out)
 	}
 }

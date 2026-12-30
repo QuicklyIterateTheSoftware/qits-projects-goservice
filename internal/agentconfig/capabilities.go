@@ -116,7 +116,7 @@ func (s Service) Record(ctx context.Context, r workspaces.CapabilityReport) (int
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		for _, h := range r.Capabilities {
 			if wording.Blank(h.Harness) {
-				return badRequest("A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)")
+				return badRequest("A capability report entry must name its harness (known: CLAUDE, AGY)")
 			}
 			harness, ok := parseEnum(h.Harness, agentdefaults.Harnesses())
 			if !ok {

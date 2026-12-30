@@ -27,24 +27,6 @@
       "otherImageVersions": []
     },
     {
-      "harness": "KIMI",
-      "displayName": "Kimi Code",
-      "imageVersion": "",
-      "harnessVersion": "",
-      "models": [],
-      "modelsEnumerated": false,
-      "effortSupported": false,
-      "effortLevels": [],
-      "authenticated": false,
-      "authDetail": "No container has reported; nobody has checked whether this harness is signed in.",
-      "probeFailed": false,
-      "probeDetail": "",
-      "reportedBy": "",
-      "reportedAt": null,
-      "shipped": true,
-      "otherImageVersions": []
-    },
-    {
       "harness": "AGY",
       "displayName": "Antigravity",
       "imageVersion": "",

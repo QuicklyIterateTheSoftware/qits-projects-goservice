@@ -122,7 +122,11 @@ func toConfiguration(row store.AgentSurfaceConfiguration, attachments []store.Ag
 			NarrowRepository: a.NarrowRepository, NarrowWorkspace: a.NarrowWorkspace, ReadOnly: a.ReadOnly,
 			AllowedTools: decodeLines(a.AllowedTools)})
 	}
-	return Configuration{Surface: row.SurfaceKey, Harness: enum.Of(apigen.ParseAgentHarness, row.Harness), Model: row.Model, Effort: row.Effort,
+	harness, err := apigen.ParseAgentHarness(row.Harness)
+	if err != nil {
+		harness = apigen.AgentHarnessClaude
+	}
+	return Configuration{Surface: row.SurfaceKey, Harness: harness, Model: row.Model, Effort: row.Effort,
 		RemoteControl: row.RemoteControl, PermissionMode: enum.Of(apigen.ParseAgentPermissionMode, row.PermissionMode), ActivityTracking: row.ActivityTracking,
 		SystemPrompt: row.SystemPrompt, InitialPrompt: row.InitialPrompt, McpServers: servers,
 		ExternalMcpServers: external, DisabledPlugins: normalizePlugins(row.DisabledPlugins),
@@ -309,7 +313,7 @@ func parseEnum(v *string, known []string) (string, bool) {
 func (s Service) Validated(ctx context.Context, key string, r SurfaceRequest) (Configuration, error) {
 	harness, ok := parseEnum(r.Harness, agentdefaults.Harnesses())
 	if !ok {
-		return Configuration{}, badRequest("Unknown harness: " + orNull(r.Harness) + " (known: CLAUDE, KIMI, AGY)")
+		return Configuration{}, badRequest("Unknown harness: " + orNull(r.Harness) + " (known: CLAUDE, AGY)")
 	}
 	mode, ok := parseEnum(r.PermissionMode, agentdefaults.PermissionModes())
 	if !ok {

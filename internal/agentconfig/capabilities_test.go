@@ -41,16 +41,13 @@ func harnessOf(out map[string]any, i int) map[string]any {
 func TestNothingReportedAnswersTheShippedCatalogue(t *testing.T) {
 	f := setup(t)
 	code, out := f.call("GET", "/agent-capabilities", f.env.Idp.Mint(t, "qits:agent"), nil)
-	claude, kimi := harnessOf(out, 0), harnessOf(out, 1)
+	claude := harnessOf(out, 0)
 	if code != 200 || claude["harness"] != "CLAUDE" || claude["shipped"] != true || claude["authenticated"] != false ||
 		strings.Join(asStrings(claude["models"]), ",") != "opus,sonnet,haiku,fable" || claude["reportedAt"] != nil ||
 		strings.Join(asStrings(claude["effortLevels"]), ",") != "low,medium,high,xhigh,max" || claude["effortSupported"] != true {
 		t.Fatal(code, out)
 	}
-	if kimi["harness"] != "KIMI" || len(kimi["models"].([]any)) != 0 || kimi["effortSupported"] != false || kimi["shipped"] != true {
-		t.Fatal(kimi)
-	}
-	if agy := harnessOf(out, 2); agy["harness"] != "AGY" || agy["shipped"] != true || agy["effortSupported"] != true ||
+	if agy := harnessOf(out, 1); agy["harness"] != "AGY" || agy["shipped"] != true || agy["effortSupported"] != true ||
 		strings.Join(asStrings(agy["effortLevels"]), ",") != "none,low,medium,high,xhigh,max" ||
 		!strings.HasPrefix(strings.Join(asStrings(agy["models"]), ","), "gemini-4-neon,") {
 		t.Fatal(agy)
@@ -61,13 +58,13 @@ func TestTheNewestReportWins(t *testing.T) {
 	f := setup(t)
 	clock := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	f.env.Deps.Now = func() time.Time { return clock }
-	kimi := map[string]any{"harness": " KIMI ", "models": []any{"k1", nil}, "effortSupported": false, "effortLevels": []any{"x"},
+	agy := map[string]any{"harness": " AGY ", "models": []any{"g1", nil}, "effortSupported": false, "effortLevels": []any{"x"},
 		"authenticated": true}
-	if n, err := f.record(report(" 1.0 ", kimi)); err != nil || n != 1 {
+	if n, err := f.record(report(" 1.0 ", agy)); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	clock = clock.Add(time.Hour)
-	b := report("2.0", kimi, kimi)
+	b := report("2.0", agy, agy)
 	b["reportedBy"] = " "
 	if n, err := f.record(b); err != nil || n != 2 {
 		t.Fatal(n, err)
@@ -76,7 +73,7 @@ func TestTheNewestReportWins(t *testing.T) {
 	k := harnessOf(out, 1)
 	others := k["otherImageVersions"].([]any)
 	if k["imageVersion"] != "2.0" || k["reportedBy"] != "unnamed" || k["shipped"] != false || k["reportedAt"] != "2026-12-07T11:00:00Z" ||
-		strings.Join(asStrings(k["models"]), ",") != "k1,null" || len(k["effortLevels"].([]any)) != 0 || k["authDetail"] != "" ||
+		strings.Join(asStrings(k["models"]), ",") != "g1,null" || len(k["effortLevels"].([]any)) != 0 || k["authDetail"] != "" ||
 		len(others) != 1 || others[0].(map[string]any)["imageVersion"] != "1.0" || others[0].(map[string]any)["reportedAt"] != "2026-12-07T10:00:00Z" {
 		t.Fatal(k)
 	}
@@ -85,7 +82,7 @@ func TestTheNewestReportWins(t *testing.T) {
 	}
 	// The same build reports again: its row is replaced, not added.
 	clock = clock.Add(time.Hour)
-	if _, err := f.record(report("1.0", kimi)); err != nil {
+	if _, err := f.record(report("1.0", agy)); err != nil {
 		t.Fatal(err)
 	}
 	_, out = f.call("GET", "/agent-capabilities", f.admin, nil)
@@ -102,8 +99,8 @@ func TestAReportNamesKnownHarnesses(t *testing.T) {
 	}{
 		{nil, "A capability report must name at least one harness"},
 		{report("1"), "A capability report must name at least one harness"},
-		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{}), "A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)"},
-		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{"harness": " "}), "A capability report entry must name its harness (known: CLAUDE, KIMI, AGY)"},
+		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{}), "A capability report entry must name its harness (known: CLAUDE, AGY)"},
+		{report("1", map[string]any{"harness": "CLAUDE"}, map[string]any{"harness": " "}), "A capability report entry must name its harness (known: CLAUDE, AGY)"},
 	} {
 		var he *app.HTTPError
 		if _, err := f.record(c.body); !errors.As(err, &he) || he.Status != 400 || he.Message != c.want {
@@ -121,12 +118,12 @@ func TestAReportNamesKnownHarnesses(t *testing.T) {
 func TestAnUnknownHarnessIsSkipped(t *testing.T) {
 	f := setup(t)
 	n, err := f.record(report("1",
-		map[string]any{"harness": "FUTURE"}, map[string]any{"harness": "claude"}, map[string]any{"harness": "AGY", "harnessVersion": "1.6.4"}))
+		map[string]any{"harness": "FUTURE"}, map[string]any{"harness": "KIMI"}, map[string]any{"harness": "claude"}, map[string]any{"harness": "AGY", "harnessVersion": "1.6.4"}))
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	_, out := f.call("GET", "/agent-capabilities", f.admin, nil)
-	if a := harnessOf(out, 2); a["harness"] != "AGY" || a["shipped"] != false || a["harnessVersion"] != "1.6.4" {
+	if a := harnessOf(out, 1); a["harness"] != "AGY" || a["shipped"] != false || a["harnessVersion"] != "1.6.4" {
 		t.Fatal(out)
 	}
 }
@@ -137,7 +134,7 @@ func TestTheCapabilitiesDatabaseFails(t *testing.T) {
 	if _, err := f.s.Capabilities(bg); err == nil {
 		t.Fatal("read")
 	}
-	if _, err := f.record(report("1", map[string]any{"harness": "KIMI"})); err == nil {
+	if _, err := f.record(report("1", map[string]any{"harness": "AGY"})); err == nil {
 		t.Fatal("write")
 	}
 }

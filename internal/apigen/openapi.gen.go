@@ -51,7 +51,6 @@ type AgentHarness struct{ isAgentHarness string }
 // The values of AgentHarness. There are no others: the zero AgentHarness is no value, and is not written.
 var (
 	AgentHarnessClaude = AgentHarness{"CLAUDE"}
-	AgentHarnessKimi   = AgentHarness{"KIMI"}
 	AgentHarnessAgy    = AgentHarness{"AGY"}
 )
 
@@ -60,8 +59,6 @@ func ParseAgentHarness(s string) (AgentHarness, error) {
 	switch s {
 	case "CLAUDE":
 		return AgentHarnessClaude, nil
-	case "KIMI":
-		return AgentHarnessKimi, nil
 	case "AGY":
 		return AgentHarnessAgy, nil
 	}
@@ -91,7 +88,7 @@ func (e *AgentHarness) UnmarshalText(text []byte) (err error) {
 // AgentHarnessCapabilityDto is the document's schema.
 type AgentHarnessCapabilityDto struct {
 	Harness string `json:"harness"`
-	// Human-readable label for the harness (e.g. Claude Code, Kimi Code, Antigravity).
+	// Human-readable label for the harness (e.g. Claude Code, Antigravity).
 	DisplayName        string                           `json:"displayName"`
 	ImageVersion       string                           `json:"imageVersion"`
 	HarnessVersion     string                           `json:"harnessVersion"`

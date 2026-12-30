@@ -164,7 +164,7 @@ type CapabilityReport struct {
 
 // HarnessReport is one harness as a container's daemon probed it.
 type HarnessReport struct {
-	// Harness is CLAUDE, KIMI or AGY.
+	// Harness is CLAUDE or AGY.
 	Harness *string `json:"harness"`
 	// HarnessVersion is what the binary answers for --version. Empty when unread.
 	HarnessVersion string `json:"harnessVersion,omitempty"`

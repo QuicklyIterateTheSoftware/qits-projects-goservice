@@ -85,7 +85,16 @@ func (s Service) queueSettings(ctx context.Context, q *store.Queries) (queueSet,
 	}
 	at := set.ChangedAt.UTC()
 	out.perWorker, out.newWorkerAt, out.perWorkspace = int(set.PerWorker), int(set.NewWorkerAt), int(set.WorkersPerWorkspace)
-	out.harnesses = set.Harnesses
+	harnesses := make([]string, 0, len(set.Harnesses))
+	for _, h := range set.Harnesses {
+		if _, err := apigen.ParseAgentHarness(h); err == nil {
+			harnesses = append(harnesses, h)
+		}
+	}
+	if len(harnesses) == 0 {
+		harnesses = claudeAlone
+	}
+	out.harnesses = harnesses
 	out.by, out.at = &set.ChangedByName, &at
 	return out, nil
 }
@@ -274,7 +283,9 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 			MemoryGrantMb: w.MemoryGrantMb, MemoryGrantItem: w.MemoryGrantItem,
 			WaitsForQuota: nil, TransitionTarget: nil, TransitionStatus: nil, OpenItems: []apigen.WorkQueueItem{}}
 		if tr, ok := trByWorker[ids[i]]; ok {
-			x.TransitionTarget = enum.Ptr(apigen.ParseAgentHarness, &tr.TargetHarness)
+			if h, err := apigen.ParseAgentHarness(tr.TargetHarness); err == nil {
+				x.TransitionTarget = &h
+			}
 			status := tr.Status
 			x.TransitionStatus = &status
 		}

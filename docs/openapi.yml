@@ -69,7 +69,6 @@ components:
       type: string
       enum:
       - CLAUDE
-      - KIMI
       - AGY
     AgentHarnessCapabilityDto:
       type: object
@@ -81,7 +80,7 @@ components:
           type: string
         displayName:
           type: string
-          description: Human-readable label for the harness (e.g. Claude Code, Kimi Code, Antigravity).
+          description: Human-readable label for the harness (e.g. Claude Code, Antigravity).
         imageVersion:
           type: string
         harnessVersion:

@@ -175,10 +175,16 @@ func TestWorkerTransitionValidationAndAuth(t *testing.T) {
 	want(t, code, http.StatusConflict)
 	want(t, str(got, "error"), "SAME_HARNESS")
 
+	// Unknown harness (retired KIMI) -> 400.
+	code, _ = u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{"harness": "KIMI"})
+	want(t, code, http.StatusBadRequest)
+
 	// Target harness signed out -> 409 NO_HARNESS_USABLE.
-	code, got = u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{"harness": "KIMI"})
+	u.signedIn(map[string]bool{"CLAUDE": true, "AGY": false})
+	code, got = u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{"harness": "AGY"})
 	want(t, code, http.StatusConflict)
 	want(t, str(got, "error"), "NO_HARNESS_USABLE")
+	u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
 
 	// Start valid transition -> second request rejected with 409 WORKER_ALREADY_ENDING.
 	u.must(200, "POST", workers+"/"+w1ID+"/transition", u.admin, m{"harness": "AGY"})
