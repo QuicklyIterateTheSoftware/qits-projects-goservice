@@ -9,6 +9,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
+	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -63,7 +64,7 @@ func TestUntilSomebodyChoosesNoHarnessIsStated(t *testing.T) {
 		got["nextHarnessChosen"] != false || got["nextHarnessRefusal"] != nil || got["state"] != "IDLE" || got["startRefusal"] != nil {
 		t.Fatal(l.asks(), got)
 	}
-	want := "[map[displayName:Claude Code harness:CLAUDE refusal:<nil> usable:true] map[displayName:Antigravity harness:AGY refusal:<nil> usable:true]]"
+	want := "[map[displayName:Claude Code harness:CLAUDE quotaUsedUp:<nil> refusal:<nil> usable:true] map[displayName:Antigravity harness:AGY quotaUsedUp:<nil> refusal:<nil> usable:true]]"
 	if fmt.Sprint(got["harnesses"]) != want {
 		t.Fatal(got["harnesses"])
 	}
@@ -367,4 +368,131 @@ func TestNobodyWithTheAgentsRoleAloneChangesTheDesk(t *testing.T) {
 	f.must(200, "GET", conversation, agent, nil)
 	f.must(200, "PUT", harness, f.deskToken("p-qits"), map[string]any{"harness": "AGY"})
 	f.must(404, "PUT", "/projects/nope/front-desk/harness", f.admin, nil)
+}
+
+func TestHarnessQuotaUsedUp(t *testing.T) {
+	f, l, c := onClaude(t)
+	w := &testkit.Workers{}
+	f.env.Deps.Workers = w
+	now := c.now()
+	fiveH := now.Add(3 * time.Hour)
+	weekly := now.Add(48 * time.Hour)
+	past := now.Add(-time.Minute)
+	gemini := "gemini"
+
+	harnessesOf := func(body map[string]any) map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, item := range body["harnesses"].([]any) {
+			m := item.(map[string]any)
+			out[m["harness"].(string)] = m
+		}
+		return out
+	}
+
+	// Below 99% or past reset: quotaUsedUp is null.
+	w.Quota = workspaces.Quotas{
+		Quotas: []workspaces.ProviderQuota{
+			{Harness: "CLAUDE", Group: "", Window: "FIVE_HOUR", UsedPercent: 98.9, ResetsAt: &fiveH, ReportedAt: now},
+			{Harness: "CLAUDE", Group: "", Window: "WEEKLY", UsedPercent: 100, ResetsAt: &past, ReportedAt: now.Add(-time.Hour)},
+		},
+	}
+	got := harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	if got["CLAUDE"]["quotaUsedUp"] != nil || got["AGY"]["quotaUsedUp"] != nil {
+		t.Fatalf("expected nil quotaUsedUp, got %+v", got)
+	}
+
+	// 5-hour used up at >= 99%.
+	w.Quota = workspaces.Quotas{
+		Quotas: []workspaces.ProviderQuota{
+			{Harness: "CLAUDE", Group: "", Window: "FIVE_HOUR", UsedPercent: 99, ResetsAt: &fiveH, ReportedAt: now},
+		},
+	}
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	q, ok := got["CLAUDE"]["quotaUsedUp"].(map[string]any)
+	if !ok || q["window"] != "FIVE_HOUR" || q["resetsAt"] != fiveH.Format(time.RFC3339) || got["CLAUDE"]["usable"] != true || got["CLAUDE"]["refusal"] != nil {
+		t.Fatalf("5-hour used up: %+v", got["CLAUDE"])
+	}
+
+	// Both 5-hour and weekly used up: picks the one that resets latest (weekly).
+	w.Quota = workspaces.Quotas{
+		Quotas: []workspaces.ProviderQuota{
+			{Harness: "CLAUDE", Group: "", Window: "FIVE_HOUR", UsedPercent: 100, ResetsAt: &fiveH, ReportedAt: now},
+			{Harness: "CLAUDE", Group: "", Window: "WEEKLY", UsedPercent: 100, ResetsAt: &weekly, ReportedAt: now},
+		},
+	}
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	q = got["CLAUDE"]["quotaUsedUp"].(map[string]any)
+	if q["window"] != "WEEKLY" || q["resetsAt"] != weekly.Format(time.RFC3339) {
+		t.Fatalf("expected latest reset (WEEKLY), got %+v", q)
+	}
+
+	// Choosing a harness whose quota is used up still succeeds (usable stays true, no 409).
+	chosen := f.must(200, "PUT", harness, f.admin, map[string]any{"harness": "CLAUDE"})
+	if chosen["nextHarness"] != "CLAUDE" || l.asks().Harness != "CLAUDE" {
+		t.Fatalf("choosing used-up harness failed: %+v %+v", chosen, l.asks())
+	}
+
+	// Unknown resetsAt within window length: non-null with resetsAt: null.
+	w.Quota = workspaces.Quotas{
+		Quotas: []workspaces.ProviderQuota{
+			{Harness: "CLAUDE", Group: "", Window: "FIVE_HOUR", UsedPercent: 100, ResetsAt: nil, ReportedAt: now.Add(-2 * time.Hour)},
+		},
+	}
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	q, ok = got["CLAUDE"]["quotaUsedUp"].(map[string]any)
+	if !ok || q["window"] != "FIVE_HOUR" || q["resetsAt"] != nil {
+		t.Fatalf("unknown reset within window: %+v", got["CLAUDE"])
+	}
+
+	// Known resetsAt is preferred over nil even if the nil limit's inferred end is later.
+	w.Quota = workspaces.Quotas{
+		Quotas: []workspaces.ProviderQuota{
+			{Harness: "CLAUDE", Group: "", Window: "WEEKLY", UsedPercent: 100, ResetsAt: nil, ReportedAt: now},
+			{Harness: "CLAUDE", Group: "", Window: "FIVE_HOUR", UsedPercent: 100, ResetsAt: &fiveH, ReportedAt: now},
+		},
+	}
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	q = got["CLAUDE"]["quotaUsedUp"].(map[string]any)
+	if q["window"] != "FIVE_HOUR" || q["resetsAt"] != fiveH.Format(time.RFC3339) {
+		t.Fatalf("expected known resetsAt preferred over nil, got %+v", q)
+	}
+
+	// Unknown resetsAt past window length: null.
+	w.Quota = workspaces.Quotas{
+		Quotas: []workspaces.ProviderQuota{
+			{Harness: "CLAUDE", Group: "", Window: "FIVE_HOUR", UsedPercent: 100, ResetsAt: nil, ReportedAt: now.Add(-5 * time.Hour)},
+		},
+	}
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	if got["CLAUDE"]["quotaUsedUp"] != nil {
+		t.Fatalf("expired unknown reset should be nil, got %+v", got["CLAUDE"])
+	}
+
+	// AGY model group filtering: only matches active group from Harnesses; unknown group -> nil.
+	w.Quota = workspaces.Quotas{
+		Quotas: []workspaces.ProviderQuota{
+			{Harness: "AGY", Group: "3p", Window: "FIVE_HOUR", UsedPercent: 100, ResetsAt: &fiveH, ReportedAt: now},
+			{Harness: "AGY", Group: "gemini", Window: "WEEKLY", UsedPercent: 100, ResetsAt: &weekly, ReportedAt: now},
+		},
+	}
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	if got["AGY"]["quotaUsedUp"] != nil {
+		t.Fatalf("AGY without active group should be nil, got %+v", got["AGY"])
+	}
+	w.Quota.Harnesses = []struct {
+		Harness string  `json:"harness"`
+		Group   *string `json:"group"`
+	}{{Harness: "AGY", Group: &gemini}}
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	q, ok = got["AGY"]["quotaUsedUp"].(map[string]any)
+	if !ok || q["window"] != "WEEKLY" || q["resetsAt"] != weekly.Format(time.RFC3339) {
+		t.Fatalf("AGY gemini group: %+v", got["AGY"])
+	}
+
+	// Workspaces quota error degrades gracefully to quotaUsedUp: null and 200 OK.
+	w.QuotasErr = errors.New("workspaces unreachable")
+	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
+	if got["CLAUDE"]["quotaUsedUp"] != nil || got["AGY"]["quotaUsedUp"] != nil {
+		t.Fatalf("expected nil on error, got %+v", got)
+	}
 }
