@@ -261,7 +261,7 @@ desk still reads idle just after a message; a desk that shows no turn holds the 
 `_CONFIRM_WITHIN`. A desk that is stopped or being made again is not idle: its window stays open.
 An event that a wait of the desk matches comes in one message with that wait (qits-5096): a
 `work-verified`, `issue-answered` (not a comment), `request-failed` or `target-connectivity` line stays
-back until the `DeskWaitClosed` whose `matchedEventId` is its event is there, or until 19 s after the
+back until the `DeskWaitClosed` whose `matchedEventId` is its event is there, or until 10 s after the
 event; the other lines of its window go at once. A line that comes after such a wait was told is kept in
 the wait's window, dropped with the reason `wait`.
 The sweep closes the window into one message (OWED), drops the lines that no longer hold (REDUNDANT

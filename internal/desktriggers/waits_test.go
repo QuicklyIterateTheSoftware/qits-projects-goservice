@@ -69,7 +69,7 @@ func TestALineAndTheWaitThatMatchedItsEventAreOneMessage(t *testing.T) {
 	for _, restart := range []bool{false, true} {
 		f := gathering(t)
 		x := f.move(7)
-		f.reads(8*time.Second, x)
+		f.reads(4*time.Second, x)
 		f.woken()
 		f.typed(0)
 		if restart {
@@ -78,7 +78,7 @@ func TestALineAndTheWaitThatMatchedItsEventAreOneMessage(t *testing.T) {
 			f.s.Pass(bg)
 			f.typed(0)
 		}
-		f.reads(9*time.Second, f.matched("w-1", x))
+		f.reads(4*time.Second, f.matched("w-1", x))
 		f.woken()
 		f.typed(1, "\n- Turn of w-1.\n- Moved to VERIFIED: qits-7 (\"Fix\")")
 		f.taking()
@@ -91,21 +91,21 @@ func TestALineAndTheWaitThatMatchedItsEventAreOneMessage(t *testing.T) {
 	}
 }
 
-// Without a wait the line goes out 19 s after its event: the pass says when
+// Without a wait the line goes out 10 s after its event: the pass says when
 // that is, and so does the first one of a process that has just started.
 func TestALineNoWaitMatchesGoesOutInTime(t *testing.T) {
 	f := gathering(t)
 	f.reads(0, f.move(7))
-	f.now = f.now.Add(8 * time.Second)
-	if left := f.s.Pass(bg); left != 11*time.Second {
+	f.now = f.now.Add(4 * time.Second)
+	if left := f.s.Pass(bg); left != 6*time.Second {
 		t.Fatal(left)
 	}
 	f.s = desktriggers.New(f.env.Deps)
 	f.s.Prompter = f.p
-	if left := f.s.Pass(bg); left != 11*time.Second {
+	if left := f.s.Pass(bg); left != 6*time.Second {
 		t.Fatal(left)
 	}
-	f.pass(11*time.Second - time.Microsecond)
+	f.pass(6*time.Second - time.Microsecond)
 	f.typed(0)
 	f.now = f.now.Add(time.Microsecond)
 	if left := f.s.Pass(bg); left != 0 {
@@ -211,7 +211,7 @@ func TestAWaitAfterItsLineIsStillTold(t *testing.T) {
 	f := gathering(t)
 	x := f.move(7)
 	f.reads(5*time.Second, x)
-	f.pass(14 * time.Second)
+	f.pass(5 * time.Second)
 	f.typed(1, "qits-7")
 	f.taking()
 	f.ends(time.Second)
@@ -235,7 +235,7 @@ func TestAWaitOfAnotherEventOfTheItem(t *testing.T) {
 	f.ends(time.Second)
 	f.woken()
 	f.typed(1)
-	f.pass(12 * time.Second)
+	f.pass(3 * time.Second)
 	f.typed(2, "qits-7")
 }
 
@@ -244,7 +244,7 @@ func TestAWaitOfAnotherEventOfTheItem(t *testing.T) {
 func TestOnlyTheMatchedLineGoesWithItsWait(t *testing.T) {
 	f := gathering(t)
 	x, y := f.move(7), f.move(8)
-	f.reads(5*time.Second, x, y)
+	f.reads(3*time.Second, x, y)
 	f.on("EntityCommented", map[string]any{"commentId": "c-1", "projectId": "p1", "number": 9, "archetype": "TICKET",
 		"title": "Ask", "mentions": []string{"desk"}, "commentedAt": f.now.Format(time.RFC3339Nano)})
 	f.woken()
@@ -258,7 +258,7 @@ func TestOnlyTheMatchedLineGoesWithItsWait(t *testing.T) {
 	f.ends(time.Second)
 	f.woken()
 	f.typed(2)
-	f.pass(9 * time.Second)
+	f.pass(2 * time.Second)
 	f.typed(3, "qits-8", "!qits-7")
 }
 
@@ -321,7 +321,7 @@ func TestWaitsThatAreNotTheDesks(t *testing.T) {
 	f.p.busy = true
 	f.s.Pass(bg)
 	f.p.busy = false
-	f.pass(17 * time.Second)
+	f.pass(8 * time.Second)
 	for _, w := range f.windows("p1") {
 		if w.State != desktriggers.Open {
 			t.Fatalf("%+v", w)
@@ -358,7 +358,7 @@ func TestTwoReplicasGatherAsOne(t *testing.T) {
 	f.ends(time.Second)
 	both()
 	f.typed(1)
-	f.now = f.now.Add(13 * time.Second)
+	f.now = f.now.Add(4 * time.Second)
 	both()
 	f.typed(2, "qits-8", "!qits-7")
 	if n := len(f.windows("p1")); n != 2 {

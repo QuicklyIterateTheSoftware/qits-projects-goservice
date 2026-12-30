@@ -1045,6 +1045,18 @@ type FrontDeskHarnessOption struct {
 	Usable bool `json:"usable"`
 	// Why it cannot be used; null when it can
 	Refusal *string `json:"refusal"`
+	// Whether an active usage limit of this harness's provider is used up now; null when none is,
+	// or when qits-workspaces could not be asked
+	QuotaUsedUp *FrontDeskHarnessQuotaUsedUp `json:"quotaUsedUp"`
+}
+
+// FrontDeskHarnessQuotaUsedUp: An active usage limit of a harness's provider that is used up
+// now.
+type FrontDeskHarnessQuotaUsedUp struct {
+	// When the limit resets; null when the reset time is not known
+	ResetsAt *time.Time `json:"resetsAt"`
+	// Which usage limit is used up; null when unknown
+	Window *QuotaWindow `json:"window"`
 }
 
 // FrontDeskHarness is the document's schema.

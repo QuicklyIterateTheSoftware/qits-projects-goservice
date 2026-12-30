@@ -1137,7 +1137,7 @@ components:
     FrontDeskHarnessOption:
       description: "A harness that the desk can run."
       type: object
-      required: [harness, displayName, usable, refusal]
+      required: [harness, displayName, usable, refusal, quotaUsedUp]
       properties:
         harness:
           $ref: "#/components/schemas/FrontDeskHarness"
@@ -1150,6 +1150,25 @@ components:
         refusal:
           type: [string, "null"]
           description: "Why it cannot be used; null when it can"
+        quotaUsedUp:
+          oneOf:
+          - $ref: "#/components/schemas/FrontDeskHarnessQuotaUsedUp"
+          - type: "null"
+          description: "Whether an active usage limit of this harness's provider is used up now; null when none is, or when qits-workspaces could not be asked"
+    FrontDeskHarnessQuotaUsedUp:
+      description: "An active usage limit of a harness's provider that is used up now."
+      type: object
+      required: [resetsAt, window]
+      properties:
+        resetsAt:
+          type: [string, "null"]
+          format: date-time
+          description: "When the limit resets; null when the reset time is not known"
+        window:
+          oneOf:
+          - $ref: "#/components/schemas/QuotaWindow"
+          - type: "null"
+          description: "Which usage limit is used up; null when unknown"
     FrontDeskHarness:
       type: string
       enum:
