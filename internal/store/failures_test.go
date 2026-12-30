@@ -180,8 +180,16 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"SetFrontDeskDesired":   func() error { return one(q.SetFrontDeskDesired(gone, store.SetFrontDeskDesiredParams{})) },
 		"SetFrontDeskDemand":    func() error { return q.SetFrontDeskDemand(gone, store.SetFrontDeskDemandParams{}) },
 		"SetFrontDeskSessionID": func() error { return one(q.SetFrontDeskSessionID(gone, store.SetFrontDeskSessionIDParams{})) },
-		"AskNewConversation":    func() error { return one(q.AskNewConversation(gone, store.AskNewConversationParams{})) },
-		"AskDueConversation":    func() error { return one(q.AskDueConversation(gone, store.AskDueConversationParams{})) },
+		"InitFrontDeskBriefHash": func() error {
+			return q.InitFrontDeskBriefHash(gone, store.InitFrontDeskBriefHashParams{})
+		},
+		"ClaimBriefWrapUp": func() error { return one(q.ClaimBriefWrapUp(gone, store.ClaimBriefWrapUpParams{})) },
+		"ClearBriefWrapUp": func() error { return q.ClearBriefWrapUp(gone, store.ClearBriefWrapUpParams{}) },
+		"AskBriefChangeConversation": func() error {
+			return one(q.AskBriefChangeConversation(gone, store.AskBriefChangeConversationParams{}))
+		},
+		"AskNewConversation": func() error { return one(q.AskNewConversation(gone, store.AskNewConversationParams{})) },
+		"AskDueConversation": func() error { return one(q.AskDueConversation(gone, store.AskDueConversationParams{})) },
 		"WithdrawNewConversation": func() error {
 			return one(q.WithdrawNewConversation(gone, store.WithdrawNewConversationParams{}))
 		},

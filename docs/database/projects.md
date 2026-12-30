@@ -289,8 +289,11 @@ erDiagram
     timestamptz last_demand_at
     text next_harness
     boolean on_workspaces "not null"
+    text session_brief_hash
     text session_id
     timestamptz session_since
+    timestamptz wrap_up_sent_at
+    text wrap_up_session_id
   }
   %% given_up_branch: qits.wohlben.eu/qits-projects-goservice/internal/store.GivenUpBranch (service)
   given_up_branch {

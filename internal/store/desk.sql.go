@@ -10,6 +10,30 @@ import (
 	"time"
 )
 
+const askBriefChangeConversation = `-- name: AskBriefChangeConversation :execrows
+update front_desk set end_session_id = session_id, end_session_asked_at = $1, end_session_asked_by = null
+where project_id = $2 and session_id = $3 and session_id <> ''
+    and wrap_up_session_id = $3
+    and end_session_id is distinct from session_id
+    and (end_session_asked_at is null or end_session_id is not null)
+`
+
+type AskBriefChangeConversationParams struct {
+	At        *time.Time
+	ProjectID string
+	SessionID *string
+}
+
+// Requests a non-forced new conversation after a brief-change wrap-up turn finishes (or times out).
+// Leaves wrap_up_* set until the new session starts or is cancelled so conversation status shows why.
+func (q *Queries) AskBriefChangeConversation(ctx context.Context, arg AskBriefChangeConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, askBriefChangeConversation, arg.At, arg.ProjectID, arg.SessionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const askDueConversation = `-- name: AskDueConversation :execrows
 update front_desk d set end_session_id = d.session_id, end_session_asked_at = $1, end_session_asked_by = null
 from project p
@@ -56,6 +80,47 @@ func (q *Queries) AskNewConversation(ctx context.Context, arg AskNewConversation
 	return result.RowsAffected(), nil
 }
 
+const claimBriefWrapUp = `-- name: ClaimBriefWrapUp :execrows
+update front_desk set wrap_up_session_id = $1, wrap_up_sent_at = $2
+where project_id = $3 and session_id = $1 and session_id <> ''
+    and wrap_up_session_id is distinct from $1
+    and end_session_id is distinct from session_id
+    and (end_session_asked_at is null or end_session_id is not null)
+`
+
+type ClaimBriefWrapUpParams struct {
+	SessionID *string
+	At        *time.Time
+	ProjectID string
+}
+
+// Atomically claims sending a brief-change wrap-up prompt for the current session; nothing when
+// already claimed or when a new conversation is already asked for.
+func (q *Queries) ClaimBriefWrapUp(ctx context.Context, arg ClaimBriefWrapUpParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimBriefWrapUp, arg.SessionID, arg.At, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearBriefWrapUp = `-- name: ClearBriefWrapUp :exec
+update front_desk set wrap_up_session_id = null, wrap_up_sent_at = null
+where project_id = $1 and wrap_up_session_id = $2 and wrap_up_sent_at = $3
+`
+
+type ClearBriefWrapUpParams struct {
+	ProjectID string
+	SessionID *string
+	At        *time.Time
+}
+
+// Rolls back a wrap-up claim when sending the wrap-up prompt failed so the next pass retries.
+func (q *Queries) ClearBriefWrapUp(ctx context.Context, arg ClearBriefWrapUpParams) error {
+	_, err := q.db.Exec(ctx, clearBriefWrapUp, arg.ProjectID, arg.SessionID, arg.At)
+	return err
+}
+
 const deleteFrontDesk = `-- name: DeleteFrontDesk :one
 delete from front_desk where project_id = $1 returning on_workspaces
 `
@@ -81,6 +146,7 @@ func (q *Queries) DeleteNamedAgents(ctx context.Context, projectID string) (int6
 
 const forceNewConversation = `-- name: ForceNewConversation :execrows
 update front_desk set end_session_id = null, end_session_asked_by = $1,
+    wrap_up_session_id = null, wrap_up_sent_at = null,
     end_session_asked_at = greatest($2::timestamptz, end_session_forced_at + interval '1 microsecond'),
     end_session_forced_at = greatest($2::timestamptz, end_session_forced_at + interval '1 microsecond')
 where project_id = $3
@@ -106,7 +172,7 @@ const getFrontDesk = `-- name: GetFrontDesk :one
 
 select project_id, desired, last_demand_at, created_at, session_id, on_workspaces,
     session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from,
-    next_harness, end_session_forced_at
+    next_harness, end_session_forced_at, session_brief_hash, wrap_up_session_id, wrap_up_sent_at
 from front_desk where project_id = $1
 `
 
@@ -128,8 +194,28 @@ func (q *Queries) GetFrontDesk(ctx context.Context, projectID string) (FrontDesk
 		&i.ConversationCountedFrom,
 		&i.NextHarness,
 		&i.EndSessionForcedAt,
+		&i.SessionBriefHash,
+		&i.WrapUpSessionID,
+		&i.WrapUpSentAt,
 	)
 	return i, err
+}
+
+const initFrontDeskBriefHash = `-- name: InitFrontDeskBriefHash :exec
+update front_desk set session_brief_hash = $1
+where project_id = $2 and session_id = $3 and session_brief_hash is null
+`
+
+type InitFrontDeskBriefHashParams struct {
+	BriefHash *string
+	ProjectID string
+	SessionID *string
+}
+
+// Seeds session_brief_hash for an existing conversation without triggering a reset.
+func (q *Queries) InitFrontDeskBriefHash(ctx context.Context, arg InitFrontDeskBriefHashParams) error {
+	_, err := q.db.Exec(ctx, initFrontDeskBriefHash, arg.BriefHash, arg.ProjectID, arg.SessionID)
+	return err
 }
 
 const insertDeskTriggerEvent = `-- name: InsertDeskTriggerEvent :exec
@@ -496,15 +582,18 @@ func (q *Queries) SetFrontDeskOnWorkspaces(ctx context.Context, arg SetFrontDesk
 
 const setFrontDeskSessionID = `-- name: SetFrontDeskSessionID :execrows
 update front_desk set session_id = $1, session_since = $2,
+    session_brief_hash = nullif($3::text, ''),
+    wrap_up_session_id = null, wrap_up_sent_at = null,
     end_session_asked_at = case when end_session_id is null then end_session_asked_at end,
     end_session_asked_by = case when end_session_id is null then end_session_asked_by end,
     end_session_id = null, conversation_counted_from = null
-where project_id = $3 and (session_id is null or session_id <> $1)
+where project_id = $4 and (session_id is null or session_id <> $1)
 `
 
 type SetFrontDeskSessionIDParams struct {
 	SessionID *string
 	At        *time.Time
+	BriefHash string
 	ProjectID string
 }
 
@@ -512,7 +601,12 @@ type SetFrontDeskSessionIDParams struct {
 // before is done with it. A forced request that names none stays: it is about this one too, until
 // qits-workspaces says that it is done (SettleForcedConversation).
 func (q *Queries) SetFrontDeskSessionID(ctx context.Context, arg SetFrontDeskSessionIDParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setFrontDeskSessionID, arg.SessionID, arg.At, arg.ProjectID)
+	result, err := q.db.Exec(ctx, setFrontDeskSessionID,
+		arg.SessionID,
+		arg.At,
+		arg.BriefHash,
+		arg.ProjectID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -601,19 +695,22 @@ func (q *Queries) SettleForcedConversation(ctx context.Context, arg SettleForced
 
 const withdrawNewConversation = `-- name: WithdrawNewConversation :execrows
 update front_desk set end_session_id = null, end_session_asked_at = null, end_session_asked_by = null,
-    conversation_counted_from = $1
-where project_id = $2 and end_session_asked_at is not null
+    wrap_up_session_id = null, wrap_up_sent_at = null,
+    session_brief_hash = coalesce(nullif($1::text, ''), session_brief_hash),
+    conversation_counted_from = $2
+where project_id = $3 and end_session_asked_at is not null
     and (end_session_id is null or end_session_id = session_id)
 `
 
 type WithdrawNewConversationParams struct {
+	BriefHash string
 	At        *time.Time
 	ProjectID string
 }
 
 // The conversation stays, and the time to the next one counts from now; nothing when none was asked for.
 func (q *Queries) WithdrawNewConversation(ctx context.Context, arg WithdrawNewConversationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, withdrawNewConversation, arg.At, arg.ProjectID)
+	result, err := q.db.Exec(ctx, withdrawNewConversation, arg.BriefHash, arg.At, arg.ProjectID)
 	if err != nil {
 		return 0, err
 	}
