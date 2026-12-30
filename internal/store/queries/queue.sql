@@ -164,3 +164,38 @@ where e.archetype in ('EPIC', 'TICKET')
   and e.assignee_id is not null
 group by e.assignee_type, e.assignee_id
 order by e.assignee_type, e.assignee_id;
+
+-- Worker harness transitions (qits-5988).
+
+-- name: CreateWorkerTransition :one
+insert into worker_transition (source_worker_id, source_harness, target_harness, status, requested_by, requested_by_name, reason, request_key, created_at, updated_at)
+values ($1, $2, $3, 'ENDING', $4, $5, $6, $7, $8, $8)
+returning *;
+
+-- name: DeleteWorkerTransition :exec
+delete from worker_transition where id = $1;
+
+-- name: GetActiveWorkerTransition :one
+select * from worker_transition where source_worker_id = $1 and status in ('ENDING', 'SPAWNING');
+
+-- name: LockActiveWorkerTransition :one
+select * from worker_transition where source_worker_id = $1 and status in ('ENDING', 'SPAWNING') for update;
+
+-- name: ListActiveWorkerTransitions :many
+select * from worker_transition where status in ('ENDING', 'SPAWNING') order by id;
+
+-- name: ListActiveWorkerTransitionsBySource :many
+select * from worker_transition where source_worker_id = any(@source_worker_ids::uuid[]) and status in ('ENDING', 'SPAWNING') order by id;
+
+-- name: BeginSpawningWorkerTransition :one
+update worker_transition set status = 'SPAWNING', captured_item_ids = @captured_item_ids::text[], updated_at = @updated_at
+where id = @id and status = 'ENDING'
+returning *;
+
+-- name: CompleteWorkerTransition :exec
+update worker_transition set status = 'COMPLETED', replacement_worker_id = $2, replacement_worker_name = $3, updated_at = $4, completed_at = $4
+where id = $1;
+
+-- name: FailWorkerTransition :exec
+update worker_transition set status = 'FAILED', failure_reason = $2, updated_at = $3, completed_at = $3
+where id = $1;

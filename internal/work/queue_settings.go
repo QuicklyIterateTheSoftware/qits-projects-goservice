@@ -256,6 +256,14 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 	if err != nil {
 		return nil, err
 	}
+	transitions, err := s.q().ListActiveWorkerTransitionsBySource(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	trByWorker := make(map[string]store.WorkerTransition, len(transitions))
+	for _, tr := range transitions {
+		trByWorker[strings.ToLower(tr.SourceWorkerID)] = tr
+	}
 	out := []apigen.PlatformWorker{}
 	for i, w := range workers {
 		x := apigen.PlatformWorker{ID: w.ID, Name: w.Name, Harness: harnessOf(w), State: w.State, RunState: w.RunState, Activity: blankToNil(&w.Activity), Node: blankToNil(&w.Node),
@@ -264,7 +272,12 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 			MemoryMb: w.MemoryMb, MemoryTargetMb: w.MemoryTargetMb, InitialMemoryMb: w.InitialMemoryMb,
 			OomKills: w.OomKills, LastOomMemoryMb: w.LastOomMemoryMb, LastOomAt: w.LastOomAt,
 			MemoryGrantMb: w.MemoryGrantMb, MemoryGrantItem: w.MemoryGrantItem,
-			WaitsForQuota: nil, OpenItems: []apigen.WorkQueueItem{}}
+			WaitsForQuota: nil, TransitionTarget: nil, TransitionStatus: nil, OpenItems: []apigen.WorkQueueItem{}}
+		if tr, ok := trByWorker[ids[i]]; ok {
+			x.TransitionTarget = enum.Ptr(apigen.ParseAgentHarness, &tr.TargetHarness)
+			status := tr.Status
+			x.TransitionStatus = &status
+		}
 		if q := w.WaitsForQuota; q != nil {
 			x.WaitsForQuota = &apigen.WorkerQuotaWait{Since: q.Since, Until: q.Until, Window: blankToNil(&q.Window)}
 		}

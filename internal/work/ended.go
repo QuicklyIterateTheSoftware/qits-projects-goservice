@@ -50,6 +50,14 @@ func (s Service) endedAgentsListener() eventstream.Listener {
 			if ev.Reason != RemovedDiscarded || strings.TrimSpace(ev.AgentID) == "" {
 				return nil
 			}
+			// If this worker is undergoing a harness transition, spawn the replacement
+			// and transfer its open items directly (falling back to the queue on failure).
+			if active, err := s.hasActiveWorkerTransition(ctx, ev.AgentID); err != nil {
+				return err
+			} else if active {
+				_, err := s.completeWorkerTransition(ctx, ev.AgentID)
+				return err
+			}
 			worker := false
 			if ev.WorkID == "" && ev.WorkQualifiedID == "" && uuidShape.MatchString(ev.AgentID) {
 				// With the queue off, taking the items of today's agents back hangs on no

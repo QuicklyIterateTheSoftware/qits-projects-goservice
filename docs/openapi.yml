@@ -3470,7 +3470,7 @@ components:
       type: object
       required: [id, name, harness, state, runState, activity, node, createdAt, createdBy, endingAt, endingBy, heldBecause,
         leftOver, startRefusal, lastActivityAt, memoryMb, memoryTargetMb, initialMemoryMb, oomKills, lastOomMemoryMb,
-        lastOomAt, memoryGrantMb, memoryGrantItem, waitsForQuota, openItems]
+        lastOomAt, memoryGrantMb, memoryGrantItem, waitsForQuota, transitionTarget, transitionStatus, openItems]
       description: "A worker as qits-workspaces answers it now, with the items it holds here."
       properties:
         id:
@@ -3550,6 +3550,14 @@ components:
           oneOf:
           - $ref: "#/components/schemas/WorkerQuotaWait"
           - type: "null"
+        transitionTarget:
+          description: "Target harness of an active harness transition for this worker, or null when none is active (qits-5988)."
+          anyOf:
+          - $ref: "#/components/schemas/AgentHarness"
+          - type: "null"
+        transitionStatus:
+          type: [string, "null"]
+          description: "Status of an active harness transition (ENDING or SPAWNING), or null when none is active (qits-5988)."
         openItems:
           type: array
           description: "The epics and tickets it holds that are not VERIFIED, DONE or DROPPED. Its end leaves them to nobody, and
@@ -3623,6 +3631,16 @@ components:
         force:
           type: boolean
           description: "true: it goes at once, without a handover, and what it has not pushed is lost. Only for one that does not answer. Without it, the end is orderly."
+    TransitionPlatformWorker:
+      type: object
+      required: [harness]
+      properties:
+        harness:
+          $ref: "#/components/schemas/AgentHarness"
+          description: "The target harness for the replacement worker."
+        reason:
+          type: string
+          description: "Why, 500 characters at most."
     WorkQueueItem:
       type: object
       required: [qualifiedId, archetype, title, status, priority, returned, holder, holderId, note]
@@ -3716,7 +3734,7 @@ components:
           type: string
     WorkQueueWorker:
       type: object
-      required: [id, name, harness, state, open, had, note, waitsFor, waitsSince]
+      required: [id, name, harness, state, open, had, note, waitsFor, waitsSince, transitionTarget, transitionStatus]
       properties:
         id:
           type: string
@@ -3745,6 +3763,14 @@ components:
           type: [string, "null"]
           format: date-time
           description: "Since when it waits for that."
+        transitionTarget:
+          description: "Target harness of an active harness transition for this worker, or null when none is active (qits-5988)."
+          anyOf:
+          - $ref: "#/components/schemas/AgentHarness"
+          - type: "null"
+        transitionStatus:
+          type: [string, "null"]
+          description: "Status of an active harness transition (ENDING or SPAWNING), or null when none is active (qits-5988)."
     WorkQueueAction:
       type: object
       required: [at, text]
@@ -10896,6 +10922,93 @@ paths:
                 $ref: "#/components/schemas/Refusal"
         "503":
           description: "qits-workspaces did not answer. Sending it again is safe"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+      tags:
+      - Work Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+  /projects/api/workers/{workerId}/transition:
+    post:
+      summary: Transition a worker to another harness
+      description: "Starts transitioning a live worker to another coding-agent harness (qits-5988). Ends the source worker
+        cleanly (handover turn, without force) so its workspace capacity is freed first, captures its open items, spawns a
+        replacement worker on the target harness once the source worker ends, and assigns those open items directly to the
+        replacement (falling back to returning them to the queue if spawning fails)."
+      operationId: transitionWorker
+      x-qits-action:
+        version: 1
+        command: workers transition
+        summary: "Transition a platform worker to another harness; its open items move to the replacement."
+        notes:
+        - "Ends the worker cleanly (handover turn), then spawns a replacement on the target harness and assigns its open items to it."
+        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        examples:
+        - "qits workers transition --worker <id> --harness AGY"
+        - "qits workers transition --worker <id> --harness CLAUDE --reason 'Switching provider.'"
+        args:
+          workerId: { option: --worker, completes: workers list }
+          body.harness: {}
+          body.reason: {}
+      parameters:
+      - name: workerId
+        description: "The worker's id, as `qits workers list` shows it."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransitionPlatformWorker"
+        required: true
+      responses:
+        "200":
+          description: "The worker, now ending for transition, with its active transition status and open items"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformWorker"
+        "400":
+          description: "The harness is missing/invalid or the reason is too long"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "Not Allowed; or the desk of one project, which serves only that one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such worker"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "As error: SAME_HARNESS, worker already runs the target harness; WORKER_ALREADY_ENDING, worker is already ending or ended; WORKER_TRANSITION_ACTIVE, worker already has an active transition; NO_HARNESS_USABLE, target harness is not signed in"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: "qits-workspaces did not answer"
           content:
             application/json:
               schema:

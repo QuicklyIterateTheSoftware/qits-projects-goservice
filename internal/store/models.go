@@ -570,3 +570,22 @@ type WorkerByHand struct {
 	Reason  string
 	At      time.Time
 }
+
+type WorkerTransition struct {
+	ID                    int64
+	SourceWorkerID        string
+	SourceHarness         string
+	TargetHarness         string
+	Status                string
+	RequestedBy           string
+	RequestedByName       string
+	Reason                string
+	RequestKey            string
+	CapturedItemIds       []string
+	ReplacementWorkerID   *string
+	ReplacementWorkerName *string
+	FailureReason         *string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	CompletedAt           *time.Time
+}

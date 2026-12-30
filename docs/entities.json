@@ -1674,6 +1674,41 @@
           "cardinality": "single"
         }
       ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.WorkerTransition",
+      "table": "worker_transition",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getWorkQueue",
+          "method": "GET",
+          "path": "/projects/api/work/queue",
+          "dto": "WorkQueue",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listWorkers",
+          "method": "GET",
+          "path": "/projects/api/workers",
+          "dto": "PlatformWorkers",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "transitionWorker",
+          "method": "POST",
+          "path": "/projects/api/workers/{workerId}/transition",
+          "dto": "PlatformWorker",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
     }
   ]
 }

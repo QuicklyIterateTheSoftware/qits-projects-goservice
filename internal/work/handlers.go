@@ -287,6 +287,15 @@ func (s Service) endWorker(ctx context.Context, call apigen.EndWorkerCall) (none
 	return apigen.EndWorker200(out), err
 }
 
+func (s Service) transitionWorker(ctx context.Context, call apigen.TransitionWorkerCall) (none apigen.TransitionWorkerAnswer, _ error) {
+	req, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	out, err := s.transitionWorkerByHand(ctx, caller.From(ctx), call.WorkerID(), req)
+	return apigen.TransitionWorker200(out), err
+}
+
 func (s Service) setWorkStatus(ctx context.Context, call apigen.SetWorkStatusCall) (none apigen.SetWorkStatusAnswer, _ error) {
 	e, err := s.resolve(ctx, call.QualifiedID())
 	if err != nil {

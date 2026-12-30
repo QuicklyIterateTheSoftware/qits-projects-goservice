@@ -23,5 +23,7 @@
   "memoryGrantMb": null,
   "memoryGrantItem": null,
   "waitsForQuota": null,
+  "transitionTarget": null,
+  "transitionStatus": null,
   "openItems": []
 }

@@ -30,6 +30,8 @@
         "until": "2026-01-01T00:00:00Z",
         "window": "WEEKLY"
       },
+      "transitionTarget": null,
+      "transitionStatus": null,
       "openItems": [
         {
           "qualifiedId": "contract-00000001-1",

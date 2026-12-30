@@ -39,7 +39,9 @@
       "had": 1,
       "note": "it has had its 1 item",
       "waitsFor": "release request contract-qits-rr-368 to end",
-      "waitsSince": "2026-01-01T00:00:00Z"
+      "waitsSince": "2026-01-01T00:00:00Z",
+      "transitionTarget": null,
+      "transitionStatus": null
     }
   ],
   "nextWorker": {
