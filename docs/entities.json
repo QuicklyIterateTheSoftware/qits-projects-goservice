@@ -442,6 +442,25 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.DossierPageAttachment",
+      "table": "dossier_page_attachment",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listWorkDossierAssets",
+          "method": "GET",
+          "path": "/projects/api/work/{qualifiedId}/dossier-assets",
+          "dto": "WorkDossierAssetList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Entity",
       "table": "entity",
       "marking": "domain",
