@@ -724,14 +724,17 @@ func (e *DomainOutcome) UnmarshalText(text []byte) (err error) {
 
 // DossierPageDto is the document's schema.
 type DossierPageDto struct {
-	ID        string  `json:"id"`
-	Slug      string  `json:"slug"`
-	Title     string  `json:"title"`
-	Position  int32   `json:"position"`
-	Body      string  `json:"body"`
-	Version   int64   `json:"version"`
-	CreatedAt Instant `json:"createdAt"`
-	UpdatedAt Instant `json:"updatedAt"`
+	ID           string  `json:"id"`
+	Slug         string  `json:"slug"`
+	Title        string  `json:"title"`
+	Position     int32   `json:"position"`
+	Body         string  `json:"body,omitempty"`
+	Size         int32   `json:"size"`
+	Large        bool    `json:"large"`
+	AttachmentID string  `json:"attachmentId"`
+	Version      int64   `json:"version"`
+	CreatedAt    Instant `json:"createdAt"`
+	UpdatedAt    Instant `json:"updatedAt"`
 }
 
 // DraftDto is the document's schema.
@@ -8044,6 +8047,12 @@ func DeleteWorkAttachment404(body Refusal) DeleteWorkAttachmentAnswer {
 	return DeleteWorkAttachmentAnswer{apicall.JSON(404, body)}
 }
 
+// DeleteWorkAttachment409 answers 409. The attachment backs a dossier page; delete the
+// dossier page instead
+func DeleteWorkAttachment409(body Refusal) DeleteWorkAttachmentAnswer {
+	return DeleteWorkAttachmentAnswer{apicall.JSON(409, body)}
+}
+
 // OpGetWorkAttachmentContent is the operation getWorkAttachmentContent.
 var OpGetWorkAttachmentContent = apicall.Operation{ID: "getWorkAttachmentContent", Pattern: "GET /projects/api/work/{qualifiedId}/attachments/{attachmentId}/content"}
 
@@ -8853,6 +8862,12 @@ type ListWorkDossierCall struct{ isListWorkDossierCall apicall.Call }
 // or its id.
 func (c ListWorkDossierCall) QualifiedID() string {
 	return c.isListWorkDossierCall.Text("path", "qualifiedId")
+}
+
+// IncludeBody is the query parameter includeBody. When false, omits each page's Markdown body
+// and reads only metadata and sizes. Defaults to true.
+func (c ListWorkDossierCall) IncludeBody() (*bool, error) {
+	return apicall.Optional(c.isListWorkDossierCall, "query", "includeBody", apicall.Bool)
 }
 
 // ListWorkDossierAnswer is an answer of listWorkDossier. Only the functions below make one.
@@ -10758,7 +10773,7 @@ type WorkDossierAssetControllerEndpoints interface {
 	// List the figures a work entity's dossier inlines
 	ListWorkDossierAssets(ctx context.Context, call ListWorkDossierAssetsCall) (ListWorkDossierAssetsAnswer, error)
 	// InlineWorkDossierAsset answers POST /projects/api/work/{qualifiedId}/dossier-assets.
-	// Copy a figure of the refinement into an epic's dossier
+	// Copy a figure of the refinement into an epic's or ticket's dossier
 	InlineWorkDossierAsset(ctx context.Context, call InlineWorkDossierAssetCall) (InlineWorkDossierAssetAnswer, error)
 	// GetWorkDossierAssetContent answers GET /projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content.
 	// The bytes of one figure a work entity's dossier inlines, sandboxed

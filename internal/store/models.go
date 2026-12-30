@@ -159,22 +159,28 @@ type DossierAsset struct {
 }
 
 type DossierPage struct {
-	ID          string
-	EpicID      *string
-	TicketID    *string
-	Slug        string
-	Title       string
-	Position    int32
-	Body        string
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	CausationID *string
+	ID           string
+	EpicID       *string
+	TicketID     *string
+	Slug         string
+	Title        string
+	Position     int32
+	Body         string
+	Version      int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CausationID  *string
+	AttachmentID string
 }
 
 type DossierPageAsset struct {
 	PageID  string
 	AssetID string
+}
+
+type DossierPageAttachment struct {
+	PageID       string
+	AttachmentID string
 }
 
 type Entity struct {
@@ -228,15 +234,17 @@ type EntityAcceptanceCriterion struct {
 }
 
 type EntityAttachment struct {
-	ID         string
-	EntityID   string
-	Filename   string
-	MimeType   string
-	Size       int32
-	Sha256     string
-	Bytes      []byte
-	UploadedBy *string
-	CreatedAt  time.Time
+	ID           string
+	EntityID     string
+	Filename     string
+	MimeType     string
+	Size         int32
+	Sha256       string
+	Bytes        []byte
+	UploadedBy   *string
+	CreatedAt    time.Time
+	DossierKind  *string
+	DossierLabel *string
 }
 
 type EntityComment struct {

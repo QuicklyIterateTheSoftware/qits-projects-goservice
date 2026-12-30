@@ -27,6 +27,12 @@ var spellings = []struct {
 	{"absolute", func(_, qid, asset string) string {
 		return testkit.PublicURL + "/projects/api/work/" + qid + "/dossier-assets/" + asset + "/content"
 	}},
+	{"attachment-path", func(_, qid, asset string) string {
+		return "/projects/api/work/" + qid + "/attachments/" + asset + "/content"
+	}},
+	{"attachment-absolute", func(_, qid, asset string) string {
+		return testkit.PublicURL + "/projects/api/work/" + qid + "/attachments/" + asset + "/content"
+	}},
 }
 
 // illustrated is an epic whose dossier holds the figure sketch-1.
@@ -62,7 +68,7 @@ func (e illustrated) drop(slug string, version int) {
 // address of its figure leaves it.
 func (e illustrated) forget(pageID string) {
 	e.t.Helper()
-	tag, err := e.env.Deps.DB.Exec(context.Background(), "delete from dossier_page_asset where page_id = $1", pageID)
+	tag, err := e.env.Deps.DB.Exec(context.Background(), "delete from dossier_page_attachment where page_id = $1", pageID)
 	if err != nil || tag.RowsAffected() != 1 {
 		e.t.Fatalf("no reference to forget: %v %v", tag, err)
 	}
@@ -342,7 +348,7 @@ func (e illustrated) listed(item string) map[string]any {
 // An agent fetches a figure by the address in the page and nothing else.
 func TestAFigureIsFetchedByTheAddressInThePage(t *testing.T) {
 	e := illustratedEpic(t)
-	want := spellings[2].of(e.id, e.qid, "sketch-1")
+	want := spellings[4].of(e.id, e.qid, "sketch-1")
 	// The epic's id in the path answers the same address as its qualified id.
 	for _, item := range []string{e.qid, e.id} {
 		for name, got := range map[string]map[string]any{"inlined": e.inlined(item), "listed": e.listed(item)} {
@@ -356,7 +362,7 @@ func TestAFigureIsFetchedByTheAddressInThePage(t *testing.T) {
 	body := str(e.must(200, "GET", e.dossier+"/one", e.admin, nil), "body")
 	_, address, _ := strings.Cut(body, "](")
 	address, _, _ = strings.Cut(address, ")")
-	if got := e.fetch(address); got != "PNG" {
+	if got := e.fetch(address); got != string(tinyPNG) {
 		t.Fatalf("%s answers %q", address, got)
 	}
 }
@@ -367,7 +373,7 @@ func TestAnOldPageStaysAsItIs(t *testing.T) {
 	e := illustratedEpic(t)
 	body := "![Flow](" + spellings[0].of(e.id, e.qid, "sketch-1") + ")"
 	one := e.page("One", body)
-	want := spellings[2].of(e.id, e.qid, "sketch-1")
+	want := spellings[4].of(e.id, e.qid, "sketch-1")
 	if again, listed := e.inlined(e.qid), e.listed(e.qid); again["url"] != want || listed["url"] != want {
 		t.Fatalf("%v %v", again, listed)
 	}
@@ -383,16 +389,16 @@ func TestAnOldPageStaysAsItIs(t *testing.T) {
 // by its id: the route serves that too, then and later.
 func TestAFigureIsAddressedWithoutASlugToo(t *testing.T) {
 	e := illustratedEpic(t)
-	want := spellings[2].of(e.id, e.id, "sketch-1")
+	want := spellings[4].of(e.id, e.id, "sketch-1")
 	back := e.unreadable("project")
 	inlined, listed := e.inlined(e.id), e.listed(e.id)
 	served := e.fetch(want)
 	back()
-	if inlined["url"] != want || inlined["markdown"] != "![Flow]("+want+")" || listed["url"] != want || served != "PNG" {
+	if inlined["url"] != want || inlined["markdown"] != "![Flow]("+want+")" || listed["url"] != want || served != string(tinyPNG) {
 		t.Fatalf("%v %v %q", inlined, listed, served)
 	}
 	e.held("pasted", e.page("One", str(inlined, "markdown")))
-	if got := e.fetch(want); got != "PNG" {
+	if got := e.fetch(want); got != string(tinyPNG) {
 		t.Fatalf("later: %q", got)
 	}
 }
@@ -402,7 +408,7 @@ func TestAFigureLabelStaysInItsLine(t *testing.T) {
 	e := illustratedEpic(t)
 	e.env.Deps.Figures = &figures{epic: e.id, id: "sketch-2", label: "a\n\nb [c] \\"}
 	got := e.must(200, "POST", "/work/"+e.qid+"/dossier-assets", e.admin, map[string]any{"sourceId": "sketch-2", "kind": "IMAGE"})
-	if want := `![a  b \[c\] \\](` + spellings[2].of(e.id, e.qid, "sketch-2") + ")"; got["markdown"] != want {
+	if want := `![a  b \[c\] \\](` + spellings[4].of(e.id, e.qid, "sketch-2") + ")"; got["markdown"] != want {
 		t.Fatalf("%v, want %s", got["markdown"], want)
 	}
 }

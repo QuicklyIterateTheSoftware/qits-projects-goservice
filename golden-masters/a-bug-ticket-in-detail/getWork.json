@@ -15,6 +15,34 @@
   "assigneeId": "00000000-0000-4000-8000-000000000012",
   "createdBy": "contract-seeder",
   "createdByName": "contract-seeder",
+  "attachments": [
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "filename": "reproduction.md",
+      "mimeType": "text/markdown",
+      "size": 144,
+      "sha256": "904a0c04e7f6230a3b3af5501d44aa54932622cb51dbe06edf3a79de27fc2c45",
+      "uploadedBy": "contract-seeder",
+      "uploadedByName": "contract-seeder",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "large": false,
+      "path": "/projects/api/work/contract-00000001-9/attachments/00000000-0000-4000-8000-000000000013/content",
+      "url": "https://projects.qits.example.test/projects/api/work/contract-00000001-9/attachments/00000000-0000-4000-8000-000000000013/content"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000014",
+      "filename": "affected-invoices.md",
+      "mimeType": "text/markdown",
+      "size": 131,
+      "sha256": "8211f87661629cec441bb12b25ef0acb0167869e6da646303932f32ebe99d955",
+      "uploadedBy": "contract-seeder",
+      "uploadedByName": "contract-seeder",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "large": false,
+      "path": "/projects/api/work/contract-00000001-9/attachments/00000000-0000-4000-8000-000000000014/content",
+      "url": "https://projects.qits.example.test/projects/api/work/contract-00000001-9/attachments/00000000-0000-4000-8000-000000000014/content"
+    }
+  ],
   "supersededByQualifiedId": null,
   "parentQualifiedId": null,
   "outcome": null,

@@ -2,12 +2,15 @@ package work
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
@@ -17,16 +20,14 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/images"
-	"qits.wohlben.eu/qits-projects-goservice/internal/imagetype"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// The dossier of an epic or a ticket (qits-3392): a flat, ordered list of
-// Markdown pages (Java WorkDossierController, DossierService), and the
-// figures an epic's pages inline (Java WorkDossierAssetController,
-// DossierAssetService).
+// The dossier of an epic or a ticket (qits-3392, unified on entity_attachment
+// in qits-5883): a flat, ordered list of Markdown pages stored in
+// entity_attachment, and the figures its pages inline.
 
 // The shapes of the API, as docs/openapi.yml has them.
 type (
@@ -35,14 +36,66 @@ type (
 	Inlined = apigen.WorkDossierAssetInlined
 )
 
-func pageOf(p store.DossierPage) Page {
-	return Page{ID: p.ID, Slug: p.Slug, Title: p.Title, Position: p.Position,
-		Body: p.Body, Version: p.Version, CreatedAt: events.Raw(p.CreatedAt), UpdatedAt: events.Raw(p.UpdatedAt)}
+// dossierPageRow is a dossier page joined with its backing entity_attachment.
+type dossierPageRow struct {
+	ID           string
+	EpicID       *string
+	TicketID     *string
+	Slug         string
+	Title        string
+	Position     int32
+	Body         string
+	Size         int32
+	AttachmentID string
+	Version      int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CausationID  *string
+}
+
+func fromListPageRow(r store.ListDossierPagesRow) dossierPageRow {
+	return dossierPageRow{
+		ID: r.ID, EpicID: r.EpicID, TicketID: r.TicketID, Slug: r.Slug, Title: r.Title,
+		Position: r.Position, Body: r.Body, Size: r.Size, AttachmentID: r.AttachmentID,
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, CausationID: r.CausationID,
+	}
+}
+
+func fromListPageMetaRow(r store.ListDossierPagesMetaRow) dossierPageRow {
+	return dossierPageRow{
+		ID: r.ID, EpicID: r.EpicID, TicketID: r.TicketID, Slug: r.Slug, Title: r.Title,
+		Position: r.Position, Size: r.Size, AttachmentID: r.AttachmentID,
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, CausationID: r.CausationID,
+	}
+}
+
+func fromGetPageRow(r store.GetDossierPageRow) dossierPageRow {
+	return dossierPageRow{
+		ID: r.ID, EpicID: r.EpicID, TicketID: r.TicketID, Slug: r.Slug, Title: r.Title,
+		Position: r.Position, Body: r.Body, Size: r.Size, AttachmentID: r.AttachmentID,
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, CausationID: r.CausationID,
+	}
+}
+
+func fromGetPageBySlugRow(r store.GetDossierPageBySlugRow) dossierPageRow {
+	return dossierPageRow{
+		ID: r.ID, EpicID: r.EpicID, TicketID: r.TicketID, Slug: r.Slug, Title: r.Title,
+		Position: r.Position, Body: r.Body, Size: r.Size, AttachmentID: r.AttachmentID,
+		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, CausationID: r.CausationID,
+	}
+}
+
+func pageOf(p dossierPageRow) Page {
+	return Page{
+		ID: p.ID, Slug: p.Slug, Title: p.Title, Position: p.Position,
+		Body: p.Body, Size: p.Size, Large: int(p.Size) > AttachmentLargeBytes, AttachmentID: p.AttachmentID,
+		Version: p.Version, CreatedAt: events.Raw(p.CreatedAt), UpdatedAt: events.Raw(p.UpdatedAt),
+	}
 }
 
 // pageSnapshot is the page as Jackson writes the Java DossierPage: the
 // audit entry's snapshot.
-func pageSnapshot(p store.DossierPage) string {
+func pageSnapshot(p dossierPageRow) string {
 	raw, _ := ojson.Marshal(ojson.New().Set("id", p.ID).Set("causationId", p.CausationID).Set("epicId", p.EpicID).
 		Set("ticketId", p.TicketID).Set("slug", p.Slug).Set("title", p.Title).Set("position", p.Position).
 		Set("body", p.Body).Set("version", p.Version).Set("createdAt", events.Instant(p.CreatedAt)).
@@ -82,22 +135,29 @@ func (s Service) writable(ctx context.Context, c caller.Caller, raw string) (sto
 }
 
 // page is the owner's page key names: its slug, else its id.
-func page(ctx context.Context, q *store.Queries, owner store.Entity, key string) (store.DossierPage, error) {
-	p, err := q.GetDossierPageBySlug(ctx, store.GetDossierPageBySlugParams{Owner: owner.ID, Slug: key})
+func page(ctx context.Context, q *store.Queries, owner store.Entity, key string) (dossierPageRow, error) {
+	bySlug, err := q.GetDossierPageBySlug(ctx, store.GetDossierPageBySlugParams{Owner: owner.ID, Slug: key})
 	if err == nil {
-		return p, nil
+		return fromGetPageBySlugRow(bySlug), nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return store.DossierPage{}, err
+		return dossierPageRow{}, err
 	}
-	p, err = q.GetDossierPage(ctx, key)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && ownerOf(p) != owner.ID) {
-		return store.DossierPage{}, app.Errorf(http.StatusNotFound, "Dossier page not found: %s", key)
+	byID, err := q.GetDossierPage(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dossierPageRow{}, app.Errorf(http.StatusNotFound, "Dossier page not found: %s", key)
 	}
-	return p, err
+	if err != nil {
+		return dossierPageRow{}, err
+	}
+	p := fromGetPageRow(byID)
+	if ownerOf(p) != owner.ID {
+		return dossierPageRow{}, app.Errorf(http.StatusNotFound, "Dossier page not found: %s", key)
+	}
+	return p, nil
 }
 
-func ownerOf(p store.DossierPage) string {
+func ownerOf(p dossierPageRow) string {
 	if p.EpicID != nil {
 		return *p.EpicID
 	}
@@ -120,14 +180,25 @@ func (s Service) requireWritable(ctx context.Context, q *store.Queries, owner st
 	return nil
 }
 
-func (s Service) pages(ctx context.Context, owner store.Entity) ([]Page, error) {
+func (s Service) pages(ctx context.Context, owner store.Entity, includeBody bool) ([]Page, error) {
+	if !includeBody {
+		rows, err := s.q().ListDossierPagesMeta(ctx, owner.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Page, len(rows))
+		for i, r := range rows {
+			out[i] = pageOf(fromListPageMetaRow(r))
+		}
+		return out, nil
+	}
 	rows, err := s.q().ListDossierPages(ctx, owner.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Page, len(rows))
 	for i, r := range rows {
-		out[i] = pageOf(r)
+		out[i] = pageOf(fromListPageRow(r))
 	}
 	return out, nil
 }
@@ -161,11 +232,20 @@ func ownerKeys(owner store.Entity) (epic, ticket *string) {
 	return nil, &id
 }
 
-// createPage is Java DossierService.create: the page, appended.
-func (s Service) createPage(ctx context.Context, right access.Right, owner store.Entity, title string, body *string, by *string) (store.DossierPage, error) {
-	var out store.DossierPage
+// createPage creates a dossier page backed by an entity_attachment (<slug>.md, text/markdown).
+func (s Service) createPage(ctx context.Context, right access.Right, owner store.Entity, title string, body *string, by *string) (dossierPageRow, error) {
+	var out dossierPageRow
 	err := s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		if err := s.requireWritable(ctx, q, owner); err != nil {
+			return err
+		}
+		bodyText := deref(body)
+		raw := []byte(bodyText)
+		if len(raw) > AttachmentMaxBytes {
+			return app.Errorf(http.StatusRequestEntityTooLarge,
+				"Dossier page exceeds the 10 MiB per-file limit (%d bytes, limit %d bytes).", len(raw), AttachmentMaxBytes)
+		}
+		if err := checkAttachmentQuota(ctx, q, owner.ID, 1, int64(len(raw))); err != nil {
 			return err
 		}
 		last, err := q.MaxDossierPosition(ctx, owner.ID)
@@ -174,15 +254,21 @@ func (s Service) createPage(ctx context.Context, right access.Right, owner store
 		}
 		now := s.D.Clock()
 		id := newID()
+		attID := newID()
+		sum := sha256.Sum256(raw)
+		sha := hex.EncodeToString(sum[:])
 		epic, ticket := ownerKeys(owner)
-		out = store.DossierPage{ID: id, EpicID: epic, TicketID: ticket,
-			Title: title, Position: last + 1, Body: deref(body), CreatedAt: now, UpdatedAt: now}
+		out = dossierPageRow{
+			ID: id, EpicID: epic, TicketID: ticket,
+			Title: title, Position: last + 1, Body: bodyText, Size: int32(len(raw)), AttachmentID: attID,
+			CreatedAt: now, UpdatedAt: now,
+		}
 		key := ticketPageSlugKey
 		if epic != nil {
 			key = epicPageSlugKey
 		}
 		taken := func(q *store.Queries) ([]string, error) {
-			existing, err := q.ListDossierPages(ctx, owner.ID)
+			existing, err := q.ListDossierPagesMeta(ctx, owner.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -194,8 +280,16 @@ func (s Service) createPage(ctx context.Context, right access.Right, owner store
 		}
 		if out.Slug, err = insertWithFreeSlug(ctx, q, slugify(title, id, "page"), owner.ID, key, taken,
 			func(q *store.Queries, slug string) error {
-				return q.InsertDossierPage(ctx, store.InsertDossierPageParams{ID: id, EpicID: epic, TicketID: ticket, Slug: slug,
-					Title: title, Position: out.Position, Body: out.Body, CreatedAt: now})
+				if err := q.InsertEntityAttachment(ctx, store.InsertEntityAttachmentParams{
+					ID: attID, EntityID: owner.ID, Filename: slug + ".md", MimeType: "text/markdown",
+					Size: int32(len(raw)), Sha256: sha, Bytes: raw, UploadedBy: by, CreatedAt: now,
+				}); err != nil {
+					return err
+				}
+				return q.InsertDossierPage(ctx, store.InsertDossierPageParams{
+					ID: id, EpicID: epic, TicketID: ticket, Slug: slug,
+					Title: title, Position: out.Position, CreatedAt: now, AttachmentID: attID,
+				})
 			}); err != nil {
 			return err
 		}
@@ -207,10 +301,10 @@ func (s Service) createPage(ctx context.Context, right access.Right, owner store
 	return out, err
 }
 
-// updatePage is Java DossierService.update: the version bumps on every
-// write, the slug never moves.
-func (s Service) updatePage(ctx context.Context, right access.Right, owner store.Entity, key string, title, body *string, version *int64, by *string) (store.DossierPage, error) {
-	var out store.DossierPage
+// updatePage updates title and/or body (in place on the backing entity_attachment);
+// the version bumps on every write, the slug and attachmentId never move.
+func (s Service) updatePage(ctx context.Context, right access.Right, owner store.Entity, key string, title, body *string, version *int64, by *string) (dossierPageRow, error) {
+	var out dossierPageRow
 	err := s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		p, err := page(ctx, q, owner, key)
 		if err != nil {
@@ -233,7 +327,23 @@ func (s Service) updatePage(ctx context.Context, right access.Right, owner store
 			p.Title = *title
 		}
 		if body != nil {
+			raw := []byte(*body)
+			if len(raw) > AttachmentMaxBytes {
+				return app.Errorf(http.StatusRequestEntityTooLarge,
+					"Dossier page exceeds the 10 MiB per-file limit (%d bytes, limit %d bytes).", len(raw), AttachmentMaxBytes)
+			}
+			delta := int64(len(raw)) - int64(p.Size)
+			if err := checkAttachmentQuota(ctx, q, owner.ID, 0, delta); err != nil {
+				return err
+			}
+			sum := sha256.Sum256(raw)
+			if err := q.UpdateEntityAttachmentContent(ctx, store.UpdateEntityAttachmentContentParams{
+				ID: p.AttachmentID, Bytes: raw, Size: int32(len(raw)), Sha256: hex.EncodeToString(sum[:]),
+			}); err != nil {
+				return err
+			}
 			p.Body = *body
+			p.Size = int32(len(raw))
 			if err := syncAssets(ctx, q, owner, p.ID, p.Body); err != nil {
 				return err
 			}
@@ -249,16 +359,17 @@ func (s Service) updatePage(ctx context.Context, right access.Right, owner store
 	return out, err
 }
 
-func savePage(ctx context.Context, q *store.Queries, p store.DossierPage) error {
-	return q.SaveDossierPage(ctx, store.SaveDossierPageParams{ID: p.ID, Title: p.Title, Body: p.Body, Position: p.Position,
-		Version: p.Version, UpdatedAt: p.UpdatedAt})
+func savePage(ctx context.Context, q *store.Queries, p dossierPageRow) error {
+	return q.SaveDossierPage(ctx, store.SaveDossierPageParams{
+		ID: p.ID, Title: p.Title, Position: p.Position, Version: p.Version, UpdatedAt: p.UpdatedAt,
+	})
 }
 
 // movePage is Java DossierService.move: the page to position, at most the
 // last; the pages between shift by one. Only a page that moves takes a new
 // version; the move is audited either way.
-func (s Service) movePage(ctx context.Context, right access.Right, owner store.Entity, key string, position int64, by *string) (store.DossierPage, error) {
-	var out store.DossierPage
+func (s Service) movePage(ctx context.Context, right access.Right, owner store.Entity, key string, position int64, by *string) (dossierPageRow, error) {
+	var out dossierPageRow
 	err := s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		p, err := page(ctx, q, owner, key)
 		if err != nil {
@@ -270,7 +381,7 @@ func (s Service) movePage(ctx context.Context, right access.Right, owner store.E
 		if position < 0 {
 			return badRequest("A position cannot be negative: " + itoa(position))
 		}
-		siblings, err := q.ListDossierPages(ctx, owner.ID)
+		siblings, err := q.ListDossierPagesMeta(ctx, owner.ID)
 		if err != nil {
 			return err
 		}
@@ -304,8 +415,8 @@ func (s Service) movePage(ctx context.Context, right access.Right, owner store.E
 	return out, err
 }
 
-// deletePage is Java DossierService.delete: the page goes, with the
-// figures only it referenced, and the pages below it close the gap.
+// deletePage deletes the page, cleans up unreferenced inlined figures (never
+// regular attachments), removes the backing entity_attachment, and closes the gap.
 func (s Service) deletePage(ctx context.Context, right access.Right, owner store.Entity, key string, by *string) error {
 	return s.dossierWrite(ctx, right, owner, func(q *store.Queries) error {
 		p, err := page(ctx, q, owner, key)
@@ -321,6 +432,9 @@ func (s Service) deletePage(ctx context.Context, right access.Right, owner store
 		if err := q.DeleteDossierPage(ctx, p.ID); err != nil {
 			return err
 		}
+		if err := q.DeleteEntityAttachmentByID(ctx, p.AttachmentID); err != nil {
+			return err
+		}
 		if err := q.CloseDossierGapAfter(ctx, store.CloseDossierGapAfterParams{Owner: owner.ID, Position: p.Position}); err != nil {
 			return err
 		}
@@ -328,53 +442,48 @@ func (s Service) deletePage(ctx context.Context, right access.Right, owner store
 	})
 }
 
-// --- figures ---
+// --- figures & linked attachments ---
 
-// figureReference is a figure's content URL in a page body, with or without
-// a scheme and host in front: the old address /epics/{epicId}/..., which no
-// route serves, or the route's own (qits-5256). Stored pages keep the old
-// one, so both are read for good.
-var figureReference = regexp.MustCompile(`/(epics|projects/api/work)/([A-Za-z0-9._~-]+)/dossier-assets/([A-Za-z0-9._~-]+)/content`)
+// figureReference matches all three content URL spellings in a page body, with
+// or without a scheme and host in front:
+//  1. /epics/{ownerID}/dossier-assets/{id}/content (legacy)
+//  2. /projects/api/work/{item}/dossier-assets/{id}/content (compatibility alias)
+//  3. /projects/api/work/{item}/attachments/{id}/content (canonical, figures and regular attachments)
+var figureReference = regexp.MustCompile(`/(epics|projects/api/work)/([A-Za-z0-9._~-]+)/(dossier-assets|attachments)/([A-Za-z0-9._~-]+)/content`)
 
-// figuresNamed are the ids of the figures body names, each once. The old
-// address counts only under the owner's id. In the route's address the item
-// is not compared: whose figure it is, is for the caller to ask of the store.
+// figuresNamed are the attachment/figure ids body names, each once. The legacy
+// /epics/{ownerID}/dossier-assets/... address counts only under the owner's id.
+// In /projects/api/work/{item}/... addresses, ownership is verified against the store.
 func figuresNamed(owner store.Entity, body string) []string {
 	var named []string
 	for _, m := range figureReference.FindAllStringSubmatch(body, -1) {
-		if m[1] == "epics" && m[2] != owner.ID {
+		if m[1] == "epics" && (m[3] != "dossier-assets" || m[2] != owner.ID) {
 			continue
 		}
-		if !slices.Contains(named, m[3]) {
-			named = append(named, m[3])
+		if !slices.Contains(named, m[4]) {
+			named = append(named, m[4])
 		}
 	}
 	return named
 }
 
-// figureLink is where the figure's bytes are served, and the Markdown line that
-// renders it. The address is the content route on this service's public origin,
-// so that an agent needs nothing but the page (qits-5256). item is nameOf the
-// epic: its qualified id, or its id while the project's slug cannot be read.
-// The route takes both, and neither changes.
-func (s Service) figureLink(item string, a store.DossierAsset) (url, markdown string) {
-	url = s.D.Config.PublicURL + "/projects/api/work/" + item + "/dossier-assets/" + a.ID + "/content"
-	return url, images.Markdown(&a.Label, url)
+// figureLink is where the figure's bytes are served (/attachments/{id}/content),
+// and the Markdown line that renders it.
+func (s Service) figureLink(item, id, label string) (url, markdown string) {
+	url = s.D.Config.PublicURL + attachmentContentPath(item, id)
+	return url, images.Markdown(&label, url)
 }
 
-// syncAssets keeps an epic page's references to the figures its body names
-// (Java DossierAssetService.syncReferences); a figure no page references
-// any more is deleted. A ticket's pages reference no figure. It runs under
-// dossierWrite's lock.
+// syncAssets keeps a page's references in dossier_page_attachment to any
+// attachment owned by the work item (epic or ticket). Only unreferenced inlined
+// figures (dossier_kind IS NOT NULL) are auto-deleted; regular attachments
+// (dossier_kind IS NULL) are never auto-deleted. Runs under dossierWrite's lock.
 func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageID, body string) error {
-	if owner.Archetype != apigen.ArchetypeEpic.String() {
-		return nil
-	}
 	named := figuresNamed(owner, body)
-	// Only the owner's own figures: another epic's figure named under this
-	// epic's URL is no reference, and a stale cross-epic row is dropped below.
+	// Only the owner's own attachments: another item's attachment named under
+	// this item's URL is no reference, and a stale cross-item row is dropped below.
 	if len(named) > 0 {
-		own, err := q.AssetsHeldByEpic(ctx, store.AssetsHeldByEpicParams{EpicID: owner.ID, Ids: named})
+		own, err := q.AttachmentsHeldByEntity(ctx, store.AttachmentsHeldByEntityParams{EntityID: owner.ID, Ids: named})
 		if err != nil {
 			return err
 		}
@@ -388,7 +497,7 @@ func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageI
 		if slices.Contains(before, id) {
 			continue
 		}
-		if err := q.InsertPageAsset(ctx, store.InsertPageAssetParams{PageID: pageID, AssetID: id}); err != nil {
+		if err := q.InsertPageAsset(ctx, store.InsertPageAssetParams{PageID: pageID, AttachmentID: id}); err != nil {
 			return err
 		}
 	}
@@ -396,11 +505,15 @@ func syncAssets(ctx context.Context, q *store.Queries, owner store.Entity, pageI
 		if slices.Contains(named, id) {
 			continue
 		}
-		if err := q.DeletePageAsset(ctx, store.DeletePageAssetParams{PageID: pageID, AssetID: id}); err != nil {
+		if err := q.DeletePageAsset(ctx, store.DeletePageAssetParams{PageID: pageID, AttachmentID: id}); err != nil {
 			return err
 		}
 	}
-	held, err := q.AssetsHeldByEpic(ctx, store.AssetsHeldByEpicParams{EpicID: owner.ID, Ids: before})
+	if len(before) == 0 {
+		return nil
+	}
+	// Only auto-delete unreferenced inlined figures (dossier_kind IS NOT NULL).
+	held, err := q.DossierFiguresHeldByEntity(ctx, store.DossierFiguresHeldByEntityParams{EntityID: owner.ID, Ids: before})
 	if err != nil {
 		return err
 	}
@@ -438,7 +551,7 @@ func relinkAsset(ctx context.Context, q *store.Queries, owner store.Entity, page
 		if p.ID == pageID || !slices.Contains(figuresNamed(owner, p.Body), assetID) {
 			continue
 		}
-		if err := q.InsertPageAsset(ctx, store.InsertPageAssetParams{PageID: p.ID, AssetID: assetID}); err != nil {
+		if err := q.InsertPageAsset(ctx, store.InsertPageAssetParams{PageID: p.ID, AttachmentID: assetID}); err != nil {
 			return false, err
 		}
 		named = true
@@ -446,25 +559,13 @@ func relinkAsset(ctx context.Context, q *store.Queries, owner store.Entity, page
 	return named, nil
 }
 
-// figureEpic is the epic raw names: only an epic's dossier inlines figures.
-func (s Service) figureEpic(ctx context.Context, raw string) (store.Entity, error) {
-	e, err := s.resolve(ctx, raw)
-	if err != nil {
-		return store.Entity{}, err
-	}
-	if e.Archetype != apigen.ArchetypeEpic.String() {
-		return store.Entity{}, app.Errorf(http.StatusNotFound, "A %s's dossier inlines no figures: %s", strings.ToLower(lifecycle.Noun(e.Archetype)), raw)
-	}
-	return e, nil
-}
-
-func (s Service) assets(ctx context.Context, epic store.Entity) ([]Asset, error) {
+func (s Service) assets(ctx context.Context, owner store.Entity) ([]Asset, error) {
 	q := s.q()
-	rows, err := q.ListDossierAssets(ctx, epic.ID)
+	rows, err := q.ListDossierAssets(ctx, owner.ID)
 	if err != nil {
 		return nil, err
 	}
-	item := s.nameOf(ctx, epic)
+	item := s.nameOf(ctx, owner)
 	out := make([]Asset, len(rows))
 	for i, a := range rows {
 		pages, err := q.ListAssetPages(ctx, a.ID)
@@ -474,78 +575,107 @@ func (s Service) assets(ctx context.Context, epic store.Entity) ([]Asset, error)
 		if pages == nil {
 			pages = []string{}
 		}
-		url, markdown := s.figureLink(item, a)
-		out[i] = Asset{ID: a.ID, Kind: a.Kind, MimeType: a.MimeType, Label: a.Label, URL: url,
-			Markdown: markdown, PageIds: pages, CreatedAt: events.Raw(a.CreatedAt)}
+		kind := deref(a.DossierKind)
+		label := deref(a.DossierLabel)
+		url, markdown := s.figureLink(item, a.ID, label)
+		out[i] = Asset{
+			ID: a.ID, Kind: kind, MimeType: a.MimeType, Label: label, URL: url,
+			Markdown: markdown, PageIds: pages, CreatedAt: events.Raw(a.CreatedAt),
+		}
 	}
 	return out, nil
 }
 
-// asset is the epic's figure; another epic's is absent here, not forbidden.
-func (s Service) asset(ctx context.Context, epic store.Entity, id string) (store.DossierAsset, error) {
-	a, err := s.q().GetDossierAsset(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && a.EpicID != epic.ID) {
-		return store.DossierAsset{}, app.Errorf(http.StatusNotFound, "No such figure: %s", id)
+// asset is the owner's inlined figure; another item's or a non-figure is absent here, not forbidden.
+func (s Service) asset(ctx context.Context, owner store.Entity, id string) (store.EntityAttachment, error) {
+	a, err := s.q().GetEntityAttachmentByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (a.EntityID != owner.ID || a.DossierKind == nil)) {
+		return store.EntityAttachment{}, app.Errorf(http.StatusNotFound, "No such figure: %s", id)
 	}
 	return a, err
 }
 
-// inline is Java DossierFigures.inline: the room's sketch or design copied
-// into the epic's dossier, keyed by its source id. An existing copy is
-// answered as it is.
-func (s Service) inline(ctx context.Context, right access.Right, epic store.Entity, sourceID, kind string) (Inlined, error) {
+// inline copies a refinement room's sketch (IMAGE) or design (DESIGN) into
+// entity_attachment for an epic or ticket, keyed by its source id. An existing
+// copy for the same item is answered as it is; a cross-item id returns 404.
+func (s Service) inline(ctx context.Context, right access.Right, owner store.Entity, sourceID, kind string) (Inlined, error) {
 	kind = strings.ToUpper(kind)
 	if kind != "IMAGE" && kind != "DESIGN" {
 		return Inlined{}, badRequest("A figure is either an IMAGE (from the Sketch tab) or a DESIGN.")
 	}
-	f, err := s.D.Sources().Figure(ctx, epic.ID, sourceID, kind)
+	f, err := s.D.Sources().Figure(ctx, owner.ID, sourceID, kind)
 	if err != nil {
 		return Inlined{}, err
 	}
-	var a store.DossierAsset
+	var (
+		outID, outKind, outMime, outLabel string
+		inserted                          bool
+	)
 	err = s.inTx(ctx, func(q *store.Queries) error {
 		if err := right.Still(ctx, q); err != nil {
 			return err
 		}
-		existing, err := q.GetDossierAsset(ctx, f.ID)
+		if _, err := q.GetEntityForUpdate(ctx, owner.ID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return notFound(s.nameOf(ctx, owner))
+			}
+			return err
+		}
+		existing, err := q.GetEntityAttachmentByID(ctx, f.ID)
 		switch {
-		case err == nil && existing.EpicID != epic.ID:
+		case err == nil && existing.EntityID != owner.ID:
 			return app.Errorf(http.StatusNotFound, "No such figure: %s", f.ID)
 		case err == nil:
-			a = existing
+			outID = existing.ID
+			outKind = deref(existing.DossierKind)
+			if outKind == "" {
+				outKind = kind
+			}
+			outMime = existing.MimeType
+			outLabel = deref(existing.DossierLabel)
+			if outLabel == "" {
+				outLabel = existing.Filename
+			}
 			return nil
 		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		if len(f.Bytes) > AttachmentMaxBytes {
+			return app.Errorf(http.StatusRequestEntityTooLarge,
+				"Figure exceeds the 10 MiB per-file limit (%d bytes, limit %d bytes).", len(f.Bytes), AttachmentMaxBytes)
+		}
+		if err := checkAttachmentQuota(ctx, q, owner.ID, 1, int64(len(f.Bytes))); err != nil {
 			return err
 		}
 		label := f.Label
 		if strings.TrimSpace(label) == "" {
 			label = "Figure"
 		}
-		a = store.DossierAsset{ID: f.ID, EpicID: epic.ID, Kind: kind, MimeType: f.MimeType, Label: label, Bytes: f.Bytes,
-			CreatedAt: s.D.Clock()}
-		return q.InsertDossierAsset(ctx, store.InsertDossierAssetParams{ID: a.ID, EpicID: a.EpicID, Kind: a.Kind,
-			MimeType: a.MimeType, Label: a.Label, Bytes: a.Bytes, CreatedAt: a.CreatedAt})
+		sum := sha256.Sum256(f.Bytes)
+		now := s.D.Clock()
+		outID, outKind, outMime, outLabel = f.ID, kind, f.MimeType, label
+		inserted = true
+		return q.InsertDossierFigureAttachment(ctx, store.InsertDossierFigureAttachmentParams{
+			ID:           outID,
+			EntityID:     owner.ID,
+			Filename:     figureFilename(outLabel, outMime),
+			MimeType:     outMime,
+			Size:         int32(len(f.Bytes)),
+			Sha256:       hex.EncodeToString(sum[:]),
+			Bytes:        f.Bytes,
+			CreatedAt:    now,
+			DossierKind:  &outKind,
+			DossierLabel: &outLabel,
+		})
 	})
 	if err != nil {
 		return Inlined{}, err
 	}
-	url, markdown := s.figureLink(s.nameOf(ctx, epic), a)
-	return Inlined{ID: a.ID, Kind: a.Kind, MimeType: a.MimeType, Label: a.Label, URL: url, Markdown: markdown}, nil
-}
-
-// sandboxCSP is the policy a figure is served under (Java
-// DossierAssetContent.SANDBOX_CSP).
-const sandboxCSP = imagetype.SandboxCSP
-
-// serveAsset writes a figure's bytes with its type and the sandbox headers.
-func serveAsset(w http.ResponseWriter, a store.DossierAsset) {
-	h := w.Header()
-	h.Set("Content-Type", a.MimeType)
-	h.Set("Content-Security-Policy", sandboxCSP)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cache-Control", "private, max-age=3600")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(a.Bytes)
+	if inserted {
+		s.hint(owner.ProjectID, hints.TopicOf(owner.Archetype))
+	}
+	url, markdown := s.figureLink(s.nameOf(ctx, owner), outID, outLabel)
+	return Inlined{ID: outID, Kind: outKind, MimeType: outMime, Label: outLabel, URL: url, Markdown: markdown}, nil
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

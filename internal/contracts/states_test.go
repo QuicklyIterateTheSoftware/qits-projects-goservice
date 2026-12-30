@@ -3,6 +3,7 @@ package contracts_test
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -1322,11 +1323,14 @@ func workInDetail(focus string) stateSetup {
 		b.page(epic, "Scope", "## In scope\n- invoices and credit notes\n- one date range per export\n\n"+
 			"## Out of scope\n- exports of payments; the bank statement covers them\n")
 		figure := ids.New().String()
-		b.sql("insert into dossier_asset (id, epic_id, kind, mime_type, label, bytes, created_at) values ($1, $2, 'IMAGE', 'image/png', 'Export data flow', $3, now())",
+		b.sql("insert into entity_attachment (id, entity_id, filename, mime_type, size, sha256, bytes, created_at, dossier_kind, dossier_label) values ($1, $2, 'Export data flow.png', 'image/png', octet_length($3::bytea), encode(sha256($3::bytea), 'hex'), $3::bytea, now(), 'IMAGE', 'Export data flow')",
 			figure, epic.id, figurePNG)
-		flowPage := b.page(epic, "Data flow", "The export reads the invoices once and streams them out:\n\n"+
-			"![Export data flow]("+testkit.PublicURL+"/projects/api/work/"+epic.qid+"/dossier-assets/"+figure+"/content)\n\n"+
-			"1. the list sends its filter\n2. the service streams the rows\n3. the browser saves the file\n")
+		flowBody := "The export reads the invoices once and streams them out:\n\n" +
+			"![Export data flow](" + testkit.PublicURL + "/projects/api/work/" + epic.qid + "/attachments/" + figure + "/content)\n\n" +
+			"1. the list sends its filter\n2. the service streams the rows\n3. the browser saves the file\n"
+		flowPage := b.page(epic, "Data flow", flowBody)
+		flowSum := sha256.Sum256([]byte(flowBody))
+		flowSHA := hex.EncodeToString(flowSum[:])
 		b.page(epic, "Rollout", "Ship the CSV export first. The PDF export follows once the accountants confirm the columns.")
 		taxes := b.epic(p, "Tax rates per country", "Bill each country at its own VAT rate.")
 		bug := b.fullTicket(p, "Invoice totals are off by one cent",
@@ -1387,7 +1391,7 @@ func workInDetail(focus string) stateSetup {
 		for name, it := range byName {
 			out[name] = it.id
 		}
-		return seeded{out, []string{tok}}
+		return seeded{out, []string{tok, flowSHA}}
 	}
 }
 

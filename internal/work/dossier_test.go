@@ -1,7 +1,9 @@
 package work_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +12,8 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/imagetype"
+	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 )
 
 func pageIDs(list any) string {
@@ -27,16 +31,31 @@ func TestDossierPages(t *testing.T) {
 	qid := epic["qualifiedId"].(string)
 	d := "/work/" + qid + "/dossier"
 	made := f.must(201, "POST", d, f.admin, map[string]any{"title": "Scope", "body": "In."})
-	if made["slug"] != "scope" || made["position"] != 0.0 || made["version"] != 0.0 {
+	if made["slug"] != "scope" || made["position"] != 0.0 || made["version"] != 0.0 ||
+		made["size"] != 3.0 || made["large"] != false || made["attachmentId"] == "" {
 		t.Fatalf("%v", made)
 	}
+	attID := made["attachmentId"].(string)
+	// Backing attachment is visible in attachments API and cannot be deleted directly (409).
+	attMeta := f.must(200, "GET", "/work/"+qid+"/attachments/"+attID, f.admin, nil)
+	if attMeta["filename"] != "scope.md" || attMeta["mimeType"] != "text/markdown" || attMeta["size"] != 3.0 {
+		t.Fatalf("backing attachment: %v", attMeta)
+	}
+	f.refused(409, "This attachment backs a dossier page; delete the dossier page instead.",
+		"DELETE", "/work/"+qid+"/attachments/"+attID, f.admin, nil)
 	f.must(201, "POST", d, f.admin, map[string]any{"title": "Scope"})
 	f.must(201, "POST", d, f.admin, map[string]any{"title": "!!!"})
 	list := f.must(200, "GET", d, f.admin, nil)["pages"]
 	if got := pageIDs(list); !strings.HasPrefix(got, "scope@0,scope-2@1,page-") {
 		t.Fatal(got)
 	}
-	if p := f.must(200, "GET", d+"/"+made["id"].(string), f.admin, nil); p["title"] != "Scope" {
+	// includeBody=false omits body while returning size, large, and attachmentId.
+	metaList := f.must(200, "GET", d+"?includeBody=false", f.admin, nil)["pages"].([]any)
+	firstMeta := metaList[0].(map[string]any)
+	if _, hasBody := firstMeta["body"]; hasBody || firstMeta["size"] != 3.0 || firstMeta["large"] != false || firstMeta["attachmentId"] != attID {
+		t.Fatalf("includeBody=false: %v", firstMeta)
+	}
+	if p := f.must(200, "GET", d+"/"+made["id"].(string), f.admin, nil); p["title"] != "Scope" || p["body"] != "In." || p["attachmentId"] != attID {
 		t.Fatalf("%v", p)
 	}
 	f.refused(404, "Dossier page not found: nope", "GET", d+"/nope", f.admin, nil)
@@ -47,8 +66,13 @@ func TestDossierPages(t *testing.T) {
 	f.refused(400, "version must be a whole number", "PUT", d+"/scope", f.admin, map[string]any{"version": "x"})
 	f.refused(400, "title is required", "PUT", d+"/scope", f.admin, map[string]any{"title": " ", "version": 0})
 	put := f.must(200, "PUT", d+"/scope", f.admin, map[string]any{"title": "Scope now", "body": "New.", "version": 0})
-	if put["version"] != 1.0 || put["slug"] != "scope" || put["title"] != "Scope now" {
+	if put["version"] != 1.0 || put["slug"] != "scope" || put["title"] != "Scope now" || put["size"] != 4.0 || put["attachmentId"] != attID {
 		t.Fatalf("%v", put)
+	}
+	// Updating body keeps attachmentId stable and updates entity_attachment in place.
+	_, rawContent := f.rawGet("/work/"+qid+"/attachments/"+attID+"/content", f.admin)
+	if string(rawContent) != "New." {
+		t.Fatalf("attachment content = %q, want New.", rawContent)
 	}
 	code, raw := f.env.Call(t, "PUT", api+d+"/scope", f.admin, map[string]any{"body": "y", "version": 0})
 	if code != 409 || keys(raw)[0] != "message" || !strings.Contains(string(raw), `"current":{"id":"`+made["id"].(string)) ||
@@ -75,10 +99,20 @@ func TestDossierPages(t *testing.T) {
 		t.Fatalf("%v", same)
 	}
 
-	// A delete closes the gap.
+	// A delete closes the gap and removes the backing attachment.
 	if out := f.must(200, "DELETE", d+"/scope", f.admin, nil); out["success"] != true {
 		t.Fatalf("%v", out)
 	}
+	if code, _ := f.call("GET", "/work/"+qid+"/attachments/"+attID, f.admin, nil); code != 404 {
+		t.Fatalf("backing attachment still present after page delete: %d", code)
+	}
+	// Large page (> 64 KiB) sets large=true.
+	bigBody := strings.Repeat("x", work.AttachmentLargeBytes+1)
+	bigPage := f.must(201, "POST", d, f.admin, map[string]any{"title": "Big", "body": bigBody})
+	if bigPage["large"] != true || int(bigPage["size"].(float64)) != len(bigBody) {
+		t.Fatalf("large page: %v", bigPage)
+	}
+	f.must(200, "DELETE", d+"/big", f.admin, nil)
 	if got := pageIDs(f.must(200, "GET", d, f.admin, nil)["pages"]); !strings.HasPrefix(got, "scope-2@0,page-") {
 		t.Fatal(got)
 	}
@@ -144,12 +178,23 @@ func TestDossierRefusals(t *testing.T) {
 	f.refused(404, "Dossier page not found: "+ep["id"].(string), "GET", d+"/"+ep["id"].(string), f.admin, nil)
 }
 
-// figures is the refinement rooms of the tests: one sketch for one epic.
-type figures struct{ epic, id, label string }
+// figures is the refinement rooms of the tests: one sketch or design for one item.
+type figures struct {
+	epic, id, label, mime string
+	data                  []byte
+}
 
-func (f *figures) Figure(_ context.Context, epicID, sourceID, _ string) (app.Figure, error) {
+func (f *figures) Figure(_ context.Context, epicID, sourceID, kind string) (app.Figure, error) {
 	if epicID == f.epic && sourceID == f.id {
-		return app.Figure{ID: f.id, MimeType: "image/png", Label: f.label, Bytes: []byte("PNG")}, nil
+		mime := f.mime
+		if mime == "" {
+			mime = "image/png"
+		}
+		data := f.data
+		if data == nil {
+			data = tinyPNG
+		}
+		return app.Figure{ID: f.id, MimeType: mime, Label: f.label, Bytes: data}, nil
 	}
 	return app.NoFigures{}.Figure(context.Background(), epicID, sourceID, "")
 }
@@ -163,7 +208,7 @@ func TestDossierFigures(t *testing.T) {
 	qid := epic["qualifiedId"].(string)
 	a := "/work/" + qid + "/dossier-assets"
 	inlined := f.must(200, "POST", a, f.admin, map[string]any{"sourceId": "sketch-1", "kind": "image"})
-	url := "https://projects.qits.example.test/projects/api/work/alpha-1/dossier-assets/sketch-1/content"
+	url := "https://projects.qits.example.test/projects/api/work/alpha-1/attachments/sketch-1/content"
 	if inlined["id"] != "sketch-1" || inlined["kind"] != "IMAGE" || inlined["url"] != url || inlined["markdown"] != `![Flow \[v2\]](`+url+")" {
 		t.Fatalf("%v", inlined)
 	}
@@ -181,24 +226,61 @@ func TestDossierFigures(t *testing.T) {
 	f.refused(404, "No refinement is open for epic "+fig.epic, "POST", a, f.admin, map[string]any{"sourceId": "s", "kind": "DESIGN"})
 	other := f.env.Idp.MintClaims(t, map[string]any{"project": "p-beta"}, "qits:agent")
 	f.refused(403, "An agent may write only the entities of its own project.", "POST", a, other, map[string]any{"sourceId": "s", "kind": "IMAGE"})
-	ticket := f.ticket("alpha", "Bug")
-	f.refused(404, "A ticket's dossier inlines no figures: "+ticket["qualifiedId"].(string), "GET",
-		"/work/"+ticket["qualifiedId"].(string)+"/dossier-assets", f.admin, nil)
 
-	// A page references the figure; the list names the page.
+	// A feature has no dossier, so dossier-assets refuses with 404.
+	feature := f.child(qid, "F", nil)
+	f.refused(404, "A feature has no dossier: "+feature["qualifiedId"].(string), "GET",
+		"/work/"+feature["qualifiedId"].(string)+"/dossier-assets", f.admin, nil)
+
+	// Tickets also support inlining and listing figures (qits-5883).
+	ticket := f.ticket("alpha", "Bug")
+	tQid := ticket["qualifiedId"].(string)
+	tFig := &figures{epic: f.idOf(ticket), id: "design-1", label: "Mockup", mime: "text/html", data: []byte("<p>hi</p>")}
+	f.env.Deps.Figures = tFig
+	tInlined := f.must(200, "POST", "/work/"+tQid+"/dossier-assets", f.admin, map[string]any{"sourceId": "design-1", "kind": "DESIGN"})
+	tURL := "https://projects.qits.example.test/projects/api/work/" + tQid + "/attachments/design-1/content"
+	if tInlined["url"] != tURL || tInlined["kind"] != "DESIGN" {
+		t.Fatalf("ticket inline: %v", tInlined)
+	}
+	// Non-raster HTML figure serves as sandboxed download via compatibility alias.
+	resHTML := get(t, f, api+"/work/"+tQid+"/dossier-assets/design-1/content")
+	htmlBody, _ := io.ReadAll(resHTML.Body)
+	resHTML.Body.Close()
+	if resHTML.StatusCode != 200 || string(htmlBody) != "<p>hi</p>" ||
+		!strings.HasPrefix(resHTML.Header.Get("Content-Disposition"), "attachment;") ||
+		resHTML.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'" ||
+		resHTML.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("HTML figure alias: %d %v %s", resHTML.StatusCode, resHTML.Header, htmlBody)
+	}
+	// Restore epic figures fake.
+	f.env.Deps.Figures = fig
+
+	// Upload a regular attachment to the epic and link both the figure and the regular attachment.
+	regAtt := f.must(201, "POST", "/work/"+qid+"/attachments", f.admin, map[string]any{
+		"filename": "notes.txt", "mimeType": "text/plain",
+		"dataBase64": base64.StdEncoding.EncodeToString([]byte("keep me")),
+	})
+	regID := regAtt["id"].(string)
+	regURL := "/projects/api/work/" + qid + "/attachments/" + regID + "/content"
+
+	// A page references the figure and the regular attachment; the list names the page.
 	d := "/work/" + qid + "/dossier"
-	page := f.must(201, "POST", d, f.admin, map[string]any{"title": "Flow", "body": "![f](" + url + ") ![g](/epics/other/dossier-assets/sketch-1/content) ![h](/epics/" + fig.epic + "/dossier-assets/ghost/content)"})
+	page := f.must(201, "POST", d, f.admin, map[string]any{
+		"title": "Flow",
+		"body":  "![f](" + url + ") ![g](/epics/other/dossier-assets/sketch-1/content) ![h](/epics/" + fig.epic + "/dossier-assets/ghost/content) [notes](" + regURL + ")",
+	})
 	list := f.must(200, "GET", a, f.admin, nil)["assets"].([]any)
 	if len(list) != 1 || fmt.Sprint(list[0].(map[string]any)["pageIds"]) != "["+page["id"].(string)+"]" {
 		t.Fatalf("%v", list)
 	}
-	// The content, sandboxed.
+	// The content via compatibility alias, sandboxed inline for raster PNG.
 	res := get(t, f, api+a+"/sketch-1/content")
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if res.StatusCode != 200 || string(body) != "PNG" || res.Header.Get("Content-Type") != "image/png" ||
-		res.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" ||
-		res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Cache-Control") != "private, max-age=3600" {
+	if res.StatusCode != 200 || !bytes.Equal(body, tinyPNG) || res.Header.Get("Content-Type") != "image/png" ||
+		res.Header.Get("Content-Security-Policy") != imagetype.SandboxCSP ||
+		res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Cache-Control") != "private, max-age=300" ||
+		!strings.HasPrefix(res.Header.Get("Content-Disposition"), "inline;") {
 		t.Fatalf("%d %v %s", res.StatusCode, res.Header, body)
 	}
 	f.refused(404, "No such figure: nope", "GET", a+"/nope/content", f.admin, nil)
@@ -226,11 +308,14 @@ func TestDossierFigures(t *testing.T) {
 	}
 	f.refused(404, "No such figure: sketch-1", "GET", "/work/"+second["qualifiedId"].(string)+"/dossier-assets/sketch-1/content", f.admin, nil)
 
-	// Rewriting the body without the reference deletes the figure, although the borrowed page
-	// still names it: that page never pinned it.
+	// Rewriting the body without the references deletes the inlined figure,
+	// while the regular attachment (dossier_kind IS NULL) is NEVER auto-deleted.
 	f.must(200, "PUT", d+"/flow", f.admin, map[string]any{"body": "gone", "version": 0})
 	if list := f.must(200, "GET", a, f.admin, nil)["assets"].([]any); len(list) != 0 {
 		t.Fatalf("a borrowed reference pins the figure: %v", list)
+	}
+	if kept := f.must(200, "GET", "/work/"+qid+"/attachments/"+regID, f.admin, nil); kept["filename"] != "notes.txt" {
+		t.Fatalf("regular attachment was auto-deleted: %v", kept)
 	}
 	f.must(200, "DELETE", d2+"/borrowed", f.admin, nil)
 }

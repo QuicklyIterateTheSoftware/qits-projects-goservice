@@ -57,8 +57,9 @@ var entityDocs = entitydocs.Options{
 		// dossiers
 		"dossier_page": entitydocs.Domain("listWorkDossier", "getWorkDossierPage", "createWorkDossierPage",
 			"putWorkDossierPage", "moveWorkDossierPage", "deleteWorkDossierPage"),
-		"dossier_asset":      entitydocs.Domain("listWorkDossierAssets", "getWorkDossierAssetContent", "inlineWorkDossierAsset"),
-		"dossier_page_asset": entitydocs.Domain("listWorkDossierAssets"),
+		"dossier_asset":           entitydocs.Domain("listWorkDossierAssets", "getWorkDossierAssetContent", "inlineWorkDossierAsset"),
+		"dossier_page_asset":      entitydocs.Domain("listWorkDossierAssets"),
+		"dossier_page_attachment": entitydocs.Domain("listWorkDossierAssets"),
 		// the image store
 		"image": entitydocs.Domain("addImage", "getImage", "getImageContent", "deleteImage"),
 		// agent configuration

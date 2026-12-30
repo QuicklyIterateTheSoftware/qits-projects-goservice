@@ -763,7 +763,7 @@ components:
       - FAILED
     DossierPageDto:
       type: object
-      required: [id, slug, title, position, body, version, createdAt, updatedAt]
+      required: [id, slug, title, position, size, large, attachmentId, version, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -775,6 +775,13 @@ components:
           type: integer
           format: int32
         body:
+          type: string
+        size:
+          type: integer
+          format: int32
+        large:
+          type: boolean
+        attachmentId:
           type: string
         version:
           type: integer
@@ -10329,7 +10336,7 @@ paths:
         summary: "Delete a file attachment from a work item."
         notes:
         - "Only the uploader, the item's holder, qits:admin, or qits:admin-agent may delete an attachment."
-        - "Refusals: 403 not permitted, 404 no such work item or attachment."
+        - "Refusals: 403 not permitted, 404 no such work item or attachment, 409 the attachment backs a dossier page (delete the dossier page instead)."
         examples:
         - "qits work attachments delete --entity qits-100 --attachment <attachmentId>"
         args:
@@ -10361,6 +10368,12 @@ paths:
                 $ref: "#/components/schemas/Refusal"
         "404":
           description: "No such work item or attachment, or one of a project the caller is not bound to"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "The attachment backs a dossier page; delete the dossier page instead"
           content:
             application/json:
               schema:
@@ -11484,27 +11497,11 @@ paths:
   /projects/api/work/{qualifiedId}/dossier:
     get:
       summary: Read a work entity's dossier
-      description: "The dossier pages of an epic or a ticket in position order, bodies\
-        \ included; empty, never 404, for an entity that has a dossier. The path names\
-        \ the entity by qualified id (<projectSlug>-<n>) or UUID."
+      description: "The dossier pages of an epic or a ticket in position order; empty, never 404,\
+        \ for an entity that has a dossier. Pass includeBody=false to omit Markdown bodies and\
+        \ read only metadata and sizes (default true). The path names the entity by qualified id\
+        \ (<projectSlug>-<n>) or UUID."
       operationId: listWorkDossier
-      x-qits-action:
-        version: 1
-        command: work dossier list
-        summary: "List the pages of an epic's or a ticket's dossier in reading order: position, slug,
-          title, version and when it last changed."
-        notes:
-        - "Read this before you add a page, so the new page does not repeat one that is there."
-        - "-o json includes each page's Markdown body."
-        - "Refusals: 404 an item it does not know or one with no dossier."
-        examples:
-        - "qits work --entity qits-100 dossier list"
-        - "qits work dossier list --entity qits-100 -o json"
-        args:
-          qualifiedId: { option: --entity }
-        output:
-          rows: pages
-          columns: [position, slug, title, version, updatedAt]
       parameters:
       - name: qualifiedId
         description: "The work item: its qualified id (qits-100) or its id."
@@ -11512,6 +11509,13 @@ paths:
         required: true
         schema:
           type: string
+      - name: includeBody
+        description: "When false, omits each page's Markdown body and reads only metadata and sizes. Defaults to true."
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
       responses:
         "200":
           description: The pages
@@ -11619,14 +11623,14 @@ paths:
       x-qits-action:
         version: 1
         command: work dossier assets
-        summary: "List the figures an epic's dossier shows, by label: id, kind, label, how many pages name
+        summary: "List the figures an epic's or a ticket's dossier shows, by label: id, kind, label, how many pages name
           it, when it was inlined and its Markdown line."
         notes:
-        - "`qits work dossier inline` adds one. -o json adds its type, its URL and the ids of the
+        - "`qits work dossier inline` adds one. -o json adds its type, its URL (served at `/attachments/{id}/content`) and the ids of the
           pages that name it."
         - "The URL, which the Markdown line holds too, answers the figure's bytes to your bearer: `curl
           -H \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <url>`."
-        - "Refusals: 404 an item that is not an epic."
+        - "Refusals: 404 an item with no dossier (not an epic or ticket)."
         examples:
         - "qits work --entity qits-100 dossier assets"
         - "qits work dossier assets --entity qits-100 -o json"
@@ -11668,30 +11672,30 @@ paths:
         - qits:desk-admin
         - qits:agent
     post:
-      summary: Copy a figure of the refinement into an epic's dossier
-      description: "Copies a sketch or a design of the epic's own refinement in, keeping\
-        \ its id, and answers the markdown line to paste. Inlining the same figure\
-        \ again answers the same line. The path names the epic by qualified id (<projectSlug>-<n>)\
-        \ or UUID."
+      summary: Copy a figure of the refinement into an epic's or ticket's dossier
+      description: "Copies a sketch or a design of the work item's own refinement into its attachment\
+        \ store, keeping its id, and answers the markdown line to paste (pointing at\
+        \ /attachments/{id}/content). Inlining the same figure again answers the same line. The path\
+        \ names the epic or ticket by qualified id (<projectSlug>-<n>) or UUID."
       operationId: inlineWorkDossierAsset
       x-qits-action:
         version: 1
         command: work dossier inline
-        summary: "Copy a sketch or a design of an epic's refinement into the epic's dossier, and print the
+        summary: "Copy a sketch or a design of an epic's or ticket's refinement into its dossier, and print the
           exact Markdown line to paste into a page."
         notes:
         - "IMAGE is a sketch from the refinement's Sketch tab, DESIGN a design (`qits work design
-          list`). The line renders as a picture or as a framed document. The copy keeps rendering
-          after the refinement is gone, and inlining the same figure again gives the same line, not
-          a second copy."
+          list`). The line renders as a picture or as a framed document and serves from
+          `/attachments/{id}/content`. The copy keeps rendering after the refinement is gone, and
+          inlining the same figure again gives the same line, not a second copy."
         - "Never write a figure URL by hand: it ends up naming something that does not exist or
-          belongs to another epic, and the page shows it broken."
+          belongs to another item, and the page shows it broken."
         - "The table prints the Markdown line alone; -o json prints the figure's id, kind, label and
           URL too."
         - "The address in the line answers the figure's bytes to your bearer: `curl -H
           \"Authorization: Bearer $QITS_TOKEN\" -o figure.png <address>`."
-        - "Refusals: 403 another project, 404 an item that is not an epic or no such figure in its
-          refinement."
+        - "Refusals: 403 another project, 404 an item with no dossier or no such figure in its
+          refinement, 413 attachment quota exceeded."
         examples:
         - "qits work --entity qits-100 dossier inline --source 6f1c0e2a-... --kind design"
         args:
@@ -11770,8 +11774,9 @@ paths:
   /projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content:
     get:
       summary: "The bytes of one figure a work entity's dossier inlines, sandboxed"
-      description: "Served under the row's own mime type with Content-Security-Policy:\
-        \ sandbox, X-Content-Type-Options: nosniff and private caching, on every response."
+      description: "Compatibility alias serving an inlined figure from entity_attachment with safe\
+        \ headers: sniffed raster images inline under sandbox CSP, non-raster/HTML as sandboxed\
+        \ downloads with X-Content-Type-Options: nosniff."
       operationId: getWorkDossierAssetContent
       x-qits-raw: "a figure, under its own type"
       parameters:
@@ -11962,8 +11967,8 @@ paths:
         summary: "Delete a dossier page. The pages after it close the gap."
         notes:
         - "Deleting somebody's page is not a way to disagree with it: rewrite the part that is
-          wrong, and delete only what you added and no longer mean. On an epic, a figure no other
-          page shows goes with it."
+          wrong, and delete only what you added and no longer mean. An inlined figure no other
+          page shows goes with it; regular attachments linked in the page are kept."
         - "Refusals: 403 another project, 404 no such item or page, 409 an epic past REPORTED."
         examples:
         - "qits work --entity qits-100 dossier delete --page old-notes"
@@ -12714,6 +12719,8 @@ x-qits-action-groups:
       designs."
     - "Reading takes qits:admin or qits:agent. Writing takes qits:admin, qits:admin-agent or
       qits:desk-admin; an agent with qits:agent alone is refused (HTTP 403)."
+x-qits-action-breaks:
+  work dossier list: Handwritten in qits-platform-access-monorepo so it calls ?includeBody=false and prints sizes with [large] hints (qits-5883).
 x-qits-subtrees:
   /projects/api/work/{segment4}/{segment5}/{segment6}/{segment7}:
     get:

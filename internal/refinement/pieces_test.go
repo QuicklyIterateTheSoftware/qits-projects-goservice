@@ -252,7 +252,7 @@ func TestAFigureAPageNamesStaysInUse(t *testing.T) {
 	f.must(201, "POST", item+"/dossier", f.admin, map[string]any{"title": "One", "body": "/epics/e/dossier-assets/" + design + "/content"})
 	f.must(201, "POST", item+"/dossier", f.admin,
 		map[string]any{"title": "Two", "body": "https://projects.example.test/projects/api" + item + "/dossier-assets/" + design + "/content"})
-	if _, err := f.env.Deps.DB.Exec(bg, "delete from dossier_page_asset using dossier_page where page_id = id and slug = 'two'"); err != nil {
+	if _, err := f.env.Deps.DB.Exec(bg, "delete from dossier_page_attachment using dossier_page where page_id = id and slug = 'two'"); err != nil {
 		t.Fatal(err)
 	}
 	inUse := func() any {

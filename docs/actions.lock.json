@@ -707,17 +707,6 @@
         }
       ]
     },
-    "work dossier list": {
-      "args": [
-        {
-          "names": [
-            "--entity"
-          ],
-          "type": "string",
-          "required": true
-        }
-      ]
-    },
     "work dossier move": {
       "args": [
         {
