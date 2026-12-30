@@ -90,8 +90,8 @@ type Deps struct {
 	// Deployments reads the deployments that wait for a start; nil is
 	// NoDeployments, which cannot say.
 	Deployments Deployments
-	// Targets reads qits-system's targets; nil is NoTargets, which cannot
-	// say.
+	// Nodes reads the nodes control service's nodes; nil is NoNodes, which
+	// cannot say.
 	Nodes Nodes
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.

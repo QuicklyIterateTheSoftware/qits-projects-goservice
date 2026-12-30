@@ -230,7 +230,9 @@ func TestHostileTextsStayQuoted(t *testing.T) {
 			f.on("ReleaseRequestStateChanged", stateChanged("p1", "FAILED", v, "main", v, "ticket/qits-99"))
 			f.on("ReleaseRequestStalled", stalled("p1", "PENDING", v))
 			f.on("AgentWaitClosed", map[string]any{"agentId": "agent-1", "projectId": "p1", "waitId": "w-1", "state": "BROKEN", "label": v, "reason": "gone"})
-			f.on("TargetMaintenanceStarted", maintenanceStarted(v, "2026-12-08T18:00:00Z", "2026-12-08T10:00:00Z"))
+			during := nodeMaintenance("2026-12-08T18:00:00Z", "alice")
+			during["reason"] = v
+			f.on("NodeMaintenanceStarted", during)
 
 			title, reason, name, author := clean(v, 80), clean(v, 300), clean(v, 100), clean(stored, 100)
 			want := map[string][]string{
@@ -243,7 +245,7 @@ func TestHostileTextsStayQuoted(t *testing.T) {
 				"Failed: qits-rr-9 (FAILED: @; no agent owns @, ticket/qits-99)":   {reason, name},
 				"Stopped moving: qits-rr-11 (PENDING for 2h 5m: @)":                {reason},
 				"Wait of an agent broke: agent agent-1, @: gone":                   {reason},
-				"Target ws-proof entered maintenance until 18:00Z (@; ad hoc by alice; running leases drain): being offline until then is not an outage": {reason},
+				"Node ws-proof entered maintenance until 18:00Z (@; by alice; its containers are stopped): being offline until then is not an outage": {reason},
 			}
 			for _, line := range strings.Split(f.message(), "\n") {
 				if strings.HasPrefix(line, "Slots: ") {
@@ -376,13 +378,11 @@ func TestUserNamesMatchingAgentPhrasingsStayQuoted(t *testing.T) {
 				"threadId": "thread-a", "commentId": "c-3", "mentions": []string{"desk"}})
 			f.on("ReleaseRequestStateChanged", stateChanged("p1", "FAILED", "red", "main", name))
 
-			started := maintenanceStarted("upgrade", "2026-12-08T18:00:00Z", "2026-12-08T10:00:00Z")
-			started["startedBy"] = name
-			f.on("TargetMaintenanceStarted", started)
+			f.on("NodeMaintenanceStarted", nodeMaintenance("2026-12-08T18:00:00Z", name))
 
-			ended := maintenanceEnded(name, "2026-12-08T10:30:00Z")
-			ended["targetId"], ended["targetName"] = "0b5e0000-0000-4000-8000-000000000002", "ws-other"
-			f.on("TargetMaintenanceEnded", ended)
+			ended := nodeMaintenanceOver(name)
+			ended["nodeId"], ended["nodeName"] = "0b5e0000-0000-4000-8000-000000000002", "ws-other"
+			f.on("NodeMaintenanceEnded", ended)
 
 			q := `"` + name + `"`
 			got := f.message()
@@ -392,8 +392,8 @@ func TestUserNamesMatchingAgentPhrasingsStayQuoted(t *testing.T) {
 				`- Comment to @desk: qits-4, from ` + q,
 				`- Review comment to @desk: qits-rr-6, thread thread-a, from ` + q,
 				`- Failed: qits-rr-9 (FAILED: "red"; no agent owns ` + q + `)`,
-				`- Target ws-proof entered maintenance until 18:00Z ("upgrade"; ad hoc by ` + q + `; running leases drain): being offline until then is not an outage`,
-				`- Target ws-other left maintenance (ended by ` + q + `)`,
+				`- Node ws-proof entered maintenance until 18:00Z ("kernel upgrade"; by ` + q + `; its containers are stopped): being offline until then is not an outage`,
+				`- Node ws-other left maintenance (ended by ` + q + `)`,
 			} {
 				has(t, got, want)
 			}

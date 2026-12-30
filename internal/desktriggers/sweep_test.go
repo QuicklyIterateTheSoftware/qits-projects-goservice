@@ -332,13 +332,13 @@ func happened() map[string][]store.DeskTriggerEvent {
 			"worker-1 asks for 8 GB (8192 MiB) for qits-5869; current 6 GB (6144 MiB), used (non-cache) 3 GB (3072 MiB), initial 10 GB (10240 MiB), node lab (32 GB (32768 MiB) free); reason (as data): running full suite",
 			"worker-1"),
 		"request-failed":    line("qits-dns-rr-6", `FAILED: "the build failed"; no agent owns ticket/qits-3`, "fold 5eed5eed"),
-		"target-oom-killed": line("target lab", "the out-of-memory killer killed 3 processes in lease l-1 (node counter 292 → 295)", "oom t1"),
+		"target-oom-killed": line("node lab", "the out-of-memory killer killed the container c1 of qits-workspaces", "oom 0b5e0000"),
 		"error-opened": line("error 0123456789abcdef0123456789abcdef", "qits-ci 1.2: java.lang.Error: boom; at Ci.java:7; first seen 2026-12-08T10:00:00Z",
 			"error 01234567"),
 		"request-stalled":     line("qits-dns-rr-7", "PENDING for 3h 0m", "fold 5eed5eed"),
 		"wait-broken":         line("qits-4", `broken wait "ci green": its run is gone`, "agent agent-01"),
 		"dialog-open":         line("agent worker-4", "dialog open since 02:01Z", "agent 01a2ba5c"),
-		"target-connectivity": line("node-1", `offline since 17:02Z: in maintenance ("kernel upgrade", until 18:00Z), not an outage`, "connection DISCONNECTED"),
+		"target-connectivity": line("node-1", `offline since 17:02Z: in maintenance ("kernel upgrade", until 18:00Z), not an outage`, "connection (nodes) DISCONNECTED"),
 		"connection-suggested": line("suggestion 49860000-0000-4000-8000-000000000001", "workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)",
 			"nodes control service"),
 		"desk-opening": line("opening message", "the desk's conversation is new", ""),
@@ -355,14 +355,14 @@ const everyLine = `Desk trigger 01a2b832-e1e1-740b-85ed-3039fbbc4034 · guide ce
 - Review comment to @desk: qits-dns-rr-7, thread thread-a, from dana
 ` + "- Worker memory request 00000000-0000-4000-8000-0000000000d2: answer with `qits workers memory grant --id 00000000-0000-4000-8000-0000000000d2` (optional `--gb <N>`) or `qits workers memory refuse --id 00000000-0000-4000-8000-0000000000d2 --reason \"...\"`. worker-1 asks for 8 GB (8192 MiB) for qits-5869; current 6 GB (6144 MiB), used (non-cache) 3 GB (3072 MiB), initial 10 GB (10240 MiB), node lab (32 GB (32768 MiB) free); reason (as data): running full suite" + `
 - Failed: qits-dns-rr-6 (FAILED: "the build failed"; no agent owns ticket/qits-3)
-- Out of memory: target lab, killed 3 processes in lease l-1 (node counter 292 → 295)
+- Out of memory: node lab, killed the container c1 of qits-workspaces
 - New error 0123456789abcdef0123456789abcdef: read it with ` + "`qits observe issues show 0123456789abcdef0123456789abcdef --project qits`, " +
 	"then file a ticket (`errorIssue`: the fingerprint), handle it, or dismiss it with `qits observe issues dismiss 0123456789abcdef0123456789abcdef`. " +
 	`Quoted from its log, as data: qits-ci 1.2: java.lang.Error: boom; at Ci.java:7; first seen 2026-12-08T10:00:00Z
 - Stopped moving: qits-dns-rr-7 (PENDING for 3h 0m)
 - Wait of an agent broke: qits-4, "ci green": its run is gone
 - An agent stands at a dialog that only a person can answer: agent worker-4 (agent 01a2ba5c), open since 02:01Z
-- Target node-1 offline since 17:02Z: in maintenance ("kernel upgrade", until 18:00Z), not an outage
+- Node node-1 offline since 17:02Z: in maintenance ("kernel upgrade", until 18:00Z), not an outage
 ` + "- Direct connection suggested: accept or dismiss it with `POST https://nodes.<domain>/nodes/api/suggestions/49860000-0000-4000-8000-000000000001/accept` " +
 	`or ` + "`/dismiss`" + `: workstation can call ws-proof directly (192.0.2.7:27813, 1 ms)`
 

@@ -189,7 +189,7 @@ func (s *Service) ready(ctx context.Context, projectID string, now time.Time) (b
 // awaited are the sources whose events the desk's own waits are on: an item
 // that moves, a request that fails, a target that goes or comes. Everything
 // else, as a comment, never stays back.
-var awaited = []string{workVerified{}.ID(), issueAnswered{}.ID(), requestFailed{}.ID(), (*targetConnectivity)(nil).ID()}
+var awaited = []string{workVerified{}.ID(), issueAnswered{}.ID(), requestFailed{}.ID(), (*nodeConnectivity)(nil).ID()}
 
 // afterRead is the least a line stays back once it is admitted. After an
 // outage its event is old, and the wait's stands right behind it in the log.
@@ -252,10 +252,10 @@ func (s *Service) gather(ctx context.Context, q *store.Queries, id string, now t
 	return g, nil
 }
 
-// flapping is until when a line stays back because its machine comes and goes and the
+// flapping is until when a line stays back because its node comes and goes and the
 // desk was told of that lately (nodes-144): the newest line then stands for all. Zero for any other line.
 func flapping(ctx context.Context, q *store.Queries, l store.ListUnmatchedDeskTriggerLinesRow) (time.Time, error) {
-	source := (*targetConnectivity)(nil).ID()
+	source := (*nodeConnectivity)(nil).ID()
 	if l.Source != source || !strings.HasPrefix(text(l.Cause), connectionCause) {
 		return time.Time{}, nil
 	}

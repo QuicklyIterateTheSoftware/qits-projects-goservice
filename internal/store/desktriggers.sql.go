@@ -191,38 +191,6 @@ func (q *Queries) CountDeskTriggerLinesOfRef(ctx context.Context, arg CountDeskT
 	return count, err
 }
 
-const countDeskTriggerLinesOfRefBetween = `-- name: CountDeskTriggerLinesOfRefBetween :one
-select count(*) from desk_trigger_event
-where source = $1 and (item_ref = $2
-        or item_id = $3::text and starts_with(item_ref, $4))
-    and occurred_at between $5 and $6
-`
-
-type CountDeskTriggerLinesOfRefBetweenParams struct {
-	Source  string
-	ItemRef string
-	ItemID  string
-	Kind    string
-	After   time.Time
-	Before  time.Time
-}
-
-// How many of the source's lines name the item, or have its id and are of that
-// kind, for events of that time.
-func (q *Queries) CountDeskTriggerLinesOfRefBetween(ctx context.Context, arg CountDeskTriggerLinesOfRefBetweenParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countDeskTriggerLinesOfRefBetween,
-		arg.Source,
-		arg.ItemRef,
-		arg.ItemID,
-		arg.Kind,
-		arg.After,
-		arg.Before,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteDeskTriggerWindow = `-- name: DeleteDeskTriggerWindow :exec
 delete from desk_trigger_window where id = $1
 `
@@ -373,33 +341,25 @@ func (q *Queries) LastDeskTriggerTaken(ctx context.Context, projectID string) (L
 
 const latestDeskTriggerLineOfItem = `-- name: LatestDeskTriggerLineOfItem :one
 select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id, shown_ref, shown_project_id, shown_label from desk_trigger_event
-where source = $1 and starts_with(cause, $2::text) and (item_id = $3
-        or item_ref = $4 and starts_with(cause, $5::text) = $6::boolean)
-    and occurred_at < $7
+where source = $1 and item_id = $2 and starts_with(cause, $3::text)
+    and occurred_at < $4
 order by occurred_at desc, admitted_at desc limit 1
 `
 
 type LatestDeskTriggerLineOfItemParams struct {
-	Source     string
-	Cause      string
-	ItemID     *string
-	ItemRef    string
-	NodesCause string
-	OfNodes    bool
-	Before     time.Time
+	Source string
+	ItemID *string
+	Cause  string
+	Before time.Time
 }
 
-// The newest line of the source whose cause starts with that, admitted for an event
-// older than before, in any window: one that carries the item id, or its name when the
-// cause says as asked that the nodes control service said it, or that it did not.
+// The newest line of the source about the item whose cause starts with that, admitted
+// for an event older than before, in any window.
 func (q *Queries) LatestDeskTriggerLineOfItem(ctx context.Context, arg LatestDeskTriggerLineOfItemParams) (DeskTriggerEvent, error) {
 	row := q.db.QueryRow(ctx, latestDeskTriggerLineOfItem,
 		arg.Source,
-		arg.Cause,
 		arg.ItemID,
-		arg.ItemRef,
-		arg.NodesCause,
-		arg.OfNodes,
+		arg.Cause,
 		arg.Before,
 	)
 	var i DeskTriggerEvent

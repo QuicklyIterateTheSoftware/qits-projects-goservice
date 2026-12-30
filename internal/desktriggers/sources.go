@@ -673,37 +673,18 @@ func (dialogOpen) Render(events []store.DeskTriggerEvent) []string {
 	})
 }
 
-// oomKilled: a machine lost processes to the out-of-memory killer. Of
-// qits-system's TargetOomKilled one trigger per project whose lease was on it
-// (Java TargetOomKilledSource), of the nodes control service's
-// NodeContainerOomKilled one (nodes-144). The desk hears of a kill from one of them.
+// oomKilled: a container or a service on a node was killed for memory: the nodes
+// control service's NodeContainerOomKilled (nodes-144). The source keeps the id
+// it had with qits-system's targets, under which its lines are stored.
 type oomKilled struct{ news }
 
 func (oomKilled) ID() string      { return "target-oom-killed" }
 func (oomKilled) Order() int      { return 45 }
-func (oomKilled) Names() []string { return []string{nameTargetOomKilled, NameNodeContainerOomKilled} }
+func (oomKilled) Names() []string { return []string{NameNodeContainerOomKilled} }
 
-// The events that a process was killed for memory: qits-system's of a machine, and
-// the nodes control service's of a container or a service on it (nodes-144).
-const (
-	nameTargetOomKilled        = "TargetOomKilled"
-	NameNodeContainerOomKilled = "NodeContainerOomKilled"
-)
-
-// oomApart is how far apart the two services may tell of the same kill.
-// qits-system's runner counts the kills about once a minute.
-const oomApart = 3 * time.Minute
-
-type targetOomKilled struct {
-	TargetID       string   `json:"targetId"`
-	TargetName     string   `json:"targetName"`
-	NodeOomKills   *int64   `json:"nodeOomKills"`
-	KernelOomKills *int64   `json:"kernelOomKills"`
-	Delta          *int64   `json:"delta"`
-	ProjectIDs     []string `json:"projectIds"`
-	LeaseIDs       []string `json:"leaseIds"`
-	OccurredAt     string   `json:"occurredAt"`
-}
+// NameNodeContainerOomKilled is the nodes control service's event that a container
+// or a service was killed for memory (nodes-144).
+const NameNodeContainerOomKilled = "NodeContainerOomKilled"
 
 type nodeContainerOomKilled struct {
 	NodeID      string `json:"nodeId"`
@@ -718,10 +699,9 @@ type nodeContainerOomKilled struct {
 	KilledAt    string `json:"killedAt"`
 }
 
-// ofNode is the line of the nodes control service's event, about the platform's
-// own project: it names what was killed, and no project. None when qits-system
-// has told of a kill on the machine at that time.
-func (o oomKilled) ofNode(ctx context.Context, q *store.Queries, f eventstream.Frame) ([]Trigger, error) {
+// Qualify answers one line about the platform's own project: the event names what
+// was killed, and no project.
+func (o oomKilled) Qualify(ctx context.Context, q *store.Queries, _ string, f eventstream.Frame) ([]Trigger, error) {
 	var k nodeContainerOomKilled
 	if err := f.Decode(&k); err != nil {
 		return nil, err
@@ -738,10 +718,6 @@ func (o oomKilled) ofNode(ctx context.Context, q *store.Queries, f eventstream.F
 		return nil, err
 	}
 	at := occurred(k.KilledAt, f)
-	told, err := o.around(ctx, q, "target ", name, k.NodeID, at)
-	if err != nil || told > 0 {
-		return nil, err
-	}
 	p, err := deskProject(ctx, q)
 	if err != nil || p == nil {
 		return nil, err
@@ -768,97 +744,6 @@ func (o oomKilled) ofNode(ctx context.Context, q *store.Queries, f eventstream.F
 	}
 	return []Trigger{{ProjectID: p.ID, ItemRef: "node " + name, ItemID: strings.TrimSpace(k.NodeID), Cause: "oom " + id8(strings.TrimSpace(k.NodeID)), Label: label,
 		EventID: nameUUID(o.ID() + "|" + id + "|" + p.ID), OccurredAt: at}}, nil
-}
-
-// around counts the lines of a kind ("target " or "node ") about the machine of that name or id, for events of about that time.
-func (o oomKilled) around(ctx context.Context, q *store.Queries, kind, name, id string, at time.Time) (int64, error) {
-	return q.CountDeskTriggerLinesOfRefBetween(ctx, store.CountDeskTriggerLinesOfRefBetweenParams{Source: o.ID(),
-		ItemRef: kind + strings.TrimSpace(name), ItemID: strings.TrimSpace(id), Kind: kind, After: at.Add(-oomApart), Before: at.Add(oomApart)})
-}
-
-func (o oomKilled) Qualify(ctx context.Context, q *store.Queries, event string, f eventstream.Frame) ([]Trigger, error) {
-	if event == NameNodeContainerOomKilled {
-		return o.ofNode(ctx, q, f)
-	}
-	var k targetOomKilled
-	if err := f.Decode(&k); err != nil {
-		return nil, err
-	}
-	if len(k.ProjectIDs) == 0 || (blank(k.TargetID) && blank(k.TargetName)) || k.Delta == nil || *k.Delta < 1 {
-		return nil, nil
-	}
-	id, err := eventID(f)
-	if err != nil {
-		return nil, err
-	}
-	ref, cause := "target "+k.TargetName, "oom "+id8(k.TargetID)
-	if blank(k.TargetName) {
-		ref = "target " + k.TargetID
-	}
-	if blank(k.TargetID) {
-		cause = "oom " + id8(k.TargetName)
-	}
-	at := occurred(k.OccurredAt, f)
-	// The nodes control service tells of each container; what it told of already
-	// is left out, more kills than those are not.
-	told, err := o.around(ctx, q, "node ", k.TargetName, k.TargetID, at)
-	if err != nil || told >= *k.Delta {
-		return nil, err
-	}
-	var out []Trigger
-	var seen []string
-	for _, named := range k.ProjectIDs {
-		if blank(named) {
-			continue
-		}
-		pid := named
-		p, err := project(ctx, q, named)
-		if err != nil {
-			return nil, err
-		}
-		if p != nil {
-			pid = p.ID
-		}
-		if slices.Contains(seen, pid) {
-			continue
-		}
-		seen = append(seen, pid)
-		out = append(out, Trigger{ProjectID: pid, ItemRef: ref, ItemID: k.TargetID, Cause: cause, Label: oomLabel(k),
-			EventID: nameUUID(o.ID() + "|" + id + "|" + pid), OccurredAt: at})
-	}
-	return out, nil
-}
-
-// oomLabel is "the out-of-memory killer killed 3 processes in lease
-// 01a2624f-… (node counter 292 → 295)". The leases are the ones qits-system's
-// inventory credited with the kill (qits-3739); with none, or a payload from
-// before the field, the text names none.
-func oomLabel(k targetOomKilled) string {
-	what := fmt.Sprintf("the out-of-memory killer killed %d process", *k.Delta)
-	if *k.Delta != 1 {
-		what += "es"
-	}
-	var leases []string
-	for _, l := range k.LeaseIDs {
-		if l = strings.TrimSpace(l); l != "" && !slices.Contains(leases, l) {
-			leases = append(leases, l)
-		}
-	}
-	switch len(leases) {
-	case 0:
-	case 1:
-		what += " in lease " + leases[0]
-	default:
-		what += " in leases " + strings.Join(leases, ", ")
-	}
-	counter, which := k.NodeOomKills, "node counter"
-	if counter == nil {
-		counter, which = k.KernelOomKills, "kernel counter"
-	}
-	if counter == nil {
-		return what
-	}
-	return fmt.Sprintf("%s (%s %d → %d)", what, which, *counter-*k.Delta, *counter)
 }
 
 func (oomKilled) Render(events []store.DeskTriggerEvent) []string {

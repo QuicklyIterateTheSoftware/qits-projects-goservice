@@ -148,7 +148,7 @@ func New(d *app.Deps) *Service {
 		Gather: DefaultGather}
 	s.Sources = sorted([]Source{waitClosed{d: d}, deskOpening{}, workVerified{}, issueAnswered{}, deskMentioned{},
 		reviewMentioned{names: func(ctx context.Context, principal string) string { return d.Assignees.UserName(ctx, principal) }}, workerMemoryRequested{}, oomKilled{},
-		errorOpened{}, waitBroken{}, dialogOpen{}, newTargetConnectivity(d), connectionSuggested{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
+		errorOpened{}, waitBroken{}, dialogOpen{}, newNodeConnectivity(d), connectionSuggested{d: d}, approvalNeeded{d: d}, requestFailed{d: d},
 		requestStalled{d: d}})
 	return s
 }

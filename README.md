@@ -331,34 +331,25 @@ conversation, whichever harness runs before and after.
 - `GET .../front-desk/conversation` has all that the page `/desk` shows: `harness`, `state`, `startRefusal`,
   `nextHarness` with `nextHarnessChosen` and `nextHarnessRefusal`, `harnesses`, and in `request` also `forced` and `ended`.
 
-**Two services tell of the machines** (nodes-144): qits-system by its targets, the nodes control service by its
-nodes, until qits-system is gone. A target and a node are the same machine when they have the same id or the same name. Either
-service may be there alone, and the desk hears each thing once:
+**The nodes control service tells of the machines** (nodes-144, and since qits-6007 alone; the sources keep their ids
+`target-connectivity` and `target-oom-killed`, under which their lines are stored):
 
-- A machine is offline while either says so; only a change of that is a line. The nodes control service says it
-  after some minutes without contact, and its line gives the time of the last contact.
-- A word of qits-system about a machine stands against a newer one of the nodes control service for 10 minutes. After that the newer
-  one holds, as qits-system or its runner may be gone. A node that called again after the desk was told that it is offline, and is lost once more, is always news.
-- Two nodes, or two targets, are never the same machine, also when one takes over the name of the other.
-- **A machine that comes and goes**, as a laptop that wakes and sleeps: it is told at once that it went and that it is
-  back. From the third change within 30 minutes on, the newest one waits until 30 minutes after the last message about the machine, and says
+- A node is lost after some minutes without contact. The line gives the time of the last contact. A node that called
+  again long after the desk was told that it is offline, and is lost once more, is always news.
+- Two nodes are never the same machine, also when one takes over the name of the other.
+- **A node that comes and goes**, as a laptop that wakes and sleeps: it is told at once that it went and that it is
+  back. From the third change within 30 minutes on, the newest one waits until 30 minutes after the last message about the node, and says
   how often it changed within an hour. A wait of the desk that matches the event is told at once.
-- A maintenance that starts while the other service has one is a line only when it ends more than 2 minutes later. The
-  end is a line when neither has one any more.
-- A kill for memory that both tell of within 3 minutes is one line. The one of the nodes control service names the
-  container or service; it is about the platform's own project, because that service knows no projects. When
-  qits-system counted more kills than the lines have, its line comes too. So a second kill on the same machine within those minutes
-  can stay untold when qits-system told first.
+- A kill for memory names the container or service. It is about the platform's own project, because that service knows no projects.
+  What it does not see, nobody tells: kills outside its containers and the swarm's services.
 
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
-`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (qits-system's TargetOomKilled and the nodes control service's NodeContainerOomKilled, see below), `wait-broken` (AgentWaitClosed), `dialog-open` (AgentAttentionChanged with the code DIALOG_OPEN, one line for each dialog: an agent has stood at a dialog that only a person can answer for 5 minutes, qits-5596), `target-connectivity`
-(qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, and the nodes
-control service's NodeLost, NodeBack, NodeMaintenanceStarted and NodeMaintenanceEnded, see below, read
-as events rather than Java's scan: a flip of whether a target is reachable, an upgrade counting as
-online, and a maintenance start or end, one line each, for the platform's delivery desk; a
-disconnect inside a maintenance window says so and that it is not an outage, one after the window
-is an outage; what it knows of a target survives a restart in its own lines' causes; only the
-newest line about a target holds in a window), `connection-suggested` (the nodes control service's
+`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (the nodes control service's NodeContainerOomKilled, see above), `wait-broken` (AgentWaitClosed), `dialog-open` (AgentAttentionChanged with the code DIALOG_OPEN, one line for each dialog: an agent has stood at a dialog that only a person can answer for 5 minutes, qits-5596), `target-connectivity`
+(the nodes control service's NodeLost, NodeBack, NodeMaintenanceStarted and NodeMaintenanceEnded, see above, read
+as events rather than Java's scan: a node that is lost or back, and a maintenance start or end, one line
+each, for the platform's delivery desk; a loss inside a maintenance window says so and that it is not
+an outage, one after the window is an outage; what it knows of a node survives a restart in its own
+lines' causes; only the newest line about a node holds in a window), `connection-suggested` (the nodes control service's
 NodeDirectConnectionSuggested, qits-4986: a node could call another one without a gateway; its line
 drops once the suggestion is decided or gone, and stays when that cannot be read within 2 s,
 `internal/nodescontrol`),

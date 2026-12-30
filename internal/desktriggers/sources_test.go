@@ -342,53 +342,6 @@ func TestTheWorkspacesEventsNameThingsReadably(t *testing.T) {
 	}
 }
 
-// target-oom-killed: one trigger for each project whose work ran there; the
-// desk's window says a kill once.
-func TestTargetOomKilled(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	f.project("p2", "beta")
-	f.on("TargetOomKilled", map[string]any{"targetId": "target-0123456789", "targetName": "lab", "nodeOomKills": 295,
-		"kernelOomKills": 10, "delta": 3, "projectIds": []string{"p1", "qits", "", "beta"}})
-	f.on("TargetOomKilled", map[string]any{"targetId": "t2", "kernelOomKills": 10, "delta": 1, "projectIds": []string{"p1"},
-		"leaseIds": []string{}})
-	f.on("TargetOomKilled", map[string]any{"targetName": "far", "delta": 2, "projectIds": []string{"p1"}})
-	f.on("TargetOomKilled", map[string]any{"targetName": "x", "delta": 0, "projectIds": []string{"p1"}})
-	f.on("TargetOomKilled", map[string]any{"targetName": "x", "delta": 1})
-	got := strings.Join(f.said("p1"), "\n")
-	want := "target-oom-killed target far (the out-of-memory killer killed 2 processes) oom far <nil>\n" +
-		"target-oom-killed target lab (the out-of-memory killer killed 3 processes (node counter 292 → 295)) oom target-0 target-0123456789\n" +
-		"target-oom-killed target t2 (the out-of-memory killer killed 1 process (kernel counter 9 → 10)) oom t2 t2"
-	if got != want {
-		t.Fatal(got)
-	}
-	var about []string
-	for _, l := range f.lines(f.only("p1").ID) {
-		about = append(about, text(l.ProjectID))
-	}
-	slices.Sort(about)
-	if !slices.Equal(about, []string{"p1", "p1", "p1"}) {
-		t.Fatal(about)
-	}
-}
-
-// target-oom-killed names the leases qits-system credited with the kill
-// (qits-3739): one, several, blanks and repeats dropped.
-func TestTargetOomKilledNamesTheLeases(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	f.on("TargetOomKilled", map[string]any{"targetId": "t1", "targetName": "lab", "nodeOomKills": 295, "delta": 3,
-		"projectIds": []string{"p1"}, "leaseIds": []string{"01a2624f-0000-4000-8000-000000000001"}})
-	f.on("TargetOomKilled", map[string]any{"targetName": "far", "delta": 1, "projectIds": []string{"p1"},
-		"leaseIds": []string{"l-1", "", "l-2", "l-1"}})
-	got := strings.Join(f.said("p1"), "\n")
-	want := "target-oom-killed target far (the out-of-memory killer killed 1 process in leases l-1, l-2) oom far <nil>\n" +
-		"target-oom-killed target lab (the out-of-memory killer killed 3 processes in lease 01a2624f-0000-4000-8000-000000000001 (node counter 292 → 295)) oom t1 t1"
-	if got != want {
-		t.Fatal(got)
-	}
-}
-
 // Each source's lines: for a label, for the same one again, and for none.
 func TestTheLines(t *testing.T) {
 	f := setup(t)
@@ -411,13 +364,13 @@ func TestTheLines(t *testing.T) {
 		"issue-answered":   {"r", "A; comment from dana", []string{`Issue answered: r ("A"), comment from dana`, "Issue answered: s"}},
 		"review-mentioned": {"r", "review thread t; edited comment from dana", []string{"Edited review comment to @desk: r, thread t, from dana", "Review comment to @desk: s"}},
 		"desk-mentioned":   {"r", "from qits-3's agent", []string{"Comment to @desk: r, from qits-3's agent", "Comment to @desk: s"}},
-		"target-oom-killed": {"target r", "the out-of-memory killer killed 1 process",
-			twice("Out of memory: target r, killed 1 process", "Out of memory: s")},
+		"target-oom-killed": {"node r", "the out-of-memory killer killed the container c",
+			twice("Out of memory: node r, killed the container c", "Out of memory: s")},
 		"error-opened": {"error r", "A", twice(errorOf("r", "A"), errorOf("s", ""))},
 		"wait-broken":  {"r", `broken wait "A"`, twice(`Wait of an agent broke: r, "A"`, "Wait of an agent broke: s")},
 		"dialog-open": {"agent r", "dialog open since 02:01Z", twice("An agent stands at a dialog that only a person can answer: agent r, open since 02:01Z",
 			"An agent stands at a dialog that only a person can answer: s")},
-		"target-connectivity": {"r", "online since 10:00Z", twice("Target r online since 10:00Z", "Target s")},
+		"target-connectivity": {"r", "online since 10:00Z", twice("Node r online since 10:00Z", "Node s")},
 		"connection-suggested": {"suggestion r", "A", twice("Direct connection suggested: accept or dismiss it with `POST "+nodes+"r/accept` or `/dismiss`: A",
 			"Direct connection suggested: accept or dismiss it with `POST "+nodes+"s/accept` or `/dismiss`: ")},
 		"approval-needed": {"r", "waits on A: b", twice("Needs your approval: r (A: b)", "Needs your approval: s")},

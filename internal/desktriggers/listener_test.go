@@ -23,9 +23,8 @@ func TestTheListener(t *testing.T) {
 		t.Fatalf("listener: %+v", l)
 	}
 	want := []string{"AgentActivityChanged", "DeskWaitClosed", "EntityTransitioned", "ApprovalRequirementChanged", "EntityCommented",
-		"ReleaseRequestThreadCommented", "WorkerMemoryRequested", "ReleaseRequestStateChanged", "TargetOomKilled", "NodeContainerOomKilled", "ErrorIssueOpened", "ReleaseRequestStalled", "AgentWaitClosed", "AgentAttentionChanged",
-		"TargetConnectionChanged",
-		"TargetMaintenanceStarted", "TargetMaintenanceEnded", "NodeLost", "NodeBack", "NodeMaintenanceStarted", "NodeMaintenanceEnded", "NodeDirectConnectionSuggested"}
+		"ReleaseRequestThreadCommented", "WorkerMemoryRequested", "ReleaseRequestStateChanged", "NodeContainerOomKilled", "ErrorIssueOpened", "ReleaseRequestStalled", "AgentWaitClosed", "AgentAttentionChanged",
+		"NodeLost", "NodeBack", "NodeMaintenanceStarted", "NodeMaintenanceEnded", "NodeDirectConnectionSuggested"}
 	if !slices.Equal(l.Names, want) {
 		t.Fatal(l.Names)
 	}
@@ -71,7 +70,6 @@ func TestTheDrops(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.on("EntityTransitioned", verified("nope", 1, "x", "dana"))
-	f.on("TargetOomKilled", map[string]any{"targetName": "lab", "delta": 1, "projectIds": []string{"nope"}})
 	f.exec("update project set delivery_enabled = false where id = 'p1'")
 	f.on("EntityTransitioned", verified("p1", 1, "x", "dana"))
 	f.on("EntityTransitioned", verified("p2", 1, "x", "dana"))
@@ -98,8 +96,7 @@ func TestTheDrops(t *testing.T) {
 	if len(f.windows("p1")) != 1 {
 		t.Fatal("somebody else's move is admitted")
 	}
-	if !strings.Contains(f.log.String(), "caused itself") || !strings.Contains(f.log.String(), "delivery off") ||
-		!strings.Contains(f.log.String(), "no known project") {
+	if !strings.Contains(f.log.String(), "caused itself") || !strings.Contains(f.log.String(), "delivery off") {
 		t.Fatal(f.log.String())
 	}
 }

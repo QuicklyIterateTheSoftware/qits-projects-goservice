@@ -18,7 +18,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// platform is a fake of qits-release, qits-deployments and qits-system for the
+// platform is a fake of qits-release, qits-deployments and the nodes control service for the
 // opening message. An error fails its reads.
 type platform struct {
 	requests

@@ -31,22 +31,12 @@ where e.source = $1 and e.item_ref = $2 and w.project_id = $3;
 select count(*) from desk_trigger_event where source = $1 and item_id = $2;
 
 -- name: LatestDeskTriggerLineOfItem :one
--- The newest line of the source whose cause starts with that, admitted for an event
--- older than before, in any window: one that carries the item id, or its name when the
--- cause says as asked that the nodes control service said it, or that it did not.
+-- The newest line of the source about the item whose cause starts with that, admitted
+-- for an event older than before, in any window.
 select * from desk_trigger_event
-where source = sqlc.arg(source) and starts_with(cause, sqlc.arg(cause)::text) and (item_id = sqlc.arg(item_id)
-        or item_ref = sqlc.arg(item_ref) and starts_with(cause, sqlc.arg(nodes_cause)::text) = sqlc.arg(of_nodes)::boolean)
+where source = sqlc.arg(source) and item_id = sqlc.arg(item_id) and starts_with(cause, sqlc.arg(cause)::text)
     and occurred_at < sqlc.arg(before)
 order by occurred_at desc, admitted_at desc limit 1;
-
--- name: CountDeskTriggerLinesOfRefBetween :one
--- How many of the source's lines name the item, or have its id and are of that
--- kind, for events of that time.
-select count(*) from desk_trigger_event
-where source = sqlc.arg(source) and (item_ref = sqlc.arg(item_ref)
-        or item_id = sqlc.arg(item_id)::text and starts_with(item_ref, sqlc.arg(kind)))
-    and occurred_at between sqlc.arg(after) and sqlc.arg(before);
 
 -- name: CountDeskTriggerChangesOfItem :one
 -- How many of the source's lines are about the item, by its id or its name, whose cause

@@ -15,7 +15,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/ids"
 	observabilitygoldenmasters "qits.wohlben.eu/qits-observability-golden-masters"
 	releasegoldenmasters "qits.wohlben.eu/qits-release-golden-masters"
-	systemgoldenmasters "qits.wohlben.eu/qits-system-golden-masters"
 	workspacesgoldenmasters "qits.wohlben.eu/qits-workspaces-golden-masters"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
@@ -267,19 +266,7 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			{name: "ReleaseRequestStalled", scenario: "stall", triggers: []string{"request-stalled"},
 				consumes: []string{"releaseRequestQualifiedId", "projectSlug", "state", "mergedSha", "detail", "since", "stalledAt"}},
 		}},
-		{contracts.MustReadGoldenMasters(t, systemgoldenmasters.FS, "qits-system-goservice"), []deskEvent{
-			{name: "TargetOomKilled", scenario: "lease-oom-killed", triggers: []string{"target-oom-killed"}, anyLength: []string{"projectIds", "leaseIds"},
-				consumes: []string{"targetId", "targetName", "nodeOomKills", "kernelOomKills", "delta", "projectIds", "leaseIds", "occurredAt"}},
-			// The desk's project is not known here: a change of a target tells
-			// nobody.
-			{name: "TargetConnectionChanged", scenario: "runner-upgrading",
-				consumes: []string{"targetId", "targetName", "connected", "connectionState", "upgradingTo", "runnerVersion", "occurredAt"}},
-			{name: "TargetMaintenanceStarted", scenario: "maintenance-started",
-				consumes: []string{"targetId", "targetName", "kind", "reason", "until", "startedBy", "leases", "occurredAt"}},
-			{name: "TargetMaintenanceEnded", scenario: "maintenance-cleared",
-				consumes: []string{"targetId", "targetName", "endedBy", "occurredAt"}},
-		}},
-		// The same of a node (nodes-144). Nobody is told here either.
+		// The desk's project is not known here: a change of a node tells nobody.
 		{nodesControl(t), []deskEvent{
 			{name: desktriggers.NameNodeLost, scenario: "node-lost", consumes: []string{"nodeId", "nodeName", "lastContactAt", "maintenance"}},
 			{name: desktriggers.NameNodeBack, scenario: "node-back", consumes: []string{"nodeId", "nodeName", "backAt", "maintenance"}},

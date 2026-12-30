@@ -9,77 +9,30 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// lines of the target-connectivity source, whatever the target:
-// "<item> <label> | <cause>".
-func (f *fixture) targetLines(projectID string) []string {
-	f.t.Helper()
-	var out []string
-	for _, w := range f.windows(projectID) {
-		for _, l := range f.lines(w.ID) {
-			if l.Source == "target-connectivity" {
-				out = append(out, l.ItemRef+" "+text(l.Label)+" | "+text(l.Cause))
-			}
-		}
-	}
-	return out
-}
-
-// Java TargetConnectivitySource: a missing connection state falls back to
-// whether the target is connected; a target that comes back upgrading with
-// no versions known says so with "?"; a nameless target is named by its id;
-// a maintenance that ends its leases says so; an event without a target, or
-// of a name the source does not read, is nothing.
-func TestTargetConnectivityEdges(t *testing.T) {
+// An event without a node, or of a name the source does not read, is nothing; a
+// node without a name is named by its id, and a maintenance line whose until
+// cannot be read is no maintenance.
+func TestNodeConnectivityEdges(t *testing.T) {
 	f := setup(t)
 	f.project("p1", "qits")
 	src := f.source("target-connectivity")
 	const other = "0b5e0000-0000-4000-8000-000000000002"
-	f.on("TargetConnectionChanged", map[string]any{"targetId": other, "connected": true, "occurredAt": "2026-12-08T09:00:00Z"})
-	f.on("TargetConnectionChanged", map[string]any{"targetId": other, "connectionState": "DISCONNECTED",
-		"occurredAt": "2026-12-08T09:10:00Z"})
-	f.on("TargetConnectionChanged", map[string]any{"targetId": other, "connectionState": "UPGRADING",
-		"occurredAt": "2026-12-08T09:20:00Z"})
-	ended := maintenanceStarted("", "", "2026-12-08T09:30:00Z")
-	ended["leases"], ended["kind"], ended["startedBy"] = "END", "", ""
-	f.on("TargetMaintenanceStarted", ended)
-	f.on("TargetMaintenanceStarted", map[string]any{"targetName": "nobody", "reason": "x"})
-	f.on("TargetMaintenanceEnded", map[string]any{"targetName": "nobody", "endedBy": "alice"})
-	if got, err := src.Qualify(bg, f.q(), "TargetRetired", f.frame("TargetRetired", map[string]any{"targetId": other})); err != nil ||
-		got != nil {
+	f.stored("w-1", "DELIVERED", "l-1", "target-connectivity", "x", "odd", "", f.now.Add(-time.Hour), nil)
+	f.exec("update desk_trigger_event set item_id = $1, cause = 'maintenance until tomorrow: odd'", other)
+	f.on("NodeLost", map[string]any{"nodeId": other, "lastContactAt": "2026-12-08T09:10:00Z"})
+	f.on("NodeMaintenanceStarted", map[string]any{"nodeName": "nobody", "reason": "x"})
+	f.on("NodeMaintenanceEnded", map[string]any{"nodeName": "nobody", "endedBy": "alice"})
+	if got, err := src.Qualify(bg, f.q(), "NodeRetired", f.frame("NodeRetired", map[string]any{"nodeId": other})); err != nil || got != nil {
 		t.Fatal(got, err)
 	}
-	same(t, f.targetLines("p1"),
-		other+" online since 09:00Z | connection CONNECTED",
-		other+" offline since 09:10Z | connection DISCONNECTED",
-		other+" online (upgrading from ? to ?) since 09:20Z (it went or came back 3 times within an hour) | connection UPGRADING",
-		"ws-proof entered maintenance until cleared by hand (running leases were ended): being offline until then is not an"+
-			" outage | maintenance until cleared")
-}
-
-// After a restart nothing is known of a target but its lines: an upgrade
-// with no line before it is taken for the one that follows CONNECTED, and a
-// maintenance line whose until cannot be read is no maintenance.
-func TestTargetConnectivityReadsItsOwnLinesBack(t *testing.T) {
-	f := setup(t)
-	f.project("p1", "qits")
-	f.on("TargetConnectionChanged", connection("UPGRADING", "v1", "v2", "2026-12-08T09:00:00Z"))
-	if got := f.targetLines("p1"); len(got) != 0 {
-		t.Fatal("an upgrade of a target nothing is known of is no line", got)
+	if got := f.labels(); len(got) != 2 || got[0] != other+" offline since 09:10Z" {
+		t.Fatal(got)
 	}
-	f.exec(`insert into desk_trigger_window (id, project_id, opened_at, state, attempts)
-		values ('00000000-0000-4000-8000-0000000000b1', 'p1', $1, 'REDUNDANT', 0)`, f.now.Add(-time.Hour))
-	f.exec(`insert into desk_trigger_event (id, window_id, source, item_ref, item_id, cause, event_id, occurred_at, admitted_at,
-		dropped_at) values ('00000000-0000-4000-8000-0000000000b2', '00000000-0000-4000-8000-0000000000b1', 'target-connectivity',
-		'ws-other', '0b5e0000-0000-4000-8000-000000000003', 'maintenance until tomorrow: odd', '00000000-0000-4000-8000-0000000000b3',
-		$1, $1, $1)`, f.now.Add(-time.Hour))
-	f.on("TargetConnectionChanged", map[string]any{"targetId": "0b5e0000-0000-4000-8000-000000000003", "targetName": "ws-other",
-		"connectionState": "DISCONNECTED", "occurredAt": "2026-12-08T09:30:00Z"})
-	same(t, f.targetLines("p1"), "ws-other offline since 09:30Z | connection DISCONNECTED")
 }
 
-// Lines that carry no target id are told apart by their item: only the
+// Lines that carry no node id are told apart by their item: only the
 // newest about each holds.
-func TestTargetNewestLineByItemRef(t *testing.T) {
+func TestNodeNewestLineByItemRef(t *testing.T) {
 	f := setup(t)
 	src := f.source("target-connectivity")
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
