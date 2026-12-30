@@ -295,6 +295,13 @@ type FrontDesk struct {
 	EndSessionForcedAt      *time.Time
 }
 
+type FrontDeskHarnessConfig struct {
+	ProjectID string
+	Harness   string
+	Model     *string
+	Effort    *string
+}
+
 type GivenUpBranch struct {
 	EntityID       string
 	RepositoryID   string

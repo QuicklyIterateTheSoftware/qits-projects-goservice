@@ -900,6 +900,49 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.FrontDeskHarnessConfig",
+      "table": "front_desk_harness_config",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "cancelNewFrontDeskConversation",
+          "method": "DELETE",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "dto": "FrontDeskConversation",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "chooseFrontDeskHarness",
+          "method": "PUT",
+          "path": "/projects/api/projects/{projectId}/front-desk/harness",
+          "dto": "FrontDeskConversation",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getFrontDeskConversation",
+          "method": "GET",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "dto": "FrontDeskConversation",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "requestNewFrontDeskConversation",
+          "method": "POST",
+          "path": "/projects/api/projects/{projectId}/front-desk/conversation",
+          "dto": "FrontDeskConversation",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.GivenUpBranch",
       "table": "given_up_branch",
       "marking": "domain",

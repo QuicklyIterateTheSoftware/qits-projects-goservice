@@ -344,6 +344,24 @@
       "args": [
         {
           "names": [
+            "--effort"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--keep-harness"
+          ],
+          "type": "boolean"
+        },
+        {
+          "names": [
+            "--model"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
             "--project"
           ],
           "type": "string"

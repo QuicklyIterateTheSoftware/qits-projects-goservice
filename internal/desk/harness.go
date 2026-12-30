@@ -10,6 +10,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
+	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -181,16 +182,31 @@ func quotaUsedUpFor(known workspaces.Quotas, harness string, now time.Time) *api
 	return best
 }
 
-func harnessOptions(signedOut map[string]string, known workspaces.Quotas, now time.Time) []apigen.FrontDeskHarnessOption {
+func (s *Service) harnessConfigs(ctx context.Context, projectID string) (map[string]store.ListFrontDeskHarnessConfigsRow, error) {
+	rows, err := s.q().ListFrontDeskHarnessConfigs(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]store.ListFrontDeskHarnessConfigsRow, len(rows))
+	for _, r := range rows {
+		out[r.Harness] = r
+	}
+	return out, nil
+}
+
+func harnessOptions(signedOut map[string]string, known workspaces.Quotas, configs map[string]store.ListFrontDeskHarnessConfigsRow, now time.Time) []apigen.FrontDeskHarnessOption {
 	out := make([]apigen.FrontDeskHarnessOption, len(choices))
 	for i, h := range choices {
 		refusal := optional(refusalIn(signedOut, h.String()))
+		cfg := configs[h.String()]
 		out[i] = apigen.FrontDeskHarnessOption{
 			Harness:     h,
 			DisplayName: agentdefaults.HarnessDisplayName(h.String()),
 			Usable:      refusal == nil,
 			Refusal:     refusal,
 			QuotaUsedUp: quotaUsedUpFor(known, h.String(), now),
+			Model:       cfg.Model,
+			Effort:      cfg.Effort,
 		}
 	}
 	return out
@@ -204,9 +220,25 @@ func (s *Service) chooseHarness(ctx context.Context, call apigen.ChooseFrontDesk
 	if err != nil {
 		return none, err
 	}
-	if body != nil && !body.Harness.IsZero() {
-		if err := s.choose(ctx, body.Harness); err != nil {
+	if body != nil {
+		setModel := len(body.Model) > 0
+		model, err := app.Member[string](body.Model, "ChooseFrontDeskHarness", "model")
+		if err != nil {
 			return none, err
+		}
+		setEffort := len(body.Effort) > 0
+		effort, err := app.Member[string](body.Effort, "ChooseFrontDeskHarness", "effort")
+		if err != nil {
+			return none, err
+		}
+		if (setModel || setEffort) && body.Harness.IsZero() {
+			return none, app.Errorf(http.StatusBadRequest, "harness is required when model or effort is provided")
+		}
+		keepHarness := enum.Or(body.KeepHarness)
+		if !body.Harness.IsZero() {
+			if err := s.choose(ctx, body.Harness, keepHarness, setModel, model, setEffort, effort); err != nil {
+				return none, err
+			}
 		}
 	}
 	out, err := s.conversation(ctx)
@@ -216,7 +248,10 @@ func (s *Service) chooseHarness(ctx context.Context, call apigen.ChooseFrontDesk
 	return apigen.ChooseFrontDeskHarness200(out), nil
 }
 
-func (s *Service) choose(ctx context.Context, harness apigen.FrontDeskHarness) error {
+func (s *Service) choose(ctx context.Context, harness apigen.FrontDeskHarness, keepHarness, setModel bool, model *string, setEffort bool, effort *string) error {
+	if keepHarness && !setModel && !setEffort {
+		return nil
+	}
 	home, ok, err := s.home(ctx)
 	if err != nil {
 		return err
@@ -224,12 +259,14 @@ func (s *Service) choose(ctx context.Context, harness apigen.FrontDeskHarness) e
 	if !ok {
 		return noHome()
 	}
-	if err := s.mayUse(ctx, home, harness.String()); err != nil {
-		return err
-	}
-	if harness != apigen.FrontDeskHarnessClaude { // the way back stays open
-		if err := s.knowsHarnesses(ctx, home); err != nil {
+	if !keepHarness {
+		if err := s.mayUse(ctx, home, harness.String()); err != nil {
 			return err
+		}
+		if harness != apigen.FrontDeskHarnessClaude { // the way back stays open
+			if err := s.knowsHarnesses(ctx, home); err != nil {
+				return err
+			}
 		}
 	}
 	if _, ok, err := s.deskOf(ctx, home.ID); err != nil {
@@ -237,12 +274,33 @@ func (s *Service) choose(ctx context.Context, harness apigen.FrontDeskHarness) e
 	} else if !ok {
 		return noDesk()
 	}
-	n, err := s.q().SetFrontDeskNextHarness(ctx, store.SetFrontDeskNextHarnessParams{ProjectID: home.ID, Harness: harness.String()})
-	if err != nil || n == 0 {
-		return err
+	changed := false
+	if setModel || setEffort {
+		if err := s.q().UpsertFrontDeskHarnessConfig(ctx, store.UpsertFrontDeskHarnessConfigParams{
+			ProjectID: home.ID,
+			Harness:   harness.String(),
+			SetModel:  setModel,
+			Model:     model,
+			SetEffort: setEffort,
+			Effort:    effort,
+		}); err != nil {
+			return err
+		}
+		changed = true
 	}
-	s.D.Log.Info("the desk's next conversation runs another harness than was chosen before", "project", home.ID, "harness", harness.String(),
-		"by", caller.From(ctx).Author())
-	s.reconcileAndApply(ctx)
+	if !keepHarness {
+		n, err := s.q().SetFrontDeskNextHarness(ctx, store.SetFrontDeskNextHarnessParams{ProjectID: home.ID, Harness: harness.String()})
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			s.D.Log.Info("the desk's next conversation runs another harness than was chosen before", "project", home.ID, "harness", harness.String(),
+				"by", caller.From(ctx).Author())
+			changed = true
+		}
+	}
+	if changed {
+		s.reconcileAndApply(ctx)
+	}
 	return nil
 }

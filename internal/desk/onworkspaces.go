@@ -247,8 +247,28 @@ func (s *Service) wantedAgents(ctx context.Context, p store.Project, row store.F
 		if refusal != "" || end != nil && end.SessionID == "" && predates(live) {
 			end = nil // the request stays here, and is stated once it can be carried out
 		}
+		configs, err := s.harnessConfigs(ctx, p.ID)
+		if err != nil {
+			return out, nil, err
+		}
+		var cfg store.ListFrontDeskHarnessConfigsRow
+		if len(configs) > 0 {
+			effective := text(row.NextHarness)
+			if effective == "" {
+				if running, err := live(); err == nil {
+					if a, ok := running[DeskAgent.Name]; ok && text(a.Harness) != "" {
+						effective = text(a.Harness)
+					}
+				}
+			}
+			if effective == "" {
+				effective = apigen.FrontDeskHarnessClaude.String()
+			}
+			cfg = configs[effective]
+		}
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: DeskAgent.Name, Surface: deskSurface, State: state(kept),
-			SessionID: text(row.SessionID), Harness: text(row.NextHarness), EndSession: end, Token: workspaces.ProjectAgentToken{Kind: kind, Context: p.Slug}})
+			SessionID: text(row.SessionID), Harness: text(row.NextHarness), Model: text(cfg.Model), Effort: text(cfg.Effort),
+			EndSession: end, Token: workspaces.ProjectAgentToken{Kind: kind, Context: p.Slug}})
 		keys[DeskAgent.Name] = frontDeskKey
 	}
 	rooms, err := s.rooms(ctx)

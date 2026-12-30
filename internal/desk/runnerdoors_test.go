@@ -27,7 +27,7 @@ type live struct {
 	noSession bool
 	waitsFor  *string
 	// harness is what every agent runs; "" is a qits-workspaces that does not say it. refusal is why none starts.
-	harness, refusal string
+	harness, model, effort, refusal string
 }
 
 func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
@@ -42,6 +42,12 @@ func (l *live) as(a workspaces.RunningAgent) workspaces.RunningAgent {
 	a.EndSessionWaitsFor = l.waitsFor
 	if l.harness != "" {
 		a.Harness = &l.harness
+	}
+	if l.model != "" {
+		a.Model = &l.model
+	}
+	if l.effort != "" {
+		a.Effort = &l.effort
 	}
 	if l.refusal != "" {
 		a.StartRefusal = &l.refusal

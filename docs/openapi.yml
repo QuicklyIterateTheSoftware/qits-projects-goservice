@@ -1107,6 +1107,12 @@ components:
           oneOf:
           - $ref: "#/components/schemas/AgentHarness"
           - type: "null"
+        model:
+          type: [string, "null"]
+          description: "The explicit model override the desk runs now, as qits-workspaces says it; null for the harness default or when unknown"
+        effort:
+          type: [string, "null"]
+          description: "The explicit reasoning effort override the desk runs now, as qits-workspaces says it; null for the harness default or when unknown"
         state:
           description: "What the desk does now, as listAgents says it; FAILED while there is a startRefusal. Null when\
             \ qits-workspaces could not be asked, or runs no desk"
@@ -1123,6 +1129,12 @@ components:
           oneOf:
           - $ref: "#/components/schemas/AgentHarness"
           - type: "null"
+        nextModel:
+          type: [string, "null"]
+          description: "The explicit model override configured for nextHarness; null for the harness default"
+        nextEffort:
+          type: [string, "null"]
+          description: "The explicit reasoning effort override configured for nextHarness; null for the harness default"
         nextHarnessChosen:
           type: boolean
           description: "Somebody chose nextHarness"
@@ -1156,6 +1168,12 @@ components:
           - $ref: "#/components/schemas/FrontDeskHarnessQuotaUsedUp"
           - type: "null"
           description: "Whether an active usage limit of this harness's provider is used up now; null when none is, or when qits-workspaces could not be asked"
+        model:
+          type: [string, "null"]
+          description: "The optional model override configured for this harness; null for the harness default"
+        effort:
+          type: [string, "null"]
+          description: "The optional reasoning effort override configured for this harness; null for the harness default"
     FrontDeskHarnessQuotaUsedUp:
       description: "An active usage limit of a harness's provider that is used up now."
       type: object
@@ -1179,8 +1197,20 @@ components:
       type: object
       properties:
         harness:
-          description: "The harness of the desk's next new conversation. Left out, nothing is changed"
+          description: "The harness of the desk's next new conversation (required when model or effort is provided). Left out, nothing is changed"
           $ref: "#/components/schemas/FrontDeskHarness"
+        model:
+          x-qits-raw: true
+          type: [string, "null"]
+          description: "Optional model override for the given harness. Empty string or null clears back to the harness default; omitted leaves it unchanged"
+        effort:
+          x-qits-raw: true
+          type: [string, "null"]
+          description: "Optional reasoning effort override for the given harness. Empty string or null clears back to the harness default; omitted leaves it unchanged"
+        keepHarness:
+          type: boolean
+          default: false
+          description: "When true, updates model/effort for the given harness without switching nextHarness"
     RequestFrontDeskConversation:
       type: object
       properties:
@@ -6824,11 +6854,13 @@ paths:
       x-qits-action:
         version: 1
         command: projects desk harness
-        summary: "Show or choose the harness of the front desk's next conversation: Claude Code (CLAUDE) or Antigravity (AGY)."
+        summary: "Show or choose the harness, model, and effort of the front desk's next conversation: Claude Code (CLAUDE) or Antigravity (AGY)."
         notes:
         - "Without a value it changes nothing and shows the harness that the desk runs and the next one."
         - "The choice holds from the next new desk on, the daily one included, until another one is chosen. It does not end
           the conversation that runs: `qits projects desk conversation new` asks for a new one."
+        - "Use `--model` and `--effort` with a harness to set optional per-harness overrides (pass an empty string to clear
+          back to the harness default). Add `--keep-harness` to update that harness's model or effort without switching `nextHarness`."
         - "Every new conversation is empty, whichever harness runs before and after."
         - "HTTP 409 NO_HARNESS_USABLE: the harness is not signed in."
         - "Takes qits:admin, qits:admin-agent or qits:desk-admin, also without a value; an agent with qits:agent alone is
@@ -6837,11 +6869,16 @@ paths:
         examples:
         - "qits projects desk harness"
         - "qits projects desk harness AGY"
+        - "qits projects desk harness AGY --model gemini-4-neon --effort medium"
+        - "qits projects desk harness CLAUDE --effort medium --keep-harness"
         args:
           projectId: { option: --project, default: qits, completes: projects list }
           body.harness: { position: 1 }
+          body.model: { option: --model }
+          body.effort: { option: --effort }
+          body.keepHarness: { option: --keep-harness }
         output:
-          columns: [harness, state, startRefusal, nextHarness, nextHarnessChosen, nextHarnessRefusal, nextDueAt, request.waitsForText]
+          columns: [harness, model, effort, state, startRefusal, nextHarness, nextModel, nextEffort, nextHarnessChosen, nextHarnessRefusal, nextDueAt, request.waitsForText]
       parameters:
       - name: projectId
         description: "The project: its slug, its name or its id."

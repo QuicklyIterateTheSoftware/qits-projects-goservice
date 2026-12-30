@@ -165,7 +165,14 @@ func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConvers
 	if err != nil {
 		return out, err
 	}
-	out.Harnesses = harnessOptions(signedOut, s.quotas(ctx), s.D.Clock())
+	var configs map[string]store.ListFrontDeskHarnessConfigsRow
+	if ok {
+		configs, err = s.harnessConfigs(ctx, home.ID)
+		if err != nil {
+			return out, err
+		}
+	}
+	out.Harnesses = harnessOptions(signedOut, s.quotas(ctx), configs, s.D.Clock())
 	if !ok {
 		return out, nil
 	}
@@ -179,11 +186,16 @@ func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConvers
 	if agent != nil {
 		state := stateOf(*agent)
 		out.State, out.StartRefusal, out.Harness = &state, optional(text(agent.StartRefusal)), known(agent.Harness)
+		out.Model, out.Effort = optional(text(agent.Model)), optional(text(agent.Effort))
 	}
 	out.NextHarness = out.Harness
 	if row.NextHarness != nil {
 		out.NextHarness, out.NextHarnessChosen = known(row.NextHarness), true
 		out.NextHarnessRefusal = optional(refusalIn(signedOut, *row.NextHarness))
+	}
+	if out.NextHarness != nil {
+		cfg := configs[out.NextHarness.String()]
+		out.NextModel, out.NextEffort = cfg.Model, cfg.Effort
 	}
 	asked := toEnd(row)
 	if asked == nil {
