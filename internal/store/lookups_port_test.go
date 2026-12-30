@@ -157,11 +157,17 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		"ListOwedDeskTriggerWindows":          func() error { return one(q.ListOwedDeskTriggerWindows(bg)) },
 		"ListUnconfirmedDeskTriggerWindowIDs": func() error { return one(q.ListUnconfirmedDeskTriggerWindowIDs(bg)) },
 
-		"AssetsHeldByEpic":  func() error { return one(q.AssetsHeldByEpic(bg, store.AssetsHeldByEpicParams{EpicID: "e", Ids: ids})) },
-		"ListAssetPages":    func() error { return one(q.ListAssetPages(bg, ids[0])) },
-		"ListDossierAssets": func() error { return one(q.ListDossierAssets(bg, "e")) },
-		"ListDossierPages":  func() error { return one(q.ListDossierPages(bg, "e")) },
-		"ListPageAssets":    func() error { return one(q.ListPageAssets(bg, ids[0])) },
+		"AttachmentsHeldByEntity": func() error {
+			return one(q.AttachmentsHeldByEntity(bg, store.AttachmentsHeldByEntityParams{EntityID: "e", Ids: ids}))
+		},
+		"DossierFiguresHeldByEntity": func() error {
+			return one(q.DossierFiguresHeldByEntity(bg, store.DossierFiguresHeldByEntityParams{EntityID: "e", Ids: ids}))
+		},
+		"ListAssetPages":       func() error { return one(q.ListAssetPages(bg, ids[0])) },
+		"ListDossierAssets":    func() error { return one(q.ListDossierAssets(bg, "e")) },
+		"ListDossierPages":     func() error { return one(q.ListDossierPages(bg, "e")) },
+		"ListDossierPagesMeta": func() error { return one(q.ListDossierPagesMeta(bg, "e")) },
+		"ListPageAssets":       func() error { return one(q.ListPageAssets(bg, ids[0])) },
 
 		"ListIdeaIDs":        func() error { return one(q.ListIdeaIDs(bg)) },
 		"ListIdeaNumbers":    func() error { return one(q.ListIdeaNumbers(bg, ids)) },
@@ -217,8 +223,8 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = locker.Rollback(bg) }()
-	if _, err := locker.Exec(bg, "lock table entity, work_need, idea, pitch, pitch_version, dossier_page, dossier_asset, "+
-		"dossier_page_asset, refinement, refinement_design, refinement_prompt_attachment, front_desk, named_agent, "+
+	if _, err := locker.Exec(bg, "lock table entity, entity_attachment, work_need, idea, pitch, pitch_version, dossier_page, dossier_asset, "+
+		"dossier_page_asset, dossier_page_attachment, refinement, refinement_design, refinement_prompt_attachment, front_desk, named_agent, "+
 		"desk_trigger_window, desk_trigger_event, agent_harness_capability, agent_mcp_catalog_entry, "+
 		"agent_mcp_credential, agent_surface_configuration, agent_surface_configuration_revision, "+
 		"agent_surface_mcp_attachment, agent_surface_external_mcp_attachment in access exclusive mode"); err != nil {

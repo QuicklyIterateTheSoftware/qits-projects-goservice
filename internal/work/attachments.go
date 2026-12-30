@@ -63,6 +63,7 @@ func (a API) DeleteWorkAttachment(ctx context.Context, call apigen.DeleteWorkAtt
 	return app.Refusals[apigen.DeleteWorkAttachmentAnswer]{
 		403: apigen.DeleteWorkAttachment403,
 		404: apigen.DeleteWorkAttachment404,
+		409: apigen.DeleteWorkAttachment409,
 	}.Of(a.deleteWorkAttachment(ctx, call))
 }
 
@@ -125,18 +126,8 @@ func (s Service) addWorkAttachment(ctx context.Context, call apigen.AddWorkAttac
 			}
 			return err
 		}
-		usage, err := q.EntityAttachmentUsage(ctx, e.ID)
-		if err != nil {
+		if err := checkAttachmentQuota(ctx, q, e.ID, 1, int64(len(data))); err != nil {
 			return err
-		}
-		if int(usage.Count) >= AttachmentMaxItemCount {
-			return app.Errorf(http.StatusRequestEntityTooLarge,
-				"This work item already has %d attachments (limit %d).", usage.Count, AttachmentMaxItemCount)
-		}
-		if usage.TotalBytes+int64(len(data)) > AttachmentMaxItemBytes {
-			return app.Errorf(http.StatusRequestEntityTooLarge,
-				"Adding %d bytes would exceed this work item's 50 MiB attachment limit (%d bytes used of %d bytes).",
-				len(data), usage.TotalBytes, AttachmentMaxItemBytes)
 		}
 		return q.InsertEntityAttachment(ctx, row)
 	})
@@ -215,15 +206,92 @@ func (s Service) deleteWorkAttachment(ctx context.Context, call apigen.DeleteWor
 	if !s.mayDeleteAttachment(ctx, c, e, m) {
 		return none, forbidden("Only the attachment's uploader, the item's holder, qits:admin or qits:admin-agent may delete it.")
 	}
-	n, err := s.q().DeleteEntityAttachment(ctx, store.DeleteEntityAttachmentParams{ID: call.AttachmentID(), EntityID: e.ID})
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		if _, err := q.GetEntityForUpdate(ctx, e.ID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return notFound(call.QualifiedID())
+			}
+			return err
+		}
+		isPage, err := q.IsDossierPageAttachment(ctx, call.AttachmentID())
+		if err != nil {
+			return err
+		}
+		if isPage {
+			return app.Errorf(http.StatusConflict, "This attachment backs a dossier page; delete the dossier page instead.")
+		}
+		n, err := q.DeleteEntityAttachment(ctx, store.DeleteEntityAttachmentParams{ID: call.AttachmentID(), EntityID: e.ID})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return noAttachment(call.AttachmentID())
+		}
+		return nil
+	})
 	if err != nil {
 		return none, err
 	}
-	if n == 0 {
-		return none, noAttachment(call.AttachmentID())
-	}
 	s.hint(e.ProjectID, hints.TopicOf(e.Archetype))
 	return apigen.DeleteWorkAttachment204(), nil
+}
+
+// checkAttachmentQuota enforces the per-item attachment count and total size limits.
+// addCount is 1 when inserting a new attachment and 0 when replacing an existing one's bytes.
+// addBytes is the net byte delta (may be negative when shrinking an existing attachment).
+func checkAttachmentQuota(ctx context.Context, q *store.Queries, entityID string, addCount int, addBytes int64) error {
+	usage, err := q.EntityAttachmentUsage(ctx, entityID)
+	if err != nil {
+		return err
+	}
+	if addCount > 0 && int(usage.Count)+addCount > AttachmentMaxItemCount {
+		return app.Errorf(http.StatusRequestEntityTooLarge,
+			"This work item already has %d attachments (limit %d).", usage.Count, AttachmentMaxItemCount)
+	}
+	if usage.TotalBytes+addBytes > AttachmentMaxItemBytes {
+		return app.Errorf(http.StatusRequestEntityTooLarge,
+			"Adding %d bytes would exceed this work item's 50 MiB attachment limit (%d bytes used of %d bytes).",
+			addBytes, usage.TotalBytes, AttachmentMaxItemBytes)
+	}
+	return nil
+}
+
+// figureFilename builds a sanitized basename for an inlined dossier figure from its label and MIME type.
+func figureFilename(label, mimeType string) string {
+	var b strings.Builder
+	prevDash := false
+	for _, r := range label {
+		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f {
+			if !prevDash {
+				b.WriteByte('-')
+				prevDash = true
+			}
+			continue
+		}
+		prevDash = false
+		b.WriteRune(r)
+	}
+	stem := strings.TrimSpace(b.String())
+	if runes := []rune(stem); len(runes) > 200 {
+		stem = strings.TrimSpace(string(runes[:200]))
+	}
+	if stem == "" || stem == "." || stem == ".." {
+		stem = "figure"
+	}
+	ext := ".bin"
+	switch mimeType {
+	case imagetype.PNG:
+		ext = ".png"
+	case imagetype.JPEG:
+		ext = ".jpg"
+	case imagetype.GIF:
+		ext = ".gif"
+	case imagetype.WebP:
+		ext = ".webp"
+	case "text/html":
+		ext = ".html"
+	}
+	return stem + ext
 }
 
 func (s Service) mayDeleteAttachment(ctx context.Context, c caller.Caller, e store.Entity, m store.GetEntityAttachmentMetaRow) bool {

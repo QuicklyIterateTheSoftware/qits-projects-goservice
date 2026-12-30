@@ -33,8 +33,8 @@ func TestDossierWithoutADatabase(t *testing.T) {
 	q := s.q()
 	for name, err := range map[string]error{
 		"owned":      func() error { _, err := s.owned(gone, "e"); return err }(),
-		"figureEpic": func() error { _, err := s.figureEpic(gone, "e"); return err }(),
-		"pages":      func() error { _, err := s.pages(gone, epic); return err }(),
+		"pages":      func() error { _, err := s.pages(gone, epic, true); return err }(),
+		"pagesMeta":  func() error { _, err := s.pages(gone, epic, false); return err }(),
 		"assets":     func() error { _, err := s.assets(gone, epic); return err }(),
 		"asset":      func() error { _, err := s.asset(gone, epic, "a"); return err }(),
 		"page":       func() error { _, err := page(gone, q, epic, "k"); return err }(),
@@ -50,7 +50,7 @@ func TestDossierWithoutADatabase(t *testing.T) {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if (staleWrite{msg: "m"}).Error() != "m" || ownerOf(store.DossierPage{TicketID: ptr("t")}) != "t" {
+	if (staleWrite{msg: "m"}).Error() != "m" || ownerOf(dossierPageRow{TicketID: ptr("t")}) != "t" {
 		t.Fatal("helpers")
 	}
 }

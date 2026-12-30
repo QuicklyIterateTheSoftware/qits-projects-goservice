@@ -11,28 +11,28 @@ import (
 )
 
 const assetReferenced = `-- name: AssetReferenced :one
-select exists (select 1 from dossier_page_asset where asset_id = $1)
+select exists (select 1 from dossier_page_attachment where attachment_id = $1)
 `
 
-func (q *Queries) AssetReferenced(ctx context.Context, assetID string) (bool, error) {
-	row := q.db.QueryRow(ctx, assetReferenced, assetID)
+func (q *Queries) AssetReferenced(ctx context.Context, attachmentID string) (bool, error) {
+	row := q.db.QueryRow(ctx, assetReferenced, attachmentID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
-const assetsHeldByEpic = `-- name: AssetsHeldByEpic :many
-select id from dossier_asset where epic_id = $1 and id = any($2::text[])
+const attachmentsHeldByEntity = `-- name: AttachmentsHeldByEntity :many
+select id from entity_attachment where entity_id = $1 and id = any($2::text[])
 `
 
-type AssetsHeldByEpicParams struct {
-	EpicID string
-	Ids    []string
+type AttachmentsHeldByEntityParams struct {
+	EntityID string
+	Ids      []string
 }
 
-// Which of ids are the epic's figures.
-func (q *Queries) AssetsHeldByEpic(ctx context.Context, arg AssetsHeldByEpicParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, assetsHeldByEpic, arg.EpicID, arg.Ids)
+// Which of ids are attachments owned by the work item (figures or regular attachments).
+func (q *Queries) AttachmentsHeldByEntity(ctx context.Context, arg AttachmentsHeldByEntityParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, attachmentsHeldByEntity, arg.EntityID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (q *Queries) CloseDossierGapAfter(ctx context.Context, arg CloseDossierGapA
 }
 
 const deleteDossierAsset = `-- name: DeleteDossierAsset :exec
-delete from dossier_asset where id = $1
+delete from entity_attachment where id = $1 and dossier_kind is not null
 `
 
 func (q *Queries) DeleteDossierAsset(ctx context.Context, id string) error {
@@ -85,46 +85,78 @@ func (q *Queries) DeleteDossierPage(ctx context.Context, id string) error {
 }
 
 const deletePageAsset = `-- name: DeletePageAsset :exec
-delete from dossier_page_asset where page_id = $1 and asset_id = $2
+delete from dossier_page_attachment where page_id = $1 and attachment_id = $2
 `
 
 type DeletePageAssetParams struct {
-	PageID  string
-	AssetID string
+	PageID       string
+	AttachmentID string
 }
 
 func (q *Queries) DeletePageAsset(ctx context.Context, arg DeletePageAssetParams) error {
-	_, err := q.db.Exec(ctx, deletePageAsset, arg.PageID, arg.AssetID)
+	_, err := q.db.Exec(ctx, deletePageAsset, arg.PageID, arg.AttachmentID)
 	return err
 }
 
-const getDossierAsset = `-- name: GetDossierAsset :one
-select id, epic_id, kind, mime_type, label, bytes, created_at, causation_id from dossier_asset where id = $1
+const dossierFiguresHeldByEntity = `-- name: DossierFiguresHeldByEntity :many
+select id from entity_attachment where entity_id = $1 and dossier_kind is not null and id = any($2::text[])
 `
 
-func (q *Queries) GetDossierAsset(ctx context.Context, id string) (DossierAsset, error) {
-	row := q.db.QueryRow(ctx, getDossierAsset, id)
-	var i DossierAsset
-	err := row.Scan(
-		&i.ID,
-		&i.EpicID,
-		&i.Kind,
-		&i.MimeType,
-		&i.Label,
-		&i.Bytes,
-		&i.CreatedAt,
-		&i.CausationID,
-	)
-	return i, err
+type DossierFiguresHeldByEntityParams struct {
+	EntityID string
+	Ids      []string
+}
+
+// Which of ids are inlined dossier figures of the work item (dossier_kind is not null).
+func (q *Queries) DossierFiguresHeldByEntity(ctx context.Context, arg DossierFiguresHeldByEntityParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, dossierFiguresHeldByEntity, arg.EntityID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDossierPage = `-- name: GetDossierPage :one
-select id, epic_id, ticket_id, slug, title, position, body, version, created_at, updated_at, causation_id from dossier_page where id = $1
+select dp.id, dp.epic_id, dp.ticket_id, dp.slug, dp.title, dp.position,
+       convert_from(ea.bytes, 'UTF8')::text as body,
+       dp.version, dp.created_at, dp.updated_at, dp.causation_id, dp.attachment_id,
+       ea.size
+from dossier_page dp
+join entity_attachment ea on ea.id = dp.attachment_id
+where dp.id = $1
 `
 
-func (q *Queries) GetDossierPage(ctx context.Context, id string) (DossierPage, error) {
+type GetDossierPageRow struct {
+	ID           string
+	EpicID       *string
+	TicketID     *string
+	Slug         string
+	Title        string
+	Position     int32
+	Body         string
+	Version      int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CausationID  *string
+	AttachmentID string
+	Size         int32
+}
+
+func (q *Queries) GetDossierPage(ctx context.Context, id string) (GetDossierPageRow, error) {
 	row := q.db.QueryRow(ctx, getDossierPage, id)
-	var i DossierPage
+	var i GetDossierPageRow
 	err := row.Scan(
 		&i.ID,
 		&i.EpicID,
@@ -137,12 +169,20 @@ func (q *Queries) GetDossierPage(ctx context.Context, id string) (DossierPage, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CausationID,
+		&i.AttachmentID,
+		&i.Size,
 	)
 	return i, err
 }
 
 const getDossierPageBySlug = `-- name: GetDossierPageBySlug :one
-select id, epic_id, ticket_id, slug, title, position, body, version, created_at, updated_at, causation_id from dossier_page where coalesce(epic_id, ticket_id) = $1::text and slug = $2
+select dp.id, dp.epic_id, dp.ticket_id, dp.slug, dp.title, dp.position,
+       convert_from(ea.bytes, 'UTF8')::text as body,
+       dp.version, dp.created_at, dp.updated_at, dp.causation_id, dp.attachment_id,
+       ea.size
+from dossier_page dp
+join entity_attachment ea on ea.id = dp.attachment_id
+where coalesce(dp.epic_id, dp.ticket_id) = $1::text and dp.slug = $2
 `
 
 type GetDossierPageBySlugParams struct {
@@ -150,9 +190,25 @@ type GetDossierPageBySlugParams struct {
 	Slug  string
 }
 
-func (q *Queries) GetDossierPageBySlug(ctx context.Context, arg GetDossierPageBySlugParams) (DossierPage, error) {
+type GetDossierPageBySlugRow struct {
+	ID           string
+	EpicID       *string
+	TicketID     *string
+	Slug         string
+	Title        string
+	Position     int32
+	Body         string
+	Version      int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CausationID  *string
+	AttachmentID string
+	Size         int32
+}
+
+func (q *Queries) GetDossierPageBySlug(ctx context.Context, arg GetDossierPageBySlugParams) (GetDossierPageBySlugRow, error) {
 	row := q.db.QueryRow(ctx, getDossierPageBySlug, arg.Owner, arg.Slug)
-	var i DossierPage
+	var i GetDossierPageBySlugRow
 	err := row.Scan(
 		&i.ID,
 		&i.EpicID,
@@ -165,57 +221,32 @@ func (q *Queries) GetDossierPageBySlug(ctx context.Context, arg GetDossierPageBy
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CausationID,
+		&i.AttachmentID,
+		&i.Size,
 	)
 	return i, err
 }
 
-const insertDossierAsset = `-- name: InsertDossierAsset :exec
-insert into dossier_asset (id, epic_id, kind, mime_type, label, bytes, created_at)
-values ($1, $2, $3, $4, $5, $6, $7)
-`
-
-type InsertDossierAssetParams struct {
-	ID        string
-	EpicID    string
-	Kind      string
-	MimeType  string
-	Label     string
-	Bytes     []byte
-	CreatedAt time.Time
-}
-
-func (q *Queries) InsertDossierAsset(ctx context.Context, arg InsertDossierAssetParams) error {
-	_, err := q.db.Exec(ctx, insertDossierAsset,
-		arg.ID,
-		arg.EpicID,
-		arg.Kind,
-		arg.MimeType,
-		arg.Label,
-		arg.Bytes,
-		arg.CreatedAt,
-	)
-	return err
-}
-
 const insertDossierPage = `-- name: InsertDossierPage :exec
 
-insert into dossier_page (id, epic_id, ticket_id, slug, title, position, body, version, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $6, $7, 0, $8, $8)
+insert into dossier_page (id, epic_id, ticket_id, slug, title, position, body, version, created_at, updated_at, attachment_id)
+values ($1, $2, $3, $4, $5, $6, '', 0, $7, $7, $8)
 `
 
 type InsertDossierPageParams struct {
-	ID        string
-	EpicID    *string
-	TicketID  *string
-	Slug      string
-	Title     string
-	Position  int32
-	Body      string
-	CreatedAt time.Time
+	ID           string
+	EpicID       *string
+	TicketID     *string
+	Slug         string
+	Title        string
+	Position     int32
+	CreatedAt    time.Time
+	AttachmentID string
 }
 
-// Dossiers (qits-3392). A page's owner is its epic_id or its ticket_id;
-// an entity id names one of them.
+// Dossiers (qits-3392, unified on entity_attachment in qits-5883).
+// A page's owner is its epic_id or its ticket_id; its Markdown body lives in
+// entity_attachment (referenced by attachment_id).
 func (q *Queries) InsertDossierPage(ctx context.Context, arg InsertDossierPageParams) error {
 	_, err := q.db.Exec(ctx, insertDossierPage,
 		arg.ID,
@@ -224,33 +255,33 @@ func (q *Queries) InsertDossierPage(ctx context.Context, arg InsertDossierPagePa
 		arg.Slug,
 		arg.Title,
 		arg.Position,
-		arg.Body,
 		arg.CreatedAt,
+		arg.AttachmentID,
 	)
 	return err
 }
 
 const insertPageAsset = `-- name: InsertPageAsset :exec
-insert into dossier_page_asset (page_id, asset_id) values ($1, $2)
+insert into dossier_page_attachment (page_id, attachment_id) values ($1, $2) on conflict do nothing
 `
 
 type InsertPageAssetParams struct {
-	PageID  string
-	AssetID string
+	PageID       string
+	AttachmentID string
 }
 
 func (q *Queries) InsertPageAsset(ctx context.Context, arg InsertPageAssetParams) error {
-	_, err := q.db.Exec(ctx, insertPageAsset, arg.PageID, arg.AssetID)
+	_, err := q.db.Exec(ctx, insertPageAsset, arg.PageID, arg.AttachmentID)
 	return err
 }
 
 const listAssetPages = `-- name: ListAssetPages :many
-select page_id from dossier_page_asset where asset_id = $1 order by page_id
+select page_id from dossier_page_attachment where attachment_id = $1 order by page_id
 `
 
-// The pages referencing an asset, by page id.
-func (q *Queries) ListAssetPages(ctx context.Context, assetID string) ([]string, error) {
-	rows, err := q.db.Query(ctx, listAssetPages, assetID)
+// The pages referencing an attachment/figure, by page id.
+func (q *Queries) ListAssetPages(ctx context.Context, attachmentID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAssetPages, attachmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -270,28 +301,44 @@ func (q *Queries) ListAssetPages(ctx context.Context, assetID string) ([]string,
 }
 
 const listDossierAssets = `-- name: ListDossierAssets :many
-select id, epic_id, kind, mime_type, label, bytes, created_at, causation_id from dossier_asset where epic_id = $1 order by label, id
+select id, entity_id, filename, mime_type, size, sha256, created_at, dossier_kind, dossier_label
+from entity_attachment
+where entity_id = $1 and dossier_kind is not null
+order by dossier_label, id
 `
 
-// An epic's figures, by label, then id.
-func (q *Queries) ListDossierAssets(ctx context.Context, epicID string) ([]DossierAsset, error) {
-	rows, err := q.db.Query(ctx, listDossierAssets, epicID)
+type ListDossierAssetsRow struct {
+	ID           string
+	EntityID     string
+	Filename     string
+	MimeType     string
+	Size         int32
+	Sha256       string
+	CreatedAt    time.Time
+	DossierKind  *string
+	DossierLabel *string
+}
+
+// A work item's inlined figures, by label, then id (without bytes).
+func (q *Queries) ListDossierAssets(ctx context.Context, entityID string) ([]ListDossierAssetsRow, error) {
+	rows, err := q.db.Query(ctx, listDossierAssets, entityID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DossierAsset
+	var items []ListDossierAssetsRow
 	for rows.Next() {
-		var i DossierAsset
+		var i ListDossierAssetsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.EpicID,
-			&i.Kind,
+			&i.EntityID,
+			&i.Filename,
 			&i.MimeType,
-			&i.Label,
-			&i.Bytes,
+			&i.Size,
+			&i.Sha256,
 			&i.CreatedAt,
-			&i.CausationID,
+			&i.DossierKind,
+			&i.DossierLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -304,19 +351,42 @@ func (q *Queries) ListDossierAssets(ctx context.Context, epicID string) ([]Dossi
 }
 
 const listDossierPages = `-- name: ListDossierPages :many
-select id, epic_id, ticket_id, slug, title, position, body, version, created_at, updated_at, causation_id from dossier_page where coalesce(epic_id, ticket_id) = $1::text order by position, id
+select dp.id, dp.epic_id, dp.ticket_id, dp.slug, dp.title, dp.position,
+       convert_from(ea.bytes, 'UTF8')::text as body,
+       dp.version, dp.created_at, dp.updated_at, dp.causation_id, dp.attachment_id,
+       ea.size
+from dossier_page dp
+join entity_attachment ea on ea.id = dp.attachment_id
+where coalesce(dp.epic_id, dp.ticket_id) = $1::text
+order by dp.position, dp.id
 `
 
-// An owner's pages in their order.
-func (q *Queries) ListDossierPages(ctx context.Context, owner string) ([]DossierPage, error) {
+type ListDossierPagesRow struct {
+	ID           string
+	EpicID       *string
+	TicketID     *string
+	Slug         string
+	Title        string
+	Position     int32
+	Body         string
+	Version      int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CausationID  *string
+	AttachmentID string
+	Size         int32
+}
+
+// An owner's pages in their order, with Markdown body read from entity_attachment.
+func (q *Queries) ListDossierPages(ctx context.Context, owner string) ([]ListDossierPagesRow, error) {
 	rows, err := q.db.Query(ctx, listDossierPages, owner)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DossierPage
+	var items []ListDossierPagesRow
 	for rows.Next() {
-		var i DossierPage
+		var i ListDossierPagesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.EpicID,
@@ -329,6 +399,67 @@ func (q *Queries) ListDossierPages(ctx context.Context, owner string) ([]Dossier
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CausationID,
+			&i.AttachmentID,
+			&i.Size,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDossierPagesMeta = `-- name: ListDossierPagesMeta :many
+select dp.id, dp.epic_id, dp.ticket_id, dp.slug, dp.title, dp.position,
+       dp.version, dp.created_at, dp.updated_at, dp.causation_id, dp.attachment_id,
+       ea.size
+from dossier_page dp
+join entity_attachment ea on ea.id = dp.attachment_id
+where coalesce(dp.epic_id, dp.ticket_id) = $1::text
+order by dp.position, dp.id
+`
+
+type ListDossierPagesMetaRow struct {
+	ID           string
+	EpicID       *string
+	TicketID     *string
+	Slug         string
+	Title        string
+	Position     int32
+	Version      int64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CausationID  *string
+	AttachmentID string
+	Size         int32
+}
+
+// An owner's pages in their order, metadata and size only (never reading bytes).
+func (q *Queries) ListDossierPagesMeta(ctx context.Context, owner string) ([]ListDossierPagesMetaRow, error) {
+	rows, err := q.db.Query(ctx, listDossierPagesMeta, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDossierPagesMetaRow
+	for rows.Next() {
+		var i ListDossierPagesMetaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EpicID,
+			&i.TicketID,
+			&i.Slug,
+			&i.Title,
+			&i.Position,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CausationID,
+			&i.AttachmentID,
+			&i.Size,
 		); err != nil {
 			return nil, err
 		}
@@ -341,7 +472,7 @@ func (q *Queries) ListDossierPages(ctx context.Context, owner string) ([]Dossier
 }
 
 const listPageAssets = `-- name: ListPageAssets :many
-select asset_id from dossier_page_asset where page_id = $1
+select attachment_id from dossier_page_attachment where page_id = $1
 `
 
 func (q *Queries) ListPageAssets(ctx context.Context, pageID string) ([]string, error) {
@@ -352,11 +483,11 @@ func (q *Queries) ListPageAssets(ctx context.Context, pageID string) ([]string, 
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var asset_id string
-		if err := rows.Scan(&asset_id); err != nil {
+		var attachment_id string
+		if err := rows.Scan(&attachment_id); err != nil {
 			return nil, err
 		}
-		items = append(items, asset_id)
+		items = append(items, attachment_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -376,23 +507,22 @@ func (q *Queries) MaxDossierPosition(ctx context.Context, owner string) (int32, 
 }
 
 const saveDossierPage = `-- name: SaveDossierPage :exec
-update dossier_page set title = $2, body = $3, position = $4, version = $5, updated_at = $6 where id = $1
+update dossier_page set title = $2, position = $3, version = $4, updated_at = $5 where id = $1
 `
 
 type SaveDossierPageParams struct {
 	ID        string
 	Title     string
-	Body      string
 	Position  int32
 	Version   int64
 	UpdatedAt time.Time
 }
 
+// Leaves legacy dossier_page.body untouched.
 func (q *Queries) SaveDossierPage(ctx context.Context, arg SaveDossierPageParams) error {
 	_, err := q.db.Exec(ctx, saveDossierPage,
 		arg.ID,
 		arg.Title,
-		arg.Body,
 		arg.Position,
 		arg.Version,
 		arg.UpdatedAt,

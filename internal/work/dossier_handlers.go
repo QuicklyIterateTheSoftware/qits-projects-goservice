@@ -20,7 +20,11 @@ func (s Service) listWorkDossier(ctx context.Context, call apigen.ListWorkDossie
 	if err != nil {
 		return none, err
 	}
-	pages, err := s.pages(ctx, owner)
+	includeBody := true
+	if v, err := call.IncludeBody(); err == nil && v != nil {
+		includeBody = *v
+	}
+	pages, err := s.pages(ctx, owner, includeBody)
 	if err != nil {
 		return none, err
 	}
@@ -135,15 +139,15 @@ func (s Service) inlineWorkDossierAsset(ctx context.Context, call apigen.InlineW
 			return apigen.InlineWorkDossierAsset400(violation{field: "inline.request." + field, message: "must not be blank"}.report()), nil
 		}
 	}
-	epic, err := s.figureEpic(ctx, call.QualifiedID())
+	owner, err := s.owned(ctx, call.QualifiedID())
 	var right access.Right
 	if err == nil {
-		right, err = s.items().Allow(ctx, caller.From(ctx), epic.ProjectID, access.Change(epic.ID))
+		right, err = s.items().Allow(ctx, caller.From(ctx), owner.ProjectID, access.Change(owner.ID))
 	}
 	if err != nil {
 		return none, err
 	}
-	out, err := s.inline(ctx, right, epic, *body["sourceId"], *body["kind"])
+	out, err := s.inline(ctx, right, owner, *body["sourceId"], *body["kind"])
 	if err != nil {
 		return none, err
 	}
@@ -151,11 +155,11 @@ func (s Service) inlineWorkDossierAsset(ctx context.Context, call apigen.InlineW
 }
 
 func (s Service) listWorkDossierAssets(ctx context.Context, call apigen.ListWorkDossierAssetsCall) (none apigen.ListWorkDossierAssetsAnswer, _ error) {
-	epic, err := s.figureEpic(ctx, call.QualifiedID())
+	owner, err := s.owned(ctx, call.QualifiedID())
 	if err != nil {
 		return none, err
 	}
-	list, err := s.assets(ctx, epic)
+	list, err := s.assets(ctx, owner)
 	if err != nil {
 		return none, err
 	}
@@ -164,17 +168,17 @@ func (s Service) listWorkDossierAssets(ctx context.Context, call apigen.ListWork
 
 // GetWorkDossierAssetContent answers GET /projects/api/work/{qualifiedId}/dossier-assets/{assetId}/content.
 func (a API) GetWorkDossierAssetContent(w http.ResponseWriter, r *http.Request) {
-	epic, err := a.figureEpic(r.Context(), r.PathValue("qualifiedId"))
+	owner, err := a.owned(r.Context(), r.PathValue("qualifiedId"))
 	if err != nil {
 		app.WriteError(w, r, a.D.Log, err)
 		return
 	}
-	figure, err := a.asset(r.Context(), epic, r.PathValue("assetId"))
+	figure, err := a.asset(r.Context(), owner, r.PathValue("assetId"))
 	if err != nil {
 		app.WriteError(w, r, a.D.Log, err)
 		return
 	}
-	serveAsset(w, figure)
+	serveAttachment(w, figure)
 }
 
 // invalid is a refusal in words where the document has a report too.

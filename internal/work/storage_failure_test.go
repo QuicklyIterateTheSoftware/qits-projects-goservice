@@ -393,15 +393,15 @@ func failingDossierWrites(t *testing.T, address func(epicID, qid, asset string) 
 		body         any
 	}{
 		{"dossier_page", "insert", "POST", d, map[string]any{"title": "Three", "body": "![f](" + url + ")"}},
-		{"dossier_page_asset", "insert", "POST", d, map[string]any{"title": "Three", "body": "![f](" + url + ")"}},
+		{"dossier_page_attachment", "insert", "POST", d, map[string]any{"title": "Three", "body": "![f](" + url + ")"}},
 		{"audit_entry", "insert", "POST", d, map[string]any{"title": "Three"}},
-		{"dossier_page_asset", "delete", "PUT", d + "/one", map[string]any{"body": "none", "version": 0}},
-		{"dossier_asset", "delete", "PUT", d + "/one", map[string]any{"body": "none", "version": 0}},
+		{"dossier_page_attachment", "delete", "PUT", d + "/one", map[string]any{"body": "none", "version": 0}},
+		{"entity_attachment", "delete", "PUT", d + "/one", map[string]any{"body": "none", "version": 0}},
 		{"dossier_page", "update", "PUT", d + "/two", map[string]any{"body": "b", "version": 0}},
 		{"audit_entry", "insert", "PUT", d + "/two", map[string]any{"body": "b", "version": 0}},
 		{"dossier_page", "update", "POST", d + "/one/move", map[string]any{"position": 1}},
 		{"audit_entry", "insert", "POST", d + "/one/move", map[string]any{"position": 1}},
-		{"dossier_page_asset", "delete", "DELETE", d + "/one", nil},
+		{"dossier_page_attachment", "delete", "DELETE", d + "/one", nil},
 		{"dossier_page", "delete", "DELETE", d + "/one", nil},
 		{"audit_entry", "insert", "DELETE", d + "/two", nil},
 	} {

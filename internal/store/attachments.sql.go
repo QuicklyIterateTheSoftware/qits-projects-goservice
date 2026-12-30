@@ -27,6 +27,15 @@ func (q *Queries) DeleteEntityAttachment(ctx context.Context, arg DeleteEntityAt
 	return result.RowsAffected(), nil
 }
 
+const deleteEntityAttachmentByID = `-- name: DeleteEntityAttachmentByID :exec
+delete from entity_attachment where id = $1
+`
+
+func (q *Queries) DeleteEntityAttachmentByID(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteEntityAttachmentByID, id)
+	return err
+}
+
 const entityAttachmentUsage = `-- name: EntityAttachmentUsage :one
 select count(*)::integer as count, coalesce(sum(size), 0)::bigint as total_bytes
 from entity_attachment
@@ -46,7 +55,7 @@ func (q *Queries) EntityAttachmentUsage(ctx context.Context, entityID string) (E
 }
 
 const getEntityAttachment = `-- name: GetEntityAttachment :one
-select id, entity_id, filename, mime_type, size, sha256, bytes, uploaded_by, created_at from entity_attachment where id = $1 and entity_id = $2
+select id, entity_id, filename, mime_type, size, sha256, bytes, uploaded_by, created_at, dossier_kind, dossier_label from entity_attachment where id = $1 and entity_id = $2
 `
 
 type GetEntityAttachmentParams struct {
@@ -67,6 +76,31 @@ func (q *Queries) GetEntityAttachment(ctx context.Context, arg GetEntityAttachme
 		&i.Bytes,
 		&i.UploadedBy,
 		&i.CreatedAt,
+		&i.DossierKind,
+		&i.DossierLabel,
+	)
+	return i, err
+}
+
+const getEntityAttachmentByID = `-- name: GetEntityAttachmentByID :one
+select id, entity_id, filename, mime_type, size, sha256, bytes, uploaded_by, created_at, dossier_kind, dossier_label from entity_attachment where id = $1
+`
+
+func (q *Queries) GetEntityAttachmentByID(ctx context.Context, id string) (EntityAttachment, error) {
+	row := q.db.QueryRow(ctx, getEntityAttachmentByID, id)
+	var i EntityAttachment
+	err := row.Scan(
+		&i.ID,
+		&i.EntityID,
+		&i.Filename,
+		&i.MimeType,
+		&i.Size,
+		&i.Sha256,
+		&i.Bytes,
+		&i.UploadedBy,
+		&i.CreatedAt,
+		&i.DossierKind,
+		&i.DossierLabel,
 	)
 	return i, err
 }
@@ -110,6 +144,40 @@ func (q *Queries) GetEntityAttachmentMeta(ctx context.Context, arg GetEntityAtta
 	return i, err
 }
 
+const insertDossierFigureAttachment = `-- name: InsertDossierFigureAttachment :exec
+insert into entity_attachment (id, entity_id, filename, mime_type, size, sha256, bytes, created_at, dossier_kind, dossier_label)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`
+
+type InsertDossierFigureAttachmentParams struct {
+	ID           string
+	EntityID     string
+	Filename     string
+	MimeType     string
+	Size         int32
+	Sha256       string
+	Bytes        []byte
+	CreatedAt    time.Time
+	DossierKind  *string
+	DossierLabel *string
+}
+
+func (q *Queries) InsertDossierFigureAttachment(ctx context.Context, arg InsertDossierFigureAttachmentParams) error {
+	_, err := q.db.Exec(ctx, insertDossierFigureAttachment,
+		arg.ID,
+		arg.EntityID,
+		arg.Filename,
+		arg.MimeType,
+		arg.Size,
+		arg.Sha256,
+		arg.Bytes,
+		arg.CreatedAt,
+		arg.DossierKind,
+		arg.DossierLabel,
+	)
+	return err
+}
+
 const insertEntityAttachment = `-- name: InsertEntityAttachment :exec
 insert into entity_attachment (id, entity_id, filename, mime_type, size, sha256, bytes, uploaded_by, created_at)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -140,6 +208,17 @@ func (q *Queries) InsertEntityAttachment(ctx context.Context, arg InsertEntityAt
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const isDossierPageAttachment = `-- name: IsDossierPageAttachment :one
+select exists (select 1 from dossier_page where attachment_id = $1)
+`
+
+func (q *Queries) IsDossierPageAttachment(ctx context.Context, attachmentID string) (bool, error) {
+	row := q.db.QueryRow(ctx, isDossierPageAttachment, attachmentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listEntityAttachmentsMeta = `-- name: ListEntityAttachmentsMeta :many
@@ -188,4 +267,27 @@ func (q *Queries) ListEntityAttachmentsMeta(ctx context.Context, entityID string
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateEntityAttachmentContent = `-- name: UpdateEntityAttachmentContent :exec
+update entity_attachment
+set bytes = $2, size = $3, sha256 = $4
+where id = $1
+`
+
+type UpdateEntityAttachmentContentParams struct {
+	ID     string
+	Bytes  []byte
+	Size   int32
+	Sha256 string
+}
+
+func (q *Queries) UpdateEntityAttachmentContent(ctx context.Context, arg UpdateEntityAttachmentContentParams) error {
+	_, err := q.db.Exec(ctx, updateEntityAttachmentContent,
+		arg.ID,
+		arg.Bytes,
+		arg.Size,
+		arg.Sha256,
+	)
+	return err
 }

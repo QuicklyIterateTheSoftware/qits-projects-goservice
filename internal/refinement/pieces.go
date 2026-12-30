@@ -44,7 +44,7 @@ func (r Rooms) inUse(ctx context.Context, room Room, sourceIDs []string) (map[st
 	if len(sourceIDs) == 0 {
 		return out, nil
 	}
-	held, err := r.q().AssetsHeldByEpic(ctx, store.AssetsHeldByEpicParams{EpicID: room.EntityID, Ids: sourceIDs})
+	held, err := r.q().DossierFiguresHeldByEntity(ctx, store.DossierFiguresHeldByEntityParams{EntityID: room.EntityID, Ids: sourceIDs})
 	for _, id := range held {
 		out[id] = true
 	}

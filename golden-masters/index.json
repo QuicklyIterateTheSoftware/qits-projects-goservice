@@ -6224,7 +6224,7 @@
             "Content-Type": "image/png",
             "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
             "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, max-age=3600"
+            "Cache-Control": "private, max-age=300"
           },
           "file": null,
           "frozen": {
