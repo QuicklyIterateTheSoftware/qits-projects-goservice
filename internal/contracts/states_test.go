@@ -602,16 +602,17 @@ var stateSetups = map[string]stateSetup{
 		b.env.Bus.Reset()
 		return out
 	},
-	// The worker stopped at the weekly limit of its harness, and the other harness has used most of its 5 hours.
+	// The worker stopped at the weekly limit of its harness (resetting within an hour, so it waits rather than
+	// decommissioning under qits-5990), and the other harness has used most of its 5 hours.
 	"a-queue-whose-quota-runs-low": func(t testing.TB, b *backend, state string) seeded {
 		out := queueAtWork(t, b, state)
 		w, now := b.env.Deps.Workers.(*testkit.Workers), b.env.Deps.Clock()
-		hour, days := now.Add(time.Hour), now.Add(48*time.Hour)
+		hour := now.Add(time.Hour)
 		w.Quota.Quotas = []workspaces.ProviderQuota{
 			{Harness: "AGY", Group: "3p", Window: "WEEKLY", UsedPercent: 40, ReportedAt: now},
 			{Harness: "AGY", Group: "gemini", Window: "FIVE_HOUR", UsedPercent: 95, ResetsAt: &hour, ReportedAt: now},
 			{Harness: "CLAUDE", Window: "FIVE_HOUR", UsedPercent: 31.5, ResetsAt: &hour, ReportedAt: now},
-			{Harness: "CLAUDE", Window: "WEEKLY", UsedPercent: 100, ResetsAt: &days, ReportedAt: now}}
+			{Harness: "CLAUDE", Window: "WEEKLY", UsedPercent: 100, ResetsAt: &hour, ReportedAt: now}}
 		gemini := "gemini"
 		w.Quota.Harnesses = append(w.Quota.Harnesses, struct {
 			Harness string  `json:"harness"`
