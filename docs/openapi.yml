@@ -6623,7 +6623,7 @@ paths:
       description: "Everything that is open for the platform's delivery desk, read now from the platform's data:\
         \ the held deployments and release requests, the release requests that wait for it, failed or stopped\
         \ moving, the comments to @desk of the last 24 hours without an answer, its open waits, the blocked items,\
-        \ its open issues, and counts of the quiet agents, the items without a holder and the targets in\
+        \ its open issues, and counts of the quiet agents, the items without a holder and the nodes in\
         \ maintenance. The desk is sent such a message once when its conversation is new. This only reads: nothing is sent and\
         \ nothing is written. A part that could not be read says so. The message is empty for another\
         \ project than qits, as the platform has one delivery desk. An unknown project is a 404."
@@ -6636,7 +6636,7 @@ paths:
         notes:
         - "It lists the holds, the release requests that need the desk, the comments to @desk of the last 24
           hours without an answer, the desk's open waits, the blocked items and the issues the desk filed. It
-          counts the agents without a turn, the items without a holder and the targets in maintenance."
+          counts the agents without a turn, the items without a holder and the nodes in maintenance."
         - "A list has at most 20 lines. It says how many are left out, and the command that shows them all."
         - "The desk itself gets this message once when its conversation is new. `qits projects desk triggers`
           shows the message that was sent."

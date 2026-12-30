@@ -11,5 +11,17 @@
   "publicAddresses": [],
   "allowedPorts": [],
   "memoryLimitMb": 128,
-  "report": null
+  "usableMemoryMb": null,
+  "allotmentsApply": false,
+  "maintenance": null,
+  "proxy": false,
+  "report": null,
+  "capabilities": {
+    "gateway": false,
+    "docker": false,
+    "dockerSwarm": "none",
+    "dockerReportedAt": null,
+    "kvm": false,
+    "architecture": ""
+  }
 }

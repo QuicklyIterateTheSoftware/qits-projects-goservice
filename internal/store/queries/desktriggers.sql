@@ -31,12 +31,35 @@ where e.source = $1 and e.item_ref = $2 and w.project_id = $3;
 select count(*) from desk_trigger_event where source = $1 and item_id = $2;
 
 -- name: LatestDeskTriggerLineOfItem :one
--- The newest line of the source carrying the item id whose cause starts as
--- the pattern says, admitted for an event older than before, in any window.
+-- The newest line of the source whose cause starts with that, admitted for an event
+-- older than before, in any window: one that carries the item id, or its name when the
+-- cause says as asked that the nodes control service said it, or that it did not.
 select * from desk_trigger_event
-where source = sqlc.arg(source) and item_id = sqlc.arg(item_id) and cause like sqlc.arg(cause)
+where source = sqlc.arg(source) and starts_with(cause, sqlc.arg(cause)::text) and (item_id = sqlc.arg(item_id)
+        or item_ref = sqlc.arg(item_ref) and starts_with(cause, sqlc.arg(nodes_cause)::text) = sqlc.arg(of_nodes)::boolean)
     and occurred_at < sqlc.arg(before)
 order by occurred_at desc, admitted_at desc limit 1;
+
+-- name: CountDeskTriggerLinesOfRefBetween :one
+-- How many of the source's lines name the item, or have its id and are of that
+-- kind, for events of that time.
+select count(*) from desk_trigger_event
+where source = sqlc.arg(source) and (item_ref = sqlc.arg(item_ref)
+        or item_id = sqlc.arg(item_id)::text and starts_with(item_ref, sqlc.arg(kind)))
+    and occurred_at between sqlc.arg(after) and sqlc.arg(before);
+
+-- name: CountDeskTriggerChangesOfItem :one
+-- How many of the source's lines are about the item, by its id or its name, whose cause
+-- starts with that, for events from after until before.
+select count(*) from desk_trigger_event
+where source = sqlc.arg(source) and (item_id = sqlc.arg(item_id) or item_ref = sqlc.arg(item_ref)) and starts_with(cause, sqlc.arg(cause)::text)
+    and occurred_at >= sqlc.arg(after) and occurred_at < sqlc.arg(before);
+
+-- name: LastDeskTriggerCloseOfItem :one
+-- When a window last closed that has such a line: from then on the desk is told.
+select max(w.closed_at)::timestamptz as closed_at from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.source = sqlc.arg(source) and (e.item_id = sqlc.arg(item_id) or e.item_ref = sqlc.arg(item_ref)) and starts_with(e.cause, sqlc.arg(cause)::text)
+having max(w.closed_at) is not null;
 
 -- name: ListOpenDeskTriggerWindows :many
 select id, project_id from desk_trigger_window where state = 'OPEN' order by opened_at;
@@ -51,7 +74,7 @@ where w.id = sqlc.arg(id) and w.state = 'OPEN' and not exists (
 -- name: ListUnmatchedDeskTriggerLines :many
 -- The window's live lines of the sources, comments apart, whose event no wait
 -- of the desk is known to have matched.
-select e.id, e.occurred_at, e.admitted_at from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+select e.id, e.occurred_at, e.admitted_at, e.source, e.item_id, e.item_ref, e.cause from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
 where e.window_id = sqlc.arg(window_id) and e.dropped_at is null and e.comment_id is null
     and e.source = any(sqlc.arg(sources)::text[]) and not exists (
         select 1 from desk_trigger_event m join desk_trigger_window mw on mw.id = m.window_id

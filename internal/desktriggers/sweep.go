@@ -223,6 +223,13 @@ func (s *Service) gather(ctx context.Context, q *store.Queries, id string, now t
 		if last := l.AdmittedAt.Add(s.Gather); due.After(last) {
 			due = last // an event from the future
 		}
+		rest, err := flapping(ctx, q, l)
+		if err != nil {
+			return g, err
+		}
+		if rest.After(due) {
+			due = rest
+		}
 		left := due.Sub(now)
 		if left <= 0 {
 			continue
@@ -243,6 +250,26 @@ func (s *Service) gather(ctx context.Context, q *store.Queries, id string, now t
 		g.all = len(live) <= len(g.lines)
 	}
 	return g, nil
+}
+
+// flapping is until when a line stays back because its machine comes and goes and the
+// desk was told of that lately (nodes-144): the newest line then stands for all. Zero for any other line.
+func flapping(ctx context.Context, q *store.Queries, l store.ListUnmatchedDeskTriggerLinesRow) (time.Time, error) {
+	source := (*targetConnectivity)(nil).ID()
+	if l.Source != source || !strings.HasPrefix(text(l.Cause), connectionCause) {
+		return time.Time{}, nil
+	}
+	n, err := q.CountDeskTriggerChangesOfItem(ctx, store.CountDeskTriggerChangesOfItemParams{Source: source, ItemID: l.ItemID, ItemRef: l.ItemRef,
+		Cause: connectionCause, After: l.OccurredAt.Add(-flapsWithin), Before: l.OccurredAt})
+	if err != nil || n < 2 {
+		return time.Time{}, err
+	}
+	told, err := q.LastDeskTriggerCloseOfItem(ctx, store.LastDeskTriggerCloseOfItemParams{Source: source, ItemID: l.ItemID, ItemRef: l.ItemRef,
+		Cause: connectionCause})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	return told.Add(flapsWithin), err
 }
 
 // close closes the OPEN window of a desk that is ready for it: from here on
