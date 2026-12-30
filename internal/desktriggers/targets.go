@@ -3,6 +3,7 @@ package desktriggers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -22,8 +23,8 @@ const (
 )
 
 // The events of the nodes control service that say the same of a node
-// (nodes-144). A node and a target are the same machine when they
-// have the same id or the same name: either can have changed on one side.
+// (nodes-144). A node and a target are the same machine when they have the same
+// id or the same name. Two nodes, or two targets, never are: a name can pass to another one.
 const (
 	NameNodeLost               = "NodeLost"
 	NameNodeBack               = "NodeBack"
@@ -47,6 +48,18 @@ func (s sayer) other() sayer { return 1 - s }
 // maintenance.
 const sameEnd = 2 * time.Minute
 
+// systemSilent is how long a word of qits-system about a machine stands
+// against a newer one of the nodes control service. After it the newer one holds: qits-system,
+// or its runner there, may be gone for good.
+const systemSilent = 10 * time.Minute
+
+// A machine that comes and goes is told of at once the first time, there and back; then
+// at most once in flapsWithin, with how often it did in flapsCounted.
+const (
+	flapsWithin  = 30 * time.Minute
+	flapsCounted = time.Hour
+)
+
 // The target's connection states (qits-system's connectionState,
 // qits-3630).
 const (
@@ -60,7 +73,9 @@ const (
 const (
 	connectionCause  = "connection "
 	maintenanceCause = "maintenance "
-	untilCleared     = "cleared"
+	// nodesCause follows either of them in a line of the nodes control service.
+	nodesCause   = "(nodes) "
+	untilCleared = "cleared"
 )
 
 // targetConnectivity: a target came online or went offline, or went into
@@ -97,7 +112,9 @@ const (
 // maintenance windows. The desk hears each thing once:
 //
 //   - A machine is offline while either of them says so, and only a change of
-//     that is a line.
+//     that is a line. But a word of qits-system older than systemSilent does not stand
+//     against a newer one of the nodes control service, and a node that called after the
+//     desk was told of it as offline, and is lost again, is a line.
 //   - A maintenance that starts while the other service has one is a line only
 //     when it ends later. The end is a line when neither has one any more.
 //
@@ -109,27 +126,28 @@ const (
 type targetConnectivity struct {
 	d *app.Deps
 
-	mu      sync.Mutex
-	targets map[string]*targetState
+	mu       sync.Mutex
+	machines []*targetState
 }
 
-// targetState is what the source knows of one target, of each service.
+// targetState is what the source knows of one machine, of each service.
 type targetState struct {
-	// states are the connection states; "" unknown.
+	// ids and names are those of the node and the target; "" for one not heard of.
+	ids, names [sayers]string
+	// states are the connection states that each said last, and saidAt when; "" unknown.
 	states [sayers]string
-	// since is when it was last told offline or online.
+	saidAt [sayers]time.Time
+	// told is the connection state as the desk knows it, since when it was told as
+	// offline or online; "" unknown.
+	told  string
 	since time.Time
-	// maintenances are the active ones, nil for none.
+	// maintenances are the active ones, nil for none, and maintainedAt when each was said.
 	maintenances [sayers]*maintenance
-	// carried is the maintenance that the source's own newest line has, when it
-	// was read after a restart: either service may have told it.
-	carried *maintenance
-	read    bool
+	maintainedAt [sayers]time.Time
 	// entered: the last line about its maintenance was a start; "" unknown.
 	entered string
-	// remembered is the connection state that was told last, by the source's own
-	// line, while neither service has said anything since a restart.
-	remembered string
+	// read: the source's own lines were read.
+	read bool
 	// frame is the last frame applied; before what was known ahead of it,
 	// so an event offered again reads the same.
 	frame  string
@@ -142,30 +160,26 @@ const (
 	left    = "left"
 )
 
-// connection is the state that the desk is told: offline while either service
-// says so; "" while nothing is known.
-func (s *targetState) connection() string {
-	out := ""
-	for _, state := range s.states {
-		if state == stateDisconnected {
-			return state
-		}
-		if out == "" {
-			out = state
-		}
-	}
-	return out
+// stands: what the other service said at that time counts beside e.
+func (e change) stands(said time.Time) bool {
+	return e.from == bySystem || e.at.Sub(said) <= systemSilent
 }
 
-// maintenanceAt is a maintenance that holds at t, nil for none.
-func (s *targetState) maintenanceAt(t time.Time) *maintenance {
-	var out *maintenance
-	for _, m := range []*maintenance{s.maintenances[bySystem], s.maintenances[byNodes], s.carried} {
-		if m.activeAt(t) && (out == nil || m.later(out)) {
-			out = m
-		}
+// otherMaintenance is the other service's one that holds beside e, nil for none.
+func (s *targetState) otherMaintenance(e change) *maintenance {
+	if m := s.maintenances[e.from.other()]; m.activeAt(e.at) && e.stands(s.maintainedAt[e.from.other()]) {
+		return m
 	}
-	return out
+	return nil
+}
+
+// maintenanceAt is a maintenance that holds at e, nil for none.
+func (s *targetState) maintenanceAt(e change) *maintenance {
+	own, other := s.maintenances[e.from], s.otherMaintenance(e)
+	if !own.activeAt(e.at) || other != nil && other.later(own) {
+		return other
+	}
+	return own
 }
 
 // maintenance is a target's active maintenance.
@@ -190,7 +204,7 @@ func (m *maintenance) later(o *maintenance) bool {
 }
 
 func newTargetConnectivity(d *app.Deps) *targetConnectivity {
-	return &targetConnectivity{d: d, targets: map[string]*targetState{}}
+	return &targetConnectivity{d: d}
 }
 
 func (*targetConnectivity) ID() string            { return "target-connectivity" }
@@ -296,21 +310,31 @@ func (c *targetConnectivity) Qualify(ctx context.Context, q *store.Queries, name
 	// One at a time, the reads included: the listener offers them so.
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	before, s := c.state(e, f.ID)
-	if err := c.recall(ctx, q, before, s, e); err != nil {
+	s := c.state(e, f.ID)
+	if err := c.recall(ctx, q, s, e); err != nil {
 		return nil, err
 	}
 	var label, cause string
 	switch {
 	case e.started != nil:
-		label, cause = c.started(before, s, e)
+		label, cause = c.started(s, e)
 	case e.ended:
-		label, cause = c.ended(before, s, e)
+		label, cause = c.ended(s, e)
 	default:
-		label, cause = c.connected(before, s, e)
+		label, cause = c.connected(s, e)
 	}
 	if label == "" {
 		return nil, nil
+	}
+	if strings.HasPrefix(cause, connectionCause) {
+		n, err := q.CountDeskTriggerChangesOfItem(ctx, store.CountDeskTriggerChangesOfItemParams{Source: c.ID(), ItemID: &e.id, ItemRef: e.name,
+			Cause: connectionCause, After: e.at.Add(-flapsCounted), Before: e.at})
+		if err != nil {
+			return nil, err
+		}
+		if n >= 2 {
+			label += fmt.Sprintf(" (it went or came back %d times within an hour)", n+1)
+		}
 	}
 	id, err := eventID(f)
 	if err != nil {
@@ -414,52 +438,72 @@ func startDetail(reason, who, by, more string) (out []string) {
 	return out
 }
 
-// state is the machine's state as known ahead of frame, and the state the
-// frame updates. An event offered again reads what was known before its
-// first reading. The machine goes by its id and by its name: its node
-// can have another id than its target, or another name.
-func (c *targetConnectivity) state(e change, frame string) (before targetState, after *targetState) {
-	s := c.targets["id "+e.id]
-	if s == nil {
-		s = c.targets["name "+e.name]
+// machine is the one that e is about: by the id, else by the name that the
+// other service has for it.
+func (c *targetConnectivity) machine(e change) *targetState {
+	other := e.from.other()
+	var byID, byName *targetState
+	for _, s := range c.machines {
+		switch {
+		case s.ids[e.from] == e.id:
+			return s
+		case s.ids[e.from] != "":
+		case s.ids[other] == e.id:
+			byID = s
+		case s.names[other] == e.name:
+			byName = s
+		}
 	}
-	if s == nil {
-		s = &targetState{}
+	if byID != nil {
+		return byID
 	}
-	c.targets["id "+e.id], c.targets["name "+e.name] = s, s
+	if byName == nil {
+		byName = &targetState{}
+		c.machines = append(c.machines, byName)
+	}
+	return byName
+}
+
+// state is the machine's state, which the frame updates. An event offered again
+// reads what was known before its first reading.
+func (c *targetConnectivity) state(e change, frame string) *targetState {
+	s := c.machine(e)
 	if s.frame == frame && s.before != nil {
 		*s = *s.before
 	}
 	prior := *s
 	prior.before, prior.frame = nil, ""
+	s.ids[e.from], s.names[e.from] = e.id, e.name
+	// What is known without an id would make it another machine the next time.
+	prior.ids, prior.names = s.ids, s.names
 	s.before, s.frame = &prior, frame
-	return prior, s
+	return s
 }
 
-// recall reads from the source's own lines what a restart has forgotten.
-func (c *targetConnectivity) recall(ctx context.Context, q *store.Queries, before targetState, s *targetState, e change) error {
-	if before.read {
+// recall reads from the source's own lines what a restart has forgotten, and
+// which service said it.
+func (c *targetConnectivity) recall(ctx context.Context, q *store.Queries, s *targetState, e change) error {
+	if s.read {
 		return nil
 	}
-	cause, _, err := c.lastLine(ctx, q, e, maintenanceCause)
+	from, cause, at, err := c.lastLine(ctx, q, e, maintenanceCause)
+	if err != nil {
+		return err
+	}
+	fromState, state, since, err := c.lastLine(ctx, q, e, connectionCause)
 	if err != nil {
 		return err
 	}
 	s.read = true
 	switch {
-	case strings.HasPrefix(cause, maintenanceCause+"until "):
-		s.carried, s.entered = parseMaintenance(cause), entered
+	case strings.HasPrefix(cause, "until "):
+		s.maintenances[from], s.maintainedAt[from], s.entered = parseMaintenance(cause), at, entered
 	case cause != "":
 		s.entered = left
 	}
-	if before.connection() == "" {
-		state, since, err := c.lastLine(ctx, q, e, connectionCause)
-		if err != nil {
-			s.read = false
-			return err
-		}
-		// Whoever told it: the next word of either service replaces it.
-		s.remembered, s.since = strings.TrimPrefix(state, connectionCause), since
+	s.told, s.since = state, since
+	if state != "" {
+		s.states[fromState], s.saidAt[fromState] = state, since
 	}
 	return nil
 }
@@ -467,16 +511,19 @@ func (c *targetConnectivity) recall(ctx context.Context, q *store.Queries, befor
 // connected is the line of a connection change, if it is a flip of
 // whether the target is reachable (Java Target.reachable): online or
 // upgrading against offline. "" is no line.
-func (c *targetConnectivity) connected(before targetState, s *targetState, e change) (string, string) {
-	was := before.connection()
-	if was == "" {
-		was = s.remembered
-	}
-	s.states[e.from], s.remembered = e.state, ""
+func (c *targetConnectivity) connected(s *targetState, e change) (string, string) {
+	was, now, other := s.told, e.state, e.from.other()
+	s.states[e.from], s.saidAt[e.from] = e.state, e.at
 	if e.toldKnown {
-		s.maintenances[e.from] = e.told
+		s.maintenances[e.from], s.maintainedAt[e.from] = e.told, e.at
 	}
-	now := s.connection()
+	if s.states[other] == stateDisconnected && e.stands(s.saidAt[other]) {
+		now = stateDisconnected
+	}
+	if e.from == byNodes && e.state == stateDisconnected && was == stateDisconnected && e.since.Sub(s.since) > systemSilent {
+		was = stateConnected // it called long after the desk was told that it is offline
+	}
+	s.told = now
 	reachable := now != stateDisconnected
 	switch {
 	case was == "" && now == stateUpgrading:
@@ -486,7 +533,7 @@ func (c *targetConnectivity) connected(before targetState, s *targetState, e cha
 		return "", ""
 	}
 	s.since = e.since
-	m, ref := s.maintenanceAt(e.at), c.d.Clock()
+	m, ref := s.maintenanceAt(e), c.d.Clock()
 	var label string
 	if reachable {
 		label = "online"
@@ -502,31 +549,30 @@ func (c *targetConnectivity) connected(before targetState, s *targetState, e cha
 		}
 	} else {
 		label = "offline since " + clock(e.since, ref)
-		if from := s.states[e.from.other()]; e.from == byNodes && from != "" && from != stateDisconnected {
-			label += " (the agent of its node does not call; the runner of qits-system is still connected)"
-		} else if e.from == byNodes && m == nil {
+		if e.from == byNodes && m == nil {
 			label += " (switched off, asleep or cut off)"
 		}
 		if m != nil {
 			label += ": " + inMaintenance(m, ref) + ", not an outage"
 		}
 	}
-	return label, connectionCause + now
+	return label, e.cause(connectionCause) + now
+}
+
+// cause is the start of a line's cause: which service said it.
+func (e change) cause(of string) string {
+	if e.from == byNodes {
+		return of + nodesCause
+	}
+	return of
 }
 
 // started is the line of a maintenance start; "" when the desk knows of one
 // that ends no earlier.
-func (c *targetConnectivity) started(before targetState, s *targetState, e change) (string, string) {
-	m := e.started
-	known := before.maintenances[e.from.other()]
-	if !known.activeAt(e.at) {
-		known = s.carried // after a restart: it may be the same service, which tells another end
-		if known.activeAt(e.at) && known.later(m) {
-			known = nil
-		}
-	}
-	s.maintenances[e.from], s.carried = m, nil
-	if known.activeAt(e.at) && !m.later(known) {
+func (c *targetConnectivity) started(s *targetState, e change) (string, string) {
+	m, known := e.started, s.otherMaintenance(e)
+	s.maintenances[e.from], s.maintainedAt[e.from] = m, e.at
+	if known != nil && !m.later(known) {
 		return "", ""
 	}
 	s.entered = entered
@@ -545,7 +591,7 @@ func (c *targetConnectivity) started(before targetState, s *targetState, e chang
 	if m.until != nil {
 		until = m.until.UTC().Format(time.RFC3339)
 	}
-	cause := maintenanceCause + "until " + until
+	cause := e.cause(maintenanceCause) + "until " + until
 	if m.reason != "" {
 		cause += ": " + m.reason
 	}
@@ -555,35 +601,31 @@ func (c *targetConnectivity) started(before targetState, s *targetState, e chang
 // ended is the line of a maintenance end; one while the target is offline
 // says it is an outage from now on. "" when the other service has a
 // maintenance still, or its end was told.
-func (c *targetConnectivity) ended(before targetState, s *targetState, e change) (string, string) {
-	s.maintenances[e.from], s.carried = nil, nil
-	if s.maintenances[e.from.other()].activeAt(e.at) || s.entered == left {
+func (c *targetConnectivity) ended(s *targetState, e change) (string, string) {
+	s.maintenances[e.from], s.maintainedAt[e.from] = nil, e.at
+	if s.otherMaintenance(e) != nil || s.entered == left {
 		return "", ""
 	}
 	s.entered = left
-	state := before.connection()
-	if state == "" {
-		state = s.remembered
-	}
 	how := "time ran out"
 	if e.endedBy != "" {
 		how = "ended by " + nameOf(e.endedBy)
 	}
 	label := "left maintenance (" + how + ")"
-	if state == stateDisconnected {
+	if s.told == stateDisconnected {
 		label += " and is still offline"
 		if !s.since.IsZero() {
 			label += " since " + clock(s.since, c.d.Clock())
 		}
 		label += ": an outage"
 	}
-	return label, maintenanceCause + "ended (" + how + ")"
+	return label, e.cause(maintenanceCause) + "ended (" + how + ")"
 }
 
-// parseMaintenance reads a start's cause, "maintenance until
+// parseMaintenance reads the end of a start's cause, "until
 // <RFC 3339|cleared>[: <reason>]"; nil for any other.
 func parseMaintenance(cause string) *maintenance {
-	rest, ok := strings.CutPrefix(cause, maintenanceCause+"until ")
+	rest, ok := strings.CutPrefix(cause, "until ")
 	if !ok {
 		return nil
 	}
@@ -599,19 +641,28 @@ func parseMaintenance(cause string) *maintenance {
 	return m
 }
 
-// lastLine is the cause and the time of the source's newest line about the
-// machine whose cause starts with prefix, older than the event; "" for none.
-func (c *targetConnectivity) lastLine(ctx context.Context, q *store.Queries, e change, prefix string) (string, time.Time, error) {
-	pattern := prefix + "%"
+// lastLine is the source's newest line about the machine whose cause starts
+// with prefix, older than the event: who said it, the rest of its cause, "" for none, and when. A
+// line that has only the name counts when the other service said it.
+func (c *targetConnectivity) lastLine(ctx context.Context, q *store.Queries, e change, prefix string) (sayer, string, time.Time, error) {
 	l, err := q.LatestDeskTriggerLineOfItem(ctx, store.LatestDeskTriggerLineOfItemParams{Source: c.ID(), ItemID: &e.id, ItemRef: e.name,
-		Cause: &pattern, Before: e.at})
+		Cause: prefix, OfNodes: e.from == bySystem, NodesCause: prefix + nodesCause, Before: e.at})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", time.Time{}, nil
+		return bySystem, "", time.Time{}, nil
 	}
 	if err != nil {
-		return "", time.Time{}, err
+		return bySystem, "", time.Time{}, err
 	}
-	return text(l.Cause), l.OccurredAt, nil
+	rest := strings.TrimPrefix(text(l.Cause), prefix)
+	if of, ok := strings.CutPrefix(rest, nodesCause); ok {
+		return byNodes, of, l.OccurredAt, nil
+	}
+	return bySystem, rest, l.OccurredAt, nil
+}
+
+// ofNodes: the nodes control service said the line.
+func ofNodes(l store.DeskTriggerEvent) bool {
+	return strings.HasPrefix(text(l.Cause), connectionCause+nodesCause) || strings.HasPrefix(text(l.Cause), maintenanceCause+nodesCause)
 }
 
 // inMaintenance is `in maintenance ("kernel upgrade", until 18:00Z)`.
@@ -654,7 +705,8 @@ func (c *targetConnectivity) Resolved(_ context.Context, _ string, lines []store
 	out := map[string]bool{}
 	for i, l := range lines {
 		for j, o := range lines {
-			same := l.ItemRef == o.ItemRef || text(l.ItemID) != "" && text(l.ItemID) == text(o.ItemID)
+			same := text(l.ItemID) == text(o.ItemID) && (l.ItemID != nil || l.ItemRef == o.ItemRef) ||
+				l.ItemRef == o.ItemRef && ofNodes(l) != ofNodes(o)
 			if same && (o.OccurredAt.After(l.OccurredAt) || o.OccurredAt.Equal(l.OccurredAt) && j > i) {
 				out[l.ID] = true
 			}

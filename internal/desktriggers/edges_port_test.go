@@ -51,7 +51,7 @@ func TestTargetConnectivityEdges(t *testing.T) {
 	same(t, f.targetLines("p1"),
 		other+" online since 09:00Z | connection CONNECTED",
 		other+" offline since 09:10Z | connection DISCONNECTED",
-		other+" online (upgrading from ? to ?) since 09:20Z | connection UPGRADING",
+		other+" online (upgrading from ? to ?) since 09:20Z (it went or came back 3 times within an hour) | connection UPGRADING",
 		"ws-proof entered maintenance until cleared by hand (running leases were ended): being offline until then is not an"+
 			" outage | maintenance until cleared")
 }

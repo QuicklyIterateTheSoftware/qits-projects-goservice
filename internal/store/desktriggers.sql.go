@@ -124,6 +124,37 @@ func (q *Queries) CloseDeskTriggerWindow(ctx context.Context, arg CloseDeskTrigg
 	return result.RowsAffected(), nil
 }
 
+const countDeskTriggerChangesOfItem = `-- name: CountDeskTriggerChangesOfItem :one
+select count(*) from desk_trigger_event
+where source = $1 and (item_id = $2 or item_ref = $3) and starts_with(cause, $4::text)
+    and occurred_at >= $5 and occurred_at < $6
+`
+
+type CountDeskTriggerChangesOfItemParams struct {
+	Source  string
+	ItemID  *string
+	ItemRef string
+	Cause   string
+	After   time.Time
+	Before  time.Time
+}
+
+// How many of the source's lines are about the item, by its id or its name, whose cause
+// starts with that, for events from after until before.
+func (q *Queries) CountDeskTriggerChangesOfItem(ctx context.Context, arg CountDeskTriggerChangesOfItemParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeskTriggerChangesOfItem,
+		arg.Source,
+		arg.ItemID,
+		arg.ItemRef,
+		arg.Cause,
+		arg.After,
+		arg.Before,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDeskTriggerLinesOfItem = `-- name: CountDeskTriggerLinesOfItem :one
 select count(*) from desk_trigger_event where source = $1 and item_id = $2
 `
@@ -296,6 +327,32 @@ func (q *Queries) GetDeskTriggerWindow(ctx context.Context, id string) (DeskTrig
 	return i, err
 }
 
+const lastDeskTriggerCloseOfItem = `-- name: LastDeskTriggerCloseOfItem :one
+select max(w.closed_at)::timestamptz as closed_at from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+where e.source = $1 and (e.item_id = $2 or e.item_ref = $3) and starts_with(e.cause, $4::text)
+having max(w.closed_at) is not null
+`
+
+type LastDeskTriggerCloseOfItemParams struct {
+	Source  string
+	ItemID  *string
+	ItemRef string
+	Cause   string
+}
+
+// When a window last closed that has such a line: from then on the desk is told.
+func (q *Queries) LastDeskTriggerCloseOfItem(ctx context.Context, arg LastDeskTriggerCloseOfItemParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastDeskTriggerCloseOfItem,
+		arg.Source,
+		arg.ItemID,
+		arg.ItemRef,
+		arg.Cause,
+	)
+	var closed_at time.Time
+	err := row.Scan(&closed_at)
+	return closed_at, err
+}
+
 const lastDeskTriggerTaken = `-- name: LastDeskTriggerTaken :one
 select accepted_at, confirmed_at from desk_trigger_window
 where project_id = $1 and accepted_at is not null order by accepted_at desc limit 1
@@ -316,27 +373,33 @@ func (q *Queries) LastDeskTriggerTaken(ctx context.Context, projectID string) (L
 
 const latestDeskTriggerLineOfItem = `-- name: LatestDeskTriggerLineOfItem :one
 select id, window_id, source, item_ref, item_id, label, cause, event_id, occurred_at, admitted_at, comment_id, dropped_at, dropped_reason, project_id, shown_ref, shown_project_id, shown_label from desk_trigger_event
-where source = $1 and (item_id = $2 or item_ref = $3) and cause like $4
-    and occurred_at < $5
+where source = $1 and starts_with(cause, $2::text) and (item_id = $3
+        or item_ref = $4 and starts_with(cause, $5::text) = $6::boolean)
+    and occurred_at < $7
 order by occurred_at desc, admitted_at desc limit 1
 `
 
 type LatestDeskTriggerLineOfItemParams struct {
-	Source  string
-	ItemID  *string
-	ItemRef string
-	Cause   *string
-	Before  time.Time
+	Source     string
+	Cause      string
+	ItemID     *string
+	ItemRef    string
+	NodesCause string
+	OfNodes    bool
+	Before     time.Time
 }
 
-// The newest line of the source carrying the item id, or its name, whose cause
-// starts as the pattern says, admitted for an event older than before, in any window.
+// The newest line of the source whose cause starts with that, admitted for an event
+// older than before, in any window: one that carries the item id, or its name when the
+// cause says as asked that the nodes control service said it, or that it did not.
 func (q *Queries) LatestDeskTriggerLineOfItem(ctx context.Context, arg LatestDeskTriggerLineOfItemParams) (DeskTriggerEvent, error) {
 	row := q.db.QueryRow(ctx, latestDeskTriggerLineOfItem,
 		arg.Source,
+		arg.Cause,
 		arg.ItemID,
 		arg.ItemRef,
-		arg.Cause,
+		arg.NodesCause,
+		arg.OfNodes,
 		arg.Before,
 	)
 	var i DeskTriggerEvent
@@ -562,7 +625,7 @@ func (q *Queries) ListUnconfirmedDeskTriggerWindowIDs(ctx context.Context) ([]st
 }
 
 const listUnmatchedDeskTriggerLines = `-- name: ListUnmatchedDeskTriggerLines :many
-select e.id, e.occurred_at, e.admitted_at from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
+select e.id, e.occurred_at, e.admitted_at, e.source, e.item_id, e.item_ref, e.cause from desk_trigger_event e join desk_trigger_window w on w.id = e.window_id
 where e.window_id = $1 and e.dropped_at is null and e.comment_id is null
     and e.source = any($2::text[]) and not exists (
         select 1 from desk_trigger_event m join desk_trigger_window mw on mw.id = m.window_id
@@ -578,6 +641,10 @@ type ListUnmatchedDeskTriggerLinesRow struct {
 	ID         string
 	OccurredAt time.Time
 	AdmittedAt time.Time
+	Source     string
+	ItemID     *string
+	ItemRef    string
+	Cause      *string
 }
 
 // The window's live lines of the sources, comments apart, whose event no wait
@@ -591,7 +658,15 @@ func (q *Queries) ListUnmatchedDeskTriggerLines(ctx context.Context, arg ListUnm
 	var items []ListUnmatchedDeskTriggerLinesRow
 	for rows.Next() {
 		var i ListUnmatchedDeskTriggerLinesRow
-		if err := rows.Scan(&i.ID, &i.OccurredAt, &i.AdmittedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.AdmittedAt,
+			&i.Source,
+			&i.ItemID,
+			&i.ItemRef,
+			&i.Cause,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

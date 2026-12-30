@@ -337,6 +337,12 @@ service may be there alone, and the desk hears each thing once:
 
 - A machine is offline while either says so; only a change of that is a line. The nodes control service says it
   after some minutes without contact, and its line gives the time of the last contact.
+- A word of qits-system about a machine stands against a newer one of the nodes control service for 10 minutes. After that the newer
+  one holds, as qits-system or its runner may be gone. A node that called again after the desk was told that it is offline, and is lost once more, is always news.
+- Two nodes, or two targets, are never the same machine, also when one takes over the name of the other.
+- **A machine that comes and goes**, as a laptop that wakes and sleeps: it is told at once that it went and that it is
+  back. From the third change within 30 minutes on, the newest one waits until 30 minutes after the last message about the machine, and says
+  how often it changed within an hour. A wait of the desk that matches the event is told at once.
 - A maintenance that starts while the other service has one is a line only when it ends more than 2 minutes later. The
   end is a line when neither has one any more.
 - A kill for memory that both tell of within 3 minutes is one line. The one of the nodes control service names the
