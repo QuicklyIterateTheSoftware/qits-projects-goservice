@@ -269,7 +269,7 @@ func (p *queuePass) run(ctx context.Context) error {
 		}
 		return p.keep(ctx, report)
 	}
-	for _, step := range []func(context.Context) error{p.askHarnesses, p.gone, p.advanceTransitions, p.load, p.watch, p.end, p.assign, p.create, p.still} {
+	for _, step := range []func(context.Context) error{p.askHarnesses, p.gone, p.advanceTransitions, p.load, p.watch, p.end, p.weeklyQuota, p.assign, p.create, p.still} {
 		if err := step(ctx); err != nil {
 			return err
 		}
