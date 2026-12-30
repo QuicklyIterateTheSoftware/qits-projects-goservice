@@ -10,7 +10,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
-	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
+	"qits.wohlben.eu/qits-projects-goservice/internal/nodescontrol"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -138,8 +138,8 @@ func (opensHeld) HeldDeployments(context.Context) ([]deployments.Held, error) {
 		AutoResolve: &deployments.AutoResolve{ReleaseRequest: "other-service-rr-3", State: "WAITING"}}}, nil
 }
 
-func (opensHeld) Targets(context.Context) ([]systemtargets.Target, error) {
-	return []systemtargets.Target{{Name: "contract-target", Maintenance: systemtargets.Maintenance{Active: true}}}, nil
+func (opensHeld) Nodes(context.Context) ([]nodescontrol.Node, error) {
+	return []nodescontrol.Node{{Name: "contract-node", Maintenance: &nodescontrol.Maintenance{}}}, nil
 }
 
 func init() {
@@ -264,7 +264,7 @@ func init() {
 			ticket := b.ticket(p, "Decide on the retention")
 			b.sql("update entity set blocked = true, blocked_reason = 'needs a decision of the owner' where id = $1", ticket.id)
 			d := b.env.Deps
-			d.Releases, d.Deployments, d.Targets = opensHeld{}, opensHeld{}, opensHeld{}
+			d.Releases, d.Deployments, d.Nodes = opensHeld{}, opensHeld{}, opensHeld{}
 			return seeded{params("projectId", home), []string{tok, guide.RenderHash(context.Background(), d, "desk")}}
 		},
 		"an-agent-launch-image-in-use": func(t testing.TB, b *backend, state string) seeded {

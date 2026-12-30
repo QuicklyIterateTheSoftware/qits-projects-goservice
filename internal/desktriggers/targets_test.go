@@ -81,9 +81,9 @@ func TestTargetConnectivity(t *testing.T) {
 	same(t, f.told("p1"),
 		"offline since 09:58Z | connection DISCONNECTED",
 		"online since 10:01Z (runner v1) | connection CONNECTED",
-		"offline since 10:04Z | connection DISCONNECTED",
-		"online (upgrading from v2 to v3) since 10:05Z | connection UPGRADING",
-		"offline since 2026-12-08T10:06Z | connection DISCONNECTED")
+		"offline since 10:04Z (it went or came back 3 times within an hour) | connection DISCONNECTED",
+		"online (upgrading from v2 to v3) since 10:05Z (it went or came back 4 times within an hour) | connection UPGRADING",
+		"offline since 2026-12-08T10:06Z (it went or came back 5 times within an hour) | connection DISCONNECTED")
 	if len(f.windows("p2")) != 0 {
 		t.Fatal("delivery off: told")
 	}
@@ -128,11 +128,11 @@ func TestTargetOfflineAfterItsWindowIsAnOutage(t *testing.T) {
 		"offline since 09:05Z: in maintenance (until cleared by hand), not an outage | connection DISCONNECTED",
 		"left maintenance (time ran out) and is still offline since 09:05Z: an outage | maintenance ended (time ran out)",
 		"online since 09:40Z (runner v1) | connection CONNECTED",
-		"offline since 09:45Z | connection DISCONNECTED",
+		"offline since 09:45Z (it went or came back 3 times within an hour) | connection DISCONNECTED",
 		"entered maintenance until 09:55Z (\"disk swap\"; ad hoc by alice; running leases drain): being offline until then is"+
 			" not an outage | maintenance until 2026-12-08T09:55:00Z: disk swap",
-		"online since 09:52Z (runner v1): in maintenance (\"disk swap\", until 09:55Z), taking no new leases | connection CONNECTED",
-		"offline since 09:56Z | connection DISCONNECTED")
+		"online since 09:52Z (runner v1): in maintenance (\"disk swap\", until 09:55Z), taking no new leases (it went or came back 4 times within an hour) | connection CONNECTED",
+		"offline since 09:56Z (it went or came back 5 times within an hour) | connection DISCONNECTED")
 }
 
 // After a restart, what the source remembered is read off its own lines:
@@ -192,5 +192,340 @@ func TestTargetNewestLineHolds(t *testing.T) {
 		line("d", "t1", 2), line("e", "t2", 2)})
 	if len(got) != 3 || !got["a"] || !got["d"] || !got["c"] {
 		t.Fatal(got)
+	}
+}
+
+const node = "0b5e0000-0000-4000-8000-000000000001"
+
+func ofNode(more map[string]any) map[string]any {
+	m := map[string]any{"nodeId": node, "nodeName": "ws-proof", "maintenance": nil}
+	for k, v := range more {
+		m[k] = v
+	}
+	return m
+}
+
+func nodeLost(at string) map[string]any { return ofNode(map[string]any{"lastContactAt": at}) }
+
+func nodeBack(since, at string) map[string]any {
+	return ofNode(map[string]any{"lostSince": since, "backAt": at})
+}
+
+func nodeMaintenance(until, by string) map[string]any {
+	return ofNode(map[string]any{"startedAt": "2026-12-08T09:59:00Z", "until": until, "reason": "kernel upgrade", "containers": "stop", "startedBy": by})
+}
+
+func nodeMaintenanceOver(by any) map[string]any {
+	return ofNode(map[string]any{"endedAt": "2026-12-08T09:59:30Z", "endedBy": by})
+}
+
+// The nodes control service alone tells the desk of a lost node (nodes-144).
+func TestTheNodesAloneAreHeard(t *testing.T) {
+	f := setup(t)
+	f.project("p1", "qits")
+	f.now = f.now.Add(time.Second)
+	f.on("NodeLost", nodeLost("2026-12-08T09:50:00Z"))
+	f.now = f.now.Add(time.Second)
+	f.on("NodeBack", nodeBack("2026-12-08T09:50:00Z", "2026-12-08T09:58:00Z"))
+	f.now = f.now.Add(time.Second)
+	f.on("NodeMaintenanceStarted", nodeMaintenance("2026-12-08T18:00:00Z", "alice"))
+	lost := nodeLost("2026-12-08T09:59:00Z")
+	lost["maintenance"] = map[string]any{"since": "2026-12-08T09:59:00Z", "until": "2026-12-08T18:00:00Z", "reason": "kernel upgrade"}
+	f.now = f.now.Add(time.Second)
+	f.on("NodeLost", lost)
+	f.now = f.now.Add(time.Second)
+	f.on("NodeMaintenanceEnded", nodeMaintenanceOver(nil))
+	same(t, f.told("p1"),
+		"offline since 09:50Z (switched off, asleep or cut off) | connection (nodes) DISCONNECTED",
+		"online since 09:58Z | connection (nodes) CONNECTED",
+		"entered maintenance until 18:00Z (\"kernel upgrade\"; by alice; its containers are stopped): being offline until then"+
+			" is not an outage | maintenance (nodes) until 2026-12-08T18:00:00Z: kernel upgrade",
+		"offline since 09:59Z: in maintenance (\"kernel upgrade\", until 18:00Z), not an outage (it went or came back 3 times within an hour) | connection (nodes) DISCONNECTED",
+		"left maintenance (time ran out) and is still offline since 09:59Z: an outage | maintenance (nodes) ended (time ran out)")
+}
+
+// While both services tell of a machine, each thing is one line, in whatever
+// order they tell it, and also when this service restarts between any two.
+func TestBothServicesTellItOnce(t *testing.T) {
+	type said struct {
+		name    string
+		payload map[string]any
+	}
+	system := []said{
+		{"TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:50:00Z")},
+		{"TargetConnectionChanged", connection("CONNECTED", "v1", "", "2026-12-08T09:58:00Z")},
+		{"TargetMaintenanceStarted", maintenanceStarted("kernel upgrade", "2026-12-08T18:00:00Z", "2026-12-08T09:59:00Z")},
+		{"TargetMaintenanceEnded", maintenanceEnded("alice", "2026-12-08T09:59:30Z")},
+	}
+	nodes := []said{
+		{"NodeLost", nodeLost("2026-12-08T09:50:00Z")},
+		{"NodeBack", nodeBack("2026-12-08T09:50:00Z", "2026-12-08T09:58:00Z")},
+		{"NodeMaintenanceStarted", nodeMaintenance("2026-12-08T18:00:20Z", "alice")},
+		{"NodeMaintenanceEnded", nodeMaintenanceOver("alice")},
+	}
+	for name, first := range map[string][2][]said{"qits-system first": {system, nodes}, "nodes control first": {nodes, system}} {
+		for _, restart := range []bool{false, true} {
+			t.Run(name+map[bool]string{true: ", with restarts"}[restart], func(t *testing.T) {
+				f := setup(t)
+				f.project("p1", "qits")
+				var got []string
+				for i := range system {
+					for _, service := range first {
+						f.now = f.now.Add(time.Second)
+						if restart {
+							f.s = desktriggers.New(f.env.Deps)
+						}
+						payload := service[i].payload
+						if _, ok := payload["occurredAt"]; ok {
+							payload["occurredAt"] = f.now.Format(time.RFC3339)
+						}
+						f.on(service[i].name, payload)
+					}
+				}
+				for _, l := range f.told("p1") {
+					got = append(got, strings.Replace(strings.SplitN(strings.SplitN(l, " | ", 2)[1], ":", 2)[0], "(nodes) ", "", 1))
+				}
+				same(t, got, "connection DISCONNECTED", "connection CONNECTED", "maintenance until 2026-12-08T18", "maintenance ended (ended by alice)")
+			})
+		}
+	}
+}
+
+// A machine is back when both say so, and a maintenance is over when neither
+// has one.
+func TestTheLongerWordOfTwoServicesHolds(t *testing.T) {
+	at := func(clock string) time.Time {
+		when, err := time.Parse(time.RFC3339, "2026-12-08T"+clock+":00Z")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return when
+	}
+	f := setup(t)
+	f.now = at("09:00")
+	f.project("p1", "qits")
+	f.on("TargetConnectionChanged", connection("CONNECTED", "v1", "", "2026-12-08T09:00:00Z"))
+	f.now = at("09:10")
+	f.on("NodeLost", nodeLost("2026-12-08T09:10:00Z"))
+	f.on("TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:20:00Z"))
+	f.on("TargetConnectionChanged", connection("CONNECTED", "v1", "", "2026-12-08T09:30:00Z"))
+	f.now = at("09:40")
+	f.on("NodeBack", nodeBack("2026-12-08T09:10:00Z", "2026-12-08T09:40:00Z"))
+	f.on("TargetMaintenanceStarted", maintenanceStarted("disk", "2026-12-08T12:00:00Z", "2026-12-08T09:45:00Z"))
+	f.now = at("09:46")
+	f.on("NodeMaintenanceStarted", nodeMaintenance("2026-12-08T18:00:00Z", "alice"))
+	f.on("TargetMaintenanceEnded", maintenanceEnded("alice", "2026-12-08T09:50:00Z"))
+	f.now = at("09:55")
+	f.on("NodeMaintenanceEnded", nodeMaintenanceOver("alice"))
+	var got []string
+	for _, l := range f.told("p1") {
+		got = append(got, strings.SplitN(l, " (", 2)[0])
+	}
+	same(t, got, "online since 09:00Z", "offline since 09:10Z", "online since 09:40Z",
+		"entered maintenance until 12:00Z", "entered maintenance until 18:00Z", "left maintenance")
+}
+
+// A kill for memory that both services tell of is one line: the nodes control
+// service names what was killed.
+func TestAKillForMemoryIsToldOnce(t *testing.T) {
+	kill := func(id string, at string) map[string]any {
+		return map[string]any{"nodeId": node, "nodeName": "ws-proof", "containerId": id, "reference": "desk", "serviceId": nil, "serviceName": nil,
+			"consumer": "qits-workspaces", "memoryMb": 512, "runs": false, "killedAt": at}
+	}
+	target := func(delta int, at string) map[string]any {
+		return map[string]any{"targetId": proof, "targetName": "ws-proof", "delta": delta, "projectIds": []string{"p1"}, "occurredAt": at}
+	}
+	lines := func(f *fixture) (out []string) {
+		for _, w := range f.windows("p1") {
+			for _, l := range f.lines(w.ID) {
+				out = append(out, l.ItemRef+": "+text(l.Label))
+			}
+		}
+		return out
+	}
+	const ofNode = `node ws-proof: the out-of-memory killer killed the container c1 ("desk") of qits-workspaces, which may use 512 MiB`
+	const ofTarget = "target ws-proof: the out-of-memory killer killed 1 process"
+
+	f := setup(t)
+	f.project("p1", "qits")
+	f.on("NodeContainerOomKilled", kill("c1", "2026-12-08T09:50:00Z"))
+	f.on("TargetOomKilled", target(1, "2026-12-08T09:51:00Z"))
+	same(t, lines(f), ofNode)
+	f.on("TargetOomKilled", target(1, "2026-12-08T09:58:00Z")) // another one
+	same(t, lines(f), ofNode, ofTarget)
+
+	f = setup(t)
+	f.project("p1", "qits")
+	f.on("TargetOomKilled", target(1, "2026-12-08T09:50:00Z"))
+	f.on("NodeContainerOomKilled", kill("c1", "2026-12-08T09:49:00Z"))
+	same(t, lines(f), ofTarget)
+
+	f = setup(t)
+	f.project("p1", "qits")
+	f.on("NodeContainerOomKilled", kill("c1", "2026-12-08T09:50:00Z"))
+	f.on("TargetOomKilled", target(3, "2026-12-08T09:51:00Z")) // more than the one
+	if got := lines(f); len(got) != 2 {
+		t.Fatal(got)
+	}
+}
+
+// A node that was renamed is still the target of the same id, also after a restart.
+func TestARenamedNodeIsTheSameMachine(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		f := setup(t)
+		f.project("p1", "qits")
+		f.on("TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:50:00Z"))
+		f.on("TargetOomKilled", map[string]any{"targetId": proof, "targetName": "ws-proof", "delta": 1, "projectIds": []string{"p1"},
+			"occurredAt": "2026-12-08T09:50:00Z"})
+		if restart {
+			f.s = desktriggers.New(f.env.Deps)
+		}
+		lost := nodeLost("2026-12-08T09:50:00Z")
+		lost["nodeName"] = "attic"
+		f.on("NodeLost", lost)
+		f.on("NodeContainerOomKilled", map[string]any{"nodeId": node, "nodeName": "attic", "containerId": "c1", "killedAt": "2026-12-08T09:50:30Z"})
+		if n := len(f.lines(f.only("p1").ID)); n != 2 {
+			t.Fatalf("restart %v: %d lines", restart, n)
+		}
+	}
+}
+
+// labels are the lines about targets, without what is in brackets.
+func (f *fixture) labels() (out []string) {
+	f.t.Helper()
+	for _, w := range f.windows("p1") {
+		for _, l := range f.lines(w.ID) {
+			if l.Source == "target-connectivity" {
+				out = append(out, l.ItemRef+" "+strings.SplitN(text(l.Label), " (", 2)[0])
+			}
+		}
+	}
+	return out
+}
+
+func hour(t *testing.T, clock string) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, "2026-12-08T"+clock+":00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+// qits-system went silent while a machine was offline and in maintenance
+// there: from then on the nodes control service is heard, also after a restart.
+func TestANewerWordOfTheNodesWins(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		f := setup(t)
+		f.now = hour(t, "09:00")
+		f.project("p1", "qits")
+		on := func(clock, name string, payload map[string]any) {
+			if restart {
+				f.s = desktriggers.New(f.env.Deps)
+			}
+			f.now = hour(t, clock)
+			f.on(name, payload)
+		}
+		on("09:00", "TargetMaintenanceStarted", maintenanceStarted("disk", "", "2026-12-08T09:00:00Z")) // until cleared, which nobody does
+		on("09:01", "TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:01:00Z"))
+		on("09:06", "NodeLost", nodeLost("2026-12-08T09:01:00Z"))
+		on("11:00", "NodeBack", nodeBack("2026-12-08T09:01:00Z", "2026-12-08T11:00:00Z"))
+		on("13:00", "NodeLost", nodeLost("2026-12-08T12:55:00Z"))
+		on("15:00", "NodeMaintenanceStarted", nodeMaintenance("2026-12-08T18:00:00Z", "alice"))
+		on("16:00", "NodeMaintenanceEnded", nodeMaintenanceOver("alice"))
+		same(t, f.labels(), "ws-proof entered maintenance until cleared by hand", "ws-proof offline since 09:01Z: in maintenance",
+			"ws-proof online since 11:00Z", "ws-proof offline since 12:55Z", "ws-proof entered maintenance until 18:00Z", "ws-proof left maintenance")
+	}
+}
+
+// Only the runner was offline, for hours: a loss of the machine is news.
+func TestALossAfterAnOldWordOfQitsSystem(t *testing.T) {
+	f := setup(t)
+	f.now = hour(t, "09:00")
+	f.project("p1", "qits")
+	f.on("TargetConnectionChanged", connection("DISCONNECTED", "v1", "", "2026-12-08T09:00:00Z"))
+	f.now = hour(t, "13:00")
+	f.on("NodeLost", nodeLost("2026-12-08T12:55:00Z"))
+	same(t, f.labels(), "ws-proof offline since 09:00Z", "ws-proof offline since 12:55Z")
+}
+
+// A name that passes to another node does not hide the loss of that one, in
+// memory or after a restart, and each keeps its line in the message.
+func TestTwoNodesOfOneNameAreTwoMachines(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		f := setup(t)
+		f.now = hour(t, "09:00")
+		f.project("p1", "qits")
+		f.on("NodeLost", nodeLost("2026-12-08T08:55:00Z"))
+		if restart {
+			f.s = desktriggers.New(f.env.Deps)
+		}
+		f.now = hour(t, "09:02")
+		second := nodeLost("2026-12-08T08:57:00Z")
+		second["nodeId"] = "0b5e0000-0000-4000-8000-000000000002"
+		f.on("NodeLost", second)
+		same(t, f.labels(), "ws-proof offline since 08:55Z", "ws-proof offline since 08:57Z")
+		for _, s := range f.s.Sources {
+			if s.ID() == "target-connectivity" {
+				if gone := s.Resolved(bg, "p1", f.lines(f.only("p1").ID)); len(gone) != 0 {
+					t.Fatal(gone)
+				}
+			}
+		}
+	}
+}
+
+// After a restart the upgrade of a runner does not bring back a node that only
+// the nodes control service has lost.
+func TestAnUpgradeAfterARestartIsNoReturn(t *testing.T) {
+	f := setup(t)
+	f.now = hour(t, "09:00")
+	f.project("p1", "qits")
+	f.on("NodeLost", nodeLost("2026-12-08T08:55:00Z"))
+	f.s = desktriggers.New(f.env.Deps)
+	f.on("TargetConnectionChanged", connection("UPGRADING", "v1", "v2", "2026-12-08T09:01:00Z"))
+	f.on("TargetConnectionChanged", connection("CONNECTED", "v2", "", "2026-12-08T09:02:00Z"))
+	same(t, f.labels(), "ws-proof offline since 08:55Z")
+}
+
+// A laptop that wakes and sleeps every few minutes: there and back at once,
+// then one message in 30 minutes, with the last word and the count.
+func TestAMachineThatComesAndGoes(t *testing.T) {
+	f := setup(t)
+	f.now = hour(t, "09:00")
+	f.project("p1", "qits")
+	start := f.now
+	pass := func() {
+		taken := f.now
+		f.p.reading = desktriggers.Reading{TakenAt: &taken}
+		f.pass(time.Minute)
+	}
+	for i := range 11 { // a change every six minutes, until 10:00
+		at := start.Add(time.Duration(i) * 6 * time.Minute)
+		f.now = at
+		if i%2 == 0 {
+			f.on("NodeLost", nodeLost(at.Format(time.RFC3339)))
+		} else {
+			f.on("NodeBack", nodeBack("", at.Format(time.RFC3339)))
+		}
+		for range 6 {
+			pass()
+		}
+	}
+	for range 60 {
+		pass()
+	}
+	var got []string
+	for _, m := range f.p.prompts {
+		for _, l := range strings.Split(m, "\n") {
+			if strings.Contains(l, "ws-proof") {
+				got = append(got, l)
+			}
+		}
+	}
+	t.Log(strings.Join(got, "\n"))
+	if len(got) != 4 || !strings.Contains(got[0], "offline since 09:00Z") || !strings.Contains(got[1], "online since 09:06Z") ||
+		!strings.Contains(got[2], "came back") || !strings.Contains(got[3], "offline since 10:00Z") || !strings.Contains(got[3], "came back 11 times within an hour") {
+		t.Fatalf("%d", len(got))
 	}
 }

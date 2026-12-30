@@ -62,8 +62,8 @@ func TestLatestDeskTriggerLineOfItem(t *testing.T) {
 		}
 	}
 	latest := func(source, item, cause string, before int) (string, error) {
-		l, err := q.LatestDeskTriggerLineOfItem(bg, store.LatestDeskTriggerLineOfItemParams{Source: source, ItemID: ptr(item),
-			Cause: ptr(cause), Before: at(before)})
+		l, err := q.LatestDeskTriggerLineOfItem(bg, store.LatestDeskTriggerLineOfItemParams{Source: source, ItemID: ptr(item), ItemRef: item,
+			Cause: cause, NodesCause: cause + "(nodes) ", OfNodes: true, Before: at(before)})
 		if err != nil {
 			return "", err
 		}
@@ -74,18 +74,18 @@ func TestLatestDeskTriggerLineOfItem(t *testing.T) {
 		before              int
 		want                string
 	}{
-		{"s", "a", "ready:%", 45, "ready:2"},
-		{"s", "a", "ready:%", 59, "ready:5"},
-		{"s", "a", "%", 30, "blocked"},
-		{"s", "b", "ready:%", 59, "ready:3"},
-		{"o", "a", "ready:%", 59, "ready:4"},
+		{"s", "a", "ready:", 45, "ready:2"},
+		{"s", "a", "ready:", 59, "ready:5"},
+		{"s", "a", "", 30, "blocked"},
+		{"s", "b", "ready:", 59, "ready:3"},
+		{"o", "a", "ready:", 59, "ready:4"},
 	} {
 		if got, err := latest(c.source, c.item, c.cause, c.before); err != nil || got != c.want {
 			t.Errorf("%+v: %q %v", c, got, err)
 		}
 	}
 	for _, c := range [][2]string{{"s", "a"}, {"s", "c"}, {"x", "a"}} {
-		if _, err := latest(c[0], c[1], "ready:%", 10); !errors.Is(err, pgx.ErrNoRows) {
+		if _, err := latest(c[0], c[1], "ready:", 10); !errors.Is(err, pgx.ErrNoRows) {
 			t.Errorf("%v: %v", c, err)
 		}
 	}

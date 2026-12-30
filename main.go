@@ -45,7 +45,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/repostub"
 	"qits.wohlben.eu/qits-projects-goservice/internal/server"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
-	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 	"qits.wohlben.eu/qits-projects-goservice/migrations"
@@ -149,7 +148,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Githost:      gh,
 		Releases:     releases.New(cfg.ReleaseURL, tokens, gh),
 		Deployments:  deployments.New(cfg.DeploymentsURL, tokens),
-		Targets:      systemtargets.New(cfg.SystemURL, tokens),
 		Hints:        &hints.Hub{},
 		Workspaces:   workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("workspaces")),
 		RoomHints:    &hints.Hub{},
@@ -185,7 +183,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	// The desk's capacity: qits-workspaces counts qits-system's leases and the nodes' memory (qits-5341).
 	d.Capacity = systemleases.New(cfg.WorkspacesURL, tokens)
 	if cfg.NodesURL != "" {
-		d.Suggestions = nodescontrol.New(cfg.NodesURL, tokens)
+		nodes := nodescontrol.New(cfg.NodesURL, tokens)
+		d.Suggestions, d.Nodes = nodes, nodes
 	}
 	desks := desk.Attach(d)
 	desks.Runner = workspaces.New(cfg.WorkspacesURL, tokens, telemetry.Logger("projectagents"))

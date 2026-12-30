@@ -23,9 +23,9 @@ func TestTheListener(t *testing.T) {
 		t.Fatalf("listener: %+v", l)
 	}
 	want := []string{"AgentActivityChanged", "DeskWaitClosed", "EntityTransitioned", "ApprovalRequirementChanged", "EntityCommented",
-		"ReleaseRequestThreadCommented", "WorkerMemoryRequested", "ReleaseRequestStateChanged", "TargetOomKilled", "ErrorIssueOpened", "ReleaseRequestStalled", "AgentWaitClosed", "AgentAttentionChanged",
+		"ReleaseRequestThreadCommented", "WorkerMemoryRequested", "ReleaseRequestStateChanged", "TargetOomKilled", "NodeContainerOomKilled", "ErrorIssueOpened", "ReleaseRequestStalled", "AgentWaitClosed", "AgentAttentionChanged",
 		"TargetConnectionChanged",
-		"TargetMaintenanceStarted", "TargetMaintenanceEnded", "NodeDirectConnectionSuggested"}
+		"TargetMaintenanceStarted", "TargetMaintenanceEnded", "NodeLost", "NodeBack", "NodeMaintenanceStarted", "NodeMaintenanceEnded", "NodeDirectConnectionSuggested"}
 	if !slices.Equal(l.Names, want) {
 		t.Fatal(l.Names)
 	}

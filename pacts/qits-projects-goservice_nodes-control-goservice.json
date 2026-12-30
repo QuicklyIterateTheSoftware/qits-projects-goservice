@@ -8,6 +8,207 @@
         "references": {
           "qits-event": {
             "app": "nodes-control-goservice",
+            "event": "NodeBack",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "node-back"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "backAt": "2026-01-01T00:00:00Z",
+          "maintenance": {
+            "reason": "kernel upgrade",
+            "since": "2026-01-01T00:00:00Z",
+            "until": "2026-01-01T00:00:00Z"
+          },
+          "nodeId": "00000000-0000-4000-8000-000000000001",
+          "nodeName": "laptop"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "NodeBack published by node-back to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.backAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.maintenance.reason": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.maintenance.since": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.maintenance.until": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.nodeId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.nodeName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario node-back"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "nodes-control-goservice",
+            "event": "NodeContainerOomKilled",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "container-oom-killed"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "consumer": "qits-workspaces",
+          "containerId": "00000000-0000-4000-8000-000000000001",
+          "killedAt": "2026-01-01T00:00:00Z",
+          "memoryMb": 2048,
+          "nodeId": "00000000-0000-4000-8000-000000000002",
+          "nodeName": "laptop",
+          "reference": "workspace 17",
+          "runs": false
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "NodeContainerOomKilled published by container-oom-killed to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.consumer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.containerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.killedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.memoryMb": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "number"
+              }
+            ]
+          },
+          "$.nodeId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.nodeName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.reference": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.runs": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario container-oom-killed"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "nodes-control-goservice",
             "event": "NodeDirectConnectionSuggested",
             "listener": "projects-goservice-desk-triggers",
             "operationId": "putAgentReport"
@@ -93,6 +294,461 @@
         }
       ],
       "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "nodes-control-goservice",
+            "event": "NodeLost",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "node-lost"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "lastContactAt": "2026-01-01T00:00:00Z",
+          "maintenance": {
+            "reason": "kernel upgrade",
+            "since": "2026-01-01T00:00:00Z",
+            "until": "2026-01-01T00:00:00Z"
+          },
+          "nodeId": "00000000-0000-4000-8000-000000000001",
+          "nodeName": "laptop"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "NodeLost published by node-lost to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.lastContactAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.maintenance.reason": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.maintenance.since": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.maintenance.until": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          },
+          "$.nodeId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.nodeName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario node-lost"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "nodes-control-goservice",
+            "event": "NodeMaintenanceEnded",
+            "listener": "projects-goservice-desk-triggers",
+            "operationId": "endNodeMaintenance"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "endedBy": "00000000-0000-4000-8000-000000000005",
+          "nodeId": "00000000-0000-4000-8000-000000000004",
+          "nodeName": "laptop"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "NodeMaintenanceEnded published by endNodeMaintenance to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.endedBy": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.nodeId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.nodeName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a node in maintenance, asked by an admin",
+          "params": {
+            "authorization": "Bearer contract-qits-admin",
+            "container": "00000000-0000-4000-8000-000000000001",
+            "node": "laptop",
+            "other": "00000000-0000-4000-8000-000000000002",
+            "schedule": "00000000-0000-4000-8000-000000000003"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "nodes-control-goservice",
+            "event": "NodeMaintenanceEnded",
+            "listener": "projects-goservice-desk-triggers",
+            "scenario": "maintenance-over"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "nodeId": "00000000-0000-4000-8000-000000000001",
+          "nodeName": "laptop"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "NodeMaintenanceEnded published by maintenance-over to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.nodeId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.nodeName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario maintenance-over"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "nodes-control-goservice",
+            "event": "NodeMaintenanceStarted",
+            "listener": "projects-goservice-desk-triggers",
+            "operationId": "putNodeMaintenance"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "containers": "stop",
+          "nodeId": "00000000-0000-4000-8000-000000000001",
+          "nodeName": "laptop",
+          "reason": "kernel upgrade",
+          "startedBy": "00000000-0000-4000-8000-000000000002",
+          "until": "2026-01-01T00:00:00Z"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "NodeMaintenanceStarted published by putNodeMaintenance to projects-goservice-desk-triggers",
+      "matchingRules": {
+        "body": {
+          "$.containers": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.nodeId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.nodeName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.reason": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.startedBy": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          },
+          "$.until": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "nodes, asked by an admin",
+          "params": {
+            "address": "192.168.1.5",
+            "authorization": "Bearer contract-qits-admin",
+            "node": "laptop",
+            "other": "platform"
+          }
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "nodes-control-goservice",
+            "operationId": "listNodes"
+          },
+          "qits-trigger": {
+            "app": "qits-projects-goservice",
+            "kind": "schedule",
+            "schedule": "desktriggers.Service.Keep"
+          }
+        }
+      },
+      "description": "desktriggers.Service.Keep: listNodes",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a node in maintenance, asked by an admin",
+          "params": {
+            "authorization": "Bearer contract-qits-admin",
+            "container": "00000000-0000-4000-8000-000000000001",
+            "node": "laptop",
+            "other": "00000000-0000-4000-8000-000000000002",
+            "schedule": "00000000-0000-4000-8000-000000000003"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "header": {
+            "Authorization": {
+              "expression": "${authorization}",
+              "type": "ProviderState"
+            }
+          }
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer contract-qits-admin"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/nodes/api/nodes"
+      },
+      "response": {
+        "body": {
+          "content": [
+            {
+              "maintenance": {
+                "reason": "kernel upgrade",
+                "until": "2026-01-01T00:00:00Z"
+              },
+              "target": "laptop"
+            },
+            {
+              "maintenance": null,
+              "target": "platform"
+            },
+            {
+              "maintenance": null,
+              "target": "spare"
+            }
+          ],
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$[0].maintenance.reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[0].maintenance.until": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:?\\d{2})$"
+                }
+              ]
+            },
+            "$[0].target": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[1].target": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$[2].target": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
     },
     {
       "comments": {

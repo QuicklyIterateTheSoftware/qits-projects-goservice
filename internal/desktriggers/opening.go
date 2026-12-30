@@ -59,7 +59,7 @@ const (
 	cmdIssues    = "qits work list --archetype ISSUE --status OPEN"
 	cmdAgents    = "qits agents list --state ACTIVE"
 	cmdUnheld    = "qits work orphaned --project <slug> (their holder is gone), and qits work list --project <slug> --status IMPLEMENTING, also IMPLEMENTED and VERIFYING (epics and tickets that are not blocked and whose ASSIGNEE is -)"
-	cmdTargets   = "qits targets list"
+	cmdNodes     = "qits nodes list"
 	openingIntro = "Your conversation is new. Run qits help guide first: your brief is there. This is everything that is open for you."
 	openingClose = "Read the ticket behind a line before you act on it. A hold stays until its ticket says that it may go. Then do one whole pass of the delivery loop."
 )
@@ -161,7 +161,7 @@ func (s *Service) opening(ctx context.Context, home store.Project, head string) 
 	read := []func(context.Context) string{r.held, r.holds, r.told(approvalNeeded{}.ID(), "Needs your approval"),
 		r.told(requestFailed{}.ID(), "Release requests that failed, with no active agent told"),
 		r.told(requestStalled{}.ID(), "Release requests that stopped moving"),
-		r.mentions, r.reviews, r.waits, r.blocked, r.issues, r.agents, r.unheld, r.targets}
+		r.mentions, r.reviews, r.waits, r.blocked, r.issues, r.agents, r.unheld, r.nodes}
 	sections := make([]string, len(read))
 	var wg sync.WaitGroup
 	for i, section := range read {
@@ -704,13 +704,13 @@ func (r *openingReads) unheld(ctx context.Context) string {
 	return out
 }
 
-func (r *openingReads) targets(ctx context.Context) string {
-	list, err := r.s.D.TargetsOf().Targets(ctx)
+func (r *openingReads) nodes(ctx context.Context) string {
+	list, err := r.s.D.NodesOf().Nodes(ctx)
 	var names []string
-	for _, t := range list {
-		if t.Maintenance.Active {
-			names = append(names, t.Name)
+	for _, n := range list {
+		if n.Maintenance != nil {
+			names = append(names, n.Name)
 		}
 	}
-	return count("Targets in maintenance", cmdTargets, len(names), names, r.unread("the targets", err))
+	return count("Nodes in maintenance", cmdNodes, len(names), names, r.unread("the nodes", err))
 }

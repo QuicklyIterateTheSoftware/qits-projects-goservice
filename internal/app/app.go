@@ -25,8 +25,8 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
+	"qits.wohlben.eu/qits-projects-goservice/internal/nodescontrol"
 	"qits.wohlben.eu/qits-projects-goservice/internal/systemleases"
-	"qits.wohlben.eu/qits-projects-goservice/internal/systemtargets"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -92,7 +92,7 @@ type Deps struct {
 	Deployments Deployments
 	// Targets reads qits-system's targets; nil is NoTargets, which cannot
 	// say.
-	Targets Targets
+	Nodes Nodes
 	// Workspaces asks qits-workspaces about agents and tells them what
 	// changed; nil is NoWorkspaces, which knows no agent and tells nobody.
 	Workspaces Workspaces
@@ -203,26 +203,27 @@ func (d *Deps) DeploymentsOf() Deployments {
 	return d.Deployments
 }
 
-// Targets is what this service asks qits-system. *systemtargets.Client is one.
-type Targets interface {
-	// Targets are all targets, with their maintenance.
-	Targets(ctx context.Context) ([]systemtargets.Target, error)
+// Nodes is what this service asks the nodes control service about the machines.
+// *nodescontrol.Client is one.
+type Nodes interface {
+	// Nodes are all nodes, with their maintenance.
+	Nodes(ctx context.Context) ([]nodescontrol.Node, error)
 }
 
-// NoTargets knows no target, and says so.
-type NoTargets struct{}
+// NoNodes knows no node, and says so.
+type NoNodes struct{}
 
-// Targets is an error: nobody can say.
-func (NoTargets) Targets(context.Context) ([]systemtargets.Target, error) {
-	return nil, errors.New("qits-system is not configured")
+// Nodes is an error: nobody can say.
+func (NoNodes) Nodes(context.Context) ([]nodescontrol.Node, error) {
+	return nil, errors.New("the nodes control service is not configured")
 }
 
-// TargetsOf are d.Targets, NoTargets when unset.
-func (d *Deps) TargetsOf() Targets {
-	if d.Targets == nil {
-		return NoTargets{}
+// NodesOf are d.Nodes, NoNodes when unset.
+func (d *Deps) NodesOf() Nodes {
+	if d.Nodes == nil {
+		return NoNodes{}
 	}
-	return d.Targets
+	return d.Nodes
 }
 
 // Workspaces is what this service asks and tells qits-workspaces.

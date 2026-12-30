@@ -277,7 +277,7 @@ one costs a turn, a lost one is worse (qits-4770).
 is open for it: the held deployments and release requests, the requests that need its approval, failed or
 stopped moving, the comments to @desk without an answer (of the last 24 hours; older ones are counted), its
 open waits, the blocked items, the issues it filed, and counts of quiet agents, items without a holder (those
-that others work on, on an `external/` branch, apart) and targets in maintenance. All of it is read
+that others work on, on an `external/` branch, apart) and nodes in maintenance (`GET /nodes/api/nodes` of the nodes control service). All of it is read
 from the platform when it is sent, at most 30 s long; nothing is handed over between conversations (owner
 ruling). A section has at most 20 lines, and one that could not be read says so. The pass that records the
 desk's new session at qits-workspaces owes the message in the same transaction, while delivery is on
@@ -331,9 +331,29 @@ conversation, whichever harness runs before and after.
 - `GET .../front-desk/conversation` has all that the page `/desk` shows: `harness`, `state`, `startRefusal`,
   `nextHarness` with `nextHarnessChosen` and `nextHarnessRefusal`, `harnesses`, and in `request` also `forced` and `ended`.
 
+**Two services tell of the machines** (nodes-144): qits-system by its targets, the nodes control service by its
+nodes, until qits-system is gone. A target and a node are the same machine when they have the same id or the same name. Either
+service may be there alone, and the desk hears each thing once:
+
+- A machine is offline while either says so; only a change of that is a line. The nodes control service says it
+  after some minutes without contact, and its line gives the time of the last contact.
+- A word of qits-system about a machine stands against a newer one of the nodes control service for 10 minutes. After that the newer
+  one holds, as qits-system or its runner may be gone. A node that called again after the desk was told that it is offline, and is lost once more, is always news.
+- Two nodes, or two targets, are never the same machine, also when one takes over the name of the other.
+- **A machine that comes and goes**, as a laptop that wakes and sleeps: it is told at once that it went and that it is
+  back. From the third change within 30 minutes on, the newest one waits until 30 minutes after the last message about the machine, and says
+  how often it changed within an hour. A wait of the desk that matches the event is told at once.
+- A maintenance that starts while the other service has one is a line only when it ends more than 2 minutes later. The
+  end is a line when neither has one any more.
+- A kill for memory that both tell of within 3 minutes is one line. The one of the nodes control service names the
+  container or service; it is about the platform's own project, because that service knows no projects. When
+  qits-system counted more kills than the lines have, its line comes too. So a second kill on the same machine within those minutes
+  can stay untold when qits-system told first.
+
 The sources ported are the event-driven ones: `wait` (DeskWaitClosed), `work-verified`,
-`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (TargetOomKilled), `wait-broken` (AgentWaitClosed), `dialog-open` (AgentAttentionChanged with the code DIALOG_OPEN, one line for each dialog: an agent has stood at a dialog that only a person can answer for 5 minutes, qits-5596), `target-connectivity`
-(qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, read
+`issue-answered`, `desk-mentioned` (this service's own EntityTransitioned and EntityCommented), `target-oom-killed` (qits-system's TargetOomKilled and the nodes control service's NodeContainerOomKilled, see below), `wait-broken` (AgentWaitClosed), `dialog-open` (AgentAttentionChanged with the code DIALOG_OPEN, one line for each dialog: an agent has stood at a dialog that only a person can answer for 5 minutes, qits-5596), `target-connectivity`
+(qits-system's TargetConnectionChanged, TargetMaintenanceStarted and TargetMaintenanceEnded, and the nodes
+control service's NodeLost, NodeBack, NodeMaintenanceStarted and NodeMaintenanceEnded, see below, read
 as events rather than Java's scan: a flip of whether a target is reachable, an upgrade counting as
 online, and a maintenance start or end, one line each, for the platform's delivery desk; a
 disconnect inside a maintenance window says so and that it is not an outage, one after the window
@@ -977,8 +997,7 @@ and takes each caller's credential form through the gate on both ports.
 | `QITS_TELEMETRY_ENDPOINT` | Where telemetry goes. Without it (and without `QITS_DOMAIN`) the service exports nothing. |
 | `QITS_PROJECTS_PUBLIC_URL` | This service's public origin, which the URLs of the image store and of a dossier's figures name. Default `https://projects.qits.<QITS_DOMAIN>`; without either the start stops. |
 | `QITS_PROJECTS_DEPLOYMENTS_URL` | qits-deployments' origin, asked for the held deployments. Default `https://deployments.qits.<QITS_DOMAIN>`; without either the start stops. |
-| `QITS_PROJECTS_SYSTEM_URL` | qits-system's origin, asked for the targets and their maintenance. Default `https://system.qits.<QITS_DOMAIN>`; without either the start stops. |
-| `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked. |
+| `QITS_PROJECTS_NODES_URL` | The nodes control service's API. Default `https://nodes.<QITS_DOMAIN>`; without either, or while it does not answer, a suggested direct connection is told unchecked, and the desk's opening says that it could not read the nodes in maintenance. |
 | `QITS_PROJECTS_DESK_SWEEP_INTERVAL` | How often the keeper runs. Default `1m`. |
 | `QITS_PROJECTS_ORPHANED_WORK_SWEEP_INTERVAL` | How often the sweep looks for work whose holder is gone. Default `5m`. |
 | `QITS_PROJECTS_DESK_TRIGGERS_SWEEP_INTERVAL`, `_GIVE_UP`, `_CONFIRM_WITHIN`, `_IDLE_WITHIN` | The desk triggers: how often the sweep looks for what a lost signal left, how long the desk may refuse a message, how long a desk that shows no turn after a message holds the next one up, how long an idle desk may leave a message untaken before an issue is filed. Defaults `30s`, `4h`, `60s`, `3m`. |
@@ -1044,8 +1063,8 @@ This service publishes its own contracts (qits-3398). They are declared in
   libraries'. The user list of qits-idp (`internal/assignees`) has its own pact, written from
   qits-idp's Go golden masters. The workspace capacity read (`internal/systemleases`) binds
   qits-workspaces' golden masters (`workspaces_pact_test.go`). The held deployments
-  (`internal/deployments`, `deployments_pact_test.go`) and qits-system's targets (`internal/systemtargets`,
-  `systemtargets_pact_test.go`) have a row each (qits-5515). Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
+  (`internal/deployments`, `deployments_pact_test.go`) have a row (qits-5515), and so has the maintenance of the nodes
+  (`internal/nodescontrol`, `nodescontrol_pact_test.go`, nodes-144). Of the githost, qits-release (`missing_pact_test.go`) and qits-workspaces
   (`workspaces_pact_test.go`) the pacts bind the answers a decision hangs on, and every id read
   that a recording holds (qits-4870); of qits-workspaces only the readable ones, of the githost a
   repository's own id beside its name and its project's slug. `TestOwnPacts` writes `pacts/`; `TestEveryCallHasAPact` fails

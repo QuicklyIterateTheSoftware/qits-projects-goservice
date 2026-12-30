@@ -279,6 +279,19 @@ func deskPacts(t *testing.T, l *listenerDeps) []contracts.ConsumerPact {
 			{name: "TargetMaintenanceEnded", scenario: "maintenance-cleared",
 				consumes: []string{"targetId", "targetName", "endedBy", "occurredAt"}},
 		}},
+		// The same of a node (nodes-144). Nobody is told here either.
+		{nodesControl(t), []deskEvent{
+			{name: desktriggers.NameNodeLost, scenario: "node-lost", consumes: []string{"nodeId", "nodeName", "lastContactAt", "maintenance"}},
+			{name: desktriggers.NameNodeBack, scenario: "node-back", consumes: []string{"nodeId", "nodeName", "backAt", "maintenance"}},
+			{name: desktriggers.NameNodeMaintenanceStarted, state: "nodes, asked by an admin", operationID: "putNodeMaintenance",
+				consumes: []string{"nodeId", "nodeName", "until", "reason", "containers", "startedBy"}},
+			{name: desktriggers.NameNodeMaintenanceEnded, state: "a node in maintenance, asked by an admin", operationID: "endNodeMaintenance",
+				consumes: []string{"nodeId", "nodeName", "endedBy"}},
+			// Its time ran out: nobody ended it.
+			{name: desktriggers.NameNodeMaintenanceEnded, scenario: "maintenance-over", consumes: []string{"nodeId", "nodeName"}},
+			{name: desktriggers.NameNodeContainerOomKilled, scenario: "container-oom-killed",
+				consumes: []string{"nodeId", "nodeName", "containerId", "reference", "consumer", "memoryMb", "runs", "killedAt"}},
+		}},
 		{contracts.MustReadGoldenMasters(t, observabilitygoldenmasters.FS, "qits-observability-goservice"), []deskEvent{
 			{name: "ErrorIssueOpened", scenario: "error-log-flushed", triggers: []string{"error-opened"},
 				consumes: []string{"fingerprint", "serviceName", "serviceVersion", "exceptionType", "location", "message", "occurredAt"}},

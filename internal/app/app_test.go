@@ -197,7 +197,7 @@ func TestUnsetSeams(t *testing.T) {
 	if held, err := d.DeploymentsOf().HeldDeployments(ctx); held != nil || err == nil {
 		t.Fatal("unset deployments say what is held")
 	}
-	if targets, err := d.TargetsOf().Targets(ctx); targets != nil || err == nil {
+	if nodes, err := d.NodesOf().Nodes(ctx); nodes != nil || err == nil {
 		t.Fatal("unset targets are known")
 	}
 	w := d.Agents()
@@ -222,8 +222,8 @@ func TestUnsetSeams(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := &app.Deps{Workspaces: app.NoWorkspaces{}, Releases: app.NoReleases{}, NamedAgents: app.NoNamedAgents{}, Figures: app.NoFigures{},
-		Deployments: app.NoDeployments{}, Targets: app.NoTargets{}}
-	if set.DeploymentsOf() != (app.NoDeployments{}) || set.TargetsOf() != (app.NoTargets{}) {
+		Deployments: app.NoDeployments{}, Nodes: app.NoNodes{}}
+	if set.DeploymentsOf() != (app.NoDeployments{}) || set.NodesOf() != (app.NoNodes{}) {
 		t.Fatal("a set seam is not used")
 	}
 	if set.Sources() != (app.NoFigures{}) {
