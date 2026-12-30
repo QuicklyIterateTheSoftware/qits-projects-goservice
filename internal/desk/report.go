@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
@@ -50,10 +51,19 @@ func (s *Service) onReport(ctx context.Context, home string, report []reported) 
 	var moved []int64
 	owed := false
 	now := s.D.Clock()
+	var briefHash string
+	if desk := find(report, frontDeskKey); desk.sessionID != "" {
+		briefHash = guide.RenderHash(ctx, s.D, "desk")
+	}
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		moved = moved[:0]
 		if desk := find(report, frontDeskKey); desk.sessionID != "" {
-			n, err := q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{ProjectID: home, SessionID: &desk.sessionID, At: &now})
+			n, err := q.SetFrontDeskSessionID(ctx, store.SetFrontDeskSessionIDParams{
+				ProjectID: home,
+				SessionID: &desk.sessionID,
+				At:        &now,
+				BriefHash: briefHash,
+			})
 			if err != nil {
 				return err
 			}

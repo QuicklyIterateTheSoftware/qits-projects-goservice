@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -126,8 +127,123 @@ func micros(t *time.Time) *time.Time {
 	return &at
 }
 
-// theSchedule is who asked when nobody did.
-const theSchedule = "the schedule"
+// theSchedule is who asked when nobody did; aBriefChange is when the desk brief changed.
+const (
+	theSchedule   = "the schedule"
+	aBriefChange  = "a brief change"
+	wrapUpTimeout = 15 * time.Minute
+)
+
+// wrapUpPrompt tells the desk its brief changed and this is its wrap-up turn
+// before the platform starts a new empty conversation on the updated brief.
+func wrapUpPrompt(hash string) string {
+	return guide.Mark(hash) + "\n\n" +
+		"Your desk brief has changed. This is your wrap-up turn: finish any in-flight work and record any state " +
+		"that must survive on entities, waits, or memory. Once you end this turn and are idle, the platform will " +
+		"start a new empty conversation on the updated brief."
+}
+
+// checkBriefChange watches the desk guide hash and, when it changes, runs a
+// two-phase reset (qits-5894): first claiming wrap-up and sending one wrap-up
+// prompt, then once the wrap-up turn ends idle (or after wrapUpTimeout) asking
+// for a non-forced new conversation so s.apply states EndSession in the same pass.
+func (s *Service) checkBriefChange(ctx context.Context, home store.Project, now time.Time, live readAgents) {
+	if s.Runner == nil {
+		return
+	}
+	row, ok, err := s.deskOf(ctx, home.ID)
+	if err != nil || !ok || row.Desired != Running || text(row.SessionID) == "" || toEnd(row) != nil {
+		return
+	}
+	currentHash := guide.RenderHash(ctx, s.D, "desk")
+	if currentHash == "" {
+		return
+	}
+	sid := text(row.SessionID)
+	if text(row.SessionBriefHash) == "" && text(row.WrapUpSessionID) != sid {
+		if err := s.q().InitFrontDeskBriefHash(ctx, store.InitFrontDeskBriefHashParams{
+			ProjectID: home.ID,
+			SessionID: &sid,
+			BriefHash: &currentHash,
+		}); err != nil {
+			s.D.Log.Warn("could not record the desk's initial brief hash; the next pass tries again", "project", home.ID, "error", err)
+		}
+		return
+	}
+	// Phase 2: wrap-up prompt already sent for this session.
+	if text(row.WrapUpSessionID) == sid && row.WrapUpSentAt != nil {
+		timedOut := now.Sub(*row.WrapUpSentAt) >= wrapUpTimeout
+		completed := false
+		if !timedOut {
+			agents, err := live()
+			if err != nil {
+				s.D.Log.Warn("could not read the desk's agent while waiting for brief-change wrap-up; the next pass checks again", "project", home.ID, "error", err)
+				return
+			}
+			if a, ok := agents[DeskAgent.Name]; ok &&
+				a.RunState == Running && a.CommandID != nil &&
+				text(a.SessionID) == sid &&
+				!a.MessageUnheard && !works(a.RunningAgent) &&
+				a.WaitingSince != nil && a.WaitingSince.After(*row.WrapUpSentAt) {
+				completed = true
+			}
+		}
+		if !completed && !timedOut {
+			return
+		}
+		n, err := s.q().AskBriefChangeConversation(ctx, store.AskBriefChangeConversationParams{
+			ProjectID: home.ID,
+			SessionID: &sid,
+			At:        &now,
+		})
+		if err != nil {
+			s.D.Log.Warn("could not ask for a new desk conversation after brief-change wrap-up; the next pass tries again", "project", home.ID, "error", err)
+			return
+		}
+		if n > 0 {
+			s.D.Log.Info("the desk's conversation is to be replaced by an empty one: its brief changed",
+				"project", home.ID, "session", sid, "timedOut", timedOut)
+		}
+		return
+	}
+	// Phase 1: brief changed and wrap-up not sent yet.
+	if text(row.SessionBriefHash) == currentHash {
+		return
+	}
+	agents, err := live()
+	if err != nil {
+		s.D.Log.Warn("could not read the desk's agent to start brief-change wrap-up; the next pass checks again", "project", home.ID, "error", err)
+		return
+	}
+	a, ok := agents[DeskAgent.Name]
+	if !ok || a.RunState != Running || a.CommandID == nil || text(a.SessionID) != sid {
+		return
+	}
+	n, err := s.q().ClaimBriefWrapUp(ctx, store.ClaimBriefWrapUpParams{
+		ProjectID: home.ID,
+		SessionID: &sid,
+		At:        &now,
+	})
+	if err != nil {
+		s.D.Log.Warn("could not claim brief-change wrap-up; the next pass tries again", "project", home.ID, "error", err)
+		return
+	}
+	if n == 0 {
+		return
+	}
+	if err := s.tell(ctx, DeskAgent.Name, wrapUpPrompt(currentHash)); err != nil {
+		s.D.Log.Warn("could not send brief-change wrap-up prompt to the desk; the next pass retries", "project", home.ID, "error", err)
+		if clearErr := s.q().ClearBriefWrapUp(ctx, store.ClearBriefWrapUpParams{
+			ProjectID: home.ID,
+			SessionID: &sid,
+			At:        &now,
+		}); clearErr != nil {
+			s.D.Log.Warn("could not clear brief-change wrap-up claim after prompt failure", "project", home.ID, "error", clearErr)
+		}
+		return
+	}
+	s.D.Log.Info("sent brief-change wrap-up prompt to the desk", "project", home.ID, "session", sid, "briefHash", currentHash)
+}
 
 // waitsForText says a reason of qits-workspaces in words.
 var waitsForText = map[string]string{
@@ -204,6 +320,8 @@ func (s *Service) conversation(ctx context.Context) (out apigen.FrontDeskConvers
 	by := theSchedule
 	if row.EndSessionAskedBy != nil {
 		by = cmp.Or(work.Service{D: s.D}.Who(ctx, home.ID, *row.EndSessionAskedBy, "").String(), "somebody")
+	} else if row.WrapUpSessionID != nil && *row.WrapUpSessionID == text(row.SessionID) {
+		by = aBriefChange
 	}
 	ended, waits, inWords := waitsFor(asked, text(row.SessionID), agent, readable, text(out.NextHarnessRefusal))
 	out.Request = &apigen.FrontDeskConversationRequest{AskedAt: *micros(&asked.AskedAt), AskedBy: by, Forced: asked.Force,
@@ -336,7 +454,11 @@ func (s *Service) cancelNewConversation(ctx context.Context, call apigen.CancelN
 	}
 	if ok {
 		now := s.D.Clock()
-		n, err := s.q().WithdrawNewConversation(ctx, store.WithdrawNewConversationParams{ProjectID: home.ID, At: &now})
+		n, err := s.q().WithdrawNewConversation(ctx, store.WithdrawNewConversationParams{
+			ProjectID: home.ID,
+			At:        &now,
+			BriefHash: guide.RenderHash(ctx, s.D, "desk"),
+		})
 		if err != nil {
 			return none, err
 		}

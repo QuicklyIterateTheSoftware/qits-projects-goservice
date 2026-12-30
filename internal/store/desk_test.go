@@ -69,12 +69,119 @@ func TestFrontDesks(t *testing.T) {
 	}
 
 	for i, want := range []int64{1, 0} { // the second time it is no new conversation
-		if n, err := q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(5 + i))}); n != want || err != nil {
+		if n, err := q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{
+			ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(5 + i)), BriefHash: "hash-1",
+		}); n != want || err != nil {
 			t.Fatal(i, n, err)
 		}
 	}
-	if got, _ := q.GetFrontDesk(bg, "q"); *got.SessionID != "sess" || !got.SessionSince.Equal(at(5)) {
-		t.Fatal(got.SessionID)
+	if got, _ := q.GetFrontDesk(bg, "q"); *got.SessionID != "sess" || !got.SessionSince.Equal(at(5)) ||
+		got.SessionBriefHash == nil || *got.SessionBriefHash != "hash-1" {
+		t.Fatalf("%+v", got)
+	}
+
+	// Check constraint requires wrap_up_session_id and wrap_up_sent_at to be both null or both set.
+	if _, err := pool.Exec(bg, `update front_desk set wrap_up_session_id = 'sess' where project_id = 'q'`); code(err) != checkViolation {
+		t.Fatal("wrap_up check constraint", err)
+	}
+	if _, err := pool.Exec(bg, `update front_desk set wrap_up_sent_at = $1 where project_id = 'q'`, at(6)); code(err) != checkViolation {
+		t.Fatal("wrap_up check constraint", err)
+	}
+
+	// InitFrontDeskBriefHash seeds only when null and matching session_id.
+	run(t, pool, `update front_desk set session_brief_hash = null where project_id = 'q'`)
+	if err := q.InitFrontDeskBriefHash(bg, store.InitFrontDeskBriefHashParams{
+		ProjectID: "q", SessionID: ptr("other"), BriefHash: ptr("hash-wrong"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.GetFrontDesk(bg, "q"); got.SessionBriefHash != nil {
+		t.Fatal("wrong session seeded", *got.SessionBriefHash)
+	}
+	if err := q.InitFrontDeskBriefHash(bg, store.InitFrontDeskBriefHashParams{
+		ProjectID: "q", SessionID: ptr("sess"), BriefHash: ptr("hash-seeded"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.InitFrontDeskBriefHash(bg, store.InitFrontDeskBriefHashParams{
+		ProjectID: "q", SessionID: ptr("sess"), BriefHash: ptr("hash-overwrite"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.GetFrontDesk(bg, "q"); got.SessionBriefHash == nil || *got.SessionBriefHash != "hash-seeded" {
+		t.Fatal("should seed once", got.SessionBriefHash)
+	}
+
+	// ClaimBriefWrapUp claims once, ClearBriefWrapUp rolls back, then ClaimBriefWrapUp succeeds again.
+	if n, err := q.ClaimBriefWrapUp(bg, store.ClaimBriefWrapUpParams{
+		ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(6)),
+	}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := q.ClaimBriefWrapUp(bg, store.ClaimBriefWrapUpParams{
+		ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(7)),
+	}); err != nil || n != 0 {
+		t.Fatal("already claimed", n, err)
+	}
+	if err := q.ClearBriefWrapUp(bg, store.ClearBriefWrapUpParams{
+		ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(6)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := q.GetFrontDesk(bg, "q"); got.WrapUpSessionID != nil || got.WrapUpSentAt != nil {
+		t.Fatalf("expected cleared wrap_up: %+v", got)
+	}
+	if n, err := q.ClaimBriefWrapUp(bg, store.ClaimBriefWrapUpParams{
+		ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(8)),
+	}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+
+	// AskBriefChangeConversation promotes to non-forced end_session and leaves wrap_up_* set.
+	if n, err := q.AskBriefChangeConversation(bg, store.AskBriefChangeConversationParams{
+		ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(9)),
+	}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if got, _ := q.GetFrontDesk(bg, "q"); got.EndSessionID == nil || *got.EndSessionID != "sess" ||
+		got.EndSessionAskedAt == nil || !got.EndSessionAskedAt.Equal(at(9)) || got.EndSessionAskedBy != nil ||
+		got.WrapUpSessionID == nil || *got.WrapUpSessionID != "sess" {
+		t.Fatalf("%+v", got)
+	}
+
+	// WithdrawNewConversation clears wrap_up_* and updates session_brief_hash.
+	if n, err := q.WithdrawNewConversation(bg, store.WithdrawNewConversationParams{
+		ProjectID: "q", At: ptr(at(10)), BriefHash: "hash-2",
+	}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if got, _ := q.GetFrontDesk(bg, "q"); got.WrapUpSessionID != nil || got.WrapUpSentAt != nil ||
+		got.SessionBriefHash == nil || *got.SessionBriefHash != "hash-2" || got.EndSessionAskedAt != nil {
+		t.Fatalf("%+v", got)
+	}
+
+	// ForceNewConversation clears wrap_up_*; SetFrontDeskSessionID on a new session stamps new hash and clears wrap_up_*.
+	if n, err := q.ClaimBriefWrapUp(bg, store.ClaimBriefWrapUpParams{
+		ProjectID: "q", SessionID: ptr("sess"), At: ptr(at(11)),
+	}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if n, err := q.ForceNewConversation(bg, store.ForceNewConversationParams{
+		ProjectID: "q", At: at(12), AskedBy: ptr("u-1"),
+	}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if got, _ := q.GetFrontDesk(bg, "q"); got.WrapUpSessionID != nil || got.WrapUpSentAt != nil {
+		t.Fatalf("force should clear wrap_up: %+v", got)
+	}
+	if n, err := q.SetFrontDeskSessionID(bg, store.SetFrontDeskSessionIDParams{
+		ProjectID: "q", SessionID: ptr("sess-2"), At: ptr(at(13)), BriefHash: "hash-3",
+	}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if got, _ := q.GetFrontDesk(bg, "q"); got.SessionBriefHash == nil || *got.SessionBriefHash != "hash-3" ||
+		got.WrapUpSessionID != nil || got.WrapUpSentAt != nil {
+		t.Fatalf("%+v", got)
 	}
 
 	onWorkspaces, err := q.DeleteFrontDesk(bg, "q")

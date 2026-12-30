@@ -3,7 +3,7 @@
 -- name: GetFrontDesk :one
 select project_id, desired, last_demand_at, created_at, session_id, on_workspaces,
     session_since, end_session_id, end_session_asked_at, end_session_asked_by, conversation_counted_from,
-    next_harness, end_session_forced_at
+    next_harness, end_session_forced_at, session_brief_hash, wrap_up_session_id, wrap_up_sent_at
 from front_desk where project_id = $1;
 
 -- name: InsertFrontDesk :execrows
@@ -28,10 +28,40 @@ update front_desk set last_demand_at = $2 where project_id = $1;
 -- before is done with it. A forced request that names none stays: it is about this one too, until
 -- qits-workspaces says that it is done (SettleForcedConversation).
 update front_desk set session_id = @session_id, session_since = @at,
+    session_brief_hash = nullif(@brief_hash::text, ''),
+    wrap_up_session_id = null, wrap_up_sent_at = null,
     end_session_asked_at = case when end_session_id is null then end_session_asked_at end,
     end_session_asked_by = case when end_session_id is null then end_session_asked_by end,
     end_session_id = null, conversation_counted_from = null
 where project_id = @project_id and (session_id is null or session_id <> @session_id);
+
+-- name: InitFrontDeskBriefHash :exec
+-- Seeds session_brief_hash for an existing conversation without triggering a reset.
+update front_desk set session_brief_hash = @brief_hash
+where project_id = @project_id and session_id = @session_id and session_brief_hash is null;
+
+-- name: ClaimBriefWrapUp :execrows
+-- Atomically claims sending a brief-change wrap-up prompt for the current session; nothing when
+-- already claimed or when a new conversation is already asked for.
+update front_desk set wrap_up_session_id = @session_id, wrap_up_sent_at = @at
+where project_id = @project_id and session_id = @session_id and session_id <> ''
+    and wrap_up_session_id is distinct from @session_id
+    and end_session_id is distinct from session_id
+    and (end_session_asked_at is null or end_session_id is not null);
+
+-- name: ClearBriefWrapUp :exec
+-- Rolls back a wrap-up claim when sending the wrap-up prompt failed so the next pass retries.
+update front_desk set wrap_up_session_id = null, wrap_up_sent_at = null
+where project_id = @project_id and wrap_up_session_id = @session_id and wrap_up_sent_at = @at;
+
+-- name: AskBriefChangeConversation :execrows
+-- Requests a non-forced new conversation after a brief-change wrap-up turn finishes (or times out).
+-- Leaves wrap_up_* set until the new session starts or is cancelled so conversation status shows why.
+update front_desk set end_session_id = session_id, end_session_asked_at = @at, end_session_asked_by = null
+where project_id = @project_id and session_id = @session_id and session_id <> ''
+    and wrap_up_session_id = @session_id
+    and end_session_id is distinct from session_id
+    and (end_session_asked_at is null or end_session_id is not null);
 
 -- name: AskNewConversation :execrows
 -- Somebody wants the desk's conversation replaced; nothing when that is asked for, or when it has none.
@@ -43,6 +73,7 @@ where project_id = @project_id and session_id <> '' and end_session_id is distin
 -- Somebody wants a new conversation at once, whatever the desk has now, and whatever is asked for already.
 -- qits-workspaces does each time once, so this one is later than the one before.
 update front_desk set end_session_id = null, end_session_asked_by = @asked_by,
+    wrap_up_session_id = null, wrap_up_sent_at = null,
     end_session_asked_at = greatest(sqlc.arg(at)::timestamptz, end_session_forced_at + interval '1 microsecond'),
     end_session_forced_at = greatest(sqlc.arg(at)::timestamptz, end_session_forced_at + interval '1 microsecond')
 where project_id = @project_id;
@@ -70,6 +101,8 @@ where p.id = d.project_id and d.project_id = @project_id and d.session_id <> ''
 -- name: WithdrawNewConversation :execrows
 -- The conversation stays, and the time to the next one counts from now; nothing when none was asked for.
 update front_desk set end_session_id = null, end_session_asked_at = null, end_session_asked_by = null,
+    wrap_up_session_id = null, wrap_up_sent_at = null,
+    session_brief_hash = coalesce(nullif(@brief_hash::text, ''), session_brief_hash),
     conversation_counted_from = @at
 where project_id = @project_id and end_session_asked_at is not null
     and (end_session_id is null or end_session_id = session_id);

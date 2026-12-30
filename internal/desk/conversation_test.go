@@ -8,8 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
+	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -353,5 +356,264 @@ func TestTheWaitingTriggersFollowTheOpening(t *testing.T) {
 				t.Fatal(len(told()), told())
 			}
 		})
+	}
+}
+
+// setBrief updates the desk's live brief prompt and returns the new desk guide hash.
+func (f *fixture) setBrief(t *testing.T, prompt string) string {
+	t.Helper()
+	cfg := agentdefaults.Shipped(agentdefaults.ProjectDelivery)
+	cfg.SystemPrompt = prompt
+	if _, err := (agentconfig.Service{D: f.env.Deps}).Save(bg, agentdefaults.ProjectDelivery, cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	return guide.RenderHash(bg, f.env.Deps, "desk")
+}
+
+// TestBriefHashSeedAndUnchangedNoReset covers AC 1, 2, 7:
+// NULL session_brief_hash seeds on first pass without resetting, and an unchanged
+// brief across passes or service restarts never triggers a wrap-up or reset.
+func TestBriefHashSeedAndUnchangedNoReset(t *testing.T) {
+	f, l, c := conversing(t)
+	h0 := guide.RenderHash(bg, f.env.Deps, "desk")
+	if row := f.row(); row.SessionBriefHash == nil || *row.SessionBriefHash != h0 {
+		t.Fatalf("expected initial session_brief_hash %q, got %+v", h0, row.SessionBriefHash)
+	}
+	// Simulate pre-migration row with NULL session_brief_hash.
+	f.sql("update front_desk set session_brief_hash = null")
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if row := f.row(); row.SessionBriefHash == nil || *row.SessionBriefHash != h0 ||
+		row.WrapUpSessionID != nil || row.WrapUpSentAt != nil || l.stated() != nil || len(l.told["id-desk"]) != 0 {
+		t.Fatalf("null hash should seed without reset: %+v stated=%+v told=%v", row, l.stated(), l.told)
+	}
+	// Service restart with unchanged brief does not reset.
+	restarted := desk.Attach(f.env.Deps)
+	restarted.Runner = l
+	c.add(time.Hour)
+	restarted.Pass(bg)
+	if row := f.row(); row.WrapUpSessionID != nil || l.stated() != nil || len(l.told["id-desk"]) != 0 {
+		t.Fatalf("unchanged brief after restart should not reset: %+v stated=%+v told=%v", row, l.stated(), l.told)
+	}
+}
+
+// TestBriefChangeIdleWrapUpThenReset covers AC 1, 3, 4, 8:
+// brief change while idle sends 1 wrap-up prompt without setting EndSession yet,
+// waits until the wrap-up turn finishes idle, then requests non-forced EndSession
+// with askedBy == "a brief change", and records the new hash when s-2 starts.
+func TestBriefChangeIdleWrapUpThenReset(t *testing.T) {
+	f, l, c := conversing(t)
+	f.sql("delete from desk_trigger_window")
+	before := c.now()
+	l.idle = &before
+
+	newHash := f.setBrief(t, "Updated desk brief v2.")
+	c.add(time.Minute)
+	wrapUpAt := c.now()
+
+	// Phase 1: sends 1 wrap-up prompt, does NOT set EndSession yet.
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || !strings.Contains(l.told["id-desk"][0], "guide "+newHash) {
+		t.Fatalf("expected 1 wrap-up prompt with guide hash %s, got %v", newHash, l.told["id-desk"])
+	}
+	if l.stated() != nil {
+		t.Fatalf("EndSession must not be set on Phase 1 pass: %+v", l.stated())
+	}
+	if row := f.row(); row.WrapUpSessionID == nil || *row.WrapUpSessionID != "s-1" || row.WrapUpSentAt == nil || !row.WrapUpSentAt.Equal(wrapUpAt) {
+		t.Fatalf("wrap_up state not persisted: %+v", row)
+	}
+
+	// Still waiting: WaitingSince is still before wrapUpAt, so no second prompt and no EndSession yet.
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || l.stated() != nil {
+		t.Fatalf("should still wait for wrap-up turn: told=%d stated=%+v", len(l.told["id-desk"]), l.stated())
+	}
+
+	// Wrap-up turn completes: WaitingSince advances past wrapUpAt, !MessageUnheard, idle.
+	c.add(time.Minute)
+	doneAt := c.now()
+	l.idle = &doneAt
+	f.svc.Pass(bg)
+	asked := l.stated()
+	if asked == nil || asked.SessionID != "s-1" || asked.Force {
+		t.Fatalf("expected non-forced EndSession for s-1, got %+v", asked)
+	}
+	if got := f.must(200, "GET", conversation, f.admin, nil)["request"].(map[string]any); got["askedBy"] != "a brief change" || got["forced"] != false {
+		t.Fatalf("expected askedBy='a brief change', got %v", got)
+	}
+
+	// New session s-2 starts: stamps newHash, clears wrap_up_*, owes opening, no repeat reset.
+	c.add(time.Minute)
+	l.session = "s-2"
+	f.svc.Pass(bg)
+	row := f.row()
+	if *row.SessionID != "s-2" || row.SessionBriefHash == nil || *row.SessionBriefHash != newHash ||
+		row.WrapUpSessionID != nil || row.WrapUpSentAt != nil || row.EndSessionAskedAt != nil || f.openings() != "OWED" {
+		t.Fatalf("new session state wrong: %+v openings=%s", row, f.openings())
+	}
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || l.stated() != nil {
+		t.Fatalf("should not repeat reset on s-2: told=%d stated=%+v", len(l.told["id-desk"]), l.stated())
+	}
+}
+
+// TestBriefChangeWhileBusyAndUnheard waits until the queued wrap-up turn finishes.
+func TestBriefChangeWhileBusyAndUnheard(t *testing.T) {
+	f, l, c := conversing(t)
+	l.activity = "BUSY"
+	l.idle = nil
+	f.setBrief(t, "Updated brief while busy.")
+
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || l.stated() != nil {
+		t.Fatalf("expected queued wrap-up prompt without EndSession: told=%d stated=%+v", len(l.told["id-desk"]), l.stated())
+	}
+
+	// Prompt is queued/unheard even if WaitingSince advances: still wait.
+	c.add(time.Minute)
+	t1 := c.now()
+	l.unheard = true
+	l.activity = "IDLE"
+	l.idle = &t1
+	f.svc.Pass(bg)
+	if l.stated() != nil {
+		t.Fatalf("must wait while MessageUnheard is true: %+v", l.stated())
+	}
+
+	// Heard, still working: still wait.
+	l.unheard = false
+	l.activity = "BUSY"
+	f.svc.Pass(bg)
+	if l.stated() != nil {
+		t.Fatalf("must wait while desk works: %+v", l.stated())
+	}
+
+	// Idle after wrap-up turn: promotes to non-forced EndSession.
+	l.activity = "IDLE"
+	f.svc.Pass(bg)
+	if asked := l.stated(); asked == nil || asked.Force || asked.SessionID != "s-1" {
+		t.Fatalf("expected non-forced EndSession, got %+v", asked)
+	}
+}
+
+// TestBriefChangeTellFailureRollsBackAndRetries verifies that a failed s.tell clears
+// the wrap-up claim so the next pass retries.
+func TestBriefChangeTellFailureRollsBackAndRetries(t *testing.T) {
+	f, l, c := conversing(t)
+	f.setBrief(t, "Updated brief with transient tell error.")
+	l.tellErr = errors.New("workspace unreachable")
+
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if row := f.row(); row.WrapUpSessionID != nil || row.WrapUpSentAt != nil || l.stated() != nil {
+		t.Fatalf("claim should be cleared on tell failure: %+v stated=%+v", row, l.stated())
+	}
+
+	// Next pass succeeds.
+	l.tellErr = nil
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || f.row().WrapUpSessionID == nil || l.stated() != nil {
+		t.Fatalf("retry should send wrap-up prompt: told=%d row=%+v stated=%+v", len(l.told["id-desk"]), f.row(), l.stated())
+	}
+}
+
+// TestBriefChangeWrapUpTimeoutPromotesNonForced covers AC 4 timeout fail-safe.
+func TestBriefChangeWrapUpTimeoutPromotesNonForced(t *testing.T) {
+	f, l, c := conversing(t)
+	f.setBrief(t, "Updated brief timeout.")
+	l.activity = "IDLE"
+	l.idle = nil // WaitingSince never advances
+
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || l.stated() != nil {
+		t.Fatalf("Phase 1 failed: told=%d stated=%+v", len(l.told["id-desk"]), l.stated())
+	}
+
+	c.add(15*time.Minute - time.Second)
+	f.svc.Pass(bg)
+	if l.stated() != nil {
+		t.Fatalf("should not time out before 15m: %+v", l.stated())
+	}
+
+	c.add(time.Second)
+	f.svc.Pass(bg)
+	if asked := l.stated(); asked == nil || asked.Force || asked.SessionID != "s-1" {
+		t.Fatalf("expected non-forced EndSession after 15m timeout, got %+v", asked)
+	}
+}
+
+// TestBriefChangeRestartMidWrapUp covers AC 5: a service restart mid-wrap-up
+// neither sends a second wrap-up prompt nor loses track of the pending reset.
+func TestBriefChangeRestartMidWrapUp(t *testing.T) {
+	f, l, c := conversing(t)
+	f.setBrief(t, "Updated brief before restart.")
+
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || l.stated() != nil {
+		t.Fatalf("Phase 1 failed: told=%d stated=%+v", len(l.told["id-desk"]), l.stated())
+	}
+
+	// Simulate service restart on the same DB.
+	restarted := desk.Attach(f.env.Deps)
+	restarted.Runner = l
+	c.add(time.Minute)
+	restarted.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || l.stated() != nil {
+		t.Fatalf("restart must not send second prompt: told=%d stated=%+v", len(l.told["id-desk"]), l.stated())
+	}
+
+	// Wrap-up turn ends idle: restarted service completes the reset.
+	c.add(time.Minute)
+	doneAt := c.now()
+	l.idle = &doneAt
+	restarted.Pass(bg)
+	if asked := l.stated(); asked == nil || asked.Force || asked.SessionID != "s-1" {
+		t.Fatalf("restarted service should complete reset: %+v", asked)
+	}
+}
+
+// TestBriefChangeCancelUpdatesHash covers AC 6: cancelling a brief-change reset
+// clears wrap_up_* and updates session_brief_hash so the same brief does not re-trigger.
+func TestBriefChangeCancelUpdatesHash(t *testing.T) {
+	f, l, c := conversing(t)
+	h2 := f.setBrief(t, "Updated brief to cancel.")
+
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	c.add(time.Minute)
+	doneAt := c.now()
+	l.idle = &doneAt
+	f.svc.Pass(bg)
+	if l.stated() == nil {
+		t.Fatal("expected EndSession before cancel")
+	}
+
+	// Cancel the reset.
+	if got := f.must(200, "DELETE", conversation, f.admin, nil); got["request"] != nil {
+		t.Fatalf("expected request cleared, got %v", got)
+	}
+	if row := f.row(); row.SessionBriefHash == nil || *row.SessionBriefHash != h2 || row.WrapUpSessionID != nil || row.WrapUpSentAt != nil {
+		t.Fatalf("cancel should update brief hash and clear wrap_up: %+v", row)
+	}
+
+	// Next pass with same brief does not re-trigger.
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 1 || l.stated() != nil {
+		t.Fatalf("same brief must not re-trigger after cancel: told=%d stated=%+v", len(l.told["id-desk"]), l.stated())
+	}
+
+	// Changing the brief again triggers a new wrap-up.
+	f.setBrief(t, "Updated brief v3 after cancel.")
+	c.add(time.Minute)
+	f.svc.Pass(bg)
+	if len(l.told["id-desk"]) != 2 {
+		t.Fatalf("new brief after cancel should trigger wrap-up: told=%d", len(l.told["id-desk"]))
 	}
 }

@@ -293,6 +293,9 @@ type FrontDesk struct {
 	ConversationCountedFrom *time.Time
 	NextHarness             *string
 	EndSessionForcedAt      *time.Time
+	SessionBriefHash        *string
+	WrapUpSessionID         *string
+	WrapUpSentAt            *time.Time
 }
 
 type FrontDeskHarnessConfig struct {

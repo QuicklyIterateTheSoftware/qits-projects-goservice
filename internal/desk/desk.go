@@ -194,6 +194,7 @@ func (s *Service) pass(ctx context.Context) {
 		s.D.Log.Warn("could not tell which refinement rooms are done with their agent; the keeper asks again", "project", home.ID, "error", unread)
 		return
 	}
+	s.checkBriefChange(ctx, home, now, live)
 	s.apply(ctx, home, done, live)
 }
 
