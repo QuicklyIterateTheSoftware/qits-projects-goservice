@@ -45,11 +45,11 @@ const (
 	DefaultGiveUp        = 4 * time.Hour
 	DefaultConfirmWithin = 60 * time.Second
 	DefaultIdleWithin    = 3 * time.Minute
-	// DefaultGather is just under the 20 s in which an event must reach an idle
-	// desk. A wait's line comes 10 to 20 s after the event it matched: twice
-	// 5 to 10 s, for qits-workspaces to read that and for this service to read
-	// DeskWaitClosed.
-	DefaultGather = 19 * time.Second
+	// DefaultGather is how long an awaited event stays back for a matching
+	// DeskWaitClosed before reaching an idle desk. A wait's line comes 0 to
+	// 10 s after the event it matched: twice the 5 s poll, for qits-workspaces
+	// to read that and for this service to read DeskWaitClosed (qits-5858).
+	DefaultGather = 10 * time.Second
 )
 
 // Trigger is one thing the desk should hear about, as a source read
