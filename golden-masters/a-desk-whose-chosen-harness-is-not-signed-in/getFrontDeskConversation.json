@@ -5,9 +5,13 @@
   "nextDueAt": "2026-01-01T00:00:00Z",
   "request": null,
   "harness": "CLAUDE",
+  "model": null,
+  "effort": null,
   "state": "IDLE",
   "startRefusal": null,
   "nextHarness": "AGY",
+  "nextModel": null,
+  "nextEffort": null,
   "nextHarnessChosen": true,
   "nextHarnessRefusal": "Antigravity is not signed in",
   "harnesses": [
@@ -16,14 +20,18 @@
       "displayName": "Claude Code",
       "usable": true,
       "refusal": null,
-      "quotaUsedUp": null
+      "quotaUsedUp": null,
+      "model": null,
+      "effort": null
     },
     {
       "harness": "AGY",
       "displayName": "Antigravity",
       "usable": false,
       "refusal": "Antigravity is not signed in",
-      "quotaUsedUp": null
+      "quotaUsedUp": null,
+      "model": null,
+      "effort": null
     }
   ]
 }

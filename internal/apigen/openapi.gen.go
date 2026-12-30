@@ -51,7 +51,6 @@ type AgentHarness struct{ isAgentHarness string }
 // The values of AgentHarness. There are no others: the zero AgentHarness is no value, and is not written.
 var (
 	AgentHarnessClaude = AgentHarness{"CLAUDE"}
-	AgentHarnessKimi   = AgentHarness{"KIMI"}
 	AgentHarnessAgy    = AgentHarness{"AGY"}
 )
 
@@ -60,8 +59,6 @@ func ParseAgentHarness(s string) (AgentHarness, error) {
 	switch s {
 	case "CLAUDE":
 		return AgentHarnessClaude, nil
-	case "KIMI":
-		return AgentHarnessKimi, nil
 	case "AGY":
 		return AgentHarnessAgy, nil
 	}
@@ -91,7 +88,7 @@ func (e *AgentHarness) UnmarshalText(text []byte) (err error) {
 // AgentHarnessCapabilityDto is the document's schema.
 type AgentHarnessCapabilityDto struct {
 	Harness string `json:"harness"`
-	// Human-readable label for the harness (e.g. Claude Code, Kimi Code, Antigravity).
+	// Human-readable label for the harness (e.g. Claude Code, Antigravity).
 	DisplayName        string                           `json:"displayName"`
 	ImageVersion       string                           `json:"imageVersion"`
 	HarnessVersion     string                           `json:"harnessVersion"`
@@ -1020,6 +1017,12 @@ type FrontDeskConversation struct {
 	Request *FrontDeskConversationRequest `json:"request"`
 	// The harness the desk runs, as qits-workspaces says it; null when that is not known
 	Harness *AgentHarness `json:"harness"`
+	// The explicit model override the desk runs now, as qits-workspaces says it; null for the
+	// harness default or when unknown
+	Model *string `json:"model"`
+	// The explicit reasoning effort override the desk runs now, as qits-workspaces says it; null
+	// for the harness default or when unknown
+	Effort *string `json:"effort"`
 	// What the desk does now, as listAgents says it; FAILED while there is a startRefusal. Null
 	// when qits-workspaces could not be asked, or runs no desk
 	State *NamedAgentState `json:"state"`
@@ -1029,6 +1032,11 @@ type FrontDeskConversation struct {
 	// The harness of the desk's next new conversation, the daily one included: the chosen one,
 	// and the one it runs while nobody has chosen. Null when that is not known
 	NextHarness *AgentHarness `json:"nextHarness"`
+	// The explicit model override configured for nextHarness; null for the harness default
+	NextModel *string `json:"nextModel"`
+	// The explicit reasoning effort override configured for nextHarness; null for the harness
+	// default
+	NextEffort *string `json:"nextEffort"`
 	// Somebody chose nextHarness
 	NextHarnessChosen bool `json:"nextHarnessChosen"`
 	// Why no new conversation can begin on the chosen harness now, such as that it is not signed
@@ -1051,6 +1059,11 @@ type FrontDeskHarnessOption struct {
 	// Whether an active usage limit of this harness's provider is used up now; null when none is,
 	// or when qits-workspaces could not be asked
 	QuotaUsedUp *FrontDeskHarnessQuotaUsedUp `json:"quotaUsedUp"`
+	// The optional model override configured for this harness; null for the harness default
+	Model *string `json:"model"`
+	// The optional reasoning effort override configured for this harness; null for the harness
+	// default
+	Effort *string `json:"effort"`
 }
 
 // FrontDeskHarnessQuotaUsedUp: An active usage limit of a harness's provider that is used up
@@ -1104,8 +1117,17 @@ func (e *FrontDeskHarness) UnmarshalText(text []byte) (err error) {
 
 // ChooseFrontDeskHarness is the document's schema.
 type ChooseFrontDeskHarness struct {
-	// The harness of the desk's next new conversation. Left out, nothing is changed
+	// The harness of the desk's next new conversation (required when model or effort is
+	// provided). Left out, nothing is changed
 	Harness FrontDeskHarness `json:"harness,omitzero"`
+	// Optional model override for the given harness. Empty string or null clears back to the
+	// harness default; omitted leaves it unchanged
+	Model json.RawMessage `json:"model,omitempty"`
+	// Optional reasoning effort override for the given harness. Empty string or null clears back
+	// to the harness default; omitted leaves it unchanged
+	Effort json.RawMessage `json:"effort,omitempty"`
+	// When true, updates model/effort for the given harness without switching nextHarness
+	KeepHarness *bool `json:"keepHarness,omitempty"`
 }
 
 // RequestFrontDeskConversation is the document's schema.

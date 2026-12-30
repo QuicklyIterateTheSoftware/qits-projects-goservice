@@ -44,9 +44,14 @@
     }
   ],
   "nextWorker": {
-    "harness": "AGY",
+    "harness": "CLAUDE",
     "itemsLeft": 1,
-    "passedOver": [],
+    "passedOver": [
+      {
+        "harness": "AGY",
+        "reason": "it is not signed in"
+      }
+    ],
     "reason": null
   },
   "quotas": [],

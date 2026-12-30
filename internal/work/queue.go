@@ -17,7 +17,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -1211,7 +1210,9 @@ func (p *queuePass) report(ctx context.Context) error {
 		row := apigen.WorkQueueWorker{ID: w.ID, Name: w.Name, Harness: harnessOf(w.Worker), State: cmp.Or(w.wouldEnd, w.State), Open: int32(w.open), Had: int32(w.had), Note: p.noWork(w),
 			WaitsFor: nil, WaitsSince: nil, TransitionTarget: nil, TransitionStatus: nil}
 		if tr, ok := p.transitions[w.ID]; ok {
-			row.TransitionTarget = enum.Ptr(apigen.ParseAgentHarness, &tr.TargetHarness)
+			if h, err := apigen.ParseAgentHarness(tr.TargetHarness); err == nil {
+				row.TransitionTarget = &h
+			}
 			status := tr.Status
 			row.TransitionStatus = &status
 		}

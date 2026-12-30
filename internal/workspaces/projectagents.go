@@ -40,6 +40,10 @@ type ProjectAgent struct {
 	// Harness is what its next new conversation runs on, CLAUDE or AGY; left
 	// out, the agent keeps the one it has (qits-5859).
 	Harness string `json:"harness,omitempty"`
+	// Model and Effort are optional overrides for its next new conversation;
+	// left out, the harness default is used (qits-5888).
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
 	// EndSession asks for an empty conversation in place of the one it names;
 	// left out, a request that was not carried out is withdrawn (qits-5513).
 	EndSession *EndSession `json:"endSession,omitempty"`
@@ -74,6 +78,8 @@ type RunningAgent struct {
 	// Harness is what it runs; nil from a qits-workspaces from before
 	// qits-5859, which knows neither a chosen harness nor a forced end.
 	Harness      *string `json:"harness"`
+	Model        *string `json:"model"`
+	Effort       *string `json:"effort"`
 	SessionID    *string `json:"sessionId"`
 	CommandID    *string `json:"commandId"`
 	TokenSubject *string `json:"tokenSubject"`
@@ -164,7 +170,7 @@ type CapabilityReport struct {
 
 // HarnessReport is one harness as a container's daemon probed it.
 type HarnessReport struct {
-	// Harness is CLAUDE, KIMI or AGY.
+	// Harness is CLAUDE or AGY.
 	Harness *string `json:"harness"`
 	// HarnessVersion is what the binary answers for --version. Empty when unread.
 	HarnessVersion string `json:"harnessVersion,omitempty"`

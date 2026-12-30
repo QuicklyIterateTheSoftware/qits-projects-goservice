@@ -5,7 +5,6 @@
     "workersPerWorkspace": 1,
     "harnesses": [
       "CLAUDE",
-      "KIMI",
       "AGY"
     ],
     "changedBy": "dana.weber",
@@ -45,11 +44,11 @@
     }
   ],
   "nextWorker": {
-    "harness": "AGY",
+    "harness": "CLAUDE",
     "itemsLeft": 1,
     "passedOver": [
       {
-        "harness": "KIMI",
+        "harness": "AGY",
         "reason": "it is not signed in"
       }
     ],

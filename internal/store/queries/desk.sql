@@ -79,6 +79,27 @@ where project_id = @project_id and end_session_asked_at is not null
 update front_desk set next_harness = @harness::text
 where project_id = @project_id and next_harness is distinct from @harness::text;
 
+-- name: ListFrontDeskHarnessConfigs :many
+-- Optional per-harness model and effort overrides for the front desk (qits-5888).
+select harness, model, effort
+from front_desk_harness_config
+where project_id = @project_id
+order by harness;
+
+-- name: UpsertFrontDeskHarnessConfig :exec
+-- Sets or clears (via null or blank) model and/or effort for one harness of the front desk.
+-- Omitted fields (@set_model = false / @set_effort = false) keep their existing values.
+insert into front_desk_harness_config (project_id, harness, model, effort)
+values (
+    @project_id,
+    @harness,
+    case when @set_model::boolean then nullif(btrim(coalesce(sqlc.narg(model)::text, '')), '') end,
+    case when @set_effort::boolean then nullif(btrim(coalesce(sqlc.narg(effort)::text, '')), '') end
+)
+on conflict (project_id, harness) do update set
+    model = case when @set_model::boolean then nullif(btrim(coalesce(sqlc.narg(model)::text, '')), '') else front_desk_harness_config.model end,
+    effort = case when @set_effort::boolean then nullif(btrim(coalesce(sqlc.narg(effort)::text, '')), '') else front_desk_harness_config.effort end;
+
 -- name: ListNamedAgents :many
 select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name;
 

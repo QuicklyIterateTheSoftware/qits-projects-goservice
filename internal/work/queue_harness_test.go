@@ -57,7 +57,7 @@ func (u *queued) harnesses() string {
 // oneEach is a queue whose workers get one item each, one worker after the other.
 func oneEach(t *testing.T, harnesses ...string) *queued {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true, "KIMI": false})
+	u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
 	u.sets(m{"perWorker": 1, "newWorkerAt": 0, "harnesses": harnesses})
 	return u
 }
@@ -114,10 +114,11 @@ func TestTheHarnessesTakeTurns(t *testing.T) {
 	want(t, u.next(), "AGY, 1 left")
 
 	// The last one's harness is not chosen any more: the first is next. At once, not at the next pass.
-	u.sets(m{"harnesses": []string{"AGY", "KIMI"}})
+	u.sets(m{"harnesses": []string{"AGY"}})
 	want(t, u.next(), "AGY, 1 left")
-	u.sets(m{"harnesses": []string{"KIMI", "AGY"}})
-	want(t, u.next(), "AGY, 1 left, KIMI: it is not signed in")
+	if code, _ := u.call("PATCH", "/work/queue", u.admin, m{"harnesses": []string{"KIMI", "AGY"}}); code != 400 {
+		t.Errorf("expected 400 for KIMI harness, got %d", code)
+	}
 	u.sets(m{"mode": "OFF"})
 	want(t, u.next(), "<nil>, 0 left. The queue is off, so it creates no worker.")
 }
@@ -125,16 +126,17 @@ func TestTheHarnessesTakeTurns(t *testing.T) {
 // One that is not signed in is passed over; when none is, no worker comes, and
 // the page says so.
 func TestAHarnessThatIsNotSignedInIsPassedOver(t *testing.T) {
-	u := oneEach(t, "CLAUDE", "KIMI", "AGY")
+	u := oneEach(t, "CLAUDE", "AGY")
+	u.signedIn(map[string]bool{"CLAUDE": true, "AGY": false})
 	q := u.tickets("alpha", 3)
 	u.pass()
-	want(t, u.next(), "AGY, 1 left, KIMI: it is not signed in")
+	want(t, u.next(), "CLAUDE, 1 left, AGY: it is not signed in")
 	u.signedIn(map[string]bool{"CLAUDE": false, "AGY": false})
 	u.worked("worker-1", q[0])
 	u.pass()
 	want(t, u.harnesses(), "")
-	none := "None of the harnesses chosen for workers is signed in: Kimi Code, Antigravity, Claude Code"
-	want(t, u.next(), "<nil>, 0 left, KIMI: it is not signed in, AGY: it is not signed in, CLAUDE: it is not signed in. "+none)
+	none := "None of the harnesses chosen for workers is signed in: Antigravity, Claude Code"
+	want(t, u.next(), "<nil>, 0 left, AGY: it is not signed in, CLAUDE: it is not signed in. "+none)
 	want(t, u.note(), none+". So no further worker is created")
 	code, got := u.call("POST", "/workers", u.admin, m{})
 	if code != 409 || str(got, "error") != "NO_HARNESS_USABLE" || str(got, "message") != none+"." {
@@ -379,4 +381,18 @@ func TestTheReasonNamesTheRefusedWorker(t *testing.T) {
 		want(t, u.next(), "CLAUDE, 0 left. worker-1 does not start, so no further worker is created: no credentials")
 		u.after(time.Minute)
 	}
+}
+
+// Legacy KIMI entries in work_queue_setting.harnesses are filtered on read so
+// historical rows never cause 500s.
+func TestLegacyKimiQueueSettingsReadCleanly(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	if _, err := u.env.Deps.DB.Exec(t.Context(), `update work_queue_setting set harnesses = '{KIMI,AGY}'`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, fmt.Sprint(u.page()["settings"].(map[string]any)["harnesses"]), "[AGY]")
+	if _, err := u.env.Deps.DB.Exec(t.Context(), `update work_queue_setting set harnesses = '{KIMI}'`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, fmt.Sprint(u.page()["settings"].(map[string]any)["harnesses"]), "[CLAUDE]")
 }

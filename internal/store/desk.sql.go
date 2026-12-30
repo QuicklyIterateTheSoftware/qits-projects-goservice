@@ -349,6 +349,40 @@ func (q *Queries) ListDeskTriggerWindows(ctx context.Context, arg ListDeskTrigge
 	return items, nil
 }
 
+const listFrontDeskHarnessConfigs = `-- name: ListFrontDeskHarnessConfigs :many
+select harness, model, effort
+from front_desk_harness_config
+where project_id = $1
+order by harness
+`
+
+type ListFrontDeskHarnessConfigsRow struct {
+	Harness string
+	Model   *string
+	Effort  *string
+}
+
+// Optional per-harness model and effort overrides for the front desk (qits-5888).
+func (q *Queries) ListFrontDeskHarnessConfigs(ctx context.Context, projectID string) ([]ListFrontDeskHarnessConfigsRow, error) {
+	rows, err := q.db.Query(ctx, listFrontDeskHarnessConfigs, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFrontDeskHarnessConfigsRow
+	for rows.Next() {
+		var i ListFrontDeskHarnessConfigsRow
+		if err := rows.Scan(&i.Harness, &i.Model, &i.Effort); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLeftDesks = `-- name: ListLeftDesks :many
 select p.id, p.slug, coalesce(d.on_workspaces, false)::bool as on_workspaces, d.session_id
 from project p left join front_desk d on d.project_id = p.id
@@ -597,6 +631,42 @@ func (q *Queries) SettleForcedConversation(ctx context.Context, arg SettleForced
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertFrontDeskHarnessConfig = `-- name: UpsertFrontDeskHarnessConfig :exec
+insert into front_desk_harness_config (project_id, harness, model, effort)
+values (
+    $1,
+    $2,
+    case when $3::boolean then nullif(btrim(coalesce($4::text, '')), '') end,
+    case when $5::boolean then nullif(btrim(coalesce($6::text, '')), '') end
+)
+on conflict (project_id, harness) do update set
+    model = case when $3::boolean then nullif(btrim(coalesce($4::text, '')), '') else front_desk_harness_config.model end,
+    effort = case when $5::boolean then nullif(btrim(coalesce($6::text, '')), '') else front_desk_harness_config.effort end
+`
+
+type UpsertFrontDeskHarnessConfigParams struct {
+	ProjectID string
+	Harness   string
+	SetModel  bool
+	Model     *string
+	SetEffort bool
+	Effort    *string
+}
+
+// Sets or clears (via null or blank) model and/or effort for one harness of the front desk.
+// Omitted fields (@set_model = false / @set_effort = false) keep their existing values.
+func (q *Queries) UpsertFrontDeskHarnessConfig(ctx context.Context, arg UpsertFrontDeskHarnessConfigParams) error {
+	_, err := q.db.Exec(ctx, upsertFrontDeskHarnessConfig,
+		arg.ProjectID,
+		arg.Harness,
+		arg.SetModel,
+		arg.Model,
+		arg.SetEffort,
+		arg.Effort,
+	)
+	return err
 }
 
 const withdrawNewConversation = `-- name: WithdrawNewConversation :execrows

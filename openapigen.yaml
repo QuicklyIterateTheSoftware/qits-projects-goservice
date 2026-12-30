@@ -18,3 +18,7 @@ technicalIds:
     reason: as in EntitySummary, the only trace of a task's deleted repository (qits-4936)
   - field: ProjectDto.id
     reason: the claim project of an agent's token and the leases (projectId, spec.project) name a project by it. It stays (qits-4967, qits-5081)
+words:
+  - enum: AgentHarness
+    word: KIMI
+    reason: KIMI is retired (qits-5829); historical DB rows and CHECK constraints remain intact while read paths map or filter legacy KIMI values so it is never answered on the wire

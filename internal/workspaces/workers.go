@@ -45,7 +45,7 @@ type Worker struct {
 	Name      string    `json:"name"`
 	State     string    `json:"state"`
 	CreatedAt time.Time `json:"createdAt"`
-	// Harness is CLAUDE, KIMI or AGY; "" from a qits-workspaces from before
+	// Harness is CLAUDE or AGY; "" from a qits-workspaces from before
 	// qits-5618, where every worker is CLAUDE.
 	Harness string `json:"harness"`
 	// HeldBecause is why an ENDING one has not ended yet, LeftOver what an end

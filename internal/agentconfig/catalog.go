@@ -172,8 +172,7 @@ func requireURL(raw *string) (string, error) {
 		return "", badRequest("Not a valid URL: " + u + " (" + err.Error() + ")")
 	}
 	if scheme := strings.ToLower(parsed.Scheme); scheme != "http" && scheme != "https" {
-		return "", badRequest("Not an http(s) URL: " + u + ". Catalog entries are URL-transport only — Kimi carries" +
-			" servers over ACP as (key, url, tools) with no place for a stdio command.")
+		return "", badRequest("Not an http(s) URL: " + u + ". Catalog entries are URL-transport only.")
 	}
 	if strings.TrimSpace(parsed.Hostname()) == "" {
 		return "", badRequest("The URL names no host: " + u)

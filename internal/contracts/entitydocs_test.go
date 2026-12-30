@@ -82,6 +82,8 @@ var entityDocs = entitydocs.Options{
 		// the desk
 		"front_desk": entitydocs.Domain("startAgent", "promptFrontDesk", "getFrontDeskLastAnswer",
 			"getFrontDeskConversation", "requestNewFrontDeskConversation", "cancelNewFrontDeskConversation", "chooseFrontDeskHarness"),
+		"front_desk_harness_config": entitydocs.Domain("getFrontDeskConversation", "requestNewFrontDeskConversation",
+			"cancelNewFrontDeskConversation", "chooseFrontDeskHarness"),
 		"named_agent": entitydocs.Domain("listAgents", "startAgent", "promptAgent", "getAgentLastAnswer"),
 		"runner_agent": entitydocs.Technical("Who the project agents are that qits-workspaces runs, as it last " +
 			"reported them; listAgents shows their state"),

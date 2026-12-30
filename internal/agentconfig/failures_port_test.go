@@ -101,7 +101,7 @@ func TestAQueryThatFailsMidwayIsAnError(t *testing.T) {
 func TestAnInProcessWriteThatFailsMidwayIsAnError(t *testing.T) {
 	f := attached(t)
 	f.away("agent_harness_capability")
-	if _, err := f.record(report("1", map[string]any{"harness": "KIMI"})); err == nil {
+	if _, err := f.record(report("1", map[string]any{"harness": "AGY"})); err == nil {
 		t.Fatal("a report without its table")
 	}
 	f.sql("update agent_surface_configuration set system_prompt = 'old' where surface_key = 'epic.chat'")

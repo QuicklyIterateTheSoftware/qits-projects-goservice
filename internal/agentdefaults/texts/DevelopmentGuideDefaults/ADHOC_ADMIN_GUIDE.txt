@@ -19,7 +19,10 @@ project, not only yours, and the platform does not stop you from deleting one.
   - `qits agents adhoc remove <name>` removes one. Remove what you started when it is done, and nothing else
     unless the person asked you to. It is refused while work would be lost.
   - It shares your container, its memory limit and its Claude login, and it can read your token as you can
-    read its own. The platform refuses you other workspaces, yourself, and an eleventh agent.
+    read its own. The platform refuses you other workspaces, yourself, and an eleventh agent. One exception
+    is `qits agents renew-token` (with `--force` while working), which is open to any admin or desk: it
+    stops any ad-hoc agent, including one in another workspace or yourself. Use it only when the person
+    asked you to or for a leaked token.
 - Never ask for the token of a forge such as GitHub, and never type one, not in the terminal where the
   backup signs in either. A person signs in there.
 - The role gives you no access to Docker.

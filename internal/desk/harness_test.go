@@ -64,7 +64,7 @@ func TestUntilSomebodyChoosesNoHarnessIsStated(t *testing.T) {
 		got["nextHarnessChosen"] != false || got["nextHarnessRefusal"] != nil || got["state"] != "IDLE" || got["startRefusal"] != nil {
 		t.Fatal(l.asks(), got)
 	}
-	want := "[map[displayName:Claude Code harness:CLAUDE quotaUsedUp:<nil> refusal:<nil> usable:true] map[displayName:Antigravity harness:AGY quotaUsedUp:<nil> refusal:<nil> usable:true]]"
+	want := "[map[displayName:Claude Code effort:<nil> harness:CLAUDE model:<nil> quotaUsedUp:<nil> refusal:<nil> usable:true] map[displayName:Antigravity effort:<nil> harness:AGY model:<nil> quotaUsedUp:<nil> refusal:<nil> usable:true]]"
 	if fmt.Sprint(got["harnesses"]) != want {
 		t.Fatal(got["harnesses"])
 	}
@@ -494,5 +494,96 @@ func TestHarnessQuotaUsedUp(t *testing.T) {
 	got = harnessesOf(f.must(200, "GET", conversation, f.admin, nil))
 	if got["CLAUDE"]["quotaUsedUp"] != nil || got["AGY"]["quotaUsedUp"] != nil {
 		t.Fatalf("expected nil on error, got %+v", got)
+	}
+}
+
+func TestPerHarnessModelAndEffortConfiguration(t *testing.T) {
+	harnessesOf := func(resp map[string]any) map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, item := range resp["harnesses"].([]any) {
+			m := item.(map[string]any)
+			out[m["harness"].(string)] = m
+		}
+		return out
+	}
+	f, l, _ := onClaude(t)
+	l.model, l.effort = "claude-sonnet-4-6", "high"
+
+	// Model or effort without harness is refused with 400.
+	for _, body := range []map[string]any{
+		{"model": "gemini-4-neon"},
+		{"effort": "medium"},
+		{"model": nil},
+		{"effort": ""},
+	} {
+		if status, resp := f.call("PUT", harness, f.admin, body); status != 400 {
+			t.Fatalf("%v: want 400, got %d %v", body, status, resp)
+		}
+	}
+
+	// Configure AGY with model and effort, switching nextHarness to AGY.
+	got := f.must(200, "PUT", harness, f.admin, map[string]any{
+		"harness": "AGY",
+		"model":   "gemini-4-neon",
+		"effort":  "medium",
+	})
+	if got["model"] != "claude-sonnet-4-6" || got["effort"] != "high" {
+		t.Fatalf("active model/effort: %+v", got)
+	}
+	if got["nextHarness"] != "AGY" || got["nextModel"] != "gemini-4-neon" || got["nextEffort"] != "medium" {
+		t.Fatalf("next model/effort: %+v", got)
+	}
+	if a := l.asks(); a.Harness != "AGY" || a.Model != "gemini-4-neon" || a.Effort != "medium" {
+		t.Fatalf("wanted desk agent: %+v", a)
+	}
+
+	// Configure CLAUDE with keepHarness: true — nextHarness stays AGY, CLAUDE gets effort only.
+	got = f.must(200, "PUT", harness, f.admin, map[string]any{
+		"harness":     "CLAUDE",
+		"effort":      "medium",
+		"keepHarness": true,
+	})
+	if got["nextHarness"] != "AGY" || got["nextModel"] != "gemini-4-neon" || got["nextEffort"] != "medium" {
+		t.Fatalf("keepHarness should preserve AGY as nextHarness: %+v", got)
+	}
+	h := harnessesOf(got)
+	if h["AGY"]["model"] != "gemini-4-neon" || h["AGY"]["effort"] != "medium" {
+		t.Fatalf("AGY option: %+v", h["AGY"])
+	}
+	if h["CLAUDE"]["model"] != nil || h["CLAUDE"]["effort"] != "medium" {
+		t.Fatalf("CLAUDE option: %+v", h["CLAUDE"])
+	}
+	// Wanted agent still carries AGY's model/effort, not CLAUDE's.
+	if a := l.asks(); a.Harness != "AGY" || a.Model != "gemini-4-neon" || a.Effort != "medium" {
+		t.Fatalf("wanted desk agent after keepHarness: %+v", a)
+	}
+
+	// Switching nextHarness to CLAUDE sends CLAUDE's own (model="", effort="medium") without leaking AGY's model.
+	got = f.must(200, "PUT", harness, f.admin, map[string]any{"harness": "CLAUDE"})
+	if got["nextHarness"] != "CLAUDE" || got["nextModel"] != nil || got["nextEffort"] != "medium" {
+		t.Fatalf("switched to CLAUDE: %+v", got)
+	}
+	if a := l.asks(); a.Harness != "CLAUDE" || a.Model != "" || a.Effort != "medium" {
+		t.Fatalf("wanted desk agent on CLAUDE: %+v", a)
+	}
+
+	// Omitting model leaves existing AGY model unchanged; passing "" or null clears back to default.
+	got = f.must(200, "PUT", harness, f.admin, map[string]any{
+		"harness":     "AGY",
+		"effort":      "",
+		"keepHarness": true,
+	})
+	h = harnessesOf(got)
+	if h["AGY"]["model"] != "gemini-4-neon" || h["AGY"]["effort"] != nil {
+		t.Fatalf("AGY after clearing effort only: %+v", h["AGY"])
+	}
+	got = f.must(200, "PUT", harness, f.admin, map[string]any{
+		"harness":     "AGY",
+		"model":       nil,
+		"keepHarness": true,
+	})
+	h = harnessesOf(got)
+	if h["AGY"]["model"] != nil || h["AGY"]["effort"] != nil {
+		t.Fatalf("AGY after clearing model with null: %+v", h["AGY"])
 	}
 }
