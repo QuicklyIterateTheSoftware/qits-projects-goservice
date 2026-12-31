@@ -17,11 +17,11 @@
       "contents": {
         "content": {
           "archetype": "TICKET",
-          "author": "00000000-0000-4000-8000-000000000005",
+          "author": "00000000-0000-4000-8000-000000000007",
           "authorAgentOf": "contract-00000001-2",
           "authorName": "tok-workspace-agent-contract",
           "changedBy": "tok-workspace-agent-contract",
-          "commentId": "00000000-0000-4000-8000-000000000004",
+          "commentId": "00000000-0000-4000-8000-000000000006",
           "commentedAt": "2026-01-01T00:00:00Z",
           "entityId": "00000000-0000-4000-8000-000000000002",
           "mentions": [
@@ -141,9 +141,11 @@
           "name": "an implementing ticket an agent holds and another needs",
           "params": {
             "agentAuthorization": "Bearer contract-work-agent",
+            "agentId": "00000000-0000-4000-8000-000000000004",
             "authorization": "Bearer contract-dana.weber",
             "projectId": "00000000-0000-4000-8000-000000000001",
             "qualifiedId": "contract-00000001-1",
+            "replacementAgentId": "00000000-0000-4000-8000-000000000005",
             "ticketId": "00000000-0000-4000-8000-000000000002",
             "waitingQualifiedId": "contract-00000001-2",
             "waitingTicketId": "00000000-0000-4000-8000-000000000003"
@@ -424,9 +426,11 @@
           "name": "an implementing ticket an agent holds and another needs",
           "params": {
             "agentAuthorization": "Bearer contract-work-agent",
+            "agentId": "00000000-0000-4000-8000-000000000004",
             "authorization": "Bearer contract-dana.weber",
             "projectId": "00000000-0000-4000-8000-000000000001",
             "qualifiedId": "contract-00000001-1",
+            "replacementAgentId": "00000000-0000-4000-8000-000000000005",
             "ticketId": "00000000-0000-4000-8000-000000000002",
             "waitingQualifiedId": "contract-00000001-2",
             "waitingTicketId": "00000000-0000-4000-8000-000000000003"
