@@ -690,9 +690,10 @@ func (p *queuePass) why(ctx context.Context, r *row, apart string) (string, erro
 	return why, err
 }
 
-// end ends the workers without an open item that had all they get, for which
-// there is nothing, or that do not run, and those that never ran, with their
-// items. It is always the orderly end.
+// end ends workers in two phases: first mandatory ends (unhealthy, at their
+// item limit, unchosen, or long-held), then on an empty queue surplus idle
+// workers beyond at least one warm below-threshold worker. It is always the
+// orderly end.
 func (p *queuePass) end(ctx context.Context) error {
 	ids := make([]string, len(p.workers))
 	for i, w := range p.workers {
@@ -702,37 +703,18 @@ func (p *queuePass) end(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, w := range p.workers {
-		unrun := w.State == workspaces.WorkerStarted && w.trouble != ""
-		if w.State == workspaces.WorkerEnding || w.open > 0 && !unrun {
-			continue
-		}
-		reason := ""
-		switch {
-		case w.trouble != "":
-			reason = strings.ToUpper(w.trouble[:1]) + w.trouble[1:] + "."
-		case w.had >= p.set.perWorker:
-			reason = "It has had its " + itemCount(p.set.perWorker) + ", and none is open."
-		case len(p.next) == 0 && p.unanswered == 0 && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
-			reason = "It has no open item, and nothing in the queue can start."
-		case !p.chosen(w) && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
-			reason = "It has no open item and gets none, as " + p.notChosen(w) + "."
-		case p.longHeld(w) && !made[w.ID]:
-			reason = "It has no open item and gets none for now. " + p.heldHarness(w) + "."
-		default:
-			continue
-		}
+	endWorker := func(w *queueWorker, reason string, unrun bool) error {
 		if !p.dry() {
 			// Somebody may have assigned it something by hand meanwhile.
 			if n, err := p.s.q().CountOpenHeld(ctx, []string{w.ID}); err != nil {
 				return err
 			} else if n > 0 && !unrun {
 				w.open = int(n)
-				continue
+				return nil
 			}
 			if _, err := p.s.D.Workers.EndWorker(ctx, w.ID, reason, false); err != nil {
 				p.s.D.Log.Warn("a worker could not be ended; the next pass tries again", "worker", w.Name, "error", err)
-				continue
+				return nil
 			}
 		}
 		if p.dry() {
@@ -745,8 +727,88 @@ func (p *queuePass) end(ctx context.Context) error {
 			}
 		}
 		p.did("%s is ended. %s", w.Name, reason)
+		return nil
+	}
+
+	// Phase 1: mandatory ends, always enforced even if this is the last worker.
+	tried := map[string]bool{}
+	for _, w := range p.workers {
+		unrun := w.State == workspaces.WorkerStarted && w.trouble != ""
+		if w.State == workspaces.WorkerEnding || w.open > 0 && !unrun {
+			continue
+		}
+		reason := ""
+		switch {
+		case w.trouble != "":
+			reason = strings.ToUpper(w.trouble[:1]) + w.trouble[1:] + "."
+		case w.had >= p.set.perWorker:
+			reason = "It has had its " + itemCount(p.set.perWorker) + ", and none is open."
+		case !p.chosen(w) && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
+			reason = "It has no open item and gets none, as " + p.notChosen(w) + "."
+		case p.longHeld(w) && !made[w.ID]:
+			reason = "It has no open item and gets none for now. " + p.heldHarness(w) + "."
+		default:
+			continue
+		}
+		tried[w.ID] = true
+		if err := endWorker(w, reason, unrun); err != nil {
+			return err
+		}
+	}
+
+	// Phase 2: on an empty queue, trim surplus idle workers while keeping at least
+	// one healthy, chosen, below-threshold worker warm.
+	if len(p.next) != 0 || p.unanswered != 0 {
+		return nil
+	}
+	warmEligible := func(w *queueWorker) bool {
+		return w.takes() && p.transitions[w.ID].ID == 0 && p.chosen(w) && !p.longHeld(w) && w.had < p.set.perWorker
+	}
+	idleEmpty := func(w *queueWorker) bool {
+		return w.State != workspaces.WorkerEnding && !tried[w.ID] && w.open == 0 &&
+			p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]
+	}
+	covered := false
+	for _, w := range p.workers {
+		if !idleEmpty(w) && warmEligible(w) {
+			covered = true
+			break
+		}
+	}
+	var keep *queueWorker
+	if !covered {
+		for _, w := range p.workers {
+			if idleEmpty(w) && warmEligible(w) && (keep == nil || p.betterWarm(w, keep)) {
+				keep = w
+			}
+		}
+	}
+	for _, w := range p.workers {
+		if !idleEmpty(w) || w == keep {
+			continue
+		}
+		if err := endWorker(w, "It has no open item, and nothing in the queue can start.", false); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// betterWarm reports whether a is preferred over b as the warm worker kept on an empty queue.
+func (p *queuePass) betterWarm(a, b *queueWorker) bool {
+	if aUnheld, bUnheld := p.heldHarness(a) == "", p.heldHarness(b) == ""; aUnheld != bUnheld {
+		return aUnheld
+	}
+	if aWorking, bWorking := a.State == workspaces.WorkerWorking, b.State == workspaces.WorkerWorking; aWorking != bWorking {
+		return aWorking
+	}
+	if a.had != b.had {
+		return a.had < b.had
+	}
+	if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+		return c > 0
+	}
+	return a.Name > b.Name
 }
 
 // assign gives the next items to the workers that have a place, whatever the

@@ -406,8 +406,9 @@ func TestAnItemDoesNotGoRoundForEver(t *testing.T) {
 	want(t, u.held() != "", true)
 }
 
-// A worker ends when its ten are done, or when there is nothing for it; not
-// while it has an open item, and not when it was just made (criterion 5).
+// A worker ends when its ten are done; on an empty queue the last healthy worker
+// below perWorker stays alive past idleGrace and takes the next item without
+// spawning a new worker, then ends once it reaches perWorker (qits-6078).
 func TestWhenAWorkerEnds(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 11)
@@ -422,8 +423,23 @@ func TestWhenAWorkerEnds(t *testing.T) {
 	u.moved("VERIFIED", q[9:]...)
 	u.pass()
 	_, _, ended = u.w.Asked()
-	want(t, strings.Join(ended, " "), "worker-1") // had ten; worker-2 is new
+	want(t, strings.Join(ended, " "), "worker-1") // had ten; worker-2 has 1 of 10
 	u.after(11 * time.Minute)
+	u.pass()
+	_, _, ended = u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1") // worker-2 stays warm past idleGrace
+	// The next item goes to warm worker-2 without spawning worker-3.
+	b := u.tickets("beta", 1)
+	u.pass()
+	want(t, u.held(), "worker-2:1")
+	creations, _, _ := u.w.Asked()
+	want(t, creations, 2)
+	// Once worker-2 reaches perWorker with none open, it ends immediately.
+	u.moved("VERIFIED", b...)
+	more := u.tickets("beta", 8)
+	u.pass()
+	want(t, u.held(), "worker-2:8")
+	u.moved("VERIFIED", more...)
 	u.pass()
 	_, _, ended = u.w.Asked()
 	want(t, strings.Join(ended, " "), "worker-1 worker-2")
@@ -1728,8 +1744,9 @@ func TestWorkersThatShareAWorkspace(t *testing.T) {
 	want(t, fmt.Sprint(u.w.PerWorkspace), "[1 3 3 3]")
 }
 
-// The trial says of an idle worker that the queue would end it, and leaves it the
-// state it has.
+// The trial leaves the last warm below-threshold idle worker unmarked, while
+// marking surplus idle workers and workers at perWorker as "the queue would end it"
+// without changing their state (qits-6078).
 func TestTheTrialSaysWhichWorkerItWouldEnd(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 1)
@@ -1739,11 +1756,301 @@ func TestTheTrialSaysWhichWorkerItWouldEnd(t *testing.T) {
 	u.sets(m{"mode": "DRY"})
 	u.after(neverRan)
 	u.pass()
-	w := u.page()["workers"].([]any)[0].(map[string]any)
-	want(t, str(w, "note"), "the queue would end it")
-	want(t, str(w, "state"), workspaces.WorkerWorking)
+	w1 := u.workerRow("worker-1")
+	want(t, w1["note"], nil)
+	want(t, str(w1, "state"), workspaces.WorkerWorking)
 	_, _, ended := u.w.Asked()
 	want(t, len(ended), 0)
+
+	// A second idle worker past handGrace makes worker-1 (higher had, older) surplus.
+	u.made("surplus")
+	u.runs()
+	u.after(65 * time.Minute)
+	u.pass()
+	w1, w2 := u.workerRow("worker-1"), u.workerRow("worker-2")
+	want(t, str(w1, "note"), "the queue would end it")
+	want(t, str(w1, "state"), workspaces.WorkerWorking)
+	want(t, w2["note"], nil)
+	want(t, str(w2, "state"), workspaces.WorkerWorking)
+	_, _, ended = u.w.Asked()
+	want(t, len(ended), 0)
+
+	// At had >= perWorker, worker-1 is still marked would-end in Phase 1 while worker-2 (had 0 < 1) stays warm.
+	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+	u.pass()
+	w1, w2 = u.workerRow("worker-1"), u.workerRow("worker-2")
+	want(t, str(w1, "note"), "the queue would end it")
+	want(t, str(w1, "state"), workspaces.WorkerWorking)
+	want(t, w2["note"], nil)
+	want(t, str(w2, "state"), workspaces.WorkerWorking)
+	_, _, ended = u.w.Asked()
+	want(t, len(ended), 0)
+}
+
+// Empty-queue warm-worker preservation, surplus trimming, tie-breaking, draining
+// interaction, mandatory ends, and Phase 1 error deduplication (qits-6078).
+func TestWarmWorkerKeptOnEmptyQueue(t *testing.T) {
+	t.Run("perWorker 1 keeps zero-had worker warm then ends immediately at threshold", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+		u.made("w1")
+		u.runs()
+		u.after(65 * time.Minute)
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, str(u.workerRow("worker-1"), "state"), workspaces.WorkerWorking)
+
+		// Empty queue: finishes 1 item -> had == 1 >= 1 -> ends immediately.
+		q := u.tickets("alpha", 1)
+		u.pass()
+		want(t, u.held(), "worker-1:1")
+		u.moved("VERIFIED", q[0])
+		u.pass()
+		_, _, ended = u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-1")
+		u.ends("worker-1", "")
+
+		// Non-empty queue: finishes 1 item -> ends immediately while next item goes to worker-3.
+		q2 := u.tickets("alpha", 2)
+		u.pass()
+		u.runs()
+		want(t, u.held(), "worker-2:1")
+		u.moved("VERIFIED", q2[0])
+		u.pass()
+		_, _, ended = u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-1 worker-2")
+		want(t, u.held(), "worker-3:1")
+	})
+
+	t.Run("surplus idle workers trim by lowest had then newest", func(t *testing.T) {
+		// Lowest had wins even when another worker is newer.
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.made("w1")
+		u.after(time.Minute)
+		u.made("w2")
+		u.after(time.Minute)
+		u.made("w3")
+		u.runs()
+		q := u.tickets("alpha", 6)
+		for _, id := range q[:3] {
+			u.hand(id, "worker-1")
+		}
+		u.hand(q[3], "worker-2")
+		for _, id := range q[4:] {
+			u.hand(id, "worker-3")
+		}
+		u.moved("VERIFIED", q...)
+		u.after(65 * time.Minute)
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-1 worker-3")
+		want(t, str(u.workerRow("worker-2"), "state"), workspaces.WorkerWorking)
+
+		// Equal had: newest CreatedAt wins.
+		u2 := queue(t, apigen.WorkQueueModeOn)
+		u2.made("w1")
+		u2.after(time.Minute)
+		u2.made("w2")
+		u2.after(time.Minute)
+		u2.made("w3")
+		u2.runs()
+		q2 := u2.tickets("alpha", 3)
+		u2.hand(q2[0], "worker-1")
+		u2.hand(q2[1], "worker-2")
+		u2.hand(q2[2], "worker-3")
+		u2.moved("VERIFIED", q2...)
+		u2.after(65 * time.Minute)
+		u2.pass()
+		_, _, ended = u2.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-1 worker-2")
+		want(t, str(u2.workerRow("worker-3"), "state"), workspaces.WorkerWorking)
+	})
+
+	t.Run("surplus prefers unheld harness over short-held harness", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE", "AGY")
+		u.sets(m{"perWorker": 5, "newWorkerAt": 1})
+		u.made("w1") // CLAUDE
+		u.after(time.Minute)
+		u.made("w2") // AGY
+		want(t, u.harnesses(), "CLAUDE AGY")
+		u.runs()
+		q := u.tickets("alpha", 2)
+		u.hand(q[0], "worker-1")
+		u.hand(q[1], "worker-1")
+		u.moved("VERIFIED", q...)
+		u.after(65 * time.Minute)
+		// AGY is short-held (<= 1h); even though worker-2 is newer with lower had (0 < 2),
+		// unheld worker-1 is kept and short-held worker-2 ends.
+		u.uses("AGY", "gemini", "FIVE_HOUR", 95, 45*time.Minute)
+		u.agyUses("gemini")
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-2")
+		want(t, str(u.workerRow("worker-1"), "state"), workspaces.WorkerWorking)
+
+		// When sole remaining worker has a short hold (<= 1h), it stays warm.
+		u.ends("worker-2", "")
+		u.uses("CLAUDE", "", "FIVE_HOUR", 95, 45*time.Minute)
+		u.pass()
+		_, _, ended = u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-2")
+		want(t, str(u.workerRow("worker-1"), "state"), workspaces.WorkerWorking)
+	})
+
+	t.Run("draining worker at perWorker keeps idle worker warm while active below-threshold covers slot", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"perWorker": 2, "newWorkerAt": 1})
+		q := u.tickets("alpha", 3)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0])
+		u.pass()
+		u.runs()
+		want(t, u.held(), "worker-1:1 worker-2:1")
+		u.moved("VERIFIED", q[2])
+		// worker-1 is draining (open=1, had=2 >= 2); worker-2 is idle below threshold (open=0, had=1 < 2).
+		u.after(11 * time.Minute)
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, str(u.workerRow("worker-2"), "state"), workspaces.WorkerWorking)
+
+		// Raising perWorker to 3 makes active worker-1 warm-eligible (had=2 < 3), so idle worker-2 ends.
+		u.sets(m{"perWorker": 3})
+		u.pass()
+		_, _, ended = u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-2")
+	})
+
+	t.Run("unhealthy active worker does not cover warm slot", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.made("w1")
+		u.after(time.Minute)
+		u.made("w2")
+		u.runs()
+		q := u.tickets("alpha", 1)
+		u.hand(q[0], "worker-1")
+		u.after(65 * time.Minute)
+		u.w.Change("worker-1", func(x *workspaces.Worker) { x.RunState = "STOPPED" })
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, len(ended), 0)
+		want(t, str(u.workerRow("worker-2"), "state"), workspaces.WorkerWorking)
+	})
+
+	t.Run("mandatory ends and pre-trouble unhealthy idle workers end even when last", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			setup      func(u *queued)
+			wantReason string
+		}{
+			"unchosen harness": {
+				setup: func(u *queued) {
+					u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
+					u.sets(m{"harnesses": []string{"AGY"}})
+				},
+				wantReason: "It has no open item and gets none, as Claude Code is not among the harnesses chosen for workers.",
+			},
+			"long-held harness": {
+				setup: func(u *queued) {
+					u.uses("CLAUDE", "", "WEEKLY", 95, 3*time.Hour)
+				},
+				wantReason: "It has no open item and gets none for now. Claude Code is held back:",
+			},
+			"pre-trouble stopped": {
+				setup: func(u *queued) {
+					u.w.Change("worker-1", func(x *workspaces.Worker) { x.RunState = "STOPPED" })
+				},
+				wantReason: "It has no open item, and nothing in the queue can start.",
+			},
+			"pre-trouble refused": {
+				setup: func(u *queued) {
+					u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
+				},
+				wantReason: "It has no open item, and nothing in the queue can start.",
+			},
+			"waiting for quota": {
+				setup: func(u *queued) {
+					u.atLimit("worker-1", 20*time.Hour)
+				},
+				wantReason: "It has no open item, and nothing in the queue can start.",
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				u := queue(t, apigen.WorkQueueModeOn)
+				q := u.tickets("alpha", 1)
+				u.pass()
+				u.runs()
+				u.moved("VERIFIED", q[0])
+				u.after(11 * time.Minute)
+				c.setup(u)
+				u.pass()
+				_, _, ended := u.w.Asked()
+				want(t, strings.Join(ended, " "), "worker-1")
+				want(t, len(u.w.Reasons), 1)
+				if !strings.HasPrefix(u.w.Reasons[0], c.wantReason) {
+					t.Fatalf("got reason %q, want prefix %q", u.w.Reasons[0], c.wantReason)
+				}
+			})
+		}
+
+		t.Run("trouble neverRan", func(t *testing.T) {
+			u := queue(t, apigen.WorkQueueModeOn)
+			u.made("w1")
+			u.after(neverRan)
+			u.pass()
+			_, _, ended := u.w.Asked()
+			want(t, strings.Join(ended, " "), "worker-1")
+			if !strings.Contains(u.w.Reasons[0], "It has not run since") {
+				t.Fatalf("unexpected reason: %q", u.w.Reasons[0])
+			}
+		})
+	})
+
+	t.Run("phase 1 EndWorker error does not double-end in phase 2", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			setup      func(u *queued)
+			wantPrefix string
+		}{
+			"at perWorker": {
+				setup: func(u *queued) {
+					u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+				},
+				wantPrefix: "It has had its 1 item, and none is open.",
+			},
+			"unchosen harness": {
+				setup: func(u *queued) {
+					u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
+					u.sets(m{"harnesses": []string{"AGY"}})
+				},
+				wantPrefix: "It has no open item and gets none, as Claude Code is not among the harnesses chosen for workers.",
+			},
+			"long-held harness": {
+				setup: func(u *queued) {
+					u.uses("CLAUDE", "", "WEEKLY", 95, 3*time.Hour)
+				},
+				wantPrefix: "It has no open item and gets none for now. Claude Code is held back:",
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				u := queue(t, apigen.WorkQueueModeOn)
+				q := u.tickets("alpha", 1)
+				u.pass()
+				u.runs()
+				u.moved("VERIFIED", q[0])
+				u.after(11 * time.Minute)
+				c.setup(u)
+				var calls []string
+				u.w.OnEnd = func(_, reason string) { calls = append(calls, reason) }
+				u.w.EndErr = errors.New("temporary failure")
+				u.pass()
+				want(t, len(calls), 1)
+				if !strings.HasPrefix(calls[0], c.wantPrefix) {
+					t.Fatalf("got reason %q, want prefix %q", calls[0], c.wantPrefix)
+				}
+			})
+		}
+	})
 }
 
 // While items wait for the next worker and the same ones are in work for twelve

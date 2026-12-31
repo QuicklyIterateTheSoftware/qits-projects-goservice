@@ -31,8 +31,9 @@ type Workers struct {
 	PerWorker    []int
 	// OnlyClaude is a qits-workspaces from before qits-5618: it ignores the harness.
 	OnlyClaude bool
-	// OnCreate and OnList run before the answer.
+	// OnCreate, OnList and OnEnd run before the answer.
 	OnCreate, OnList func()
+	OnEnd            func(id, reason string)
 	// Tokens are what the workers used, by name; TokensErr fails the read, and
 	// TokensRead counts it.
 	Tokens     map[string]int64
@@ -139,6 +140,9 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspa
 // EndWorker makes the worker ENDING; qits-workspaces says ENDED a moment later,
 // also after an end by force.
 func (w *Workers) EndWorker(_ context.Context, id, reason string, force bool) (workspaces.Worker, error) {
+	if w.OnEnd != nil {
+		w.OnEnd(id, reason)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.EndErr != nil {
