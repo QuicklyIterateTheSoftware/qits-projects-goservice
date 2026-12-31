@@ -704,6 +704,21 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params("projectId", p.id, "qualifiedId", epic.qid, "ideaId", idea, "enabledIdeaId", enabled,
 			"archivedIdeaId", archived), []string{tok}}
 	},
+	"two-projects-with-ideas": func(t testing.TB, b *backend, state string) seeded {
+		one, other := token(), token()
+		p, q := b.contract(one, state), b.project("Second contract project", "contract-"+other, state)
+		first := b.idea(p, "Faster builds", "Cache the dependencies between runs.\n\nShare the cache across runners.", "")
+		b.idea(p, "Share the build cache", "", first)
+		archived := b.idea(p, "Nightly rebuilds", "", "")
+		b.call(seederName, "POST", "/ideas/"+archived+"/archive", map[string]any{"reason": "The cache makes them unnecessary."})
+		b.create(seederName, map[string]any{"archetype": "EPIC", "project": p.id,
+			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "inspiredBy": first})
+		second := b.idea(q, "Shorter deploys", "Roll only the services whose image moved.", "")
+		b.call(seederName, "PATCH", "/ideas/"+second, map[string]any{"priority": 2})
+		b.idea(q, "Reuse deploy templates", "", second)
+		return seeded{params("projectId", p.id, "secondProjectId", q.id, "projectSlug", p.slug, "secondProjectSlug", q.slug),
+			[]string{one, other}}
+	},
 	"an-epic-with-a-sketch-to-inline": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)

@@ -4164,8 +4164,9 @@ func (c ListIdeasCall) Archived() (*bool, error) {
 	return apicall.Optional(c.isListIdeasCall, "query", "archived", apicall.Bool)
 }
 
-// Project is the query parameter project. The project: its slug, its name or its id.
-func (c ListIdeasCall) Project() string { return c.isListIdeasCall.Text("query", "project") }
+// Project is the query parameter project. Only the ideas of these projects, each its slug,
+// its name or its id; repeat the parameter for more than one. Without it, of all.
+func (c ListIdeasCall) Project() []string { return c.isListIdeasCall.Texts("project") }
 
 // ListIdeasStatus is the document's schema.
 type ListIdeasStatus struct{ isListIdeasStatus string }
@@ -4227,7 +4228,7 @@ func (a ListIdeasAnswer) With(name, value string) ListIdeasAnswer {
 // ListIdeas200 answers 200. The ideas
 func ListIdeas200(body IdeaList) ListIdeasAnswer { return ListIdeasAnswer{apicall.JSON(200, body)} }
 
-// ListIdeas400 answers 400. No project named, or a status naming none
+// ListIdeas400 answers 400. A blank project, or a status naming none
 func ListIdeas400(body Refusal) ListIdeasAnswer { return ListIdeasAnswer{apicall.JSON(400, body)} }
 
 // ListIdeas404 answers 404. No such project
@@ -9935,7 +9936,7 @@ func RegisterDevelopmentGuideController(mux apicall.Mux, h DevelopmentGuideContr
 // IdeaControllerEndpoints are the operations of the tag Idea Controller.
 type IdeaControllerEndpoints interface {
 	// ListIdeas answers GET /projects/api/ideas.
-	// List a project's ideas
+	// List ideas
 	ListIdeas(ctx context.Context, call ListIdeasCall) (ListIdeasAnswer, error)
 	// CreateIdea answers POST /projects/api/ideas.
 	// Create an idea

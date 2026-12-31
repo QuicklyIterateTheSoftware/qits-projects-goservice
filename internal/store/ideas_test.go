@@ -220,9 +220,9 @@ func TestIdeas(t *testing.T) {
 		}
 		return out
 	}
-	open, _ := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectID: "p"})
-	all, _ := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectID: "p", IncludeArchived: true})
-	queued, _ := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectID: "p", IncludeArchived: true, Status: ptr("QUEUED")})
+	open, _ := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectIds: []string{"p"}})
+	all, _ := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectIds: []string{"p"}, IncludeArchived: true})
+	queued, _ := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectIds: []string{"p"}, IncludeArchived: true, Status: ptr("QUEUED")})
 	if s := names(open); len(s) != 3 || s[0] != "c" || s[1] != "b" || s[2] != "e" {
 		t.Fatal(s)
 	}
@@ -231,6 +231,16 @@ func TestIdeas(t *testing.T) {
 	}
 	if s := names(queued); len(s) != 1 || s[0] != "a" {
 		t.Fatal(s)
+	}
+	both, err := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectIds: []string{"p", "o"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := names(both); len(s) != 4 || s[0] != "c" || s[1] != "x" || s[2] != "b" || s[3] != "e" {
+		t.Fatal(s)
+	}
+	if empty, err := q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectIds: []string{}}); err != nil || len(empty) != 0 {
+		t.Fatalf("empty project list: %v %v", empty, err)
 	}
 	if l, _ := q.ListIdeasEnabledBy(bg, ptr("c")); len(l) != 1 || l[0].ID != "e" {
 		t.Fatal(l)

@@ -69,8 +69,7 @@
           "names": [
             "--project"
           ],
-          "type": "string",
-          "required": true
+          "type": "array"
         },
         {
           "names": [

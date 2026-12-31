@@ -4711,24 +4711,30 @@ paths:
         - qits:agent
   /projects/api/ideas:
     get:
-      summary: List a project's ideas
-      description: "The project's ideas in rank order: priority descending, null after\
-        \ every number, then oldest first. The archived ones are left out unless archived=true,\
-        \ which INCLUDES them beside the rest (it does not narrow to them); status\
-        \ narrows to one derived status. The project is its slug, its name or its id."
+      summary: List ideas
+      description: "The ideas of every project, or of those that project names, in rank\
+        \ order: priority descending, null after every number, then oldest first;\
+        \ projectSlug names the project of each. The archived ones are left out unless\
+        \ archived=true, which INCLUDES them beside the rest (it does not narrow to\
+        \ them); status narrows to one derived status. Each project is its slug, its\
+        \ name or its id; repeat the parameter for more than one."
       operationId: listIdeas
       x-qits-action:
         version: 1
         command: ideas list
-        summary: "A project's ideas in rank order: the highest priority first, the unranked after them, and
-          oldest first among equals."
+        summary: "Ideas in rank order across all projects, or the projects named with --project: the
+          highest priority first, the unranked after them, and oldest first among equals."
         notes:
+        - "Without --project, lists ideas across every project; repeat --project to narrow to
+          specific projects."
         - "Each row is the logical id (such as qits-i-12), status, whether archived, priority (empty
           when unranked), title and when it last changed."
         - "The archived ones are left out unless --archived is given, which adds them beside the
           rest."
-        - "Refusals: 400 a status it does not know, 404 a project it does not know."
+        - "Refusals: 400 a blank project or a status it does not know, 404 a project it does not
+          know, 409 an ambiguous project name."
         examples:
+        - "qits ideas list"
         - "qits ideas list --project qits"
         - "qits ideas list --project qits --archived --status planned -o json"
         args:
@@ -4744,12 +4750,14 @@ paths:
         in: query
         schema:
           type: boolean
-      - description: "The project: its slug, its name or its id."
-        required: true
+      - description: "Only the ideas of these projects, each its slug, its name or its id; repeat the\
+          \ parameter for more than one. Without it, of all."
         name: project
         in: query
         schema:
-          type: string
+          type: array
+          items:
+            type: string
       - name: status
         description: "Only ideas at this status: PLANNED, QUEUED or DONE, in any case."
         schema:
@@ -4767,7 +4775,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/IdeaList"
         "400":
-          description: "No project named, or a status naming none"
+          description: "A blank project, or a status naming none"
           content:
             application/json:
               schema:

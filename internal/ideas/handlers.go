@@ -51,16 +51,12 @@ type edit struct {
 func (e edit) writesPriority() bool { return e.priority != nil || e.clearPriority }
 
 func (s Service) listIdeas(ctx context.Context, call apigen.ListIdeasCall) (none apigen.ListIdeasAnswer, _ error) {
-	project := call.Project()
-	if strings.TrimSpace(project) == "" {
-		return none, badRequest("project is required: its id or its slug")
-	}
 	status, err := statusOf(enum.Or(app.QueryText(ctx, "status")))
 	if err != nil {
 		return none, err
 	}
 	archived, _ := strconv.ParseBool(strings.ToLower(enum.Or(app.QueryText(ctx, "archived")))) // any other word is false
-	list, err := s.list(ctx, project, archived, status)
+	list, err := s.list(ctx, call.Project(), archived, status)
 	if err != nil {
 		return none, err
 	}

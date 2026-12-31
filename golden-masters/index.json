@@ -1459,6 +1459,25 @@
           ]
         },
         {
+          "operationId": "listIdeas",
+          "method": "GET",
+          "path": "/projects/api/ideas",
+          "query": {
+            "project": [
+              "{slug}"
+            ]
+          },
+          "status": 404,
+          "file": "a-project-slug-that-names-no-project/listIdeas.json",
+          "frozen": {
+            "instants": [],
+            "strings": [
+              "$.message"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "listWork",
           "method": "GET",
           "path": "/projects/api/work",
@@ -8323,6 +8342,39 @@
               "$.entries[*].project.slug"
             ],
             "listFilteredTo": "$.entries"
+          }
+        }
+      ]
+    },
+    {
+      "name": "two projects with ideas",
+      "slug": "two-projects-with-ideas",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "secondProjectId": "00000000-0000-4000-8000-000000000002",
+        "projectSlug": "contract-00000001",
+        "secondProjectSlug": "contract-00000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listIdeas",
+          "method": "GET",
+          "path": "/projects/api/ideas",
+          "status": 200,
+          "file": "two-projects-with-ideas/listIdeas.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.ideas[*].createdAt",
+              "$.ideas[*].updatedAt"
+            ],
+            "strings": [
+              "$.ideas[*].projectSlug",
+              "$.ideas[*].qualifiedId",
+              "$.ideas[*].enabledByQualifiedId"
+            ],
+            "listFilteredTo": null
           }
         }
       ]

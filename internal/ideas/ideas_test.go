@@ -211,9 +211,150 @@ func TestList(t *testing.T) {
 	if l := f.must(200, "GET", "/ideas?project=alpha&status=DONE", f.agent, nil)["ideas"].([]any); len(l) != 0 {
 		t.Fatal(l)
 	}
-	f.refused(400, "project is required: its id or its slug", "GET", "/ideas", f.agent, nil)
+	// Omitting project returns all projects' ideas.
+	list = f.must(200, "GET", "/ideas", f.agent, nil)["ideas"].([]any)
+	if got := f.ids(list); fmt.Sprint(got) != fmt.Sprint([]string{c, b}) {
+		t.Fatal(got)
+	}
+	f.refused(400, "project must not be blank", "GET", "/ideas?project=", f.agent, nil)
+	f.refused(400, "project must not be blank", "GET", "/ideas?project=%20", f.agent, nil)
 	f.refused(400, "Unknown idea status: x (PLANNED, QUEUED or DONE)", "GET", "/ideas?project=alpha&status=x", f.agent, nil)
 	f.refused(404, "Project not found: gamma", "GET", "/ideas?project=gamma", f.agent, nil)
+}
+
+func TestListAcrossProjects(t *testing.T) {
+	// No projects exist: answers {"ideas":[]}, never null.
+	t.Run("no projects", func(t *testing.T) {
+		env := testkit.Start(t)
+		admin := env.Idp.Person(t, "qits:admin")
+		code, raw := env.Call(t, "GET", api+"/ideas", admin, nil)
+		if code != 200 || strings.TrimSpace(string(raw)) != `{"ideas":[]}` {
+			t.Fatalf("want 200 {\"ideas\":[]}, got %d %s", code, raw)
+		}
+	})
+
+	f := setup(t)
+	q := store.New(f.env.Deps.DB)
+	if err := q.InsertProject(context.Background(), store.InsertProjectParams{ID: "p-gamma", Name: "Gamma Project", Slug: "gamma"}); err != nil {
+		t.Fatal(err)
+	}
+
+	ideaIn := func(project, title string, extra ...string) string {
+		t.Helper()
+		b := map[string]any{"project": project, "title": title}
+		for i := 0; i+1 < len(extra); i += 2 {
+			b[extra[i]] = extra[i+1]
+		}
+		return f.id(f.must(201, "POST", "/ideas", f.admin, b))
+	}
+
+	// Seed ideas across alpha, beta, and gamma with priorities, enablers, archive, and status.
+	a1 := ideaIn("alpha", "Alpha base")
+	a2 := ideaIn("alpha", "Alpha child", "enabledBy", a1)
+	aArch := ideaIn("alpha", "Alpha archived")
+	b1 := ideaIn("beta", "Beta base")
+	b2 := ideaIn("beta", "Beta child", "enabledBy", b1)
+	g1 := ideaIn("gamma", "Gamma top")
+
+	f.must(200, "PATCH", "/ideas/"+b1, f.admin, map[string]any{"priority": 10})
+	f.must(200, "PATCH", "/ideas/"+a2, f.admin, map[string]any{"priority": 5})
+	f.must(200, "PATCH", "/ideas/"+g1, f.admin, map[string]any{"priority": 1})
+	f.must(200, "POST", "/ideas/"+aArch+"/archive", f.admin, map[string]any{"reason": "later"})
+	// Inspire an epic on b1 so b1 becomes QUEUED while the rest stay PLANNED.
+	f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Beta epic", "project": "beta", "inspiredBy": b1})
+
+	// Leftover idea of a deleted project must never appear.
+	if _, err := f.env.Deps.DB.Exec(context.Background(),
+		`insert into idea (id, project_id, number, title, status, archived, created_at, updated_at) values ('i-gone', 'p-gone', 1, 'Ghost', 'PLANNED', false, now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Omitted project: all active ideas across alpha, beta, gamma in rank order (priority desc, null last, oldest first).
+	allRows := f.must(200, "GET", "/ideas", f.agent, nil)["ideas"].([]any)
+	if got := f.ids(allRows); fmt.Sprint(got) != fmt.Sprint([]string{b1, a2, g1, a1, b2}) {
+		t.Fatalf("all projects: got %v", got)
+	}
+	// Each row carries its own projectSlug, qualifiedId, and per-project enabledByQualifiedId.
+	byQID := map[string]map[string]any{}
+	for _, r := range allRows {
+		m := r.(map[string]any)
+		byQID[m["qualifiedId"].(string)] = m
+	}
+	if byQID["alpha-i-2"]["projectSlug"] != "alpha" || byQID["alpha-i-2"]["enabledByQualifiedId"] != "alpha-i-1" {
+		t.Fatalf("alpha-i-2: %v", byQID["alpha-i-2"])
+	}
+	if byQID["beta-i-2"]["projectSlug"] != "beta" || byQID["beta-i-2"]["enabledByQualifiedId"] != "beta-i-1" {
+		t.Fatalf("beta-i-2: %v", byQID["beta-i-2"])
+	}
+	if byQID["gamma-i-1"]["projectSlug"] != "gamma" || byQID["gamma-i-1"]["enabledByQualifiedId"] != nil {
+		t.Fatalf("gamma-i-1: %v", byQID["gamma-i-1"])
+	}
+
+	// Single project by slug, id, and name.
+	for _, query := range []string{"?project=gamma", "?project=p-gamma", "?project=Gamma+Project"} {
+		list := f.must(200, "GET", "/ideas"+query, f.agent, nil)["ideas"].([]any)
+		if got := f.ids(list); fmt.Sprint(got) != fmt.Sprint([]string{g1}) {
+			t.Fatalf("%s: got %v", query, got)
+		}
+	}
+
+	// Repeated project narrows to those projects regardless of order; duplicates deduplicated.
+	for _, query := range []string{
+		"?project=alpha&project=beta",
+		"?project=beta&project=alpha",
+		"?project=alpha&project=p-alpha&project=%20alpha&project=beta&project=p-beta",
+	} {
+		list := f.must(200, "GET", "/ideas"+query, f.agent, nil)["ideas"].([]any)
+		if got := f.ids(list); fmt.Sprint(got) != fmt.Sprint([]string{b1, a2, a1, b2}) {
+			t.Fatalf("%s: got %v", query, got)
+		}
+	}
+
+	// archived=true and status= across multiple projects.
+	withArch := f.must(200, "GET", "/ideas?project=alpha&project=beta&archived=true", f.agent, nil)["ideas"].([]any)
+	if got := f.ids(withArch); fmt.Sprint(got) != fmt.Sprint([]string{b1, a2, a1, aArch, b2}) {
+		t.Fatalf("archived=true: got %v", got)
+	}
+	queued := f.must(200, "GET", "/ideas?status=queued", f.agent, nil)["ideas"].([]any)
+	if got := f.ids(queued); fmt.Sprint(got) != fmt.Sprint([]string{b1}) {
+		t.Fatalf("status=queued: got %v", got)
+	}
+	planned := f.must(200, "GET", "/ideas?project=alpha&project=beta&status=PLANNED", f.agent, nil)["ideas"].([]any)
+	if got := f.ids(planned); fmt.Sprint(got) != fmt.Sprint([]string{a2, a1, b2}) {
+		t.Fatalf("status=PLANNED: got %v", got)
+	}
+
+	// Refusals: unknown project alongside valid one -> 404; blank alongside valid one -> 400.
+	f.refused(404, "Project not found: nope", "GET", "/ideas?project=alpha&project=nope", f.agent, nil)
+	f.refused(400, "project must not be blank", "GET", "/ideas?project=alpha&project=", f.agent, nil)
+
+	// Ambiguous project name -> 409.
+	for _, p := range [][2]string{{"p-dup1", "dup-one"}, {"p-dup2", "dup-two"}} {
+		if err := q.InsertProject(context.Background(), store.InsertProjectParams{ID: p[0], Name: "Shared Name", Slug: p[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.refused(409, "'Shared Name' names more than one project: dup-one, dup-two. Use the slug.",
+		"GET", "/ideas?project=alpha&project=Shared+Name", f.agent, nil)
+
+	// Role parity: all 5 allowed roles succeed on omitted and multi-project calls; unauthorized roles get 403.
+	for _, role := range []string{"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:agent", "qits:system"} {
+		tok := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha"}, role)
+		for _, path := range []string{"/ideas", "/ideas?project=alpha&project=beta"} {
+			list := f.must(200, "GET", path, tok, nil)["ideas"].([]any)
+			if len(list) == 0 {
+				t.Fatalf("role %s %s: expected ideas", role, path)
+			}
+		}
+	}
+	for _, role := range []string{"qits:desk", "qits:ci-run", "qits:other"} {
+		tok := f.env.Idp.MintClaims(t, map[string]any{"project": "p-alpha"}, role)
+		for _, path := range []string{"/ideas", "/ideas?project=alpha&project=beta"} {
+			if code, raw := f.env.Call(t, "GET", api+path, tok, nil); code != 403 {
+				t.Fatalf("role %s %s: want 403, got %d %s", role, path, code, raw)
+			}
+		}
+	}
 }
 
 func TestPatch(t *testing.T) {

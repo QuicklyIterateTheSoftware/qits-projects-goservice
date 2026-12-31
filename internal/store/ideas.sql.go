@@ -283,22 +283,22 @@ func (q *Queries) ListInspiredBy(ctx context.Context, inspiredBy *string) ([]Ent
 
 const listProjectIdeas = `-- name: ListProjectIdeas :many
 select id, causation_id, project_id, title, description, enabled_by, status, archived, archive_reason, archived_at, priority, created_at, updated_at, number from idea
-where project_id = $1
+where project_id = any($1::text[])
   and ($2::boolean or not archived)
   and ($3::text is null or status = $3::text)
 order by created_at, id
 `
 
 type ListProjectIdeasParams struct {
-	ProjectID       string
+	ProjectIds      []string
 	IncludeArchived bool
 	Status          *string
 }
 
-// A project's ideas, oldest first: with the archived ones when
+// The ideas of these projects, oldest first: with the archived ones when
 // include_archived is true, at one status when status is not null.
 func (q *Queries) ListProjectIdeas(ctx context.Context, arg ListProjectIdeasParams) ([]Idea, error) {
-	rows, err := q.db.Query(ctx, listProjectIdeas, arg.ProjectID, arg.IncludeArchived, arg.Status)
+	rows, err := q.db.Query(ctx, listProjectIdeas, arg.ProjectIds, arg.IncludeArchived, arg.Status)
 	if err != nil {
 		return nil, err
 	}

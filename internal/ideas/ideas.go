@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -420,13 +421,48 @@ func order(a, b store.Idea) int {
 	return cmp.Compare(a.ID, b.ID)
 }
 
-// list is GET /ideas: the project's ideas in rank order.
-func (s Service) list(ctx context.Context, project string, archived bool, status *string) ([]Idea, error) {
-	p, err := resolve.Project(ctx, s.q(), project)
+// projectsNamed are the projects that named names, each once, or all of them
+// when it names none; by slug.
+func (s Service) projectsNamed(ctx context.Context, named []string) ([]store.Project, error) {
+	q := s.q()
+	if len(named) == 0 {
+		return q.ListProjects(ctx)
+	}
+	var out []store.Project
+	for _, n := range named {
+		if strings.TrimSpace(n) == "" {
+			return nil, badRequest("project must not be blank")
+		}
+		p, err := resolve.Project(ctx, q, n)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(out, func(o store.Project) bool { return o.ID == p.ID }) {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.Project) int { return cmp.Or(cmp.Compare(a.Slug, b.Slug), cmp.Compare(a.ID, b.ID)) })
+	return out, nil
+}
+
+// list is GET /ideas: the ideas of these projects (or of all when named is
+// empty) in rank order.
+func (s Service) list(ctx context.Context, named []string, archived bool, status *string) ([]Idea, error) {
+	projects, err := s.projectsNamed(ctx, named)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q().ListProjectIdeas(ctx, store.ListProjectIdeasParams{ProjectID: p.ID, IncludeArchived: archived, Status: status})
+	if len(projects) == 0 {
+		return []Idea{}, nil
+	}
+	projectIDs := make([]string, len(projects))
+	slugs := make(map[string]string, len(projects))
+	for i, p := range projects {
+		projectIDs[i] = p.ID
+		slugs[p.ID] = p.Slug
+	}
+	q := s.q()
+	rows, err := q.ListProjectIdeas(ctx, store.ListProjectIdeasParams{ProjectIds: projectIDs, IncludeArchived: archived, Status: status})
 	if err != nil {
 		return nil, err
 	}
@@ -435,13 +471,13 @@ func (s Service) list(ctx context.Context, project string, archived bool, status
 	for i, r := range rows {
 		enablers[i] = r.EnabledBy
 	}
-	n, err := numbersOf(ctx, s.q(), enablers...)
+	n, err := numbersOf(ctx, q, enablers...)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Idea, len(rows))
 	for i, r := range rows {
-		out[i] = wire(r, p.Slug, n)
+		out[i] = wire(r, slugs[r.ProjectID], n)
 	}
 	return out, nil
 }
@@ -694,7 +730,7 @@ func (s Service) reprioritize(ctx context.Context, id, anchorID string, below bo
 			return badRequest("The anchor " + nameOf(ctx, q, anchor) + " is not a rankable idea beside " + nameOf(ctx, q, item) +
 				": it must be an idea of the same project, neither archived nor DONE")
 		}
-		all, err := q.ListProjectIdeas(ctx, store.ListProjectIdeasParams{ProjectID: item.ProjectID})
+		all, err := q.ListProjectIdeas(ctx, store.ListProjectIdeasParams{ProjectIds: []string{item.ProjectID}})
 		if err != nil {
 			return err
 		}

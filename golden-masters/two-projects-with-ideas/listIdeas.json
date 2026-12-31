@@ -1,0 +1,60 @@
+{
+  "ideas": [
+    {
+      "qualifiedId": "contract-00000002-i-1",
+      "projectSlug": "contract-00000002",
+      "title": "Shorter deploys",
+      "description": "Roll only the services whose image moved.",
+      "enabledByQualifiedId": null,
+      "status": "PLANNED",
+      "archived": false,
+      "archiveReason": null,
+      "archivedAt": null,
+      "priority": 2,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    },
+    {
+      "qualifiedId": "contract-00000001-i-1",
+      "projectSlug": "contract-00000001",
+      "title": "Faster builds",
+      "description": "Cache the dependencies between runs.\n\nShare the cache across runners.",
+      "enabledByQualifiedId": null,
+      "status": "QUEUED",
+      "archived": false,
+      "archiveReason": null,
+      "archivedAt": null,
+      "priority": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    },
+    {
+      "qualifiedId": "contract-00000001-i-2",
+      "projectSlug": "contract-00000001",
+      "title": "Share the build cache",
+      "description": null,
+      "enabledByQualifiedId": "contract-00000001-i-1",
+      "status": "PLANNED",
+      "archived": false,
+      "archiveReason": null,
+      "archivedAt": null,
+      "priority": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    },
+    {
+      "qualifiedId": "contract-00000002-i-2",
+      "projectSlug": "contract-00000002",
+      "title": "Reuse deploy templates",
+      "description": null,
+      "enabledByQualifiedId": "contract-00000002-i-1",
+      "status": "PLANNED",
+      "archived": false,
+      "archiveReason": null,
+      "archivedAt": null,
+      "priority": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

@@ -23,10 +23,10 @@ select id from idea where project_id = $1 and number = $2;
 select * from idea where id = $1 for update;
 
 -- name: ListProjectIdeas :many
--- A project's ideas, oldest first: with the archived ones when
+-- The ideas of these projects, oldest first: with the archived ones when
 -- include_archived is true, at one status when status is not null.
 select * from idea
-where project_id = @project_id
+where project_id = any(@project_ids::text[])
   and (@include_archived::boolean or not archived)
   and (sqlc.narg('status')::text is null or status = sqlc.narg('status')::text)
 order by created_at, id;

@@ -173,7 +173,9 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		"ListIdeaNumbers":    func() error { return one(q.ListIdeaNumbers(bg, ids)) },
 		"ListIdeasEnabledBy": func() error { return one(q.ListIdeasEnabledBy(bg, s)) },
 		"ListInspiredBy":     func() error { return one(q.ListInspiredBy(bg, s)) },
-		"ListProjectIdeas":   func() error { return one(q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectID: "p"})) },
+		"ListProjectIdeas": func() error {
+			return one(q.ListProjectIdeas(bg, store.ListProjectIdeasParams{ProjectIds: []string{"p"}}))
+		},
 		"StatusesInspiredBy": func() error { return one(q.StatusesInspiredBy(bg, s)) },
 
 		"LatestPitchVersions":   func() error { return one(q.LatestPitchVersions(bg, ids)) },
