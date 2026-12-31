@@ -119,7 +119,8 @@ func TestAWorkerMadeByHand(t *testing.T) {
 	u.after(15 * time.Minute)
 	u.pass()
 	_, _, ended = u.w.Asked()
-	want(t, strings.Join(ended, " "), "worker-1 worker-2")
+	want(t, strings.Join(ended, " "), "worker-1")
+	want(t, str(u.workerRow("worker-2"), "state"), workspaces.WorkerWorking)
 }
 
 // What qits-workspaces refuses is handed through with its name.
