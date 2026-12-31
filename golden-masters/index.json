@@ -7350,9 +7350,11 @@
       "slug": "an-implementing-ticket-an-agent-holds-and-another-needs",
       "params": {
         "agentAuthorization": "Bearer contract-work-agent",
+        "agentId": "00000000-0000-4000-8000-000000000004",
         "authorization": "Bearer contract-dana.weber",
         "projectId": "00000000-0000-4000-8000-000000000001",
         "qualifiedId": "contract-00000001-1",
+        "replacementAgentId": "00000000-0000-4000-8000-000000000005",
         "ticketId": "00000000-0000-4000-8000-000000000002",
         "waitingQualifiedId": "contract-00000001-2",
         "waitingTicketId": "00000000-0000-4000-8000-000000000003"

@@ -213,6 +213,158 @@ func TestRewriteBody(t *testing.T) {
 	}
 }
 
+// TestPrepareAgentPatch holds both the legacy deployed qits-workspaces-goservice pact
+// (2026.1230.235515, without agentId in pinned params and with a ticketId-colliding UUID) and
+// the canonical pact (with agentId and replacementAgentId rewritten via standard rewriteBody) to
+// HTTP 200 against the provider state.
+func TestPrepareAgentPatch(t *testing.T) {
+	const (
+		pinnedTicket = "00000000-0000-4000-8000-000000000002"
+		pinnedAgent  = "00000000-0000-4000-8000-000000000004"
+		pinnedRepl   = "00000000-0000-4000-8000-000000000005"
+	)
+	returned := map[string]string{
+		"ticketId":           "real-ticket",
+		"agentId":            "real-developer",
+		"replacementAgentId": "real-replacement",
+		"projectId":          "real-project",
+	}
+	legacyPinned := map[string]string{
+		"ticketId":  pinnedTicket,
+		"projectId": "00000000-0000-4000-8000-000000000001",
+	}
+	canonicalPinned := map[string]string{
+		"ticketId":           pinnedTicket,
+		"agentId":            pinnedAgent,
+		"replacementAgentId": pinnedRepl,
+		"projectId":          "00000000-0000-4000-8000-000000000001",
+	}
+	legacyBody := `{"assigneeId":"` + pinnedTicket + `","assigneeType":"AGENT","expectedAssigneeId":"` + pinnedTicket + `","priority":2}`
+	canonicalBody := `{"assigneeId":"` + pinnedRepl + `","assigneeType":"AGENT","expectedAssigneeId":"` + pinnedAgent + `"}`
+
+	runPrepare := func(t *testing.T, method, body string, pinned map[string]string) string {
+		t.Helper()
+		f := &front{pinned: pinned, returned: returned}
+		req := httptest.NewRequest(method, "/projects/api/work/contract-1-1", bytes.NewBufferString(body))
+		rec := httptest.NewRecorder()
+		if !f.prepare(rec, req) {
+			t.Fatalf("prepare(%s) failed: %d %s", method, rec.Code, rec.Body.String())
+		}
+		got, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got)
+	}
+
+	t.Run("legacy PATCH rewrites colliding agent ids and preserves other fields", func(t *testing.T) {
+		got := runPrepare(t, http.MethodPatch, legacyBody, legacyPinned)
+		want := `{"assigneeId":"real-developer","assigneeType":"AGENT","expectedAssigneeId":"real-developer","priority":2}`
+		if got != want {
+			t.Fatalf("prepare(PATCH legacy) = %s; want %s", got, want)
+		}
+	})
+
+	t.Run("non-PATCH does not trigger legacy rewrite", func(t *testing.T) {
+		got := runPrepare(t, http.MethodPut, legacyBody, legacyPinned)
+		want := `{"assigneeId":"real-ticket","assigneeType":"AGENT","expectedAssigneeId":"real-ticket","priority":2}`
+		if got != want {
+			t.Fatalf("prepare(PUT legacy) = %s; want %s", got, want)
+		}
+	})
+
+	t.Run("non-AGENT assigneeType does not trigger legacy rewrite", func(t *testing.T) {
+		body := `{"assigneeId":"` + pinnedTicket + `","assigneeType":"USER","expectedAssigneeId":"` + pinnedTicket + `"}`
+		got := runPrepare(t, http.MethodPatch, body, legacyPinned)
+		want := `{"assigneeId":"real-ticket","assigneeType":"USER","expectedAssigneeId":"real-ticket"}`
+		if got != want {
+			t.Fatalf("prepare(PATCH USER) = %s; want %s", got, want)
+		}
+	})
+
+	t.Run("canonical PATCH uses standard rewriteBody and skips legacy rewrite", func(t *testing.T) {
+		if got := rewriteLegacyAgentPatch([]byte(legacyBody), canonicalPinned, returned); got != nil {
+			t.Fatalf("rewriteLegacyAgentPatch fired when pinned[agentId] is set: %s", got)
+		}
+		got := runPrepare(t, http.MethodPatch, canonicalBody, canonicalPinned)
+		want := `{"assigneeId":"real-replacement","assigneeType":"AGENT","expectedAssigneeId":"real-developer"}`
+		if got != want {
+			t.Fatalf("prepare(PATCH canonical) = %s; want %s", got, want)
+		}
+	})
+
+	t.Run("end-to-end provider PATCH returns 200 for legacy and canonical pacts", func(t *testing.T) {
+		const state = "an implementing ticket an agent holds and another needs"
+		cases := []struct {
+			name         string
+			pinned       map[string]any
+			body         string
+			wantAssignee string
+			wantIDParam  string
+		}{
+			{
+				name: "legacy",
+				pinned: map[string]any{
+					"projectId":          "00000000-0000-4000-8000-000000000001",
+					"qualifiedId":        "contract-00000001-1",
+					"ticketId":           pinnedTicket,
+					"waitingQualifiedId": "contract-00000001-2",
+					"waitingTicketId":    "00000000-0000-4000-8000-000000000003",
+				},
+				body:         `{"assigneeId":"` + pinnedTicket + `","assigneeType":"AGENT","expectedAssigneeId":"` + pinnedTicket + `"}`,
+				wantAssignee: "developer",
+				wantIDParam:  "agentId",
+			},
+			{
+				name: "canonical",
+				pinned: map[string]any{
+					"projectId":          "00000000-0000-4000-8000-000000000001",
+					"qualifiedId":        "contract-00000001-1",
+					"ticketId":           pinnedTicket,
+					"waitingQualifiedId": "contract-00000001-2",
+					"waitingTicketId":    "00000000-0000-4000-8000-000000000003",
+					"agentId":            pinnedAgent,
+					"replacementAgentId": pinnedRepl,
+				},
+				body:         canonicalBody,
+				wantAssignee: "replacement",
+				wantIDParam:  "replacementAgentId",
+			},
+		}
+		f := newFront(t)
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				stateParams, err := f.setUp(t, state)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.pin(map[string]any{"params": tc.pinned}, stateParams)
+				req := httptest.NewRequest(http.MethodPatch, "/projects/api/work/"+stateParams["qualifiedId"], bytes.NewBufferString(tc.body))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				if !f.prepare(rec, req) {
+					t.Fatalf("prepare failed: %d %s", rec.Code, rec.Body.String())
+				}
+				f.mu.Lock()
+				proxy := f.proxy
+				f.mu.Unlock()
+				proxy.ServeHTTP(rec, req)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("PATCH answered %d: %s", rec.Code, rec.Body.String())
+				}
+				var out map[string]any
+				if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+					t.Fatalf("unmarshal response: %v: %s", err, rec.Body.String())
+				}
+				if out["assignee"] != tc.wantAssignee || out["assigneeType"] != "AGENT" || out["assigneeId"] != stateParams[tc.wantIDParam] {
+					t.Fatalf("got assignee=%v type=%v id=%v; want %s AGENT %s",
+						out["assignee"], out["assigneeType"], out["assigneeId"], tc.wantAssignee, stateParams[tc.wantIDParam])
+				}
+			})
+		}
+	})
+}
+
 // pin keeps the current state's params, pinned and returned, for the request's body. pact-go
 // hands the pinned params over as libpact_ffi sends them, under "params".
 func (f *front) pin(pinned map[string]any, returned map[string]string) {
@@ -249,6 +401,11 @@ func (f *front) prepare(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return false
 	}
+	if r.Method == http.MethodPatch {
+		if rewritten := rewriteLegacyAgentPatch(raw, pinned, returned); rewritten != nil {
+			raw = rewritten
+		}
+	}
 	if rewritten, err := rewriteBody(raw, pinned, returned); err != nil {
 		http.Error(w, "the test cannot send this body: "+err.Error(), http.StatusInternalServerError)
 		return false
@@ -259,6 +416,37 @@ func (f *front) prepare(w http.ResponseWriter, r *http.Request) bool {
 	r.ContentLength = int64(len(raw))
 	r.Header.Set("Content-Length", strconv.Itoa(len(raw)))
 	return true
+}
+
+// rewriteLegacyAgentPatch bridges the deployed qits-workspaces-goservice pact 2026.1230.235515
+// (qits-6055): that pact predates the state's agentId param and pinned developer's frozen UUID
+// from another state, which collides with this state's ticketId (00000000-0000-4000-8000-000000000002).
+// Rewriting assigneeId and expectedAssigneeId to returned["agentId"] before rewriteBody keeps
+// rewriteBody from mapping them to returned["ticketId"], while leaving canonical pacts (which pin
+// agentId) untouched for standard rewriteBody.
+func rewriteLegacyAgentPatch(raw []byte, pinned, returned map[string]string) []byte {
+	if pinned["agentId"] != "" || returned["agentId"] == "" || pinned["ticketId"] == "" {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil || obj == nil {
+		return nil
+	}
+	assigneeType, _ := obj["assigneeType"].(string)
+	assigneeID, _ := obj["assigneeId"].(string)
+	expectedAssigneeID, _ := obj["expectedAssigneeId"].(string)
+	if assigneeType != "AGENT" || assigneeID != pinned["ticketId"] || expectedAssigneeID != pinned["ticketId"] {
+		return nil
+	}
+	obj["assigneeId"] = returned["agentId"]
+	obj["expectedAssigneeId"] = returned["agentId"]
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 // bodyPlaceholder is the golden masters' own stand-in for a param in a request body: the whole

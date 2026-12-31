@@ -46,6 +46,7 @@ func init() {
 		"an-implementing-ticket-an-agent-holds-and-another-needs": func(t testing.TB, b *backend, state string) seeded {
 			tok := token()
 			p := b.contract(tok, state)
+			b.env.Deps.Assignees = testkit.NewHolders(personName).AddAgents("developer", "replacement").Directory()
 			held := b.fullTicket(p, "Shared work-id renderer", "Every list renders work ids in its own way.", nil,
 				"IMPROVEMENT", str("developer"))
 			b.walk(held, "IMPLEMENTING")
@@ -57,6 +58,7 @@ func init() {
 				"agent": asker, "context_kind": "workspace"}, "qits:agent")
 			return seeded{params("projectId", p.id, "qualifiedId", held.qid, "ticketId", held.id,
 				"waitingQualifiedId", waiting.qid, "waitingTicketId", waiting.id,
+				"agentId", testkit.HolderID("developer"), "replacementAgentId", testkit.HolderID("replacement"),
 				"authorization", "Bearer "+b.as(personName), "agentAuthorization", "Bearer "+agent), []string{tok}}
 		},
 	} {
