@@ -71,7 +71,7 @@ func (s *Service) sweep(ctx context.Context) {
 	s.reconcileAndApply(ctx)
 }
 
-// letOthersGo ends the desks, UI builders and rooms that other projects had of
+// letOthersGo ends the desks, Refiners and rooms that other projects had of
 // their own until qits-5404; those of the project only, when it names one. The
 // rows go once qits-workspaces, if it ran any, said that the agents are gone:
 // else the next sweep tells it again.

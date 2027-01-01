@@ -225,10 +225,10 @@ func TestThePlatformsDesk(t *testing.T) {
 	}
 }
 
-// The platform's UI builder draws for every project (qits-5404): it reads,
+// The platform's Refiner serves every project (qits-5404): it reads,
 // comments and adds in all of them, and writes no more than its project's
 // agents did.
-func TestThePlatformsUIBuilder(t *testing.T) {
+func TestThePlatformsRefiner(t *testing.T) {
 	const platform = "platform"
 	mint := func(platformID string, claims jwt.MapClaims, groups ...string) caller.Caller {
 		t.Helper()
@@ -249,7 +249,7 @@ func TestThePlatformsUIBuilder(t *testing.T) {
 		// home is the project it may write in, when it is bound to one.
 		home string
 	}{
-		{"the platform's UI builder", mint(platform, kind("named-agent", platform), caller.Agent), true, platform},
+		{"the platform's Refiner", mint(platform, kind("named-agent", platform), caller.Agent), true, platform},
 		{"its project unread", mint("", kind("named-agent", platform), caller.Agent), false, platform},
 		{"another project's", mint(platform, kind("named-agent", "q"), caller.Agent), false, "q"},
 		{"a named agent whose claim is a list", mint(platform, kind("named-agent", []string{platform}), caller.Agent), false, ""},

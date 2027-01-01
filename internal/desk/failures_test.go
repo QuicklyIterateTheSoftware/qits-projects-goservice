@@ -13,8 +13,8 @@ func TestADatabaseOutage(t *testing.T) {
 	f := setup(t, elsewhere(&runner{}))
 	f.env.Deps.DB.Close()
 	for _, c := range []struct{ method, path string }{
-		{"GET", "/projects/p-qits/agents"}, {"POST", "/projects/p-qits/agents/ui-builder/start"},
-		{"POST", "/projects/p-qits/agents/ui-builder/prompt"}, {"GET", "/projects/p-qits/agents/ui-builder/last-answer"},
+		{"GET", "/projects/p-qits/agents"}, {"POST", "/projects/p-qits/agents/refiner/start"},
+		{"POST", "/projects/p-qits/agents/refiner/prompt"}, {"GET", "/projects/p-qits/agents/refiner/last-answer"},
 		{"POST", "/projects/p-qits/front-desk/prompt"}, {"GET", "/projects/p-qits/front-desk/last-answer"},
 		{"GET", "/projects/p-qits/desk-triggers"},
 		{"GET", "/projects/p-qits/front-desk/conversation"}, {"POST", "/projects/p-qits/front-desk/conversation"},
@@ -50,7 +50,7 @@ func TestTheIdleWindow(t *testing.T) {
 		t.Fatal("demand past the idle window lets the desk go")
 	}
 	// A named agent within its window wants it.
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	f.sql("update front_desk set last_demand_at = null")
 	f.env.Deps.Desks().RoomsChanged(bg, "p-qits")
 	if f.row().Desired != "RUNNING" {
@@ -64,7 +64,7 @@ func TestTheDeskTablesGone(t *testing.T) {
 	f.ensure()
 	f.sql("alter table named_agent rename to named_agent_gone")
 	for _, c := range []struct{ method, path string }{
-		{"POST", "/projects/p-qits/agents/ui-builder/start"}, {"POST", "/projects/p-qits/agents/ui-builder/prompt"},
+		{"POST", "/projects/p-qits/agents/refiner/start"}, {"POST", "/projects/p-qits/agents/refiner/prompt"},
 	} {
 		if code, _ := f.call(c.method, c.path, f.admin, map[string]any{"text": "x"}); code != 500 {
 			t.Error(c, code)

@@ -1,5 +1,5 @@
 {
-  "commandId": "ui-builder-command-1",
+  "commandId": "refiner-command-1",
   "state": "IDLE",
   "delivered": false,
   "queued": true,

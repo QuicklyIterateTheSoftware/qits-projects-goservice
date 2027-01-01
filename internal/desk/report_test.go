@@ -15,11 +15,11 @@ import (
 func TestTheSessionsAreRecorded(t *testing.T) {
 	f := setup(t)
 	f.ensure()
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-qits', 'e-1', 'r', 'l', now())`)
 	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-qits', 'e-2', 'r', 'l', now())`)
 	f.svc.Report("p-qits", desk.Reported("front-desk", "RUNNING", "", "desk-session-7", ""),
-		desk.Reported("agent:ui-builder", "RUNNING", "ui-cmd-7", "ui-session-7", ""), desk.Reported("e-1", "FAILED", "c-1", "s-1", "no clone"))
+		desk.Reported("agent:refiner", "RUNNING", "refiner-cmd-7", "refiner-session-7", ""), desk.Reported("e-1", "FAILED", "c-1", "s-1", "no clone"))
 	room, _ := f.q.GetRefinementByEntity(bg, "e-1")
 	if *room.SessionState != "FAILED" || *room.SessionDetail != "no clone" || *room.SessionCommandID != "c-1" || *room.SessionID != "s-1" {
 		t.Fatal(room)
@@ -28,7 +28,7 @@ func TestTheSessionsAreRecorded(t *testing.T) {
 		t.Fatal("a room the report does not name is stopped", other.SessionState)
 	}
 	agents, err := f.q.ListNamedAgents(bg, "p-qits")
-	if err != nil || len(agents) != 1 || *agents[0].SessionID != "ui-session-7" || *f.row().SessionID != "desk-session-7" {
+	if err != nil || len(agents) != 1 || *agents[0].SessionID != "refiner-session-7" || *f.row().SessionID != "desk-session-7" {
 		t.Fatal("the desk's and the agent's sessions are recorded", agents, err)
 	}
 	// Gone, a session's id stays: the next start resumes it.

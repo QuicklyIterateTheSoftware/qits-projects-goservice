@@ -1773,7 +1773,7 @@
       "name": "a project whose named agent is running",
       "slug": "a-project-whose-named-agent-is-running",
       "params": {
-        "name": "ui-builder",
+        "name": "refiner",
         "projectId": "00000000-0000-4000-8000-000000000001"
       },
       "dependsOn": [],

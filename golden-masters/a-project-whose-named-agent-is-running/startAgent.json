@@ -1,8 +1,8 @@
 {
-  "name": "ui-builder",
-  "surface": "project.ui-builder",
+  "name": "refiner",
+  "surface": "project.refiner",
   "state": "IDLE",
-  "sessionId": "ui-builder-session-1",
-  "commandId": "ui-builder-command-1",
+  "sessionId": "refiner-session-1",
+  "commandId": "refiner-command-1",
   "agentId": "00000000-0000-4000-8000-000000000002"
 }

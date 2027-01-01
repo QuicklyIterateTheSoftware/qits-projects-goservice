@@ -34,7 +34,7 @@ func TestCORSAnswersPreflightsBeforeTheHandler(t *testing.T) {
 	}
 	// Sibling project subdomains get bearer-only preflight admission (no ACAC).
 	for _, origin := range []string{"https://shop.example.test", "https://app.shop.example.test"} {
-		rec = pre(origin, "/projects/api/projects/qits/agents/ui-builder/start", "POST")
+		rec = pre(origin, "/projects/api/projects/qits/agents/refiner/start", "POST")
 		if rec.Code != http.StatusNoContent || served != 0 ||
 			rec.Header().Get("Access-Control-Allow-Origin") != origin ||
 			rec.Header().Get("Access-Control-Allow-Credentials") != "" ||

@@ -2,7 +2,7 @@
 // demand that wants it up, the agents beside it, which qits-workspaces runs
 // (qits-4854), and the APIs on all of it.
 //
-// There is one desk and one UI builder for all projects, and they and the
+// There is one desk and one Refiner for all projects, and they and the
 // refinement rooms of every project run in the workspace of the platform's own
 // project, the home (qits-5404). Which agents are wanted, with their surfaces,
 // rights and sessions, is decided here; qits-workspaces is told through Runner.
@@ -95,8 +95,8 @@ func (s *Service) deskOf(ctx context.Context, projectID string) (store.FrontDesk
 	return row, err == nil, err
 }
 
-// home is the platform's own project, whose workspace runs the desk, the UI
-// builder and the rooms of all projects (qits-5404); ok is false when there is
+// home is the platform's own project, whose workspace runs the desk, the
+// Refiner and the rooms of all projects (qits-5404); ok is false when there is
 // none.
 func (s *Service) home(ctx context.Context) (store.Project, bool, error) {
 	p, err := s.q().GetProjectBySlug(ctx, caller.PlatformProject)
@@ -108,7 +108,7 @@ func (s *Service) home(ctx context.Context) (store.Project, bool, error) {
 
 // noHome refuses what needs the home while there is none.
 func noHome() error {
-	return app.Errorf(http.StatusConflict, "There is no project %s, whose workspace runs the front desk and the UI builder"+
+	return app.Errorf(http.StatusConflict, "There is no project %s, whose workspace runs the front desk and the Refiner"+
 		" of all projects.", caller.PlatformProject)
 }
 

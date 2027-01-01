@@ -207,19 +207,19 @@ func TestNamedAgents(t *testing.T) {
 	agent := func(project, name string) store.InsertNamedAgentParams {
 		return store.InsertNamedAgentParams{ProjectID: project, Name: name, Surface: "project." + name, CreatedAt: at(1)}
 	}
-	if n, err := q.InsertNamedAgent(bg, agent("p", "ui-builder")); err != nil || n != 1 {
+	if n, err := q.InsertNamedAgent(bg, agent("p", "refiner")); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if n, _ := q.InsertNamedAgent(bg, agent("p", "ui-builder")); n != 0 {
+	if n, _ := q.InsertNamedAgent(bg, agent("p", "refiner")); n != 0 {
 		t.Fatal("one row per name", n)
 	}
 	_, _ = q.InsertNamedAgent(bg, agent("p", "another"))
-	_, _ = q.InsertNamedAgent(bg, agent("q", "ui-builder"))
+	_, _ = q.InsertNamedAgent(bg, agent("q", "refiner"))
 	if l, _ := q.ListNamedAgents(bg, "p"); len(l) != 2 || l[0].Name != "another" {
 		t.Fatal("by name", l)
 	}
-	_ = q.SetNamedAgentDemand(bg, store.SetNamedAgentDemandParams{ProjectID: "p", Name: "ui-builder", LastDemandAt: ptr(at(5))})
-	_ = q.SetNamedAgentSessionID(bg, store.SetNamedAgentSessionIDParams{ProjectID: "p", Name: "ui-builder", SessionID: ptr("s")})
+	_ = q.SetNamedAgentDemand(bg, store.SetNamedAgentDemandParams{ProjectID: "p", Name: "refiner", LastDemandAt: ptr(at(5))})
+	_ = q.SetNamedAgentSessionID(bg, store.SetNamedAgentSessionIDParams{ProjectID: "p", Name: "refiner", SessionID: ptr("s")})
 	if l, _ := q.ListNamedAgents(bg, "p"); !l[1].LastDemandAt.Equal(at(5)) || *l[1].SessionID != "s" || l[0].SessionID != nil {
 		t.Fatal(l)
 	}

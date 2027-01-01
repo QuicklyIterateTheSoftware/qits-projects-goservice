@@ -42,7 +42,7 @@ func TestAProjectNamedBySlugOrName(t *testing.T) {
 		routes++
 		_, rest, _ = strings.Cut(rest, "}")
 		ask := func(named, bearer string) (int, string) {
-			code, raw := env.Call(t, route.Method, "/projects/api/projects/"+named+strings.Replace(rest, "{name}", "ui-builder", 1),
+			code, raw := env.Call(t, route.Method, "/projects/api/projects/"+named+strings.Replace(rest, "{name}", "refiner", 1),
 				bearer, map[string]any{"text": "x"})
 			return code, composedAt.ReplaceAllString(string(raw), "")
 		}

@@ -112,6 +112,54 @@ func TestAReadNever404s(t *testing.T) {
 	}
 }
 
+// qits-6153: legacy project.ui-builder resolves to canonical project.refiner on
+// single-surface reads, while the surface list and configuration document list
+// only canonical project.refiner.
+func TestLegacyUIBuilderSurfaceAliasesToRefiner(t *testing.T) {
+	f := setup(t)
+	code, alias := f.call("GET", "/agent-surfaces/project.ui-builder", f.admin, nil)
+	if code != 200 || alias["surface"] != agentdefaults.ProjectRefiner || alias["shipped"] != true ||
+		alias["systemPrompt"] != agentdefaults.Shipped(agentdefaults.ProjectRefiner).SystemPrompt {
+		t.Fatalf("GET project.ui-builder: code=%d out=%+v", code, alias)
+	}
+	c, err := f.s.Surface(bg, " project.ui-builder ")
+	if err != nil || c.Surface != agentdefaults.ProjectRefiner || c.SystemPrompt != agentdefaults.Shipped(agentdefaults.ProjectRefiner).SystemPrompt {
+		t.Fatalf("Surface(project.ui-builder): err=%v cfg=%+v", err, c)
+	}
+	code, listed := f.call("GET", "/agent-surfaces", f.admin, nil)
+	if code != 200 {
+		t.Fatal(code, listed)
+	}
+	var seenRefiner, seenLegacy bool
+	for _, s := range surfaces(t, listed) {
+		switch s["surface"] {
+		case agentdefaults.ProjectRefiner:
+			seenRefiner = true
+		case "project.ui-builder":
+			seenLegacy = true
+		}
+	}
+	if !seenRefiner || seenLegacy {
+		t.Fatalf("list: seenRefiner=%v seenLegacy=%v", seenRefiner, seenLegacy)
+	}
+	doc, err := f.s.Document(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenRefiner, seenLegacy = false, false
+	for _, s := range doc.Surfaces {
+		switch s.Configuration.Surface {
+		case agentdefaults.ProjectRefiner:
+			seenRefiner = true
+		case "project.ui-builder":
+			seenLegacy = true
+		}
+	}
+	if !seenRefiner || seenLegacy {
+		t.Fatalf("document: seenRefiner=%v seenLegacy=%v", seenRefiner, seenLegacy)
+	}
+}
+
 func TestWriteAndRevisionEndpointsAreRetired(t *testing.T) {
 	f := setup(t)
 	code, _ := f.env.Call(t, "PUT", api+"/agent-surfaces/project.work", f.admin, map[string]any{

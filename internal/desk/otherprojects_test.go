@@ -16,7 +16,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
-// One desk and one UI builder for all projects, and the rooms of every project
+// One desk and one Refiner for all projects, and the rooms of every project
 // beside them, in the workspace of the project qits (qits-5404).
 
 // project is a further project, whose own settings want a desk, with a wrapper.
@@ -53,8 +53,8 @@ func (f *fixture) left(project string) (n int) {
 func (f *fixture) ownDesk(project string, onWorkspaces bool) {
 	f.t.Helper()
 	f.sql("insert into front_desk (project_id, desired, on_workspaces, session_id) values ($1, 'STOPPED', $2, 'old-desk')", project, onWorkspaces)
-	f.sql("insert into named_agent (project_id, name, surface, session_id) values ($1, 'ui-builder', 'project.ui-builder', 'old-builder')", project)
-	f.sql("insert into runner_agent (project_id, name, agent_id) values ($1, 'ui-builder', 'a-old')", project)
+	f.sql("insert into named_agent (project_id, name, surface, session_id) values ($1, 'refiner', 'project.refiner', 'old-refiner')", project)
+	f.sql("insert into runner_agent (project_id, name, agent_id) values ($1, 'refiner', 'a-old')", project)
 }
 
 // stated are the statements made of the project since the first n of all.
@@ -144,8 +144,8 @@ func TestTheDeskIsStatedAsBefore(t *testing.T) {
 	}
 }
 
-// Whatever is done for another project, no statement ends the desk, the UI
-// builder or a room of a third project, or states the desk otherwise.
+// Whatever is done for another project, no statement ends the desk, the Refiner
+// or a room of a third project, or states the desk otherwise.
 func TestNothingOfAnotherProjectEndsAnAgent(t *testing.T) {
 	for name, act := range map[string]func(f *fixture, r *runner){
 		"its room is opened, stopped and discarded": func(f *fixture, _ *runner) {
@@ -197,7 +197,7 @@ func TestNothingOfAnotherProjectEndsAnAgent(t *testing.T) {
 			f.roomIn("qits", 7)
 			f.roomIn("beta", 3)
 			f.roomIn("gamma", 1)
-			f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+			f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 			before, all := r.stated("qits", 0)
 			was := before[len(before)-1].Agents
 			if len(was) != 5 {
@@ -229,17 +229,17 @@ func TestNothingOfAnotherProjectEndsAnAgent(t *testing.T) {
 func TestTheDoorsOfAnotherProjectReachTheOneDesk(t *testing.T) {
 	f, l := moved(t)
 	f.project("beta")
-	started := f.must(200, "POST", "/projects/p-beta/agents/ui-builder/start", f.admin, nil)
-	if started["agentId"] != "id-ui-builder" {
+	started := f.must(200, "POST", "/projects/p-beta/agents/refiner/start", f.admin, nil)
+	if started["agentId"] != "id-refiner" {
 		t.Fatal(started)
 	}
-	f.must(200, "POST", "/projects/beta/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
+	f.must(200, "POST", "/projects/beta/agents/refiner/prompt", f.admin, map[string]string{"text": "draw"})
 	f.must(200, "POST", "/projects/beta/agents/desk/prompt", f.admin, map[string]string{"text": "look"})
 	f.must(200, "POST", "/projects/beta/front-desk/prompt", f.admin, map[string]string{"text": "look"})
-	if len(l.told["id-ui-builder"]) != 1 || len(l.told["id-desk"]) != 2 {
+	if len(l.told["id-refiner"]) != 1 || len(l.told["id-desk"]) != 2 {
 		t.Fatal(l.told)
 	}
-	for _, door := range []string{"/agents/desk", "/agents/ui-builder", "/front-desk"} {
+	for _, door := range []string{"/agents/desk", "/agents/refiner", "/front-desk"} {
 		if got := f.must(200, "GET", "/projects/beta"+door+"/last-answer", f.admin, nil); got["text"] == nil {
 			t.Fatal(door, got)
 		}
@@ -281,7 +281,7 @@ func TestWhatOtherProjectsHaveLeftIsLetGoOf(t *testing.T) {
 	r := &runner{refuses: map[string]bool{"beta": true}}
 	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	home := f.left("p-qits")
 	f.project("beta")
 	f.ownDesk("p-beta", true)
@@ -298,7 +298,7 @@ func TestWhatOtherProjectsHaveLeftIsLetGoOf(t *testing.T) {
 	if len(told) != 1 || len(told[0].Agents) != 0 || told[0].RepositoryName != "beta-beta" || f.left("p-beta") != 0 {
 		t.Fatalf("told %+v, left %d", told, f.left("p-beta"))
 	}
-	if strings.Count(f.log.String(), `sessions="[desk=old-desk ui-builder=old-builder]"`) != 2 {
+	if strings.Count(f.log.String(), `sessions="[desk=old-desk refiner=old-refiner]"`) != 2 {
 		t.Fatal(f.log.String())
 	}
 	f.svc.Pass(bg)
@@ -308,7 +308,7 @@ func TestWhatOtherProjectsHaveLeftIsLetGoOf(t *testing.T) {
 	if none, _ := r.stated("gamma", 0); len(none) != 0 || f.left("p-qits") != home || home == 0 {
 		t.Fatal(none, f.left("p-qits"), home)
 	}
-	if got, _ := r.last(); got["desk"].State != desk.Running || got["ui-builder"].State != desk.Running {
+	if got, _ := r.last(); got["desk"].State != desk.Running || got["refiner"].State != desk.Running {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -332,7 +332,7 @@ func TestWithoutTheHomeNothingIsDone(t *testing.T) {
 			t.Fatal(a)
 		}
 	}
-	for _, name := range []string{"desk", "ui-builder"} {
+	for _, name := range []string{"desk", "refiner"} {
 		if code, body := f.call("POST", "/projects/p-beta/agents/"+name+"/start", f.admin, nil); code != 409 ||
 			!strings.Contains(fmt.Sprint(body["message"]), "There is no project qits") {
 			t.Fatal(name, code, body)

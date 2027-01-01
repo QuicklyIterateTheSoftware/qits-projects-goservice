@@ -1513,7 +1513,7 @@ type Membership struct {
 
 // NamedAgent is the document's schema.
 type NamedAgent struct {
-	// The agent's name: desk, ui-builder
+	// The agent's name: desk, refiner
 	Name string `json:"name"`
 	// The agent surface its session launches as
 	Surface string          `json:"surface"`
@@ -4558,7 +4558,7 @@ var OpStartAgent = apicall.Operation{ID: "startAgent", Pattern: "POST /projects/
 // StartAgentCall is a call of startAgent.
 type StartAgentCall struct{ isStartAgentCall apicall.Call }
 
-// Name is the path parameter name. The named agent: desk, ui-builder, or another the project
+// Name is the path parameter name. The named agent: desk, refiner, or another the project
 // declares.
 func (c StartAgentCall) Name() string { return c.isStartAgentCall.Text("path", "name") }
 

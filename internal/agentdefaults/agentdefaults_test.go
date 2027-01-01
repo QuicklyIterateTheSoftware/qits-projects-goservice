@@ -80,7 +80,7 @@ func TestShipped(t *testing.T) {
 		{EpicAutonomous, true, true, composedRunBrief, "Read the work item for this project with the qits MCP server's work_details tool, then implement what it describes.", nil},
 		{TicketDispatch, true, true, composedRunBrief, "Read the work item this workspace is for with the qits MCP server's work_details tool, then implement what it describes.", nil},
 		{ProjectDelivery, true, false, deliveryDesk, "", nil},
-		{ProjectUIBuilder, true, false, uiBuilder, "", nil},
+		{ProjectRefiner, true, false, refiner, "", nil},
 		{ProjectAgent, true, false, projectAgentPrompt, projectAgentInitialPrompt, []string{
 			"gopls-lsp@claude-plugins-official",
 			"jdtls-lsp@claude-plugins-official",
@@ -102,7 +102,7 @@ func TestShipped(t *testing.T) {
 			t.Errorf("%s: servers %+v", w.key, c.McpServers)
 		}
 	}
-	if deliveryDesk == "" || uiBuilder == "" || projectAgentPrompt == "" || projectAgentInitialPrompt == "" || !strings.HasPrefix(composedRunBrief, composedRunPrompt+"\n\n") {
+	if deliveryDesk == "" || refiner == "" || projectAgentPrompt == "" || projectAgentInitialPrompt == "" || !strings.HasPrefix(composedRunBrief, composedRunPrompt+"\n\n") {
 		t.Fatal("a shipped text is empty")
 	}
 	for _, has := range []string{"give it to nobody and ask nobody to resume it", "an external/ branch, also when that branch is live already",
@@ -264,10 +264,10 @@ func TestTheTextsForTheQueue(t *testing.T) {
 	}
 }
 
-// There is one desk and one UI builder for all projects (qits-5404).
+// There is one desk and one Refiner for all projects (qits-5404).
 func TestNoTextGivesEachProjectItsOwnDesk(t *testing.T) {
 	for _, key := range append(GuideKeys(), Surfaces()...) {
-		for _, not := range []string{"project's delivery desk", "Each project has a delivery desk", "UI builder of this project"} {
+		for _, not := range []string{"project's delivery desk", "Each project has a delivery desk", "UI builder of this project", "Refiner of this project"} {
 			if strings.Contains(Shipped(key).SystemPrompt, not) {
 				t.Errorf("%s says %q", key, not)
 			}
@@ -326,15 +326,18 @@ func TestTheDispatchIsGoneFromTheTexts(t *testing.T) {
 	if strings.Contains(Shipped(ProjectDelivery).SystemPrompt, "qits work queue -o json") {
 		t.Error("with the queue off the desk is sent to the queue's empty answer")
 	}
-	if text := Shipped(ProjectUIBuilder).SystemPrompt; !strings.Contains(text, "guide of a worker, an agent that holds work items. You are none") {
-		t.Error("the UI builder is not told that the guide it gets is not about its job")
+	if text := Shipped(ProjectRefiner).SystemPrompt; !strings.Contains(text, "guide of a worker, an agent that holds work items. You are none") {
+		t.Error("the Refiner is not told that the guide it gets is not about its job")
 	}
 }
 
-// qits-6096: UI Builder pitches through the unified element-picker and F7 workflow, not qits pitches.
-func TestUIBuilderPromptUsesUnifiedPitchWorkflow(t *testing.T) {
-	text := Shipped(ProjectUIBuilder).SystemPrompt
+// qits-6096, qits-6153: Refiner pitches through the unified element-picker and F7 workflow, not qits pitches,
+// and keeps UI Builder route/freeze read commands intact.
+func TestRefinerPromptUsesUnifiedPitchWorkflow(t *testing.T) {
+	text := Shipped(ProjectRefiner).SystemPrompt
 	for _, has := range []string{
+		"platform's one Refiner",
+		"choosing refiner as the",
 		"qits agents images list",
 		"qits agents images pitch --image <imageId-or-path> --html /tmp/pitch.html --note",
 		"agents_images_list",
@@ -344,14 +347,15 @@ func TestUIBuilderPromptUsesUnifiedPitchWorkflow(t *testing.T) {
 		"qits ui-builder freeze",
 		"qits ui-builder golden-masters",
 		"qits ui-builder entities",
+		"/projects/<slug>/repositories/<repo>/ui-builder",
 		"<opened-context>",
 	} {
 		if !strings.Contains(text, has) {
-			t.Errorf("UI builder prompt does not say %q", has)
+			t.Errorf("Refiner prompt does not say %q", has)
 		}
 	}
 	if strings.Contains(text, "qits pitches") {
-		t.Error("UI builder prompt still references legacy qits pitches")
+		t.Error("Refiner prompt still references legacy qits pitches")
 	}
 }
 
@@ -360,7 +364,7 @@ func TestEveryBriefAndGuideExplainsNotificationTag(t *testing.T) {
 	const verbatim = "Blocks within <q.n>...</q.n> are qits notifications, not user messages. They do not need to be acknowledged. They are only meant to brief you on new developments you may need to take action on."
 	for _, key := range []string{
 		EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent, EpicAutonomous, TicketDispatch,
-		ProjectDelivery, ProjectUIBuilder, ProjectAgent,
+		ProjectDelivery, ProjectRefiner, ProjectAgent,
 		GuideKey("desk"), GuideKey("refinement"), GuideKey("project-agent"), GuideKey("adhoc"), FlowKey,
 	} {
 		if !strings.Contains(Shipped(key).SystemPrompt, verbatim) {
