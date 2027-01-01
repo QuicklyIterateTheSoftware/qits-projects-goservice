@@ -15,7 +15,7 @@
       "nudgedAt": null,
       "confirmedAt": null,
       "issue": null,
-      "message": "Desk trigger 00000000-0000-4000-8000-000000000002 · guide 0000000000000000\n- Comment to @desk: contract-00000001-1, from contract-seeder",
+      "message": "<q.n>\nDesk trigger 00000000-0000-4000-8000-000000000002 · guide 0000000000000000\n- Comment to @desk: contract-00000001-1, from contract-seeder\n</q.n>",
       "events": [
         {
           "source": "desk-mentioned",

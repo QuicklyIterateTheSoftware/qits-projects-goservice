@@ -17,6 +17,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/hints"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/notify"
 	"qits.wohlben.eu/qits-projects-goservice/internal/ojson"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
@@ -338,7 +339,7 @@ func (s Service) tellTheAgent(ctx context.Context, c caller.Caller, e store.Enti
 	if q := qualify(slug, e.Number); q != nil {
 		on = *q
 	}
-	text := "(" + who + " just commented on " + on + ")"
+	text := notify.WrapNotification("(" + who + " just commented on " + on + ")")
 	agents, detached := s.D.Agents(), context.WithoutCancel(ctx)
 	item := workspaces.Item{ID: root}
 	if r, err := s.q().GetEntity(ctx, root); err == nil {

@@ -49,8 +49,8 @@ func TestADroppedItemsAgentIsToldToStop(t *testing.T) {
 	f.set(id, "status", "IMPLEMENTING")
 	f.move(200, q, f.admin, map[string]any{"target": "DROPPED", "outcome": "SUPERSEDED", "supersededBy": oq})
 	turn := ws.Turns()[len(ws.Turns())-1]
-	if turn.Text != "`"+q+"` was moved to DROPPED by dev, outcome SUPERSEDED, superseded by `"+oq+"`. Stop work on it now. Do not"+
-		" transition it, and do not comment on it as if a phase ran. Leave the workspace standing." {
+	if turn.Text != "<q.n>`"+q+"` was moved to DROPPED by dev, outcome SUPERSEDED, superseded by `"+oq+"`. Stop work on it now. Do not"+
+		" transition it, and do not comment on it as if a phase ran. Leave the workspace standing.</q.n>" {
 		t.Fatalf("turn %q", turn.Text)
 	}
 	if got := last(f.said(q)); got != "Told the agent working on `ticket/"+q+"` that `"+q+"` was dropped, and to stop work on it." {

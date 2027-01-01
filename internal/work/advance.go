@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
 	"qits.wohlben.eu/qits-projects-goservice/internal/lifecycle"
+	"qits.wohlben.eu/qits-projects-goservice/internal/notify"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -124,8 +125,8 @@ func stopTurn(named, by string, e store.Entity, supersededBy string) string {
 	if supersededBy != "" {
 		successor = ", superseded by `" + supersededBy + "`"
 	}
-	return "`" + named + "` was moved to DROPPED by " + who + outcome + successor + ". Stop work on it now. Do not" +
-		" transition it, and do not comment on it as if a phase ran. Leave the workspace standing."
+	return notify.WrapNotification("`" + named + "` was moved to DROPPED by " + who + outcome + successor + ". Stop work on it now. Do not" +
+		" transition it, and do not comment on it as if a phase ran. Leave the workspace standing.")
 }
 
 func (s Service) supersededByOf(ctx context.Context, e store.Entity) string {

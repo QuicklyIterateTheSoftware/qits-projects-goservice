@@ -15,7 +15,7 @@
       "nudgedAt": null,
       "confirmedAt": null,
       "issue": null,
-      "message": "Desk trigger 00000000-0000-4000-8000-000000000002 · guide 0000000000000000\n- Wait closed: other-service-rr-7 is live. Your label: \"other-service-rr-7 live\"\n- Timer up: \"look at the queue\"",
+      "message": "<q.n>\nDesk trigger 00000000-0000-4000-8000-000000000002 · guide 0000000000000000\n- Wait closed: other-service-rr-7 is live. Your label: \"other-service-rr-7 live\"\n- Timer up: \"look at the queue\"\n</q.n>",
       "events": [
         {
           "source": "wait",

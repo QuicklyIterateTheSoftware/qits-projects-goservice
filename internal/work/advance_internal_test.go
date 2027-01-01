@@ -31,8 +31,9 @@ func TestTheEndedSentences(t *testing.T) {
 
 // A drop with nobody named reads "an unnamed caller".
 func TestTheStopTurnNamesNobody(t *testing.T) {
-	if got := stopTurn("qits-1", " ", store.Entity{}, ""); !strings.HasPrefix(got,
-		"`qits-1` was moved to DROPPED by an unnamed caller, with no outcome recorded. Stop work on it now.") {
+	got := stopTurn("qits-1", " ", store.Entity{}, "")
+	if !strings.HasPrefix(got, "<q.n>`qits-1` was moved to DROPPED by an unnamed caller, with no outcome recorded. Stop work on it now.") ||
+		!strings.HasSuffix(got, "</q.n>") {
 		t.Fatal(got)
 	}
 }

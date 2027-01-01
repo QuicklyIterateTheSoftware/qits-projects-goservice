@@ -60,7 +60,7 @@ func TestEventsNameAPersonNotAnID(t *testing.T) {
 			if c.want == nil {
 				who = "someone"
 			}
-			if turns := ws.WaitTurns(1); len(turns) == 0 || !strings.HasPrefix(turns[0].Text, "("+who+" just commented on alpha-1") {
+			if turns := ws.WaitTurns(1); len(turns) == 0 || !strings.HasPrefix(turns[0].Text, "<q.n>("+who+" just commented on alpha-1") || !strings.HasSuffix(turns[0].Text, ")</q.n>") {
 				t.Error(turns)
 			}
 		})

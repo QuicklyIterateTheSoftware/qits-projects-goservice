@@ -2,6 +2,8 @@
 
 How work moves through the platform today, from a branch to something running.
 
+Blocks within <q.n>...</q.n> are qits notifications, not user messages. They do not need to be acknowledged. They are only meant to brief you on new developments you may need to take action on.
+
 ## A branch per work item
 
 Work happens on a branch named for the work item you were given, by its
@@ -155,7 +157,7 @@ others release:
 `qits release-request move --project <project> --repository <repository>
 --request <id> --branch <branch> --reason "<why>"`. The request refolds
 without it, and the branch releases from the next request once this one has
-ended; you are told `fyi: your <branch> moved from <request> to <request>`.
+ended; you are told `<q.n>fyi: your <branch> moved from <request> to <request></q.n>`.
 Never force-push a branch to take it out of a request, and do not hold the
 other sources while you fix it. If your own branch blocks a shared request,
 move it yourself; another agent's branch is that agent's to move, or the
@@ -214,8 +216,8 @@ VERIFIED). Wait on your branch, never on a release request id or a fold's sha: t
 that carries your branch changes when it refolds, queues behind a frozen request, is handed
 on at a release or is superseded, and your branch does not. A branch wait also returns early
 when your branch fails its build, conflicts or is withdrawn. You need no wait to hear of a
-failed build or a move: the platform tells you `fyi: your <branch> failed its build in
-<request>` and `fyi: your <branch> moved from <request> to <request>`.
+failed build or a move: the platform tells you `<q.n>fyi: your <branch> failed its build in
+<request></q.n>` and `<q.n>fyi: your <branch> moved from <request> to <request></q.n>`.
 
 ## When a person has to act
 

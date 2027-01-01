@@ -12,6 +12,7 @@ import (
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
+	"qits.wohlben.eu/qits-projects-goservice/internal/notify"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
@@ -454,7 +455,7 @@ func (s *Service) message(hash string, w window, grouped map[string][]store.Desk
 			}
 		}
 	}
-	return strings.Join(out, "\n")
+	return notify.WrapNotification(strings.Join(out, "\n"))
 }
 
 // head is the first line of a message to the desk.

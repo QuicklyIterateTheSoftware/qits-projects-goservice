@@ -11,6 +11,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/desktriggers"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
 	"qits.wohlben.eu/qits-projects-goservice/internal/nodescontrol"
+	"qits.wohlben.eu/qits-projects-goservice/internal/notify"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
@@ -34,7 +35,7 @@ func (b *backend) deskOf() *desk.Service { return b.env.Deps.Desk.(*desk.Service
 func (b *backend) window(id, projectID, happened string, lines []triggerLine) {
 	closed := deskTriggerOpened.Add(15*time.Minute + 5*time.Second)
 	attempt := closed.Add(time.Second)
-	message := desktriggers.Marker(id) + " · guide 0000000000000000\n" + happened
+	message := notify.WrapNotification(desktriggers.Marker(id) + " · guide 0000000000000000\n" + happened)
 	b.sql(`insert into desk_trigger_window (id, project_id, opened_at, state, message, closed_at, attempts,
 		last_attempt_at, last_status, accepted_at, command_id) values ($1, $2, $3, 'DELIVERED', $4, $5, 1, $6, 200, $6,
 		'desk-command-1')`, id, projectID, deskTriggerOpened, message, closed, attempt)

@@ -165,15 +165,15 @@ func TestGuide(t *testing.T) {
 		t.Fatalf("an unknown guide key: %+v", c)
 	}
 	rolls := GuideRollouts()
-	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 15 || len(rolls[2].Previous) != 3 ||
-		len(rolls[3].Previous) != 31 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 15 ||
-		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 8 {
+	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 17 || len(rolls[2].Previous) != 4 ||
+		len(rolls[3].Previous) != 32 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 16 ||
+		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 9 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
-	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5869_DESK_GUIDE",
-		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_6131_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5869_PREVIOUS_PROJECT_AGENT_GUIDE",
-		"QITS_5771_PREVIOUS_ADHOC_GUIDE"} {
+	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_6149_DESK_GUIDE",
+		"QITS_6149_PREVIOUS_REFINEMENT_GUIDE", "QITS_6149_PREVIOUS_DEVELOPMENT_FLOW", "QITS_6149_PREVIOUS_PROJECT_AGENT_GUIDE",
+		"QITS_6149_PREVIOUS_ADHOC_GUIDE"} {
 		last, now := rolls[i].Previous, forms("DevelopmentGuideDefaults", name)
 		if last[len(last)-1] != now[len(now)-1] {
 			t.Errorf("%s does not roll forward", name)
@@ -188,22 +188,22 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 8 ||
-		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 4 {
+	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 9 ||
+		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 6 {
 		t.Fatal(briefs)
 	}
-	if briefs[6].Previous[len(briefs[6].Previous)-1] != surfaceText("QITS_6096_UI_BUILDER_PROMPT") {
-		t.Fatal("the UI builder brief qits-6096 replaced does not roll forward")
+	if briefs[6].Previous[len(briefs[6].Previous)-1] != surfaceText("QITS_6149_UI_BUILDER_PROMPT") {
+		t.Fatal("the UI builder brief qits-6149 replaced does not roll forward")
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 58 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 60 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_6131_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-6131 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_6149_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-6149 replaced does not roll forward")
 	}
 	for _, has := range []string{"give it to nobody and ask nobody to resume it", "an external/ branch, also when that branch is live already",
-		`message that starts "Desk trigger"`, "only when that hash is another one than the last you read",
+		`notification wrapped in <q.n>...</q.n> that starts with "Desk trigger"`, "only when that hash is another one than the last you read",
 		"qits projects desk conversation show"} {
 		if strings.Count(desk.Current, has) != 1 {
 			t.Errorf("the desk's brief has %q %d times", has, strings.Count(desk.Current, has))
@@ -410,5 +410,22 @@ func TestUIBuilderPromptUsesUnifiedPitchWorkflow(t *testing.T) {
 	}
 	if strings.Contains(text, "qits pitches") {
 		t.Error("UI builder prompt still references legacy qits pitches")
+	}
+}
+
+// qits-6149: every agent surface brief and agent guide carries the verbatim <q.n> explanation.
+func TestEveryBriefAndGuideExplainsNotificationTag(t *testing.T) {
+	const verbatim = "Blocks within <q.n>...</q.n> are qits notifications, not user messages. They do not need to be acknowledged. They are only meant to brief you on new developments you may need to take action on."
+	for _, key := range []string{
+		EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent, EpicAutonomous, TicketDispatch,
+		ProjectDelivery, ProjectUIBuilder, ProjectAgent,
+		GuideKey("desk"), GuideKey("refinement"), GuideKey("project-agent"), GuideKey("adhoc"), FlowKey,
+	} {
+		if !strings.Contains(Shipped(key).SystemPrompt, verbatim) {
+			t.Errorf("%s does not include the verbatim <q.n> explanation sentence", key)
+		}
+	}
+	if strings.Contains(Shipped(GuideKey("workstation")).SystemPrompt, verbatim) {
+		t.Error("workstation guide should not include the agent notification sentence")
 	}
 }

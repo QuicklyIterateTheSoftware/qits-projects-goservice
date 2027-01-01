@@ -81,7 +81,8 @@ func (f *fixture) message() string {
 	if len(f.p.prompts) != 1 {
 		f.t.Fatal(f.p.prompts)
 	}
-	_, got, _ := strings.Cut(f.p.prompts[0], "\n")
+	inner := strings.TrimSuffix(strings.TrimPrefix(f.p.prompts[0], "<q.n>\n"), "\n</q.n>")
+	_, got, _ := strings.Cut(inner, "\n")
 	return got
 }
 
