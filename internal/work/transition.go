@@ -323,6 +323,12 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 		}
 	}
 	s.announceMoves(ctx, batch, by)
+	for _, t := range done.told {
+		s.announce(ctx, t)
+	}
+	for _, id := range done.unblocked {
+		s.resumeHeld(ctx, id, platform)
+	}
 	for _, p := range projects {
 		s.hint(p, hints.Epics, hints.Tickets)
 	}
@@ -553,6 +559,10 @@ type transitioned struct {
 	written []written
 	// ideas are the idea statuses the transition moved.
 	ideas []ideas.Change
+	// told are the comments the transition wrote on the items it leaves waiting in vain.
+	told []*toldComment
+	// unblocked are the items whose last open need became impossible in this transition.
+	unblocked []string
 }
 
 // applyTransition is Java EntityTransitionService.apply, in one
@@ -659,7 +669,22 @@ func (s Service) applyTransition(ctx context.Context, right access.Right, stated
 			named[i] = w.r.InspiredBy
 		}
 		out.ideas, err = ideas.Recompute(ctx, q, named, by, now)
-		return err
+		if err != nil {
+			return err
+		}
+		for _, w := range out.written {
+			told, unblocked, err := s.tellNeedersInVain(ctx, q, w.r, w.before)
+			if err != nil {
+				return err
+			}
+			out.told = append(out.told, told...)
+			for _, id := range unblocked {
+				if !slices.Contains(out.unblocked, id) {
+					out.unblocked = append(out.unblocked, id)
+				}
+			}
+		}
+		return nil
 	})
 	return out, err
 }

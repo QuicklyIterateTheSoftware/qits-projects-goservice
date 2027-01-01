@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
@@ -99,7 +100,8 @@ func TestAnObsoleteIssueTellsTheDesk(t *testing.T) {
 	o.must(200, "POST", "/work/"+issue+"/status", o.admin, m{"target": "OBSOLETE", "reason": "Not needed."})
 	o.need(q, "IMPOSSIBLE", "the issue was made obsolete")
 	said := o.said(o.idOf(o.read(q)))
-	if len(said) != 1 || !strings.Contains(said[0], "@desk") || !strings.Contains(said[0], "issue "+issue+" (it was made obsolete)") {
+	if len(said) != 1 || !strings.Contains(said[0], "@desk") || !strings.Contains(said[0], "issue "+issue+" (it was made obsolete)") ||
+		!strings.Contains(said[0], "no longer holds the ticket out of the queue") {
 		t.Fatal(said)
 	}
 	want(t, len(o.said(o.idOf(o.read(done)))), 0)
@@ -259,5 +261,107 @@ func TestAnItemAtAnEndIsNotReturned(t *testing.T) {
 				t.Errorf("%s in the list: %v", status, s["returnedAt"])
 			}
 		}
+	}
+}
+
+// A DROPPED item needed at a non-DROPPED status becomes IMPOSSIBLE: needers are
+// told, pre-approved REFINED items resume, items needing it at DROPPED stay MET,
+// reopening makes it OPEN again, and giving back on any impossible need is refused.
+func TestDroppedItemNeedBecomesImpossible(t *testing.T) {
+	o, bot := bots(t)
+	needed := o.item("alpha", "Needed", "")
+	waitsDone := o.item("alpha", "WaitsDone", "bot")
+	wantsDrop := o.item("alpha", "WantsDrop", "")
+	closedOne := o.item("alpha", "ClosedOne", "")
+	preApproved := o.item("alpha", "PreApproved", "")
+
+	o.must(200, "PATCH", "/work/"+waitsDone, o.admin, needing(item(needed, "DONE")))
+	o.must(200, "PATCH", "/work/"+wantsDrop, o.admin, needing(item(needed, "DROPPED")))
+	o.must(200, "PATCH", "/work/"+closedOne, o.admin, needing(item(needed, "DONE")))
+	o.must(200, "PATCH", "/work/"+preApproved, o.admin, m{"acceptanceCriteria": []string{"Done."}, "needs": []any{item(needed, "DONE")}})
+	o.set(o.idOf(o.read(closedOne)), "status", "DONE")
+	preID := o.idOf(o.read(preApproved))
+	o.set(preID, "status", "REFINED")
+	o.set(preID, "pre_approved_by", "dev")
+
+	o.must(200, "POST", "/work/"+needed+"/status", o.admin, m{"target": "DROPPED", "outcome": "WONT_DO"})
+
+	o.need(waitsDone, "IMPOSSIBLE", "the ticket was dropped")
+	want(t, o.read(waitsDone)["unmetNeeds"], any(float64(1)))
+	said := o.said(o.idOf(o.read(waitsDone)))
+	if len(said) != 1 || !strings.Contains(said[0], "@desk") || !strings.Contains(said[0], "ticket "+needed+" (it was dropped)") ||
+		!strings.Contains(said[0], "no longer holds the ticket out of the queue") {
+		t.Fatal(said)
+	}
+	o.need(wantsDrop, "MET", "")
+	want(t, len(o.said(o.idOf(o.read(closedOne)))), 0)
+	want(t, str(o.read(preApproved), "status"), "READY_FOR_DEV")
+
+	// Restating the need on waitsDone works; needing the dropped item anew at DONE is refused; at DROPPED is allowed.
+	o.must(200, "PATCH", "/work/"+waitsDone, o.admin, needing(item(needed, "DONE")))
+	other := o.item("alpha", "Other", "")
+	o.refused(400, "needs[0].item "+needed+" is a DROPPED ticket, which cannot reach DONE", "PATCH", "/work/"+other, o.admin,
+		needing(item(needed, "DONE")))
+	o.must(200, "PATCH", "/work/"+other, o.admin, needing(item(needed, "DROPPED")))
+	o.need(other, "MET", "")
+
+	// Giving back on the dropped-item impossible need is refused (409), both stored and restated in the same patch.
+	refusal := waitsDone + strings.Replace(waitsForNothing, "alpha-1", waitsDone, 1)
+	o.refused(409, refusal, "PATCH", "/work/"+waitsDone+overwrite, bot, toNobody)
+	o.refused(409, refusal, "PATCH", "/work/"+waitsDone+overwrite, bot, m{"assignee": nil, "needs": []any{item(needed, "DONE")}})
+
+	// Editing the already-DROPPED item via PUT does not repeat the in-vain comment.
+	o.must(200, "PUT", "/work/"+needed, o.admin, ticketState("DROPPED", m{"title": "Still dropped", "outcome": "WONT_DO"}))
+	want(t, len(o.said(o.idOf(o.read(waitsDone)))), 1)
+
+	// Reopening the dropped item makes the need OPEN again, and giving back works again.
+	o.must(200, "POST", "/work/"+needed+"/status", o.admin, target("REPORTED"))
+	o.need(waitsDone, "OPEN", "")
+	o.must(200, "PATCH", "/work/"+waitsDone+overwrite, bot, toNobody)
+	want(t, o.isReturned(waitsDone), true)
+
+	// Dropping via PUT /work/{id} also notifies needers and resumes pre-approved items.
+	viaPut := o.item("alpha", "ViaPut", "")
+	waiter2 := o.item("alpha", "Waiter2", "")
+	o.must(200, "PATCH", "/work/"+waiter2, o.admin, m{"acceptanceCriteria": []string{"Done."}, "needs": []any{item(viaPut, "VERIFIED")}})
+	w2ID := o.idOf(o.read(waiter2))
+	o.set(w2ID, "status", "REFINED")
+	o.set(w2ID, "pre_approved_by", "dev")
+	o.must(200, "PUT", "/work/"+viaPut, o.admin, ticketState("DROPPED", m{"outcome": "WONT_DO"}))
+	o.need(waiter2, "IMPOSSIBLE", "the ticket was dropped")
+	if got := newest(o.said(w2ID)); !strings.Contains(got, "ticket "+viaPut+" (it was dropped)") {
+		t.Fatal(got)
+	}
+	want(t, str(o.read(waiter2), "status"), "READY_FOR_DEV")
+}
+
+// Giving an item back on a withdrawn release request or a withdrawn/dropped
+// branch is refused (409), whether stored or stated in the same write.
+func TestGivingBackRefusedOnImpossibleOutsideNeeds(t *testing.T) {
+	o, bot := bots(t)
+	rel := &releases{}
+	o.env.Deps.Releases = rel
+	repoA := "repo-a"
+	gh := o.env.Deps.Githost.(*testkit.Githost)
+	gh.Repos[0].Name = &repoA
+
+	rel.stands("a-rr-1", app.NeededRequest{State: "WITHDRAWN"})
+	rel.branch("repo-a", "ticket/dead", app.BranchStanding{Step: "WITHDRAWN", Request: "a-rr-2"})
+	rel.branch("repo-a", "ticket/dropped", app.BranchStanding{Step: "FAILED", Dropped: true})
+
+	for name, need := range map[string]m{
+		"withdrawn release request": {"releaseRequest": "a-rr-1"},
+		"withdrawn branch":          {"repository": "repo-a", "branch": "ticket/dead"},
+		"dropped branch":            {"repository": "repo-a", "branch": "ticket/dropped"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := o.item("alpha", name, "bot")
+			// Stated in the same write: refused.
+			o.refused(409, q+strings.Replace(waitsForNothing, "alpha-1", q, 1), "PATCH", "/work/"+q+overwrite, bot, m{"assignee": nil, "needs": []any{need}})
+			// Stored first (becomes IMPOSSIBLE), then give back: refused.
+			o.must(200, "PATCH", "/work/"+q, bot, needing(need))
+			o.need(q, "IMPOSSIBLE", str(o.needsOf(q)[0], "reason"))
+			o.refused(409, q+strings.Replace(waitsForNothing, "alpha-1", q, 1), "PATCH", "/work/"+q+overwrite, bot, toNobody)
+		})
 	}
 }

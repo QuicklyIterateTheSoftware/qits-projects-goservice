@@ -165,13 +165,21 @@ func (s Service) needRefusals(ctx context.Context, selfID string, needs []stated
 			item, ok = byID[*n.id]
 		}
 		itemOK, statuses := false, lifecycle.Lifecycle
+		wanted := ""
+		if ok && n.status != nil && slices.Contains(lifecycle.NeedableAt(item.Archetype), *n.status) {
+			wanted = *n.status
+		}
 		switch {
 		case !ok:
 			refused = append(refused, where+".item "+named+" is not a work item")
 		case item.ID == selfID:
 			refused = append(refused, where+".item "+named+" is this item itself")
-		case lifecycle.NeedImpossible(item.Archetype, item.Status) && !slices.Contains(present, item.ID):
-			refused = append(refused, where+".item "+named+" is an OBSOLETE issue, which nobody resolves any more")
+		case lifecycle.NeedImpossible(item.Archetype, item.Status, wanted) && !slices.Contains(present, item.ID):
+			if item.Archetype == apigen.ArchetypeIssue.String() && item.Status == lifecycle.Obsolete {
+				refused = append(refused, where+".item "+named+" is an OBSOLETE issue, which nobody resolves any more")
+			} else {
+				refused = append(refused, where+".item "+named+" is a DROPPED "+strings.ToLower(item.Archetype)+", which cannot reach "+wanted)
+			}
 			statuses = lifecycle.NeedableAt(item.Archetype)
 		default:
 			itemOK, statuses = true, lifecycle.NeedableAt(item.Archetype)
@@ -683,21 +691,22 @@ func requireTextLength(field string, value *string, limit int) error {
 }
 
 // requireIssueRelatedNeedsMet refuses an issue about an item that still waits
-// on needs: the issue belongs on what it waits on, or later.
+// on open needs: the issue belongs on what it waits on, or later. An impossible
+// need no longer holds the item, so an agent reassessing it may file an issue.
 func (s Service) requireIssueRelatedNeedsMet(ctx context.Context, q *store.Queries, rel store.Entity) error {
 	all, err := needsOf(ctx, q, []string{rel.ID})
 	if err != nil {
 		return err
 	}
-	var unmet []need
+	var open []need
 	for _, n := range all[rel.ID] {
-		if !n.Met {
-			unmet = append(unmet, n)
+		if n.State == apigen.NeedStateOpen {
+			open = append(open, n)
 		}
 	}
-	if len(unmet) == 0 {
+	if len(open) == 0 {
 		return nil
 	}
-	return conflict("An issue cannot concern " + s.nameOf(ctx, rel) + " while it waits on " + describeNeeds(unmet) +
+	return conflict("An issue cannot concern " + s.nameOf(ctx, rel) + " while it waits on " + describeNeeds(open) +
 		": file it once those needs are met, or about the item it waits on.")
 }

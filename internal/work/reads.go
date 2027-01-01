@@ -383,15 +383,16 @@ func (s Service) projectsNamed(ctx context.Context, named []string) ([]store.Pro
 }
 
 // isTakeable is Java Takeable: open, unassigned, unblocked, untagged epics
-// and tickets whose needs are met. It reads what the row's summary would
-// answer as blocked and unmet without building the summary.
+// and tickets with no open needs (an impossible need no longer holds the item
+// out of the queue). It reads what the row's summary would answer as blocked
+// and open needs without building the summary.
 func isTakeable(r *row, now time.Time, needs []need) bool {
 	statuses := []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
 	return (r.Archetype == apigen.ArchetypeEpic.String() || r.Archetype == apigen.ArchetypeTicket.String()) &&
 		strings.TrimSpace(deref(r.Assignee)) == "" && slices.Contains(statuses, r.Status) &&
 		(lifecycle.RunsNoPhase(r.Archetype) || !blockOf(r.Entity, now).blocked) &&
 		!hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) && !hasTag(r.Tags, apigen.WorkTagCondition.String()) &&
-		unmet(needs) == 0
+		openNeeds(needs) == 0
 }
 
 // backlogLess is Java BacklogOrder: bugs first, then priority high to low,

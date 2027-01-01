@@ -107,6 +107,32 @@ func TestNeedReached(t *testing.T) {
 	}
 }
 
+func TestNeedImpossible(t *testing.T) {
+	for _, c := range []struct {
+		archetype, current, wanted string
+		want                       bool
+	}{
+		{apigen.ArchetypeIssue.String(), Obsolete, Resolved, true},
+		{apigen.ArchetypeIssue.String(), Obsolete, "", true},
+		{apigen.ArchetypeIssue.String(), Open, Resolved, false},
+		{apigen.ArchetypeIssue.String(), Resolved, Resolved, false},
+		{apigen.ArchetypeTicket.String(), Dropped, Done, true},
+		{apigen.ArchetypeTicket.String(), Dropped, Reported, true},
+		{apigen.ArchetypeEpic.String(), Dropped, Verified, true},
+		{apigen.ArchetypeFeature.String(), Dropped, Implemented, true},
+		{apigen.ArchetypeTask.String(), Dropped, ReadyForDev, true},
+		{apigen.ArchetypeTicket.String(), Dropped, Dropped, false},
+		{apigen.ArchetypeTicket.String(), Dropped, "", false},
+		{apigen.ArchetypeTicket.String(), Done, Dropped, false},
+		{apigen.ArchetypeTicket.String(), Reported, Done, false},
+		{apigen.ArchetypeTicket.String(), "", Done, false},
+	} {
+		if got := NeedImpossible(c.archetype, c.current, c.wanted); got != c.want {
+			t.Errorf("%s %s/%s: %v, want %v", c.archetype, c.current, c.wanted, got, c.want)
+		}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	got := Validate(apigen.ArchetypeTicket.String(), map[apigen.EntityProperty]bool{apigen.EntityPropertyTitle: true, apigen.EntityPropertyRelatedTo: true}, "OPEN", true)
 	want := []string{

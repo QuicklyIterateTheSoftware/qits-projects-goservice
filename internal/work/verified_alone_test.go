@@ -296,6 +296,27 @@ func TestWhatHoldsAnItemHoldsItsRelease(t *testing.T) {
 	}
 }
 
+// An impossible need does not count as met, so a VERIFIED item's release stays
+// held until its needs are changed (qits-6131).
+func TestImpossibleNeedStillHoldsVerifiedRelease(t *testing.T) {
+	f, e, _, q := alone(t, "repo-a")
+	dep := str(f.ticket("alpha", "DroppedDep"), "qualifiedId")
+	f.must(200, "PATCH", "/work/"+q, f.admin, needing(item(dep, "DONE")))
+	f.must(200, "POST", "/work/"+dep+"/status", f.admin, m{"target": "DROPPED", "outcome": "WONT_DO"})
+	f.verify(q)
+	f.waited()
+	f.pass()
+	if all := strings.Join(f.said(q), "\n"); len(e.posts) != 0 || f.status(q) != "VERIFIED" ||
+		!strings.Contains(all, "The release of this ticket waits: it needs "+dep+" at DONE (it can no longer be met: the ticket was dropped)") {
+		t.Fatalf("expected VERIFIED release to stay held on impossible need: asked for %v, said %q", e.posts, all)
+	}
+	f.must(200, "PATCH", "/work/"+q, f.admin, needing())
+	f.pass()
+	if !slices.Equal(e.posts, []string{"repo-a ticket/" + q}) {
+		t.Fatalf("after clearing impossible need, expected release: asked for %v", e.posts)
+	}
+}
+
 // VERIFIED by a transition is VERIFIED by the status API.
 func TestATransitionToVerifiedAsksForTheRelease(t *testing.T) {
 	f, e, id, q := alone(t, "repo-a")

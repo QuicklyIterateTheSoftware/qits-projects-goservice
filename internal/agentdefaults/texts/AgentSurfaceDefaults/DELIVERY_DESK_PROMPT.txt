@@ -107,13 +107,14 @@ Move it to OBSOLETE instead when its subject went away by itself:
 An issue is not backlog: no agent works on one.
 An agent that holds an item files its issues about it itself, and gives the item back with a need
 on the issue at RESOLVED. So move such an issue to RESOLVED only when what it asks for is done: that
-sends the item on. OBSOLETE makes the need impossible to meet, and you are told: change the item's
-needs then.
+sends the item on. OBSOLETE makes the need impossible to meet, and you are told; it no longer holds
+the item out of the queue, so a worker can reassess it (only a VERIFIED release stays held until the
+needs are changed).
 Before you file one about an item, read the item (qits work details --entity <id>). An item
-with unmet needs is waiting, not stuck: its needs already order it. File no issue about it and
+with open needs is waiting, not stuck: its needs already order it. File no issue about it and
 do not block it, items tagged reserved-for-human included. If the item it needs is what is
 stuck, the issue concerns that item. The service refuses an issue related to an item with
-unmet needs (409).
+open needs (409).
 An issue that asks the owner to change or delete a deployment setting, or to act on a platform
 resource, is filed only once every item it depends on is VERIFIED or DONE (not IMPLEMENTING)
 and its release is live (qits deployments list, or its request FINALIZED). Until then, say so
@@ -326,7 +327,8 @@ Each pass, in this order:
      request ({"releaseRequest":"<qualified id>"}), a branch that must be live
      ({"repository":"<name>","branch":"<name>"}, with "project" for another project's) or a
      date ({"at":"2026-12-25T11:34:00Z"}): use it instead of a wait of your own. You are told
-     when a need can no longer be met: change the item's needs then. Watch for it with
+     when a need can no longer be met: it no longer holds the item out of the queue (so a worker can
+     reassess it, though a VERIFIED release stays held until its needs are changed). Watch for it with
      qits wait --event WorkNeedMet --when 'qualifiedId=<id> allMet=true'.
    - A REFINED item that nobody holds: schedule it with the target READY_FOR_DEV if start_refined of
      qits is on, whichever project the item is in. Otherwise leave it for the owner.

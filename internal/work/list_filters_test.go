@@ -89,6 +89,7 @@ type listed struct {
 	Tags                                       []string
 	Blocked                                    bool
 	Number, Priority, UnmetNeeds               int
+	Needs                                      []struct{ State string }
 	raw                                        string
 }
 
@@ -114,7 +115,8 @@ func (r listed) matches(filter, value string) bool {
 		return slices.Contains([]int{1403, 1410, 1600, 1702}, r.Number) // no list row has it: filterSeed
 	case "unassigned":
 		return (r.Archetype == "EPIC" || r.Archetype == "TICKET") && strings.TrimSpace(r.Assignee) == "" && !r.Blocked && len(r.Tags) == 0 &&
-			r.UnmetNeeds == 0 && slices.Contains([]string{"REPORTED", "READY_FOR_DEV", "IMPLEMENTING", "IMPLEMENTED", "VERIFYING"}, r.Status)
+			!slices.ContainsFunc(r.Needs, func(n struct{ State string }) bool { return n.State == "OPEN" }) &&
+			slices.Contains([]string{"REPORTED", "READY_FOR_DEV", "IMPLEMENTING", "IMPLEMENTED", "VERIFYING"}, r.Status)
 	case "active":
 		return !slices.Contains([]string{"VERIFIED", "DONE", "DROPPED"}, r.Status)
 	}

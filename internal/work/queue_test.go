@@ -2387,3 +2387,108 @@ func TestAnItemWithoutAnAnswerHoldsNoOther(t *testing.T) {
 		})
 	}
 }
+
+// All four impossible-need kinds (withdrawn RR, withdrawn/dropped branch,
+// OBSOLETE issue, DROPPED item needed at non-DROPPED status) release the queue
+// hold and ?unassigned=true while keeping wire unmetNeeds intact; a remaining
+// OPEN need still holds the item.
+func TestImpossibleNeedsReleaseQueueHold(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	id := func(q string) string { return u.idOf(m{"qualifiedId": q}) }
+
+	rrItem := u.item("alpha", "Withdrawn RR", "")
+	branchItem := u.item("alpha", "Dropped branch", "")
+	issueItem := u.item("alpha", "Obsolete issue", "")
+	droppedDepItem := u.item("alpha", "Dropped dep", "")
+	stillHeld := u.item("alpha", "Impossible plus open", "")
+	openDep := u.item("alpha", "Still open", "dana")
+
+	// 1. Withdrawn RR (work_need_outside IMPOSSIBLE)
+	u.exec(`insert into work_need_outside (entity_id, key, kind, release_request, state, current_status, reason, created_at, changed_at)
+		values ($1, 'release-request a-rr-1', 'RELEASE_REQUEST', 'a-rr-1', 'IMPOSSIBLE', 'WITHDRAWN', 'release request a-rr-1 was withdrawn', $2, $2)`,
+		id(rrItem), u.now)
+	// 2. Dropped/withdrawn branch (work_need_outside IMPOSSIBLE)
+	u.exec(`insert into work_need_outside (entity_id, key, kind, project_id, project_slug, repository_id, repository, branch, state, current_status, reason, created_at, changed_at)
+		values ($1, 'branch ticket/x in repo-a', 'BRANCH', $2, 'alpha', 'repo-a', 'repo-a', 'ticket/x', 'IMPOSSIBLE', 'WITHDRAWN', 'branch ticket/x was withdrawn', $3, $3)`,
+		id(branchItem), u.alpha, u.now)
+	// 3. OBSOLETE issue
+	desk := u.env.Idp.MintClaims(t, m{"project": u.alpha}, "qits:desk")
+	iss := str(u.must(201, "POST", "/work", desk, m{"archetype": "ISSUE", "title": "Ask", "description": "d", "project": "alpha"}), "qualifiedId")
+	u.must(200, "PATCH", "/work/"+issueItem, u.admin, needing(item(iss, "RESOLVED")))
+	u.must(200, "POST", "/work/"+iss+"/status", u.admin, m{"target": "OBSOLETE", "reason": "No longer needed."})
+	// 4. DROPPED ticket needed at DONE
+	dep := u.item("alpha", "Will drop", "dana")
+	u.must(200, "PATCH", "/work/"+droppedDepItem, u.admin, needing(item(dep, "DONE")))
+	u.must(200, "PATCH", "/work/"+stillHeld, u.admin, needing(item(dep, "DONE"), item(openDep, "DONE")))
+	u.must(200, "POST", "/work/"+dep+"/status", u.admin, m{"target": "DROPPED", "outcome": "WONT_DO"})
+
+	// Wire unmetNeeds stays intact (!met) for all of them.
+	for _, q := range []string{rrItem, branchItem, issueItem, droppedDepItem} {
+		want(t, u.read(q)["unmetNeeds"], any(float64(1)))
+	}
+	want(t, u.read(stillHeld)["unmetNeeds"], any(float64(2)))
+
+	// ?unassigned=true includes all four impossible-only items, and excludes stillHeld.
+	var takeable []string
+	for _, raw := range u.must(200, "GET", "/projects/alpha/work?unassigned=true", u.admin, nil)["entities"].([]any) {
+		takeable = append(takeable, str(raw.(m), "qualifiedId"))
+	}
+	for _, q := range []string{rrItem, branchItem, issueItem, droppedDepItem} {
+		if !strings.Contains(strings.Join(takeable, " "), q) {
+			t.Errorf("%s should be takeable in ?unassigned=true, got %v", q, takeable)
+		}
+	}
+	if strings.Contains(strings.Join(takeable, " "), stillHeld) {
+		t.Errorf("%s has an OPEN need and must not be in ?unassigned=true, got %v", stillHeld, takeable)
+	}
+
+	// Queue assigns all four impossible-only items, and holds stillHeld back.
+	u.pass()
+	for _, q := range []string{rrItem, branchItem, issueItem, droppedDepItem} {
+		want(t, u.holderOf(q) != "", true)
+	}
+	want(t, u.holderOf(stillHeld), "")
+}
+
+// A need transitioning to IMPOSSIBLE after an item was returned counts as
+// progress against the returnsMost hold, for both item needs and outside needs.
+func TestImpossibleNeedCountsAsProgressAgainstReturnsMost(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	id := func(q string) string { return u.idOf(m{"qualifiedId": q}) }
+
+	// Case 1: item need becomes IMPOSSIBLE (needed ticket moved to DROPPED).
+	q1 := u.item("alpha", "Item need drops", "")
+	dep := u.item("beta", "Will drop", "dana")
+	for range 3 {
+		u.pass()
+		u.runs()
+		want(t, u.holderOf(q1) != "", true)
+		u.give(q1, nil)
+	}
+	u.must(200, "PATCH", "/work/"+q1, u.admin, needing(item(dep, "DONE")))
+	u.after(time.Minute)
+	// Still held by open dep; drop dep after return so at_return was REPORTED and present is DROPPED.
+	u.exec(`insert into audit_entry (id, entity_type, entity_id, epic_id, operation, changed_by, changed_at, snapshot)
+		values (gen_random_uuid()::text, 'TICKET', $1, $1, 'UPDATE', 'x', $2, '{"status":"REPORTED"}')`, id(dep), u.now.Add(-2*time.Minute))
+	u.must(200, "POST", "/work/"+dep+"/status", u.admin, m{"target": "DROPPED", "outcome": "WONT_DO"})
+	u.pass()
+	want(t, u.holderOf(q1) != "", true)
+
+	// Case 2: outside need becomes IMPOSSIBLE after return.
+	q2 := u.item("alpha", "Outside need withdrawn", "")
+	for range 3 {
+		u.pass()
+		u.runs()
+		want(t, u.holderOf(q2) != "", true)
+		u.give(q2, nil)
+	}
+	u.pass()
+	want(t, u.holderOf(q2), "")
+	want(t, strings.HasPrefix(u.heldUp(q2), "it was left to nobody 3 times within a day"), true)
+	u.after(time.Minute)
+	u.exec(`insert into work_need_outside (entity_id, key, kind, release_request, state, current_status, reason, created_at, changed_at)
+		values ($1, 'release-request a-rr-9', 'RELEASE_REQUEST', 'a-rr-9', 'IMPOSSIBLE', 'WITHDRAWN', 'withdrawn', $2, $2)`,
+		id(q2), u.now)
+	u.pass()
+	want(t, u.holderOf(q2) != "", true)
+}

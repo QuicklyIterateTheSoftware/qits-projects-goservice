@@ -166,13 +166,13 @@ func TestGuide(t *testing.T) {
 	}
 	rolls := GuideRollouts()
 	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 15 || len(rolls[2].Previous) != 3 ||
-		len(rolls[3].Previous) != 30 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 15 ||
+		len(rolls[3].Previous) != 31 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 15 ||
 		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 8 {
 		t.Fatal(rolls)
 	}
 	// The text a release replaced is the newest previous one.
 	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_5869_DESK_GUIDE",
-		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_5677_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5869_PREVIOUS_PROJECT_AGENT_GUIDE",
+		"QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_6131_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5869_PREVIOUS_PROJECT_AGENT_GUIDE",
 		"QITS_5771_PREVIOUS_ADHOC_GUIDE"} {
 		last, now := rolls[i].Previous, forms("DevelopmentGuideDefaults", name)
 		if last[len(last)-1] != now[len(now)-1] {
@@ -196,11 +196,11 @@ func TestRollouts(t *testing.T) {
 		t.Fatal("the UI builder brief qits-6096 replaced does not roll forward")
 	}
 	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 56 || desk.Current != deliveryDesk {
+	if desk.Surface != ProjectDelivery || len(desk.Previous) != 58 || desk.Current != deliveryDesk {
 		t.Fatal(len(desk.Previous))
 	}
-	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_5425_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-5425 replaced does not roll forward")
+	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_6131_PRE_DELIVERY_DESK_PROMPT") {
+		t.Fatal("the brief qits-6131 replaced does not roll forward")
 	}
 	for _, has := range []string{"give it to nobody and ask nobody to resume it", "an external/ branch, also when that branch is live already",
 		`message that starts "Desk trigger"`, "only when that hash is another one than the last you read",

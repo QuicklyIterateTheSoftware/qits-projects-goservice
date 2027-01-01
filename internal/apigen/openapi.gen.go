@@ -5373,8 +5373,8 @@ func (c ListProjectWorkCall) HasTag() bool { return c.isListProjectWorkCall.Give
 
 // Unassigned is the query parameter unassigned. true: only the work an agent may take — an
 // epic or a ticket with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED or
-// VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION, with no unmet
-// need. Excludes assignee and assigneeId.
+// VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION, with no open need
+// (a need that can no longer be met does not hold it out). Excludes assignee and assigneeId.
 func (c ListProjectWorkCall) Unassigned() (*bool, error) {
 	return apicall.Optional(c.isListProjectWorkCall, "query", "unassigned", apicall.Bool)
 }
@@ -6690,8 +6690,8 @@ func (c ListWorkCall) HasTag() bool { return c.isListWorkCall.Given("query", "ta
 
 // Unassigned is the query parameter unassigned. true: only the work an agent may take — an
 // epic or a ticket with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED or
-// VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION, with no unmet
-// need. Excludes assignee and assigneeId.
+// VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION, with no open need
+// (a need that can no longer be met does not hold it out). Excludes assignee and assigneeId.
 func (c ListWorkCall) Unassigned() (*bool, error) {
 	return apicall.Optional(c.isListWorkCall, "query", "unassigned", apicall.Bool)
 }

@@ -791,22 +791,31 @@ the rank and ideas (`inspiredBy`, `enabledBy`) stay within one project.
 entry of `needs` is `{item, status}`, `{releaseRequest}`, `{repository, branch, project}` or `{at}`,
 and each has a `state`: OPEN, MET or IMPOSSIBLE. A request is met at FINALIZED, a branch at LIVE,
 also when that was so before the need was written. REJECTED, CONFLICTED and FAILED are OPEN. A
-withdrawn request, a withdrawn branch and a branch deleted unreleased are IMPOSSIBLE, which is never
-met; such a branch that is pushed again is OPEN again. An OBSOLETE request's need follows the
-successor. What is MET stays MET. The state is always read from qits-release (and the githost),
+withdrawn or obsolete request, a withdrawn branch and a branch deleted unreleased are IMPOSSIBLE, which
+does not count as MET (`unmetNeeds` still counts it and a VERIFIED release stays held) but no longer
+holds the item out of the queue, `?unassigned=true` or pre-approved scheduling (qits-6131), so a worker
+can pick it up and reassess; such a branch that is pushed again is OPEN again. An OBSOLETE request's
+need follows the successor. What is MET stays MET. The state is always read from qits-release (and the githost),
 never taken from an event: on the write, on `ReleaseRequestStateChanged` and `BranchDeliveryChanged`
 (consumer `projects-goservice-outside-needs`), and by a sweep at start and every 10 minutes. A branch's
 repository is named by project and name, and the stored name follows the githost's `RepositoryRenamed`
 (consumer `projects-goservice-need-renames`). A read that fails says nothing and is repeated after a minute; at a write it is a 503. One timer sleeps
 until the next date is due. `WorkNeedMet` is published for these needs too, with `kind` and what was
-waited for. When the last need is met, or one can no longer be met, the platform comments on the
+waited for (`allMet` still means no unmet needs). When the last open need is met, or one can no longer be met, the platform comments on the
 item, in the transaction of the state: the comment names the holder, and is a turn for an agent.
-`@desk` is named when nobody holds the item, and for each need that can no longer be met.
+`@desk` is named when nobody holds the item, and for each need that can no longer be met. A need
+becoming IMPOSSIBLE after an item was returned also counts as progress against the queue's `returnsMost` hold.
 
-**Needing an issue** (qits-5419): it is met at RESOLVED, which is the only status such a need may name. An
-issue that is OBSOLETE is IMPOSSIBLE: the move to it writes a comment to the holder and `@desk` on each
-open item that needs it, in the transaction of the move. An OBSOLETE issue cannot be needed anew. An issue
-itself needs nothing. When the last need of a returned item is met, `@desk` hears of it, as nobody holds it.
+**Needing an issue or a dropped item** (qits-5419, qits-6131): an issue is met at RESOLVED, which is the
+only status such a need may name. An issue moved to OBSOLETE, and any item moved to DROPPED when needed
+at a status other than DROPPED (whether by status move, PUT or transition), is IMPOSSIBLE: the move
+writes a comment to the holder and `@desk` on each open item whose need became IMPOSSIBLE, in the
+transaction of the move, and resumes pre-approved REFINED items left with no OPEN need. Neither an
+OBSOLETE issue nor a DROPPED item (at a non-DROPPED status) can be needed anew; needing a DROPPED item at
+DROPPED stays MET, and reopening a DROPPED item makes its needs OPEN or MET again. An issue itself needs
+nothing. An item with only IMPOSSIBLE needs may have a related issue filed against it, while giving it
+back without an OPEN need is still refused (409). When the last open need of a returned item is met,
+`@desk` hears of it, as nobody holds it.
 
 **Closed soon** (qits-5572, `internal/work/closesoon.go`). A VERIFIED ticket is DONE some seconds after the
 last thing that held it. What may have ended a hold asks for a check of the ticket
