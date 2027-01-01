@@ -1,12 +1,13 @@
-// Package docker carries the service's build file into the binary for the
+// Package docker carries the service's pin file into the binary for the
 // one pin it declares for the code: the qits/workspace image that
 // GET /pins reports (qits-3926, qits-4214).
 //
-// The pin is the Dockerfile's PROJECT_AGENT_IMAGE build argument, because an
-// ARG image default in docker/ is a line qits-maintenance's bump train
-// already moves when the image releases (as it moves qits-workspace-godaemon's
-// WORKSPACE_BASE). Reading it from the embedded file keeps one source: the line the
-// train edits is the version this binary reports.
+// The pin is the WORKSPACE_IMAGE build argument in docker/Dockerfile.pins,
+// because an ARG image default in docker/ Dockerfile* files is a line
+// qits-maintenance's bump train already moves when the image releases (as it
+// moves qits-workspace-godaemon's WORKSPACE_BASE). Reading it from the
+// embedded file keeps one source: the line the train edits is the version
+// this binary reports.
 package docker
 
 import (
@@ -15,7 +16,7 @@ import (
 	"strings"
 )
 
-//go:embed Dockerfile
+//go:embed Dockerfile.pins
 var dockerfile string
 
 // ProjectAgentArg is the build argument that holds the pin.
@@ -29,8 +30,8 @@ func ProjectAgentVersion() (string, error) {
 	return projectAgentVersion(dockerfile)
 }
 
-// projectAgentVersion reads the pin out of a Dockerfile: the default of
-// ARG PROJECT_AGENT_IMAGE, which must name qits/workspace at a tag.
+// projectAgentVersion reads the pin out of a Dockerfile.pins file: the default of
+// ARG WORKSPACE_IMAGE, which must name qits/workspace at a tag.
 func projectAgentVersion(file string) (string, error) {
 	found := ""
 	for _, line := range strings.Split(file, "\n") {
@@ -41,14 +42,14 @@ func projectAgentVersion(file string) (string, error) {
 		for _, w := range words[1:] {
 			if value, ok := strings.CutPrefix(w, ProjectAgentArg+"="); ok {
 				if found != "" {
-					return "", fmt.Errorf("the Dockerfile declares %s twice", ProjectAgentArg)
+					return "", fmt.Errorf("docker/Dockerfile.pins declares %s twice", ProjectAgentArg)
 				}
 				found = value
 			}
 		}
 	}
 	if found == "" {
-		return "", fmt.Errorf("the Dockerfile declares no %s default", ProjectAgentArg)
+		return "", fmt.Errorf("docker/Dockerfile.pins declares no %s default", ProjectAgentArg)
 	}
 	slash, colon := strings.LastIndex(found, "/"), strings.LastIndex(found, ":")
 	if colon <= slash {

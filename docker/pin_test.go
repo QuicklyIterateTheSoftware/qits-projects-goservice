@@ -7,15 +7,15 @@ import (
 	"testing"
 )
 
-// The build's own Dockerfile pins a calver of qits/workspace, and the
+// The service's own Dockerfile.pins pins a calver of qits/workspace, and the
 // embedded copy is the file on disk.
 func TestTheDockerfilePinsTheProjectAgent(t *testing.T) {
-	raw, err := os.ReadFile("Dockerfile")
+	raw, err := os.ReadFile("Dockerfile.pins")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(raw) != dockerfile {
-		t.Fatal("the embedded Dockerfile is not the one on disk")
+		t.Fatal("the embedded Dockerfile.pins is not the one on disk")
 	}
 	v, err := ProjectAgentVersion()
 	if err != nil {

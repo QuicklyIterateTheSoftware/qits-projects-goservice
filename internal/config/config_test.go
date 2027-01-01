@@ -200,17 +200,17 @@ func TestTheDeskDefaults(t *testing.T) {
 	}
 }
 
-// pinned is the qits/workspace version docker/Dockerfile pins, read
+// pinned is the qits/workspace version docker/Dockerfile.pins pins, read
 // from the file itself.
 func pinned(t *testing.T) string {
 	t.Helper()
-	raw, err := os.ReadFile("../../docker/Dockerfile")
+	raw, err := os.ReadFile("../../docker/Dockerfile.pins")
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := regexp.MustCompile(`(?m)^ARG WORKSPACE_IMAGE=\S+/qits/workspace:(\S+)$`).FindSubmatch(raw)
 	if m == nil {
-		t.Fatal("docker/Dockerfile pins no qits/workspace")
+		t.Fatal("docker/Dockerfile.pins pins no qits/workspace")
 	}
 	return string(m[1])
 }

@@ -121,7 +121,7 @@ type Desk struct {
 	// AgentImageVersion is a pinned version of the image, which /pins lists
 	// so that no garbage collection takes it: nothing is launched from it any
 	// more, qits-workspaces pins what it launches (qits-4854). It is the
-	// PROJECT_AGENT_IMAGE build argument of docker/Dockerfile, which
+	// WORKSPACE_IMAGE build argument of docker/Dockerfile.pins, which
 	// qits-maintenance bumps when qits-workspace-godaemon releases (qits-3926).
 	// It is not a setting: QITS_PROJECTS_AGENT_IMAGE_VERSION is retired and
 	// only warned about.
@@ -223,7 +223,7 @@ func loadDesk(domain string) (Desk, error) {
 		return Desk{}, fmt.Errorf("the project-agent image pin: %w", err)
 	}
 	if v := get(RetiredAgentImageVersion, ""); v != "" && v != d.AgentImageVersion {
-		slog.Warn(RetiredAgentImageVersion+" is retired and ignored: the desk image is the pin in docker/Dockerfile; delete the deployment setting",
+		slog.Warn(RetiredAgentImageVersion+" is retired and ignored: the desk image is the pin in docker/Dockerfile.pins; delete the deployment setting",
 			"set", v, "pinned", d.AgentImageVersion)
 	}
 	if d.IdleTimeout, err = switchable("QITS_PROJECTS_AGENT_IDLE_TIMEOUT", DefaultIdleTimeout); err != nil {
