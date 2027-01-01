@@ -16,7 +16,9 @@ func TestARefusedPreApprovalIsSaidOnTheThread(t *testing.T) {
 	first := f.ticket("alpha", "First")
 	fq := str(first, "qualifiedId")
 	held := func(title, approver string) (string, string) {
-		tk := f.ticket("alpha", title)
+		tk := f.must(201, "POST", "/work", f.admin, map[string]any{
+			"archetype": "TICKET", "title": title, "project": "alpha", "ticketType": "IMPROVEMENT", "impetus": "it broke", "assignee": nil,
+		})
 		id, q := f.idOf(tk), str(tk, "qualifiedId")
 		f.ready(q)
 		f.must(200, "PATCH", "/work/"+q, f.admin, map[string]any{"needs": []map[string]any{{"item": fq, "status": "IMPLEMENTED"}}})

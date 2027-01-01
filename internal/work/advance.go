@@ -64,6 +64,9 @@ func (s Service) afterTransition(ctx context.Context, moved store.Entity, before
 	case e.Status == lifecycle.Dropped:
 		s.tellTheAgentToStop(ctx, e, by)
 	case e.Status == lifecycle.Refined && before == lifecycle.Reported && e.DispatchContinues:
+		if isRefinerHeld(e) {
+			return
+		}
 		if !s.scheduleOnItsPreApproval(ctx, e, by) {
 			s.noteTheFlowWaitsForAPerson(ctx, e)
 		}
@@ -147,6 +150,9 @@ func (s Service) supersededByOf(ctx context.Context, e store.Entity) string {
 // carries; false when it carries none. Nothing gives one since the dispatch
 // went (qits-5425); those given before still hold.
 func (s Service) scheduleOnItsPreApproval(ctx context.Context, e store.Entity, by string) bool {
+	if isRefinerHeld(e) {
+		return false
+	}
 	switch {
 	case e.PreApprovedBy == nil:
 		return false
@@ -608,6 +614,7 @@ func (s Service) resumeHeld(ctx context.Context, id, by string) bool {
 	}
 	e := r.Entity
 	if lifecycle.RunsNoPhase(e.Archetype) || e.Status != lifecycle.Refined || !e.DispatchContinues || e.PreApprovedBy == nil ||
+		isRefinerHeld(e) ||
 		e.Blocked || hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) || hasTag(r.Tags, apigen.WorkTagCondition.String()) {
 		return false
 	}

@@ -20,7 +20,11 @@ import (
 // needs that issue. The branch and the thread stay as they are.
 
 // isOpenOfAgent: an agent holds e, and e is not at an end or VERIFIED.
+// Items held by the Refiner named agent are in refinement, not active agent work.
 func isOpenOfAgent(e store.Entity) bool {
+	if isRefinerHeld(e) {
+		return false
+	}
 	return deref(e.AssigneeType) == apigen.AssigneeTypeAgent.String() && !slices.Contains(keepsHolder, e.Status)
 }
 

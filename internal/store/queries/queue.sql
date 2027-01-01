@@ -162,6 +162,7 @@ where e.archetype in ('EPIC', 'TICKET')
   and e.status not in ('VERIFIED', 'DONE', 'DROPPED')
   and e.assignee_type is not null
   and e.assignee_id is not null
+  and (e.assignee_type = 'USER' or lower(btrim(coalesce(e.assignee, ''))) <> 'refiner')
 group by e.assignee_type, e.assignee_id
 order by e.assignee_type, e.assignee_id;
 

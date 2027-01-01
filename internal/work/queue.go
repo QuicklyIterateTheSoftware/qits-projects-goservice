@@ -422,6 +422,8 @@ func (p *queuePass) load(ctx context.Context) error {
 	for _, e := range es {
 		r := rows[e.ID]
 		switch {
+		case isRefinerHeld(e):
+			// Items assigned to Refiner are in refinement, never in work, dispatchable, or lost.
 		case !isOpenOfAgent(e):
 			free = append(free, r)
 		case p.counted[strings.ToLower(deref(e.AssigneeID))]:

@@ -382,6 +382,9 @@ func (s Service) requireGates(ctx context.Context, q *store.Queries, r *row, fro
 func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string, r *row, m mover) (string, error) {
 	switch gate {
 	case lifecycle.GateAcceptanceCriteria:
+		if acceptanceCriteriaOptional(r.Entity) {
+			return "", nil
+		}
 		if len(r.Criteria) == 0 {
 			return "it has no acceptance criteria — write them first (acceptanceCriteria: the qits MCP server's" +
 				" work_update, qits work update or PATCH /work/{qualifiedId})", nil
@@ -412,7 +415,7 @@ func (s Service) gateRefusal(ctx context.Context, q *store.Queries, gate string,
 // serves while its own project sets start_refined, so that of the project qits
 // holds for the items of every project (qits-5340).
 func personApproval(r *row, m mover) string {
-	servingDesk := m.declared != "" && m.deskServes(r.ProjectID)
+	servingDesk := m.declared != "" && m.deskServes(r.ProjectID) && !isRefinerHeld(r.Entity)
 	covers := m.everywhere || m.project != "" && m.project == r.ProjectID
 	ownAgent := m.projectAgent && m.declared != "" && covers && m.holds(r.Entity)
 	// A person leads an ad-hoc agent, so its work on an item is that person's
@@ -433,6 +436,9 @@ func personApproval(r *row, m mover) string {
 		return head + "a project agent schedules only its own project's items assigned to it"
 	}
 	if m.desk {
+		if isRefinerHeld(r.Entity) && m.declared != "" && m.deskServes(r.ProjectID) {
+			return head + "items assigned to " + RefinerAssignee + " are not scheduled automatically under front_desk.delivery.start_refined; unassign " + RefinerAssignee + " once refinement is done"
+		}
 		return head + "the delivery desk schedules only under front_desk.delivery.start_refined"
 	}
 	if m.worker && m.declared == "" {

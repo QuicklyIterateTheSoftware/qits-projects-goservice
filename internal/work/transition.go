@@ -623,6 +623,9 @@ func (s Service) applyTransition(ctx context.Context, right access.Right, stated
 		if err := refuseGatedStatus(stated, rows); err != nil {
 			return err
 		}
+		if err := refuseRefinerUnassign(stated, rows); err != nil {
+			return err
+		}
 		now := s.D.Clock()
 		out = &transitioned{}
 		for _, k := range stated {
@@ -790,6 +793,28 @@ func refuseGatedStatus(stated []keyed, rows map[string]*row) error {
 	}
 	if len(refused) > 0 {
 		return conflict(strings.Join(refused, "; ") + " — move it through POST /projects/api/work/{qualifiedId}/status, which judges the move")
+	}
+	return nil
+}
+
+func refuseRefinerUnassign(stated []keyed, rows map[string]*row) error {
+	var refused []string
+	for _, k := range stated {
+		r := rows[k.key]
+		if !isRefinerHeld(r.Entity) || k.e.holder.verdict != clearHolder {
+			continue
+		}
+		target := deref(blankToNil(k.e.status))
+		if target == "" {
+			target = r.Status
+		}
+		if target == lifecycle.Reported || target == lifecycle.Refined {
+			refused = append(refused, k.key+" cannot clear "+RefinerAssignee+" while "+target)
+		}
+	}
+	if len(refused) > 0 {
+		return conflict(strings.Join(refused, "; ") + " — unassign " + RefinerAssignee +
+			" through PATCH /projects/api/work/{qualifiedId}, which atomically moves the item to READY_FOR_DEV")
 	}
 	return nil
 }

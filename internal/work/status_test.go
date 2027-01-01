@@ -298,7 +298,7 @@ func TestStatusProjectAgentSchedules(t *testing.T) {
 func TestStatusDeskSchedules(t *testing.T) {
 	f, ws, _ := dispatching(t)
 	f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "Held", "project": "alpha",
-		"ticketType": "BUG", "impetus": "i", "assignee": "bob", "acceptanceCriteria": []string{"It works."}})
+		"ticketType": "IMPROVEMENT", "impetus": "i", "assignee": "bob", "acceptanceCriteria": []string{"It works."}})
 	tid := f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil))
 	f.move(200, "alpha-1", f.admin, target("REFINED"))
 	f.set(tid, "dispatch_continues", true)
@@ -403,7 +403,7 @@ func TestStatusAdhocAgentSchedules(t *testing.T) {
 			"sub": "tok-workspace-agent-x"}, append(roles, "qits:agent")...)
 	}
 	f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "title": "Mine", "project": "alpha",
-		"ticketType": "BUG", "impetus": "i", "acceptanceCriteria": []string{"It works."}})
+		"ticketType": "IMPROVEMENT", "impetus": "i", "assignee": nil, "acceptanceCriteria": []string{"It works."}})
 	tid := f.idOf(f.must(200, "GET", "/work/alpha-1", f.admin, nil))
 	f.move(200, "alpha-1", f.admin, target("REFINED"))
 	no := "Ticket " + f.name(tid) + " cannot move to READY_FOR_DEV: "

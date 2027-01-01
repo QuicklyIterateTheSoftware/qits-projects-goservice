@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
+	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/githost"
@@ -407,7 +408,9 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		if why := h.refusal(); why != "" {
 			return Item{}, badRequest(why)
 		}
-		if w.holder, err = s.find(ctx, h.against(held{}), h, held{}, projectID); err != nil {
+		if !h.any && autoAssignsRefiner(archetype, w.ticketType) {
+			w.holder = holderChange{verdict: setNameOnly, to: assignees.Holder{Name: RefinerAssignee}}
+		} else if w.holder, err = s.find(ctx, h.against(held{}), h, held{}, projectID); err != nil {
 			return Item{}, err
 		}
 	}

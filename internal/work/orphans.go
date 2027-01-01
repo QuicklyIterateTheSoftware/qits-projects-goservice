@@ -63,7 +63,7 @@ func (s Service) holderGone(ctx context.Context, p store.Project) ([]store.Entit
 	if err != nil {
 		return nil, err
 	}
-	rows = slices.DeleteFunc(rows, func(e store.Entity) bool { return !permitsHolder(e.Archetype) })
+	rows = slices.DeleteFunc(rows, func(e store.Entity) bool { return !permitsHolder(e.Archetype) || isRefinerHeld(e) })
 	asked := make([]assignees.Held, len(rows))
 	for i, e := range rows {
 		asked[i] = assignees.Held{WorkID: e.ID, QualifiedID: resolve.ItemIn(p, e).QualifiedID, Type: deref(e.AssigneeType), ID: deref(e.AssigneeID),

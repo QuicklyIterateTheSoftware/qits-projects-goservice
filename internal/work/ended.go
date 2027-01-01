@@ -87,7 +87,7 @@ func (s Service) unassignEnded(ctx context.Context, agentID string, by *string, 
 		return err
 	}
 	left := ""
-	if worker && slices.ContainsFunc(items, func(e store.Entity) bool { return !slices.Contains(keepsHolder, e.Status) }) {
+	if worker && slices.ContainsFunc(items, func(e store.Entity) bool { return !slices.Contains(keepsHolder, e.Status) && !isRefinerHeld(e) }) {
 		// Read first: once the items are nobody's, the event is not looked at again.
 		if left, err = s.leftBehind(ctx, agentID); err != nil {
 			return err
@@ -99,7 +99,7 @@ func (s Service) unassignEnded(ctx context.Context, agentID string, by *string, 
 		done := false
 		e, err := s.setColumnIf(ctx, item.ID, by, func(r *row) bool {
 			before = heldBy(r.Entity)
-			if done = before.isAgent(agentID, "") && !slices.Contains(keepsHolder, r.Status); done {
+			if done = before.isAgent(agentID, "") && !slices.Contains(keepsHolder, r.Status) && !isRefinerHeld(r.Entity); done {
 				holderChange{verdict: clearHolder}.apply(&r.Entity, s.D.Clock())
 			}
 			return done

@@ -92,7 +92,7 @@ func (f *fixture) name(id string) string {
 
 func (f *fixture) epic(project, title string) map[string]any {
 	f.t.Helper()
-	return f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": title, "project": project})
+	return f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": title, "project": project, "assignee": nil})
 }
 
 func (f *fixture) ticket(project, title string) map[string]any {

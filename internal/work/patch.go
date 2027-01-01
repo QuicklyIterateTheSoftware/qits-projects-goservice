@@ -552,11 +552,28 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		return nil, badRequest(strings.Join(v, "; "))
 	}
 	now := s.D.Clock()
+	unassignsRefinerToReady := isRefinerHeld(cur.Entity) && lifecycle.RunsPhases(cur.Archetype) &&
+		w.holder.verdict == clearHolder && (cur.Status == lifecycle.Reported || cur.Status == lifecycle.Refined)
+	clearedBlock := false
+	if unassignsRefinerToReady {
+		if err := s.requireRefinerReleaseGates(ctx, q, r, cur, c); err != nil {
+			return nil, err
+		}
+		clearedBlock = r.Blocked
+		r.Status = lifecycle.ReadyForDev
+		releaseDue(&r.Entity, now)
+		clearBlocks(&r.Entity, now)
+		r.PreApprovedBy = nil
+		if v := lifecycle.Validate(r.Archetype, present(r), r.Status, false); len(v) > 0 {
+			return nil, badRequest(strings.Join(v, "; "))
+		}
+	}
 	dirty := !sameRow(cur, r)
 	if dirty {
 		r.UpdatedAt = now
 	}
 	var ideaChanges []ideas.Change
+	var carried []moved
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		if err := w.right.Still(ctx, q); err != nil {
 			return err
@@ -564,6 +581,15 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		if w.stated.any {
 			if err := lockHolders(ctx, q, map[string]held{r.ID: holderBefore}); err != nil {
 				return err
+			}
+			if unassignsRefinerToReady {
+				locked, err := q.GetEntity(ctx, r.ID)
+				if err != nil {
+					return err
+				}
+				if locked.Status != cur.Status {
+					return errHolderMoved
+				}
 			}
 		}
 		if dirty {
@@ -595,6 +621,11 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 			}
 		}
 		var err error
+		if unassignsRefinerToReady {
+			if carried, err = s.carryRefinerDescendants(ctx, q, r, by, now); err != nil {
+				return err
+			}
+		}
 		ideaChanges, err = ideas.Recompute(ctx, q, []*string{cur.InspiredBy, r.InspiredBy}, by, now)
 		return err
 	})
@@ -602,10 +633,15 @@ func (s Service) edit(ctx context.Context, c caller.Caller, cur *row, w edit, ne
 		return nil, err
 	}
 	ideas.Announce(ctx, s.D, ideaChanges)
+	if clearedBlock {
+		reason := "cleared by transition to " + r.Status
+		s.publishBlockChanged(ctx, r, &reason, by)
+	}
 	var movedRows []moved
 	if statusBefore != r.Status {
 		movedRows = append(movedRows, moved{r: r, before: statusBefore})
 	}
+	movedRows = append(movedRows, carried...)
 	if r.Archetype == apigen.ArchetypeTask.String() && w.implementingAt != nil {
 		more, err := s.markImplementing(ctx, r, owner, *w.implementingAt, by)
 		if err != nil {

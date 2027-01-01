@@ -109,6 +109,7 @@ const (
 	keepHolder holderVerdict = iota
 	clearHolder
 	setHolder
+	setNameOnly
 	// The holder must be looked up, by the name or by the type and the id.
 	findByName
 	findByID
@@ -160,6 +161,8 @@ func (c holderChange) changes(cur held) bool {
 			return c.to.Name != strings.TrimSpace(deref(cur.name))
 		}
 		return c.to.Type != deref(cur.typ) || !strings.EqualFold(c.to.ID, *cur.id)
+	case setNameOnly:
+		return c.to.Name != strings.TrimSpace(deref(cur.name)) || cur.typ != nil || cur.id != nil
 	}
 	return true
 }
@@ -171,6 +174,9 @@ func (c holderChange) changes(cur held) bool {
 func (s Service) find(ctx context.Context, c holderChange, h statedHolder, cur held, projectID string) (holderChange, error) {
 	if c.verdict != findByName && c.verdict != findByID && c.verdict != findAgain {
 		return c, nil
+	}
+	if c.verdict == findAgain && isRefinerName(h.name) && deref(cur.typ) != apigen.AssigneeTypeUser.String() {
+		return holderChange{}, nil
 	}
 	project, err := s.q().GetProject(ctx, projectID)
 	if err != nil {
@@ -231,6 +237,13 @@ func (c holderChange) apply(r *store.Entity, now time.Time) {
 			return
 		}
 		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed, r.ReturnedAt = to.name, to.typ, to.id, true, nil
+	case setNameOnly:
+		name := c.to.Name
+		to := held{name: &name}
+		if to.same(heldBy(*r)) {
+			return
+		}
+		r.Assignee, r.AssigneeType, r.AssigneeID, r.AssigneeClaimed, r.ReturnedAt = to.name, nil, nil, true, nil
 	}
 }
 
@@ -495,6 +508,9 @@ func (s Service) identifyHolders(ctx context.Context) bool {
 }
 
 func (s Service) identify(ctx context.Context, r store.ListUnidentifiedHoldersRow) (int64, error) {
+	if isRefinerName(&r.Assignee) {
+		return 0, nil
+	}
 	project, err := s.q().GetProject(ctx, r.ProjectID)
 	if err != nil {
 		return 0, err

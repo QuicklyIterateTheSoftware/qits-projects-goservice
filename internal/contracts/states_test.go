@@ -221,7 +221,7 @@ func (b *backend) fullTicket(p project, title, impetus string, description *stri
 // epic is EntityWrite.epic(title, description) with the criteria.
 func (b *backend) epic(p project, title, description string) item {
 	return b.create(seederName, map[string]any{"archetype": "EPIC", "project": p.id, "title": title,
-		"description": description, "acceptanceCriteria": criteria})
+		"description": description, "assignee": nil, "acceptanceCriteria": criteria})
 }
 
 func (b *backend) feature(parent item, title, description string) item {
@@ -678,7 +678,7 @@ var stateSetups = map[string]stateSetup{
 		archived := b.idea(p, "Nightly rebuilds", "", "")
 		b.call(seederName, "POST", "/ideas/"+archived+"/archive", map[string]any{"reason": "The cache makes them unnecessary."})
 		epic := b.create(seederName, map[string]any{"archetype": "EPIC", "project": p.id,
-			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "inspiredBy": idea})
+			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "assignee": nil, "inspiredBy": idea})
 		return seeded{params("projectId", p.id, "qualifiedId", epic.qid, "ideaId", idea, "enabledIdeaId", enabled,
 			"archivedIdeaId", archived), []string{tok}}
 	},
@@ -690,7 +690,7 @@ var stateSetups = map[string]stateSetup{
 		archived := b.idea(p, "Nightly rebuilds", "", "")
 		b.call(seederName, "POST", "/ideas/"+archived+"/archive", map[string]any{"reason": "The cache makes them unnecessary."})
 		b.create(seederName, map[string]any{"archetype": "EPIC", "project": p.id,
-			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "inspiredBy": first})
+			"title": "Cache the build dependencies", "description": "A shared dependency cache.", "assignee": nil, "inspiredBy": first})
 		second := b.idea(q, "Shorter deploys", "Roll only the services whose image moved.", "")
 		b.call(seederName, "PATCH", "/ideas/"+second, map[string]any{"priority": 2})
 		b.idea(q, "Reuse deploy templates", "", second)
