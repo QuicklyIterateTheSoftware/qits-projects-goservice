@@ -155,3 +155,218 @@ func TestWeeklyQuotaDryModeDoesNotMutate(t *testing.T) {
 	}
 	want(t, found, true)
 }
+
+// Idle STARTED and WORKING hand-created workers (w.open == 0, within handGrace) on
+// WEEKLY > 97% (reset > 1h) are neither transitioned nor ended, get no worker_transition
+// row, and receive no queued items, both when an alternative harness is available and
+// when all alternatives are throttled (qits-6169).
+func TestWeeklyQuotaSkipsIdleWorkers(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		running      bool
+		altAvailable bool
+	}{
+		{name: "started with alternative", running: false, altAvailable: true},
+		{name: "working with alternative", running: true, altAvailable: true},
+		{name: "started without alternative", running: false, altAvailable: false},
+		{name: "working without alternative", running: true, altAvailable: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := oneEach(t, "CLAUDE", "AGY")
+			u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+			u.made("by hand")
+			if tc.running {
+				u.runs()
+			}
+			u.uses("CLAUDE", "", "WEEKLY", 98.5, 3*time.Hour)
+			if !tc.altAvailable {
+				u.uses("AGY", "gemini", "FIVE_HOUR", 95, 3*time.Hour)
+				u.agyUses("gemini")
+			}
+			q := u.tickets("alpha", 1)
+			u.pass()
+
+			_, _, ended := u.w.Asked()
+			want(t, fmt.Sprint(ended), "[]")
+			want(t, u.count("select count(*) from worker_transition"), 0)
+
+			wantState := "STARTED"
+			if tc.running {
+				wantState = "WORKING"
+			}
+			qw := u.workerRow("worker-1")
+			want(t, str(qw, "state"), wantState)
+			want(t, str(qw, "transitionTarget"), "")
+			want(t, str(qw, "transitionStatus"), "")
+
+			if tc.running && tc.altAvailable {
+				want(t, u.holderOf(q[0]), "worker-2")
+				want(t, u.held(), "worker-2:1")
+			} else {
+				want(t, u.holderOf(q[0]), "")
+				want(t, u.held(), "")
+			}
+		})
+	}
+}
+
+// Workers holding only closed items (VERIFIED, DONE, DROPPED -> w.open == 0) are skipped
+// by weeklyQuota: no worker_transition row is created; a hand-created worker within
+// handGrace stays alive, while a queue-created worker is ended only via p.end without
+// replacement (qits-6169).
+func TestWeeklyQuotaSkipsWorkersWithOnlyClosedItems(t *testing.T) {
+	t.Run("hand-created worker stays alive", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE", "AGY")
+		u.sets(m{"perWorker": 5, "newWorkerAt": 0})
+		u.made("by hand")
+		q := u.tickets("alpha", 3)
+		u.pass()
+		u.runs()
+		want(t, u.held(), "worker-1:3")
+
+		u.moved("VERIFIED", q[0])
+		u.moved("DONE", q[1])
+		u.moved("DROPPED", q[2])
+		u.uses("CLAUDE", "", "WEEKLY", 99, 4*time.Hour)
+		u.pass()
+
+		_, _, ended := u.w.Asked()
+		want(t, fmt.Sprint(ended), "[]")
+		want(t, u.count("select count(*) from worker_transition"), 0)
+		qw := u.workerRow("worker-1")
+		want(t, str(qw, "state"), "WORKING")
+		want(t, str(qw, "transitionTarget"), "")
+	})
+
+	t.Run("queue-created worker ends via p.end without replacement", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE", "AGY")
+		u.sets(m{"perWorker": 5, "newWorkerAt": 0})
+		q := u.tickets("alpha", 3)
+		u.pass()
+		u.runs()
+		want(t, u.held(), "worker-1:3")
+
+		u.moved("VERIFIED", q[0])
+		u.moved("DONE", q[1])
+		u.moved("DROPPED", q[2])
+		u.uses("CLAUDE", "", "WEEKLY", 99, 4*time.Hour)
+		u.pass()
+
+		_, _, ended := u.w.Asked()
+		want(t, fmt.Sprint(ended), "[worker-1]")
+		want(t, u.count("select count(*) from worker_transition"), 0)
+		qw := u.workerRow("worker-1")
+		want(t, str(qw, "state"), "ENDING")
+		want(t, str(qw, "transitionTarget"), "")
+		want(t, str(qw, "transitionStatus"), "")
+
+		u.ends("worker-1", "")
+		want(t, u.harnesses(), "")
+	})
+}
+
+// Dry mode with an idle worker (w.open == 0) emits no weekly-quota transition or
+// decommission action (qits-6169).
+func TestWeeklyQuotaDryModeSkipsIdleWorker(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		altAvailable bool
+	}{
+		{name: "alternative available", altAvailable: true},
+		{name: "no alternative available", altAvailable: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := oneEach(t, "CLAUDE", "AGY")
+			u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+			u.made("by hand")
+			u.runs()
+
+			u.sets(m{"mode": "DRY"})
+			u.uses("CLAUDE", "", "WEEKLY", 99, 3*time.Hour)
+			if !tc.altAvailable {
+				u.uses("AGY", "gemini", "FIVE_HOUR", 95, 3*time.Hour)
+				u.agyUses("gemini")
+			}
+			u.pass()
+
+			_, _, ended := u.w.Asked()
+			want(t, fmt.Sprint(ended), "[]")
+			want(t, u.count("select count(*) from worker_transition"), 0)
+			qw := u.workerRow("worker-1")
+			want(t, str(qw, "state"), "WORKING")
+			for _, a := range u.page()["actions"].([]any) {
+				text := str(a.(map[string]any), "text")
+				if strings.Contains(text, "would transition") || strings.Contains(text, "would be ended") {
+					t.Fatalf("unexpected weekly-quota dry-mode action for idle worker: %s", text)
+				}
+			}
+		})
+	}
+}
+
+// Assigning an open ticket by hand to a previously skipped idle worker causes the next
+// queuePass to auto-transition it (with handover) or cleanly decommission it when no
+// alternative harness is available (qits-6169).
+func TestWeeklyQuotaTriggersAfterManualAssignmentToIdleWorker(t *testing.T) {
+	t.Run("transitions with handover when alternative available", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE", "AGY")
+		u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+		u.made("by hand")
+		u.runs()
+
+		u.uses("CLAUDE", "", "WEEKLY", 98.5, 3*time.Hour)
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, fmt.Sprint(ended), "[]")
+		want(t, u.count("select count(*) from worker_transition"), 0)
+
+		q := u.tickets("alpha", 1)
+		u.hand(q[0], "worker-1")
+		u.pass()
+
+		_, _, ended = u.w.Asked()
+		want(t, fmt.Sprint(ended), "[worker-1]")
+		qw := u.workerRow("worker-1")
+		want(t, str(qw, "state"), "ENDING")
+		want(t, str(qw, "transitionTarget"), "AGY")
+		want(t, u.count("select count(*) from worker_transition where status = 'ENDING' and target_harness = 'AGY'"), 1)
+
+		u.ends("worker-1", "")
+		want(t, u.harnesses(), "AGY")
+		want(t, u.held(), "worker-2:1")
+		item := u.must(200, "GET", "/work/"+q[0], u.admin, nil)
+		want(t, str(item, "assignee"), "worker-2")
+	})
+
+	t.Run("decommissions cleanly when no alternative available", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE", "AGY")
+		u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+		u.made("by hand")
+		u.runs()
+
+		u.uses("CLAUDE", "", "WEEKLY", 98.5, 3*time.Hour)
+		u.uses("AGY", "gemini", "FIVE_HOUR", 95, 3*time.Hour)
+		u.agyUses("gemini")
+		u.pass()
+		_, _, ended := u.w.Asked()
+		want(t, fmt.Sprint(ended), "[]")
+		want(t, u.count("select count(*) from worker_transition"), 0)
+
+		q := u.tickets("alpha", 1)
+		u.hand(q[0], "worker-1")
+		u.pass()
+
+		_, _, ended = u.w.Asked()
+		want(t, fmt.Sprint(ended), "[worker-1]")
+		qw := u.workerRow("worker-1")
+		want(t, str(qw, "state"), "ENDING")
+		want(t, str(qw, "transitionTarget"), "")
+		want(t, u.count("select count(*) from worker_transition"), 0)
+
+		u.ends("worker-1", "")
+		want(t, u.harnesses(), "")
+		item := u.must(200, "GET", "/work/"+q[0], u.admin, nil)
+		want(t, str(item, "assignee"), "")
+		want(t, u.count("select count(*) from entity where returned_at is not null"), 1)
+	})
+}

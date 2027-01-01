@@ -22,7 +22,7 @@ const (
 	// heldFrom is the used share, in percent, from which on a limit holds back until its reset.
 	heldFrom = 90
 	// weeklyTransitionFrom is the weekly used share, in percent, above which a live worker
-	// transitions to an alternative harness or decommissions cleanly (qits-5990).
+	// with open assigned work transitions to an alternative harness or decommissions cleanly (qits-5990, qits-6169).
 	weeklyTransitionFrom = 97
 	// weeklyTransitionMinReset is the minimum time remaining until the weekly reset for
 	// automatic weekly-quota transition or decommission to trigger (qits-5990).
@@ -272,14 +272,18 @@ func (p *queuePass) weeklyTransitionTarget(current string) string {
 	return ""
 }
 
-// weeklyQuota transitions or cleanly decommissions live workers whose active weekly
-// quota has exceeded 97% with more than 1 hour until reset (qits-5990).
+// weeklyQuota transitions or cleanly decommissions live workers that have open assigned
+// work when their active weekly quota has exceeded 97% with more than 1 hour until reset
+// (qits-5990, qits-6169).
 func (p *queuePass) weeklyQuota(ctx context.Context) error {
 	if len(p.quota.weeklyExhausted) == 0 {
 		return nil
 	}
 	for _, w := range p.workers {
 		if w.State != workspaces.WorkerStarted && w.State != workspaces.WorkerWorking {
+			continue
+		}
+		if w.open == 0 {
 			continue
 		}
 		if p.transitions[w.ID].ID != 0 {
@@ -289,6 +293,15 @@ func (p *queuePass) weeklyQuota(ctx context.Context) error {
 		exh, exhausted := p.quota.weeklyExhausted[src]
 		if !exhausted {
 			continue
+		}
+		if !p.dry() {
+			// The worker's last open item may have closed or been unassigned during this pass.
+			if n, err := p.s.q().CountOpenHeld(ctx, []string{w.ID}); err != nil {
+				return err
+			} else if n == 0 {
+				w.open = 0
+				continue
+			}
 		}
 		reason := fmt.Sprintf("%s has used %d%% of its weekly limit (resets at %s).",
 			agentdefaults.HarnessDisplayName(src), int(math.Floor(exh.usedPercent)), instant(exh.resetsAt))
